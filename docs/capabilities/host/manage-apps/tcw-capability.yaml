@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+name: Install and run apps while LeafPeek runs
+Status: Partial
+Gaps: Plugins in a folder can be turned on and off. They cannot be installed from a package, and have no settings.
+Subject:
+- leafpeek.taxonomy/app-and-extension-management

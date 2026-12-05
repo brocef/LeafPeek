@@ -1,0 +1,3 @@
+title: Debugger
+command: [python, main.py]
+events: [level_up, died, death_updated, revived, session_started, session_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item]

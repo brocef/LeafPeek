@@ -1,0 +1,139 @@
+"""Learns items while playing: records each new one once, and which picture belongs to which name (docs/items.md).
+
+Readers remember nothing, so they cannot learn. This sees each picture after them, and adds what it learned to the inventory they read.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, deque
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import replace
+
+import numpy as np
+
+from leafpeek.builtin import inventory, shop, slots
+from leafpeek.engine.analysis import ReadArea
+from leafpeek.engine.state import Event
+from leafpeek.extend import Reading
+from leafpeek.tables import items
+from leafpeek.tables.seen import SeenItems
+
+OFTEN = 3  # pictures of the game in which an item must look the same
+FRAME = (247, 246, 245)  # around the inventory's slots; in shops, it is the colour of an empty slot
+LARGE = [(right, down) for down in (20, 39, 59) for right in (4, 5)]  # where a description shows the item at double size, below one to three lines
+LOOKS = 3  # at each description, of which the last ones are kept, since the mouse may cover the picture in one
+SOLID = 40  # the fewest pixels that say which item it is
+TWICE = 2  # pictures of the game in which a description must have the same name
+SHARED = "Scroll: "  # scrolls for equipment share their pictures
+
+
+class Learner:
+    def __init__(self, seen: SeenItems) -> None:
+        self.seen = seen
+        self._times: Counter[tuple[str, str | None]] = Counter()  # how often each picture was seen, with its name if one was beside it
+        self._large: dict[str, deque[np.ndarray]] = {}  # what descriptions showed, by name
+        self._matched: set[str] = set()  # names whose picture was found
+
+    def complete(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea]) -> tuple[dict[str, Reading], list[dict]]:
+        """The readings, with the names that were learned, and what is new."""
+        readings, new = dict(readings), []
+        open_ = {name: readings[name].value for name in ("inventory", "shop", "descriptions") if name in areas and name in readings and readings[name].value is not None}
+        if "inventory" not in open_ and "shop" not in open_:  # skills have descriptions too
+            return readings, new
+        scale = next(iter(areas.values())).scale
+        pixels = pixels[::scale, ::scale]
+        corner = {name: (areas[name].x // scale, areas[name].y // scale) for name in open_}
+        free = "descriptions" not in readings or readings["descriptions"].reason == "not_open"  # with the mouse on an item, a part of it is covered
+        if "descriptions" in open_:
+            new += self._descriptions(pixels, corner["descriptions"], open_["descriptions"])
+        if "shop" in open_:
+            new += self._shop(pixels, corner["shop"], open_["shop"], free)
+        if "inventory" in open_:
+            readings["inventory"] = Reading.of(self._inventory(pixels, corner["inventory"], open_["inventory"], free))
+        return readings, new
+
+    def gained(self, events: Iterable[Event]) -> list[dict]:
+        return [new for e in events if e.kind == "item_gained" and e.data["id"] is None for new in self._name(e.data["item"], e.data["category"], "message")]
+
+    def _name(self, name: str, category: str | None, where: str) -> Iterator[dict]:
+        if self.seen.add(name, category, where):
+            yield {"item": name, "category": category, "seen_in": where}
+
+    def _often(self, fingerprint: str, name: str | None) -> bool:
+        self._times[fingerprint, name] += 1
+        return self._times[fingerprint, name] == OFTEN
+
+    def _descriptions(self, pixels: np.ndarray, corner: tuple[int, int], value: tuple) -> Iterator[dict]:
+        for item in value:
+            if self._times["", item.name] < TWICE:  # the mouse can make a letter look like another for a moment
+                self._times["", item.name] += 1
+                if self._times["", item.name] < TWICE:
+                    continue
+            yield from self._name(item.name, "Equip" if item.equipment else None, "description")
+            if item.name in self._matched or SHARED in item.name:
+                continue
+            x, y = corner[0] + item.place[0], corner[1] + item.place[1]
+            parts = [pixels[y + down:y + down + 64:2, x + right:x + right + 64:2] for right, down in LARGE]
+            parts = [part for part in parts if part.shape[:2] == (slots.SIZE, slots.SIZE)]  # the others go over the picture's edge
+            if not parts:
+                continue
+            large = np.stack(parts)
+            self._large.setdefault(item.name, deque(maxlen=LOOKS)).append(large)
+            same = [fingerprint for fingerprint, art in self.seen.pictures() if _shows([large], art, _solid(art))]
+            if len(same) == 1:
+                self._matched.add(item.name)
+                self.seen.picture(same[0], None, item.name)
+
+    def _shop(self, pixels: np.ndarray, corner: tuple[int, int], value: shop.Shop, free: bool) -> Iterator[dict]:
+        for side, rows in ((shop.STOCK, value.stock), (shop.OWN, value.own)):
+            category = value.own_tab.capitalize() if side == shop.OWN and value.own_tab else None
+            for row, item in enumerate(rows):
+                if item is None:
+                    continue
+                yield from self._name(item.name, category, "shop")
+                x, y = corner[0] + item.place[0] + 2, corner[1] + item.place[1] + 2
+                if free and not item.name.endswith("...") and SHARED not in item.name and _framed(pixels, x, y, slots.EMPTY, left=False):
+                    picture = pixels[y:y + slots.SIZE, x:x + slots.SIZE]
+                    if self._often(slots.fingerprint(picture), item.name):
+                        self.seen.picture(slots.fingerprint(picture), picture, item.name)
+
+    def _inventory(self, pixels: np.ndarray, corner: tuple[int, int], value: inventory.Inventory, free: bool) -> inventory.Inventory:
+        """With the names that were learned. Unknown pictures are recorded, but not told: they are told when their name is seen."""
+        done = []
+        for slot in value.slots:
+            if slot.name is None and not slot.empty:
+                x, y = corner[0] + slot.place[0], corner[1] + slot.place[1]
+                picture = pixels[y:y + slots.SIZE, x:x + slots.SIZE]
+                fingerprint = slots.fingerprint(picture)
+                if free and value.tab and _framed(pixels, x, y, FRAME) and self._often(fingerprint, None):
+                    solid = _solid(picture)
+                    shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
+                    self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None)
+                    self._matched.update(shown if len(shown) == 1 else ())
+                if name := self.seen.named(fingerprint):
+                    item = items.named(name)
+                    slot = replace(slot, name=name, count=slots.count(picture), id=item.id if item else None)
+            done.append(slot)
+        return replace(value, slots=tuple(done))
+
+
+def _framed(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> bool:
+    """Whether the frame around a slot can be seen, so that nothing covers the item. In shops, the count is on its left side."""
+    end = slots.SIZE
+    if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
+        return False
+    sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
+    return all(bool((side == colour).all()) for side in sides)
+
+
+def _solid(art: np.ndarray) -> np.ndarray:
+    """The item's own pixels, in the part that the fingerprint covers."""
+    solid = np.zeros(art.shape[:2], bool)
+    solid[2:18, 12:30] = (art[2:18, 12:30] != slots.EMPTY).any(axis=-1)
+    return solid
+
+
+def _shows(large: Iterable[np.ndarray], art: np.ndarray, solid: np.ndarray) -> bool:
+    """Whether a description shows this item. Only the item's own pixels count, since the description is see-through."""
+    own = art[solid]
+    return len(own) >= SOLID and any(bool((look[:, solid] == own).all(axis=(1, 2)).any()) for look in large)

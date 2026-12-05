@@ -1,0 +1,5 @@
+tcw-version: 4.2.0
+name: Session file
+kind: Vocabulary
+relatesTo: []
+parent: leafpeek.taxonomy/frame/recording

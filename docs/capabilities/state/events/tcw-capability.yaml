@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+name: Receive ordered events
+Status: Partial
+Subject:
+- leafpeek.taxonomy/event-delivery
+Gaps: Inside one process. Catching up after a lost connection comes in milestone 3.

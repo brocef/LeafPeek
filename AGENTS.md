@@ -1,0 +1,40 @@
+# LeafPeek — instructions for coding agents
+
+LeafPeek is an open-source Python framework for building read-only analysis tools for MapleStory Classic
+World. It works only from pictures of the game's screen. The design is in `docs/design.md`; read it before
+changing anything, and keep it up to date when a decision changes.
+
+## Rules that cannot be broken
+
+These come from the game's Terms of Service (design section 2):
+
+- Never read, write or attach to the game process's memory.
+- Never send keystrokes, mouse clicks or any other input to the game.
+- Never change, add or remove game files, and never read the game's data files while running.
+- Never read the game's network traffic or ask the operating system about the game's network connections.
+
+## Tracking work with TCW
+
+This is a TCW project (`.tcw/tcw-config.yaml`). All records live in this repository: the taxonomy in
+`docs/taxonomy/`, the capabilities ledger in `docs/capabilities/`, and work items in `docs/work/`. Plan and
+track changes as TCW work items, and keep the taxonomy and capabilities up to date as part of each change.
+Run `tcw validate` before committing.
+
+## Working here
+
+- Write in plain language in code comments, commit messages and documents.
+- Never use the game's own JPEG screenshots to build templates or tests; they lose detail (design section 10).
+- Whole recorded frames show other players' names and chat. Keep them out of the repository; only cropped,
+  blurred panel areas may be committed (design section 14.5).
+
+## Development
+
+- Use the virtual environment in `.venv/` (set up as the README says; it must be a Python that includes Tk,
+  for the label window). Run `.venv/bin/pytest` after every change.
+- Tests that need the running game, and the project owner at the Mac, are skipped unless `LEAFPEEK_LIVE=1`
+  is set (for example `LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract`). Only run them when the
+  project owner says the game is open.
+- Run `.venv/bin/leafpeek check-rules leafpeek/` before committing; it must exit 0.
+- After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.
+- Recordings stay in the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), never in the repository.
+  Tests make their own small recordings from generated pictures.

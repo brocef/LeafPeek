@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+name: Get trustworthy values
+Status: Partial
+Subject:
+- leafpeek.taxonomy/value-acceptance
+Gaps: Inside one process, for the status bar's values only.

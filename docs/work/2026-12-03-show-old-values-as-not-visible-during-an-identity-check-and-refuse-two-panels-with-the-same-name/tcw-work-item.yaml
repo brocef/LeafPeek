@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Show old values as not visible during an identity check, and refuse two panels
+  with the same name
+stage: request
+priority: medium

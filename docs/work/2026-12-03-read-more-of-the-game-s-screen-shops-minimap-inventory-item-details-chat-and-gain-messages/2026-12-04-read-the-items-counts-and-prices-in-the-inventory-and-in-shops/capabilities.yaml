@@ -1,0 +1,8 @@
+new:
+  - leafpeek.capabilities/reading/inventory
+changed:
+  - leafpeek.capabilities/reading/shops
+  - leafpeek.capabilities/reading/more-panels
+removed: []
+taxonomy:
+  new: []

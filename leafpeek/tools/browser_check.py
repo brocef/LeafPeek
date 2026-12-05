@@ -1,0 +1,191 @@
+"""`leafpeek browser-check`: what the core reads from a browser's screen sharing of the game.
+
+Browsers send shared windows as video frames, which may lose the exact colours that the readers need (design section 18, question 13). This shows a page in the
+player's own browser, reads the pictures it sends, and says what came through. Everything stays on this computer; the pictures are kept in the data folder.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import threading
+import time
+import webbrowser
+from collections import Counter
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+
+from leafpeek.engine import inputs
+from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.frames import data
+
+PAGE = Path(__file__).with_name("browser_check.html")
+LARGEST = 40_000_000  # bytes of one picture
+KEPT_EVERY = 5  # the first picture and every fifth one are kept
+VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "job")
+
+
+def read(png: bytes) -> dict[str, Any]:
+    """What the core reads from one picture, as JSON can hold it: each value, or why it was not read."""
+    pixels = inputs.decode_png(png)
+    if pixels is None:
+        raise ValueError("this is not a picture that can be read")
+    areas: dict[str, ReadArea] = {}
+    readings = analyse(pixels, BUILT_IN_EXTENSIONS, areas)
+    found: dict[str, Any] = {"size": [int(pixels.shape[1]), int(pixels.shape[0])],
+                             "double_size": max((a.scale for a in areas.values()), default=None) == 2 if areas else None}
+    for name in VALUES:
+        reading = readings.get(name)
+        found[name] = reading.value if reading is not None and reading.value is not None else f"not read: {reading.reason if reading else 'unknown'}"
+    inventory, shop = readings["inventory"], readings["shop"]
+    if inventory.value is not None:
+        slots = [s for s in inventory.value.slots if not s.empty]
+        found["inventory"] = f"{sum(1 for s in slots if s.name)} of {len(slots)} items named"
+    else:
+        found["inventory"] = f"not read: {inventory.reason}"
+    found["shop"] = f"{sum(row is not None for row in shop.value.stock)} of {len(shop.value.stock)} rows read" if shop.value is not None else f"not read: {shop.reason}"
+    mesos = next((v.mesos for v in (inventory.value, shop.value) if v is not None and v.mesos is not None), None)
+    found["mesos"] = mesos if mesos is not None else "not read"
+    return found
+
+
+def summary(results: list[dict[str, Any]]) -> str:
+    """A short text to send back: what the browser delivered, and how often each value was read."""
+    if not results:
+        return "No pictures arrived from the browser."
+    first = results[0]
+    lines = [f"LeafPeek browser check, {datetime.now().astimezone().isoformat(timespec='minutes')}",
+             f"browser: {first.get('browser', 'unknown')}",
+             f"pixel format: {', '.join(sorted({str(r.get('format') or 'not told by this browser') for r in results}))}",
+             f"colour space: {first.get('color_space') or 'not told by this browser'}",
+             f"picture size: {', '.join(sorted({'x'.join(map(str, r['size'])) for r in results}))}",
+             f"pictures read: {len(results)}",
+             f"double-size interface recognised: {sum(1 for r in results if r['double_size'])} of {len(results)}"]
+    for name in (*VALUES, "mesos", "inventory", "shop"):
+        values = Counter(str(r[name]) for r in results)
+        shown = "; ".join(f"{value} ({count})" if len(values) > 1 else value for value, count in values.most_common(3))
+        lines.append(f"{name}: {shown}")
+    return "\n".join(lines)
+
+
+class Check:
+    """The page and the reading, served to this computer only."""
+
+    def __init__(self, folder: Path, port: int = 8771) -> None:
+        self.folder = folder
+        self.results: list[dict[str, Any]] = []
+        self.done = threading.Event()
+        self._lock = threading.Lock()
+        check = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_) -> None:
+                pass
+
+            def _answer(self, status: int, body: bytes = b"", kind: str = "text/plain") -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", f"{kind}; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _own(self) -> bool:
+                return self.headers.get("Host") == check.address
+
+            def do_GET(self) -> None:
+                if not self._own():
+                    self._answer(403)
+                elif self.path.split("?")[0] == "/":  # the page is opened with ?seconds=
+                    self._answer(200, PAGE.read_bytes(), "text/html")
+                else:
+                    self._answer(404)
+
+            def do_POST(self) -> None:
+                if not self._own() or self.headers.get("Origin") != f"http://{check.address}":
+                    self._answer(403)
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    self._answer(411)
+                    return
+                if not 0 < length <= LARGEST:
+                    self._answer(413)
+                    return
+                body = self.rfile.read(length)
+                if self.path == "/done":
+                    check.done.set()
+                    self._answer(200, summary(check.results).encode())
+                    return
+                if self.path != "/picture" or not body.startswith(b"\x89PNG\r\n\x1a\n"):
+                    self._answer(400, b"a PNG picture is needed")
+                    return
+                try:
+                    about = json.loads(self.headers.get("X-About", "{}"))
+                    found = check.add(body, about if isinstance(about, dict) else {})
+                except (ValueError, RecursionError) as error:
+                    self._answer(400, str(error).encode())
+                    return
+                except Exception as error:  # such as a full disk: the page must still get an answer
+                    self._answer(500, f"the picture could not be read or kept: {error}".encode())
+                    return
+                self._answer(200, json.dumps(found).encode(), "application/json")
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.address = f"127.0.0.1:{self.server.server_port}"
+
+    def add(self, png: bytes, about: dict[str, Any]) -> dict[str, Any]:
+        found = read(png)
+        found.update({k: str(about[k])[:200] for k in ("browser", "format", "color_space", "png_ms") if k in about})
+        with self._lock:
+            self.results.append(found)
+            number = len(self.results)
+        if number == 1 or number % KEPT_EVERY == 0:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            (self.folder / f"{number:03}.png").write_bytes(png)
+            (self.folder / f"{number:03}.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+        return found
+
+    def start(self) -> None:
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--port", type=int, default=8771, help="the port of the page on this computer (default 8771)")
+    parser.add_argument("--seconds", type=int, default=20, help="how long to take pictures (default 20)")
+
+
+def _run(args: argparse.Namespace) -> int:
+    folder = data.data_folder() / "browser-check" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    check = Check(folder, args.port)
+    check.start()
+    url = f"http://{check.address}/?seconds={max(1, args.seconds)}"
+    print(f"Open {url} in the browser to check, if it did not open by itself.")
+    print("Then press the button there and choose the game's window. Ctrl+C stops.")
+    webbrowser.open(url)
+    try:
+        while not check.done.wait(0.5):
+            pass
+        time.sleep(0.2)  # the page's last answer
+    except KeyboardInterrupt:
+        pass
+    finally:
+        check.stop()
+    print()
+    print(summary(check.results))
+    if check.results:
+        print(f"\nPictures and readings kept in {folder}. They show other players' names and chat: share them only with care.")
+    return 0 if check.results else 1
+
+
+COMMAND = ("browser-check", "check what LeafPeek reads from your browser's screen sharing of the game", _arguments, _run)

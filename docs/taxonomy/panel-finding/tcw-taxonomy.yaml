@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Panel finding
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/panel
+- leafpeek.taxonomy/panel/anchor
+- leafpeek.taxonomy/panel/area

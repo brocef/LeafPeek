@@ -1,0 +1,1 @@
+As a developer or player, I can run a session file that guides me through each step of a recording, checks the window size, tags the frames with the declared settings, and samples distinct frames for labelling.

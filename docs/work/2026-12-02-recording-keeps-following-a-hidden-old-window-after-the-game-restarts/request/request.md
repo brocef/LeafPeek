@@ -1,0 +1,5 @@
+Found in review round 1 of milestone 0 part 1 (leafpeek.work/2026-12-01-milestone-0-investigation-and-recording-tools/2026-12-01-milestone-0-part-1-recording-tools, review/round-1.md, finding 4).
+
+Once the capture loop follows a window (`leafpeek/tools/capture_loop.py`, `_follow_window`), it never looks for another while that window still exists: the Mac frame source reports it `minimized` while it is hidden. If the game restarts with a new window while the old one is still listed but hidden, recording reports `minimized` until the old window disappears. In the live check on 2026-12-02 the old window went within about a second, so no criterion failed, but if CrossOver ever keeps a hidden window, or switching to full screen makes a new window, recording would never switch. Related: `windows.choose` does not prefer windows that are on screen, and `collect`'s wait for the right window size accepts a minimised window of that size.
+
+Part 2's full-screen sessions are the likeliest place to see it; check there before fixing.

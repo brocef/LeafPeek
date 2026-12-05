@@ -1,0 +1,7 @@
+new:
+  - leafpeek.capabilities/tools/items
+changed:
+  - leafpeek.capabilities/helpers/gain-messages
+removed: []
+taxonomy:
+  new: []

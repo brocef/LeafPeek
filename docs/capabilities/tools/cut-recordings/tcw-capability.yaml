@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+name: Keep only the useful parts of recordings
+Status: Supported
+Subject:
+- leafpeek.taxonomy/recording-and-replay

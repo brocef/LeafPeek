@@ -1,0 +1,125 @@
+"""Shows on the game everything that LeafPeek reads, and where. Its panel lists what it noticed last, and the items on screen."""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Iterator, Mapping
+from typing import Any
+
+from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text
+
+GREEN, RED = "#00ff00", "#ff5050"
+OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
+# What is printed above a reader's area, from its values, and how far above: fixed pixels and lines of text. The name is below the job in the game, so both are
+# printed above the job.
+LABELS = {
+    "level_badge": (lambda v: v["level"], 0, 1),
+    "name_text": (lambda v: v["character_name"], 14, 1),
+    "job_text": (lambda v: v["job"], 0, 2),
+    "hp_text": (lambda v: f"{v['hp']}/{v['hp_max']}", 0, 1),
+    "mp_text": (lambda v: f"{v['mp']}/{v['mp_max']}", 0, 1),
+    "exp_text": (lambda v: f"{v['exp']} {v['exp_percent']}%", 0, 1),
+}
+
+
+def _outline(area: Area, place: tuple[int, int, int, int], colour: str, number: int | None = None) -> Iterator[Box | Text]:
+    x, y, width, height = (n * area.scale for n in place)
+    yield Box(area.x + x, area.y + y, width, height, colour)
+    if number is not None:
+        yield Text(area.x + x + area.scale, area.y + y + area.scale, str(number), colour, 8 * area.scale)
+
+
+def _item(item: Mapping[str, Any]) -> str:
+    return (f"{item['count']} × " if item["count"] is not None else "") + item["name"] + (f" #{item['id']}" if item["id"] is not None else "")
+
+
+def _mesos(value: Mapping[str, Any]) -> str:
+    return "? mesos" if value["mesos"] is None else f"{value['mesos']:,} mesos"
+
+
+def inventory(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
+    yield Row(f"inventory: {value['tab'] or '?'}, {_mesos(value)}", colour=GREEN)
+    for number, slot in enumerate(value["slots"], 1):
+        if not slot["empty"]:
+            colour = GREEN if slot["name"] else RED
+            yield from _outline(area, slot["place"], colour, number)
+            yield Row(f"{number:3}. {_item(slot) if slot['name'] else 'unknown or covered'}", colour=colour)
+
+
+def shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
+    """Rows that cannot be read have a number and no outline."""
+    stock = {True: "buy back", False: "stock", None: "?"}[value["buy_back"]]
+    yield Row(f"shop: {stock} and own {value['own_tab'] or '?'}, {_mesos(value)}", colour=GREEN)
+    for number, item in enumerate([*value["stock"], *value["own"]], 1):
+        if item is None:
+            yield Row(f"{number:3}. unreadable or covered", colour=RED)
+        else:
+            yield from _outline(area, item["place"], GREEN, number)
+            yield Row(f"{number:3}. {_item(item)}, {item['price']:,} mesos", colour=GREEN)
+
+
+def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
+    for place, item in enumerate(value):
+        yield from _outline(area, item["place"], GREEN)
+        name = item["name"] + (f" ({item['gender']})" if item["gender"] else "") + (f" (+{item['improved']})" if item["improved"] else "")
+        yield Row(f"{'worn' if place else 'under the mouse'}: {name}" + (f" #{item['id']}" if item["id"] is not None else ""), colour=GREEN)
+        if equipment := item["equipment"]:
+            needs = ", ".join(f"{name} {n}" for name, n in equipment["requirements"] if n) or "nothing"
+            speed = f", {equipment['attack_speed']}" if equipment["attack_speed"] else ""
+            yield Row(f"     {equipment['type']}{speed}, {equipment['enhancements']} enhancements left", colour=GREEN)
+            yield Row(f"     for {', '.join(equipment['jobs'])}; needs {needs}", colour=GREEN)
+            for stat in equipment["stats"]:
+                yield Row(f"     {stat['name']} {stat['total']}" + (f" ({stat['added']:+})" if stat["added"] else ""), colour=GREEN)
+
+
+ITEMS = {"inventory": inventory, "shop": shop, "descriptions": descriptions}  # descriptions are last, since they come and go with the mouse
+
+
+def items(state: State) -> Iterator[Box | Text | Row]:
+    """An outline around each item, and what is known about it in the panel."""
+    for name, show in ITEMS.items():
+        if name in state.areas and not state.areas[name].reason and name in state.values and state.time - state.values[name].read_at < OLD:
+            yield from show(state.areas[name], state.values[name].value)
+
+
+def boxes(state: State) -> Iterator[Box | Text]:
+    """A box around each area that is read, and what was read there."""
+    values = {name: v.value for name, v in state.values.items()}
+    for name, area in state.areas.items():
+        if name in ITEMS and not area.reason:  # each item has an outline of its own
+            continue
+        yield Box(area.x, area.y, area.width, area.height, RED if area.reason else GREEN)
+        label, fixed, lines = LABELS.get(name, (None, 0, 1))
+        above, size = area.y - (fixed + 14 * lines * state.text_size) * area.scale, 10 * state.text_size * area.scale
+        if area.reason:
+            yield Text(area.x, above, area.reason, RED, size)
+        elif label:
+            try:
+                yield Text(area.x, above, str(label(values)), GREEN, size)
+            except KeyError:  # read, but not accepted yet
+                pass
+        elif name == "gain_lines":
+            for place, line in enumerate(values.get("gain_lines") or ()):
+                if line:
+                    text = f"{line['kind']} {line['amount']}" + (f" {line['item']}" if line["item"] else "")
+                    # beside the game's own lines, so these cannot grow much
+                    yield Text(area.x - 4, area.y + area.height - (12 + 14 * place) * area.scale, text, GREEN, min(10 * state.text_size, 11) * area.scale, right=True)
+
+
+def noticed(events: deque[Event], now: float) -> list[Row]:
+    """The last events, newest first. Gains are not among them, since they are shown where the game writes them."""
+    rows = []
+    for event in reversed(events):
+        data = ", ".join(f"{name} {value:.1f}" if isinstance(value, float) else f"{name} {value}" for name, value in event.data.items() if value not in (None, False))
+        rows.append(Row(f"{max(0, now - event.time):4.0f} s ago  {event.kind}  {data}"[:60], colour=GREEN))
+    return rows
+
+
+plugin, last = Plugin(), deque(maxlen=5)
+for kind in ("level_up", "died", "death_updated", "revived", "session_started", "session_ended", "identity_check_started", "identity_check_ended",
+             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item"):
+    plugin.on(kind)(last.append)
+plugin.draw(lambda state: [*boxes(state), *noticed(last, state.time), *items(state)])
+
+if __name__ == "__main__":
+    plugin.run()

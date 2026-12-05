@@ -1,0 +1,82 @@
+"""How programs receive events: their own queue, limits, and delivery to functions."""
+
+import threading
+import time
+
+from leafpeek.engine.state import Event
+from leafpeek.engine.subscriptions import Subscriptions
+
+
+def event(number, kind="value_changed", frequent=True, **new):
+    return Event(kind, 1, float(number), number, {"new": new or {"hp": number}}, frequent)
+
+
+def wait_until(condition, seconds=2.0):
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.005)
+    assert condition()
+
+
+def test_each_subscription_gets_every_matching_event_in_order():
+    subs = Subscriptions()
+    first, second, hp, other = (subs.subscribe(k) for k in (["value_changed"], ["value_changed"], ["value_changed:hp"], ["session_started"]))
+    sent = [event(1), event(2, mp=5), event(3, "session_started", False)]
+    subs.publish(sent)
+    assert first.poll() == second.poll() == sent[:2]
+    assert hp.poll() == sent[:1] and other.poll() == sent[2:]
+    assert first.poll() == []
+
+
+def test_too_many_frequent_events_drop_the_oldest_and_say_so():
+    subs = Subscriptions()
+    sub = subs.subscribe(["value_changed", "level_up"])
+    subs.publish([event(1, "level_up", False)])
+    subs.publish([event(n) for n in range(2, 1004)])
+    dropped, level_up, *rest = sorted(sub.poll(), key=lambda e: e.kind != "events_dropped")
+    assert dropped.data["kinds"] == {"value_changed": 2}
+    assert level_up.kind == "level_up"
+    assert [e.sequence for e in rest] == list(range(4, 1004))
+    assert sub.poll() == []
+
+
+def test_a_stuck_subscription_is_closed_and_told_why():
+    subs = Subscriptions()
+    stuck, fine = subs.subscribe(["level_up"]), subs.subscribe(["level_up"])
+    for n in range(10_001):
+        subs.publish([event(n, "level_up", False)])
+        if n % 1000 == 0:
+            fine.poll()
+    closed, = stuck.poll()
+    assert closed.kind == "subscription_closed" and "10000" in closed.data["reason"]
+    subs.publish([event(20_000, "level_up", False)])
+    assert stuck.poll() == []
+    assert fine.poll()[-1].sequence == 20_000
+
+
+def test_a_function_that_never_returns_or_fails_affects_only_itself():
+    subs, seen, calls, release = Subscriptions(), [], [], threading.Event()
+
+    def fails(e):
+        calls.append(e.sequence)
+        raise RuntimeError("a mistake in a program")
+
+    subs.on("value_changed", lambda e: release.wait())
+    subs.on("value_changed", fails)
+    subs.on("value_changed", lambda e: seen.append(e.sequence))
+    started = time.monotonic()
+    subs.publish([event(1), event(2)])
+    assert time.monotonic() - started < 0.1
+    wait_until(lambda: seen == [1, 2] and calls == [1, 2])
+    started = time.monotonic()
+    subs.close(0.5)
+    assert time.monotonic() - started < 1.5
+    release.set()
+
+
+def test_closing_first_delivers_what_is_waiting():
+    subs, seen = Subscriptions(), []
+    subs.on("value_changed", lambda e: (time.sleep(0.01), seen.append(e.sequence)))
+    subs.publish([event(n) for n in range(10)])
+    subs.close(2.0)
+    assert seen == list(range(10))

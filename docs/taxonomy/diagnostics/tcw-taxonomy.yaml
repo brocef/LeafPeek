@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Diagnostics
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/engine
+- leafpeek.taxonomy/display-mode
+- leafpeek.taxonomy/analyzer/reader

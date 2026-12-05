@@ -1,0 +1,80 @@
+"""The status bar readers on real recordings (private tests: they need the recordings, and are skipped without them).
+
+BUILDING lists the frames the templates were built from. Every other labelled frame is checked.
+"""
+
+import time
+
+import cv2
+import numpy as np
+import pytest
+
+from leafpeek.builtin.status_bar import EXTENSION, StatusBar
+from leafpeek.engine.analysis import analyse
+from leafpeek.frames import data, labels
+
+SHARP, SMOKE = "m0-p2-1366-sharp-2026-12-03", "m0-smoke-2026-12-01"
+BUILDING = {(SHARP, "000001"), (SHARP, "000325"), (SMOKE, "000001"), (SMOKE, "000013"), (SMOKE, "000020")}
+RECORDINGS = (SHARP, SMOKE, "m0-p2-sizes-2026-12-03", "m0-p2-dell-2026-12-03", "m0-p2-dell-2-2026-12-03", "m0-p2-settings-2026-12-03")
+
+
+def picture(recording, frame):
+    return cv2.imread(str(data.recording_path(recording) / "frames" / f"{frame}.png"))
+
+
+def checking():
+    found = []
+    for recording in RECORDINGS:
+        path = data.recording_path(recording)
+        for file, label in (labels.read(path) if path.exists() else {}).items():
+            frame = file.removeprefix("frames/").removesuffix(".png")
+            if (recording, frame) not in BUILDING and label["values"]:
+                found.append((recording, frame, label["values"]))
+    return found
+
+
+FRAMES = checking()
+pytestmark = pytest.mark.skipif(not FRAMES, reason="needs the project owner's recordings")
+
+
+def test_no_value_is_wrong_and_95_percent_are_read():
+    read, total = {}, {}
+    for recording, frame, values in FRAMES:
+        readings = analyse(picture(recording, frame), [EXTENSION])
+        for name, expected in values.items():
+            got = readings[name]
+            assert got.value in (None, expected), f"{recording}:{frame} {name} is {expected}, read as {got.value}"
+            total[name] = total.get(name, 0) + 1
+            read[name] = read.get(name, 0) + (got.value is not None)
+    short = {name: f"{read[name]} of {total[name]}" for name in total if read[name] < 0.95 * total[name]}
+    assert not short
+
+
+def test_nothing_is_read_wrongly_when_part_of_the_status_bar_is_covered():
+    for recording, frame, values in (FRAMES[0], FRAMES[-1]):
+        pixels = picture(recording, frame)
+        place = StatusBar().locate(pixels)
+        for colour in ((224, 224, 224), (60, 50, 45), (255, 255, 255)):
+            for x in range(place.x, place.x + 560, 3):
+                for width in (4, 9, 30, 120):
+                    covered = pixels.copy()
+                    covered[place.y - 10:place.y + 24, x:x + width] = colour
+                    for name, got in analyse(covered, [EXTENSION]).items():
+                        assert got.value in (None, values[name]), f"{name} read as {got.value} with {width} pixels covered at {x - place.x}"
+
+
+@pytest.mark.parametrize("recording, frame", [("m0-p2-sizes-2026-12-03", "000147"), ("m0-p2-sizes-2026-12-03", "000190"),
+                                              ("m0-p2-dell-2-2026-12-03", "000690"), ("m0-p2-dell-2-2026-12-03", "000720")])
+def test_an_enlarged_interface_is_reported_as_unsupported(recording, frame):
+    readings = analyse(picture(recording, frame), [EXTENSION])
+    assert {(r.value, r.reason) for r in readings.values()} == {(None, "unsupported_display_mode")}
+
+
+def test_one_frame_takes_less_than_50_ms():
+    pixels = picture(*FRAMES[0][:2])
+    times = []
+    for _ in range(20):
+        start = time.perf_counter()
+        analyse(pixels, [EXTENSION])
+        times.append(time.perf_counter() - start)
+    assert np.median(times) < 0.05

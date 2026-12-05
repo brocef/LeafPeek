@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: 'Read more of the game''s screen: shops, minimap, inventory, item details,
+  chat and gain messages'
+stage: request
+priority: medium

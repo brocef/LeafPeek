@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Diagnose setup problems
+Status: Partial
+Subject:
+- leafpeek.taxonomy/diagnostics
+Gaps: Doctor checks permissions, the window, its drawing size and one capture, but
+  does not yet report the display mode or font set, or run readers and analyzers;
+  those come in milestone 1.

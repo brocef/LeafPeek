@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+name: Follow sessions and characters
+Status: Partial
+Subject:
+- leafpeek.taxonomy/session-tracking
+Gaps: Inside one process. Character switches have only been tested with made-up readings.

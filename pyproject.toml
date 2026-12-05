@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leafpeek"
+version = "0.0.1"
+description = "Read-only analysis of MapleStory Classic World from pictures of the screen."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "PyYAML",
+]
+
+[project.optional-dependencies]
+mac = [
+    "pyobjc-framework-ScreenCaptureKit",
+    "pyobjc-framework-Quartz",
+]
+dev = ["pytest"]
+
+[project.scripts]
+leafpeek = "leafpeek.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["leafpeek*"]
+
+[tool.setuptools.package-data]
+leafpeek = ["builtin/templates/*", "tables/*.json", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "tools/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs the game running and LEAFPEEK_LIVE=1"]

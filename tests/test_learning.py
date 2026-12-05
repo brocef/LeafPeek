@@ -1,0 +1,125 @@
+"""Learning new items, on made pictures and on a recording with the table of pictures left out."""
+
+import cv2
+import numpy as np
+import pytest
+
+from leafpeek.builtin import descriptions, inventory, shop, slots
+from leafpeek.builtin.descriptions import Description
+from leafpeek.builtin.inventory import Inventory, Slot
+from leafpeek.builtin.shop import Shop, ShopItem
+from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.inputs import Observation
+from leafpeek.engine.learning import FRAME, OFTEN, Learner
+from leafpeek.engine.loop import Engine
+from leafpeek.extend import Reading
+from leafpeek.frames import data
+from leafpeek.tables import items
+from leafpeek.tables.seen import SeenItems
+
+RECORDING = data.recording_path("auto-session-20261204-105026")
+CLOSED = Reading.none("not_open")
+AREAS = {name: ReadArea(x, 0, 170, 276, "") for name, x in (("inventory", 0), ("shop", 200), ("descriptions", 400))}
+
+
+def art(seed):
+    picture = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)
+    picture[4:26, 6:28] = np.random.default_rng(seed).integers(0, 200, (22, 22, 3))
+    return picture
+
+
+def screen(in_inventory=None, in_shop=None, described=None):
+    pixels = np.full((400, 800, 3), FRAME, np.uint8)
+    if in_inventory is not None:
+        pixels[50:82, 10:42] = in_inventory
+    if in_shop is not None:
+        pixels[40:90, 200:260] = slots.EMPTY
+        pixels[52:84, 212:244] = in_shop
+    if described is not None:
+        pixels[20:84, 404:468] = described.repeat(2, 0).repeat(2, 1)
+    return pixels
+
+
+def look(learner, pixels, inventory=False, sold=None, described=None, times=OFTEN):
+    """The inventory's only slot after some pictures, and all that was new."""
+    readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)) if inventory else CLOSED,
+                "shop": Reading.of(Shop((ShopItem(sold, 5, place=(10, 50, 199, 36)),), (), "use", False, None)) if sold else CLOSED,
+                "descriptions": Reading.of((Description(described, place=(0, 0, 90, 14)),)) if described else CLOSED}
+    new = []
+    for _ in range(times):
+        done, found = learner.complete(pixels, readings, AREAS)
+        new += found
+    return done["inventory"].value.slots[0].name if inventory else None, new
+
+
+def test_a_picture_beside_a_name_in_a_shop_is_known_in_the_inventory(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, screen(in_shop=art(1)), sold="Odd Leaf") == (None, [{"item": "Odd Leaf", "category": None, "seen_in": "shop"}])
+    assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
+    learner.seen.save()
+    assert look(Learner(SeenItems(tmp_path)), screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
+
+
+@pytest.mark.parametrize("described_first", [True, False])
+def test_an_unknown_item_is_recorded_once_and_gets_its_name_from_its_description(tmp_path, described_first):
+    learner = Learner(SeenItems(tmp_path))
+    point = lambda: look(learner, screen(in_inventory=art(2), described=art(2)), inventory=True, described="Odd Leaf", times=2)
+    if described_first:
+        point()
+    else:
+        assert look(learner, screen(in_inventory=art(2)), inventory=True, times=9) == (None, [])
+        point()
+    assert look(learner, screen(in_inventory=art(2)), inventory=True) == ("Odd Leaf", [])
+    assert len(list(learner.seen.pictures())) == 1 and learner.seen.unnamed() == []
+
+
+def test_a_covered_item_is_not_recorded(tmp_path):
+    learner, pixels = Learner(SeenItems(tmp_path)), screen(in_inventory=art(3))
+    pixels[40:70, 30:60] = 9  # a window
+    look(learner, pixels, inventory=True)
+    assert not list(learner.seen.pictures())
+
+
+def test_a_picture_of_two_items_gets_no_name(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    for name in ("Odd Leaf", "Other Leaf"):
+        look(learner, screen(in_shop=art(4)), sold=name)
+    assert look(learner, screen(in_inventory=art(4)), inventory=True)[0] is None
+
+
+def test_a_description_whose_picture_was_covered_is_looked_at_again(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_inventory=art(2)), inventory=True)
+    pixels = screen(in_inventory=art(2), described=art(2))
+    covered = pixels.copy()
+    covered[20:60, 404:468] = 7
+    look(learner, covered, inventory=True, described="Odd Leaf")
+    assert look(learner, screen(in_inventory=art(2)), inventory=True)[0] is None
+    look(learner, pixels, inventory=True, described="Odd Leaf", times=1)
+    assert look(learner, screen(in_inventory=art(2)), inventory=True)[0] == "Odd Leaf"
+
+
+def test_a_list_that_cannot_be_read_is_left_alone(tmp_path):
+    (tmp_path / "seen.json").mkdir()
+    assert Engine(learn=tmp_path)._learner is None and (tmp_path / "seen.json").is_dir()
+
+
+def test_the_engine_reads_on_when_nothing_can_be_learned(tmp_path, monkeypatch):
+    engine = Engine(learn=tmp_path)
+    monkeypatch.setattr(Learner, "complete", lambda *_: 1 / 0)
+    engine._game.observe = lambda *_: []
+    assert engine.process(Observation(0.0, None, np.zeros((768, 1366, 3), np.uint8), None)) == []
+
+
+@pytest.mark.skipif(not RECORDING.exists(), reason="needs the project owner's recordings")
+def test_no_item_of_a_recording_is_learned_wrongly(tmp_path, monkeypatch):
+    known = dict(items._pictures())
+    monkeypatch.setattr(items, "_pictures", lambda: {})
+    learner = Learner(SeenItems(tmp_path))
+    for n in range(200, 830):
+        areas, pixels = {}, cv2.imread(str(RECORDING / f"frames/{n:06}.png"))
+        if pixels is not None:
+            learner.complete(pixels, analyse(pixels, [shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION], areas), areas)
+    learned = {fingerprint: learner.seen.named(fingerprint) for fingerprint, _ in learner.seen.pictures()}
+    assert learned.keys() <= known.keys() and all(name in (None, known[f]) for f, name in learned.items())
+    assert sum(name is not None for name in learned.values()) >= 60

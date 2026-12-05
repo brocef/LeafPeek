@@ -1,0 +1,194 @@
+"""The status bar readers on two small committed pictures (the character's name is painted over), and `leafpeek read`."""
+
+import io
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from conftest import make_window
+from fakes import FakeClock, FakeGame, fake_platform
+from leafpeek.builtin.status_bar import EXTENSION, StatusBar
+from leafpeek.engine.analysis import analyse
+from leafpeek.engine.glyphs import Font
+from leafpeek.extend import Extension
+from leafpeek.frames.recording import RecordingWriter
+from leafpeek.platform.base import CaptureResult, Frame
+from leafpeek.tools import events, read
+from test_extension import Brightness, Corner
+
+PICTURES = Path(__file__).parent / "fixtures" / "status_bar"
+EXPECTED = {
+    "level-40": {"level": 40, "exp": 40848, "exp_percent": 13.88, "exp_format": "number_and_percent", "hp": 919, "hp_max": 1359,
+                 "mp": 449, "mp_max": 1123, "job": "Bandit", "character_name": None},
+    "level-41": {"level": 41, "exp": 244913, "exp_percent": 75.53, "exp_format": "number_and_percent", "hp": 1381, "hp_max": 1381,
+                 "mp": 985, "mp_max": 1140, "job": "Bandit", "character_name": None},
+    "level-42": {"level": 42, "exp": 574, "exp_percent": 0.16, "exp_format": "number_and_percent", "hp": 1403, "hp_max": 1403,
+                 "mp": 1048, "mp_max": 1157, "job": "Bandit", "character_name": None},
+    "level-43": {"level": 43, "exp": 92, "exp_percent": 0.02, "exp_format": "number_and_percent", "hp": 1425, "hp_max": 1425,
+                 "mp": 1174, "mp_max": 1174, "job": "Bandit", "character_name": None},
+}
+
+
+def frame_with(name, width=1366, height=768, at=0.0):
+    """The picture where the game draws it in a window of this size, on a plain background."""
+    bar = cv2.imread(str(PICTURES / f"{name}.png"))
+    pixels = np.full((height, width, 3), 90, np.uint8)
+    x, y = (width - 1024) // 2 + 119, height - 34
+    pixels[y:y + bar.shape[0], x:x + bar.shape[1]] = bar
+    return Frame(pixels=pixels, time=at, window=make_window(width, height))
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+@pytest.mark.parametrize("size", [(1366, 768), (1024, 768), (1280, 720), (800, 600)])
+def test_the_status_bar_is_read(name, size):
+    readings = analyse(frame_with(name, *size).pixels, [EXTENSION])
+    assert {k: r.value for k, r in readings.items()} == EXPECTED[name]
+
+
+def test_hidden_first_digits_never_give_a_smaller_number():
+    pixels = frame_with("level-41").pixels.copy()
+    place_x, place_y = 296, 744
+    pixels[place_y - 10:place_y + 4, place_x + 451:place_x + 468] = 60  # over "24" of 244,913
+    assert analyse(pixels, [EXTENSION])["exp"].value is None
+
+
+def write(pixels, area, font, text, start):
+    """Writes text in one of the status bar's areas. Names keep the bar behind them, which the pictures have without a name."""
+    spec = StatusBar.areas[area]
+    place = StatusBar().locate(pixels)
+    ink = Font.load(font).draw(text, spec.width, start=start)
+    part = pixels[place.y + spec.y:place.y + spec.y + spec.height, place.x + spec.x:place.x + spec.x + spec.width]
+    if font == "numbers":
+        part[:] = 60
+    part[ink] = 255
+    return part
+
+
+@pytest.mark.parametrize("text, expected", [("[919/1359]", (919, 1359)), ("[1359/919]", (None, None))])
+def test_hp_above_its_maximum_is_refused(text, expected):
+    pixels = frame_with("level-41").pixels.copy()
+    write(pixels, "hp", "numbers", text, start=-1)  # the bracket keeps one empty column on its left
+    readings = analyse(pixels, [EXTENSION])
+    assert (readings["hp"].value, readings["hp_max"].value) == expected
+
+
+@pytest.mark.parametrize("digit", "123456789")
+def test_exp_may_begin_with_any_digit(digit):
+    """A 1 is narrower than the other digits, so its ink begins a column later."""
+    pixels = frame_with("level-41").pixels.copy()
+    write(pixels, "exp", "numbers", f"{digit}0,563[2.96%]", start=3)
+    assert analyse(pixels, [EXTENSION])["exp"].value == int(digit) * 10_000 + 563
+
+
+@pytest.mark.parametrize("text, value, reason", [("Maple", None, "ambiguous"), ("Snow", "Snow", "")])
+def test_a_name_with_letters_that_look_the_same_is_not_guessed(text, value, reason):
+    pixels = frame_with("level-41").pixels.copy()
+    write(pixels, "name", "names", text, start=4)
+    reading = analyse(pixels, [EXTENSION])["character_name"]
+    assert (reading.value, reading.reason) == (value, reason)
+
+
+def test_a_status_bar_above_the_black_bar_of_full_screen_is_found():
+    pixels = np.zeros((1168, 1800, 3), np.uint8)
+    pixels[:1012] = frame_with("level-41", 1800, 1012).pixels  # the game's picture, with a black bar below it
+    readings = analyse(pixels, [EXTENSION])
+    assert {k: r.value for k, r in readings.items()} == EXPECTED["level-41"]
+
+
+def test_a_frame_without_a_status_bar_has_no_values():
+    readings = analyse(np.zeros((768, 1366, 3), np.uint8), [EXTENSION])
+    assert {r.reason for r in readings.values()} == {"unsupported_display_mode"}
+
+
+def test_read_prints_a_recordings_readings_when_they_change(tmp_path):
+    writer = RecordingWriter(tmp_path / "rec", start=0.0)
+    for at, name in ((1.0, "level-40"), (2.0, "level-40"), (3.0, "level-41")):
+        writer.frame(frame_with(name, at=at))
+    writer.close()
+    out = io.StringIO()
+    assert read.read_recording(tmp_path / "rec", out) == 0
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 2
+    assert "level 40" in lines[0] and "EXP 40,848 (13.88%)" in lines[0] and "HP 919/1359" in lines[0] and "name unknown" in lines[0]
+    assert "level 41" in lines[1] and "EXP 244,913 (75.53%)" in lines[1]
+
+
+def test_read_follows_the_running_game_and_says_why_there_is_nothing():
+    clock, out = FakeClock(), io.StringIO()
+    game = FakeGame(clock=clock)
+    pictures = iter([frame_with("level-40"), frame_with("level-41")])
+    game.grab = lambda window, timeout: CaptureResult.of(next(pictures, frame_with("level-41")))
+    assert read.read_game(fake_platform(game), out, duration=2, clock=clock, sleep=clock.sleep) == 0
+    assert "level 40" in out.getvalue() and "level 41" in out.getvalue()
+    out = io.StringIO()
+    read.read_game(fake_platform(FakeGame(present=False, clock=clock)), out, duration=1, clock=clock, sleep=clock.sleep)
+    assert out.getvalue().splitlines().count("waiting for the game window") == 1
+
+
+@pytest.mark.parametrize("name", ["hana", "hero", "Roxy"])
+@pytest.mark.parametrize("colour", [(224, 224, 224), (60, 50, 45), (255, 255, 255), (0, 0, 0)])
+def test_a_name_covered_from_above_or_below_is_never_read_as_another(name, colour):
+    for rows in range(1, 10):
+        for part_of in (slice(0, rows), slice(-rows, None)):
+            pixels = frame_with("level-41").pixels.copy()
+            write(pixels, "name", "names", name, start=4)[part_of] = colour
+            assert analyse(pixels, [EXTENSION])["character_name"].value is None
+
+
+def test_names_are_read_when_nothing_covers_them():
+    for name in ("hana", "hero", "Roxy"):
+        pixels = frame_with("level-41").pixels.copy()
+        write(pixels, "name", "names", name, start=4)
+        assert analyse(pixels, [EXTENSION])["character_name"].value == name
+
+
+def test_a_third_level_tile_is_not_ignored():
+    pixels = frame_with("level-41").pixels.copy()
+    place = StatusBar().locate(pixels)
+    tile = pixels[place.y:place.y + 13, place.x + 45:place.x + 56].copy()
+    pixels[place.y:place.y + 13, place.x + 57:place.x + 68] = tile
+    assert analyse(pixels, [EXTENSION])["level"].value is None
+
+
+def test_a_name_of_identical_letters_is_refused_quickly():
+    pixels = frame_with("level-41").pixels.copy()
+    write(pixels, "name", "names", "IlIlIlIlIlIl", start=4)
+    start = time.perf_counter()
+    assert analyse(pixels, [EXTENSION])["character_name"].reason == "ambiguous"
+    assert time.perf_counter() - start < 0.05
+    write(pixels, "name", "names", "IlIlIlIlIlIl", start=4)[5, 100] = 255  # a stray mark after the name
+    start = time.perf_counter()
+    assert analyse(pixels, [EXTENSION])["character_name"].value is None
+    assert time.perf_counter() - start < 0.05
+
+
+def test_another_extension_is_read_alongside_the_status_bar():
+    readings = analyse(frame_with("level-41").pixels, [EXTENSION, Extension("test", panels=[Corner()], readers=[Brightness()])])
+    assert readings["test.limit"].value == 1 and readings["level"].value == 41
+
+
+@pytest.mark.parametrize("command", [read.read_recording, events.events_of_recording])
+def test_ctrl_c_while_reading_a_recording_stops_quietly(tmp_path, monkeypatch, command):
+    with RecordingWriter(tmp_path / "rec", start=0.0) as writer:
+        writer.frame(frame_with("level-41", at=1.0))
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("leafpeek.frames.replay.load_pixels", interrupt)
+    out = io.StringIO()
+    assert command(tmp_path / "rec", out) == 0
+    assert "stopped" in out.getvalue()
+
+
+def test_a_doubled_interface_is_read_over_any_map():
+    """As in tall windows under UI Size Ideal, where the game's world beside the status bar is not doubled."""
+    frame = frame_with("level-42", 1280, 720).pixels.repeat(2, 0).repeat(2, 1)
+    bar = frame[:, 1280 - 798:1280 + 797].copy()
+    frame[:] = np.random.default_rng(1).integers(0, 255, frame.shape, np.uint8)
+    frame[-68:, 1280 - 798:1280 + 797] = bar[-68:]
+    readings = analyse(frame, [EXTENSION])
+    assert {k: r.value for k, r in readings.items()} == EXPECTED["level-42"]

@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/tools/read
+changed:
+  - leafpeek.capabilities/reading/status-bar
+  - leafpeek.capabilities/extensions/readers
+  - leafpeek.capabilities/tools/label-and-build
+removed: []
+taxonomy:
+  new: []

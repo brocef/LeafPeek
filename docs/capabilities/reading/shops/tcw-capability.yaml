@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+name: Read an open NPC shop
+Status: Partial
+Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows, and only NPC shops; players' shops are not read.
+  A capital I looks like a lowercase
+  l, so words are taken to begin with a capital.
+Subject:
+- leafpeek.taxonomy/panel-finding

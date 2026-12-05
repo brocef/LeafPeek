@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Session tracking
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/game-state/session
+- leafpeek.taxonomy/game-state/gap
+- leafpeek.taxonomy/game-state/identity-check

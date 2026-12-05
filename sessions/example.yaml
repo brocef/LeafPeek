@@ -1,0 +1,25 @@
+# An example session for `leafpeek collect`, and a template for new ones.
+# Run it with: leafpeek collect sessions/example.yaml
+purpose: >
+  Check that guided collection works end to end: two short steps at the 1366 × 768 window size.
+set: none                # building, checking or none; `--set` on the command line overrides it
+threshold: 4             # for `distinct` sampling: mean difference (0-255) of the bottom eighth needed to keep a frame
+steps:
+  - id: stand-still
+    instructions: |
+      In the game's options, set UI Size to Default and turn the filter off.
+      Stand still somewhere quiet, with the status bar visible.
+    window: {width: 1366, height: 768}   # the tool waits until the game window has this size
+    full_screen: false
+    settings: {ui_size: default, filter: false}   # what the player set; becomes each sampled frame's display label
+    duration: 10         # seconds
+    rate: 4              # pictures per second, at most 10
+    sample: distinct     # distinct or all
+  - id: open-and-close
+    instructions: |
+      Keep the same settings. Open and close your inventory and stats windows a few times.
+    window: {width: 1366, height: 768}
+    settings: {ui_size: default, filter: false}
+    duration: 10
+    rate: 4
+    sample: distinct

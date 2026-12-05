@@ -1,0 +1,9 @@
+tcw-version: 4.1.2
+name: Status bar reading
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/analyzer/reader
+- leafpeek.taxonomy/analyzer/group-check
+- leafpeek.taxonomy/value
+- leafpeek.taxonomy/template/font-set

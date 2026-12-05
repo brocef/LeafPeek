@@ -1,0 +1,7 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/embed
+  - leafpeek.capabilities/state/events
+removed: []
+taxonomy:
+  new: []

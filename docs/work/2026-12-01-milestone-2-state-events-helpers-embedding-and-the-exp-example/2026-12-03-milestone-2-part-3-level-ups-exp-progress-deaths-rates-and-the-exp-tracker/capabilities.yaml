@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/helpers/exp-progress
+  - leafpeek.capabilities/helpers/deaths
+  - leafpeek.capabilities/helpers/rates
+  - leafpeek.capabilities/extensions/helpers
+removed: []
+taxonomy:
+  new: []

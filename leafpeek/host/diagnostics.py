@@ -1,0 +1,109 @@
+"""What `leafpeek run` keeps by itself: recordings of some moments, and pictures of reading that fails."""
+
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+from collections.abc import Mapping
+
+from leafpeek.engine.analysis import ReadArea
+from leafpeek.engine.inputs import Observation
+from leafpeek.engine.loop import Engine
+from leafpeek.engine.state import Event
+from leafpeek.frames import debug
+from leafpeek.frames.clips import Clips
+
+log = logging.getLogger("leafpeek")
+UNREAD = 5  # seconds for which the level must be unreadable; the mouse pointer can rest on it for a while
+APART = 600  # seconds between two recordings of an unreadable level
+FAILING, PICTURES_APART = 5, 60  # seconds for which reading must fail before a debug picture is saved, and between two pictures of the same failure
+
+
+class Moments:
+    """Notices what is worth a recording."""
+
+    def __init__(self) -> None:
+        self._since: float | None = None  # since when the level cannot be read
+        self._told = False
+        self._last = -math.inf  # when one was last found
+
+    def of(self, events: list[Event], areas, now: float) -> list[str]:
+        found = [e.kind.replace("_", "-") for e in events if e.kind in ("level_up", "died")]
+        badge, exp = areas.get("level_badge"), areas.get("exp_text")
+        if badge is None or exp is None or exp.reason:  # the status bar is away or covered, which says nothing about the level
+            self._since = None
+        elif not badge.reason:
+            self._since, self._told = None, False
+        else:
+            self._since = now if self._since is None else self._since
+            if not self._told and now - self._since >= UNREAD and now - self._last >= APART:
+                self._told, self._last = True, now
+                found.append("new-level-digit")
+        return found
+
+
+class Failures:
+    """Notices when something could not be read for several seconds without a break."""
+
+    def __init__(self) -> None:
+        self._since: dict[str, float] = {}
+        self._saved: dict[str, float] = {}
+
+    def of(self, areas: Mapping[str, ReadArea] | None, now: float) -> dict[str, str]:
+        """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game."""
+        if areas is None:
+            self._since = {}
+            return {}
+        reasons = {name: area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
+        failed = {name: reason for name, reason in reasons.items() if reason and reason not in ("ambiguous", "off_screen")}  # some names can never be read for sure, and the player can move windows over the edge
+        # What has no place in this picture, because the status bar is away, keeps its time: it has not been read since.
+        self._since = {name: since for name, since in self._since.items() if reasons.get(name, "away")}
+        for name in failed:
+            since, saved = self._since.setdefault(name, now), self._saved.get(name, -math.inf)
+            if now - since >= FAILING and saved < since and now - saved >= PICTURES_APART:
+                self._saved.update(dict.fromkeys(failed, now))
+                return failed
+        return {}
+
+
+def save_picture(seen: Observation, failed: Mapping[str, str]) -> None:
+    """Saves a debug picture on a thread of its own, since writing takes longer than the overlay may wait."""
+
+    def save() -> None:
+        try:
+            debug.save(seen, failed)
+        except Exception:  # a full disk must not end the program
+            log.exception("a debug picture could not be saved")
+
+    threading.Thread(target=save).start()
+
+
+class Watcher:
+    def __init__(self, engine: Engine, clips: Clips, record: bool = False) -> None:
+        """With `record`, everything is recorded."""
+        self._engine, self._clips, self._record = engine, clips, record
+        self._events = engine.subscribe(("new_item", "level_up", "died"))
+        self._moments, self._failures = Moments(), Failures()
+
+    @property
+    def notice(self) -> str:
+        return f"saving {self._clips.saving}" if self._clips.saving else self._clips.failed
+
+    def step(self) -> None:
+        now, areas, new = time.monotonic(), self._engine.state.areas(), self._events.poll()
+        for event in new:
+            if event.kind == "new_item" and event.data["seen_in"] == "message" and event.data["item"].endswith("..."):
+                self._picture({"item": event.data["item"]})  # the monsters in it help to find out what dropped
+        if self._record and not (self._clips.saving or self._clips.failed):
+            self._clips.save("session", until_closed=True)
+        for what in self._moments.of(new, areas, now):
+            self._clips.save(what)
+        seen = self._clips.latest
+        if failed := self._failures.of(areas if seen is not None and seen.pixels is not None else None, now):
+            self._picture(failed)
+
+    def _picture(self, failed: Mapping[str, str]) -> None:
+        if (seen := self._clips.latest) is not None and seen.pixels is not None:
+            save_picture(seen, failed)

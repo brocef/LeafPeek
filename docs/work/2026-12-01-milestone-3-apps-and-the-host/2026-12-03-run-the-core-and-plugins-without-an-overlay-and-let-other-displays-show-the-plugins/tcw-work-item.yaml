@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: Run the core and plugins without an overlay, and let other displays show the
+  plugins
+stage: qa
+priority: medium
+parent: leafpeek.work/2026-12-01-milestone-3-apps-and-the-host

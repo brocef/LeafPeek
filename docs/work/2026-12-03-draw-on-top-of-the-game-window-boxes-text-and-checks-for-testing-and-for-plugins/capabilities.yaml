@@ -1,0 +1,7 @@
+new:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/overlay
+changed: []
+removed: []
+taxonomy:
+  new: []

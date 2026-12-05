@@ -1,0 +1,73 @@
+"""`leafpeek read`: what LeafPeek reads from a recording or from the running game, printed whenever it changes."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import TextIO
+
+from leafpeek.builtin.status_bar import EXTENSION
+from leafpeek.engine.analysis import analyse
+from leafpeek.engine.inputs import Observation
+from leafpeek.extend import Reading
+from leafpeek.frames import data
+from leafpeek.platform import Platform
+from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording
+
+
+def describe(readings: dict[str, Reading]) -> str:
+    """One line for a person. A value that could not be read is "unknown"."""
+    reasons = {r.reason for r in readings.values()}
+    if reasons == {"unsupported_display_mode"}:
+        return "no status bar found at its normal size: this window size or UI Size setting is not supported yet, or it is covered"
+
+    def show(name: str, text: str = "{}") -> str:
+        value = readings[name].value
+        return "unknown" if value is None else text.format(value)
+
+    return (f"level {show('level')}  EXP {show('exp', '{:,}')} ({show('exp_percent', '{:.2f}%')})  "
+            f"HP {show('hp')}/{show('hp_max')}  MP {show('mp')}/{show('mp_max')}  "
+            f"name {show('character_name')}  job {show('job')}")
+
+
+class _Printer:
+    """Prints a line only when it differs from the last one."""
+
+    def __init__(self, out: TextIO) -> None:
+        self.out, self.last = out, ""
+
+    def show(self, at: float, text: str) -> None:
+        if text != self.last:
+            print(f"{at:7.1f} s  {text}" if at >= 0 else text, file=self.out, flush=True)
+            self.last = text
+
+
+def _show(out: TextIO) -> Show:
+    printer = _Printer(out)
+
+    def show(seen: Observation, start: float) -> None:
+        if seen.pixels is not None:
+            printer.show(seen.time - start, describe(analyse(seen.pixels, [EXTENSION])))
+        elif seen.window is not None:
+            printer.show(-1, f"no picture: {seen.reason.value}")
+
+    return show
+
+
+def read_recording(path: Path, out: TextIO = sys.stdout) -> int:
+    return follow_recording(path, _show(out), out)
+
+
+def read_game(platform: Platform | None = None, out: TextIO = sys.stdout, duration: float | None = None,
+              clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> int:
+    return follow_game(platform, _show(out), out, duration, clock, sleep)
+
+
+def _run(args: argparse.Namespace) -> int:
+    return read_recording(data.recording_path(args.recording)) if args.recording else read_game(duration=args.duration)
+
+
+COMMAND = ("read", "Show the level, EXP, HP, MP, name and job read from the game or a recording", add_arguments, _run)

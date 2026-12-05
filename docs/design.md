@@ -1,0 +1,1794 @@
+# LeafPeek — Design
+
+Status: draft, revised after review round 3 and extended for remote frames, analyzers and apps (see section 19)
+Date: 2026-12-01
+
+## 1. What this is
+
+LeafPeek is an open-source Python framework for building **read-only analysis tools** for MapleStory Classic
+World. It works out what is happening in the game **by looking at pictures of the game's screen only**, and
+makes that available to other programs: an EXP-per-hour tracker, a session log, a map-visit history, a mesos
+counter, a boss timer, a buff reminder, a web site, or tools nobody has thought of yet.
+
+LeafPeek is **the tool that makes sense of game frames and hands the results to programs**. It does the hard,
+shared work that every such tool would otherwise solve again:
+
+1. getting pictures of the game window, on the same machine or sent from another one;
+2. working out how the game is drawing its interface (size and drawing method);
+3. finding the interface panels inside those pictures (status bar, minimap, party list and so on);
+4. reading values out of those panels without guessing;
+5. checking those values, keeping one current picture of the game's state, and following sessions;
+6. announcing changes as events, to any number of programs at once.
+
+It is built to be **extended and experimented with**:
+
+- a developer who needs something LeafPeek does not read yet can add their own panels, readers and templates,
+  through the same interface the built-in readers use (section 12.6);
+- the whole way of reading the screen can be swapped or compared: the built-in template matching, a general
+  text-recognition library, or an AI model running on the user's machine (section 6.7);
+- programs run **as separate processes**, so they can be installed, started and stopped while LeafPeek runs,
+  and one failing program cannot stop another (section 12).
+
+On top of that sits an **optional helper library** for analyses many tools share, such as EXP gained, level-ups,
+deaths and rates per hour. An **EXP tracker** ships as the first example program. It is an example of how to use
+the framework, not the framework's purpose, and nothing in the framework's core is specific to it.
+
+**What LeafPeek is not.** The framework (the `leafpeek` Python package) is not a hosted service and has no
+users, accounts or storage of its own. A separate package in this repository, the **LeafPeek server**, will be one (decided
+2026-12-05; work item `leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing`): a web application that a player signs in to and shares the game with. It is
+built on the framework, like any other program, and the framework does not depend on it. For the framework, where
+frames come from, who may connect, what is kept and for how long, and how programs are distributed are the
+responsibility of whoever runs LeafPeek: a person on their own computer, or a web application built on it.
+LeafPeek provides the pieces (section 5.5, section 12) and works the same whether everything runs on one
+computer, across two of the user's own machines, inside a container or virtual machine on one computer, or
+behind a hosted web service.
+
+### 1.1 Parts
+
+| Part | What it does | Runs where |
+|---|---|---|
+| Frame input (section 5) | finds the game window and takes pictures (platform layer, per operating system), or receives pictures sent from elsewhere | capture: on the game's computer; receiving: wherever the engine runs |
+| Capture agent (section 5.5) | a small program that takes pictures on the game's computer and sends them to an engine | on the game's computer |
+| Engine: screen analysis (section 6) | display mode, panels, readers, same-frame checks — or another analyzer | anywhere: same computer, another machine, a container |
+| Engine: state and events (section 7) | accepted values, sessions, generic events, delivery | with the engine |
+| Helper library (section 8) | EXP progress, level-ups, deaths, rates | with the engine |
+| Programs (section 12) | the tools people actually use: **apps** connecting to an engine, or **applications that embed** an engine | anywhere that can reach the engine |
+| Host (section 12.5) | an ordinary program that runs an engine and installs, starts and stops apps while it runs | usually the user's computer |
+
+Each part uses only the public interface of the parts below it. In particular, the helper library is written
+using only the public extension interface, so anything it does, a third-party developer can also do.
+
+### 1.2 Why not just use the reference project
+
+[Maple-Classic-Exp-Overlay](https://github.com/beanguri/Maple-Classic-Exp-Overlay) (MIT licensed) already reads
+the game's screen well and already tracks EXP per hour on Mac. But its reading code lives inside one application
+(a single ~390 KB main file) and cannot be used by other programs or extended to read new things. LeafPeek's
+reason to exist is **reuse and extension**: one well-tested reading layer that many different programs can build
+on and add to.
+
+LeafPeek is written from scratch and uses the reference project only as a source of knowledge about the game
+(section 16). No code is copied from it. The design of the host and apps takes ideas from RuneLite (section
+16.2).
+
+### 1.3 Interface stability
+
+The public interfaces (section 12: embedding the engine, the app protocol and its Python kit, the event formats,
+the extension interface, the analyzer interface and the frame stream) are labelled **unstable, version 0.x**
+until they have been used for these different jobs (milestones 2 to 5):
+
+1. the EXP tracker example;
+2. an app that does not use EXP at all;
+3. an extension, in its own package outside LeafPeek, that adds a new reader;
+4. a second analyzer that reads the screen a different way than the built-in one;
+5. an engine running in a container, fed by a capture agent on another computer.
+
+Only then are they reviewed and frozen as 1.0. Until then they may change without notice.
+
+## 2. Rules that cannot be broken
+
+These rules come from the game's Terms of Service. They come before any feature, and any change that weakens
+them is rejected.
+
+**How LeafPeek may learn about the game — only these two ways:**
+
+- asking the operating system which windows exist and where they are;
+- taking pictures of the screen or of the game window.
+
+**Never allowed, anywhere in the framework:**
+
+- opening, reading or writing the game process's memory, or attaching to the process in any way;
+- sending keystrokes, mouse clicks or any other input to the game window;
+- changing, adding or removing any game file;
+- reading the game's data files while running (they are not needed);
+- reading, capturing or sending network traffic to or from the game, or asking the operating system about the
+  game's network connections (for example which server or port it is connected to);
+- asking the operating system anything about the game process other than its windows.
+
+**Ordinary things the framework does for itself, which are allowed:** drawing its own and programs' windows
+(including see-through overlays on top of the game); listening for the user's own global hotkeys (listening only,
+never sending); writing its own settings, logs and recordings; running AI models or other analysis on the user's
+own machine; and talking to other programs through its own interfaces (sections 5.5 and 12).
+
+**Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
+between LeafPeek's own parts (capture agent, engine, apps) over a network, but **only to addresses that the
+user or the hosting application has configured**. The framework never chooses a destination itself and contacts no internet
+service on its own. The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
+provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
+game above apply to it unchanged, and its code that takes pictures in the browser is reviewed like the platform
+layer. By default everything listens only on the same computer
+(`127.0.0.1`). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
+
+**Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
+(start, stop, which areas to send, how often); it has no command that could send input to the game or read
+anything but pictures and the window list. Apps and extensions receive values, events and, when they ask,
+pictures; never a window handle or any path back to the game's computer.
+
+**How the rules are checked:**
+
+- A test scans the framework's own source and fails if it finds the names of forbidden system functions:
+  process-memory functions, and input-sending functions such as `CGEventPost` and `CGEventPostToPid` on Mac
+  and `SendInput` on Windows. Functions used only to *listen* for hotkeys are not on the list. This test is an
+  early warning, not proof: a name built at run time would slip past it.
+- Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
+  these rules before it is merged.
+- **Extensions and programs** are other people's code and *could* break these rules on their own. The framework
+  cannot prevent that. The rules above are the framework's own promise; the developer documentation states them
+  plainly, and the same source scan is offered as a command (`leafpeek check-rules <folder>`) so authors can
+  run it on their own code.
+
+## 3. Terms used in this document
+
+- **Frame**: one picture of the game window, with the time it was taken and the window's position and size at
+  that moment.
+- **Drawing size**: the size, in game pixels, of the picture the game shows in its window, and of every frame. In a window it is the
+  resolution chosen in the game's options; in full screen it is the screen's size (section 5.1).
+- **Display mode**: how the game is currently drawing its interface: the scale, and the drawing method
+  (section 6.2).
+- **Anchor**: a distinctive piece of the game's artwork, such as the "LV." badge, used to find a panel and to
+  detect the display mode.
+- **Panel**: a part of the game's interface, such as the status bar, minimap or party list. Each has a **panel
+  definition** saying how to find it and where its areas are.
+- **Area**: a rectangle inside a panel that one reader reads, for example the EXP numbers.
+- **Reader**: a small module that reads one area, for example the EXP numbers on the status bar.
+- **Value**: one named thing the framework knows, such as `exp`, `level` or `map_name`. Every value has a **value
+  definition** saying its type and how changes to it are accepted (section 7.2).
+- **Reading**: one result from a reader: a value or `None`, the frame it came from, and the reason when it is
+  `None`. A reader never guesses.
+- **Observation**: all readings from one frame after they have been checked against each other (section 6.6).
+- **Game state**: the framework's current best knowledge of every value, built from observations.
+- **Session**: one continuous stretch of one character being played in one game window (section 7.4).
+- **Gap**: a stretch of time inside a session when values could not be seen, because capture failed or an area
+  was covered.
+- **Event**: a message saying something happened, such as `value_changed` or `session_started`.
+- **Template**: a stored, game-size description of a known piece of the interface, such as a digit, a letter or
+  an anchor, used to recognise it in a frame.
+- **Font set**: the set of templates for text that the operating system draws (section 9).
+- **Analyzer**: anything that turns a frame into readings (section 6.7). The built-in one is template matching
+  (sections 6.1 to 6.6); others might use a text-recognition library or an AI model.
+- **Engine**: one running copy of LeafPeek's analysis, state and events, following **one game window**. It has
+  no global state, so one process can run several engines (for example a web application serving many players).
+- **Frame stream**: frames, capture failures and window events sent from a capture agent, or from any program,
+  to an engine (section 5.5). It uses the same entries as a recording (section 14.2).
+- **Capture agent**: a small program that runs on the game's computer, takes pictures and sends them to an
+  engine as a frame stream.
+- **Extension**: a package that adds panel definitions, readers, value definitions, group checks, templates,
+  helpers or analyzers to an engine (section 12.6). The framework's own readers are added the same way.
+- **App**: a program that runs as its own process and connects to an engine through the app protocol (section
+  12.3). Apps are what other tools call plugins.
+- **Embedding application**: a Python program that runs an engine inside itself (section 12.2), such as a web
+  application.
+- **Program**: anything built on LeafPeek: an app or an embedding application.
+- **Host**: a program that runs an engine and manages apps (section 12.5).
+- **Platform layer**: the code that differs between operating systems, hidden behind interfaces.
+
+## 4. Overview
+
+```
+ game's computer                                  wherever the engine runs (same computer, another machine,
+ ───────────────                                  a container or virtual machine)
+ ┌──────────────────────────────┐                 ┌──────────────────────────────────────────────────────────┐
+ │ platform layer (one per OS)  │  frames, either │ ENGINE (one per game window)                             │
+ │ WindowFinder  FrameSource    │─ in-process ───►│  frame input ─► analyzer(s) ─► group checks             │
+ │ Permissions   Hotkeys        │  or as a frame  │   (local,       (built-in template     │                  │
+ │      capture agent ──────────│─ stream ───────►│    stream,       matching; others       ▼                  │
+ └──────────────────────────────┘                 │    replay)       optional)    game state, sessions       │
+                                                  │                                         │                  │
+                                                  │  extensions (own worker processes) ─► helpers ─► events  │
+                                                  └───────────────────────────────┬──────────────────────────┘
+                                                                                  │ app protocol / in-process
+                           ┌──────────────────────────────┬───────────────────────┼──────────────────────┐
+                           ▼                              ▼                       ▼                      ▼
+                     apps, each its own process     an embedding application   the host: runs an     tools: doctor,
+                     (any language; Python kit)     (e.g. a web application)   engine, starts and    recorder, labeller,
+                                                                               stops apps            compare, test kit
+```
+
+The engine is plain Python, numpy and OpenCV and runs the same on every operating system, including inside a
+Linux container: only capture needs the platform layer. Adding a new operating system means writing a new
+platform layer and, if the game's system-drawn text looks different there, adding a font set for it (section 9).
+
+## 5. Platform layer
+
+The core talks to the operating system only through these interfaces, defined in `leafpeek/platform/base.py`.
+Each operating system gets one implementation, and `leafpeek.platform.current()` picks the one for the
+system it is running on.
+
+```python
+class WindowFinder(ABC):
+    def find_game_window(self) -> GameWindow | None: ...
+    def refresh(self, window: GameWindow) -> GameWindow | None:   # current geometry, or None if it is gone
+
+class FrameSource(ABC):
+    def grab(self, window: GameWindow, timeout: float) -> CaptureResult: ...
+    def close(self) -> None: ...                                   # must return within a second
+    sees_through_other_windows: bool
+
+class Permissions(ABC):
+    def missing(self) -> str | None: ...   # a plain explanation of what the user must allow, or None
+    def request(self) -> None: ...         # shows the operating system's own permission prompt, if it has one
+
+class Hotkeys(ABC):                        # optional; a platform may report it as unsupported
+    def register(self, combo: str, callback) -> None: ...
+    def unregister_all(self) -> None: ...
+```
+
+A replay source (section 14.2) implements `WindowFinder` and `FrameSource` from a recording, so the whole
+pipeline can run without the game.
+
+### 5.1 Coordinates and sizes
+
+Two kinds of position are used, and every value says which it is:
+
+- **Screen position**: where the window is on the desktop, in the operating system's own units (points on Mac,
+  which can be negative on a second monitor). Used only to find and follow the window.
+- **Frame position**: a pixel inside a frame, counted from the top-left corner of the game's drawing area
+  (window title bar and border excluded). Everything above the platform layer uses frame positions.
+
+`GameWindow` holds the operating system's window identifier, the drawing area's screen position, and the
+**drawing size**. A `Frame` carries its own copy of that geometry from the moment it was taken, so a frame taken
+during a resize is never read with the wrong size.
+
+**A frame always has the drawing size, never the display's count of real pixels, and holds the game's own pixels.** On a
+Retina screen, a game that draws at 1366 × 768 is shown by macOS at 2732 × 1536 real pixels: each game pixel becomes a
+block of 2 × 2. Frames with that second enlargement would match no template. The CrossOver settings on this machine
+have no high-resolution-mode entry, so CrossOver's default (off) applies and the game draws at point size. Milestone 0
+confirmed this, and found that asking macOS for a picture at point size is not enough: the blocks can start half a
+point off, so macOS mixes neighbouring game pixels and the frame is blurred. The platform layer must therefore capture
+at the real-pixel size and keep one pixel of each block (section 5.3).
+
+**In full screen the frame is the whole screen, not the game's resolution** (milestone 0, question 4). The game's picture,
+drawn for the resolution chosen in its options, is stretched to fill the screen, keeping its shape, with black bars at the
+sides or above and below. The frame's drawing size is then the screen's size, and the bars are part of it. Section 6.2 says
+how the interface is found inside it.
+
+**Some frames must not be read** (milestone 0, question 1). While the window opens, closes, is minimised or changes size, a frame
+can have an odd size, include the title bar, or have the right size and hold a half-changed picture. The size alone does not tell:
+a full-screen frame has the screen's size, which may not be one of the game's sizes. The status bar's readers are protected by what they
+match: without the status bar's artwork where it belongs, they read nothing. Other panels, such as the minimap, can look whole in a
+half-changed frame, so their readers need a rule of their own, which is not designed yet.
+
+### 5.2 Capture results
+
+`grab()` returns a `CaptureResult`: either a frame, or one of these reasons with no frame:
+
+| Reason | Meaning | Effect (section 7.4) |
+|---|---|---|
+| `window_gone` | the window no longer exists | the session ends |
+| `minimized` | the window is minimized | a gap; the session continues |
+| `off_screen` | the window is entirely off every screen | a gap; the session continues |
+| `permission_missing` | the user has not allowed screen capture | a gap; the session continues; a `problem` event says what to allow |
+| `timed_out` | no picture arrived in time | a gap; the session continues |
+| `failed` | any other failure, with the operating system's message | a gap; the session continues |
+| `stream_lost` | a frame stream's connection dropped or stopped sending (section 5.5); recorded by the engine, not the agent | a gap; the session continues |
+
+When a source cannot see through other windows (`sees_through_other_windows` is false), anything on top of the
+game is in the picture. The core then relies on each reader checking its own area (section 6.3), and the doctor
+tool warns the user. Readers never assume the picture is clean.
+
+### 5.3 Mac implementation (first)
+
+- **Finding the window**: the window list from `CGWindowListCopyWindowInfo`, filtered by owning application.
+  Under CrossOver the game runs as the application "MapleStory Classic World"; a window matches when its owning
+  application's name contains "maplestory" (ignoring letter case). Window titles are not used, although the
+  reference project uses them: milestone 0 found a Discord window titled "...Maplestory Classic World -
+  Discord" taken for the game. Windows smaller than the game's smallest size, 800 × 600 points, are ignored
+  (the launcher, and thin strips and a 500 × 500 off-screen window the same application owns, which is the
+  only window while the game starts), the window layer is not used (it changes between runs),
+  and the largest match wins. The window's bounds include the macOS title bar, which the frame source leaves
+  out.
+- **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the PyObjC bindings.
+  Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
+  a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
+  start on an even or an odd pixel.
+  ScreenCaptureKit reports its result asynchronously. The Mac `FrameSource` hides that: it runs ScreenCaptureKit
+  on its own thread and `grab()` waits for the result up to its timeout. Apple has deprecated the older call the
+  reference project uses (`CGWindowListCreateImage`). Milestone 0 found that it still works on macOS 26, but ScreenCaptureKit
+  works too, so it is not used.
+- **Permissions**: macOS requires Screen Recording permission, given to the application that runs Python. When
+  running from source that is the terminal application, not LeafPeek. `Permissions.missing()` says so in plain
+  words and names the exact System Settings page. How recent macOS versions repeat the permission reminder is not recorded yet.
+- **Hotkeys**: deferred. Not needed for the first milestones.
+
+### 5.4 What a new platform has to provide
+
+A `WindowFinder` and `FrameSource` that pass the shared platform test suite (`tests/platform_contract/`). It
+checks, among other things, that:
+
+- a frame's size equals the reported drawing size;
+- pixel order is blue-green-red;
+- a closed window gives `window_gone`, a minimized one gives `minimized`;
+- moving the window to another monitor or across monitors with different scaling still gives correct frames;
+- `close()` returns promptly even while a capture is waiting.
+
+On Windows this includes handling Windows display scaling, so that the drawing size is the game's own and not
+the scaled one.
+
+### 5.5 Frames from somewhere else
+
+An engine does not care where its frames come from. Its **frame input** is one of:
+
+- **local capture**: the platform layer on the same computer (sections 5.1 to 5.4);
+- **a frame stream**: frames sent by a capture agent on another computer, or from the host computer into a
+  container or virtual machine;
+- **frames pushed by an embedding application**: `engine.submit(entry)`, for example a web application that
+  receives pictures from the player's browser through the browser's screen-sharing feature;
+- **replay** of a recording (section 14.2).
+
+**The frame stream** uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
+found or lost, each with its time from the capturing computer's clock. So anything that can be recorded can be
+streamed, and anything streamed can be recorded and replayed. It is carried over a WebSocket connection, an
+ordinary two-way network connection that web servers and browsers both support. One connection carries one game
+window's frames to one engine.
+
+**The capture agent** (`leafpeek capture-agent --to <address>`) is the platform layer plus a sender. It needs the
+operating system's capture permission, finds the game window and sends a frame stream. It obeys section 2: it
+accepts only instructions about capture.
+
+**Frames must stay lossless.** The game's lettering is one or two pixels wide, so frames are sent as PNG or
+another lossless format. Each frame entry says its format, and an engine refuses lossy formats (JPEG, video
+streams) for template reading with a `problem` event, rather than reading them badly. A browser's screen sharing
+must therefore take still pictures and encode them losslessly, not send its video stream.
+
+**Sending less.** A whole 1920 × 1080 lossless frame is a few hundred kilobytes, so 4 frames per second is a
+few megabytes per second: fine on one computer or a home network, heavy for a hosted service. So an engine can
+ask its capture agent to send **only certain areas** (the panels it has found plus a margin, as positioned
+crops), with **a whole frame at regular intervals** (every 5 seconds by default) and whenever the engine asks.
+The engine asks for a whole frame at start-up, after a window size change, and when a panel is lost. Panels that
+open later (the inventory, the party list, extension panels) are found in the next whole frame, so in this mode
+they are noticed up to one interval late. Analyzers that need whole frames, and programs that ask for frames
+(section 12.7), receive only the whole frames.
+
+The engine sends the agent only these instructions: **which areas to send** (a list of rectangles, or "whole
+frames"), **send a whole frame now**, **the interval between whole frames**, and **the frame rate**. Frame
+inputs that cannot take instructions (pushed frames, replay) are simply used as they arrive.
+
+**Frame rates.** LeafPeek supports 1 to 10 frames per second. Rules in this document that count passes or
+observations assume at least 1 per second; below that, an engine still runs but gives a `problem` event that
+events may be late or missed. Milestone 4 measures how low hosted services can usefully go.
+
+**A dropped stream.** If a frame stream's connection drops, or nothing arrives for 3 seconds, the engine records
+the capture reason `stream_lost` (section 5.2): a gap, with the session kept. The usual rules then apply,
+including the identity check after 10 seconds (section 7.4).
+
+**Security of the connection.** By default the engine accepts frame streams and app connections only from the
+same computer. Accepting them from other addresses must be turned on explicitly, and then requires a shared
+secret (a token given to both sides) and can use encrypted connections (TLS, the encryption used by web sites).
+Anything beyond that, such as user accounts, deciding which player may send to which engine, and keeping or
+deleting frames, is the responsibility of the hosting application, which can also put its own web server in
+front of LeafPeek. Inside a container, "the same computer" means the container itself, so the container
+image (`docker/`) listens on all of the container's addresses and therefore always requires a token.
+
+**Times and delays.** Event times are always the frame's own time from the capturing computer, so network delay
+never changes the order or timing of events, only how soon they are announced.
+
+## 6. Screen analysis
+
+An engine turns each frame into readings with an **analyzer**. Sections 6.1 to 6.6 describe the built-in
+analyzer, which matches templates of the game's own artwork and lettering. Section 6.7 describes how other
+analyzers plug in at the same point. Everything after the readings (group checks, acceptance, state, events,
+helpers) is the same whichever analyzer produced them.
+
+### 6.1 Engine loop
+
+One background thread in each engine runs a loop:
+
+1. If there is no game window, wait for the frame input to find one (local capture looks every 2 seconds).
+2. Get the next frame from the frame input. If there is no frame, pass the reason to the game state (it starts or
+   continues a gap) and go to the next pass. All readers work on pieces cut from one frame, so every reading in
+   one pass describes the same instant.
+3. Work out the display mode (section 6.2).
+4. Ask the panel finder where the panels are (section 6.3).
+5. Run every reader that is due.
+6. Build the observation (section 6.6) and hand it to the game state.
+
+The target is about 4 passes per second, configurable. If a pass overruns, the next one starts late rather than
+piling up. Each pass's timing is recorded for the health report.
+
+Slow readers (those that say `slow = True`, such as optional Tesseract-based ones) run on a separate worker
+thread with their own copy of the area, so they never delay the loop. Their results join the next observation
+and keep the time of the frame they came from. The game state accepts a reading only if no newer reading of the
+same value has been accepted already.
+
+### 6.2 Display mode: how the game draws its interface
+
+The game world fills the whole window. The interface is laid out on a 1024 × 768 area that is centred left to
+right along the bottom edge of the window, and is enlarged according to two in-game settings. The reference
+project documents both, and milestone 0 measures them directly:
+
+- **UI Size "Default"**: the interface is enlarged by window height ÷ 768, never below 1×, with smoothing.
+  At 1920 × 1200 that is 1.5625×.
+- **UI Size "Ideal"**: the interface is enlarged in whole steps only, copying pixels exactly: 1× below 1440
+  pixels tall, 2× from 1440 up. Ideal has no filter.
+- **"Default Ratio (Filter Applied)"**: under UI Size Default only, an extra sharpening step on the enlarged
+  interface, which also changes its contrast.
+
+**In full screen the picture is stretched** by the smaller of W ÷ w and H ÷ h, where the resolution is w × h and the frame
+W × H, and centred. What happens to the interface depends on UI Size (milestone 0, question 4):
+
+- **Default**: it is enlarged with the picture, with smoothing, so its scale in the frame is that stretch times the scale
+  the rules above give for h. Scales such as 1.3177× and 1.9467× appear and count as `smooth`, or `smooth_filtered` with the
+  filter on.
+- **Ideal**: it is not stretched. It stays at 1×, `exact`, centred along the bottom edge of the stretched picture.
+
+The resolution cannot be read from the frame's size, so in full screen the display mode finder tries the stretch of every
+resolution the game offers. Under Ideal, the step to 2× depends on the height of the stretched picture: on a screen 1440 pixels
+tall, 1024 × 768 in full screen is at 2× (`sizes-lg-2026-12-03`). At 2× every pixel is repeated exactly, so the frame is halved before anything is read,
+and extensions always see the interface at its normal size (`leafpeek/engine/analysis.py`).
+
+The **display mode** is therefore a pair: a scale, and a drawing method. The possible combinations are:
+
+| Scale | Drawing method | When |
+|---|---|---|
+| exactly 1× | `exact` | Ideal below 1440 tall, or Default at 768 tall. At 1× copying, smoothing and the filter all produce the same picture, so the drawing method is not a question; this is one display mode, not three. |
+| whole step above 1× | `copy` | Ideal from 1440 tall; also Default when height ÷ 768 happens to be whole (for example 1536 tall), where smoothing a whole-step enlargement, with or without the filter, may or may not differ from copying. Milestone 0 could not check this, because no screen here is tall enough |
+| any other scale | `smooth` | Default, filter off |
+| any other scale | `smooth_filtered` | Default, filter on |
+
+It is **detected, not configured**. The display mode finder takes the window's drawing size and lists the
+candidates for it: first the combinations the table above gives for that height (usually two or three), then,
+at lower priority, **the other whole step** (1× where the rule says 2×, and 2× where it says 1×). The reference
+project keeps that extra candidate on purpose, because a user's report showed Ideal drawing at 1× on a window
+1440 tall, where the rule says 2×. For each candidate, the finder draws the **anchors** (artwork such as the
+"LV." badge and the HP / MP / EXP labels, which look the same under every font set) and compares them with the
+frame. It keeps the candidate that matches clearly, and clearly better than the rest; a lower-priority
+candidate wins only if it alone matches. Candidates that produce identical pictures (as at 1×) are merged before
+comparing, so they can never tie. When no candidate wins for 20 passes in a row while a status-bar anchor is
+visible at some scale, a `problem` event and the doctor tool say so, with the scales that were tried, rather
+than staying silent.
+
+- **While unknown** (at start-up, after a window size change, or when no candidate wins), detection is tried
+  again on every pass, using whichever anchors are visible. Readers do not run until it is known, but panel
+  finding and gaps work as normal. If the status bar is covered at start-up, detection succeeds as soon as it is
+  uncovered.
+- **Once known**, the display mode is kept. Detection runs again, in the background of normal passes, only when:
+  - the window's drawing size changes (the mode becomes unknown at once);
+  - the status-bar anchors are found in their expected place but match the known mode poorly on 8 passes in a
+    row (this catches the filter being switched on or off, where the scale stays the same);
+  - a fixed panel that was present has been absent for 8 passes in a row (this catches switching between
+    Default and Ideal, which moves and resizes the status bar).
+
+  In the second and third cases the known mode is **kept unless another candidate clearly wins**. A covered
+  status bar produces no winner, so it can never cause a false mode change, and a reader failing never triggers
+  detection at all.
+- **A mode that drawing does not match.** When no candidate has won for 20 passes although a status-bar anchor is visible at
+  some scale (above), readers return `None` with the reason `unsupported_display_mode`, and the `problem` event suggests turning
+  the filter off if it is on. Detection goes on being tried. A covered status bar shows no anchor, so it only leaves the mode
+  unknown.
+
+**The filter can be drawn.** Templates under `smooth_filtered` are drawn from 1× templates, like `smooth` ones, and then
+sharpened as the game does it: the enlarged picture plus 1.1 times its difference from a copy blurred by 0.55 × scale
+pixels (the reference project's model). Milestone 0 found that this matches real filtered frames at 1.318× and 1.406× almost as closely as
+plain drawing matches unfiltered ones. No larger filtered scale has been recorded, so a filtered mode at a scale whose
+frames do not match stays `unsupported_display_mode` (above), and is not guessed.
+
+Every reader is given the display mode and draws its templates with it.
+
+### 6.3 Panels and the panel finder
+
+A **panel definition** says how to find a panel and where its areas are:
+
+```python
+class PanelDefinition(ABC):
+    name: str                         # "status_bar", "minimap", ...
+    movable: bool                     # False: fixed to the interface area; True: the player can move it
+    anchors: list[TemplateRef]        # the artwork used to find it
+    areas: dict[str, AreaSpec]        # area name -> rectangle at 1×, relative to the anchors
+
+    def locate(self, frame: FrameView, mode: DisplayMode, last: PanelPlace | None) -> PanelPlace | None:
+        ...                           # default implementation: search for the anchors; subclasses may override
+```
+
+The panel finder runs every panel definition, built-in or from an extension, the same way:
+
+- **Fixed panels** (the status bar along the bottom): found from their anchors, then checked cheaply on every
+  pass by comparing a small patch at the known spot. Searched again only when the check fails or the display
+  mode changes.
+- **Movable panels** (minimap, party list, quest helper): found by their title bars or corners, with the same
+  "remember, check cheaply, search again on failure" pattern.
+- A panel that is closed or hidden is reported as **absent**, and its readers do not run.
+
+Finding a panel's anchors does not prove its contents are visible: an inventory window can cover the EXP numbers
+while the "LV." badge stays in view. So **each reader also checks its own area** before reading, using the
+surrounding structure it expects (for example the brackets and bar edges around the EXP numbers). If that check
+fails, the reading is `None` with the reason `covered`.
+
+### 6.4 Readers
+
+A reader reads one area and nothing else:
+
+```python
+class Reader(ABC):
+    name: str                         # "exp_text", "level_badge", "hp_text", ...
+    panel: str                        # which panel it reads from
+    area: str                         # which area of that panel
+    produces: list[str]               # the values it reads, each with a value definition (section 7.1)
+    interval: float                   # how often it needs to run, in seconds
+    slow: bool = False                # True: runs on the worker thread (section 6.1)
+
+    def read(self, area: AreaView, mode: DisplayMode, fonts: FontSet) -> Reading: ...
+```
+
+`AreaView` is the area's pixels (a read-only numpy array, so one reader cannot spoil the frame for another),
+its frame position, and a helper for drawing and matching the reader's templates in the current display mode.
+
+Rules every reader follows, built-in or from an extension:
+
+1. **Never guess.** If any character is doubtful, the value is `None` and the reason is recorded. A wrong value
+   is far worse than a missing one, because every program trusts it.
+2. **Check its own area is visible** (section 6.3).
+3. **Only checks that need nothing else.** For example, HP must not exceed max HP. Checks that need other values
+   belong to group checks (section 6.6).
+4. **No memory of earlier frames.** Comparing with earlier values is the game state's job.
+5. **Pure function of its inputs**, so it can be tested on saved frames without a running game (section 13).
+
+Characters are recognised by comparing against templates of the game's own lettering drawn in the current display
+mode, the same idea as the reference project. General-purpose text recognition (Tesseract) is allowed only for
+free text that can be checked against a known list, such as map names (section 11). It is optional, and any
+result not in the list is `None`.
+
+**Readers that run only when needed.** A reader can supply a cheap `changed(area, last_area)` check. The loop then
+runs the full reader only when that check says the area changed, plus at its `interval` as a safety net. The map
+name reader uses this: it compares the minimap title area with the last pass, and reads the name only when that
+area changes, or every 30 seconds.
+
+### 6.5 Built-in panels and readers
+
+These ship with the framework and are added through the same extension interface as any other:
+
+- **Status bar**: EXP (number and percentage, or percentage only, because the game can show either format),
+  level, HP (current/max), MP (current/max), character name and job.
+- **Minimap**: map name.
+- **Inventory** (when open): mesos.
+- **Inventory** (when open): the chosen tab, the mesos, and the item and count of each visible slot, as one value, `inventory`. Items are recognised by a fingerprint of their picture (`leafpeek/tables/pictures.json`),
+  which is the same in the inventory and in shops. Equipment improved with a scroll looks the same; its description tells them apart. A slot is known, empty or unknown, and a count that the mouse hides in part is not read.
+- **Item descriptions** (when the mouse is on an item): name, +N and gender, and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
+  second. The background is see-through, so only pixels with exactly a text's colour count. Equipment is read completely or not at all, because a missing line would look like a missing stat.
+- Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value; a test fails when a new reader is not added to it.
+- **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`).
+  Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
+- **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
+  background colour, so a covered row is None and never a shorter text. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
+- **Party list**: party size.
+
+### 6.6 Observation and group checks
+
+All readings from one frame are combined into one **observation**. Checks that need more than one value from the
+same frame are **group checks**, registered like readers:
+
+```python
+class GroupCheck(ABC):
+    values: list[str]                 # the values this check covers; they are accepted or held together (7.2)
+    frequent: bool                    # whether the group's value_changed event is frequent (7.6)
+
+    def check(self, readings: dict[str, Reading]) -> dict[str, Reading]: ...  # may set readings to None
+    # Acceptance rules for the group as a whole (7.2); each sees every value in the group.
+    def is_unusual(self, old: dict, new: dict) -> bool: ...
+    def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided"]: ...
+    def identity_signal(self, old: dict, new: dict) -> bool: ...     # True: may be a different character (7.4)
+    def continuity(self, old: dict, new: dict) -> bool | None: ...   # True: looks like the same character (7.4)
+```
+
+Built-in group checks:
+
+- **Level and EXP** (`level`, `exp`, `exp_percent`, `exp_format`): the EXP number and percentage must agree with
+  the EXP needed for that level (section 11), within the rounding the game uses for the percentage. If they
+  disagree, all of them are `None` in this observation, so EXP from after a level-up can never be paired with the
+  level from before it. At a level the EXP table does not yet cover, this check is skipped and the readings are
+  accepted on the readers' own strictness.
+  **Exception, percentage-only display.** The EXP reader reports `exp_format`, the layout it **positively
+  recognised** from the bracket structure around the numbers: `number_and_percent` or `percent_only`. Only when
+  it recognised `percent_only` does the group need just `level` and `exp_percent`; `exp` is then worked out from
+  the table and marked **estimated**. In the `number_and_percent` layout, an unreadable EXP number makes the whole
+  group `None`; it never falls back to an estimate. When one end of a comparison is estimated, a difference
+  within the percentage's rounding error counts as no change, so switching between exact and estimated values
+  never looks like a fall or a rise.
+- **HP and MP**: current must not exceed maximum.
+- **Party**: size must be in range.
+
+### 6.7 Other analyzers: swapping and comparing ways to read the screen
+
+The built-in template matching is one way to read the screen. People will want to try others: a general
+text-recognition library, or an AI vision model running on the user's own machine through llama.cpp or Ollama.
+These plug in through one interface:
+
+```python
+class Analyzer(ABC):
+    name: str
+    produces: list[str]                # the values it can read
+    slow: bool                         # True: runs on a worker, at its own lower rate (section 6.1)
+    guesses: bool                      # True if it can return a confident wrong answer (most AI models)
+
+    def analyze(self, frame: FrameView, context: AnalysisContext) -> dict[str, Reading]: ...
+```
+
+`AnalysisContext` offers what the built-in analyzer already worked out for this frame (display mode, panel
+places), which an analyzer may use or ignore. An analyzer that reads one area can simply be a reader (section
+6.4); the analyzer interface is for approaches that look at the whole frame at once.
+
+- **Choosing.** The engine's settings say which analyzer provides each value. By default it is the built-in one.
+  Only the chosen analyzer's readings reach the game state. **All the values of one group check (section 6.6)
+  must come from the same analyzer**, so a group is never put together from different frames.
+- **Slow analyzers** run at their own rate. Their readings keep the time of the frame they came from, and are
+  used only if no newer reading of the same value has been accepted already (section 6.1). Events from them may
+  therefore carry a frame time earlier than the event just before them; programs order events by sequence
+  number, never by time.
+- **Shadowing.** Any other analyzer can run **alongside** in shadow mode: its readings are logged and compared
+  with the chosen one's, but never reach the game state. This tries an analyzer on live play without risk.
+- **Never guessing.** Readings from every analyzer go through the same group checks. An analyzer that says
+  `guesses = True` (most AI models) can be chosen for a value only with an **agreement rule**: its reading is used
+  only when another analyzer, running alongside, reads the same value from the same frame. Confirming by later
+  frames is not enough, because a model can repeat the same wrong answer every time. Until `leafpeek compare`
+  shows it makes no wrong values, such an analyzer is meant to run in shadow mode.
+- **Comparing.** `leafpeek compare` runs several analyzers over the same labelled recordings and reports, for
+  each value and each display mode: wrong values, the share read, and time per frame (section 13). That is how a
+  new analyzer earns being chosen.
+- **Where they run.** Third-party analyzers are extensions, so they run in their own worker process (section
+  12.6). An analyzer that talks to an AI model running on the same computer is allowed (section 2). One that sends
+  frames to someone else's online service is the user's or hosting application's choice to configure; LeafPeek
+  ships none.
+
+## 7. State and event layer
+
+**What exists now** (milestone 2 part 1, `leafpeek/engine/state.py`): accepting changes, gaps, sessions, the identity check and
+numbered events, inside one process, and subscriptions (7.6) without reconnecting. The `estimated` mark, a record of when each gap started and ended (7.3), and the
+display-mode, panel and extension events come later.
+
+### 7.1 Value definitions
+
+Every value the framework knows about has a definition, supplied by whoever supplies its reader:
+
+```python
+@dataclass
+class ValueDefinition:
+    name: str                          # "exp", "map_name", or an extension's own, e.g. "mybuffs.active"
+    type: type                         # int, str, a dataclass, ...
+    frequent: bool                     # True: changes many times a minute (affects queue limits, section 7.6)
+    identity: bool = False             # True: identifies the character (only the character name)
+    is_unusual: Callable[[old, new], bool] = never      # which changes must be confirmed (7.2)
+    resolve: Callable[[old, held, later], str] = same_or_back   # "confirm", "back" or "undecided" (7.2)
+```
+
+Values are kept and compared later, so they must be of a kind that cannot change: numbers, text, tuples, frozensets and so on, but not
+lists or arrays. A reader that returns anything else has its reading refused.
+
+A value that belongs to a group check uses the group's rules instead (section 6.6), because rules such as "EXP
+falls without a level change" need several values at once. Extension values are named with the extension's
+prefix (`mybuffs.active`), so they cannot clash with built-in names.
+
+### 7.2 Accepting changes
+
+The game state holds, for every value, the last **accepted** value, when it was read, and whether its area is
+currently visible.
+
+**Accepting a change depends on what kind of change it is**, not on a fixed count of readings. (The reference
+project works this way; a "same value twice in a row" rule would rarely confirm anything during fast play, and
+would not stop a template defect that gives the same wrong value every time.)
+
+- A change the `is_unusual` rule does not flag is **accepted at once**.
+- An **unusual** change is **held**. Each later observation that contains the value is judged by the `resolve`
+  rule, which sees the old accepted value, the held value and the later reading, and answers **confirm** (accept
+  the held change, then judge the later reading normally), **back** (throw the held change away, with nothing
+  announced) or **undecided**. After 3 undecided observations the held change is thrown away. The default rule
+  confirms when the later reading equals the held value and goes back when it equals the old one.
+- **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
+  whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
+- The real protection against wrong values is the readers' strictness and the group checks. The holding rule
+  only filters out one-frame accidents.
+
+The built-in rules:
+
+The built-in rules (EXP keeps rising during play, so "the same EXP again" cannot be required):
+
+| Change | Unusual? | Confirm | Back |
+|---|---|---|---|
+| EXP falls, same level | yes | a later reading at the same level is **still below the old accepted EXP** | a later reading at or above the old accepted EXP (the fall was a misread) |
+| EXP rises by more than 15% of the level in one step, same level | yes | a later reading at the same level is at or above the held EXP | a later reading below the held EXP |
+| level rises | yes | a later reading shows the held level, with EXP at or above the held EXP | a later reading shows the old level |
+| level falls | **never accepted within a session**: levels never go down in the game. A lower level is thrown away as a misread, and it is also an identity signal (7.4), since it may be a different character | — | — |
+| `character_name` changes | yes | the same new name is read again | the old name is read again |
+| everything else built-in | no | — | — |
+
+**When only the level cannot be read**, because it has a digit that was never seen or the mouse pointer is on it, the group's `complete` rule works it out: the EXP and its percentage tell how much EXP the level needs.
+Each level needs more than the one before (10% at levels 41 to 43). Below 0.5% they are not exact enough, so after such a level-up the EXP waits until then. Two level-ups in that time can count as one until the level is read again. Without it, the first level with a new digit stopped the EXP too. It needs an accepted level, so LeafPeek cannot start at such a level.
+
+These rules belong to the status bar's group check and value definitions, not to the core. The core only applies
+whatever rules each value or group supplies.
+
+### 7.3 Visibility and gaps
+
+**Hidden or covered values keep their last accepted value**, together with the time it was read and a flag
+saying the area is not currently visible. A program can tell "EXP is 12,345, read 0.4 s ago" from "EXP was 12,345
+when the inventory covered the bar 3 minutes ago".
+
+A **gap** is recorded for a value whenever its area is not seen for a while, either because capture failed
+(section 5.2) or because the area was covered or its panel was absent. The game state records the start and end
+of each gap. Change events that cross a gap carry `across_gap = True`, so a program knows things may have
+happened that could not be seen.
+
+**The first value in a session.** A value has no accepted value until the first observation in the session that
+contains it. That first accepted value is announced as `value_changed` with `old = None` and `first = True`. It
+is never treated as a change from anything, so the helper library never turns it into an EXP gain, a level-up
+or a death. If the status bar is covered when a session starts, nothing about it is known or announced until it
+is uncovered.
+
+`state.snapshot()` returns an unchangeable copy of everything, safe to use from any thread.
+
+### 7.4 Characters and sessions
+
+A **session** is one continuous stretch of one character in one game window.
+
+**A session starts** when a game window is found. The character name is not needed to start it: it is filled in
+when it is first read, and that first reading never ends the session.
+
+**A session ends**, and a new one starts, only when:
+
+- the window is gone (`window_gone`), or a window with a different operating-system identifier becomes the game
+  window (for example after restarting the game);
+- the character changes: a different character name is confirmed (section 7.2).
+
+**Capture failures do not end a session.** `minimized`, `off_screen`, `timed_out`, `failed` and
+`permission_missing` start a gap instead (section 7.3). The session, and every accepted value, carries on when
+pictures return.
+
+**Guarding against a character switch.** Switching characters can show the new character's level and EXP before
+the name is read clearly. To stop the new character's values being accepted into the old session:
+
+- the game state enters **identity check** when any of these happens:
+  - a character name is read that differs from the session's name;
+  - a group check reports an identity signal (the status bar's: a lower level is read);
+  - capture has failed continuously for more than 10 seconds (a capture gap, section 5.2);
+  - the status bar has been absent for more than 10 seconds (the character-select screen hides it).
+
+  A name area that is merely covered or unreadable while the status bar is present does not start an identity
+  check by itself. Nor does any of these causes when the same frame shows the session's name.
+- during identity check, every value, built-in or from an extension, is held and nothing is announced;
+- it ends in one of these ways:
+  - **the name is read**: the same name confirms the old session, and held values are then judged by the normal
+    rules (a lower level is thrown away as a misread). A different, confirmed name ends the session and starts
+    a new one, and the held values become the new session's first values (`first = True`);
+  - **the name is not read within 30 seconds of the status bar being visible again** (for example when no font
+    set can read it, as may happen under Whisky): the group checks' `continuity` rules decide. For the status
+    bar, the same level and EXP at or above the old value means the same character, and the session continues.
+    Anything else, or no answer, ends the session and starts a new one with the character unknown. Either way a
+    `problem` event says the name could not be read.
+
+The session's name is filled in by the first name reading of the session without any identity check. If the
+name is never readable, sessions still work, but a character switch is detected only through the continuity
+rules.
+
+**The game state never compares values across a session boundary.** Every value and event carries its session
+identifier.
+
+### 7.5 Events
+
+Every event carries: its kind, the session identifier, the time of the frame it came from, and a **sequence
+number** that increases by one with each event.
+
+**Framework events:**
+
+| Event | Carries |
+|---|---|
+| `session_started`, `session_ended` | why the session ended; character name if known; window size |
+| `game_window_found`, `game_window_lost` | window size |
+| `new_item` | an item that the tables do not have, the first time it is seen |
+| `capture_paused`, `capture_resumed` | the capture-failure reason; the length of the gap |
+| `display_mode_changed` | old and new scale and drawing method |
+| `panel_shown`, `panel_hidden` | panel name |
+| `identity_check_started`, `identity_check_ended` | outcome: same character or different character |
+| `problem` | a plain explanation: missing permission, a lossy frame format, an extension or app that was turned off, and so on |
+| `value_added`, `value_removed` | a value that appeared or disappeared because an extension was added or removed while running (12.6) |
+| `helper_restarted` | a helper's process was restarted; its totals count again from now (12.6) |
+| `events_dropped`, `subscription_closed` | see section 7.6 |
+
+**Value events**, the same for every value, built-in or from an extension:
+
+| Event | Carries |
+|---|---|
+| `value_changed` | value name, old and new value, `first`, `across_gap`, `estimated`; for a group, all of the group's values together in one event |
+
+Programs subscribe either to all `value_changed` events or to one value (`value_changed:hp`).
+
+**Helper events** (section 8), such as `level_up`, `exp_progress` and `died`, are produced by the helper library
+from value events. Extensions may produce their own events, named with their prefix.
+
+**Order of events from one observation**, always:
+
+1. session events;
+2. capture, display-mode, panel and identity-check events;
+3. `value_changed` events, in the order values were registered (built-in values first: the level-and-EXP group,
+   then HP, MP, the rest);
+4. helper events, in helper order (section 8): a helper always comes after the helpers it requires, and helpers
+   that do not depend on each other are ordered by name. Built-in: `level_up`, then `exp_progress`, then the
+   death events.
+
+Events are delivered in sequence-number order.
+
+### 7.6 Subscriptions and delivery
+
+Every app connection (section 12.3), and every call to `on()` or `subscribe()` in an embedding application
+(section 12.2) or in the app kit, creates its own **subscription**, with its own queue and its own copy of every
+matching event. The rules below are the same for all of them. Subscriptions never share or steal events from each other, so a program can use both
+callbacks and polling, for different or even the same events, without anything going missing.
+
+- **Callbacks** (`on(kind, function)`): each callback subscription has its own delivery thread, so a
+  callback that is slow or never returns holds up only itself. An exception in a callback is logged and does not
+  stop delivery.
+- **Polling** (`sub = subscribe(kinds)`, then `sub.poll()`): returns the events queued since the last call,
+  on the caller's own thread. This is the way for programs with windows: on Mac, Tk and Qt must run on the main
+  thread, and window contents must not be changed from other threads. A Tk program calls `sub.poll()` from a
+  timer in its own main loop (`root.after`). The example overlay shows this.
+
+**When a subscription falls behind:**
+
+- **Every event kind is either frequent or not.** `value_changed` is frequent for values marked `frequent` (HP,
+  MP, mesos) and for groups marked frequent (level and EXP). Helpers and extensions declare a frequent flag for
+  each event kind they produce (`exp_progress` is frequent; `level_up` and `died` are not). Framework events are
+  not frequent.
+- **Frequent events** are limited to 1,000 waiting per subscription. Past that, the oldest frequent event is dropped, and one `events_dropped`
+  event says which kinds and how many. The program can catch up from `state.snapshot()`.
+- **All other events are never dropped.** If more than 10,000 events of any kind are waiting, the subscription is
+  treated as stuck: it is closed, the framework logs it, and the program's next `poll()` (or, for a callback, a
+  final call) receives `subscription_closed` with the reason. A stuck program therefore cannot use up all memory,
+  and nothing is ever dropped silently.
+
+**Reconnecting.** Every time an engine starts, it gets a new random **run identifier**, which `hello` reports and
+every `resume` must include. Sequence numbers belong to one run. An app resuming with a different run identifier
+(the engine was restarted) receives `events_dropped` with the reason `engine_restarted` and a fresh snapshot.
+Each engine keeps its most recent events (the last 10,000, or the last 10 minutes, whichever is
+less). An app that loses its connection reconnects with the last sequence number it received and gets every
+event after it, so a short network drop loses nothing. If the events it missed are no longer kept, it receives
+`events_dropped` and a fresh state snapshot instead.
+
+## 8. Helper library
+
+`leafpeek.helpers` contains analyses that many programs need. Helpers are optional, are written using only the
+public interface (section 12), and are turned on by the programs that want them. Anyone can write another helper
+the same way.
+
+**What exists now** (milestone 2 part 3, `leafpeek/helpers/`): the helpers below, turned on with `Engine(helpers=[...])` when the engine is made, inside the
+engine's process and without a time limit. No recording shows a death yet, so the death rules are tested only with made-up values.
+
+Helpers do **not** use ordinary subscriptions, which deliver later on another thread. They use the public helper
+interface, which runs in the engine right after each observation's value events, so their events get
+sequence numbers in the same observation's block:
+
+```python
+class Helper(ABC):
+    name: str
+    requires: Sequence[type[Helper]]   # helpers whose events this one needs; turned on automatically
+    produces: Mapping[str, bool]       # event kind -> frequent? (section 7.6)
+
+    def on_observation(self, events, state, emit) -> None: ...   # emit("level_up", old=41, new=42)
+```
+
+`events` holds the observation's framework and value events, followed by the events of every helper this one
+requires. Helpers run in dependency order, so asking for `deaths` turns on `exp_progress` too, and the order in
+which programs ask for helpers makes no difference. `on_observation` must finish quickly, under the same time limit
+as readers (section 12.6).
+
+### 8.1 Level-ups
+
+`level_up` (old and new level) is produced when the level-and-EXP group's accepted level rises. Never for
+`first = True` values, never across a session boundary.
+
+### 8.2 EXP progress
+
+Produces `exp_progress` for each accepted change of the level-and-EXP group:
+
+- **Net progress** between the two accepted values. Within one level: new EXP − old EXP. Across level-ups: the
+  rest of the old level (EXP needed for old level − old EXP), plus the full EXP of any levels in between, plus the
+  new EXP. **It is negative when EXP was lost**, for example on death.
+- `across_gap` from the value event: true when the bar could not be seen in between, so gains and losses in that
+  time could not be told apart. The amount is still the correct net change.
+- `estimated` when either end was worked out from a percentage (section 6.6), or when the EXP table does not cover the old level. Its total is then worked out
+  from the last EXP and percentage before the level-up, which is exact to about 0.01% when the bar is nearly full.
+
+The helper also keeps running totals for the session: **net progress**, **gained** (the sum of the positive
+steps) and **lost** (the sum of the negative steps). A program chooses which to show. The EXP tracker example
+shows EXP per hour from **gained** and notes losses separately, as the reference project does. Gross EXP (every
+single gain before death losses) cannot be seen from the status bar; a later design may get it from the "You
+received EXP (+N)" chat lines (section 18).
+
+### 8.3 Deaths
+
+The death helper (which requires `ExpProgress`) follows each session through three states: **alive**,
+**possibly dead** and **dead**. It works only from accepted values and the current HP. A character whose first HP reading is 0 starts **dead** without
+anything being announced, and returns to alive without `revived`.
+
+| From | To | When | Event |
+|---|---|---|---|
+| alive | possibly dead | HP shows 0 | none |
+| possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations | `died`, once |
+| alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed | `died`, once |
+| possibly dead | alive | HP shows more than 0 | none |
+| dead | alive | HP shows more than 0 | `revived` |
+
+- An EXP fall while HP was readable and above 0 all the time is **not** a death: the EXP had been misread.
+- `died` carries the EXP lost, when the fall was seen (the size of the negative `exp_progress` step). The
+  helper does not need the game's death-penalty rules: it measures the fall.
+- Otherwise `exp_lost` is `None`, and an EXP fall accepted later, while dead or after the revival and before any EXP gain, belongs to the same death and is
+  reported by `death_updated`, carrying `exp_lost`.
+- A second `died` can only happen after `revived`, so one death is never announced twice, and a second death
+  is always announced.
+- `died` comes after the `exp_progress` event from the same observation, because the death helper runs after
+  the helper it requires.
+- A death that happens and recovers entirely during a gap cannot be seen. A death whose EXP fall is seen only
+  `across_gap` is reported as `died` with `across_gap = True`, because the fall could in principle have another
+  cause. Both limits are documented for program authors.
+
+### 8.4 Rates and gain messages
+
+`Gains` tells each EXP, party bonus, meso and item message once (`exp_received`, `mesos_gained`, `item_gained`). The reader gives the lines on screen, newest first, as the value
+`gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
+out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds.
+
+
+`RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
+gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
+
+## 9. Two kinds of text in the game
+
+This matters for every text reader. It was found by looking at the installed Mac version.
+
+1. **Text drawn as artwork**: the LV badge, the EXP-bar digits, damage numbers, button labels. These are images
+   in the game's data and look the same everywhere.
+2. **Text drawn by the operating system's font engine**: character names, chat, the "You received EXP" lines,
+   tooltips. The game asks Windows for Arial. On Mac the game runs inside CrossOver (based on Wine). Its
+   settings replace Arial with Bitstream Vera Sans, but the recorded frames show real Arial (milestone 0, question 7).
+   Why is not known; another Mac may differ. These letters can therefore have different shapes depending on **how
+   the game is run**, not just on which operating system the player uses. Mac players also use Whisky (another
+   Wine-based tool, font substitutions not yet checked) or Parallels (real Windows, so real Arial).
+
+The framework therefore keeps several **font sets** for system-drawn text, such as `crossover` and `windows`,
+and **detects which one applies from the frames**: it tries each font set on the character name in the status
+bar and keeps the one that reads it cleanly. A setting can force a particular font set. Artwork templates are
+shared by every font set. Display-mode detection uses only artwork, so it never depends on the font set.
+
+The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
+font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text, and did not
+identify the map name's font.
+
+## 10. Templates
+
+- **Stored at game size (1×)** as small bitmap descriptions (which pixels are ink, in what colour, how wide each
+  character is), like the reference project's font files. They are never stored at a particular window size.
+- **Drawn at the current display mode when needed**: enlarged by the display mode's scale using the same method
+  the game uses (exact pixel copy, smoothing, or smoothing plus the filter's sharpening), then compared with the
+  frame. Drawn templates are cached per display mode.
+- **The filter needs no templates of its own**: milestone 0 showed it can be imitated closely enough (section 6.2).
+  A display mode that drawn templates do not match makes the affected readers return `None` with the reason
+  `unsupported_display_mode`, which the doctor tool reports.
+- **Built from lossless frames** by a tool (`leafpeek build-templates`) from labelled frames. The game's own
+  screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
+  they are **never** used to build templates.
+- **Extensions ship their own templates** inside their own package, in the same format, and refer to built-in
+  templates (digits, letters) by name rather than copying them.
+- Templates are kept as small as possible: single characters and small anchors. They are pieces of Nexon's
+  artwork, so the repository holds only what is needed to read the screen.
+
+## 11. Fixed game data
+
+- **EXP needed per level**: needed for the level-and-EXP group check and for EXP progress across level-ups.
+- **Known map names**: needed to check map-name readings.
+
+**Source.** The best source is meowdb.com, run by NiaDB (`meowdb.com/msclassic/guides/exp-table-level-1-to-100`
+for EXP, the same source the reference project uses). NiaDB's reuse policy (`meowdb.com/reuse`, checked
+2026-12-01) allows reusing individual facts with credit linked to the exact page used, but requires permission
+to republish a whole data file or catalog, and its terms forbid collecting data from the site with scripts
+without permission. So:
+
+1. **First, our own tables from frames**, so work is never blocked. `leafpeek build-tables` reads labelled
+   recordings:
+   - **EXP per level**: every frame that shows both the EXP number and the percentage limits the EXP needed for
+     that level to a narrow range (EXP ÷ percentage, allowing for the percentage's rounding). Several frames at
+     one level narrow it further. The table records, for each level, the narrowest range found (often a single
+     figure), and which recordings it came from.
+   - **Map names**: the minimap titles seen in recordings, as labelled by hand.
+
+   This is a quick, partial version. At levels the table does not cover, the level-and-EXP group check skips the
+   table check (section 6.6), percentage-only display cannot estimate EXP, and `exp_progress` across such a
+   level-up is estimated from the percentage (section 8.2), or `None` with the reason `table_missing` when
+   that is not possible.
+2. **Then, NiaDB's permission.** Once the repository is public, the project asks NiaDB (by email to
+   contact@meowdb.com, subject "Permission request: LeafPeek", as their policy describes) to include their EXP
+   table and map list. If they agree, the tables are copied with the credit and links they ask for, and checked
+   against our own frame-built figures wherever both exist. If they do not, the frame-built tables stay.
+
+**Items** (`leafpeek/tables/items.json`) are looked up one at a time, as they are seen in the game: the full name, NiaDB's number and the page it came from (`docs/items.md`). `item_gained` events carry the full name and the number.
+
+Tables are stored in `leafpeek/tables/`, each with its source, the date taken, the game version checked
+against when it is known, and any credit required. The framework never fetches anything while running. Extensions can ship their
+own tables the same way.
+
+## 12. Developer interface
+
+### 12.1 Three ways to build on LeafPeek
+
+| Way | What it is | Language | Can it stop other programs? | Added while running? |
+|---|---|---|---|---|
+| **App** (12.3) | its own process, connected to an engine through the app protocol | any; a Python kit is provided | no: it is a separate process | yes |
+| **Embedding application** (12.2) | a Python program that runs engines inside itself, such as a web application | Python | it owns the engines it runs | — |
+| **Extension** (12.6) | adds panels, readers, values, group checks, helpers or analyzers to an engine | Python | no: third-party extensions run in their own worker processes | yes |
+
+Most tools should be apps. Embedding is for applications that manage engines themselves, such as a hosted web
+service. Extensions are only for teaching the engine to read or work out something new.
+
+### 12.2 Embedding the engine
+
+**What exists now** (milestone 2 part 2, `leafpeek/engine/`): `Engine` with `LocalCapture` and `Replay`, `start()`, `stop()`, `on()`, `subscribe()` and
+`state.snapshot()`. An event's details are in `event.data`, for example `event.data["new"]["level"]`. `wait()` waits for the end of a recording.
+`PushInput` takes pictures as PNG or arrays. `serve_apps`, frame streams, engine names and `leafpeek.start()` come later.
+
+```python
+import leafpeek
+
+engine = leafpeek.Engine(
+    frames=leafpeek.LocalCapture(),            # or StreamInput(listen=...), Replay(path), PushInput()
+    serve_apps=None,                             # or an address, to let apps connect to this engine (12.3)
+)
+engine.start()                                   # runs in the background and returns at once
+
+@engine.on("value_changed:level")                # callback, decorator form
+def level(event):
+    print(f"Level {event.new} at {event.time}")
+
+sub = engine.subscribe(["value_changed:map_name", "panel_hidden"])   # polling, for programs with windows
+for event in sub.poll(): ...
+
+state = engine.state.snapshot()                  # current values at any time, from any thread
+state["exp"].value, state["exp"].read_at, state["exp"].visible
+
+engine.stop()
+```
+
+- **Several engines in one process.** LeafPeek keeps no global state: settings, templates in use, extensions
+  and subscriptions all belong to an engine. A web application serving many players runs one engine per game
+  window it is sent, in one process or spread over many, as it chooses.
+- **Engine names.** Each engine has a name. One LeafPeek server can serve several engines: a frame stream
+  connects to `/engines/<name>/frames` and an app to `/engines/<name>/apps`. The embedding application decides
+  which names exist; it may create an engine when a stream for a new name arrives, after its own checks.
+- **Pushing frames.** With `PushInput()`, the application calls `engine.submit(entry)` with frame-stream entries
+  (section 5.5) it received in its own way.
+- `leafpeek.start()` remains as a shortcut for the common case: one engine with local capture.
+
+### 12.3 Apps and the app protocol
+
+An app is any program that connects to an engine. The **app protocol** is JSON messages over a WebSocket
+connection, so apps can be written in any language. The Python kit wraps it in the same calls as embedding:
+
+```python
+from leafpeek.app import connect
+
+peek = connect()                                # the host passes the address and token; or connect("ws://...")
+
+@peek.on("value_changed:map_name")
+def moved(event):
+    print("Now in", event.new)
+
+peek.run_forever()                              # or peek.subscribe(...).poll() from a window's own timer
+```
+
+The protocol's messages:
+
+- **hello**: the protocol version, the app's name and version, and the token when one is required;
+- **subscribe / unsubscribe**: event kinds, as in section 7.6;
+- **events**: delivered in sequence-number order, under the limits of section 7.6;
+- **resume**: reconnect from a sequence number (section 7.6);
+- **snapshot**: the current state;
+- **frames** (only if the engine allows it): read-only pictures at a stated rate (section 12.7);
+- **settings**: the app's own settings, as given by the host (section 12.5), and a message when they change;
+- **goodbye**: either side closing, with a reason.
+
+The protocol offers nothing that acts on the game or on the engine's analysis. An app can only listen and ask.
+
+**Apps with windows** (such as an overlay) run wherever their window should appear. With a remote engine, the
+overlay app runs on the game's computer and connects to the engine across the network, just as the capture agent
+does.
+
+### 12.4 Using helpers
+
+Helpers run in the engine (section 8). An app asks for the helpers it needs when it connects, and their events
+are then delivered like any other:
+
+```python
+peek = connect(helpers=["exp_progress", "deaths"])
+peek.on("died", lambda e: print("Lost", e.exp_lost))
+
+from leafpeek.helpers import RateTracker       # rates are worked out in the app itself
+per_hour = RateTracker(window_minutes=10)
+peek.on("exp_progress", lambda e: per_hour.add(e.time, max(e.amount, 0)))
+```
+
+Once any app or the engine's settings ask for a helper, it **stays on until the engine stops**, even if every app
+disconnects, so a short connection drop never loses helper events or resets totals. Only the engine's settings
+can turn a helper off. Turning one on part-way through a session starts it from the current state, as if the
+session had just begun (its first values are `first`), and its totals say from when they count.
+
+### 12.5 The host
+
+**What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` adds an overlay. A **plugin** is an app that the host starts. It is a folder with a
+`plugin.yaml`, and exchanges the app protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for apps on other computers,
+installing, separate Python environments, settings and frames for apps come later.
+
+`leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
+It runs an engine (with local capture, or receiving a frame stream) and manages apps while it runs:
+
+- **install** an app from a folder or a Python package the user names, each into its own Python virtual
+  environment (section 12.6), **remove** it, and **list** them;
+- **start, stop and restart** apps at any time, without restarting the engine or other apps;
+- **restart** an app that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
+  minutes, with a `problem` event;
+- keep **each app's log** separately;
+- show **each app's settings**, built from the settings the app declares in its manifest;
+- the same for **extensions** (section 12.6).
+
+Each app has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
+wants frames, and its settings (each with a name, type, default and description). The host starts the app's
+command with the engine's address and a token for that app.
+
+Where apps come from, and whether they are trusted, is not LeafPeek's business: the host installs what the
+user names. A web application that embeds engines (12.2) does not need the host at all.
+
+**The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
+run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
+game. Running many of them, consent, accounts and privacy are up to whoever makes the server. This repository will provide one, the LeafPeek server (section 1, decided 2026-12-05); others can still build their own. `docs/displays.md` says how.
+
+### 12.6 Writing an extension
+
+An extension is an ordinary Python package that adds panels, readers, value definitions, group checks,
+templates, helpers or analyzers to an engine. It is registered by an embedding application
+(`engine.add_extension(...)`), or installed and turned on in the host, before or while the engine runs. The
+framework's own panels, readers, group checks and helpers are registered through exactly this interface.
+
+**What exists now** (milestone 1 part 1, `leafpeek/extend.py`) is a smaller version that runs inside the engine's process and works
+only at 1×. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
+produces. Group checks get the values read from one frame. Value definitions, display modes, font sets, template tools and worker
+processes, all used below, come later.
+
+```python
+from leafpeek.extend import Extension, PanelDefinition, Reader, ValueDefinition, Reading
+
+class BuffBar(PanelDefinition):
+    name = "mybuffs.bar"
+    movable = False
+    anchors = [template("mybuffs/bar_edge")]
+    areas = {"icons": AreaSpec(x=0, y=0, width=240, height=32)}
+
+class ActiveBuffs(Reader):
+    name, panel, area = "mybuffs.icons", "mybuffs.bar", "icons"
+    produces = ["mybuffs.active"]
+    interval = 1.0
+
+    def read(self, area, mode, fonts) -> Reading:
+        found = area.find_all(templates("mybuffs/icons/*"))   # matching drawn in the current display mode
+        return Reading.value(frozenset(found)) if area.is_clear() else Reading.none("covered")
+
+extension = Extension(
+    name="mybuffs",
+    panels=[BuffBar()],
+    readers=[ActiveBuffs()],
+    values=[ValueDefinition("mybuffs.active", frozenset, frequent=False)],
+)
+```
+
+**Each third-party extension runs in its own worker process.** Every piece of extension code the engine calls
+runs there: panel `locate`, readers, analyzers, group checks and their rules, value-definition rules, and
+helpers. The engine shares the pictures each one needs with that process (through shared memory, so nothing
+large is copied; `locate` and analyzers get the whole frame) and waits for the answer, up to a time limit:
+
+- **Time limit.** 50 ms per call by default (configurable). A reader or analyzer that needs longer says
+  `slow = True`, and the engine collects its results when they are ready, keeping the time of the frame they came
+  from.
+- **What happens without an answer in time**, or if the worker has crashed. Each kind of call has a safe default
+  that never accepts anything new:
+
+  | Call | Default without an answer |
+  |---|---|
+  | reader or analyzer | `None` with the reason `timed_out` |
+  | panel `locate` | the panel is absent for this pass |
+  | group check | all of the group's readings are `None` |
+  | `is_unusual` | the change is unusual (held) |
+  | `resolve` | undecided (so after 3, the held change is thrown away) |
+  | `identity_signal` | no signal; `continuity` | no answer |
+  | helper `on_observation` | no events from that helper for this observation |
+
+- **Helpers and sequence numbers.** The engine gives an observation's events their sequence numbers only after
+  every helper has answered or reached its time limit, so a late helper never splits an observation's block.
+  Helpers that require one another are called one after another, and the time limit applies to each call.
+- **Restarting.** A worker that crashes or stops answering is **stopped and restarted** (a process, unlike a
+  thread, can always be stopped). A restarted helper starts from the current state as if the session had just
+  begun: its first values are `first`, so the death helper starts **dead** without announcing anything if HP is
+  0 and can never announce the same death twice. Its totals restart, and a `helper_restarted` event says so.
+  After 5 failures in 10 minutes the extension is turned off. A `problem` event says which, and the engine, the
+  other extensions and every app carry on.
+- **Adding an extension while running.** Its values appear with a `value_added` event; their first readings are
+  `first`, exactly as at the start of a session. Re-adding an extension that was removed is the same as adding
+  it.
+- **Removing an extension while running.** Any change of its values being held is thrown away, its values
+  disappear with `value_removed`, and helpers that require it are turned off, with a `problem` event. Programs'
+  subscriptions to its values stay but receive nothing. Its process is stopped, so nothing is left behind in the
+  engine.
+- **Separate Python environments.** The host installs each third-party extension, and each app, into its own
+  Python virtual environment (a separate set of installed packages), so installing one can never change the
+  numpy or OpenCV version another depends on. Pictures pass between processes as plain memory buffers, which
+  does not depend on matching package versions.
+- **Inside the engine.** The built-in extension runs inside the engine process, because it is part of LeafPeek
+  and tested with it. A user may also mark an extension they trust to run inside the engine, for speed; such an
+  extension **gives up isolation**: if it crashes or hangs, the engine does too.
+
+What an extension can and cannot do:
+
+- It receives pictures of its own areas (read-only), the display mode, the font sets and the template tools; an
+  analyzer receives whole frames.
+- Its values go through the same acceptance rules, sessions, gaps and events as built-in ones.
+- It never receives the window handle or any way to act on the game (section 2).
+
+### 12.7 Whole frames for programs
+
+An app or embedding application that does its own picture analysis can ask for whole frames at a stated rate
+(never faster than the engine receives them), as read-only copies. Frames sent to apps over the network are
+lossless and large, so an engine sends them only to apps whose manifest asks for them and only if its settings
+allow it. This is offered for experiments and recording; anything that should be shared with other programs
+belongs in an extension.
+
+### 12.8 Drawing on top of the game
+
+`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
+several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks and keys through, never becomes active,
+and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
+(`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).
+Each button is a small window of its own, so only clicks on a button do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its buttons and the plugins' panels.
+Only Mac has one so far. On the game's own computer, all plugins share the host's overlay; for other computers see open question 10.
+
+## 13. Tools for program and extension authors
+
+- `leafpeek run`: the host (section 12.5), with `apps` and `extensions` subcommands to install, list, start,
+  stop and remove them.
+- `leafpeek engine`: an engine with no host, for servers and containers: it receives a frame stream and serves
+  apps.
+- `leafpeek capture-agent`: the capture agent (section 5.5).
+- `leafpeek doctor`: checks permissions, finds the window, takes one frame (or connects to a running engine),
+  prints the drawing size, display mode and font set it detected, then runs every reader and analyzer that is
+  installed and prints what it could and could not read, with the reasons and the time each took. It saves
+  nothing unless asked to.
+- `leafpeek read [recording]`: prints what the built-in readers read from the running game or a recording, whenever it
+  changes.
+- `leafpeek events [recording]`: prints what changes in the running game or a recording, as it happens.
+- `leafpeek record`: saves a recording (section 14.2) for bug reports and tests, from local capture or from a
+  frame stream. Off by default.
+- `leafpeek collect <session file>`: guided data collection. A **session file** (YAML, kept in `sessions/`)
+  lists steps, each with instructions, the expected window size, the in-game settings the player confirms,
+  a duration, a capture rate and a sampling rule. For each step the tool shows the instructions, waits until
+  the window has the expected size, asks the player to confirm the settings, then records with a countdown;
+  the player can end a step early, redo it or skip it. One session makes one recording in the format of
+  section 14.2. Afterwards it samples distinct frames, pre-fills their labels with the step's display settings
+  and lists the recording in the data folder's `collection.yaml` under the building or checking set.
+- `leafpeek label`: a window (Tk) for viewing recorded frames and writing down or checking their correct
+  values. Labels can also be drafted by another program writing the same file; the window picks drafts up,
+  and a person marks each one checked. Tk does not come with every Python; the tool says how to get one.
+- `leafpeek compare`: runs several analyzers over labelled recordings and compares them (section 6.7).
+- `leafpeek build-templates`: builds templates from labelled frames.
+- `leafpeek build-tables`: builds the EXP and map-name tables from labelled recordings (section 11).
+- `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code.
+- `leafpeek.testing`: the same test kit the framework uses for itself: run a reader or analyzer over labelled
+  frames and report wrong values and read rates per display mode; replay a recording through the whole engine
+  and compare the events with a labelled list; a fake engine that replays events to an app, so app authors can
+  test without the game.
+- Every reader and analyzer counts its successes and its `None` results by reason. Every pass's timing is
+  recorded.
+- Nothing is ever sent anywhere by the framework except to addresses configured as described in section 2.
+
+## 14. Testing
+
+### 14.1 Frame tests
+
+The frame collection is **lossless frames captured live** with `leafpeek record`. It covers these display-mode
+combinations (each window size has only the combinations the game can produce there, section 6.2):
+
+| Window size | Default, filter off | Default, filter on | Ideal |
+|---|---|---|---|
+| 1366 × 768 | 1× `exact` (the filter makes no difference here, so this is one combination) | | 1× `exact` (same as Default) |
+| 1920 × 1080 | 1.40625× `smooth` | 1.40625× `smooth_filtered` | 1× `exact` |
+| 2560 × 1440 | 1.875× `smooth` | 1.875× `smooth_filtered` | 2× `copy` |
+
+That is six distinct display modes, plus frames with panels partly covered, panels moved, and a moved window.
+Milestone 0 may add combinations it finds (for example a Default whole step).
+
+- Each frame has a label file giving the correct value of everything visible in it, and marking what is
+  covered.
+- The collection is split into a **building set** (used to make templates) and a separate **checking set**
+  (used only for testing), so readers are not tested on the frames their templates came from.
+- On the checking set, **for every reader and every one of the six display modes separately**:
+  - **any wrong value fails the test**;
+  - **at least 95% of the values labelled visible must be read** (not `None`), counted separately for each
+    reader in each display mode. 95% is a floor: milestone 1 may raise it from real results, never lower it, and
+    it can only be raised after that.
+- The game's own JPEG screenshots are used only as an extra check: every reading on them must be correct or
+  `None`.
+
+### 14.2 Recordings and replay
+
+A **recording** is a folder with one line-per-entry log file and the pictures it refers to. Entries are, in
+time order:
+
+- **frame**: time, window identifier, window geometry, and either a whole lossless PNG, or a list of
+  **positioned crops** (each a PNG plus its frame position); and, when it was timed, how long the capture took;
+- **capture failure**: time and reason (section 5.2);
+- **window found / lost**: time, window identifier and geometry;
+- **note**: time and text typed while recording;
+- **step / step end** (written by `leafpeek collect`): a guided step's start, with its identifier, attempt
+  number, declared settings and instructions, and its end, saying how it ended (time, early, redo, skip or
+  interrupted) and whether that attempt's frames are discarded.
+
+Beside the log file, a recording may hold `samples.jsonl` (the frames `leafpeek collect` sampled for
+labelling, one per line with its step) and `labels.jsonl` (one label per frame: its display settings, the
+correct values, the values covered or not readable with certainty, who drafted it and who checked it).
+Recordings live in a data folder outside the repository (`~/LeafPeekData`, or the folder named by
+`LEAFPEEK_DATA`), since whole frames show other players (section 14.5).
+
+The replay source (section 5) feeds a recording through the whole pipeline. For a frame stored as crops, it
+builds a frame of the recorded size with the crops placed at their positions and everything else blank. A
+recording made public is converted to crops, keeping only the panels and anchors the tests need, with other
+players' names blurred (section 14.5). Tests state whether they need whole frames; those are **private tests**,
+run by developers who have the recordings, and skipped elsewhere. Everything else runs for any contributor.
+
+### 14.3 Sequence tests
+
+Recorded, labelled stretches of play replayed through the whole pipeline. Two kinds of checks:
+
+- **Rare events** (session, window, capture, display-mode, panel and identity-check events, and the helper
+  events `level_up`, `exp_progress` across level-ups, `died`, `revived`): every labelled event must appear,
+  within 1.5 seconds of its labelled time, and no others.
+- **Frequent events** (`value_changed` for frequent values): checked exactly only on short labelled sequences
+  of up to 2 minutes. On longer recordings only the final accepted values and the helpers' totals are checked.
+
+Sequences cover at least: ordinary EXP gains, a level-up, two deaths in one session, the status bar covered at
+start-up and later uncovered, the status bar covered and uncovered mid-session, the window minimized and
+restored, capture failing and recovering, the game restarting, a character switch, and percentage-only EXP
+display.
+
+### 14.4 Other tests
+
+- **Platform contract tests** (section 5.4) run only on the matching operating system.
+- **Rules test** (section 2) runs everywhere.
+- **State tests** for acceptance rules, groups, gaps, sessions, identity check, the helpers and event delivery
+  (including subscription limits) use made-up observations and need no frames.
+- **Extension tests**: an example extension in `tests/` that adds a panel, reader and value, loaded both in a
+  worker process and inside the engine (section 12.6), proving the interface works from outside the framework
+  package.
+- **Isolation tests**: with two apps and two extensions running, one app that crashes, one that never reads its
+  events, one extension that crashes and one that never answers must leave the engine and the other app and
+  extension working normally, with the right `problem` and `subscription_closed` events. Apps and extensions
+  are also added and removed while the engine runs.
+- **Protocol tests**: an app in another language receives the events of a sequence test in order, and resumes
+  correctly after its connection is cut.
+- **Remote tests**: the sequence tests run with frames sent by a capture agent over a network connection to an
+  engine in a Linux container, with whole frames and with areas only, and must give the same events as running
+  locally (times taken from the frames, so delay does not matter). With areas only, events about panels that
+  open later may come up to one whole-frame interval later (section 5.5); the tests allow exactly that.
+
+### 14.5 Privacy and copyright of test data
+
+Frames show other players' names and chat. The public repository holds only **cropped panel areas** that tests
+need, with other players' names blurred. Whole frames stay on the developer's own machine. The label files
+record which areas were blurred, so readers are not tested on them.
+
+## 15. Package layout
+
+```
+LeafPeek/
+  pyproject.toml           # extras: [mac] capture on Mac, [ocr] optional text recognition
+  leafpeek/
+    __init__.py            # Engine, start(), public interface
+    extend.py              # the extension interface: Extension, PanelDefinition, Reader, Analyzer, ...
+    platform/
+      base.py              # WindowFinder, FrameSource, Permissions, Hotkeys, GameWindow, Frame, CaptureResult
+      mac/                 # Mac implementation
+    frames/
+      stream.py            # frame stream format, sending and receiving (also used by recordings)
+      recording.py         # recording format: writing and reading
+      replay.py            # replay source for recordings
+      data.py              # the data folder, outside the repository
+      session.py  sampling.py  labels.py  labelling.py   # session files, sampling, labels, the label form
+      agent.py             # capture agent
+    tools/                 # the command-line tools: record, collect, label, doctor, recording info, check-rules
+    engine/
+      analysis.py          # everything that can be read from one frame
+      state.py             # accepted values, gaps, sessions and events
+      inputs.py            # pictures from the running game or a recording
+      subscriptions.py     # how programs receive events
+      loop.py              # engine loop and slow-work collection
+      display.py           # display mode detection
+      panels.py            # panel finder
+      glyphs.py            # drawing templates in a display mode and matching them
+      analyzers.py         # analyzer choice, shadowing, comparison
+      observation.py       # group checks
+      workers.py           # worker processes for extensions
+    state/
+      values.py            # value definitions and acceptance
+      sessions.py          # sessions, gaps, identity check
+      events.py            # event types, ordering, subscriptions, delivery and the recent-events buffer
+    serve/
+      protocol.py          # the app protocol
+      server.py            # WebSocket server for apps and frame streams
+    app/                   # the Python app kit (connect, on, subscribe, settings)
+    host/                  # leafpeek run: app and extension manager
+    builtin/               # the built-in extensions: status bar (later minimap, inventory, party list)
+      status_bar.py  templates/  tables/
+    helpers/               # level-ups, EXP progress, deaths, rates
+    testing/               # test kit for app and extension authors
+    cli.py                 # run, engine, capture-agent, doctor, record, label, compare, build-*, check-rules
+  examples/
+    exp_tracker/           # app: EXP per hour with a small Tk overlay
+    map_log/               # app that uses no EXP
+    embed_server/          # a small embedding application receiving frame streams from several agents
+  docker/                  # a container image for `leafpeek engine`
+  sessions/                # session files for `leafpeek collect`
+  tests/
+  docs/
+```
+
+Dependencies: Python 3.11 or newer, numpy, OpenCV (headless build), PyYAML (session files and
+`collection.yaml`), a WebSocket library, and PyObjC (Mac capture
+only, with the ScreenCaptureKit and Quartz frameworks). Tesseract is optional. The label window and the
+example overlay need a Python that includes Tk (section 13). An engine in a container needs no
+operating-system-specific dependency.
+
+## 16. Knowledge taken from the reference project
+
+General ideas:
+
+- Read with the game's own lettering, not general text recognition.
+- Return nothing rather than a guess, and check values against each other.
+- Accept plausible changes at once and hold only unusual ones.
+- Capture the game window alone on Mac, at the game's drawing size.
+- Model the game's display settings (UI Size, filter), including that the filter makes no difference at 1× and
+  does not exist under Ideal, and draw templates the same way the game does.
+- Detect a character switch before trusting new values.
+- Keep EXP lost on death separate from EXP gained.
+- Keep every operating-system difference behind one interface.
+
+Specific cases: the reference's main file handles many game situations that LeafPeek must also handle, such
+as deaths, undoing a misread, the level-up wrap, percentage-only EXP, a see-through inventory over the mesos box,
+and windows partly off screen. Milestone 0 produces a written list of every such case, each marked "framework",
+"helper", "example program" or "not needed".
+
+### 16.1 Other projects that read the game's screen
+
+Two websites show live prices from the game's Free Market and let players import shop listings by screen
+reading. Both were looked at on 2026-12-01 (meso.watch's own pages could not be read, because the site blocks
+automated readers; what is known comes from search results and a copy of its reader kept in another project's
+repository):
+
+- **cozy.markets** has a public Windows desktop app (`github.com/cozy-markets-dev/fm-overlay`, no licence file,
+  so all rights are reserved: it can be learned from, not copied). It finds the shop window by matching its
+  buttons, reads text with a general text-recognition model (RapidOCR), matches item names against meowdb's
+  item list with fuzzy matching, and detects the UI scale by trying the "LV." badge at several sizes, much as
+  section 6.2 does. Its tests use saved screenshots across window sizes and UI scales. **Warning:** its
+  released version also reads the game's network traffic, and it finds the channel by asking Windows which
+  server the game is connected to. Both go beyond reading the screen and are forbidden in LeafPeek
+  (section 2).
+- **meso.watch** reads shops in the browser through screen sharing. It uses no text-recognition model: it
+  finds the shop header by matching at a range of UI scales, then reads names and prices against a hand-built
+  table of the game's pixel lettering at 1×, skips any row it is unsure of, and corrects names against an item
+  list. That is the same approach as LeafPeek's, which is encouraging. It is not open source, and its terms
+  forbid reuse without permission, so nothing is taken from it.
+
+Lessons taken: the approach of sections 6.2 to 6.4 is the one both successful tools converged on; a Free Market
+shop panel is a good candidate for an extension (an item list would need NiaDB's permission, like the tables in
+section 11).
+
+### 16.2 RuneLite as a model for the host and apps
+
+[RuneLite](https://github.com/runelite) is a widely used open-source client for Old School RuneScape with
+community plugins. It is not the same situation: RuneLite is the game client itself and reads the game's state
+directly, which LeafPeek must never do. But its plugin system is the best-known example of what LeafPeek's
+host and apps should feel like. Ideas taken:
+
+- **One program players run** that hosts everything (our host, section 12.5).
+- **Plugins turned on and off while the program runs**, each with clear start-up and shut-down steps (our apps
+  and extensions, started and stopped by the host).
+- **One central stream of events** that plugins subscribe to (our events, section 7.5).
+- **Settings screens generated from what each plugin declares**, so plugin authors write no settings interface
+  (our manifests).
+- **A community catalogue** (RuneLite's Plugin Hub, whose plugins the project reviews and builds from their
+  source code). LeafPeek does not run a catalogue: distribution is left to others, and the host installs what
+  the user names. A catalogue could be built on top later by anyone.
+
+Differences on purpose: RuneLite plugins all share one Java process and are protected by review, not isolation.
+LeafPeek runs each app and each third-party extension in its own process, so one cannot stop another
+(sections 12.3 and 12.6).
+
+## 17. Milestones
+
+Each milestone's "done when" must be met in full before the next starts.
+
+### Milestone 0 — Investigation and recording tools
+
+Builds `leafpeek record` (with the recording format of section 14.2), `leafpeek doctor` (without readers),
+`leafpeek label`, the replay source, and a findings note (`docs/findings-m0.md`) that answers each question
+below. **Every answer points to its evidence**: saved frames or recordings for questions about what the game
+draws, and logs, timings or written notes for the others.
+
+1. Does ScreenCaptureKit, used through the `FrameSource` interface from Python, capture the game window
+   repeatedly (at least 10 minutes at 4 per second) and give the right reasons for permission denied,
+   minimized, covered by another window, resized, and `close()` during a capture? *(Evidence: a recording with
+   its failure entries, and logs.)*
+2. Does `CGWindowListCreateImage` still work on macOS 26? *(Evidence: a log and a frame.)*
+3. Is the frame size equal to the game's drawing size on a Retina screen, with CrossOver's high-resolution mode
+   at its current (off) setting? *(Evidence: frames.)*
+4. Where is the interface laid out, and how is it enlarged, for every combination in section 14.1? Does it match
+   section 6.2, including that 1× looks the same whatever the setting, and what Default does at a whole-step
+   height? *(Evidence: frames.)*
+5. Can the filter be imitated by drawing 1× templates (section 6.2), closely enough to read without errors?
+   *(Evidence: frames and a measurement.)*
+6. Which EXP display formats exist (number and percentage, percentage only, others)? *(Evidence: frames.)*
+7. Which font does each kind of on-screen text use (status bar, names, chat, EXP lines, minimap title)?
+   *(Evidence: frames.)*
+8. How long does one capture take, at each window size? *(Evidence: timing logs. Full-pass timing waits for
+   milestone 1, when readers exist.)*
+9. What are the macOS permission prompts and reminders when running from a terminal? *(Evidence: written notes
+   and screenshots of the prompts.)*
+10. The list of game situations from the reference project (section 16). *(Evidence: the written list, with the
+    reference's code locations.)*
+
+**Done when** every question has an answer with its evidence, and the lossless frame collection of section 14.1
+exists and is labelled for the status bar.
+
+### Milestone 1 — Analysis: extension and analyzer interfaces, and the status bar
+
+The extension interface (panels, readers, value definitions, group checks, templates) and the analyzer interface,
+display mode detection, font set detection, and the built-in status bar panel with the EXP, level, HP, MP and
+character-name readers and their group checks — all registered through the extension interface. The
+`leafpeek.testing` frame-test kit and `leafpeek compare`. `leafpeek build-tables` and the first frame-built
+EXP table (section 11). Full-pass timing.
+
+**Done when** the frame tests in section 14.1 pass on the checking set for every reader in each of the six
+display modes (no wrong values, and at least the minimum share of visible values read), and the example extension
+in `tests/` loads inside the engine and passes its own frame tests through the test kit.
+
+### Milestone 2 — State, events, helpers, embedding, and the first example
+
+Value acceptance, groups, gaps, sessions, identity check, events, subscriptions (with the limits of section 7.6),
+the helpers (level-ups, EXP progress, deaths, rates), the embedding interface (section 12.2, including several
+engines in one process), and the EXP tracker example, embedded, with a Tk overlay.
+
+**Done when** the state tests pass, every sequence test in section 14.3 passes, two engines replaying different
+recordings in one process give the same events as each does alone, and one recorded and labelled hour of real
+play passes the rare-event checks with correct final values and totals.
+
+### Milestone 3 — Apps and the host
+
+The app protocol and its Python kit, the recent-events buffer and resuming, the host with its app and extension
+manager, worker processes for extensions, and adding and removing both while running. The EXP tracker becomes an
+app, and a second app that uses no EXP (a map-visit log, from `map_name` and session events) is added. The
+built-in map name, mesos and party size readers.
+
+**Done when** the isolation tests and protocol tests in section 14.4 pass, both apps can be installed, started
+and stopped while the host runs, frame tests pass for the new readers, and sequence tests cover map changes.
+
+### Milestone 4 — Frames from elsewhere
+
+The frame stream, the capture agent, sending areas only, the engine running in a Linux container
+(`docker/`), the shared-secret token and encrypted connections, and the embedding example that receives frame
+streams from several agents.
+
+**Done when** the remote tests in section 14.4 pass, including from a capture agent on one computer to an engine
+on another, and the embedding example runs two engines fed by two agents at once.
+
+### Milestone 5 — Proving the interfaces, then the freeze
+
+A third, separate package outside the LeafPeek repository that adds its own reader through the extension
+interface (for example, reading which buff icons are showing), and a second analyzer that reads some built-in
+values a different way (for example, a general text-recognition library), compared with the built-in one using
+`leafpeek compare`. An AI-model analyzer is welcome as an experiment but not required. Then the public
+interfaces are reviewed against what all five uses in section 1.3 needed and, if they were served well, frozen
+as version 1.0.
+
+**Done when** the outside extension passes its own tests using only the public test kit, the comparison report
+for the second analyzer is written down, and the interface review is written down.
+
+### Milestone 6 — Windows
+
+Windows platform layer and Windows font set.
+
+**Done when** the platform contract tests and the frame tests pass on Windows, and a capture agent on Windows
+feeds an engine on another computer.
+
+Chat reading is not scheduled. It needs its own design first (section 18).
+
+**Wanted later, not scheduled:** shops, the minimap's state and the player's position on it, the full inventory, details of the item
+under the mouse, and item and EXP gain messages. The work item "Read more of the game's screen" holds the list; each becomes its own
+piece of work.
+
+## 18. Open questions
+
+1. **Licence.** MIT, like the reference project, is the suggested default. Any tables copied from meowdb.com, if
+   NiaDB agrees, carry the credit they ask for.
+2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
+   cost.
+3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
+4. **Python version.** This machine has Python 3.14. The minimum of 3.11 is a guess to check against PyObjC.
+5. **Chat.** Not in the first release. A separate design must cover: whether whispers are ever exposed, users
+   turning chat reading on explicitly, what the event feed may pass on, and the "You received EXP (+N)" lines
+   as a source of gross EXP.
+6. **Whisky.** Which fonts does it substitute? Needs a Whisky user's frames.
+7. **Trusting apps and extensions.** Separate processes stop one program from breaking another, but each still
+   runs with the user's full access to their computer, like any program they install. LeafPeek leaves
+   distribution and review to others (section 16.2). Should the documentation at least explain how to run an
+   engine in a container to limit what extensions can reach?
+8. **NiaDB's permission** for meowdb.com's EXP table and map list (section 11). To ask once the repository is
+   public.
+9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
+   are noticeably late or missed? Milestone 4 measures this.
+10. **Overlays across machines.** An overlay app on the game's computer works with a remote engine (section
+    12.3); should the host offer a ready-made overlay that apps can draw into, as RuneLite does, instead of each
+    app drawing its own window?
+11. **Resource use with many engines.** A hosted service running many engines, each with several extension
+    processes, may run short of processor time, and readers inside one engine process compete for Python's
+    global lock (only one thread runs Python code at a time), which could cause `timed_out` readings under load.
+    Milestone 4 should measure this before anyone relies on large numbers of engines per machine.
+12. **Situations the reference project handles and this design does not** (milestone 0, question 10): 24 of them, listed in
+    `docs/findings-m0-situations.md` under "Not yet in the design". Each is settled in the milestone that builds the part
+    it concerns. Four would give wrong values under the rules as written, so they come first:
+    - the cursor or a pop-up hides some digits of mesos, HP or MP and leaves a believable shorter number, which is
+      accepted at once (sections 6.3 and 7.2);
+    - with a percentage-only EXP bar, a level misread too high twice is accepted, and the true level is then refused
+      for the rest of the session (7.2, 7.4);
+    - a repeated misread of a lower EXP is accepted however large the fall, and can be announced as a death, although a
+      death costs at most about 10% of the level's EXP (7.2, 8.3);
+    - playing alone shows no party list, so the last party size would stay for ever (7.3).
+13. **Pictures from browsers are video frames.** On 2026-12-05 Chrome on a Mac delivered shared windows and screens
+    as NV12 (colour once per 2 × 2 block, in a reduced range), which today's readers cannot read; the Mac's own
+    capture of the same window could be read. Either the readers learn to tolerate such pictures, or players run a
+    small capture program, or browsers on other systems turn out to deliver exact pictures. Measured in the LeafPeek
+    server's work item (`spec/browser-capture-findings.md`); the owner has not chosen yet.
+
+## 19. Review history
+
+Section numbers in each entry refer to the document as it was at that time.
+
+**Round 1 (2026-12-01)**: multi review by an adversarial spec reviewer, Codex and the local model. All three
+said to proceed after fixing blocking issues. Changes made as a result:
+
+- Added the UI Size and filter display settings, display mode detection, and support for all of them from the
+  start.
+- Frames are captured at the game's drawing size; coordinate kinds are defined; capture returns a reason when it
+  fails.
+- Templates and tests come from lossless live frames, never the game's JPEG screenshots.
+- Replaced "two identical readings in a row" with acceptance by kind of change.
+- Added the observation step, so EXP, percentage and level are checked and recorded together.
+- Added sessions, sequence numbers and event ordering.
+- Hidden values keep their last value with a "visible" flag.
+- Readers check their own area, so a covered value is not misread.
+- Font set detected from frames rather than chosen by operating system.
+- Added polling for programs with windows and per-subscriber delivery threads.
+- Rewrote every milestone's "done when" to be checkable; added the read-rate floor and sequence tests; moved
+  recording tools to milestone 0; added a second program before freezing the interface; moved Windows ahead of
+  the event feed; removed chat from the first release.
+- Reworded the rules so that what the framework does for itself is clearly allowed, and described the source
+  scan as an early warning rather than enforcement.
+
+**Round 2 (2026-12-01)**: narrow multi review of the round-1 changes. Changes made as a result:
+
+- Display mode: 1× is one display mode, since the drawing method makes no difference there; Ideal has no filter;
+  detection uses artwork anchors only, retries every pass while unknown, and is never triggered by covered areas
+  (6.2). Whether the filter can be imitated is a milestone 0 question, with stored per-scale templates as the
+  fallback (6.2, 10).
+- Groups of values are accepted or held together; "confirms" is defined per value, allowing EXP to keep rising
+  (7.2). Levels never go down.
+- Capture failures start a gap instead of ending the session; what ends a session is listed (5.2, 7.4).
+- The first value in a session is announced as `first` and never treated as a change; a covered status bar at
+  start-up is handled (7.3).
+- Character switches go through an identity check before any value is accepted (7.4).
+- Deaths: defined inputs, `revived`, at most one `died` per death, the EXP lost is measured rather than taken
+  from rules; EXP progress can be negative (8.2, 8.3).
+- Every subscription gets its own copy of events; frequent events have a limit; other events are never dropped,
+  and a stuck subscription is closed with a message rather than growing without limit (7.6).
+- Event order within one observation is fully defined (7.5).
+- Percentage-only display is an explicit exception in the level-and-EXP group check (6.6).
+- Public recording format with positioned crops and capture-failure entries; private tests are marked (14.2).
+- Milestone 0 evidence can be logs and notes where frames cannot show the answer, and times capture only;
+  milestone 1 lists its six display modes and states the read rate per reader per mode; milestone 2 checks rare
+  events exactly with a time tolerance and frequent events only on short sequences (14, 17).
+
+**Restructure (2026-12-01)**: at the project owner's direction, the document was restructured around the
+framework's real purpose: a base for **any** read-only analysis tool, with the EXP tracker as one example.
+
+- Layers: platform, screen reading, state and events, an optional helper library, programs (1.1).
+- An extension interface for panels, readers, value definitions, group checks and templates, used by the
+  framework's own readers too (6.3–6.6, 7.1, 12.3).
+- Generic `value_changed` events for every value; EXP gained, level-ups and deaths moved out of the core into
+  helpers built on the public interface (7.5, 8). The project owner's question of whether death losses count
+  against EXP per hour is left to each program: the helper reports net progress, gained and lost.
+- Tools and the test kit are offered to extension authors (13).
+- The interface freezes only after an EXP program, a program without EXP, and an outside extension (1.3, 17).
+- Fixed tables: built first from our own recordings; NiaDB is asked for permission to include meowdb.com's tables, which their reuse policy requires (11).
+
+**Round 3 (2026-12-01)**: a single final check of the round-2 fixes and the restructure, by the adversarial spec
+reviewer, agreed beforehand as the last review round. It found 12 problems in this revision; all were fixed
+without a further round:
+
+- Display mode: the other whole step is a candidate again (the reference project saw Ideal at 1× on a window
+  1440 tall); a fixed panel staying absent triggers detection, catching a switch between Default and Ideal;
+  a filtered mode at an unrecorded scale is reported as unsupported (6.2).
+- Acceptance rules for several values at once live on the group check, and the core holds no EXP-specific
+  rules; a held EXP fall is thrown away when a later reading is back at or above the old EXP, so a one-frame
+  misread can no longer be confirmed (6.6, 7.1, 7.2).
+- Percentage-only display applies only when that layout is positively recognised; switching between exact and
+  estimated EXP never looks like a change (6.6).
+- Identity check: exact triggers, and a 30-second fallback to level-and-EXP continuity when the name cannot be
+  read (7.4).
+- Helpers run through a synchronous helper interface with declared dependencies, so helper event order no
+  longer depends on the order programs turn them on (8).
+- Deaths: a character already dead when a session starts is not announced; `died` waits briefly for the EXP
+  fall, and `death_updated` reports it if it comes later (8.3).
+- Every event kind is either frequent or not, including helper and extension events (7.6).
+- Readers have a 50 ms time limit on the capture thread (12.3); the 95% read rate is a floor (14.1).
+- Extensions found through entry points load only when the user turns that on (12.3).
+
+Also at this point: the rules now forbid asking the operating system about the game's network connections
+(section 2), after one of the market tools in section 16.1 was found doing so; and meowdb.com's reuse policy
+was found to require permission for whole tables, so tables are built from our own frames first (section 11).
+
+Rejected suggestions: monitoring system calls at the operating-system level to enforce the rules (far more than
+this project needs); leaving event ordering to programs (the framework orders events itself); rerunning the
+milestone 0 investigation in a way other contributors can repeat (it is the project owner's own investigation,
+and the public recording format covers what contributors need).
+
+**Remote frames, analyzers, apps and the host (2026-12-01)**: at the project owner's direction, after checking
+the design against four scenarios it did not support:
+
+- Frames can come from anywhere: local capture, a capture agent on another computer, a container or virtual
+  machine, an embedding application pushing them, or a recording; the frame stream reuses the recording format
+  and must stay lossless; engines can ask for areas only (5.5). Accounts, access and keeping frames are the
+  hosting application's responsibility, not LeafPeek's (1, 2).
+- An analyzer interface lets other ways of reading the screen (text-recognition libraries, local AI models) be
+  chosen per value, run in shadow mode, and compared on labelled recordings; analyzers that can guess must have
+  every change confirmed (6.7).
+- Programs are apps in their own processes, talking to an engine through a WebSocket app protocol with a Python
+  kit; the local event feed, previously the last milestone, became the main way programs connect (12.3).
+- Third-party extensions run in their own worker processes, so a crash or a hang stops only that extension (12.6).
+- A host installs, starts and stops apps and extensions while it runs, with settings from each app's manifest,
+  modelled on RuneLite (12.5, 16.2). Distribution of apps is left to others.
+- Engines keep no global state, so one process can run many (12.2). Milestones reordered: apps and the host
+  (milestone 3), frames from elsewhere (4), the interface freeze (5), Windows (6).
+
+**Round 4 (2026-12-01)**: a narrow review of the change above, by the adversarial spec reviewer only, at the
+project owner's direction. It found twelve problems in the change; all were fixed:
+
+- Every call into third-party extension code runs in its worker process with a time limit and a safe default
+  answer, including panel finding and acceptance rules (12.6).
+- Helpers in worker processes: sequence numbers wait for every helper; a restarted helper starts as at a session
+  start, so no death is announced twice, and says its totals restarted (12.6).
+- Areas-only streams send a whole frame every 5 seconds, so panels opening later are found; the instructions an
+  engine can send an agent are listed; a dropped stream is a capture gap; supported frame rates are 1 to 10 per
+  second (5.5, 5.2).
+- Helpers stay on until the engine stops, so a connection drop loses nothing (12.4); an engine run identifier
+  makes resuming after an engine restart safe (7.6).
+- Engine names route frame streams and apps to the right engine (12.2); containers require a token (5.5).
+- All values of a group come from one analyzer; analyzers that can guess need agreement with another analyzer,
+  not just later frames (6.7).
+- Each app and extension is installed in its own Python environment (12.5, 12.6); removing and re-adding
+  extensions mid-session is defined (12.6).
+- Moved to open questions: resource use with many engines (18).

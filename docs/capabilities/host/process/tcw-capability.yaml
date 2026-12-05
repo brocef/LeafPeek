@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Run a host as a process driven through its input and output
+Status: Supported
+Subject:
+- leafpeek.taxonomy/host-process
+- leafpeek.taxonomy/engine-embedding

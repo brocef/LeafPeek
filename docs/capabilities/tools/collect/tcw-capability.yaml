@@ -1,0 +1,6 @@
+tcw-version: 4.2.0
+name: Collect data with guided sessions
+Status: Supported
+Subject:
+- leafpeek.taxonomy/recording-and-replay
+- leafpeek.taxonomy/labelling-and-building

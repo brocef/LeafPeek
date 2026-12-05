@@ -1,0 +1,182 @@
+"""Writing a plugin (docs/plugins.md).
+
+    from leafpeek.plugin import Button, Plugin, Row
+
+    plugin, kills = Plugin(), []
+
+    @plugin.on("exp_received")                 # also listed under `events` in plugin.yaml
+    def gained(event):
+        kills.append(event.data["amount"])
+
+    @plugin.draw                               # several times a second
+    def draw(state):
+        return [Row(f"{len(kills)} kills"), Row(Button("Reset", kills.clear))]
+
+    plugin.run()
+
+The host starts the plugin as a program of its own. They exchange one JSON object per line, on standard input and output.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import traceback
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from leafpeek.overlay import Box, Line, Text
+
+__all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value"]
+SHAPES = {"box": Box, "line": Line, "text": Text}
+NAMES = {kind: name for name, kind in SHAPES.items()}
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: str
+    session: int
+    time: float
+    sequence: int
+    data: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Value:
+    value: Any
+    read_at: float
+    visible: bool
+
+
+@dataclass(frozen=True)
+class Area:
+    """Where a value is read in the game's picture, and why it cannot be read now, if so."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    reason: str
+    scale: int
+
+
+@dataclass(frozen=True)
+class State:
+    time: float  # on the same clock as `event.time`
+    values: Mapping[str, Value]
+    areas: Mapping[str, Area]
+    scale: int = 1  # how many pixels of the picture one pixel of the game's interface takes
+    text_size: float = 1.0  # the player's choice, for text placed on the game; the host applies it to rows itself
+
+
+@dataclass(frozen=True)
+class Button:
+    text: str
+    action: Callable[[], object]
+
+
+class Row:
+    """A line of the plugin's panel: text and buttons. The host decides where the panel is."""
+
+    def __init__(self, *parts: str | Button, colour: str = "#ffe060") -> None:
+        self.parts, self.colour = parts, colour
+
+
+class Plugin:
+    def __init__(self) -> None:
+        self.data_folder = Path()  # for the plugin's own files; known when the plugin runs
+        self._functions: dict[str, list[Callable[[Event], object]]] = {}
+        self._start: list[Callable[[], object]] = []
+        self._end: list[Callable[[], object]] = []
+        self._draw: Callable[[State], Iterable] = lambda state: []
+        self._data: Callable[[], Any] = lambda: None
+        self._state: State | None = None
+        self._actions: dict[str, Callable[[], object]] = {}
+        self._out = sys.stdout
+
+    def on(self, kind: str) -> Callable:
+        return lambda function: self._functions.setdefault(kind, []).append(function) or function
+
+    def on_start(self, function: Callable[[], object]) -> Callable:
+        self._start.append(function)
+        return function
+
+    def on_end(self, function: Callable[[], object]) -> Callable:
+        """Called when the plugin is turned off or the host ends, for saving. There are 2 seconds for it."""
+        self._end.append(function)
+        return function
+
+    def draw(self, function: Callable[[State], Iterable]) -> Callable:
+        self._draw = function
+        return function
+
+    def data(self, function: Callable[[], Any]) -> Callable:
+        """What the function returns, as JSON can hold it, is there for programs and web pages that show the plugin."""
+        self._data = function
+        return function
+
+    def run(self) -> None:
+        self._out, sys.stdout = sys.stdout, sys.stderr  # a print must not get between the messages
+        for line in sys.stdin:
+            message = json.loads(line)
+            if message["type"] == "goodbye":
+                break
+            self.receive(message)
+        for function in self._end:  # also when the host has crashed, which closes the input
+            _safely(function)
+
+    def receive(self, message: Mapping[str, Any]) -> None:
+        kind = message["type"]
+        if kind == "hello":
+            self.data_folder = Path(message["data_folder"])
+            for function in self._start:
+                _safely(function)
+        elif kind == "event":
+            event = Event(**message["event"])
+            for function in self._functions.get(event.kind, []):
+                _safely(function, event)
+        elif kind == "click":
+            _safely(self._actions.get(message["id"], lambda: None))  # the button may be gone by now
+            self._send_drawing()
+        elif kind == "state":
+            self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},
+                                message["scale"], message["text_size"])
+            self._send_drawing()
+
+    def _send_drawing(self) -> None:
+        if self._state is not None:
+            print(json.dumps(self.drawing(self._state)), file=self._out, flush=True)
+
+    def drawing(self, state: State) -> dict[str, Any]:
+        """The message with everything the plugin shows now."""
+        shapes, panel, actions, data = [], [], {}, None
+        try:
+            data = self._data()
+            for item in self._draw(state):
+                if isinstance(item, Row):
+                    parts = []
+                    for part in item.parts:
+                        if isinstance(part, Button):
+                            if part.text in actions:
+                                raise ValueError(f"two buttons are called {part.text!r}")
+                            actions[part.text] = part.action
+                            parts.append({"button": part.text, "id": part.text})
+                        else:
+                            parts.append({"text": str(part)})
+                    panel.append({"parts": parts, "colour": item.colour})
+                else:
+                    shapes.append({"shape": NAMES[type(item)], **asdict(item)})
+        except Exception as error:  # shown, since the plugin's log is easily missed
+            traceback.print_exc()
+            shapes, panel = [], [{"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}]
+        self._actions = actions
+        return {"type": "draw", "shapes": shapes, "panel": panel, "data": data}
+
+
+def _safely(function: Callable, *given: object) -> None:
+    try:
+        function(*given)
+    except Exception:
+        traceback.print_exc()

@@ -1,0 +1,7 @@
+tcw-version: 4.3.0
+title: 'Milestone 2 part 3: level-ups, EXP progress, deaths, rates and the EXP tracker'
+stage: qa
+priority: medium
+parent: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example
+blocked-by:
+- leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example/2026-12-03-milestone-2-part-2-the-engine-that-programs-connect-to

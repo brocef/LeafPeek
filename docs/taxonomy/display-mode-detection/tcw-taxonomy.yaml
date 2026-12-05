@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Display mode detection
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/display-mode
+- leafpeek.taxonomy/panel/anchor
+- leafpeek.taxonomy/template

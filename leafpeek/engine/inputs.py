@@ -1,0 +1,184 @@
+"""Where an engine's pictures come from: the running game, or a recording (design sections 6.1 and 12.2)."""
+
+from __future__ import annotations
+
+import queue
+import threading
+import time
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+import cv2
+import numpy as np
+
+from leafpeek.frames import data, recording, replay
+from leafpeek.platform import Platform
+from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
+
+RATE = 4  # pictures per second
+SEARCH = 2.0  # seconds between searches for the game window
+MOST_WAITING = 4  # pictures that were handed over
+LOST = 3.0  # seconds without one
+LARGEST = 16_000_000  # pixels in one of them; a small file can hold a huge picture
+
+
+def decode_png(picture: bytes) -> np.ndarray | None:
+    """The blue-green-red pixels of a PNG, or None when it cannot be read. Raises ValueError for what is not a PNG or is too large to unpack."""
+    if not picture.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("a picture must be a PNG; others blur the game's letters")
+    width, height = (int.from_bytes(picture[i:i + 4], "big") for i in (16, 20))
+    if width * height > LARGEST:  # before unpacking it
+        raise ValueError(f"a picture of {width} x {height} is too large")
+    return cv2.imdecode(np.frombuffer(picture, np.uint8), cv2.IMREAD_COLOR)
+
+
+@dataclass(frozen=True)
+class Observation:
+    """One picture of the game, or the reason there is none."""
+
+    time: float
+    window: GameWindow | None
+    pixels: np.ndarray | None
+    reason: CaptureReason | None
+
+
+class Stopped(Protocol):
+    def wait(self, seconds: float) -> bool: ...
+
+
+class FrameInput(ABC):
+    def open(self) -> None:
+        """Called once, before the first observation. Raises an error that explains what is missing."""
+
+    @abstractmethod
+    def next(self, stopped: Stopped) -> Observation | None:
+        """The next observation, or None at the end. Waits with `stopped.wait()`, so that stopping the engine ends the wait."""
+
+    def close(self) -> None:
+        pass
+
+
+class LocalCapture(FrameInput):
+    """The game running on this computer."""
+
+    def __init__(self, platform: Platform | None = None, rate: float = RATE, clock: Callable[[], float] = time.monotonic) -> None:
+        self._platform, self._interval, self._clock = platform, 1 / rate, clock
+        self._window: GameWindow | None = None
+        self._due: float | None = None
+
+    def open(self) -> None:
+        if self._platform is None:
+            from leafpeek import platform
+
+            self._platform = platform.current()
+        missing = self._platform.permissions.missing()
+        if missing:
+            raise PermissionError(missing)
+
+    def next(self, stopped: Stopped) -> Observation | None:
+        if self._due is not None and stopped.wait(max(0.0, self._due - self._clock())):
+            return None
+        started = self._clock()
+        windows = self._platform.windows
+        self._window = windows.refresh(self._window) if self._window else windows.find_game_window()
+        if self._window is None:
+            self._due = started + SEARCH
+            return Observation(started, None, None, CaptureReason.WINDOW_GONE)
+        self._due = started + self._interval
+        result = self._platform.frames.grab(self._window, 1.0)
+        if result.frame is None:
+            return Observation(started, self._window, None, result.reason)
+        return Observation(started, result.frame.window, result.frame.pixels, None)
+
+    def close(self) -> None:
+        if self._platform is not None:
+            self._platform.frames.close()
+
+
+class Replay(FrameInput):
+    """A recording, by name or path: as fast as it can be read, or `paced` as it was recorded."""
+
+    def __init__(self, name: str | Path, paced: bool = False) -> None:
+        self._path, self._paced = data.recording_path(str(name)), paced
+        self._entries: Iterator[dict] | None = None
+        self._started: float | None = None
+
+    def open(self) -> None:
+        next(recording.read_entries(self._path), None)  # raises an error when there is no recording
+
+    def next(self, stopped: Stopped) -> Observation | None:
+        if self._entries is None:
+            self._entries = recording.read_entries(self._path)
+        for entry in self._entries:
+            if entry["type"] not in ("frame", "capture_failure", "window_lost"):
+                continue
+            if self._paced:
+                now = time.monotonic()
+                self._started = now - entry["t"] if self._started is None else self._started
+                if stopped.wait(max(0.0, self._started + entry["t"] - now)):
+                    return None
+            if entry["type"] == "frame":
+                return Observation(entry["t"], replay.window_of(entry), replay.load_pixels(self._path, entry), None)
+            reason = CaptureReason(entry["reason"]) if entry["type"] == "capture_failure" else CaptureReason.WINDOW_GONE
+            return Observation(entry["t"], None, None, reason)
+        return None
+
+
+class PushInput(FrameInput):
+    """Pictures that a program hands over, for example from a browser that shares the player's screen. They must show the game's window and be lossless."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._waiting: queue.Queue[tuple[float, np.ndarray]] = queue.Queue(MOST_WAITING)
+        self._lock = threading.Lock()
+        self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
+        self._last: float | None = None  # when the last one arrived, or its absence was told
+        self._window: GameWindow | None = None
+
+    def submit(self, picture: bytes | np.ndarray) -> None:
+        """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped."""
+        with self._lock:
+            self._arrived += 1
+            number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
+        pixels = picture.copy() if isinstance(picture, np.ndarray) else decode_png(picture)
+        if pixels is None or pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3 or not 0 < pixels.size <= 3 * LARGEST:
+            raise ValueError("this is not a picture that can be read")
+        pixels.flags.writeable = False
+        with self._lock:
+            if number < self._taken:
+                return  # a newer one was faster; an old one after it would look like a change back
+            self._taken = number
+            if self._waiting.full():
+                try:
+                    self._waiting.get_nowait()
+                except queue.Empty:  # the engine took it just now
+                    pass
+            self._waiting.put_nowait((now, pixels))  # nobody else adds any
+
+    def next(self, stopped: Stopped) -> Observation | None:
+        while not stopped.wait(0.0):
+            try:
+                at, pixels = self._waiting.get(timeout=0.1)
+            except queue.Empty:
+                now = self._clock()
+                self._last = now if self._last is None else self._last
+                if now - self._last >= LOST:
+                    self._last = now
+                    return Observation(now, None, None, CaptureReason.STREAM_LOST)
+                continue
+            self._last = at
+            height, width = pixels.shape[:2]
+            if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
+                self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
+            return Observation(at, self._window, pixels, None)
+        return None
+
+
+def observations(source: FrameInput, stopped: Stopped | None = None) -> Iterator[Observation]:
+    """Every observation of an input, for programs that do not need an engine."""
+    stopped = stopped or threading.Event()
+    while (found := source.next(stopped)) is not None:
+        yield found

@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Add new panels and readers
+Status: Partial
+Subject:
+- leafpeek.taxonomy/extension-isolation
+- leafpeek.taxonomy/panel-finding
+Gaps: Panels, readers and group checks can be added in the same process. Value definitions,
+  templates from extensions, and worker processes come later.

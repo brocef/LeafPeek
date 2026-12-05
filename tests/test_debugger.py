@@ -1,0 +1,70 @@
+"""The debugger plugin, with made states and on the project owner's recordings."""
+
+from pathlib import Path
+
+import pytest
+
+import leafpeek
+from leafpeek.frames import data
+from leafpeek.host.plugins import Manifest, plain
+from leafpeek.builtin.descriptions import Description, Equipment, Stat
+from leafpeek.builtin.inventory import Inventory, Slot
+from leafpeek.builtin.shop import Shop, ShopItem
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
+from leafpeek.plugins.debugger import main
+from leafpeek.plugins.debugger.main import ITEMS, LABELS, boxes, items, last, noticed, plugin
+
+
+def test_the_values_are_printed_above_their_places():
+    values = {n: Value(v, 1.0, True) for n, v in {"character_name": "Somebody", "job": "Bandit", "hp": 13, "hp_max": 20}.items()}
+    areas = {"name_text": Area(67, 108, 128, 11, "", 1), "job_text": Area(67, 94, 128, 11, "", 1), "hp_text": Area(224, 93, 90, 12, "", 1),
+             "mp_text": Area(335, 93, 90, 12, "covered", 1), "exp_text": Area(451, 93, 106, 12, "", 1)}
+    texts = {s.text: (s.x, s.y) for s in boxes(State(1.0, values, areas)) if isinstance(s, Text)}
+    assert texts == {"Bandit": (67, 66), "Somebody": (67, 80), "13/20": (224, 79), "covered": (335, 79)}  # EXP was not accepted yet
+
+
+def test_items_are_outlined_and_described():
+    values = {
+        "inventory": Inventory("use", (Slot("Red Potion", 44, 270, place=(0, 44, 32, 32)), Slot(empty=True, place=(36, 44, 32, 32)), Slot(place=(72, 44, 32, 32))), 1234),
+        "shop": Shop((ShopItem("Leaf", 11, place=(4, 126, 199, 36)),), (None,), "etc", False, None),
+        "descriptions": (Description("Blood Avarice", 6, None, None, Equipment("Claw", "Fast", (("level", 40), ("str", 0)), ("thief",), (Stat("Weapon Attack", 36, 7),), 0), (0, 0, 224, 200)),
+                         Description("Meba", place=(238, 0, 60, 14)))}
+    areas = {"inventory": Area(100, 50, 348, 552, "", 2), "shop": Area(500, 50, 922, 752, "", 2), "descriptions": Area(200, 300, 960, 760, "", 2)}
+    shown = list(items(State(1.0, {n: Value(v, 1.0, True) for n, v in plain(values).items()}, areas, 2)))
+    assert [r.parts[0] for r in shown if isinstance(r, Row)] == [
+        "inventory: use, 1,234 mesos", "  1. 44 × Red Potion #270", "  3. unknown or covered",
+        "shop: stock and own etc, ? mesos", "  1. Leaf, 11 mesos", "  2. unreadable or covered",
+        "under the mouse: Blood Avarice (+6)", "     Claw, Fast, 0 enhancements left", "     for thief; needs level 40", "     Weapon Attack 36 (+7)", "worn: Meba"]
+    assert [(b.x, b.y, b.width, b.height) for b in shown if isinstance(b, Box)] == [
+        (100, 138, 64, 64), (244, 138, 64, 64), (508, 302, 398, 72), (200, 300, 448, 400), (676, 300, 120, 28)]
+    assert not list(items(State(1.0, {n: Value(v, 1.0, False) for n, v in plain(values).items()}, {})))  # closed
+    assert not list(items(State(9.0, {n: Value(v, 1.0, True) for n, v in plain(values).items()}, areas, 2)))  # not accepted for a while
+
+
+def test_everything_the_core_reads_is_shown():
+    """A new reader has to be added to the debugger too."""
+    assert {r.name for e in BUILT_IN_EXTENSIONS for r in e.readers} == {*LABELS, *ITEMS, "gain_lines"}
+
+
+def test_the_last_events_are_listed():
+    last.clear()
+    for i in range(9):
+        plugin.receive({"type": "event", "event": {"kind": "level_up", "session": 1, "time": float(i), "sequence": i, "data": {"old": 41, "new": 42, "across_gap": False}}})
+    rows = [r.parts[0] for r in noticed(last, 10.0)]
+    last.clear()
+    assert len(rows) == 5 and rows[0] == "   2 s ago  level_up  old 41, new 42"
+
+
+def test_the_debugger_is_told_about_the_events_it_lists():
+    assert set(Manifest.read(Path(main.__file__).parent).events) == set(plugin._functions)
+
+
+@pytest.mark.skipif(not data.recording_path("gains-2560").exists(), reason="needs the project owner's recording")
+def test_what_is_read_in_a_recording_can_be_drawn():
+    engine = leafpeek.Engine(frames=leafpeek.Replay("gains-2560"))
+    engine.start()
+    assert engine.wait(120)
+    engine.stop()
+    state = plain({"values": engine.state.snapshot(), "areas": engine.state.areas()})  # as a plugin gets it
+    assert list(boxes(State(1.0, {n: Value(**v) for n, v in state["values"].items()}, {n: Area(**a) for n, a in state["areas"].items()})))

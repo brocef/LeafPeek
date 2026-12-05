@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors
+.idea/
+.vscode/
+
+# Local settings and secrets
+.env
+.claude/settings.local.json
+
+# Game recordings and whole frames stay on the developer's machine (design section 14.5)
+recordings/
+*.local.png

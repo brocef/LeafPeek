@@ -1,0 +1,9 @@
+tcw-version: 4.1.2
+name: Frame streaming
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/frame/frame-stream
+- leafpeek.taxonomy/capture-agent
+- leafpeek.taxonomy/engine
+- leafpeek.taxonomy/frame/capture-failure

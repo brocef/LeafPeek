@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Run one player's host as a separate process driven through its input and output
+stage: completed
+priority: medium
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing

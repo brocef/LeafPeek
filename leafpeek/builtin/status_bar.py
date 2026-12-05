@@ -1,0 +1,258 @@
+"""The built-in status bar: level, EXP, HP, MP, character name and job, at 1× (design sections 6.3 to 6.6).
+
+It is an extension like any other. Positions are relative to the top-left corner of the "LV." badge.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from functools import cache
+
+import cv2
+import numpy as np
+
+from leafpeek.engine.glyphs import TEMPLATES, Font, columns
+from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+
+LABELS = {"lv": (0, 0, 27, 13), "hp": (207, -6, 18, 9), "mp": (316, -6, 19, 9), "exp": (428, -6, 21, 9)}  # x, y, width, height
+MATCH = 0.97  # 1 is a perfect match; the same artwork at another scale reaches about 0.9
+NEAR = 3  # the status bar can sit a pixel or two from its usual place
+JOBS = ("Beginner", "Swordman", "Fighter", "Page", "Spearman", "Crusader", "White Knight", "Dragon Knight", "Magician",
+        "Wizard", "Cleric", "Mage", "Priest", "Archer", "Hunter", "Crossbowman", "Ranger", "Sniper", "Rogue", "Assassin",
+        "Bandit", "Hermit", "Chief Bandit")
+
+
+@cache
+def _label(name: str) -> np.ndarray:
+    return cv2.imread(str(TEMPLATES / f"{name}.png"))
+
+
+def expected_place(shape: tuple[int, ...]) -> tuple[int, int]:
+    """Where the "LV." badge is in a frame whose interface is at 1×: the interface is 1024 wide, centred at the bottom."""
+    return (shape[1] - 1024) // 2 + 125, shape[0] - 24
+
+
+def _find(pixels: np.ndarray, name: str, x: int, y: int, near: int) -> tuple[float, int, int]:
+    """The label's best match within `near` pixels of a place, and where."""
+    label = _label(name)
+    h, w = label.shape[:2]
+    left, top = max(0, x - near), max(0, y - near)
+    part = pixels[top:y + h + near, left:x + w + near]
+    if part.shape[0] < h or part.shape[1] < w:
+        return 0.0, x, y
+    _, score, _, (dx, dy) = cv2.minMaxLoc(cv2.matchTemplate(part, label, cv2.TM_CCOEFF_NORMED))
+    return float(score), left + dx, top + dy
+
+
+def find_above_black_bar(pixels: np.ndarray) -> tuple[float, int, int]:
+    """The badge in full screen under UI Size Ideal, where a picture with black bars above and below has the status bar at 1×, but higher up.
+    It is still in the middle from left to right, so only its own columns are searched."""
+    x, _ = expected_place(pixels.shape)
+    left = max(0, x - NEAR)
+    strip = pixels[:, left:x + LABELS["lv"][2] + NEAR]
+    if strip.shape[0] < LABELS["lv"][3] or strip.shape[1] < LABELS["lv"][2]:
+        return 0.0, 0, 0
+    _, score, _, (dx, dy) = cv2.minMaxLoc(cv2.matchTemplate(strip, _label("lv"), cv2.TM_CCOEFF_NORMED))
+    return float(score), left + dx, dy
+
+
+class StatusBar(PanelDefinition):
+    name = "status_bar"
+    areas = {"level": AreaSpec(33, 0, 34, 13), "job": AreaSpec(67, -6, 128, 11), "name": AreaSpec(67, 8, 128, 11),
+             "hp": AreaSpec(224, -7, 90, 12), "mp": AreaSpec(335, -7, 90, 12), "exp": AreaSpec(451, -7, 106, 12)}
+
+    def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
+        x, y = expected_place(pixels.shape)
+        score, left, top = _find(pixels, "lv", x, y, NEAR)
+        if score >= MATCH:
+            return PanelPlace(left, top)
+        if any(_find(pixels, name, x + LABELS[name][0], y + LABELS[name][1], NEAR)[0] >= MATCH for name in ("hp", "mp", "exp")):
+            return Reading.none("covered")
+        score, left, top = find_above_black_bar(pixels)
+        return PanelPlace(left, top) if score >= MATCH else Reading.none("unsupported_display_mode")
+
+
+def number_ink(area: np.ndarray) -> np.ndarray:
+    """White characters and green brackets."""
+    area = area.astype(int)
+    return (area.min(axis=2) > 235) | (area[..., 1] - area[..., 0] > 90)
+
+
+def level_tiles(area: np.ndarray) -> list[np.ndarray]:
+    """The white ink of each orange tile, or none unless there are exactly two whole tiles, as at levels 10 to 99."""
+    area = area.astype(int)
+    white = area.min(axis=2) > 235
+    if columns(white | (area[..., 2] - area[..., 0] > 90)) != [(0, 11), (12, 23)]:
+        return []
+    return [white[:, 0:11], white[:, 12:23]]
+
+
+class _Numbers(Reader):
+    panel = "status_bar"
+    start = -1  # the column the first character's space begins at: a bracket keeps one empty column on its left
+    pattern = ""
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        text = _numbers().read(number_ink(area), self.start)
+        found = re.fullmatch(self.pattern, text or "")
+        if not found:
+            return {name: Reading.none("unreadable") for name in self.produces}
+        return {name: Reading.of(value) for name, value in zip(self.produces, self.values(found))}
+
+    def values(self, found: re.Match) -> list:
+        return [int(part) for part in found.groups()]
+
+
+@cache
+def _numbers() -> Font:
+    return Font.load("numbers")
+
+
+@cache
+def _names() -> Font:
+    letters = Font.load("names")
+    return Font({c: g for c, g in letters.glyphs.items() if c.isalnum()})
+
+
+@cache
+def _levels() -> dict[str, np.ndarray]:
+    stored = json.loads((TEMPLATES / "level.json").read_text(encoding="utf-8"))
+    return {c: np.array([[p == "#" for p in row] for row in rows]) for c, rows in stored.items()}
+
+
+class Hp(_Numbers):
+    name, area, produces, pattern = "hp_text", "hp", ("hp", "hp_max"), r"\[(\d+)/(\d+)\]"
+
+
+class Mp(_Numbers):
+    name, area, produces, pattern = "mp_text", "mp", ("mp", "mp_max"), r"\[(\d+)/(\d+)\]"
+
+
+class Exp(_Numbers):
+    name, area, produces = "exp_text", "exp", ("exp", "exp_percent", "exp_format")
+    start, pattern = 3, r"(\d{1,3}(?:,\d{3})*)\[(\d{1,2}\.\d\d)%\]"
+
+    def values(self, found: re.Match) -> list:
+        return [int(found[1].replace(",", "")), float(found[2]), "number_and_percent"]
+
+
+class Level(Reader):
+    name, panel, area, produces = "level_badge", "status_bar", "level", ("level",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        digits = [next((c for c, ink in _levels().items() if np.array_equal(ink, tile)), None) for tile in level_tiles(area)]
+        if not digits or None in digits:
+            return {"level": Reading.none("unreadable")}
+        return {"level": Reading.of(int("".join(digits)))}
+
+
+# The bar's colour (blue, green, red) behind each row of the job and of the name.
+BEHIND = {"job": ((90, 86, 78), (86, 80, 72), (83, 77, 68), (79, 74, 66), (76, 71, 63), (74, 69, 60), (71, 65, 58), (69, 63, 55),
+                  (66, 61, 53), (64, 59, 50), (62, 57, 49)),
+          "name": ((62, 57, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 49), (63, 58, 50),
+                   (63, 58, 50), (62, 57, 49), (62, 57, 49))}
+
+
+def _text_ink(area: np.ndarray, text: str) -> np.ndarray | None:
+    """The ink of a name or job, or None when something covers part of its area. Unlike the numbers, these texts have no closing
+    bracket, and some letters differ only in their top or bottom rows, so a cover would not show in the letters. The bar behind them
+    has a known colour in each row, except for a faint edge one pixel around the letters. Captures can be a little darker as a whole."""
+    ink = area.min(axis=2) > 170
+    near = cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    behind = np.array(BEHIND[text], float)
+    plain = [row[~skip] for row, skip in zip(area.astype(float), near)]
+    if not all(len(row) for row in plain):
+        return None
+    middle = np.array([np.median(row, axis=0) for row in plain])
+    darker = float(np.median(middle / behind))
+    if not 0.8 < darker < 1.1 or (np.abs(middle - darker * behind) > 3).any():
+        return None
+    return None if any((np.abs(row - m) > 2).any() for row, m in zip(plain, middle)) else ink
+
+
+class Job(Reader):
+    name, panel, area, produces = "job_text", "status_bar", "job", ("job",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        ink = _text_ink(area, "job")
+        if ink is None:
+            return {"job": Reading.none("covered")}
+        found = [job for job in JOBS if np.array_equal(_names().draw(job, ink.shape[1], start=4), ink)]
+        return {"job": Reading.of(found[0]) if len(found) == 1 else Reading.none("unreadable")}
+
+
+class Name(Reader):
+    name, panel, area, produces = "name_text", "status_bar", "name", ("character_name",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        ink = _text_ink(area, "name")
+        if ink is None:
+            return {"character_name": Reading.none("covered")}
+        texts = _names().texts(ink, start=4, limit=2)
+        if len(texts) > 1:
+            return {"character_name": Reading.none("ambiguous")}  # a capital I and a lowercase l have the same pixels
+        return {"character_name": Reading.of(texts[0]) if texts else Reading.none("unreadable")}
+
+
+class _AtMost(GroupCheck):
+    frequent = True
+
+    def __init__(self, value: str, maximum: str) -> None:
+        self.values = (value, maximum)
+
+    def agrees(self, values: dict) -> bool:
+        return values[self.values[0]] <= values[self.values[1]]
+
+
+EXACT = 0.5  # percent from which the EXP and its percentage tell well enough how much EXP the level needs
+
+
+class LevelAndExp(GroupCheck):
+    """The rules of design section 7.2. The check against the EXP table waits for the table."""
+
+    values = ("level", "exp", "exp_percent", "exp_format")
+    frequent = True
+
+    def agrees(self, values: dict) -> bool:
+        return True
+
+    def is_unusual(self, old: dict, new: dict) -> bool:
+        return new["level"] != old["level"] or new["exp"] < old["exp"] or new["exp_percent"] - old["exp_percent"] > 15
+
+    def complete(self, old: dict, read: dict) -> dict | None:
+        """The level can have a digit that was never seen, or the mouse pointer on it. How much EXP it needs then tells whether it is still the same:
+        each level needs more than the one before (10% at levels 41 to 43). Two level-ups while it cannot be read can count as one, until it is read again."""
+        if "level" in read or len(read) < len(self.values) - 1 or read["exp_percent"] < EXACT:
+            return None
+        if not old["exp"] or not old["exp_percent"]:  # just after a level-up that was read
+            return {**read, "level": old["level"]}
+        more = (read["exp"] / read["exp_percent"]) / (old["exp"] / old["exp_percent"])
+        rounded = 0.01 / old["exp_percent"] + 0.01 / read["exp_percent"]  # how far the percentages' last digit can move it
+        if abs(more - 1) < 0.005 + rounded:
+            return {**read, "level": old["level"]}
+        return {**read, "level": old["level"] + 1} if 1.03 < more < 1.35 else None
+
+    def resolve(self, old: dict, held: dict, later: dict) -> str:
+        if held["level"] < old["level"]:
+            return "back"  # levels never go down
+        if held["level"] > old["level"]:
+            if later["level"] == old["level"]:
+                return "back"
+            return "confirm" if later["level"] == held["level"] and later["exp"] >= held["exp"] else "undecided"
+        if later["level"] != old["level"]:
+            return "undecided"
+        if held["exp"] < old["exp"]:
+            return "confirm" if later["exp"] < old["exp"] else "back"
+        return "confirm" if later["exp"] >= held["exp"] else "back"
+
+    def identity_signal(self, old: dict, new: dict) -> bool:
+        return new["level"] < old["level"]
+
+    def continuity(self, old: dict, new: dict) -> bool:
+        return new["level"] == old["level"] and new["exp"] >= old["exp"]
+
+
+EXTENSION = Extension("status_bar", panels=[StatusBar()], readers=[Level(), Exp(), Hp(), Mp(), Name(), Job()],
+                      checks=[LevelAndExp(), _AtMost("hp", "hp_max"), _AtMost("mp", "mp_max")],
+                      values=[ValueDefinition("character_name", identity=True)])

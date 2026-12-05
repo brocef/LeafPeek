@@ -1,0 +1,7 @@
+tcw-version: 4.1.2
+name: Label recordings and build templates and tables
+Status: Partial
+Subject:
+- leafpeek.taxonomy/labelling-and-building
+Gaps: Labelling and building the status bar's templates exist; building the EXP and
+  map tables comes later in milestone 1.

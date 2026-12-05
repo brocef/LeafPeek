@@ -1,0 +1,10 @@
+new:
+  - leafpeek.capabilities/apps/displays
+changed:
+  - leafpeek.capabilities/frames/push
+  - leafpeek.capabilities/apps/embed
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/apps/connect
+removed: []
+taxonomy:
+  new: []

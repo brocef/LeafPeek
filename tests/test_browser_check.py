@@ -1,0 +1,72 @@
+"""`leafpeek browser-check`: the page's server reads pictures from the browser, and refuses what is not its own."""
+
+import http.client
+import json
+
+import cv2
+import pytest
+from test_status_bar import EXPECTED, frame_with
+
+from leafpeek.tools import browser_check
+
+
+@pytest.fixture
+def check(tmp_path):
+    one = browser_check.Check(tmp_path / "kept", port=0)
+    one.start()
+    yield one
+    one.stop()
+
+
+def post(check, path, body, host=None, origin=None, **headers):
+    connection = http.client.HTTPConnection(check.address, timeout=30)
+    connection.putrequest("POST", path, skip_host=True)
+    connection.putheader("Host", host or check.address)
+    connection.putheader("Origin", origin or f"http://{check.address}")
+    for name, value in {"Content-Length": str(len(body)), **headers}.items():
+        connection.putheader(name.replace("_", "-"), value)
+    connection.endheaders()
+    connection.send(body)
+    answer = connection.getresponse()
+    return answer.status, answer.read()
+
+
+def test_a_picture_is_read_and_kept(check):
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    status, body = post(check, "/picture", png, X_About=json.dumps({"format": "NV12", "browser": "Test 1"}))
+    assert status == 200
+    found = json.loads(body)
+    assert found["level"] == EXPECTED["level-41"]["level"] and found["exp"] == EXPECTED["level-41"]["exp"]
+    assert found["format"] == "NV12" and found["size"] == [1366, 768] and found["double_size"] is False
+    assert sorted(p.name for p in (check.folder).iterdir()) == ["001.json", "001.png"]
+    status, body = post(check, "/done", b"{}")
+    assert status == 200 and b"pixel format: NV12" in body and b"level: 41" in body and check.done.is_set()
+
+
+def test_the_page_is_served_only_to_its_own_address(check):
+    connection = http.client.HTTPConnection(check.address, timeout=10)
+    connection.request("GET", "/?seconds=5")  # as the command opens it
+    page = connection.getresponse()
+    assert page.status == 200 and b"getDisplayMedia" in page.read()
+    connection.request("GET", "/", headers={"Host": "evil.example"})
+    assert connection.getresponse().status == 403
+
+
+@pytest.mark.parametrize("change", ["origin", "host", "too_large", "not_png", "too_many_pixels"])
+def test_what_is_not_its_own_is_refused(check, change):
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    if change == "too_large":  # only declared: the server must refuse before reading it
+        connection = http.client.HTTPConnection(check.address, timeout=10)
+        connection.putrequest("POST", "/picture")
+        connection.putheader("Origin", f"http://{check.address}")
+        connection.putheader("Content-Length", str(browser_check.LARGEST + 1))
+        connection.endheaders()
+        status = connection.getresponse().status
+    else:
+        if change == "too_many_pixels":  # a header that claims 40000 x 40000
+            png = png[:16] + (40000).to_bytes(4, "big") * 2 + png[24:]
+        status, _ = post(check, "/picture", b"GIF89a" + png if change == "not_png" else png,
+                         host="evil.example" if change == "host" else None, origin="http://evil.example" if change == "origin" else None)
+    assert 400 <= status < 500 and not check.folder.exists() and not check.results
+    if change == "too_many_pixels":  # refused by the size check, not by the broken checksum after it
+        assert b"too large" in _

@@ -1,0 +1,7 @@
+new:
+  - leafpeek.capabilities/host/process
+changed: []
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/host-process

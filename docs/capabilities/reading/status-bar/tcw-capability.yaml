@@ -1,0 +1,9 @@
+tcw-version: 4.1.2
+name: Read the status bar
+Status: Partial
+Subject:
+- leafpeek.taxonomy/status-bar-reading
+- leafpeek.taxonomy/panel-finding
+Gaps: Only where the interface is drawn at 1x or exactly doubled. Level digits other than 0, 1 and 4,
+  the percentage-only EXP bar, and names with a capital I or a lowercase l are not
+  read.

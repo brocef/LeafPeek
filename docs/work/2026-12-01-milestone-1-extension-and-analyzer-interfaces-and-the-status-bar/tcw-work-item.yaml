@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+title: 'Milestone 1: extension and analyzer interfaces, and the status bar'
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-01-milestone-0-investigation-and-recording-tools

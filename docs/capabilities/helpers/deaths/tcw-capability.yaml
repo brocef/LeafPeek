@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+name: Detect deaths
+Status: Partial
+Subject:
+- leafpeek.taxonomy/helper-library
+Gaps: Tested only with made-up values; no recording shows a death yet.

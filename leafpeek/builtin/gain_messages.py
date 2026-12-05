@@ -1,0 +1,191 @@
+"""The EXP, meso and item messages at the bottom right of the game (found on `gameplay-2026-12-03`).
+
+The newest line is at the bottom and pushes the others up. All lines end at the same column. The letters are Arial at 12 pixels without smoothing, with a black
+shadow one pixel down and right, and the whole line fades into the background. Blending can only make ink brighter than its own share of the colour, so ink is
+looked for in a range, not in one colour.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import cache
+
+import numpy as np
+
+from leafpeek.builtin.status_bar import MATCH, NEAR, _find, expected_place, find_above_black_bar
+from leafpeek.engine.glyphs import SPACE, Font, Glyph
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+
+LINES, PITCH, ROWS, WIDTH = 6, 14, 11, 300
+COLOURS = (np.array([32.0, 255.0, 255.0]), np.array([255.0, 255.0, 255.0]))  # yellow and white, as blue, green, red
+PHRASES = {"exp": "You received EXP (+", "party_exp": "Bonus EXP for PARTY (+", "mesos": "You have gained mesos (+"}
+ITEM = re.compile(r"(.+) x(\d+) earned\. \((\w+)\)")
+FAINTEST = 0.45  # weaker lines are not read
+SLACK = 8  # how far ink may be from the range
+
+
+@dataclass(frozen=True)
+class GainLine:
+    kind: str  # "exp", "party_exp", "mesos" or "item"
+    amount: int  # or how many of the item
+    item: str = ""  # the game shortens long names
+    category: str = ""
+    strength: float = 1.0  # 1 when new, falling to 0
+
+
+class GainMessages(PanelDefinition):
+    name = "gain_messages"
+    areas = {"lines": AreaSpec(1064 - WIDTH, -208, WIDTH, PITCH * (LINES - 1) + ROWS + 1)}
+
+    def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
+        """The messages are as high above the status bar's badge at every size, and end near the right edge of the game's picture."""
+        x, y = expected_place(pixels.shape)
+        score, left, top = _find(pixels, "lv", x, y, NEAR)
+        if score < MATCH:
+            score, left, top = find_above_black_bar(pixels)
+        if score < MATCH:
+            return Reading.none("no_status_bar")
+        return PanelPlace(_right_edge(pixels) + left - x - 1070, top)
+
+
+def _right_edge(pixels: np.ndarray) -> int:
+    """Where the game's picture ends. In full screen, a picture narrower than the screen has black bars left and right. The game's resolutions are 4:3, 16:10 and 16:9."""
+    height, width = pixels.shape[:2]
+    for shape in (4 / 3, 16 / 10, 16 / 9):
+        end = (width + round(height * shape)) // 2
+        if end < width - 8 and not (pixels[:, end + 4:] > 12).any() and not (pixels[:, :width - end - 4] > 12).any():
+            return end
+    return width
+
+
+@cache
+def font() -> Font:
+    """The letters with a space, and without the capital I, which looks exactly like a lowercase l."""
+    letters = Font.load("names")
+    letters.glyphs[" "] = Glyph(np.zeros((ROWS, 0), bool), 0, SPACE)
+    del letters.glyphs["I"]
+    return letters
+
+
+def with_capital_i(text: str) -> str | None:
+    """The text with the capital I's that were read as l, which looks the same. None when a word could be either, such as "VI" and "Vl".
+    Words are taken to begin with a capital, as the game's item names do."""
+    words = re.split("([A-Za-z]+)", text)
+    for i in range(1, len(words), 2):
+        word = words[i]
+        capitals = sum(c != "l" for c in word)
+        if re.fullmatch("[A-Zl]+", word) and "l" in word and capitals != 1:
+            words[i] = word.replace("l", "I")
+        elif re.fullmatch("[A-Z]l+", word) and word != "All":
+            return None
+        elif word[0] == "l":
+            words[i] = "I" + word[1:]
+    return "".join(words)
+
+
+def _advance(text: str) -> int:
+    return sum(g.before + g.ink.shape[1] + g.after for g in (font().glyphs[c] for c in text))
+
+
+def _shadow(ink: np.ndarray) -> np.ndarray:
+    moved = np.zeros_like(ink)
+    moved[1:, 1:] = ink[:-1, :-1]
+    return moved & ~ink
+
+
+@dataclass(frozen=True)
+class _Layout:
+    """Where a phrase with a number of digits must be."""
+
+    kind: str
+    digits: int
+    ink: np.ndarray
+    shadow: np.ndarray
+    first_digit: int
+
+
+@cache
+def _layouts() -> tuple[_Layout, ...]:
+    found = []
+    for kind, phrase in PHRASES.items():
+        for digits in range(1, 8):
+            first = WIDTH - _advance(")") - digits * _advance("0")
+            ink = font().draw(phrase, width=WIDTH, start=first - _advance(phrase)) | font().draw(")", width=WIDTH, start=WIDTH - _advance(")"))
+            found.append(_Layout(kind, digits, ink, _shadow(ink), first))
+    return tuple(found)
+
+
+@cache
+def _digits() -> dict[str, np.ndarray]:
+    return {c: font().draw(c, width=_advance(c), start=0) for c in "0123456789"}
+
+
+def _in_range(pixels: np.ndarray, colour: np.ndarray, strength: float) -> np.ndarray:
+    """Which pixels can be ink of this colour at this strength, whatever is behind it."""
+    low = strength * colour
+    return ((pixels >= low - SLACK) & (pixels <= low + (1 - strength) * 255 + SLACK)).all(axis=-1)
+
+
+def _phrase(line: np.ndarray) -> GainLine | None:
+    light = line[..., 1:].min(axis=-1)
+    best = None
+    for layout in _layouts():
+        if light[layout.ink].mean() - light[layout.shadow].mean() < 50:  # most places hold no such phrase, and this is quick to see
+            continue
+        strength = min(1.0, np.percentile(light[layout.ink], 5) / 255)  # some of the ink is always on something dark
+        for colour in COLOURS if strength >= FAINTEST else ():
+            missing = 1 - _in_range(line[layout.ink], colour, strength).mean()
+            if best is None or missing < best[0]:
+                best = (missing, layout, colour, strength)
+    if best is None or best[0] > 0.08:
+        return None
+    _, layout, colour, strength = best
+    ink, amount, wide = _in_range(line, colour, strength), "", _advance("0")
+    for i in range(layout.digits):
+        cell = ink[:, layout.first_digit + i * wide:layout.first_digit + (i + 1) * wide]
+        costs = sorted((2 * int((d & ~cell).sum()) + int((cell & ~d).sum()), c) for c, d in _digits().items())
+        if costs[0][0] > 6 or costs[1][0] - costs[0][0] < 3:
+            return None
+        amount += costs[0][1]
+    return GainLine(layout.kind, int(amount), strength=float(strength))
+
+
+def _item(line: np.ndarray) -> GainLine | None:
+    """An item line, read letter by letter. Every pixel of its ink must be explained."""
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - _advance(")"))
+    top = line[bracket][:, 1:].min() / 255
+    for colour in COLOURS if top >= FAINTEST else ():
+        for lower in (0.0, 0.03, 0.06, 0.11):  # the bracket may be on something bright
+            ink = _in_range(line, colour, top - lower)
+            if not ink[bracket].all():
+                continue
+            start = _first_column(ink)
+            texts = font().texts(ink[:, start:], limit=2)
+            if len(texts) == 1:
+                if found := ITEM.fullmatch(with_capital_i(texts[0]) or ""):
+                    strength = np.percentile(line[:, start:][ink[:, start:]][:, 1:].min(axis=-1), 5) / 255
+                    return GainLine("item", int(found[2]), found[1], found[3], float(strength))
+    return None
+
+
+def _first_column(ink: np.ndarray) -> int:
+    """Where the text starts: after the last 8 empty columns in a row."""
+    filled = ink.any(axis=0)
+    column, empty = WIDTH - 1, 0
+    while column >= 0 and empty < 8:
+        empty = 0 if filled[column] else empty + 1
+        column -= 1
+    return column + 1
+
+
+class GainLines(Reader):
+    name, panel, area, produces = "gain_lines", "gain_messages", "lines", ("gain_lines",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        pixels = area.astype(float)
+        lines = (pixels[top:top + ROWS] for top in range(PITCH * (LINES - 1), -1, -PITCH))
+        return {"gain_lines": Reading.of(tuple(_phrase(line) or _item(line) for line in lines))}
+
+
+EXTENSION = Extension("gain_messages", panels=[GainMessages()], readers=[GainLines()], values=[ValueDefinition("gain_lines", announced=False)])

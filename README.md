@@ -1,0 +1,118 @@
+# LeafPeek
+
+LeafPeek is an open-source Python framework for building read-only analysis tools for MapleStory Classic
+World. It works only from pictures of the game's screen: it never reads the game's memory, never sends input to
+the game, never touches its files and never reads its network traffic. The design, including those rules and
+the milestones, is in [`docs/design.md`](docs/design.md).
+
+It is early. It can record the game's screen, and read your level, EXP, HP, MP, name and job from the status bar. Capture
+works on Mac only so far, and reading only works when the game draws its interface at normal size (a window up to 768 pixels
+tall, or UI Size Ideal). Level digits other than 0, 1 and 4 are not known yet, and a name containing a capital I or a lowercase l
+cannot be read, because the game draws both letters the same.
+
+## Setup
+
+You need Python 3.11 or newer. The label window also needs a Python that includes **Tk**, which not every
+Python does:
+
+- Python from the python.org installers, and Pythons installed by [uv](https://docs.astral.sh/uv/)
+  (`uv python install 3.14`), include it.
+- Homebrew's Python needs `brew install python-tk@<version>`; pyenv needs `tcl-tk` installed before the Python
+  is built; on Linux it is usually a separate package such as `python3-tk`.
+
+Using a Python installed by uv for this project leaves any other Python on the machine as it was:
+
+```sh
+uv python install 3.14 --no-bin
+"$(uv python find 3.14)" -m venv .venv
+.venv/bin/pip install -e '.[mac,dev]'
+```
+
+(Any Python 3.11 or newer with Tk works the same way: `python3 -m venv .venv`, then the `pip install` line.)
+
+On Mac, capture needs **Screen Recording** permission for the terminal application you run `leafpeek` from
+(System Settings → Privacy & Security → Screen Recording). `leafpeek doctor` says whether it is allowed.
+
+## Where recordings go
+
+Whole recorded frames show other players' names and chat, so recordings are kept outside the repository, in
+`~/LeafPeekData` (or the folder named by the `LEAFPEEK_DATA` environment variable). Never commit them.
+
+## Commands
+
+- `leafpeek read`: prints what it reads from the running game, whenever it changes, until Ctrl+C. `leafpeek read NAME` does
+  the same for a recording. A value it cannot read with certainty is shown as "unknown".
+- `leafpeek events`: prints what changes in the running game, such as HP or EXP, until Ctrl+C. `leafpeek events NAME` does the
+  same for a recording.
+- `leafpeek doctor`: checks permissions, finds the game window, checks its drawing size and takes one picture,
+  with its timing. `--save NAME` keeps that picture as a recording.
+- `leafpeek record NAME`: records the game window losslessly until Ctrl+C (`--duration`, `--rate`, `--note`).
+  Type a line and press Return while recording to store it as a note.
+- `leafpeek collect SESSION_FILE`: guided data collection from a session file such as
+  `sessions/example.yaml`, step by step, producing one recording with sampled, pre-labelled frames.
+- `leafpeek recording info NAME`: a summary of a recording.
+- `leafpeek recording list`, `moments`, `cut` and `describe` (see `docs/recordings.md`): list recordings by category, make a recording of the part worth keeping, and say what each is for. A part stays whole when the
+  recording it came from is deleted, and takes no extra space until then.
+- `leafpeek label NAME`: a window for viewing a recording's frames and writing or checking their labels.
+- `leafpeek build-templates RECORDING:FRAME ...`: builds the status bar's templates from labelled frames.
+- `leafpeek check-rules FOLDER`: scans Python files for system functions the project's rules forbid.
+
+## Using LeafPeek in your own program
+
+```python
+import leafpeek
+
+engine = leafpeek.Engine()                      # the running game; Engine(frames=leafpeek.Replay("NAME")) replays a recording
+
+
+@engine.on("value_changed:exp")                   # called whenever your EXP changes
+def exp_changed(event):
+    print(event.data["new"]["exp"])
+
+
+engine.start()                                    # runs in the background
+engine.state.snapshot()["hp"].value               # the current value of anything that has been read
+engine.stop()
+```
+
+**Only one program at a time can take pictures of the game on a Mac.** While one is running, a second one (including `leafpeek record`) gets none,
+and the first may stop getting them until the second ends. Several engines inside one program work.
+
+`Engine(helpers=["exp_progress", "level_ups", "deaths"])` adds events for EXP gained and lost (`exp_progress`), level-ups (`level_up`) and deaths (`died`,
+`revived`). `examples/exp_tracker.py` uses them to show your EXP per hour in a small window. You can write your own; see `leafpeek/helpers/`.
+
+`leafpeek items` lists the items LeafPeek knows by their number on meowdb.com, and those still to look up (`docs/items.md`).
+
+`leafpeek browser-check` shows what LeafPeek reads from your browser's screen sharing of the game (`docs/displays.md`).
+
+`Engine(helpers=["gains"])` adds an event for each EXP, meso and item message at the bottom right of the game (`exp_received`, `mesos_gained`, `item_gained`).
+`examples/gains.py` prints them.
+
+LeafPeek reads the game at every window size and in full screen when the game's **UI Size is Ideal**. (800 × 600 has not been tried.) Under Default, most sizes enlarge the interface with smoothing, which is not supported yet.
+
+While an NPC shop is open, `engine.state.snapshot()["shop"]` holds its visible rows (names, prices and counts), the player's rows and mesos, wherever the window is. Its `visible` is false when no
+shop is open, or the mouse is on the coin beside the mesos. Rows under the mouse or a description are None. `examples/shop.py` prints them.
+
+While the inventory is open, `snapshot()["inventory"]` holds its tab, mesos and visible slots: the item, how many, and its number on meowdb.com if it is known. LeafPeek recognises an item by its picture, so
+it must have seen it once, with its name, in a shop or a description (`docs/items.md`). `examples/inventory.py` prints it.
+
+While the mouse is on an item, `snapshot()["descriptions"]` holds its description: the name, the N of an item improved to +N, and for equipment the requirements and stats. If the game shows what you wear beside it, that comes second.
+`examples/descriptions.py` prints them.
+
+`leafpeek run` reads the running game and starts the plugins, which draw on top of it (`docs/plugins.md`). The core and plugins also run without an overlay, for example on a server (`docs/displays.md`). Two come with LeafPeek: the Debugger shows what is read and where, and the
+Progression Tracker counts EXP, mesos and items in sessions. Buttons on the game hide everything, change the text size, turn each plugin on and off, and shut LeafPeek down.
+When something cannot be read for 5 seconds, it saves a picture of the game in `~/LeafPeekData/debug`, with a file that says what failed.
+It saves a recording of each level-up, death and unknown level number, starting 10 seconds before. `--record` records everything. A program that is not a plugin can draw there too (Mac only):
+
+```python
+from leafpeek.overlay import Overlay, Text
+
+Overlay(lambda: [Text(470, 8, "Hello")]).run()
+```
+
+`examples/changes.py` is a complete program. Programs with windows can use `engine.subscribe([...])` and its `poll()` instead of `on()`.
+
+## Development
+
+`.venv/bin/pytest` runs the tests; tests that need the running game are skipped unless `LEAFPEEK_LIVE=1` is
+set. Work is tracked with TCW; see `AGENTS.md`.

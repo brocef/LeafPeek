@@ -1,0 +1,10 @@
+tcw-version: 4.1.2
+name: Labelling and building
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/frame/recording
+- leafpeek.taxonomy/template
+- leafpeek.taxonomy/fixed-game-table
+- leafpeek.taxonomy/frame/recording/label
+- leafpeek.taxonomy/frame-collection

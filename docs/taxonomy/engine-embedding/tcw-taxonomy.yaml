@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Engine embedding
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/embedding-application
+- leafpeek.taxonomy/engine
+- leafpeek.taxonomy/frame/frame-stream

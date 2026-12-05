@@ -1,0 +1,181 @@
+"""An open NPC shop: the visible rows, the chosen tabs and the player's mesos (found on `sweatbottom-shop`).
+
+The player can move the window, so it is found by its coin. Its text is dark and not smoothed, on one colour, so any other colour in a row means that the mouse, a description or a
+dialog covers it, and the row is not read. The exception is the game's own button for recharging throwing stars (found on `auto-session-20261204-105026`).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import cache, lru_cache
+from itertools import pairwise
+
+import cv2
+import numpy as np
+
+from leafpeek.builtin import slots
+from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.engine.find import Finder
+from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.tables import items
+
+# Everything below is relative to the window's corner.
+COIN = (341, 64)  # beside the mesos total
+TOTAL = (360, 67, 88, 10)  # x, y, width, height of the mesos
+STOCK, OWN = 46, 276  # where names begin
+ROWS, PITCH, FIRST, WIDTH = 6, 40, 131, 157  # the width to the end of the row's colour
+PICTURE = {STOCK: (4, 126), OWN: (234, 126)}  # the first row's slot
+INK = 51
+M_GAP = 5  # the fewest empty columns between a price and the M of "Mesos"; digits are closer together
+PLAIN, SELECTED = (227, 217, 205), ((41, 153, 231), (63, 171, 245), (51, 140, 214))  # behind the text, as blue, green, red
+BUTTON = 127  # where the black edge of the button "Rech." is in a row; its shadow is 1 pixel before it
+BUTTON_COLOURS = ((28, 154, 216), (0, 162, 242))  # the second is under the mouse
+TAB_ROW, TABS = 97, {"equip": 261, "use": 311, "setup": 351, "etc": 396}
+ALL, BUY_BACK = 26, 91
+CHOSEN, NOT_CHOSEN = (129, 101, 234), (175, 172, 172)
+
+
+@dataclass(frozen=True)
+class ShopItem:
+    name: str  # the game shortens long names
+    price: int
+    count: int | None = None  # None when the game shows none, as for what a shop always has
+    id: int | None = None  # meowdb's number, if the item is in the table
+    place: tuple[int, int, int, int] | None = field(default=None, compare=False)  # x, y, width and height in the window, in pixels of the interface
+
+
+@dataclass(frozen=True)
+class Shop:
+    """The visible rows, where None is a row that could not be read. Empty rows at the end are left out."""
+
+    stock: tuple[ShopItem | None, ...]
+    own: tuple[ShopItem | None, ...]  # what the player can sell
+    own_tab: str | None  # "equip", "use", "setup" or "etc"
+    buy_back: bool | None  # the left side lists what was sold, not the stock
+    mesos: int | None
+
+
+@cache
+def _coin() -> Finder:
+    return Finder(cv2.imread(str(TEMPLATES / "shop.png")))
+
+
+@cache
+def digits() -> Font:
+    return Font.load("mesos")
+
+
+class ShopWindow(PanelDefinition):
+    name = "shop"
+    areas = {"window": AreaSpec(0, 0, 461, 376)}
+
+    def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
+        found = _coin().places(pixels)
+        return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1]) if len(found) == 1 else Reading.none("not_open")
+
+
+@lru_cache(maxsize=256)
+def _text(ink: bytes, width: int) -> str | None:
+    """The only text with this ink, or None. The rows rarely change, so the last texts are kept."""
+    pixels = np.frombuffer(ink, bool).reshape(-1, width)
+    texts = font().texts(pixels[:, int(np.argmax(pixels.any(axis=0))):], limit=2)
+    return with_capital_i(texts[0]) if len(texts) == 1 else None
+
+
+def _uncovered(area: np.ndarray, ink: np.ndarray) -> bool:
+    plain = (area == PLAIN).all(axis=-1)
+    chosen = np.any([(area == colour).all(axis=-1) for colour in SELECTED], axis=0)
+    return bool((ink | plain).all() or (ink | chosen).all())
+
+
+def _line(area: np.ndarray) -> str | None:
+    """The text, "" when there is none, or None when something covers it or it cannot be read."""
+    ink = (area == INK).all(axis=-1)
+    if not _uncovered(area, ink) or ink[:, -2:].any():  # a text that reaches the end may go on
+        return None
+    return _text(ink.tobytes(), ink.shape[1]) if ink.any() else ""
+
+
+def _rechargeable(line: np.ndarray) -> bool:
+    """Whether the row of this name has the button for recharging. The mouse may cover a part of it."""
+    edge, inside = line[1:9, BUTTON], line[1:9, BUTTON + 1]
+    return bool((edge == 0).all() and any((inside == colour).all() for colour in BUTTON_COLOURS))
+
+
+def _price_before_recharge(area: np.ndarray) -> str | None:
+    """The price's number, where the game writes the price of recharging over the end of "Mesos". Everything up to the M must be free."""
+    ink, letters = (area == INK).all(axis=-1), font().glyphs
+    m = letters["M"]
+    for (_, end), (left, _) in pairwise(columns(ink)):
+        if left - end < M_GAP:
+            continue
+        right = left + m.ink.shape[1]
+        if not np.array_equal(ink[:, left:right], m.ink) or not _uncovered(area[:, :right], ink[:, :right]):
+            return None
+        price = _text(ink[:, :left].tobytes(), left)
+        return price if price and left - end == letters[price[-1]].after + SPACE + m.before else None
+    return None
+
+
+def slot(window: np.ndarray, side: int, row: int) -> np.ndarray:
+    """A row's picture. The count begins at its corner, and the picture itself 2 pixels further."""
+    x, y = PICTURE[side]
+    return window[y + row * PITCH:y + row * PITCH + 36, x:x + 36]
+
+
+def _rows(window: np.ndarray, x: int) -> tuple[ShopItem | None, ...]:
+    found: list[ShopItem | None] = []
+    for row in range(ROWS):
+        top = FIRST + row * PITCH
+        line, below = window[top:top + 11, x:x + WIDTH], window[top + 18:top + 29, x + 15:x + WIDTH]
+        recharge = _rechargeable(line)
+        name = _line(line[:, :BUTTON - 1] if recharge else line)
+        if name == "":
+            break
+        price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _line(below)) or "")
+        if not name or not price:
+            found.append(None)
+            continue
+        item = items.named(name)
+        left, first = PICTURE[x]
+        place = (left, first + row * PITCH, x + WIDTH - left, 36)
+        found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row)), item.id if item else None, place))
+    return tuple(found)
+
+
+def _is(window: np.ndarray, x: int, colour: tuple[int, int, int]) -> bool:
+    return tuple(window[TAB_ROW, x].tolist()) == colour
+
+
+def _own_tab(window: np.ndarray) -> str | None:
+    chosen = [tab for tab, x in TABS.items() if _is(window, x, CHOSEN)]
+    others = sum(_is(window, x, NOT_CHOSEN) for x in TABS.values())
+    return chosen[0] if len(chosen) == 1 and others == len(TABS) - 1 else None
+
+
+def _buy_back(window: np.ndarray) -> bool | None:
+    if _is(window, BUY_BACK, CHOSEN):
+        return True
+    return False if _is(window, ALL, CHOSEN) else None
+
+
+def _mesos(window: np.ndarray) -> int | None:
+    x, y, width, height = TOTAL
+    area = window[y:y + height, x:x + width]
+    ink = (area == INK).all(axis=-1)
+    if not (ink | (area == 255).all(axis=-1)).all():
+        return None
+    text = digits().read(ink)
+    return int(text.replace(",", "")) if re.fullmatch(r"\d{1,3}(,\d{3})*", text or "") else None
+
+
+class ShopReader(Reader):
+    name, panel, area, produces = "shop", "shop", "window", ("shop",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        return {"shop": Reading.of(Shop(_rows(area, STOCK), _rows(area, OWN), _own_tab(area), _buy_back(area), _mesos(area)))}
+
+
+EXTENSION = Extension("shop", panels=[ShopWindow()], readers=[ShopReader()], values=[ValueDefinition("shop", announced=False)])

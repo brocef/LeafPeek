@@ -1,0 +1,14 @@
+new:
+  - leafpeek.capabilities/tools/collect
+changed:
+  - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/tools/record
+  - leafpeek.capabilities/tools/doctor
+  - leafpeek.capabilities/tools/label-and-build
+  - leafpeek.capabilities/tools/check-rules
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/frame/recording/label
+    - leafpeek.taxonomy/frame/recording/session-file
+    - leafpeek.taxonomy/frame-collection

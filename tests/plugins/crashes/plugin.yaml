@@ -1,0 +1,3 @@
+title: crashes
+command: [python, main.py]
+events: [exp_received]

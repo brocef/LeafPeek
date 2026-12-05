@@ -1,0 +1,305 @@
+"""The running state of the game: accepted values, gaps, sessions and events (design sections 7.1 to 7.5).
+
+`GameState` is given one observation at a time, either a frame's readings or the reason there was no picture, and returns the events.
+It has no clock, thread or picture of its own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any
+
+from leafpeek.extend import Extension, GroupCheck, Reading, ValueDefinition
+from leafpeek.platform.base import CaptureReason, GameWindow
+
+GAP = 1.0  # seconds without a reading after which a change counts as crossing a gap
+AWAY = 10.0  # seconds without any identifying panel after which the character may be a different one
+NAME_WAIT = 30.0  # seconds an identity check waits for the name
+UNDECIDED = 3  # observations after which a held change is thrown away
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: str
+    session: int
+    time: float
+    sequence: int
+    data: Mapping[str, Any]
+    frequent: bool = False  # it happens many times a minute, which affects how many can wait (design section 7.6)
+
+
+@dataclass(frozen=True)
+class Accepted:
+    value: Any
+    read_at: float
+    visible: bool
+
+
+@dataclass
+class _Held:
+    values: dict[str, Any]
+    time: float
+    undecided: int = 0
+
+
+@dataclass
+class _Unit:
+    """Values that are accepted together: a group's, or a single one."""
+
+    names: tuple[str, ...]
+    rules: GroupCheck | ValueDefinition
+    accepted: dict[str, Any] | None = None
+    read_at: float = 0.0  # when the accepted values were last read
+    seen_at: float | None = None  # when the values were last read at all
+    gap: bool = False  # they were not seen for a while, and nothing has been accepted since
+    held: _Held | None = None
+
+    def ask(self, rule: str, default: Any, *values: dict[str, Any]) -> Any:
+        """A rule's answer, or a default that accepts nothing new when the rule fails (design section 12.6)."""
+        given = [dict(v) for v in values] if isinstance(self.rules, GroupCheck) else [v[self.names[0]] for v in values]
+        try:
+            answer = getattr(self.rules, rule)(*given)
+            return answer if rule == "resolve" or answer is None else bool(answer)
+        except Exception:  # an extension's mistake must not stop the others
+            return default
+
+    def complete(self, read: dict[str, Any]) -> dict[str, Any] | None:
+        """This unit's values in a frame, or None when they are not known."""
+        found = {n: read[n] for n in self.names if n in read}
+        if len(found) == len(self.names):
+            return found
+        if not found or self.accepted is None or not isinstance(self.rules, GroupCheck):
+            return None
+        try:
+            answer = self.rules.complete(dict(self.accepted), found)
+            return dict(answer) if answer is not None and set(answer) == set(self.names) else None
+        except Exception:  # an extension's mistake must not stop the others
+            return None
+
+    def forget(self) -> None:
+        self.accepted = self.seen_at = self.held = None
+        self.gap = False
+
+
+@dataclass
+class _Check:
+    """An identity check in progress."""
+
+    name: Any = None  # a different name, read once
+    same: bool | None = None  # whether the level and EXP look like the same character, when they last could tell
+    visible: float = 0.0  # seconds with a visible status bar
+    seen_at: float | None = None  # the last frame, if it showed one
+
+
+@dataclass
+class _Events:
+    """One observation's events, put in the order of design section 7.5."""
+
+    session: list = field(default_factory=list)
+    other: list = field(default_factory=list)
+    values: list = field(default_factory=list)
+
+
+class GameState:
+    def __init__(self, extensions: Iterable[Extension]) -> None:
+        extensions = list(extensions)
+        produced = [n for e in extensions for r in e.readers for n in r.produces]
+        definitions = {d.name: d for e in extensions for d in e.values}
+        groups = [c for e in extensions for c in e.checks if set(c.values) <= set(produced)]
+        grouped = {n for g in groups for n in g.values}
+        self._units: list[_Unit] = []
+        for e in extensions:
+            self._units += [_Unit(tuple(c.values), c) for c in e.checks if c in groups]
+            single = dict.fromkeys(n for r in e.readers for n in r.produces if n not in grouped)
+            self._units += [_Unit((n,), definitions.get(n) or ValueDefinition(n)) for n in single]
+            grouped |= single.keys()
+        self._identity = next((n for n, d in definitions.items() if d.identity), None)
+        # The values that share a panel with the identifying one: when none of them is read, the panel is away.
+        panel = next((r.panel for e in extensions for r in e.readers if self._identity in r.produces), None)
+        self._panel = {n for e in extensions for r in e.readers if r.panel == panel for n in r.produces}
+        self._sequence = self._session = 0
+        self._window: GameWindow | None = None
+        self._paused: tuple[float, str] | None = None
+        self._panel_seen: float | None = None
+        self._check: _Check | None = None
+        self._visible: frozenset[str] = frozenset()
+
+    # What programs read
+
+    def snapshot(self) -> Mapping[str, Accepted]:
+        return MappingProxyType({n: Accepted(u.accepted[n], u.read_at, n in self._visible)
+                                 for u in self._units if u.accepted is not None for n in u.names})
+
+    # What the engine feeds
+
+    def observe(self, time: float, window: GameWindow, readings: Mapping[str, Reading]) -> list[Event]:
+        out = _Events()
+        if self._window is not None and self._window.id != window.id:
+            self._lose_window(out, time, "another_window")
+        if self._window is None:
+            self._start(out, time, window)
+            out.other.append(self._event("game_window_found", time, size=(window.drawing.width, window.drawing.height)))
+        self._window = window
+        if self._paused is not None:
+            since, reason = self._paused
+            out.other.append(self._event("capture_resumed", time, reason=reason, length=time - since))
+            self._paused = None
+        read = {n: r.value for n, r in readings.items() if r.value is not None}
+        self._visible = frozenset(read)
+        if self._check and not self._panel & read.keys():
+            self._check.seen_at = None
+        if self._same_character(out, time, read):
+            for unit in self._units:
+                if (new := unit.complete(read)) is not None:
+                    self._judge(out, time, unit, new)
+        if self._panel & read.keys():
+            self._panel_seen = time
+        return self._number(out)
+
+    def no_picture(self, time: float, reason: CaptureReason) -> list[Event]:
+        out = _Events()
+        self._visible = frozenset()
+        if self._window is None:
+            return []
+        if self._check:
+            self._check.seen_at = None
+        if reason is CaptureReason.WINDOW_GONE:
+            self._lose_window(out, time, "window_gone")
+        elif self._paused is None:
+            self._paused = (time, reason.value)
+            out.other.append(self._event("capture_paused", time, reason=reason.value))
+        return self._number(out)
+
+    def make(self, kind: str, time: float, frequent: bool, data: Mapping[str, Any]) -> Event:
+        """An event of another part of the engine, with the next number."""
+        self._sequence += 1
+        return Event(kind, self._session, time, self._sequence, MappingProxyType(dict(data)), frequent)
+
+    def report(self, time: float, text: str) -> list[Event]:
+        """A problem outside the game, as an event."""
+        return [self.make("problem", time, False, {"text": text})]
+
+    # Sessions
+
+    def _start(self, out: _Events, time: float, window: GameWindow) -> None:
+        self._session += 1
+        for unit in self._units:
+            unit.forget()
+        self._check = self._panel_seen = None
+        out.session.append(self._event("session_started", time, size=(window.drawing.width, window.drawing.height)))
+
+    def _end(self, out: _Events, time: float, reason: str) -> None:
+        out.session.append(self._event("session_ended", time, reason=reason, character_name=self._name()))
+
+    def _lose_window(self, out: _Events, time: float, reason: str) -> None:
+        self._end(out, time, reason)
+        out.other.append(self._event("game_window_lost", time))
+        self._window = self._paused = None
+
+    def _name(self) -> Any:
+        unit = next((u for u in self._units if self._identity in u.names), None)
+        return unit.accepted[self._identity] if unit and unit.accepted else None
+
+    def _same_character(self, out: _Events, time: float, read: dict[str, Any]) -> bool:
+        """Whether this frame's values may be judged, which an identity check prevents (design section 7.4)."""
+        known, name = self._name(), read.get(self._identity)
+        if known is not None and name == known:
+            if self._check:
+                self._finish(out, time, "same_character")
+            return True
+        away = self._panel_seen is not None and bool(self._panel & read.keys()) and time - self._panel_seen > AWAY
+        if self._check is not None and away:
+            self._check = _Check()  # it may be yet another character, so what was seen before does not count
+        if self._check is None:
+            if not (away or (known is not None and name is not None) or any(self._signals(read))):
+                return True
+            self._check = _Check()
+            out.other.append(self._event("identity_check_started", time))
+        check = self._check
+        if self._panel & read.keys():
+            check.visible += 0.0 if check.seen_at is None else time - check.seen_at
+            check.seen_at = time
+        waited = check.visible >= NAME_WAIT
+        answers = [u.ask("continuity", None, u.accepted, {n: read[n] for n in u.names}) for u in self._groups(read)]
+        now = False not in answers if True in answers or False in answers else None
+        check.same = check.same if now is None else now
+        another = known is not None and name is not None
+        if another:
+            if name == check.name:
+                self._replace(out, time, "character_changed")
+                return True
+            check.name = name
+        if not waited and (known is not None or name is None or now is None):
+            return False
+        if waited and (known is not None or name is None):
+            out.other.append(self._event("problem", time, text="The character's name could not be read, so its level and EXP decided "
+                                                               "whether it is the same character."))
+        if check.same and not another:
+            self._finish(out, time, "same_character")
+        else:
+            self._replace(out, time, "character_unknown")
+        return True
+
+    def _groups(self, read: dict[str, Any]) -> list[_Unit]:
+        return [u for u in self._units if isinstance(u.rules, GroupCheck) and u.accepted is not None and all(n in read for n in u.names)]
+
+    def _signals(self, read: dict[str, Any]) -> list[bool]:
+        return [u.ask("identity_signal", False, u.accepted, {n: read[n] for n in u.names}) for u in self._groups(read)]
+
+    def _finish(self, out: _Events, time: float, outcome: str) -> None:
+        out.other.append(self._event("identity_check_ended", time, outcome=outcome))
+        self._check = None
+
+    def _replace(self, out: _Events, time: float, reason: str) -> None:
+        self._end(out, time, reason)
+        self._start(out, time, self._window)
+        self._finish(out, time, "different_character")
+
+    # Values
+
+    def _judge(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any]) -> None:
+        unit.gap = unit.gap or (unit.seen_at is not None and time - unit.seen_at > GAP)
+        unit.seen_at = time
+        if unit.accepted is None:
+            self._accept(out, time, unit, new, time)
+            return
+        if unit.held is not None:
+            held, answer = unit.held, unit.ask("resolve", "undecided", unit.accepted, unit.held.values, new)
+            if answer == "undecided":
+                held.undecided += 1
+                if held.undecided >= UNDECIDED:
+                    unit.held = None
+                return
+            unit.held = None
+            if answer == "confirm":
+                self._accept(out, time, unit, held.values, held.time)
+        if new == unit.accepted:
+            unit.read_at, unit.gap = time, False
+        elif unit.ask("is_unusual", True, unit.accepted, new):
+            unit.held = _Held(new, time)
+        else:
+            self._accept(out, time, unit, new, time)
+
+    def _accept(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any], read_at: float) -> None:
+        old, across_gap = unit.accepted, unit.gap
+        unit.accepted, unit.read_at, unit.gap = new, read_at, False
+        if not getattr(unit.rules, "announced", True):
+            return
+        out.values.append(self._event("value_changed", time, unit.rules.frequent, old=None if old is None else MappingProxyType(old),
+                                      new=MappingProxyType(new), first=old is None, across_gap=across_gap))
+
+    # Events
+
+    def _event(self, kind: str, time: float, frequent: bool = False, **data: Any) -> Callable[[int], Event]:
+        """An event that still needs its number, which depends on the order."""
+        session = self._session
+        return lambda sequence: Event(kind, session, time, sequence, MappingProxyType(data), frequent)
+
+    def _number(self, out: _Events) -> list[Event]:
+        events = []
+        for make in (*out.session, *out.other, *out.values):
+            self._sequence += 1
+            events.append(make(self._sequence))
+        return events

@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Shows any plugin's panel. The page around it passes the plugin's part of the host's view in, and gets clicks back (docs/displays.md). -->
+<meta charset="utf-8">
+<title>LeafPeek plugin</title>
+<style>
+  body { margin: 0; padding: 12px; background: #202830; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  .row { white-space: pre; min-height: 1.4em; }
+  button { font: 600 13px system-ui, sans-serif; color: #fff; background: #35424e; border: 1px solid #a0b0c0; border-radius: 4px; padding: 4px 12px; margin: 0 8px 6px 0; cursor: pointer; }
+  button:hover { background: #465666; }
+  .problem { color: #ff8080; }
+</style>
+<div id="problem" class="problem" role="status"></div>
+<div id="panel"></div>
+<script>
+  const panel = document.getElementById("panel");
+
+  // Elements are changed and not replaced, since a click on a button that is replaced meanwhile is lost.
+  function fit(parent, count, make) {
+    while (parent.children.length > count) parent.lastElementChild.remove();
+    while (parent.children.length < count) parent.append(make());
+  }
+
+  function show(plugin) {
+    document.title = plugin.title;
+    document.getElementById("problem").textContent = plugin.problem;
+    fit(panel, plugin.panel.length, () => Object.assign(document.createElement("div"), {className: "row"}));
+    plugin.panel.forEach((row, i) => {
+      const line = panel.children[i];
+      line.style.color = row.colour;
+      fit(line, row.parts.length, () => document.createElement("span"));
+      row.parts.forEach((part, j) => {
+        const isButton = "button" in part;
+        let element = line.children[j];
+        if ((element.tagName === "BUTTON") !== isButton) {
+          const other = document.createElement(isButton ? "button" : "span");
+          element.replaceWith(other);
+          element = other;
+        }
+        const text = isButton ? part.button : part.text;
+        if (element.textContent !== text) element.textContent = text;
+        if (isButton) element.onclick = () => parent.postMessage({type: "click", id: part.id}, "*");
+      });
+    });
+  }
+
+  addEventListener("message", event => {
+    if (event.source === parent && event.data && event.data.type === "view") show(event.data.plugin);
+  });
+  parent.postMessage({type: "ready"}, "*");
+</script>

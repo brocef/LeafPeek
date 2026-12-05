@@ -1,0 +1,157 @@
+"""`leafpeek host-process`: one player's host behind standard input and output, as the LeafPeek server runs it."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from queue import Empty, Queue
+
+import cv2
+from test_status_bar import frame_with
+
+from leafpeek.host.process import message, read_message
+
+
+class Running:
+    """The process, with a thread that collects what it writes."""
+
+    def __init__(self, folder):
+        environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
+        self.program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player")],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
+        self.messages: Queue = Queue()
+        threading.Thread(target=self._collect, daemon=True).start()
+
+    def _collect(self):
+        while (one := read_message(self.program.stdout)) is not None:
+            self.messages.put((one[0], json.loads(one[1])))
+
+    def send(self, kind, content):
+        self.program.stdin.write(message(kind, content if isinstance(content, bytes) else json.dumps(content).encode()))
+        self.program.stdin.flush()
+
+    def wait_for(self, kind, true=lambda content: True, seconds=15.0):
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            try:
+                got, content = self.messages.get(timeout=0.2)
+            except Empty:
+                continue
+            if got == kind and true(content):
+                return content
+        raise AssertionError(f"no {kind!r} message as wanted within {seconds} s")
+
+
+def tracker(view):
+    return next(p for p in view["plugins"] if p["name"] == "progression_tracker")
+
+
+def buttons(view):
+    return [part["button"] for row in tracker(view)["panel"] for part in row["parts"] if "button" in part]
+
+
+def test_pictures_in_views_out_and_a_clean_end(tmp_path):
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    running = Running(tmp_path)
+    try:
+        def shown(view):
+            running.send(b"P", png)
+            return view["picture"] == [1366, 768] and buttons(view) == ["Start session"]
+
+        running.send(b"P", png)
+        running.wait_for(b"V", shown)
+        running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.send(b"G", {"plugin": "debugger", "id": 7})
+        page = running.wait_for(b"G")
+        assert page["id"] == 7 and page["plugin"] == "debugger" and page["html"].lower().startswith("<!doctype html>")
+        running.send(b"G", {"plugin": "nobody", "id": 8})
+        assert "problem" in running.wait_for(b"G", lambda answer: answer["id"] == 8)
+        running.send(b"P", b"GIF89a not a png")
+        assert "PNG" in running.wait_for(b"E")["problem"]
+        running.send(b"M", {"type": "click", "plugin": "nobody", "id": "x"})
+        assert "nobody" in running.wait_for(b"E")["problem"]
+        running.send(b"P", png)  # it goes on after refusing
+        running.program.stdin.close()
+        started = time.monotonic()
+        assert running.program.wait(10) == 0 and time.monotonic() - started < 3
+    finally:
+        running.program.kill()
+    assert (tmp_path / "player/plugin-data/progression_tracker/current.json").exists()
+
+
+def test_a_message_too_large_ends_it(tmp_path):
+    running = Running(tmp_path)
+    try:
+        running.program.stdin.write((100 * 1024 * 1024).to_bytes(4, "big") + b"P")
+        running.program.stdin.flush()
+        assert "not accepted" in running.wait_for(b"E")["problem"]
+        assert running.program.wait(10) == 2
+    finally:
+        running.program.kill()
+
+
+def test_input_that_cannot_be_answered_is_refused_and_it_goes_on(tmp_path):
+    running = Running(tmp_path)
+    try:
+        running.send(b"G", b'{"plugin": "debugger", "id": NaN}')
+        assert "NaN" in running.wait_for(b"G")["problem"]
+        running.send(b"G", b'{"plugin": "debugger", "id": 1e999}')
+        assert "too large" in running.wait_for(b"G")["problem"]
+        running.send(b"M", b"[" * 100_000 + b"]" * 100_000)
+        assert "nested" in running.wait_for(b"E")["problem"]
+        running.send(b"G", {"plugin": "debugger", "id": 1})
+        assert running.wait_for(b"G")["id"] == 1
+        running.program.stdin.close()
+        assert running.program.wait(10) == 0
+    finally:
+        running.program.kill()
+
+
+def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    environment = {**os.environ, "LEAFPEEK_DATA": str(tmp_path / "data")}
+    program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(tmp_path / "player")],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
+    try:
+        program.stdout.close()
+        program.stdin.write(message(b"P", png))
+        program.stdin.flush()
+        assert program.wait(10) == 2  # while its input is still open
+    finally:
+        program.kill()
+    assert (tmp_path / "player/plugin-data/progression_tracker").exists()
+
+
+def test_sigterm_ends_it_cleanly(tmp_path):
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    running = Running(tmp_path)
+    try:
+        def shown(view):
+            running.send(b"P", png)
+            return buttons(view) == ["Start session"]
+
+        running.send(b"P", png)
+        running.wait_for(b"V", shown)
+        running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.program.terminate()
+        assert running.program.wait(10) == 130
+    finally:
+        running.program.kill()
+    assert (tmp_path / "player/plugin-data/progression_tracker/current.json").exists()
+
+
+def test_sigterm_while_stopping_does_not_cut_it_short(tmp_path):
+    for delay in (0, 0.02, 0.05, 0.1, 0.2, 0.4):
+        running = Running(tmp_path / str(delay))
+        try:
+            running.wait_for(b"V")
+            running.program.stdin.close()
+            time.sleep(delay)
+            running.program.terminate()
+            assert running.program.wait(10) in (0, 130)  # never killed by the signal itself, which would be -2
+        finally:
+            running.program.kill()

@@ -1,0 +1,19 @@
+new:
+  - leafpeek.capabilities/server/sign-in
+  - leafpeek.capabilities/server/share-screen
+  - leafpeek.capabilities/server/plugin-pages
+  - leafpeek.capabilities/server/kept-between-visits
+  - leafpeek.capabilities/server/kept-pictures
+  - leafpeek.capabilities/server/self-host
+  - leafpeek.capabilities/host/process
+changed:
+  - leafpeek.capabilities/frames/areas-only
+  - leafpeek.capabilities/apps/displays
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/leafpeek-server
+    - leafpeek.taxonomy/account
+    - leafpeek.taxonomy/operator
+    - leafpeek.taxonomy/host-process
+    - leafpeek.taxonomy/kept-picture

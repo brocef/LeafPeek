@@ -1,0 +1,202 @@
+"""The engine that programs embed, on made recordings and a fake game."""
+
+import threading
+import time
+
+import pytest
+
+import leafpeek
+from fakes import FakeGame, fake_platform
+from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
+from leafpeek.frames.recording import RecordingError, RecordingWriter
+from leafpeek.platform.base import CaptureReason, CaptureResult
+from test_status_bar import frame_with
+from test_subscriptions import wait_until
+
+
+def record(path, *names):
+    with RecordingWriter(path, start=0.0) as writer:
+        for i, name in enumerate(names):
+            writer.frame(frame_with(name, at=0.25 * i))
+    return path
+
+
+def events_of(path):
+    engine = leafpeek.Engine(frames=leafpeek.Replay(path))
+    sub = engine.subscribe(["session_started", "value_changed"])
+    engine.start()
+    assert engine.wait(5)
+    engine.stop()
+    return [(e.kind, e.sequence, e.time, str(dict(e.data))) for e in sub.poll()]
+
+
+def test_the_example_in_the_design(tmp_path):
+    engine = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-40", "level-41", "level-41")))
+    levels = []
+
+    @engine.on("value_changed:level")
+    def level(event):
+        levels.append(event.data["new"]["level"])
+
+    sub = engine.subscribe(["value_changed:hp"])
+    engine.start()
+    assert engine.wait(5)
+    engine.stop()
+    assert levels == [40, 41]
+    assert [e.data["new"]["hp"] for e in sub.poll()] == [919, 1381]
+    state = engine.state.snapshot()
+    assert (state["exp"].value, state["exp"].visible) == (244913, True)
+
+
+def test_two_engines_at_once_give_the_same_events_as_each_alone(tmp_path):
+    paths = [record(tmp_path / "a", "level-40", "level-41", "level-41"), record(tmp_path / "b", "level-41", "level-41", "level-40")]
+    alone = [events_of(p) for p in paths]
+    together = [None, None]
+    threads = [threading.Thread(target=lambda i=i: together.__setitem__(i, events_of(paths[i]))) for i in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert together == alone and alone[0] != alone[1]
+
+
+def test_the_running_game_is_followed():
+    game = FakeGame(clock=time.monotonic)
+    game.grab = lambda window, timeout: CaptureResult.of(frame_with("level-41"))
+    engine = leafpeek.Engine(frames=LocalCapture(fake_platform(game), rate=50))
+    engine.start()
+    wait_until(lambda: "level" in engine.state.snapshot())
+    engine.stop()
+    assert engine.state.snapshot()["level"].value == 41
+
+
+def test_a_missing_permission_is_explained_at_the_start():
+    with pytest.raises(PermissionError):
+        leafpeek.Engine(frames=LocalCapture(fake_platform(FakeGame(permitted=False)))).start()
+
+
+def test_stop_returns_soon_while_a_capture_is_waiting():
+    class Waiting(FrameInput):
+        def next(self, stopped):
+            time.sleep(30)
+
+    engine = leafpeek.Engine(frames=Waiting())
+    engine.on("value_changed", lambda e: time.sleep(30))
+    engine.start()
+    started = time.monotonic()
+    engine.stop()
+    assert time.monotonic() - started < 2
+    assert all(t.daemon for t in threading.enumerate() if t.name.startswith("leafpeek"))
+
+
+def test_an_error_gives_a_problem_event_and_the_engine_carries_on():
+    frames = [frame_with("level-40"), None, None, frame_with("level-41")]
+
+    class Faulty(FrameInput):
+        def next(self, stopped):
+            if not frames:
+                return None
+            frame = frames.pop(0)
+            if frame is None:
+                raise OSError("the picture was lost")
+            return Observation(time.monotonic(), frame.window, frame.pixels, None)
+
+    engine = leafpeek.Engine(frames=Faulty())
+    sub = engine.subscribe(["problem", "value_changed:job"])
+    engine.start()
+    assert engine.wait(5)
+    engine.stop()
+    events = sub.poll()
+    assert [e.kind for e in events] == ["value_changed", "problem"]
+    assert "the picture was lost" in events[1].data["text"]
+    assert engine.state.snapshot()["hp"].value == 1381
+
+
+def test_a_recording_gives_its_failures_too(tmp_path):
+    with RecordingWriter(tmp_path / "rec", start=0.0) as writer:
+        writer.frame(frame_with("level-41", at=0.0))
+        writer.capture_failure(CaptureReason.MINIMIZED, at=0.25)
+        writer.frame(frame_with("level-41", at=0.5))
+        writer.window_lost(frame_with("level-41").window, at=1.0)
+    engine = leafpeek.Engine(frames=leafpeek.Replay(tmp_path / "rec"))
+    sub = engine.subscribe(["capture_paused", "capture_resumed", "session_ended"])
+    engine.start()
+    engine.wait(5)
+    engine.stop()
+    assert [e.kind for e in sub.poll()] == ["capture_paused", "capture_resumed", "session_ended"]
+
+
+def test_pictures_that_keep_failing_are_explained_once():
+    window = frame_with("level-41").window
+    engine = leafpeek.Engine(frames=leafpeek.Replay("unused"))
+    sub = engine.subscribe(["problem"])
+    for i in range(40):
+        engine.process(Observation(0.25 * i, window, None, CaptureReason.TIMED_OUT))
+    problem, = sub.poll()
+    assert problem.time == 3.0 and "another program" in problem.data["text"]
+    engine.process(Observation(11.0, window, frame_with("level-41").pixels, None))
+    for i in range(20):
+        engine.process(Observation(12 + 0.25 * i, window, None, CaptureReason.MINIMIZED))
+    assert sub.poll() == []  # a minimised game is no problem
+
+
+def test_helpers_run_in_the_engine(tmp_path):
+    engine = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-40", "level-41", "level-41")), helpers=["level_ups", "exp_progress"])
+    sub = engine.subscribe(["level_up", "exp_progress", "value_changed:level"])
+    engine.start()
+    assert engine.wait(5)
+    engine.stop()
+    events = sub.poll()
+    assert [e.kind for e in events] == ["value_changed", "value_changed", "level_up", "exp_progress"]
+    assert (events[2].data["old"], events[2].data["new"]) == (40, 41)
+
+
+def test_a_function_can_stop_the_engine(tmp_path):
+    engine, after = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-41"))), []
+
+    @engine.on("session_started")
+    def stop(event):
+        engine.stop()
+        after.append(event.kind)
+
+    engine.start()
+    wait_until(lambda: after == ["session_started"])
+
+
+def test_stopping_while_a_picture_is_taken_changes_nothing():
+    class Closing(FrameInput):
+        def __init__(self):
+            self.closed, self.waiting, self.first = threading.Event(), threading.Event(), True
+
+        def next(self, stopped):
+            frame = frame_with("level-41")
+            if self.first:
+                self.first = False
+                return Observation(0.0, frame.window, frame.pixels, None)
+            self.waiting.set()
+            self.closed.wait(5)  # closing the Mac capture ends a waiting grab with a failure
+            return Observation(0.25, frame.window, None, CaptureReason.TIMED_OUT)
+
+        def close(self):
+            self.closed.set()
+
+    source = Closing()
+    engine = leafpeek.Engine(frames=source)
+    sub = engine.subscribe(["capture_paused"])
+    engine.start()
+    assert source.waiting.wait(2)
+    engine.stop()
+    assert sub.poll() == [] and engine.state.snapshot()["hp"].visible
+
+
+def test_a_recording_that_does_not_exist_is_refused_at_the_start(tmp_path):
+    with pytest.raises(RecordingError):
+        leafpeek.Engine(frames=leafpeek.Replay(tmp_path / "mistyped")).start()
+
+
+def test_an_engine_runs_once(tmp_path):
+    engine = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-41")))
+    engine.start()
+    engine.stop()
+    with pytest.raises(RuntimeError, match="make a new one"):
+        engine.start()

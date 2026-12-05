@@ -1,0 +1,57 @@
+# Pictures from a browser: what was measured on 2026-12-05
+
+Measured by the agent on the project owner's Mac (Apple silicon, macOS 26; displays: the built-in Retina screen and two
+2560 × 1440 monitors at normal size), with the game closed. The scripts are not in the repository; the method is
+described here so that it can be repeated.
+
+## Method
+
+- Chromium from Playwright 1.5x, started with `--auto-select-desktop-capture-source=<title>` so that the sharing
+  picker chooses a window or screen by itself. `getDisplayMedia`, then one frame read with
+  `MediaStreamTrackProcessor`, drawn on a canvas and saved as PNG.
+- The game was replaced by a picture of it: frame 50 of the recording `auto-session-20261204-105026`, halved to
+  1280 × 720 (the size the core reads when the game draws its interface at double size), shown in Preview.
+- The same Preview window was also captured with ScreenCaptureKit, as `leafpeek/platform/mac/capture.py` does,
+  to separate what Preview changes from what Chrome changes.
+- Each capture was lined up with the original, and read with `leafpeek.engine.analysis.analyse` and the built-in
+  extensions.
+
+## Results
+
+| | Pixel format | Exact pixels | Within 8 levels | Read |
+|---|---|---|---|---|
+| The original file | — | 100% | 100% | level 43, EXP 36882, HP 1425, MP 760, 28 of 30 slots named, shop found |
+| ScreenCaptureKit of the Preview window | BGRA | 84.5% | 100% (worst 6) | level, EXP, HP, MP; 5 slots named |
+| Chrome, sharing that window | NV12 | 48.8% | 93.7% (worst 148) | nothing on the status bar; 0 slots named |
+| Chrome, sharing a 2560 × 1440 monitor | NV12 | not compared | | |
+| Chrome, sharing a tab | I420 | not compared | | |
+
+NV12 and I420 are video formats: brightness is kept for every pixel, but colour only for each 2 × 2 block, and in a
+reduced range (BT.709, "limited range"). That loses the exact colours that the readers and the display-mode check use.
+
+**A simulation** of that format, applied to the whole 2560 × 1440 frame in Python:
+
+- with the 2 × 2 colour blocks lined up with the game's doubled pixels: the status bar still reads (level, EXP, HP,
+  MP, name), but no item is named and the shop is not found;
+- with the blocks one pixel off: the double-size interface is not recognised (`leafpeek/engine/analysis.py:51-59`
+  needs exactly doubled pixels) and nothing is read.
+
+The real Chrome capture differs from the simulation too (60% of pixels exact between them), so Chrome changes more
+than the format alone.
+
+**Firefox**, sharing the main screen, against a native screenshot: 0.6% exact, 84% within 16 levels. Not conclusive,
+since that screen uses a wide colour profile. Safari was not tried.
+
+## What it means
+
+On this Mac, Chrome's screen sharing does not give pictures that the core can read. The spec's part 1 was meant to
+find this out before anything else was built.
+
+## `leafpeek browser-check`, first run (2026-12-05)
+
+Run by the agent in Playwright's Chromium (Chrome 159), sharing the Preview window with the halved frame: 6 pictures,
+pixel format `NV12`, colour space BT.709 limited range, 2560 × 1710 (the window, with Preview's toolbar, on a Retina
+screen). Nothing was read, as expected for that window. The run shows that the check works end to end; the result
+that matters is the owner's, with the real game.
+
+How far tolerant readers could get on such pictures is measured offline in `docs/findings-browser-pictures.md`.

@@ -1,0 +1,75 @@
+# Organizing recordings
+
+Recordings are large (about 300 MB a minute), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
+
+Recordings are in `~/LeafPeekData/recordings` (or `LEAFPEEK_DATA`), never in the repository: they show other players' names and chat. The same goes for overview pictures.
+
+Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, `NAME` is a recording's name.
+
+## After each recording
+
+1. **See what is in it.**
+
+   ```bash
+   .venv/bin/leafpeek recording moments NAME
+   ```
+
+   It lists map changes, level-ups, deaths and times without pictures, and makes an overview picture. It does not notice everything: look at the picture for shops, windows, new places and
+   anything else that LeafPeek should learn to read.
+
+2. **Cut out each key moment**, with a few seconds before and after. Times are in seconds.
+
+   ```bash
+   .venv/bin/leafpeek recording cut NAME level-up-42-to-43 --start 305 --end 335 --category level-up --notes "What it shows"
+   ```
+
+   The part keeps its labels and full quality. The original is not changed, and the part stays whole when the original is deleted. Until then it takes no extra space, because both use the same picture files:
+   **never edit a picture in place**, or it changes in both.
+
+3. **Keep the whole recording** when most of it is useful. Then only give it a category:
+
+   ```bash
+   .venv/bin/leafpeek recording describe NAME --category shop --notes "What it shows"
+   ```
+
+4. **Mark what is left over** with the category `to-remove`.
+
+5. **Check before deleting:**
+   - `grep -rn "NAME" tests tools leafpeek` finds nothing that reads it. Recordings that tests use must stay whole and keep their name.
+   - Each part that was cut from it plays: `.venv/bin/leafpeek events PART`.
+
+6. **Delete the leftovers.** Deleting cannot be undone, so do the checks in step 5 first. An agent does not need to ask the project owner (decided 2026-12-03), and says afterwards what it deleted.
+
+`.venv/bin/leafpeek recording list` shows every recording by category, with its length and size. The size is what deleting that recording alone would free, so pictures it shares with a part do not count.
+
+## Debug pictures
+
+`leafpeek run` saves a picture in `~/LeafPeekData/debug` when something could not be read for 5 seconds in a row, at most one a minute for the same failure. The `.json` file beside it says what failed and why.
+They show other players' names, like recordings. Once the cause is known, offer them for deletion.
+
+## Categories
+
+| Category | For |
+|---|---|
+| `messages` | EXP, meso and item messages |
+| `status-bar` | level, HP, MP, EXP, name and job, in different sizes and settings |
+| `level-up`, `death` | the moment, with 10 seconds before it |
+| `map-change` | the minimap and the map's name |
+| `shop` | NPC shops and players' shops |
+| `inventory` | the inventory and item descriptions |
+| `game-start` | the game opening, closing or restarting |
+| `capture-test` | how taking pictures behaves |
+| `to-remove` | leftovers waiting to be deleted |
+
+Add a category here when none fits.
+
+## What to keep
+
+Keep a moment when it shows something that
+
+- LeafPeek reads now, in a place, size, background or amount that no other recording has;
+- LeafPeek read wrongly or missed;
+- LeafPeek should read later (the list is in the work item "Read more of the game's screen");
+- is rare, such as a level-up, a death or an unknown digit.
+
+Of many similar minutes, keep the best 10 to 30 seconds.

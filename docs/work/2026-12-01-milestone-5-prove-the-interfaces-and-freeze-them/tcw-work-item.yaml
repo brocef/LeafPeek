@@ -1,0 +1,6 @@
+tcw-version: 4.1.2
+title: 'Milestone 5: prove the interfaces and freeze them'
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-01-milestone-4-frames-from-elsewhere

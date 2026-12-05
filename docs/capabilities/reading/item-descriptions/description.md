@@ -1,0 +1,1 @@
+A program can read the description of the item under the mouse: its name, the N of an item improved to +N, and the requirements and stats of equipment. It can also read the worn item that the game shows beside it.

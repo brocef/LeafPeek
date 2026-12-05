@@ -1,0 +1,73 @@
+"""Adds the pictures of items to leafpeek/tables/pictures.json, from the names beside them in recorded NPC shops.
+
+    .venv/bin/python tools/learn_pictures.py RECORDING ...
+
+It prints what it added, and the pictures in the inventory that are still unknown, which have to be named by eye (docs/items.md).
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from leafpeek.builtin import inventory, shop, slots
+from leafpeek.extend import PanelPlace
+from leafpeek.frames import data
+
+TABLE = Path(__file__).parent.parent / "leafpeek/tables/pictures.json"
+OFTEN = 3  # pictures in which a fingerprint must be seen, since the mouse may cover it in one
+
+
+def frames(name: str):
+    for path in sorted((data.recording_path(name) / "frames").iterdir()):
+        pixels = cv2.imread(str(path))
+        if pixels is not None:
+            yield path.name, np.ascontiguousarray(pixels[::2, ::2]) if pixels.shape[0] >= 1440 else pixels
+
+
+def main(names: list[str]) -> None:
+    table = json.loads(TABLE.read_text(encoding="utf-8"))
+    seen: dict[str, Counter] = defaultdict(Counter)
+    unknown: dict[str, list] = defaultdict(list)
+    for recording in names:
+        for frame, pixels in frames(recording):
+            place = shop.ShopWindow().locate(pixels)
+            if isinstance(place, PanelPlace):
+                window = pixels[place.y:place.y + 376, place.x:place.x + 461]
+                for side in (shop.STOCK, shop.OWN):
+                    for row, item in enumerate(shop._rows(window, side)):
+                        if item:
+                            seen[item.name][slots.fingerprint(shop.slot(window, side, row)[2:, 2:])] += 1
+            place = inventory.InventoryWindow().locate(pixels)
+            if isinstance(place, PanelPlace):
+                window = pixels[place.y:place.y + 276, place.x:place.x + 184]
+                tab = inventory._tab(window)
+                for number in range(inventory.COLUMNS * inventory.ROWS if tab else 0):
+                    row, column = divmod(number, inventory.COLUMNS)
+                    x, y = inventory.FIRST[0] + column * inventory.PITCH[0], inventory.FIRST[1] + row * inventory.PITCH[1]
+                    picture = window[y:y + slots.SIZE, x:x + slots.SIZE]
+                    if picture.shape[:2] == (slots.SIZE, slots.SIZE) and not slots.is_empty(picture):
+                        unknown[slots.fingerprint(picture)].append((recording, frame, tab, number))
+    for name, prints in sorted(seen.items()):
+        fingerprint, times = prints.most_common(1)[0]
+        if times < OFTEN or "Scroll: " in name:  # scrolls for equipment may share a picture
+            print("left out:", name, times)
+        elif fingerprint not in table["pictures"]:
+            table["pictures"][fingerprint] = name
+            print("added:", name)
+        elif (known := table["pictures"][fingerprint]) not in (None, name) and not (name.endswith("...") and known.startswith(name[:-3])):
+            print("SAME PICTURE, so neither is named:", name, "and", table["pictures"][fingerprint])
+            table["pictures"][fingerprint] = None
+    TABLE.write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    for fingerprint, where in sorted(unknown.items(), key=lambda entry: -len(entry[1])):
+        if fingerprint not in table["pictures"] and len(where) >= OFTEN:
+            print("unknown:", fingerprint, len(where), *where[0])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

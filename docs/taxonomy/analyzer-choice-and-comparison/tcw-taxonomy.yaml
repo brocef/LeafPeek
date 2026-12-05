@@ -1,0 +1,8 @@
+tcw-version: 4.1.2
+name: Analyzer choice and comparison
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/analyzer
+- leafpeek.taxonomy/reading
+- leafpeek.taxonomy/frame/recording

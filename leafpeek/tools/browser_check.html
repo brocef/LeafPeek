@@ -1,0 +1,128 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>LeafPeek browser check</title>
+<style>
+  body { font: 15px system-ui; background: #12171c; color: #dde; margin: 32px; max-width: 900px; }
+  button { font: inherit; padding: 8px 16px; margin-right: 8px; }
+  table { border-collapse: collapse; margin-top: 16px; }
+  td { padding: 3px 14px 3px 0; vertical-align: top; }
+  td:first-child { color: #9ab; }
+  pre { background: #1c232a; padding: 12px; white-space: pre-wrap; }
+  [hidden] { display: none; }
+</style>
+<h1>What LeafPeek reads from your browser's screen sharing</h1>
+<p>Open the game first. Press the button, choose <b>the game's window</b>, then bring the game to the front and play
+  or stand still as usual. Pictures are taken once a second and read on this computer only.</p>
+<p><button id="share">Share the game's window</button><button id="stop" hidden>Stop</button>
+  <span id="status" role="status"></span></p>
+<table id="last" hidden></table>
+<div id="end" hidden>
+  <h2>Result</h2>
+  <p>Please copy this text and send it back. It contains your character's name. The pictures stay in your LeafPeek data folder.</p>
+  <pre id="summary"></pre>
+</div>
+<script>
+const seconds = Number(new URLSearchParams(location.search).get("seconds")) || 20;
+const statusText = document.getElementById("status");
+const browserName = (() => {
+  const brands = navigator.userAgentData && navigator.userAgentData.brands;
+  const known = brands && brands.find(b => !/Not.A.Brand|Chromium/.test(b.brand));
+  return (known ? `${known.brand} ${known.version}` : navigator.userAgent) + ` on ${navigator.platform}`;
+})();
+let stopped = false;
+let pending = null;  // a frame asked for and not yet given: Chrome gives one only when the shared picture changes
+
+async function oneFrame(track, reader, video) {
+  // With MediaStreamTrackProcessor (Chrome, Edge) the frame itself tells its pixel format.
+  if (reader) {
+    pending = pending || reader.read();
+    const waited = await Promise.race([pending, new Promise(r => setTimeout(() => r("still"), 1000))]);
+    if (waited === "still") return "still";
+    pending = null;
+    const {value: frame, done} = waited;
+    if (done) return null;
+    const about = {format: String(frame.format), color_space: JSON.stringify(frame.colorSpace ? frame.colorSpace.toJSON() : {})};
+    const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
+    canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(frame, 0, 0);
+    frame.close();
+    return {canvas, about};
+  }
+  const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight);
+  canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(video, 0, 0);
+  return {canvas, about: {format: "", color_space: ""}};
+}
+
+function show(found) {
+  const table = document.getElementById("last");
+  table.hidden = false;
+  table.replaceChildren(...Object.entries(found).map(([name, value]) => {
+    const row = document.createElement("tr");
+    for (const text of [name, typeof value === "object" ? JSON.stringify(value) : String(value)]) {
+      const cell = document.createElement("td"); cell.textContent = text; row.append(cell);
+    }
+    return row;
+  }));
+}
+
+async function finish(stream) {
+  stopped = true;
+  if (pending) pending.then(({value}) => value && value.close());
+  stream.getTracks().forEach(t => t.stop());
+  document.getElementById("stop").hidden = true;
+  const answer = await fetch("/done", {method: "POST", body: "{}"});
+  document.getElementById("summary").textContent = await answer.text();
+  document.getElementById("end").hidden = false;
+  statusText.textContent = "Done. You can close this page.";
+}
+
+document.getElementById("share").onclick = async () => {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({video: {displaySurface: "window"}, audio: false});
+  } catch (error) {
+    statusText.textContent = "Sharing was not started: " + error.message;
+    return;
+  }
+  document.getElementById("share").hidden = true;
+  const stop = document.getElementById("stop");
+  stop.hidden = false;
+  stop.onclick = () => finish(stream);
+  const track = stream.getVideoTracks()[0];
+  track.onended = () => { if (!stopped) finish(stream); };
+  let reader = null, video = null;
+  if (typeof MediaStreamTrackProcessor === "function") {
+    reader = new MediaStreamTrackProcessor({track}).readable.getReader();
+  } else {
+    video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+  }
+  const until = performance.now() + seconds * 1000;
+  for (let taken = 0; !stopped && performance.now() < until; taken++) {
+    const started = performance.now();
+    try {
+      const one = await oneFrame(track, reader, video);
+      if (!one) break;  // sharing ended
+      if (one === "still") {
+        statusText.textContent = `Picture ${taken + 1}: the shared window did not change, so the browser sent no new picture.`;
+        continue;
+      }
+      const {canvas, about} = one;
+      const encoding = performance.now();
+      const png = await canvas.convertToBlob({type: "image/png"});
+      about.png_ms = Math.round(performance.now() - encoding);
+      about.browser = browserName;
+      statusText.textContent = `Picture ${taken + 1}: ${canvas.width} × ${canvas.height}, reading…`;
+      const answer = await fetch("/picture", {method: "POST", body: png, headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
+      if (answer.ok) show(await answer.json());
+      else statusText.textContent = `The picture was refused: ${await answer.text()}`;
+    } catch (error) {
+      statusText.textContent = `Something went wrong: ${error.message}`;
+      break;
+    }
+    await new Promise(r => setTimeout(r, Math.max(0, 1000 - (performance.now() - started))));
+  }
+  if (!stopped) finish(stream);
+};
+</script>

@@ -1,0 +1,110 @@
+"""Reading the EXP, meso and item messages, on made pictures."""
+
+import numpy as np
+import pytest
+
+from leafpeek.builtin.gain_messages import EXTENSION, GainLine, GainLines, GainMessages, font
+from leafpeek.engine.analysis import analyse
+from leafpeek.extend import PanelPlace
+from test_status_bar import frame_with
+
+AREA = GainMessages.areas["lines"]
+YELLOW, WHITE = (32, 255, 255), (255, 255, 255)
+
+
+def background(kind, seed=1):
+    shape = (AREA.height, AREA.width, 3)
+    rng = np.random.default_rng(seed)
+    if kind == "noisy":  # like rock: patches of brown and dark with some grain
+        patches = rng.integers(0, 2, (AREA.height // 8 + 1, AREA.width // 8 + 1)).repeat(8, 0).repeat(8, 1)[:AREA.height, :AREA.width]
+        return np.clip(np.where(patches[..., None], (20, 110, 190), (10, 15, 20)) + rng.integers(-12, 13, shape), 0, 255).astype(np.uint8)
+    return np.full(shape, {"dark": 8, "grey": 120, "bright": 200}[kind], np.uint8)
+
+
+def write(picture, slot, text, colour=YELLOW, strength=1.0):
+    """Draws a line as the game does: blended ink with a black shadow one pixel down and right. Slot 0 is the newest line."""
+    picture = picture.astype(float)
+    top = AREA.height - 12 - 14 * slot
+    end = sum(3 if c == " " else font().glyphs[c].before + font().glyphs[c].ink.shape[1] + font().glyphs[c].after for c in text)
+    ink = font().draw(text, width=AREA.width, start=AREA.width - end)
+    shadow = np.zeros((12, AREA.width), bool)
+    shadow[1:, 1:] = ink[:, :-1]
+    shadow[:11] &= ~ink
+    rows = picture[top:top + 12]
+    rows[shadow] *= 1 - strength
+    rows[:11][ink] = np.array(colour) * strength + rows[:11][ink] * (1 - strength)
+    return np.round(picture).astype(np.uint8)
+
+
+def read(picture):
+    return GainLines().read(picture)["gain_lines"].value
+
+
+MESSAGES = [("You received EXP (+11)", GainLine("exp", 11)), ("Bonus EXP for PARTY (+3)", GainLine("party_exp", 3)),
+            ("You have gained mesos (+1380)", GainLine("mesos", 1380)), ("You received EXP (+20476)", GainLine("exp", 20476)),
+            ("Orange Potion x1 earned. (Use)", GainLine("item", 1, "Orange Potion", "Use")),
+            ("Horny Mushroo... x12 earned. (Etc)", GainLine("item", 12, "Horny Mushroo...", "Etc"))]
+
+
+@pytest.mark.parametrize("text, expected", MESSAGES)
+@pytest.mark.parametrize("behind", ["dark", "grey", "noisy"])
+@pytest.mark.parametrize("colour", [YELLOW, WHITE])
+def test_a_fresh_message_is_read_on_any_background(text, expected, behind, colour):
+    line = read(write(background(behind), 0, text, colour, 0.97))[0]
+    assert line and (line.kind, line.amount, line.item, line.category) == (expected.kind, expected.amount, expected.item, expected.category)
+    assert line.strength == pytest.approx(0.97, abs=0.06)
+
+
+@pytest.mark.parametrize("behind", ["dark", "grey", "bright", "noisy"])
+def test_a_faded_number_is_never_read_wrongly(behind):
+    right = 0
+    for seed in range(40):
+        amount = int(np.random.default_rng(seed).integers(1, 99_999))
+        strength = 0.35 + seed % 7 * 0.1
+        line = read(write(background(behind, seed), 1, f"You received EXP (+{amount})", YELLOW, strength))[1]
+        assert line is None or line.amount == amount
+        right += line is not None
+    assert behind == "bright" or right >= 25
+
+
+def test_lines_are_listed_newest_first():
+    picture = background("dark")
+    for slot, (text, _) in enumerate(MESSAGES[:4]):
+        picture = write(picture, slot, text, strength=1 - slot * 0.1)
+    assert [line and line.amount for line in read(picture)] == [11, 3, 1380, 20476, None, None]
+
+
+@pytest.mark.parametrize("behind", ["dark", "grey", "bright", "noisy"])
+def test_nothing_is_read_where_there_is_no_message(behind):
+    assert read(background(behind)) == (None,) * 6
+
+
+def test_the_messages_need_the_status_bar():
+    frame = frame_with("level-41").pixels
+    assert isinstance(GainMessages().locate(frame), PanelPlace)
+    assert analyse(frame, [EXTENSION])["gain_lines"].value == (None,) * 6
+    assert analyse(frame[:700], [EXTENSION])["gain_lines"].reason == "no_status_bar"
+
+
+def test_a_3_that_the_background_nearly_makes_an_8_is_not_guessed():
+    three, eight = (write(background("dark"), 0, f"You received EXP (+{n})") for n in (3, 8))
+    places = np.argwhere((eight[..., 1] > 200) & (three[..., 1] < 200))
+    for y, x in places[:-1]:
+        three[y, x] = YELLOW
+    assert read(three)[0] is None
+
+
+@pytest.mark.parametrize("frame, picture", [((1366, 768), (1366, 768)), ((1280, 720), (960, 720)), ((1280, 720), (1152, 720)), ((1800, 1168), (1800, 1012))])
+def test_the_messages_are_found_in_a_picture_with_black_bars(frame, picture):
+    pixels = np.zeros((frame[1], frame[0], 3), np.uint8)
+    left, top = (frame[0] - picture[0]) // 2, (frame[1] - picture[1]) // 2
+    pixels[top:top + picture[1], left:left + picture[0]] = frame_with("level-41", *picture).pixels
+    x, y = left + picture[0] - 6 - AREA.width, top + picture[1] - 24 + AREA.y
+    pixels[y:y + AREA.height, x:x + AREA.width] = write(pixels[y:y + AREA.height, x:x + AREA.width], 0, "You received EXP (+45)")
+    assert analyse(pixels, [EXTENSION])["gain_lines"].value[0] == GainLine("exp", 45)
+
+
+def test_a_black_bar_at_the_bottom_is_not_a_doubled_interface():
+    pixels = np.zeros((1600, 1920, 3), np.uint8)
+    pixels[260:1340] = frame_with("level-41", 1920, 1080).pixels
+    assert analyse(pixels, [EXTENSION])["gain_lines"].value == (None,) * 6

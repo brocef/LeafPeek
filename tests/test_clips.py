@@ -1,0 +1,164 @@
+"""Recordings that start before the moment that caused them."""
+
+import json
+import threading
+from dataclasses import replace
+
+import cv2
+import pytest
+
+from fakes import FakeGame, fake_platform
+from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.inputs import LocalCapture
+from leafpeek.frames import data, debug, recording
+from leafpeek.frames.clips import Clips
+from leafpeek.builtin.status_bar import EXTENSION
+from leafpeek.host.diagnostics import Failures, Moments
+from test_status_bar import frame_with
+
+
+@pytest.fixture
+def clips(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    time = [0.0]
+
+    class Wait:
+        def wait(self, seconds):
+            time[0] += seconds
+
+    source = Clips(LocalCapture(fake_platform(FakeGame(clock=lambda: time[0])), clock=lambda: time[0]))
+    source.run = lambda seconds: [source.next(Wait()) for _ in range(int(seconds * 4))]
+    source.open()
+    return source
+
+
+def saved():
+    result = {}
+    for path in sorted(data.recordings_folder().iterdir()):
+        result[path.name[:-16]] = [e for e in recording.read_entries(path) if e["type"] == "frame"]
+    return result
+
+
+def test_the_seconds_before_and_after_are_saved(clips):
+    clips.run(30)
+    clips.save("level-up")
+    assert clips.saving.startswith("auto-level-up-")
+    clips.run(30)
+    assert clips.saving == ""
+    clips.close()
+    frames = saved()["auto-level-up"]
+    assert frames[0]["t"] == 0 and frames[-1]["t"] == pytest.approx(25, abs=0.3) and len(frames) == 101
+
+
+def test_a_second_moment_lengthens_the_recording(clips):
+    clips.run(10)
+    clips.save("level-up")
+    clips.run(10)
+    clips.save("died")
+    clips.run(30)
+    clips.close()
+    assert list(saved()) == ["auto-level-up"] and saved()["auto-level-up"][-1]["t"] == pytest.approx(35, abs=0.6)
+
+
+def test_stopping_early_keeps_what_there_is(clips):
+    clips.run(5)
+    clips.save("died")
+    clips.run(1)
+    clips.close()
+    assert len(saved()["auto-died"]) == 24
+    assert not [t for t in threading.enumerate() if t.name == "leafpeek clip"]
+
+
+def test_everything_can_be_recorded_until_the_end(clips):
+    clips.run(2)
+    clips.save("session", until_closed=True)
+    clips.run(20)
+    clips.save("level-up")
+    clips.run(40)
+    clips.close()
+    assert list(saved()) == ["auto-session"] and len(saved()["auto-session"]) == 248
+
+
+def areas_of(pixels):
+    areas = {}
+    analyse(pixels, [EXTENSION], areas)
+    return areas
+
+
+def test_a_level_that_cannot_be_read_is_noticed_once():
+    known = frame_with("level-41").pixels
+    unknown = known.copy()
+    badge = areas_of(known)["level_badge"]
+    tile = unknown[badge.y:badge.y + badge.height, badge.x:badge.x + badge.width // 2]
+    tile[:] = tile[::-1].copy()  # a digit it does not know
+    known, unknown = areas_of(known), areas_of(unknown)
+    assert unknown["level_badge"].reason == "unreadable" and not unknown["exp_text"].reason
+    m = Moments()
+    assert [m.of([], a, t) for a, t in ((known, 0), (unknown, 1), (unknown, 3), (unknown, 6), (unknown, 7), ({}, 8), (unknown, 9), (unknown, 19))] == [
+        [], [], [], ["new-level-digit"], [], [], [], []]
+    assert m.of([], known, 20) == m.of([], unknown, 21) == m.of([], known, 23) == m.of([], unknown, 24) == []  # the mouse pointer was on it
+    assert m.of([], unknown, 29) == []  # at most one recording in ten minutes
+    assert m.of([], unknown, 610) == ["new-level-digit"]
+    covered = {**unknown, "exp_text": ReadArea(0, 0, 1, 1, "unreadable")}
+    assert Moments().of([], covered, 0) == Moments().of([], covered, 9) == []
+
+
+def test_a_recording_that_cannot_be_written_ends_and_says_so(clips, monkeypatch):
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", full)
+    clips.run(1)
+    clips.save("session", until_closed=True)
+    clips._writer.join(5)
+    assert not clips.saving and "the disk is full" in clips.failed and clips._queue is None
+
+
+def test_reading_that_fails_for_five_seconds_is_noticed_once():
+    good = {n: replace(a, reason="") for n, a in areas_of(frame_with("level-41").pixels).items()}  # the name is painted over in the picture
+    bad = {**good, "exp_text": ReadArea(0, 0, 1, 1, "unreadable")}
+    f = Failures()
+    assert [f.of(a, t) for a, t in ((bad, 0), (bad, 4), (good, 4.5), (bad, 5), (bad, 9))] == [{}] * 5  # not five seconds in a row
+    assert f.of(bad, 10) == {"exp_text": "unreadable"}
+    assert f.of(bad, 100) == {}  # one picture is enough while it lasts
+    f.of(good, 101)
+    assert f.of(bad, 102) == {} and f.of(bad, 108) == {"exp_text": "unreadable"}
+
+
+def test_a_missing_status_bar_is_a_failure_but_a_missing_picture_is_not():
+    f = Failures()
+    assert f.of({}, 0) == {} and f.of({}, 5) == {"status_bar": "not found"}
+    f = Failures()
+    assert f.of({}, 0) == f.of(None, 3) == f.of({}, 6) == {}  # None: no picture could be taken, for example of a minimised window
+
+
+def test_the_failures_of_one_moment_share_a_picture_and_soon_after_there_is_no_other():
+    good = {n: replace(a, reason="") for n, a in areas_of(frame_with("level-41").pixels).items()}  # the name is painted over in the picture
+    exp, both = ({**good, **{n: ReadArea(0, 0, 1, 1, "unreadable") for n in names}} for names in (["exp_text"], ["exp_text", "hp_text"]))
+    f = Failures()
+    f.of(exp, 0)
+    f.of(both, 1)
+    assert set(f.of(both, 5)) == {"exp_text", "hp_text"} and f.of(both, 6) == {}
+    f.of(good, 7)
+    assert f.of(both, 8) == f.of(both, 14) == {}  # at most one a minute
+    assert set(f.of(both, 66)) == {"exp_text", "hp_text"}
+
+
+def test_a_debug_picture_says_what_failed(clips):
+    assert clips.latest is None
+    clips.run(1)
+    path = debug.save(clips.latest, {"exp_text": "unreadable"})
+    assert path.parent == data.data_folder() / "debug"
+    assert (cv2.imread(str(path)) == clips.latest.pixels).all()
+    about = json.loads(path.with_suffix(".json").read_text())
+    assert about["failed"] == {"exp_text": "unreadable"} and about["size"] == list(clips.latest.pixels.shape[1::-1])
+    clips.close()
+
+
+def test_a_name_that_can_never_be_read_saves_no_pictures_however_often_the_status_bar_goes_away():
+    good = {n: replace(a, reason="") for n, a in areas_of(frame_with("level-41").pixels).items()}
+    f = Failures()
+    for reason, pictures in (("ambiguous", 0), ("unreadable", 1)):
+        always = {**good, "name_text": replace(good["name_text"], reason=reason)}
+        assert sum(bool(f.of({} if t % 120 == 0 else always, t)) for t in range(1, 3600)) == pictures
+        f.of(good, 3600)

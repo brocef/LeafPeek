@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Read the open inventory
+Status: Partial
+Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible slots, and only items whose picture is in the table or was learned (reading/learned-items). Items improved with a scroll are not told apart.
+Subject:
+- leafpeek.taxonomy/panel-finding

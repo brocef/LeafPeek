@@ -1,0 +1,9 @@
+tcw-version: 4.1.2
+name: Local capture
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/frame
+- leafpeek.taxonomy/frame/drawing-size
+- leafpeek.taxonomy/platform-layer
+- leafpeek.taxonomy/frame/capture-failure

@@ -1,0 +1,106 @@
+# Running without an overlay, and showing plugins elsewhere
+
+LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional.
+
+`leafpeek run` puts all three on the player's computer. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. This repository will contain one, the LeafPeek server (decided
+2026-12-05; see `docs/design.md` section 1); anyone can also build their own as described here. Accounts, consent, privacy and encryption are up to whoever makes the server. The pictures show other players' names and chat.
+
+## The host
+
+One `Host` is the core and the plugins for one player and one game. Make one for each player.
+
+```python
+import leafpeek
+
+frames = leafpeek.PushInput()
+host = leafpeek.Host(frames, "players/17")     # everything it writes goes in this folder
+host.start()
+
+frames.submit(png)                               # about 4 times a second, from any thread
+host.view()                                      # what every display shows now
+host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+host.stop()                                      # plugins have 2 seconds to save
+```
+
+- Pictures must be PNG and show the game's window in full size. Others blur the letters, which are one or two pixels wide.
+- `Host(frames, folder, plugins=[...])` takes folders with more plugins. Several hosts can share them.
+- `host.engine` gives the values and events themselves (design section 12.2).
+
+## The view and the messages
+
+`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `notice`, and `plugins`. Each of these has `name`, `title`, `on`, `problem`, and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md).
+Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later.
+
+A display can send:
+
+| | |
+|---|---|
+| `{"type": "click", "plugin": …, "id": …}` | a button of the plugin was clicked |
+| `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off |
+| `{"type": "text_size", "size": 1.2}` | for plugins that put text on the game; the last one counts |
+
+`send()` raises `ValueError` for anything else, so messages from a browser can be passed on as they are. Limit how often a browser may send them, and pictures, as for any request.
+
+## On a web page
+
+`host.page("progression_tracker")` is an HTML file that shows the plugin: its own `web/index.html` if it has one, and otherwise one that shows the panel of any plugin. Put it in an iframe with `sandbox="allow-scripts"`, which keeps it away
+from your site's cookies, and exchange these with `postMessage`:
+
+| | |
+|---|---|
+| `{type: "ready"}` | from the plugin's page: send it the latest view now |
+| `{type: "view", plugin: …}` | to the plugin's page: its part of the view |
+| `{type: "click", id: …}` | from the plugin's page |
+
+```html
+<iframe id="tracker" sandbox="allow-scripts" src="/plugins/progression_tracker"></iframe>
+<script>
+  const frame = document.getElementById("tracker");
+  addEventListener("message", event => {
+    if (event.source !== frame.contentWindow) return;        // the only way to tell who sent it
+    if (event.data.type === "ready") sendLatestView();       // frame.contentWindow.postMessage({type: "view", plugin}, "*")
+    if (event.data.type === "click") sendToServer({type: "click", plugin: "progression_tracker", id: event.data.id});
+  });
+</script>
+```
+
+Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. Otherwise a plugin's page that somebody opens by itself, outside the iframe, runs as a page of your site, with the player's login.
+
+`examples/web_page.py` is a small but complete one: it runs LeafPeek with the overlay, and shows the plugins at http://127.0.0.1:8770 too.
+
+## A host in a process of its own
+
+A program that is not written in Python, such as the LeafPeek server, can run each player's host as a process of its own:
+
+```bash
+leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Host(plugins=...) does
+```
+
+It opens no port. It talks only through its standard input and output, in messages of 4 bytes with the length of the rest (big-endian), 1 byte for the kind, and the content:
+
+| Kind | Way | Content |
+|---|---|---|
+| `P` | in | a PNG picture of the game's window at full size |
+| `M` | in | a display message as JSON, as `send()` takes it |
+| `G` | in | `{"plugin": …, "id": …}`: asks for a plugin's page |
+| `V` | out | the view as JSON, whenever it changes, at most 10 times a second |
+| `G` | out | `{"id": …, "plugin": …, "html": …}`, or `{"id": …, "plugin": …, "problem": …}` |
+| `E` | out | `{"problem": …}`: something sent in was refused; the process goes on, unless it ends with 2 just after |
+
+When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. A message over 64 MB, or of an unknown kind, ends it with 2, and so does nobody reading its output any more. A program that closes its input must keep reading the output until the process ends, or the process may wait for it forever. Anything else that is printed goes to standard error.
+
+## Checking a browser's pictures
+
+Browsers share windows as video frames, which can lose the exact colours the readers need (`docs/design.md`, section 18, question 13). To see what your browser delivers, open the game and run
+
+```bash
+leafpeek browser-check
+```
+
+It opens a page in your browser on this computer only. Press **Share the game's window**, choose the game, and bring the game to the front. For 20 seconds (`--seconds`) it takes a picture each second and reads it, then shows a
+summary to copy: the browser, the pixel format (Chrome and Edge tell it; `NV12` or `I420` are video formats), and how often each value was read. The pictures and readings are kept in `browser-check/` in the data folder. They show
+other players' names and chat.
+
+## The overlay for a host somewhere else
+
+`leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like. Its button for shutting down ends only this program.

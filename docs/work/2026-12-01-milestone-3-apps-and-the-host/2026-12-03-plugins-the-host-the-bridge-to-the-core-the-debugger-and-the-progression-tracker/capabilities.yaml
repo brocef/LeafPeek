@@ -1,0 +1,11 @@
+new:
+  - leafpeek.capabilities/plugins/progression-tracker
+changed:
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/host/isolation
+  - leafpeek.capabilities/apps/connect
+  - leafpeek.capabilities/apps/overlay
+removed: []
+taxonomy:
+  new: []

@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/tools/events
+changed:
+  - leafpeek.capabilities/state/values
+  - leafpeek.capabilities/state/sessions
+  - leafpeek.capabilities/state/events
+removed: []
+taxonomy:
+  new: []
