@@ -11,9 +11,10 @@ import numpy as np
 
 from leafpeek.builtin import slots
 from leafpeek.builtin.shop import digits
+from leafpeek.engine.colours import snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import items
 
 # Everything is relative to the window's title.
@@ -21,11 +22,15 @@ COLUMNS, ROWS, FIRST, PITCH = 5, 6, (0, 44), (36, 34)
 TAB_ROW, TABS = 33, {"equip": 5, "use": 38, "setup": 71, "etc": 104, "cash": 137, "deco": 170}
 CHOSEN = (129, 101, 234)
 TOTAL = (60, 265, 98, 10)  # x, y, width, height of the mesos
+NEAR_TITLE = 400  # the title's mean squared difference per value in a browser's pictures: 0 where it is (black and white come through
+# exactly in Chrome's), 8,959 at least anywhere else
+NEAR = 12  # in a browser's pictures, colours within this of the game's are taken as the game's (`leafpeek.engine.colours`)
 
 
 @dataclass(frozen=True)
 class Slot:
-    """`name` is None for an empty slot, an item that LeafPeek does not know yet, and one that the mouse or a description covers."""
+    """`name` is None for an empty slot, an item that LeafPeek does not know yet, and one that the mouse or a description covers. In a
+    browser's pictures, one that the mouse covers only a little may be named (docs/items.md)."""
 
     name: str | None = None
     count: int | None = None
@@ -52,6 +57,8 @@ class InventoryWindow(PanelDefinition):
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         found = _title().places(pixels)
+        if not found and from_browser():
+            found = _title().near(pixels, NEAR_TITLE)
         return PanelPlace(*found[0]) if len(found) == 1 else Reading.none("not_open")
 
 
@@ -59,6 +66,13 @@ def _slot(picture: np.ndarray) -> Slot:
     if slots.is_empty(picture):
         return Slot(empty=True)
     known = items.pictured(slots.fingerprint(picture))
+    if known is None and from_browser() and (found := items.nearest(picture)):
+        fingerprint, kept = found
+        part = items.FINGERPRINT  # the part compared; the count below it may differ from the kept picture's
+        # One the mouse covers is not named. Unlike the exact fingerprint, this names one the mouse covers only a little: fewer than
+        # 20 more pixels of its hand than the item's own picture has (fewer give way to the browser's noise in items of those colours).
+        if slots.hand_pixels(picture[part]) - slots.hand_pixels(kept[part]) < slots.HIDES:
+            known = items.pictured(fingerprint)
     if known is None:
         return Slot()
     item = items.named(known)
@@ -66,6 +80,10 @@ def _slot(picture: np.ndarray) -> Slot:
 
 
 def _tab(window: np.ndarray) -> str | None:
+    if from_browser():
+        window = snapped(window[TAB_ROW:TAB_ROW + 1], [CHOSEN], NEAR)
+        chosen = [tab for tab, x in TABS.items() if tuple(window[0, x].tolist()) == CHOSEN]
+        return chosen[0] if len(chosen) == 1 else None
     chosen = [tab for tab, x in TABS.items() if tuple(window[TAB_ROW, x].tolist()) == CHOSEN]
     return chosen[0] if len(chosen) == 1 else None
 
@@ -73,6 +91,8 @@ def _tab(window: np.ndarray) -> str | None:
 def _mesos(window: np.ndarray) -> int | None:
     x, y, width, height = TOTAL
     area = window[y:y + height, x:x + width]
+    if from_browser():
+        area = snapped(area, [(0, 0, 0), (255, 255, 255)], NEAR)
     ink = (area == 0).all(axis=-1)
     if not (ink | (area == 255).all(axis=-1)).all():
         return None

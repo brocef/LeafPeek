@@ -1,11 +1,14 @@
 """The table of items, and the list of those still to look up."""
 
 from collections import Counter
+from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
 from leafpeek import cli
+from leafpeek.builtin import slots
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import debug
 from leafpeek.tables import items
@@ -81,3 +84,14 @@ def test_two_debug_pictures_in_one_second_are_both_kept(tmp_path, monkeypatch):
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
     seen = Observation(0.0, None, np.zeros((4, 4, 3), np.uint8), None)
     assert len({debug.save(seen, {"item": name}) for name in ("A...", "B...")}) == 2
+
+
+def test_each_kept_item_picture_is_named_by_its_fingerprint_and_is_in_the_table():
+    folder = Path(items.__file__).with_name("item-pictures")
+    kept = sorted(folder.glob("*.png"))
+    assert len(kept) == 98
+    for path in kept:
+        picture = cv2.imread(str(path))
+        assert picture.shape == (slots.SIZE, slots.SIZE, 3)
+        assert slots.fingerprint(picture) == path.stem  # the fingerprint covers rows 2 to 17, columns 12 to 29 only
+        assert items.has_picture(path.stem)

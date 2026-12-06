@@ -29,7 +29,7 @@ leafpeek = "leafpeek.cli:main"
 include = ["leafpeek*"]
 
 [tool.setuptools.package-data]
-leafpeek = ["builtin/templates/*", "tables/*.json", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "tools/*.html"]
+leafpeek = ["builtin/templates/*", "tables/*.json", "tables/item-pictures/*.png", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "tools/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

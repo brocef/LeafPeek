@@ -89,3 +89,7 @@ pictures of 21:06 read level, EXP, HP and MP right; name and job are reported co
 - **The same window on a screen that does not double pixels** (00:01): 1366 × 796 pictures, 30 in 30 seconds, none
   taken for double size. Level, EXP and its percentage, HP and MP were read in every kept picture and agree with the
   picture by eye. Name and job were read right as well, although the change only promises "covered" for them.
+
+After `2026-12-05-read-the-inventory-and-shops-from-a-browser-s-screen-sharing` (2026-12-06), the nine double-size pictures of
+21:11 read the inventory (tab, mesos, empty slots, all 28 items and counts) and the shop (all 12 rows, tabs, buy-back, mesos) right,
+when the picture is marked as coming from a browser.

@@ -165,6 +165,7 @@ class Process:
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", help="where this player's plugins, learned items and logs are kept")
     parser.add_argument("--plugins", action="append", default=[], help="a folder with more plugins (may be given more than once)")
+    parser.add_argument("--browser", action="store_true", help="the pictures come through a browser's screen sharing, whose colours are near but not exact")
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -174,7 +175,7 @@ def _run(args: argparse.Namespace) -> int:
     sys.stdout = sys.stderr
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
     frames = PushInput()
-    host = Host(frames, Path(args.folder), args.plugins)
+    host = Host(frames, Path(args.folder), args.plugins, args.browser)
     process = Process(host, frames, out)
     for number in (signal.SIGINT, signal.SIGTERM):  # like closing the input: plugins get their time to save
         signal.signal(number, process.stop_asked)

@@ -3,6 +3,8 @@
     .venv/bin/python tools/learn_pictures.py RECORDING ...
 
 It prints what it added, and the pictures in the inventory that are still unknown, which have to be named by eye (docs/items.md).
+It also keeps the picture of every item in the table in leafpeek/tables/item-pictures, named by its fingerprint, for reading
+browser pictures, whose colours are near the game's but not exact (docs/items.md).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
 
 TABLE = Path(__file__).parent.parent / "leafpeek/tables/pictures.json"
+PICTURES = TABLE.with_name("item-pictures")
 OFTEN = 3  # pictures in which a fingerprint must be seen, since the mouse may cover it in one
 
 
@@ -34,6 +37,7 @@ def main(names: list[str]) -> None:
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     seen: dict[str, Counter] = defaultdict(Counter)
     unknown: dict[str, list] = defaultdict(list)
+    pictures: dict[str, np.ndarray] = {}  # the first picture of each fingerprint, 32 x 32
     for recording in names:
         for frame, pixels in frames(recording):
             place = shop.ShopWindow().locate(pixels)
@@ -42,7 +46,9 @@ def main(names: list[str]) -> None:
                 for side in (shop.STOCK, shop.OWN):
                     for row, item in enumerate(shop._rows(window, side)):
                         if item:
-                            seen[item.name][slots.fingerprint(shop.slot(window, side, row)[2:, 2:])] += 1
+                            picture = shop.slot(window, side, row)[2:2 + slots.SIZE, 2:2 + slots.SIZE]
+                            seen[item.name][slots.fingerprint(picture)] += 1
+                            pictures.setdefault(slots.fingerprint(picture), picture.copy())
             place = inventory.InventoryWindow().locate(pixels)
             if isinstance(place, PanelPlace):
                 window = pixels[place.y:place.y + 276, place.x:place.x + 184]
@@ -53,6 +59,7 @@ def main(names: list[str]) -> None:
                     picture = window[y:y + slots.SIZE, x:x + slots.SIZE]
                     if picture.shape[:2] == (slots.SIZE, slots.SIZE) and not slots.is_empty(picture):
                         unknown[slots.fingerprint(picture)].append((recording, frame, tab, number))
+                        pictures.setdefault(slots.fingerprint(picture), picture.copy())
     for name, prints in sorted(seen.items()):
         fingerprint, times = prints.most_common(1)[0]
         if times < OFTEN or "Scroll: " in name:  # scrolls for equipment may share a picture
@@ -64,6 +71,12 @@ def main(names: list[str]) -> None:
             print("SAME PICTURE, so neither is named:", name, "and", table["pictures"][fingerprint])
             table["pictures"][fingerprint] = None
     TABLE.write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    PICTURES.mkdir(exist_ok=True)
+    for fingerprint, picture in pictures.items():
+        kept = PICTURES / f"{fingerprint}.png"
+        if fingerprint in table["pictures"] and not kept.exists():
+            cv2.imwrite(str(kept), picture)
+            print("picture kept:", table["pictures"][fingerprint] or fingerprint)
     for fingerprint, where in sorted(unknown.items(), key=lambda entry: -len(entry[1])):
         if fingerprint not in table["pictures"] and len(where) >= OFTEN:
             print("unknown:", fingerprint, len(where), *where[0])

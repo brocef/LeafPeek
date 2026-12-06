@@ -44,8 +44,10 @@ class StateView:
 
 class Engine:
     def __init__(self, frames: FrameInput | None = None, extensions: Iterable[Extension] = (),
-                 helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None) -> None:
-        """`learn` is a folder for the new items that are seen, which are then recognised. Without it, nothing is learned or written."""
+                 helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None, browser: bool = False) -> None:
+        """`learn` is a folder for the new items that are seen, which are then recognised. Without it, nothing is learned or written.
+        `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`)."""
+        self._browser = browser
         self.state = StateView()
         self._frames = frames or LocalCapture()
         self._extensions = [*BUILT_IN_EXTENSIONS, *extensions]
@@ -102,7 +104,7 @@ class Engine:
         if seen.pixels is None:
             events = self._game.no_picture(seen.time, seen.reason)
         else:
-            readings_seen = analyse(seen.pixels, self._extensions, areas)
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             events = self._game.observe(seen.time, seen.window, readings)
         events += self._explain(seen)

@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Read shop names where V is followed by a lowercase letter, such as Bronze Viking
+  Helm
+stage: request
+priority: medium

@@ -1,5 +1,7 @@
 """Learning new items, on made pictures and on a recording with the table of pictures left out."""
 
+from dataclasses import replace
+
 import cv2
 import numpy as np
 import pytest
@@ -136,3 +138,12 @@ def test_no_item_of_a_recording_is_learned_wrongly(tmp_path, monkeypatch):
     learned = {fingerprint: learner.seen.named(fingerprint) for fingerprint, _ in learner.seen.pictures()}
     assert learned.keys() <= known.keys() and all(name in (None, known[f]) for f, name in learned.items())
     assert sum(name is not None for name in learned.values()) >= 60
+
+
+def test_nothing_is_learned_or_named_from_a_browser_s_pictures(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    browser = {name: replace(area, browser=True) for name, area in AREAS.items()}
+    assert look(learner, screen(in_shop=art(1)), sold="Odd Leaf", areas=browser) == (None, [])
+    assert look(learner, screen(in_shop=art(1)), sold="Odd Leaf") == (None, [{"item": "Odd Leaf", "category": None, "seen_in": "shop"}])
+    assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1, areas=browser) == (None, [])  # readings left as they were
+    assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])

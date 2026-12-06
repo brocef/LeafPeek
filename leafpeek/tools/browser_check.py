@@ -12,6 +12,7 @@ import threading
 import time
 import webbrowser
 from collections import Counter
+from collections.abc import Iterable
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,7 +36,7 @@ def read(png: bytes) -> dict[str, Any]:
     if pixels is None:
         raise ValueError("this is not a picture that can be read")
     areas: dict[str, ReadArea] = {}
-    readings = analyse(pixels, BUILT_IN_EXTENSIONS, areas)
+    readings = analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True)
     found: dict[str, Any] = {"size": [int(pixels.shape[1]), int(pixels.shape[0])],
                              "double_size": max((a.scale for a in areas.values()), default=None) == 2 if areas else None}
     for name in VALUES:
@@ -44,13 +45,31 @@ def read(png: bytes) -> dict[str, Any]:
     inventory, shop = readings["inventory"], readings["shop"]
     if inventory.value is not None:
         slots = [s for s in inventory.value.slots if not s.empty]
-        found["inventory"] = f"{sum(1 for s in slots if s.name)} of {len(slots)} items named"
+        named = [s for s in slots if s.name]
+        found["inventory"] = (f"{inventory.value.tab or 'tab not read'} tab, {len(slots)} filled slots, {len(slots) - len(named)} left unnamed"
+                              + (f": {_grouped(f'{s.name} {s.count if s.count is not None else ''}'.strip() for s in named)}" if named else ""))
     else:
         found["inventory"] = f"not read: {inventory.reason}"
-    found["shop"] = f"{sum(row is not None for row in shop.value.stock)} of {len(shop.value.stock)} rows read" if shop.value is not None else f"not read: {shop.reason}"
+    if shop.value is not None:
+        rows = [row for row in (*shop.value.stock, *shop.value.own)]
+        found["shop"] = (f"{sum(row is not None for row in rows)} of {len(rows)} rows read, {shop.value.own_tab or 'tab not read'} tab, "
+                         f"buy-back {shop.value.buy_back}: " + _grouped(f"{row.name} {row.price:,}" if row else "(not read)" for row in rows))
+    else:
+        found["shop"] = f"not read: {shop.reason}"
     mesos = next((v.mesos for v in (inventory.value, shop.value) if v is not None and v.mesos is not None), None)
     found["mesos"] = mesos if mesos is not None else "not read"
     return found
+
+
+def _grouped(texts: Iterable[str]) -> str:
+    """The texts in order, with a run of the same one written once with how many there are."""
+    runs: list[list] = []
+    for text in texts:
+        if runs and runs[-1][0] == text:
+            runs[-1][1] += 1
+        else:
+            runs.append([text, 1])
+    return ", ".join(text if count == 1 else f"{text} x{count}" for text, count in runs)
 
 
 def summary(results: list[dict[str, Any]]) -> str:

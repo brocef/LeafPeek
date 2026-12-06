@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
 
 
@@ -115,6 +116,7 @@ class ReadArea:
     scale: int = 1  # how many pixels of the picture one pixel of the interface takes
     down: int = 0  # at scale 2, the row and column where the 2 x 2 blocks start
     across: int = 0
+    browser: bool = False  # the picture came through a browser's screen sharing (`leafpeek.extend.from_browser`)
 
 
 def interface(pixels: np.ndarray, area: ReadArea) -> np.ndarray:
@@ -128,24 +130,37 @@ def corner(area: ReadArea) -> tuple[int, int]:
     return (area.x - area.across) // area.scale, (area.y - area.down) // area.scale
 
 
-def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None) -> dict[str, Reading]:
+def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
-    Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates."""
+    Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
+    picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it."""
+    token = extend._BROWSER.set(browser)
+    try:
+        return _analyse(pixels, extensions, areas, browser)
+    finally:
+        extend._BROWSER.reset(token)
+
+
+def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool) -> dict[str, Reading]:
     extensions = list(extensions)
     panels = {panel.name: panel for extension in extensions for panel in extension.panels}
 
-    def located(picture: np.ndarray) -> dict[str, PanelPlace | Reading]:
+    def located(picture: np.ndarray, known: dict[str, PanelPlace | Reading]) -> dict[str, PanelPlace | Reading]:
         picture.flags.writeable = False
-        return {name: _locate(panel, picture) for name, panel in panels.items()}
+        return {name: known[name] if name in known else _locate(panel, picture) for name, panel in panels.items()}
 
     whole, scale, down, across = pixels, _scale(pixels), 0, 0
     pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
-    places = located(pixels)
-    if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels and not isinstance(places[STATUS_BAR], PanelPlace):
-        doubled = _doubled(whole, panels[STATUS_BAR])  # perhaps near copies, as a browser sends them
-        if doubled is not None:
-            (pixels, (down, across)), scale = doubled, 2
-            places = located(pixels)
+    known: dict[str, PanelPlace | Reading] = {}
+    if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels:
+        # The status bar first: when it is found only in the halved picture, the other panels are looked for there alone.
+        pixels.flags.writeable = False
+        known[STATUS_BAR] = _locate(panels[STATUS_BAR], pixels)
+        if not isinstance(known[STATUS_BAR], PanelPlace):
+            doubled = _doubled(whole, panels[STATUS_BAR])  # perhaps near copies, as a browser sends them
+            if doubled is not None:
+                (pixels, (down, across)), scale, known = doubled, 2, {}
+    places = located(pixels, known)
     readings: dict[str, Reading] = {}
     for extension in extensions:
         for reader in extension.readers:
@@ -162,5 +177,5 @@ def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str
             reason = next((readings[n].reason for n in reader.produces if n in readings and readings[n].value is None), "")
             width, height = _size(place, spec, pixels)
             areas[reader.name] = ReadArea(scale * (place.x + spec.x) + across, scale * (place.y + spec.y) + down, scale * width, scale * height,
-                                          reason, scale, down, across)
+                                          reason, scale, down, across, browser)
     return readings

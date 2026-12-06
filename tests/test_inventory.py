@@ -1,6 +1,8 @@
 """The inventory reader: made pictures, and the recording that was made for it (skipped without it)."""
 
+import json
 from collections import Counter
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -117,3 +119,83 @@ def test_covered_counts_are_not_read_shorter_and_moved_shops_are_read():
             rows += sum(row is not None for row in found["shop"].value.own)
     assert shops == {(220, 152), (411, 173)} and rows > 300
     assert not {("Return Scroll to My Home", 1), ("Blue Potion", 1), ("Screw", 1)} & counts.keys()  # 13, 100 and 10, partly covered
+
+
+# Pictures from a browser's screen sharing: near colours, never exact (`leafpeek.extend.from_browser`).
+
+HAND = cv2.imread(str(Path(__file__).parent / "fixtures/pointer-hand.png"), cv2.IMREAD_UNCHANGED)  # cut from a recorded slot
+
+
+def kept(name):
+    table = json.loads(Path(items.__file__).with_name("pictures.json").read_text(encoding="utf-8"))["pictures"]
+    folder = Path(items.__file__).with_name("item-pictures")
+    return next(cv2.imread(str(folder / f"{f}.png")) for f, n in table.items() if n == name and (folder / f"{f}.png").exists())
+
+
+def with_items(contents, at=(100, 50)):
+    """An open inventory. `contents` gives each filled slot's item and count."""
+    pixels = window({}, at)
+    x, y = at
+    for number, (name, count) in contents.items():
+        row, column = divmod(number, 5)
+        slot = pixels[y + 44 + 34 * row:y + 76 + 34 * row, x + 36 * column:x + 36 * column + 32]
+        slot[:] = kept(name)
+        slot[slots.DIGITS_TOP - 1:] = kept(name)[slots.DIGITS_TOP - 1:]
+        if count:
+            write_count(slot, count)
+    tab = x + inventory.TABS["use"]
+    pixels[y + inventory.TAB_ROW - 5:y + inventory.TAB_ROW + 6, tab - 10:tab + 20] = inventory.CHOSEN  # a tab, not one pixel
+    return pixels
+
+
+def through_browser(pixels, down=0, across=0, seed=0):
+    """As a browser sends a doubled interface, and halved again as the core does."""
+    from browser_like import browser_like
+    doubled = np.pad(pixels.repeat(2, 0).repeat(2, 1), ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
+    sent = browser_like(doubled, down, across, noise=2.0, seed=seed, smooth=True)
+    return cv2.resize(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]], pixels.shape[1::-1], interpolation=cv2.INTER_AREA)
+
+
+CONTENTS = {2: ("Mokbi Throwing Stars", "700"), 3: ("Red Potion", "63"), 7: ("Pumpkin Pie", "552"), 8: ("Magic Potion", "28"),
+            9: ("Warrior Potion", "9"), 15: ("Return Scroll to Lith Harbor", "4"), 21: ("Blue Potion", "150")}
+
+
+@pytest.mark.parametrize("start", [(0, 0), (1, 0), (0, 1), (1, 1)])
+def test_an_inventory_from_a_browser_is_read_in_full(start):
+    found = analyse(through_browser(with_items(CONTENTS), *start, seed=sum(start)), [inventory.EXTENSION], browser=True)["inventory"].value
+    assert found.tab == "use"
+    assert {i: (s.name, str(s.count)) for i, s in enumerate(found.slots) if not s.empty} == CONTENTS
+
+
+def test_two_items_that_a_browser_cannot_tell_apart_are_both_left_unnamed():
+    contents = {0: ("Fire Boar's Tooth", "3"), 1: ("Wild Boar Tooth", "5")}
+    found = analyse(through_browser(with_items(contents)), [inventory.EXTENSION], browser=True)["inventory"].value
+    assert [(s.name, s.count) for s in found.slots[:2]] == [(None, None), (None, None)]
+
+
+def test_without_being_told_it_came_from_a_browser_its_near_colours_are_not_read():
+    pixels = through_browser(with_items(CONTENTS))
+    assert analyse(pixels, [inventory.EXTENSION])["inventory"].reason == "not_open"  # its title is not there exactly
+    with_title = pixels.copy()
+    with_title[50:50 + TITLE.shape[0], 100:100 + TITLE.shape[1]] = TITLE
+    found = analyse(with_title, [inventory.EXTENSION])["inventory"].value
+    assert found.tab is None and not any(s.empty or s.name for s in found.slots)  # the exact rules alone decide
+
+
+def pointed(pixels, number, at=(100, 50)):
+    """The pointer's hand over a slot, as recorded: over the slot's count."""
+    x, y = at
+    row, column = divmod(number, 5)
+    slot = pixels[y + 44 + 34 * row:y + 76 + 34 * row, x + 36 * column:x + 36 * column + 32]
+    shown = HAND[..., 3] > 0
+    slot[shown] = HAND[..., :3][shown]
+    return pixels
+
+
+@pytest.mark.parametrize("browser", [False, True])
+def test_a_count_under_the_pointer_is_not_read_short(browser):
+    pixels = pointed(with_items({21: ("Blue Potion", "150")}), 21)
+    if browser:
+        pixels = through_browser(pixels)
+    found = analyse(pixels, [inventory.EXTENSION], browser=browser)["inventory"].value
+    assert found.slots[21].count is None

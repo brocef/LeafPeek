@@ -70,3 +70,16 @@ def test_what_is_not_its_own_is_refused(check, change):
     assert 400 <= status < 500 and not check.folder.exists() and not check.results
     if change == "too_many_pixels":  # refused by the size check, not by the broken checksum after it
         assert b"too large" in _
+
+
+def test_the_inventory_s_items_and_the_shop_s_rows_are_listed():
+    from test_inventory import CONTENTS, through_browser, with_items
+    png = cv2.imencode(".png", through_browser(with_items(CONTENTS)))[1].tobytes()
+    found = browser_check.read(png)
+    assert found["inventory"] == ("use tab, 7 filled slots, 0 left unnamed: Mokbi Throwing Stars 700, Red Potion 63, Pumpkin Pie 552, Magic Potion 28, "
+                                  "Warrior Potion 9, Return Scroll to Lith Harbor 4, Blue Potion 150")
+    assert found["shop"] == "not read: not_open"
+
+
+def test_runs_of_the_same_text_are_written_once():
+    assert browser_check._grouped(["a 1", "a 1", "b", "a 1"]) == "a 1 x2, b, a 1"

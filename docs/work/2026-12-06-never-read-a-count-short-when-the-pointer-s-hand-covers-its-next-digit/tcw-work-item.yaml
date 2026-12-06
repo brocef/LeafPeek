@@ -1,0 +1,4 @@
+tcw-version: 4.3.0
+title: Never read a count short when the pointer's hand covers its next digit
+stage: request
+priority: medium

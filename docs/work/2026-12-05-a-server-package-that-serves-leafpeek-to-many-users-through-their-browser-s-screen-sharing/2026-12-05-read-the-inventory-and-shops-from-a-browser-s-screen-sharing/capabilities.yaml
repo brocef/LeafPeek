@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/inventory
+  - leafpeek.capabilities/reading/shops
+  - leafpeek.capabilities/reading/learned-items
+  - leafpeek.capabilities/tools/items
+  - leafpeek.capabilities/tools/browser-check
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

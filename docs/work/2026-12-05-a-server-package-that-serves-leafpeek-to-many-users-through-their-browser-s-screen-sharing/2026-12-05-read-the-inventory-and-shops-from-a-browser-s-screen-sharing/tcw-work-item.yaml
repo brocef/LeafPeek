@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: Read the inventory and shops from a browser's screen sharing
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing

@@ -7,6 +7,8 @@ import numpy as np
 
 
 _last: tuple[np.ndarray, np.ndarray] | None = None
+ROUGH = 40  # `Finder.near`: how far each of the few first pixels may be off, in every channel; then the whole picture decides
+MOST = 2000  # `Finder.near`: places left after those pixels, beyond which the picture is taken to have nothing to find
 
 
 def _packed(pixels: np.ndarray) -> np.ndarray:
@@ -25,6 +27,7 @@ class Finder:
     def __init__(self, picture: np.ndarray, only: np.ndarray | None = None) -> None:
         """`only` says which of its pixels count, when the others show what is behind it."""
         self._picture = _packed(picture)
+        self._bgr = np.ascontiguousarray(picture)
         self._only = np.ones(self._picture.shape, bool) if only is None else only
         height, width = self._picture.shape
         # A few pixels of different colours rule out nearly every place. The rarest colours come first.
@@ -52,3 +55,31 @@ class Finder:
             fits = packed[tops + y, lefts + x] == self._picture[y, x]
             tops, lefts = tops[fits], lefts[fits]
         return [(int(x), int(y)) for y, x in zip(tops, lefts) if (packed[y:y + height, x:x + width] == self._picture)[self._only].all()]
+
+    def near(self, pixels: np.ndarray, limit: float) -> list[tuple[int, int]]:
+        """The left and top of the one place where the picture appears nearly, for a browser's pictures, whose colours are near the
+        game's but never exact; or no place. Near means a mean squared difference per value under `limit`. The same few pixels that
+        `places` checks first, each allowed to be up to ROUGH off in every channel, rule out nearly every place quickly; the rest
+        are scored in full."""
+        height, width = self._bgr.shape[:2]
+        rows, columns = pixels.shape[0] - height + 1, pixels.shape[1] - width + 1
+        if rows <= 0 or columns <= 0:
+            return []
+        pixels = np.ascontiguousarray(pixels)
+        possible = None
+        # One pixel rules out nearly every place, unless it is grey, black or white, as much of the game is; then a second one too.
+        for y, x in self._points[:1 if len(set(self._bgr[self._points[0]].tolist())) > 1 else 2]:
+            colour = self._bgr[y, x].astype(int)
+            fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - ROUGH, 0, 255), np.clip(colour + ROUGH, 0, 255))
+            possible = fits if possible is None else possible & fits
+        tops, lefts = np.nonzero(possible)
+        for y, x in self._points:
+            fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= ROUGH).all(axis=-1)
+            tops, lefts = tops[fits], lefts[fits]
+        if len(tops) > MOST:  # a picture full of its colours: nothing in it can be told apart
+            return []
+        only = self._only[..., None]
+        scores = [float((((pixels[y:y + height, x:x + width].astype(np.int32) - self._bgr) ** 2) * only).sum()) / (self._only.sum() * 3)
+                  for y, x in zip(tops, lefts)]
+        near = [(score, int(x), int(y)) for score, y, x in zip(scores, tops, lefts) if score < limit]
+        return [min(near)[1:]] if near else []

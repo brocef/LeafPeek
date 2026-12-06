@@ -1,11 +1,13 @@
 """The extension interface on one frame: the same way for a test extension as for the built-in status bar."""
 
+import threading
+
 import numpy as np
 import pytest
 
 from conftest import make_frame
 from leafpeek.engine.analysis import analyse
-from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
+from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, from_browser
 
 
 class Corner(PanelDefinition):
@@ -150,3 +152,51 @@ def test_names_that_cannot_be_used_are_refused_when_the_extension_is_made(names)
         Extension("bad", checks=[type("Bad", (Limit,), {"values": names})()])
     with pytest.raises(TypeError, match="name"):
         Extension("bad", panels=[type("Bad", (Corner,), {"name": [names]})()])
+
+
+class Asks(Reader):
+    """Reports whether it was told that the picture came from a browser, and fails when told to."""
+
+    name, panel, area, produces = "test.asks", "test.corner", "patch", ("test.browser",)
+    fail = False
+
+    def read(self, area):
+        if self.fail:
+            raise RuntimeError("a reader with a mistake")
+        return {"test.browser": Reading.of(from_browser())}
+
+
+def test_a_reader_is_told_whether_the_picture_came_from_a_browser_and_only_while_it_is_read():
+    asking = Extension("test", panels=[Corner()], readers=[Asks()])
+    areas = {}
+    assert analyse(make_frame().pixels, [asking], areas, browser=True)["test.browser"].value is True
+    assert areas["test.asks"].browser is True
+    assert analyse(make_frame().pixels, [asking], areas)["test.browser"].value is False
+    assert areas["test.asks"].browser is False
+    assert from_browser() is False
+    failing = Asks()
+    failing.fail = True
+    analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[failing])], browser=True)
+    assert from_browser() is False  # put back after a reader's mistake too
+
+
+def test_another_thread_reading_at_the_same_time_is_not_told_it_came_from_a_browser():
+    inside, outside = threading.Event(), threading.Event()
+    seen = {}
+
+    class Waits(Reader):
+        name, panel, area, produces = "test.waits", "test.corner", "patch", ("test.browser",)
+
+        def read(self, area):
+            inside.set()
+            outside.wait(5)
+            return {"test.browser": Reading.of(from_browser())}
+
+    reading = threading.Thread(target=lambda: seen.update(analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Waits()])], browser=True)))
+    reading.start()
+    inside.wait(5)
+    seen["other"] = from_browser()
+    seen["other read"] = analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Asks()])])["test.browser"].value
+    outside.set()
+    reading.join(5)
+    assert seen["test.browser"].value is True and seen["other"] is False and seen["other read"] is False

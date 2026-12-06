@@ -36,8 +36,12 @@ class Learner:
         self._matched: set[str] = set()  # names whose picture was found
 
     def complete(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea]) -> tuple[dict[str, Reading], list[dict]]:
-        """The readings, with the names that were learned, and what is new."""
+        """The readings, with the names that were learned, and what is new. Pictures from a browser's screen sharing are left alone: their
+        colours are near the game's, never exact, so a picture learned from one would be a slightly wrong copy, and a name learned from
+        the Mac's pictures could be given to the wrong one (docs/items.md)."""
         readings, new = dict(readings), []
+        if any(area.browser for area in areas.values()):
+            return readings, new
         open_ = {name: readings[name].value for name in ("inventory", "shop", "descriptions") if name in areas and name in readings and readings[name].value is not None}
         if "inventory" not in open_ and "shop" not in open_:  # skills have descriptions too
             return readings, new

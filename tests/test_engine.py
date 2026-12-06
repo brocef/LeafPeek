@@ -200,3 +200,22 @@ def test_an_engine_runs_once(tmp_path):
     engine.stop()
     with pytest.raises(RuntimeError, match="make a new one"):
         engine.start()
+
+
+def test_an_engine_told_its_pictures_come_from_a_browser_reads_them_as_such():
+    frame = frame_with("level-41")
+    for browser in (True, False):
+        engine = leafpeek.Engine(frames=leafpeek.Replay("unused"), browser=browser)
+        engine.process(Observation(0.0, frame.window, frame.pixels, None))
+        assert engine.state.areas() and all(area.browser is browser for area in engine.state.areas().values())
+
+
+def test_host_process_passes_browser_to_its_host_and_engine(tmp_path):
+    import argparse
+    from leafpeek.host import process
+    from leafpeek.host.host import Host
+    parser = argparse.ArgumentParser()
+    process._arguments(parser)
+    assert parser.parse_args([str(tmp_path), "--browser"]).browser is True
+    assert parser.parse_args([str(tmp_path)]).browser is False
+    assert Host(leafpeek.Replay("unused"), tmp_path, browser=True).engine._browser is True

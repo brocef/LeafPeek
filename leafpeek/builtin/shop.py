@@ -16,9 +16,10 @@ import numpy as np
 
 from leafpeek.builtin import slots
 from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import items
 
 # Everything below is relative to the window's corner.
@@ -33,6 +34,11 @@ PLAIN, SELECTED = (227, 217, 205), ((41, 153, 231), (63, 171, 245), (51, 140, 21
 BUTTON = 127  # where the black edge of the button "Rech." is in a row; its shadow is 1 pixel before it
 BUTTON_COLOURS = ((28, 154, 216), (0, 162, 242))  # the second is under the mouse
 TAB_ROW, TABS = 97, {"equip": 261, "use": 311, "setup": 351, "etc": 396}
+# In a browser's pictures (`from_browser`) colours are near, not exact. Measured on Chrome's pictures of a doubled interface, halved:
+NEAR = 12  # the window's pixels within this of its colours are taken as those colours; 96% of its rows' pixels are within 4
+INK_BELOW = 100  # text is told by brightness there: the ink is 51 bright, the backgrounds at least 149 (SELECTED[2])
+NEAR_BACKGROUND = 24  # a pixel this near a background colour is background; so is one beside ink, which takes some of the ink's colour
+NEAR_COIN = 400  # the coin's mean squared difference per value: 40.9 at most where it is, 1,836 at least anywhere else
 ALL, BUY_BACK = 26, 91
 CHOSEN, NOT_CHOSEN = (129, 101, 234), (175, 172, 172)
 
@@ -73,6 +79,8 @@ class ShopWindow(PanelDefinition):
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         found = _coin().places(pixels)
+        if not found and from_browser():
+            found = _coin().near(pixels, NEAR_COIN)
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1]) if len(found) == 1 else Reading.none("not_open")
 
 
@@ -84,15 +92,27 @@ def _text(ink: bytes, width: int) -> str | None:
     return with_capital_i(texts[0]) if len(texts) == 1 else None
 
 
+def _ink(area: np.ndarray) -> np.ndarray:
+    """The text's pixels: exactly its colour in the game's own pictures; dark ones in a browser's, where its edges take some of the
+    background's colour."""
+    return brightness(area) < INK_BELOW if from_browser() else (area == INK).all(axis=-1)
+
+
+def _free(area: np.ndarray, ink: np.ndarray, *backgrounds: tuple[int, int, int]) -> bool:
+    """Whether everything that is not text is one of these backgrounds, so nothing covers the text."""
+    if from_browser():
+        beside = cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        return bool((beside | near(area, backgrounds, NEAR_BACKGROUND)).all())
+    return bool((ink | np.any([(area == colour).all(axis=-1) for colour in backgrounds], axis=0)).all())
+
+
 def _uncovered(area: np.ndarray, ink: np.ndarray) -> bool:
-    plain = (area == PLAIN).all(axis=-1)
-    chosen = np.any([(area == colour).all(axis=-1) for colour in SELECTED], axis=0)
-    return bool((ink | plain).all() or (ink | chosen).all())
+    return _free(area, ink, PLAIN) or _free(area, ink, *SELECTED)
 
 
 def _line(area: np.ndarray) -> str | None:
     """The text, "" when there is none, or None when something covers it or it cannot be read."""
-    ink = (area == INK).all(axis=-1)
+    ink = _ink(area)
     if not _uncovered(area, ink) or ink[:, -2:].any():  # a text that reaches the end may go on
         return None
     return _text(ink.tobytes(), ink.shape[1]) if ink.any() else ""
@@ -100,13 +120,16 @@ def _line(area: np.ndarray) -> str | None:
 
 def _rechargeable(line: np.ndarray) -> bool:
     """Whether the row of this name has the button for recharging. The mouse may cover a part of it."""
+    if from_browser():  # the column beside the black edge takes some of its colour; two in, the button's own colour comes through
+        edge, inside = line[1:9, BUTTON], line[1:9, BUTTON + 2]
+        return bool((brightness(edge) < INK_BELOW).all() and any((inside == colour).all() for colour in BUTTON_COLOURS))
     edge, inside = line[1:9, BUTTON], line[1:9, BUTTON + 1]
     return bool((edge == 0).all() and any((inside == colour).all() for colour in BUTTON_COLOURS))
 
 
 def _price_before_recharge(area: np.ndarray) -> str | None:
     """The price's number, where the game writes the price of recharging over the end of "Mesos". Everything up to the M must be free."""
-    ink, letters = (area == INK).all(axis=-1), font().glyphs
+    ink, letters = _ink(area), font().glyphs
     m = letters["M"]
     for (_, end), (left, _) in pairwise(columns(ink)):
         if left - end < M_GAP:
@@ -164,17 +187,22 @@ def _buy_back(window: np.ndarray) -> bool | None:
 def _mesos(window: np.ndarray) -> int | None:
     x, y, width, height = TOTAL
     area = window[y:y + height, x:x + width]
-    ink = (area == INK).all(axis=-1)
-    if not (ink | (area == 255).all(axis=-1)).all():
+    ink = _ink(area)
+    if not _free(area, ink, (255, 255, 255)):
         return None
     text = digits().read(ink)
     return int(text.replace(",", "")) if re.fullmatch(r"\d{1,3}(,\d{3})*", text or "") else None
+
+
+COLOURS = ((INK, INK, INK), PLAIN, *SELECTED, *BUTTON_COLOURS, CHOSEN, NOT_CHOSEN, (0, 0, 0), (255, 255, 255))
 
 
 class ShopReader(Reader):
     name, panel, area, produces = "shop", "shop", "window", ("shop",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
+        if from_browser():  # then the exact colours below are found in a copy with the near ones put onto them
+            area = snapped(area, COLOURS, NEAR)
         return {"shop": Reading.of(Shop(_rows(area, STOCK), _rows(area, OWN), _own_tab(area), _buy_back(area), _mesos(area)))}
 
 

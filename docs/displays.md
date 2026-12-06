@@ -74,7 +74,12 @@ A program that is not written in Python, such as the LeafPeek server, can run ea
 
 ```bash
 leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Host(plugins=...) does
+leafpeek host-process --browser players/17  # the pictures come through a browser's screen sharing
 ```
+
+Pass `--browser` when the pictures come from a player's browser. A browser's colours are near the game's, never exact; with it, the
+inventory and shops are read with rules that tolerate that (`docs/design.md`, "Near copies from a browser"), and nothing is learned from
+the pictures. Without it, only exact colours are read, as from the Mac's own capture or a capture program.
 
 It opens no port. It talks only through its standard input and output, in messages of 4 bytes with the length of the rest (big-endian), 1 byte for the kind, and the content:
 

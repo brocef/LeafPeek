@@ -2,5 +2,7 @@ tcw-version: 4.3.0
 name: Read the open inventory
 Status: Partial
 Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible slots, and only items whose picture is in the table or was learned (reading/learned-items). Items improved with a scroll are not told apart.
+  From a browser's screen sharing only at double size; there, items are named by their nearest kept picture, two items that look alike
+  in a browser are left unnamed, and an item without a kept picture that looks like one with it would be named as it (docs/items.md).
 Subject:
 - leafpeek.taxonomy/panel-finding

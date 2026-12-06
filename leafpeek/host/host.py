@@ -25,11 +25,12 @@ PANEL = Path(__file__).with_name("web") / "panel.html"
 class Host:
     """`view()` and `send()` can be called from any thread."""
 
-    def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = ()) -> None:
-        """Everything it writes is in `folder`. `plugins` are folders with more plugins."""
+    def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False) -> None:
+        """Everything it writes is in `folder`. `plugins` are folders with more plugins. `browser` says that the pictures come through a
+        browser's screen sharing."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *(Path(p).expanduser().absolute() for p in plugins)])
-        self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items")
+        self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser)
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed"))

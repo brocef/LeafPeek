@@ -7,11 +7,23 @@ The built-in status bar is written with exactly these classes. Every position is
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextvars import ContextVar
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+
+
+_BROWSER: ContextVar[bool] = ContextVar("leafpeek_from_browser", default=False)
+
+
+def from_browser() -> bool:
+    """Whether the picture being read came through a browser's screen sharing, whose colours are near the game's but not
+    exact. The program that supplies the pictures says so (`analyse(..., browser=True)`); outside a call of `analyse`, and
+    for the Mac's own capture, it is False. A reader may use rules that tolerate near colours only when it is True.
+    A cached function must not depend on it unless it is part of the cache's key."""
+    return _BROWSER.get()
 
 
 @dataclass(frozen=True)

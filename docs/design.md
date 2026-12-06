@@ -495,6 +495,20 @@ that nothing covers them cannot yet tell a grey cover from the browser's colour 
 `2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise`). Found with Chrome on Mac
 (work item `2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing`); other browsers are untested.
 
+The program that supplies the pictures says whether they come from a browser: `analyse(..., browser=True)`, `Engine(browser=True)`,
+`Host(browser=True)` and `leafpeek host-process --browser`, which the server passes for browser players; `leafpeek browser-check` always
+does. Extensions ask `leafpeek.extend.from_browser()` while they read (section 12.6), and each area says so in `ReadArea.browser`.
+Only then do the inventory and shop readers use rules that tolerate near colours, so the Mac's own capture is read exactly as before.
+At double size, with that flag (work item `2026-12-05-read-the-inventory-and-shops-from-a-browser-s-screen-sharing`):
+the shop's coin is found by a tolerant search when no exact copy is there (and the inventory's title too, although its black and
+white came through exactly in Chrome); pixels within 12 of the shop's and the inventory's own colours are put onto them; shop text
+is told by brightness (ink 51, backgrounds at least 149), and a row is still read only when every other pixel is near a background
+colour or beside the text; empty slots within 8 of their grey; counts by brightness, with each row's fill colour deciding whether
+part of a further digit shows; and items are named by their nearest kept picture (`leafpeek/tables/item-pictures`, docs/items.md).
+Learning is left out for such pictures. With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
+only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
+these windows' one-pixel text loses its colour, is its own work item.
+
 Every reader is given the display mode and draws its templates with it.
 
 ### 6.3 Panels and the panel finder
@@ -575,10 +589,13 @@ These ship with the framework and are added through the same extension interface
 - **Inventory** (when open): mesos.
 - **Inventory** (when open): the chosen tab, the mesos, and the item and count of each visible slot, as one value, `inventory`. Items are recognised by a fingerprint of their picture (`leafpeek/tables/pictures.json`),
   which is the same in the inventory and in shops. Equipment improved with a scroll looks the same; its description tells them apart. A slot is known, empty or unknown, and a count that the mouse hides in part is not read.
+  In a browser's pictures no fingerprint matches, so an item is named by the kept picture it is clearly nearest to (`leafpeek/tables/item-pictures`, one per known item, kept since 2026-12-06 by the owner's choice). Two items
+  whose pictures differ less than the browser's colours do are both left unnamed; an item that has no kept picture and is that near to one that has would be named as it (an accepted limit, docs/items.md).
+  A slot the mouse covers only a little may be named there, where the Mac's capture leaves it unnamed.
 - **Item descriptions** (when the mouse is on an item): name, +N and gender, and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. The background is see-through, so only pixels with exactly a text's colour count. Equipment is read completely or not at all, because a missing line would look like a missing stat.
 - Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value; a test fails when a new reader is not added to it.
-- **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`).
+- **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`). It leaves pictures from a browser alone (`ReadArea.browser`).
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
   background colour, so a covered row is None and never a shorter text. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
@@ -1176,7 +1193,9 @@ framework's own panels, readers, group checks and helpers are registered through
 
 **What exists now** (milestone 1 part 1, `leafpeek/extend.py`) is a smaller version that runs inside the engine's process and works
 only at 1×. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
-produces. Group checks get the values read from one frame. Value definitions, display modes, font sets, template tools and worker
+produces. Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
+the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
+part of the cache's key. Group checks get the values read from one frame. Value definitions, display modes, font sets, template tools and worker
 processes, all used below, come later.
 
 ```python
@@ -1675,8 +1694,8 @@ piece of work.
 13. **Pictures from browsers are video frames.** On 2026-12-05 Chrome on a Mac delivered shared windows and screens
     as NV12 (colour once per 2 × 2 block, in a reduced range), which the readers of that day could not read; the Mac's
     own capture of the same window could be read. Since then the status bar is read from them, doubled and at normal
-    size, except name and job at normal size ("Near copies from a browser"); the inventory, shops and item names are not
-    yet. Either the readers learn to tolerate the rest, or players run a small capture program, or browsers on other
+    size, except name and job at normal size ("Near copies from a browser"); the inventory, shops and item names at double
+    size, but not yet at normal size. Either the readers learn to tolerate the rest, or players run a small capture program, or browsers on other
     systems turn out to deliver exact pictures. Measured in the LeafPeek
     server's work item (`spec/browser-capture-findings.md`); the owner has not chosen yet.
 

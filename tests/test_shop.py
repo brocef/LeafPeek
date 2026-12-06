@@ -1,9 +1,12 @@
 """Reading an NPC shop, on made pictures."""
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
 
+from browser_like import browser_like
 from leafpeek.builtin.gain_messages import font
 from leafpeek.builtin.shop import EXTENSION, PLAIN, SELECTED, Shop, ShopItem, digits
 from leafpeek.engine.analysis import analyse
@@ -135,3 +138,54 @@ def test_a_name_that_is_cut_off_is_never_read_as_a_shorter_one():
         pixels, name = empty_shop(), "Scroll for One-Handed Sword and Processed Wood"[:length].strip()
         write(pixels, STOCK, 0, name, 10)
         assert read(pixels).value.stock in ((None,), (item(name, 10),)), name
+
+
+# Pictures from a browser's screen sharing: near colours, never exact (`leafpeek.extend.from_browser`).
+
+HAND = cv2.imread(str(Path(__file__).parent / "fixtures/pointer-hand.png"), cv2.IMREAD_UNCHANGED)  # cut from a recorded slot
+
+
+def through_browser(pixels, down=0, across=0, seed=0):
+    """As a browser sends a doubled interface, and halved again as the core does."""
+    doubled = np.pad(pixels.repeat(2, 0).repeat(2, 1), ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
+    sent = browser_like(doubled, down, across, noise=2.0, seed=seed, smooth=True)
+    return cv2.resize(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]], pixels.shape[1::-1], interpolation=cv2.INTER_AREA)
+
+
+def a_shop():
+    pixels = empty_shop()
+    write(pixels, STOCK, 0, "Red Potion", 50)
+    write(pixels, STOCK, 1, "Pure Water", 1120)
+    write(pixels, OWN, 0, "Iron Ore", 20, SELECTED[0])
+    mesos(pixels, "1,203,456")
+    return pixels
+
+
+def with_hand(pixels, x, y):
+    shown = HAND[..., 3] > 0
+    pixels[y:y + 32, x:x + 32][shown] = HAND[..., :3][shown]
+    return pixels
+
+
+@pytest.mark.parametrize("start", [(0, 0), (1, 0), (0, 1), (1, 1)])
+def test_a_shop_from_a_browser_is_found_and_read(start):
+    shop = analyse(through_browser(a_shop(), *start, seed=sum(start)), [EXTENSION], browser=True)["shop"].value
+    assert shop.stock == (item("Red Potion", 50), item("Pure Water", 1120))
+    assert shop.own == (item("Iron Ore", 20),)
+    assert shop.mesos == 1203456
+
+
+def test_without_being_told_it_came_from_a_browser_its_shop_is_not_found():
+    assert read(through_browser(a_shop())).reason == "not_open"
+
+
+@pytest.mark.parametrize("x", range(STOCK + 10, STOCK + 60, 6))
+def test_a_price_under_the_pointer_in_a_browser_is_never_read_wrongly(x):
+    pixels = through_browser(with_hand(a_shop(), x, 328 + 40 + 6))  # over the second row's price
+    shop = analyse(pixels, [EXTENSION], browser=True)["shop"].value
+    assert shop.stock[0] == item("Red Potion", 50) and shop.stock[1] in (None, item("Pure Water", 1120))
+
+
+def test_a_coin_under_the_pointer_in_a_browser_is_not_found():
+    pixels = through_browser(with_hand(a_shop(), 790, 255))
+    assert analyse(pixels, [EXTENSION], browser=True)["shop"].reason == "not_open"
