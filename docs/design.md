@@ -1320,7 +1320,8 @@ Only Mac has one so far. On the game's own computer, all plugins share the host'
   values. Labels can also be drafted by another program writing the same file; the window picks drafts up,
   and a person marks each one checked. Tk does not come with every Python; the tool says how to get one.
 - `leafpeek compare`: runs several analyzers over labelled recordings and compares them (section 6.7).
-- `leafpeek build-templates`: builds templates from labelled frames.
+- `leafpeek build-templates`: builds templates from labelled frames. With `--levels-only` it only adds new level digits from labelled frames (also of a doubled
+  interface, halved when the badge is an exact double), keeping the stored ones (docs/recordings.md).
 - `leafpeek build-tables`: builds the EXP and map-name tables from labelled recordings (section 11).
 - `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code.
 - `leafpeek.testing`: the same test kit the framework uses for itself: run a reader or analyzer over labelled

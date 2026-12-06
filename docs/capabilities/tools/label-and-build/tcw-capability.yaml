@@ -3,5 +3,6 @@ name: Label recordings and build templates and tables
 Status: Partial
 Subject:
 - leafpeek.taxonomy/labelling-and-building
-Gaps: Labelling and building the status bar's templates exist; building the EXP and
+Gaps: Labelling and building the status bar's templates exist, and a new level digit can be
+  added from a labelled frame alone (build-templates --levels-only); building the EXP and
   map tables comes later in milestone 1.

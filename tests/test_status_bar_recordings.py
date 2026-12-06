@@ -85,3 +85,16 @@ def test_the_frames_the_templates_were_built_from_are_inked_as_before(recording,
     """The templates were made from these frames with the colour rules; the brightness rules must find the same ink in them."""
     from test_status_bar import same_ink
     assert same_ink(picture(recording, frame))
+
+
+LEVEL_45 = "auto-new-level-digit-20261206-003202"  # the level-up from 44 to 45; frame 000073 gave the "5" (build-templates --levels-only)
+
+
+@pytest.mark.skipif(not data.recording_path(LEVEL_45).exists(), reason=f"needs the recording {LEVEL_45}")
+def test_the_level_reads_44_then_45_through_the_level_up():
+    levels = []
+    for path in sorted((data.recording_path(LEVEL_45) / "frames").glob("*.png")):
+        reading = analyse(cv2.imread(str(path)), [EXTENSION])["level"]
+        if reading.reason not in ("not_found", "covered", "unsupported_display_mode"):  # the bar may be away for a moment (3 frames)
+            levels.append(reading.value)
+    assert None not in levels and levels == sorted(levels) and set(levels) == {44, 45} and levels.count(45) >= 50

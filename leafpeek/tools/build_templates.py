@@ -14,6 +14,7 @@ import numpy as np
 
 from leafpeek.builtin import status_bar as bar
 from leafpeek.engine.glyphs import TEMPLATES, columns
+from leafpeek.extend import PanelPlace
 from leafpeek.frames import data, labels
 
 
@@ -34,7 +35,58 @@ def spacing(pairs: dict[str, int]) -> dict[str, tuple[int, int]]:
     return {c: (before.get(c, 0), after.get(c, 0)) for c in set(before) | set(after)}
 
 
+def _rows(tile: np.ndarray) -> list[str]:
+    return ["".join("#" if p else "." for p in row) for row in tile]
+
+
+def add_levels(frames: list[str]) -> int:
+    """Adds the level digits shown in these labelled frames to `level.json`, keeping every digit already there. A frame of a
+    doubled interface (1440 or more tall) is halved when its level badge is an exact double. Writes nothing if anything is
+    wrong: an unchecked label, a badge that does not fit the label, or a digit unlike the stored one."""
+    path = TEMPLATES / "level.json"
+    levels: dict[str, list[str]] = json.loads(path.read_text(encoding="utf-8"))
+    added, confirmed = set(), set()
+    for name in frames:
+        recording, frame = name.split(":")
+        folder = data.recording_path(recording)
+        label = labels.read(folder).get(f"frames/{frame}.png")
+        if label is None or "level" not in label["values"]:
+            raise ValueError(f"{name}: no label with the level")
+        if not label["checked_by"]:
+            raise ValueError(f"{name}: its label has not been checked by a person")
+        pixels = cv2.imread(str(folder / "frames" / f"{frame}.png"))
+        spec = bar.StatusBar.areas["level"]
+        if pixels.shape[0] >= 1440:
+            half = np.ascontiguousarray(pixels[::2, ::2])
+            place = bar.StatusBar().locate(half)
+            if not isinstance(place, PanelPlace):
+                raise ValueError(f"{name}: no status bar in the halved picture")
+            x, y = place.x + spec.x, place.y + spec.y
+            badge = pixels[2 * y:2 * (y + spec.height), 2 * x:2 * (x + spec.width)]
+            if not np.array_equal(badge, half[y:y + spec.height, x:x + spec.width].repeat(2, 0).repeat(2, 1)):
+                raise ValueError(f"{name}: the level badge is not an exact double, so it cannot be halved without changing it")
+            pixels = half
+        place = bar.StatusBar().locate(pixels)
+        if not isinstance(place, PanelPlace):
+            raise ValueError(f"{name}: no status bar")
+        digits = str(label["values"]["level"])
+        tiles = bar.level_tiles(pixels[place.y + spec.y:place.y + spec.y + spec.height, place.x + spec.x:place.x + spec.x + spec.width])
+        if len(tiles) != len(digits):
+            raise ValueError(f"{name}: the badge shows {len(tiles)} tiles, but the label's level is {digits}")
+        for c, tile in zip(digits, tiles):
+            rows = _rows(tile)
+            if c in levels and levels[c] != rows:
+                raise ValueError(f"{name}: the {c!r} differs from the one already stored")
+            (confirmed if c in levels else added).add(c)
+            levels[c] = rows
+    path.write_text(json.dumps(dict(sorted(levels.items())), indent=1) + "\n", encoding="utf-8")
+    print(f"level digits added: {', '.join(sorted(added)) or 'none'}; confirmed: {', '.join(sorted(confirmed - added)) or 'none'}")
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
+    if getattr(args, "levels_only", False):
+        return add_levels(args.frames)
     shapes: dict[str, np.ndarray] = {}
     pairs: dict[str, int] = {}
     levels: dict[str, list[str]] = {}
@@ -64,7 +116,7 @@ def run(args: argparse.Namespace) -> int:
         spec = bar.StatusBar.areas["level"]
         tiles = bar.level_tiles(pixels[place.y + spec.y:place.y + spec.y + spec.height, place.x + spec.x:place.x + spec.x + spec.width])
         for c, tile in zip(str(values["level"]), tiles):
-            levels[c] = ["".join("#" if p else "." for p in row) for row in tile]
+            levels[c] = _rows(tile)
     space = spacing(pairs)
     numbers = {c: {"rows": ["".join("#" if p else "." for p in row) for row in shape], "before": space[c][0], "after": space[c][1]}
                for c, shape in sorted(shapes.items())}
@@ -75,6 +127,8 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--levels-only", action="store_true",
+                        help="only add the level digits these frames show to the stored ones; frames of a doubled interface are halved")
     parser.add_argument("frames", nargs="+", metavar="RECORDING:FRAME", help="labelled frames, for example m0-smoke:000001")
 
 

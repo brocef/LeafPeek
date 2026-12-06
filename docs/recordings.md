@@ -73,3 +73,20 @@ Keep a moment when it shows something that
 - is rare, such as a level-up, a death or an unknown digit.
 
 Of many similar minutes, keep the best 10 to 30 seconds.
+
+## A new level digit
+
+When the level shows a digit LeafPeek has no picture of yet, the level cannot be read, and neither can the EXP gained. The
+app records that moment by itself (a recording named `auto-new-level-digit-…`). To add the digit:
+
+1. Pick a frame of it after the level-up, and label its level (`leafpeek label NAME`), or have it labelled and check the
+   label yourself: the label must be checked by a person.
+2. Add the digit, keeping every other template:
+
+   ```bash
+   .venv/bin/leafpeek build-templates --levels-only NAME:FRAME
+   ```
+
+   It halves a frame of a doubled interface when the badge is an exact double, refuses a digit that differs from one already
+   stored, and writes nothing if anything is wrong.
+3. Keep the recording, with the category `new-level-digit`, since the template came from it.
