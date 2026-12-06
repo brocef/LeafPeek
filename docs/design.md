@@ -432,7 +432,7 @@ W × H, and centred. What happens to the interface depends on UI Size (milestone
 
 The resolution cannot be read from the frame's size, so in full screen the display mode finder tries the stretch of every
 resolution the game offers. Under Ideal, the step to 2× depends on the height of the stretched picture: on a screen 1440 pixels
-tall, 1024 × 768 in full screen is at 2× (`sizes-lg-2026-12-03`). At 2× every pixel is repeated exactly, so the frame is halved before anything is read,
+tall, 1024 × 768 in full screen is at 2× (`sizes-lg-2026-12-03`). At 2× every pixel is repeated (exactly in the Mac's own capture, as near copies in a browser's; see "Near copies from a browser" below), so the frame is halved before anything is read,
 and extensions always see the interface at its normal size (`leafpeek/engine/analysis.py`).
 
 The **display mode** is therefore a pair: a scale, and a drawing method. The possible combinations are:
@@ -480,6 +480,16 @@ sharpened as the game does it: the enlarged picture plus 1.1 times its differenc
 pixels (the reference project's model). Milestone 0 found that this matches real filtered frames at 1.318× and 1.406× almost as closely as
 plain drawing matches unfiltered ones. No larger filtered scale has been recorded, so a filtered mode at a scale whose
 frames do not match stays `unsupported_display_mode` (above), and is not guessed.
+
+**Near copies from a browser.** A browser's screen sharing sends video pictures, which keep colour only once per 2 × 2
+block and change pixels by a step or two, so a doubled interface is no longer an exact copy, and its blocks can start on an
+odd row. When a picture at least 1440 tall shows no status bar at normal size, the core averages each 2 × 2 block from each possible
+start, keeps the starts at which the status bar is found, and of those reads the one at which the pixels around the status bar
+differ least inside the blocks. Other panels play no part in that choice. Learning items reads the same averaged picture. The same path also reads exact copies that the
+exact test turns down (blocks that start on an odd row or column, an odd width or height, black bars along the bottom), which
+were not read before. The status bar's
+readers accept the slightly fainter white digits, bracket corners and bar that this leaves. Found with Chrome on Mac
+(work item `2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing`); other browsers are untested.
 
 Every reader is given the display mode and draws its templates with it.
 

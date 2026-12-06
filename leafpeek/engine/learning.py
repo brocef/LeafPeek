@@ -12,7 +12,8 @@ from dataclasses import replace
 import numpy as np
 
 from leafpeek.builtin import inventory, shop, slots
-from leafpeek.engine.analysis import ReadArea
+from leafpeek.engine.analysis import ReadArea, interface
+from leafpeek.engine.analysis import corner as corner_of  # `corner` names the corners below
 from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
 from leafpeek.tables import items
@@ -40,9 +41,8 @@ class Learner:
         open_ = {name: readings[name].value for name in ("inventory", "shop", "descriptions") if name in areas and name in readings and readings[name].value is not None}
         if "inventory" not in open_ and "shop" not in open_:  # skills have descriptions too
             return readings, new
-        scale = next(iter(areas.values())).scale
-        pixels = pixels[::scale, ::scale]
-        corner = {name: (areas[name].x // scale, areas[name].y // scale) for name in open_}
+        pixels = interface(pixels, next(iter(areas.values())))  # every area of one frame has the same scale and block start
+        corner = {name: corner_of(areas[name]) for name in open_}
         free = "descriptions" not in readings or readings["descriptions"].reason == "not_open"  # with the mouse on an item, a part of it is covered
         if "descriptions" in open_:
             new += self._descriptions(pixels, corner["descriptions"], open_["descriptions"])

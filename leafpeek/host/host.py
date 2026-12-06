@@ -96,4 +96,4 @@ class Host:
             self._notice = event.data["text"] if event.kind == "problem" else ""
         areas = self.engine.state.areas()
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
-        self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": areas, "scale": self._scale, "text_size": self._text_size})
+        self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale, "text_size": self._text_size})

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+import cv2
 import numpy as np
 
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
@@ -59,6 +60,49 @@ def _scale(pixels: np.ndarray) -> int:
     return 2 if doubled and bar.max() > 40 else 1  # a black bar of full screen looks doubled too
 
 
+STATUS_BAR = "status_bar"  # the panel whose place tells the interface's size, as in `_scale`
+STARTS = ((0, 0), (1, 0), (0, 1), (1, 1))  # where the 2 x 2 blocks of a doubled interface can start: row, column
+
+
+def _spread(pixels: np.ndarray, top: int, left: int, down: int, across: int) -> float:
+    """How much the pixels differ inside 2 x 2 blocks that start at (down, across), around the status bar found at (top, left) in the halved picture."""
+    y, x = 2 * max(0, top - 8) + down, 2 * max(0, left) + across
+    area = pixels[y:y + 60, x:x + 1120]
+    area = area[:area.shape[0] // 2 * 2, :area.shape[1] // 2 * 2].astype(np.int16)
+    if not area.size:
+        return float("inf")
+    blocks = area.reshape(area.shape[0] // 2, 2, area.shape[1] // 2, 2, -1)
+    return float(np.abs(blocks - blocks.mean(axis=(1, 3), keepdims=True)).mean())
+
+
+def _doubled(pixels: np.ndarray, panel: PanelDefinition) -> tuple[np.ndarray, tuple[int, int]] | None:
+    """The picture with each 2 x 2 block averaged into one pixel, and where the blocks start, when the status bar is found in it; or None.
+    A browser's pictures are near copies only, and one can be a row lower than the next. Finding the status bar cannot tell where the blocks
+    start, as its artwork is found at either row; how much the pixels around it differ inside the blocks tells clearly (about 1.3 at the right
+    start in Chrome's pictures, 9 or more at the others). Whether the picture is doubled is decided by the status bar being found, not by that
+    measure: an interface at normal size differs only a little more inside the blocks (about 4.0)."""
+    if min(pixels.shape[:2]) < 4:  # too small to halve from every start
+        return None
+    found = []
+    for start in STARTS:
+        halved = _halved(pixels, *start)
+        halved.flags.writeable = False
+        place = _locate(panel, halved)
+        if isinstance(place, PanelPlace):
+            found.append((start, halved, place))
+    if not found:
+        return None
+    place = found[0][2]
+    start, halved, _ = min(found, key=lambda one: _spread(pixels, place.y, place.x, *one[0]))
+    return halved, start
+
+
+def _halved(pixels: np.ndarray, down: int, across: int) -> np.ndarray:
+    """Each 2 x 2 block, starting at that row and column, averaged into one pixel."""
+    height, width = (pixels.shape[0] - down) // 2, (pixels.shape[1] - across) // 2
+    return cv2.resize(pixels[down:down + 2 * height, across:across + 2 * width], (width, height), interpolation=cv2.INTER_AREA)
+
+
 @dataclass(frozen=True)
 class ReadArea:
     """Where a reader looked in a frame, and why it read nothing, if so."""
@@ -69,18 +113,40 @@ class ReadArea:
     height: int
     reason: str
     scale: int = 1  # how many pixels of the picture one pixel of the interface takes
+    down: int = 0  # at scale 2, the row and column where the 2 x 2 blocks start
+    across: int = 0
+
+
+def interface(pixels: np.ndarray, area: ReadArea) -> np.ndarray:
+    """The picture as the readers saw it, with the interface at its normal size: what an area's coordinates, less its block start and divided by
+    its scale, point into. Averaging an exact copy gives the same pixels as taking every other one."""
+    return pixels if area.scale == 1 else _halved(pixels, area.down, area.across)
+
+
+def corner(area: ReadArea) -> tuple[int, int]:
+    """Where an area starts in the picture `interface` gives for it."""
+    return (area.x - area.across) // area.scale, (area.y - area.down) // area.scale
 
 
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
-    Extensions always see the interface at its normal size."""
-    scale = _scale(pixels)
-    pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
-    pixels.flags.writeable = False
-    readings: dict[str, Reading] = {}
+    Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates."""
     extensions = list(extensions)
     panels = {panel.name: panel for extension in extensions for panel in extension.panels}
-    places = {name: _locate(panel, pixels) for name, panel in panels.items()}
+
+    def located(picture: np.ndarray) -> dict[str, PanelPlace | Reading]:
+        picture.flags.writeable = False
+        return {name: _locate(panel, picture) for name, panel in panels.items()}
+
+    whole, scale, down, across = pixels, _scale(pixels), 0, 0
+    pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels[::scale, ::scale])
+    places = located(pixels)
+    if scale == 1 and whole.shape[0] >= 1440 and STATUS_BAR in panels and not isinstance(places[STATUS_BAR], PanelPlace):
+        doubled = _doubled(whole, panels[STATUS_BAR])  # perhaps near copies, as a browser sends them
+        if doubled is not None:
+            (pixels, (down, across)), scale = doubled, 2
+            places = located(pixels)
+    readings: dict[str, Reading] = {}
     for extension in extensions:
         for reader in extension.readers:
             readings.update(_read(reader, panels, places, pixels))
@@ -94,5 +160,7 @@ def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str
         spec = panels[reader.panel].areas.get(reader.area) if isinstance(place, PanelPlace) else None
         if spec is not None:
             reason = next((readings[n].reason for n in reader.produces if n in readings and readings[n].value is None), "")
-            areas[reader.name] = ReadArea(*(scale * n for n in (place.x + spec.x, place.y + spec.y, *_size(place, spec, pixels))), reason, scale)
+            width, height = _size(place, spec, pixels)
+            areas[reader.name] = ReadArea(scale * (place.x + spec.x) + across, scale * (place.y + spec.y) + down, scale * width, scale * height,
+                                          reason, scale, down, across)
     return readings

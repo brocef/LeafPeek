@@ -40,14 +40,14 @@ def screen(in_inventory=None, in_shop=None, described=None):
     return pixels
 
 
-def look(learner, pixels, inventory=False, sold=None, described=None, times=OFTEN):
+def look(learner, pixels, inventory=False, sold=None, described=None, times=OFTEN, areas=AREAS):
     """The inventory's only slot after some pictures, and all that was new."""
     readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)) if inventory else CLOSED,
                 "shop": Reading.of(Shop((ShopItem(sold, 5, place=(10, 50, 199, 36)),), (), "use", False, None)) if sold else CLOSED,
                 "descriptions": Reading.of((Description(described, place=(0, 0, 90, 14)),)) if described else CLOSED}
     new = []
     for _ in range(times):
-        done, found = learner.complete(pixels, readings, AREAS)
+        done, found = learner.complete(pixels, readings, areas)
         new += found
     return done["inventory"].value.slots[0].name if inventory else None, new
 
@@ -58,6 +58,19 @@ def test_a_picture_beside_a_name_in_a_shop_is_known_in_the_inventory(tmp_path):
     assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
     learner.seen.save()
     assert look(Learner(SeenItems(tmp_path)), screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
+
+
+def lower_doubled(pixels):
+    """At double size with its 2 x 2 blocks starting one row down, as a browser once sent it."""
+    doubled = pixels.repeat(2, 0).repeat(2, 1)
+    return np.concatenate([doubled[:1], doubled])
+
+
+def test_items_are_learned_from_a_doubled_picture_whose_blocks_start_a_row_down(tmp_path):
+    areas = {name: ReadArea(2 * a.x, 2 * a.y + 1, 2 * a.width, 2 * a.height, "", 2, 1, 0) for name, a in AREAS.items()}
+    learner = Learner(SeenItems(tmp_path))  # learned at normal size, so a picture cut one row off would not be recognised
+    assert look(learner, screen(in_shop=art(1)), sold="Odd Leaf")[1] == [{"item": "Odd Leaf", "category": None, "seen_in": "shop"}]
+    assert look(learner, lower_doubled(screen(in_inventory=art(1))), inventory=True, times=1, areas=areas) == ("Odd Leaf", [])
 
 
 @pytest.mark.parametrize("described_first", [True, False])

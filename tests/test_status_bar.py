@@ -8,10 +8,11 @@ import cv2
 import numpy as np
 import pytest
 
+from browser_like import browser_like
 from conftest import make_window
 from fakes import FakeClock, FakeGame, fake_platform
-from leafpeek.builtin.status_bar import EXTENSION, StatusBar
-from leafpeek.engine.analysis import analyse
+from leafpeek.builtin.status_bar import EXTENSION, Level, StatusBar
+from leafpeek.engine.analysis import analyse, corner, interface
 from leafpeek.engine.glyphs import Font
 from leafpeek.extend import Extension
 from leafpeek.frames.recording import RecordingWriter
@@ -192,3 +193,88 @@ def test_a_doubled_interface_is_read_over_any_map():
     frame[-68:, 1280 - 798:1280 + 797] = bar[-68:]
     readings = analyse(frame, [EXTENSION])
     assert {k: r.value for k, r in readings.items()} == EXPECTED["level-42"]
+
+
+def doubled_over_a_map(name, lower=0):
+    """A doubled interface in a 2560 x 1440 picture over a noisy map, its content `lower` rows down."""
+    frame = frame_with(name, 1280, 720).pixels.repeat(2, 0).repeat(2, 1)
+    bar = frame[:, 1280 - 798:1280 + 797].copy()
+    frame[:] = np.random.default_rng(1).integers(0, 255, frame.shape, np.uint8)
+    frame[-68:, 1280 - 798:1280 + 797] = bar[-68:]
+    return np.concatenate([frame[:lower], frame[:frame.shape[0] - lower]]) if lower else frame
+
+
+@pytest.mark.parametrize("lower", [0, 1])
+@pytest.mark.parametrize("name", EXPECTED)
+def test_a_doubled_interface_is_read_from_a_browser_s_picture(name, lower):
+    """A browser's pictures are near copies; one sent by Chrome during the owner's check was one row lower than the rest."""
+    pixels = browser_like(doubled_over_a_map(name, lower))
+    areas = {}
+    readings = analyse(pixels, [EXTENSION], areas)
+    assert {k: r.value for k, r in readings.items()} == EXPECTED[name]
+    assert {a.scale for a in areas.values()} == {2}
+
+
+def test_the_areas_of_a_lower_doubled_picture_are_where_it_shows_them():
+    exact, lower = {}, {}
+    analyse(doubled_over_a_map("level-42"), [EXTENSION], exact)
+    analyse(browser_like(doubled_over_a_map("level-42", 1)), [EXTENSION], lower)
+    assert (lower["level_badge"].x, lower["level_badge"].y) == (exact["level_badge"].x, exact["level_badge"].y + 1)
+
+
+@pytest.mark.parametrize("size", [(2560, 1440), (1920, 1440), (2560, 1600)])
+def test_a_tall_picture_with_the_interface_at_normal_size_is_read_at_normal_size(size):
+    areas = {}
+    readings = analyse(frame_with("level-41", *size).pixels, [EXTENSION], areas)
+    assert {k: r.value for k, r in readings.items()} == EXPECTED["level-41"]
+    assert {a.scale for a in areas.values()} == {1}
+
+
+def test_a_covered_status_bar_in_a_tall_picture_stays_covered():
+    """The double size is tried, finds nothing, and the reason found at normal size is kept."""
+    pixels = frame_with("level-41", 2560, 1440).pixels.copy()
+    pixels[1440 - 34 - 4:1440 - 34 + 12, (2560 - 1024) // 2 + 119:(2560 - 1024) // 2 + 119 + 30] = 90  # over the LV badge
+    assert analyse(pixels, [EXTENSION])["level"].reason == "covered"
+
+
+@pytest.mark.parametrize("lower, right", [(0, 1), (1, 1)])
+def test_a_doubled_browser_picture_one_column_to_the_right_is_read_where_it_shows(lower, right):
+    exact, moved = {}, {}
+    analyse(doubled_over_a_map("level-42"), [EXTENSION], exact)
+    pixels = doubled_over_a_map("level-42", lower)
+    pixels = browser_like(np.concatenate([pixels[:, :right], pixels[:, :pixels.shape[1] - right]], axis=1))
+    readings = analyse(pixels, [EXTENSION], moved)
+    assert {k: r.value for k, r in readings.items()} == EXPECTED["level-42"]
+    assert (moved["level_badge"].x, moved["level_badge"].y) == (exact["level_badge"].x + right, exact["level_badge"].y + lower)
+
+
+@pytest.mark.parametrize("lower", [0, 1])
+def test_a_doubled_browser_picture_with_black_bars_is_read(lower):
+    """Full screen on a taller screen: the game with black bars above and below, so the picture's bottom rows tell nothing."""
+    pixels = np.zeros((1600, 2560, 3), np.uint8)
+    pixels[80:1520] = doubled_over_a_map("level-42", lower)
+    readings = analyse(browser_like(pixels), [EXTENSION])
+    assert {k: r.value for k, r in readings.items()} == EXPECTED["level-42"]
+
+
+def test_another_extension_s_panel_does_not_stop_a_doubled_browser_picture_being_read():
+    extensions = [EXTENSION, Extension("test", panels=[Corner()], readers=[Brightness()])]
+    readings = analyse(browser_like(doubled_over_a_map("level-42", 1)), extensions)
+    assert readings["level"].value == 42 and readings["test.limit"].value is not None
+
+
+def test_the_interface_is_given_as_the_readers_saw_it():
+    """What learning cuts from a frame must be what the readers read, also when the blocks start a row lower."""
+    pixels = browser_like(doubled_over_a_map("level-42", 1))
+    areas = {}
+    analyse(pixels, [EXTENSION], areas)
+    badge = areas["level_badge"]
+    seen = interface(pixels, badge)
+    x, y = corner(badge)
+    spec = StatusBar.areas["level"]
+    assert badge.down == 1 and Level().read(seen[y:y + spec.height, x:x + spec.width])["level"].value == 42
+
+
+@pytest.mark.parametrize("width", [1, 2, 3])
+def test_a_very_narrow_tall_picture_does_not_stop_reading(width):
+    assert analyse(np.full((1440, width, 3), 90, np.uint8), [EXTENSION])["level"].value is None

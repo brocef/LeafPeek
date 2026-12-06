@@ -6,7 +6,7 @@ import pytest
 
 import leafpeek
 from leafpeek.frames import data
-from leafpeek.host.plugins import Manifest, plain
+from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
 from leafpeek.builtin.descriptions import Description, Equipment, Stat
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.shop import Shop, ShopItem
@@ -66,5 +66,5 @@ def test_what_is_read_in_a_recording_can_be_drawn():
     engine.start()
     assert engine.wait(120)
     engine.stop()
-    state = plain({"values": engine.state.snapshot(), "areas": engine.state.areas()})  # as a plugin gets it
+    state = plain({"values": engine.state.snapshot(), "areas": areas_for_plugins(engine.state.areas())})  # as a plugin gets it
     assert list(boxes(State(1.0, {n: Value(**v) for n, v in state["values"].items()}, {n: Area(**a) for n, a in state["areas"].items()})))

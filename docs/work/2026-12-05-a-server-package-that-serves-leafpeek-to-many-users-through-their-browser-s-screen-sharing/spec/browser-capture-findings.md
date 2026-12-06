@@ -55,3 +55,24 @@ screen). Nothing was read, as expected for that window. The run shows that the c
 that matters is the owner's, with the real game.
 
 How far tolerant readers could get on such pictures is measured offline in `docs/findings-browser-pictures.md`.
+
+## The owner's run with the real game (2026-12-05, 17:07)
+
+Chrome 158 on Mac, the game full screen at 2560 × 1440 with its interface at double size, `NV12`. As first run, the
+check read nothing, but not because of the pictures: the core's double-size test needed exact copies, one picture's
+blocks started a row lower, and three of the status bar's limits were a little too strict. Chrome's pictures differed
+from the Mac's own capture by less than 1 in 255 on average over the status bar. Once those were fixed (work item
+`2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing`), all five kept pictures read every
+status bar value right. This corrects the first measurement for the double-size interface: there, Chrome's pictures of
+the status bar can be read. The interface at normal size, items and shops are still open questions.
+
+## Two more runs with the real game (2026-12-05, 21:06 and 21:11)
+
+- **Normal-size interface** (the game in a 1366 × 768 window): Chrome sent full-size pictures, and the status bar was
+  found, but nothing on it was read in any of 30 pictures. The test simulation fails the same way with its noise
+  off: the colour shared per 2 × 2 block is enough on its own to spoil one- and two-pixel-wide digits. Filed as
+  `2026-12-05-read-a-normal-size-interface-from-a-browser-s-screen-sharing`.
+- **Double-size interface** (2560 × 1440), with the fix: every status bar value read in 40 of 40 pictures. The
+  inventory window was found and its mesos read, but empty slots counted as filled. An open shop was never found,
+  because the shop reader needs exact colours. Filed as
+  `2026-12-05-read-the-inventory-and-shops-from-a-browser-s-screen-sharing`.

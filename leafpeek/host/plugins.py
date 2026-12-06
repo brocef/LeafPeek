@@ -13,7 +13,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, fields, is_dataclass
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ import yaml
 from leafpeek.engine.state import Event
 from leafpeek.engine.subscriptions import Subscription
 from leafpeek.overlay import Shape
-from leafpeek.plugin import NAMES, SHAPES
+from leafpeek.plugin import NAMES, SHAPES, Area
 
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
@@ -66,6 +66,11 @@ def find(folders: Iterable[Path]) -> list[Manifest]:
         except Exception as error:
             log.error("the plugin in %s cannot be used: %s: %s", path, type(error).__name__, error)
     return list(found.values())
+
+
+def areas_for_plugins(areas: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The read areas with only the fields a plugin's `Area` has: the core keeps more (where doubled blocks start), which plugins need not know."""
+    return {name: {f.name: getattr(area, f.name) for f in fields(Area)} for name, area in areas.items()}
 
 
 def plain(value: Any) -> Any:

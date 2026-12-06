@@ -18,6 +18,13 @@ from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, Pa
 LABELS = {"lv": (0, 0, 27, 13), "hp": (207, -6, 18, 9), "mp": (316, -6, 19, 9), "exp": (428, -6, 21, 9)}  # x, y, width, height
 MATCH = 0.97  # 1 is a perfect match; the same artwork at another scale reaches about 0.9
 NEAR = 3  # the status bar can sit a pixel or two from its usual place
+# A browser's screen sharing sends video pictures, which keep colour only once per 2 x 2 block. Once the doubled interface is
+# averaged back to its own size, the edges of white digits fall to 170 to 235 and the corners of the green brackets to 60 to 90.
+# The game's own pixels never fall between those and the old limits (white 235, green 90): the badge's white is 235 or more next to
+# orange whose blue is far lower, and the brackets are 153 greener than blue next to a grey bar.
+WHITE = 170  # the lowest of the three channels in the level's white digits
+GREEN = 60  # green minus blue in the brackets around HP, MP and the EXP percentage
+STEADY = 4  # how much the bar behind a job or name may vary within one row before it counts as covered (2 in the game's own pixels)
 JOBS = ("Beginner", "Swordman", "Fighter", "Page", "Spearman", "Crusader", "White Knight", "Dragon Knight", "Magician",
         "Wizard", "Cleric", "Mage", "Priest", "Archer", "Hunter", "Crossbowman", "Ranger", "Sniper", "Rogue", "Assassin",
         "Bandit", "Hermit", "Chief Bandit")
@@ -76,13 +83,13 @@ class StatusBar(PanelDefinition):
 def number_ink(area: np.ndarray) -> np.ndarray:
     """White characters and green brackets."""
     area = area.astype(int)
-    return (area.min(axis=2) > 235) | (area[..., 1] - area[..., 0] > 90)
+    return (area.min(axis=2) > 235) | (area[..., 1] - area[..., 0] > GREEN)
 
 
 def level_tiles(area: np.ndarray) -> list[np.ndarray]:
     """The white ink of each orange tile, or none unless there are exactly two whole tiles, as at levels 10 to 99."""
     area = area.astype(int)
-    white = area.min(axis=2) > 235
+    white = area.min(axis=2) > WHITE
     if columns(white | (area[..., 2] - area[..., 0] > 90)) != [(0, 11), (12, 23)]:
         return []
     return [white[:, 0:11], white[:, 12:23]]
@@ -168,7 +175,7 @@ def _text_ink(area: np.ndarray, text: str) -> np.ndarray | None:
     darker = float(np.median(middle / behind))
     if not 0.8 < darker < 1.1 or (np.abs(middle - darker * behind) > 3).any():
         return None
-    return None if any((np.abs(row - m) > 2).any() for row, m in zip(plain, middle)) else ink
+    return None if any((np.abs(row - m) > STEADY).any() for row, m in zip(plain, middle)) else ink
 
 
 class Job(Reader):
