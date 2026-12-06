@@ -18,12 +18,17 @@ from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, Pa
 LABELS = {"lv": (0, 0, 27, 13), "hp": (207, -6, 18, 9), "mp": (316, -6, 19, 9), "exp": (428, -6, 21, 9)}  # x, y, width, height
 MATCH = 0.97  # 1 is a perfect match; the same artwork at another scale reaches about 0.9
 NEAR = 3  # the status bar can sit a pixel or two from its usual place
-# A browser's screen sharing sends video pictures, which keep colour only once per 2 x 2 block. Once the doubled interface is
-# averaged back to its own size, the edges of white digits fall to 170 to 235 and the corners of the green brackets to 60 to 90.
-# The game's own pixels never fall between those and the old limits (white 235, green 90): the badge's white is 235 or more next to
-# orange whose blue is far lower, and the brackets are 153 greener than blue next to a grey bar.
-WHITE = 170  # the lowest of the three channels in the level's white digits
-GREEN = 60  # green minus blue in the brackets around HP, MP and the EXP percentage
+# A browser's screen sharing sends video pictures, which keep brightness for every pixel but colour only once per 2 x 2 block, so
+# a colour spreads a column or a row into its neighbours. The numbers and the level are therefore told from the bar behind them by
+# brightness (BT.709, the weights the browser's video uses), which comes through at normal size as well as doubled.
+INK = 140  # numbers: digits 255 (196 in some dimmed frames), brackets 174 to 182, the bar behind them 93 or less
+TILE = 90  # the level's two tiles are 114 to 153 bright; the gap between them is 27 to 31. A browser loses the orange of their first column.
+# The level's digits are told two ways, and a pixel counts if either says so. By colour, the lowest of the three channels is above
+# WHITE: in smoothed captures the digits' edges blend into the orange and are as bright as some of the digit, but not as white. By
+# brightness, above DIGIT: a browser spreads the orange into the digits' edges, which stay 237 or brighter. Nothing on a tile that is
+# not digit is brighter than 189 in any recording, or 153 in a browser's picture.
+WHITE = 170
+DIGIT = 215
 STEADY = 4  # how much the bar behind a job or name may vary within one row before it counts as covered (2 in the game's own pixels)
 JOBS = ("Beginner", "Swordman", "Fighter", "Page", "Spearman", "Crusader", "White Knight", "Dragon Knight", "Magician",
         "Wizard", "Cleric", "Mage", "Priest", "Archer", "Hunter", "Crossbowman", "Ranger", "Sniper", "Rogue", "Assassin",
@@ -80,18 +85,26 @@ class StatusBar(PanelDefinition):
         return PanelPlace(left, top) if score >= MATCH else Reading.none("unsupported_display_mode")
 
 
+def brightness(area: np.ndarray) -> np.ndarray:
+    """How bright each pixel is, from 0 to 255 (BT.709 luma; the pictures are blue, green, red)."""
+    area = area.astype(float)
+    return 0.0722 * area[..., 0] + 0.7152 * area[..., 1] + 0.2126 * area[..., 2]
+
+
 def number_ink(area: np.ndarray) -> np.ndarray:
-    """White characters and green brackets."""
-    area = area.astype(int)
-    return (area.min(axis=2) > 235) | (area[..., 1] - area[..., 0] > GREEN)
+    """White characters and green brackets. The EXP area also holds the bright edge at the end of the EXP bar; it spans every row,
+    while characters never reach the area's top or bottom row, so columns whose ink does are left out."""
+    ink = brightness(area) > INK
+    ink[:, ink[0] | ink[-1]] = False
+    return ink
 
 
 def level_tiles(area: np.ndarray) -> list[np.ndarray]:
     """The white ink of each orange tile, or none unless there are exactly two whole tiles, as at levels 10 to 99."""
-    area = area.astype(int)
-    white = area.min(axis=2) > WHITE
-    if columns(white | (area[..., 2] - area[..., 0] > 90)) != [(0, 11), (12, 23)]:
+    light = brightness(area)
+    if columns(light > TILE) != [(0, 11), (12, 23)]:
         return []
+    white = (area.min(axis=2) > WHITE) | (light > DIGIT)
     return [white[:, 0:11], white[:, 12:23]]
 
 

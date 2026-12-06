@@ -488,7 +488,11 @@ start, keeps the starts at which the status bar is found, and of those reads the
 differ least inside the blocks. Other panels play no part in that choice. Learning items reads the same averaged picture. The same path also reads exact copies that the
 exact test turns down (blocks that start on an odd row or column, an odd width or height, black bars along the bottom), which
 were not read before. The status bar's
-readers accept the slightly fainter white digits, bracket corners and bar that this leaves. Found with Chrome on Mac
+readers accept the slightly fainter white digits, bracket corners and bar that this leaves. At normal size nothing averages
+the blocks, so the numbers and the level's tiles are told from the bar by brightness, which a browser keeps for every pixel;
+a level digit is a pixel that is white or very bright. Name and job are reported covered in such pictures (or now and then read right, never wrong), because the check
+that nothing covers them cannot yet tell a grey cover from the browser's colour noise (work item
+`2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise`). Found with Chrome on Mac
 (work item `2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing`); other browsers are untested.
 
 Every reader is given the display mode and draws its templates with it.
@@ -1669,9 +1673,11 @@ piece of work.
       death costs at most about 10% of the level's EXP (7.2, 8.3);
     - playing alone shows no party list, so the last party size would stay for ever (7.3).
 13. **Pictures from browsers are video frames.** On 2026-12-05 Chrome on a Mac delivered shared windows and screens
-    as NV12 (colour once per 2 × 2 block, in a reduced range), which today's readers cannot read; the Mac's own
-    capture of the same window could be read. Either the readers learn to tolerate such pictures, or players run a
-    small capture program, or browsers on other systems turn out to deliver exact pictures. Measured in the LeafPeek
+    as NV12 (colour once per 2 × 2 block, in a reduced range), which the readers of that day could not read; the Mac's
+    own capture of the same window could be read. Since then the status bar is read from them, doubled and at normal
+    size, except name and job at normal size ("Near copies from a browser"); the inventory, shops and item names are not
+    yet. Either the readers learn to tolerate the rest, or players run a small capture program, or browsers on other
+    systems turn out to deliver exact pictures. Measured in the LeafPeek
     server's work item (`spec/browser-capture-findings.md`); the owner has not chosen yet.
 
 ## 19. Review history

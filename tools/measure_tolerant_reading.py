@@ -5,7 +5,11 @@ such pictures, with the colour blocks lined up with the game's doubled pixels or
 
 - today's readers, unchanged;
 - after a repair: the game's doubled pixels are found by brightness alone, and each is rebuilt from its 2 x 2 block (brightness exact, colour averaged);
-- after the repair, with brightness instead of colour deciding which pixels are lettering (patched in here only; the package is not changed).
+- after the repair, with brightness alone deciding which pixels are lettering, at a limit given here (patched in only while measuring).
+
+Written before the package's own readers told numbers and level tiles by brightness (`status_bar.brightness`); they now do, so the first two
+ways already include that. The third differs in its limits, in having no colour test for level digits, and in not clearing the EXP bar's
+bright edge from the numbers' ink.
 
 A value counts as right when it equals what today's readers read from the original picture. Whole pictures stay in the data folder; only numbers are printed.
 
@@ -72,17 +76,16 @@ def repaired(bgr: np.ndarray) -> np.ndarray:
     return np.round(part.reshape(part.shape[0] // 2, 2, part.shape[1] // 2, 2, 3).mean(axis=(1, 3))).astype(np.uint8)
 
 
-def _luma(area: np.ndarray) -> np.ndarray:
-    return area[..., 2] * 0.2126 + area[..., 1] * 0.7152 + area[..., 0] * 0.0722
+_luma = status_bar.brightness
 
 
 @contextlib.contextmanager
 def brightness_lettering(threshold: float):
-    """Numbers and level tiles decided by brightness instead of exact colours, only while measuring."""
+    """Numbers and level tiles decided by brightness alone, at the given limit, only while measuring."""
     number_ink, level_tiles = status_bar.number_ink, status_bar.level_tiles
 
     def tiles(area: np.ndarray) -> list[np.ndarray]:
-        """As status_bar.level_tiles, with the orange of the tiles found as anything not dark."""
+        """As status_bar.level_tiles, but with digits told by brightness alone."""
         if columns(_luma(area) > 100) != [(0, 11), (12, 23)]:
             return []
         white = _luma(area) > threshold

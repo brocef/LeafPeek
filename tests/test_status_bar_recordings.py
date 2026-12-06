@@ -78,3 +78,10 @@ def test_one_frame_takes_less_than_50_ms():
         analyse(pixels, [EXTENSION])
         times.append(time.perf_counter() - start)
     assert np.median(times) < 0.05
+
+
+@pytest.mark.parametrize("recording,frame", sorted(BUILDING))
+def test_the_frames_the_templates_were_built_from_are_inked_as_before(recording, frame):
+    """The templates were made from these frames with the colour rules; the brightness rules must find the same ink in them."""
+    from test_status_bar import same_ink
+    assert same_ink(picture(recording, frame))

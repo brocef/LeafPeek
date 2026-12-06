@@ -76,3 +76,16 @@ the status bar can be read. The interface at normal size, items and shops are st
   inventory window was found and its mesos read, but empty slots counted as filled. An open shop was never found,
   because the shop reader needs exact colours. Filed as
   `2026-12-05-read-the-inventory-and-shops-from-a-browser-s-screen-sharing`.
+
+After the change in `2026-12-05-read-a-normal-size-interface-from-a-browser-s-screen-sharing`, the seven normal-size
+pictures of 21:06 read level, EXP, HP and MP right; name and job are reported covered, as that item intends.
+
+## Checking that change with the real game (2026-12-05, 22:36, and 2026-12-06, 00:01)
+
+- **A 1366 × 768 window on the Mac's Retina screen** (22:36): the screen draws every pixel as a 2 × 2 block, so Chrome
+  sent 2732 × 1592 pictures of a doubled interface. All 7 pictures were recognised as double size and read every status
+  bar value, name and job included. Only 7 pictures came in 30 seconds, against about one a second in other runs; why
+  is not known.
+- **The same window on a screen that does not double pixels** (00:01): 1366 × 796 pictures, 30 in 30 seconds, none
+  taken for double size. Level, EXP and its percentage, HP and MP were read in every kept picture and agree with the
+  picture by eye. Name and job were read right as well, although the change only promises "covered" for them.

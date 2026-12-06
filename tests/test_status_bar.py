@@ -11,9 +11,9 @@ import pytest
 from browser_like import browser_like
 from conftest import make_window
 from fakes import FakeClock, FakeGame, fake_platform
-from leafpeek.builtin.status_bar import EXTENSION, Level, StatusBar
+from leafpeek.builtin.status_bar import EXTENSION, Level, StatusBar, level_tiles, number_ink
 from leafpeek.engine.analysis import analyse, corner, interface
-from leafpeek.engine.glyphs import Font
+from leafpeek.engine.glyphs import Font, columns
 from leafpeek.extend import Extension
 from leafpeek.frames.recording import RecordingWriter
 from leafpeek.platform.base import CaptureResult, Frame
@@ -278,3 +278,57 @@ def test_the_interface_is_given_as_the_readers_saw_it():
 @pytest.mark.parametrize("width", [1, 2, 3])
 def test_a_very_narrow_tall_picture_does_not_stop_reading(width):
     assert analyse(np.full((1440, width, 3), 90, np.uint8), [EXTENSION])["level"].value is None
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+@pytest.mark.parametrize("down,across", [(0, 0), (1, 0), (0, 1), (1, 1)])
+@pytest.mark.parametrize("name", EXPECTED)
+def test_a_normal_size_browser_picture_is_read_and_its_job_never_misread(name, down, across, seed):
+    """A browser keeps brightness for every pixel but colour once per 2 x 2 block. At normal size nothing averages that away, so
+    the numbers and the level are told from the bar by brightness. Job and name are usually reported covered: telling a cover from
+    the browser's colour noise is its own work item."""
+    pixels = browser_like(frame_with(name, 1280, 720).pixels, down=down, across=across, seed=seed)
+    readings = analyse(pixels, [EXTENSION])
+    numbers = ("level", "exp", "exp_percent", "exp_format", "hp", "hp_max", "mp", "mp_max")
+    assert {k: readings[k].value for k in numbers} == {k: EXPECTED[name][k] for k in numbers}
+    # The job is right or reported covered, never wrong (the name is painted over in these pictures, so only the job shows this).
+    assert readings["job"].value == EXPECTED[name]["job"] or readings["job"].reason == "covered"
+    assert readings["character_name"].value is None
+
+
+def colour_number_ink(area):
+    """The colour rule for numbers before brightness replaced it: kept as the reference the game's own pixels must still meet."""
+    area = area.astype(int)
+    return (area.min(axis=2) > 235) | (area[..., 1] - area[..., 0] > 60)
+
+
+def colour_level_tiles(area):
+    """The colour rule for the level's tiles before brightness replaced it."""
+    area = area.astype(int)
+    white = area.min(axis=2) > 170
+    if columns(white | (area[..., 2] - area[..., 0] > 90)) != [(0, 11), (12, 23)]:
+        return []
+    return [white[:, 0:11], white[:, 12:23]]
+
+
+def same_ink(pixels):
+    """Whether the rules find the same ink as the colour rules did, in every number area and the level of one picture."""
+    areas = {}
+    analyse(pixels, [EXTENSION], areas)
+    for name in ("hp_text", "mp_text", "exp_text", "level_badge"):
+        a = areas[name]
+        area = pixels[a.y:a.y + a.height, a.x:a.x + a.width]
+        if name == "level_badge":
+            old, new = colour_level_tiles(area), level_tiles(area)
+            if len(old) != len(new) or not all(np.array_equal(o, n) for o, n in zip(old, new)):
+                return False
+        elif not np.array_equal(colour_number_ink(area), number_ink(area)):
+            return False
+    return True
+
+
+@pytest.mark.parametrize("size", [(1366, 768), (1280, 720), (1024, 768), (800, 600)])
+@pytest.mark.parametrize("name", EXPECTED)
+def test_the_game_s_own_pixels_are_inked_as_before(name, size):
+    """The stored templates were made with these rules, so on the game's own pixels they must find exactly the same ink."""
+    assert same_ink(frame_with(name, *size).pixels)

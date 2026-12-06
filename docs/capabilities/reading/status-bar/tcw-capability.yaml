@@ -4,7 +4,8 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/status-bar-reading
 - leafpeek.taxonomy/panel-finding
-Gaps: Only where the interface is drawn at 1x, or doubled (exactly, or as near copies from a browser's
-  screen sharing, tested with Chrome on Mac only). Level digits other than 0, 1 and 4,
+Gaps: Only where the interface is drawn at 1x, or doubled (exactly, or as near copies). From a browser's
+  screen sharing (tested with Chrome on Mac only) everything is read doubled; at normal size the name and job
+  are reported covered (or now and then read right, never wrong). Level digits other than 0 to 4,
   the percentage-only EXP bar, and names with a capital I or a lowercase l are not
   read.
