@@ -84,6 +84,8 @@ and the first may stop getting them until the second ends. Several engines insid
 `leafpeek items` lists the items LeafPeek knows by their number on meowdb.com, and those still to look up (`docs/items.md`).
 
 `leafpeek browser-check` shows what LeafPeek reads from your browser's screen sharing of the game (`docs/displays.md`).
+`leafpeek browser-share` keeps one such share running, for `leafpeek browser-check --shared` and `leafpeek browser-app` to read as
+often as needed while LeafPeek is changed (`docs/displays.md`).
 
 `Engine(helpers=["gains"])` adds an event for each EXP, meso and item message at the bottom right of the game (`exp_received`, `mesos_gained`, `item_gained`).
 `examples/gains.py` prints them.

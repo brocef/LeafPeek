@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import threading
 
 import cv2
 import pytest
@@ -83,3 +84,37 @@ def test_the_inventory_s_items_and_the_shop_s_rows_are_listed():
 
 def test_runs_of_the_same_text_are_written_once():
     assert browser_check._grouped(["a 1", "a 1", "b", "a 1"]) == "a 1 x2, b, a 1"
+
+
+def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path, monkeypatch, capsys):
+    from leafpeek.tools.browser_share import Share
+    share = Share(port=0)
+    share.start()
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    served = []
+    monkeypatch.setattr(browser_check, "ThreadingHTTPServer", lambda *a, **k: served.append(a))
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    keep = threading.Event()
+
+    def page():  # the page, sending a picture each 0.2 seconds
+        while not keep.wait(0.2):
+            share.put(png, {"format": "NV12", "browser": "Test 1"})
+
+    threading.Thread(target=page, daemon=True).start()
+    try:
+        code = browser_check.main(["--shared", "--share", share.address, "--seconds", "2"])
+    finally:
+        keep.set()
+        share.stop()
+    out = capsys.readouterr().out
+    assert code == 0 and served == [] and "level: 41" in out and "pixel format: NV12" in out
+    assert list((tmp_path / "browser-check").glob("*/001.png"))
+
+
+def test_the_check_says_when_no_share_is_running(capsys):
+    import socket
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        port = one.getsockname()[1]
+    assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1"]) == 1
+    assert "leafpeek browser-share" in capsys.readouterr().out

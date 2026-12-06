@@ -497,7 +497,7 @@ that nothing covers them cannot yet tell a grey cover from the browser's colour 
 
 The program that supplies the pictures says whether they come from a browser: `analyse(..., browser=True)`, `Engine(browser=True)`,
 `Host(browser=True)` and `leafpeek host-process --browser`, which the server passes for browser players; `leafpeek browser-check` always
-does. Extensions ask `leafpeek.extend.from_browser()` while they read (section 12.6), and each area says so in `ReadArea.browser`.
+does, and so does `leafpeek browser-app`, which reads a share kept by `leafpeek browser-share` (docs/displays.md). Extensions ask `leafpeek.extend.from_browser()` while they read (section 12.6), and each area says so in `ReadArea.browser`.
 Only then do the inventory and shop readers use rules that tolerate near colours, so the Mac's own capture is read exactly as before.
 At double size, with that flag (work item `2026-12-05-read-the-inventory-and-shops-from-a-browser-s-screen-sharing`):
 the shop's coin is found by a tolerant search when no exact copy is there (and the inventory's title too, although its black and

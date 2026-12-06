@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>LeafPeek: the game, shared</title>
+<style>
+  body { font: 15px system-ui; background: #12171c; color: #dde; margin: 32px; max-width: 900px; }
+  button { font: inherit; padding: 8px 16px; margin-right: 8px; }
+  [hidden] { display: none; }
+</style>
+<h1>Share the game with LeafPeek on this computer</h1>
+<p>Open the game first. Press the button and choose <b>the game's window</b>. Keep this page open: LeafPeek's readers can then
+  be started and stopped as often as needed without sharing again. A picture is sent once a second, to this computer only.</p>
+<p><button id="share">Share the game's window</button><button id="stop" hidden>Stop sharing</button>
+  <span id="status" role="status"></span></p>
+<script>
+const statusText = document.getElementById("status");
+const browserName = (() => {
+  const brands = navigator.userAgentData && navigator.userAgentData.brands;
+  const known = brands && brands.find(b => !/Not.A.Brand|Chromium/.test(b.brand));
+  return (known ? `${known.brand} ${known.version}` : navigator.userAgent) + ` on ${navigator.platform}`;
+})();
+let stopped = false;
+let pending = null;  // a frame asked for and not yet given: Chrome gives one only when the shared picture changes
+
+async function oneFrame(reader, video) {
+  // With MediaStreamTrackProcessor (Chrome, Edge) the frame itself tells its pixel format.
+  if (reader) {
+    pending = pending || reader.read();
+    let waited;
+    try {
+      waited = await Promise.race([pending, new Promise(r => setTimeout(() => r("still"), 1000))]);
+    } catch (error) {
+      pending = null;  // ask the browser afresh next time
+      throw error;
+    }
+    if (waited === "still") return "still";
+    pending = null;
+    const {value: frame, done} = waited;
+    if (done) return null;
+    const about = {format: String(frame.format), color_space: JSON.stringify(frame.colorSpace ? frame.colorSpace.toJSON() : {})};
+    const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
+    canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(frame, 0, 0);
+    frame.close();
+    return {canvas, about};
+  }
+  const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight);
+  canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(video, 0, 0);
+  return {canvas, about: {format: "", color_space: ""}};
+}
+
+function end(stream, why) {
+  stopped = true;
+  if (pending) pending.then(({value}) => value && value.close());
+  stream.getTracks().forEach(t => t.stop());
+  document.getElementById("stop").hidden = true;
+  document.getElementById("share").hidden = false;
+  statusText.textContent = why;
+}
+
+document.getElementById("share").onclick = async () => {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({video: {displaySurface: "window"}, audio: false});
+  } catch (error) {
+    statusText.textContent = "Sharing was not started: " + error.message;
+    return;
+  }
+  stopped = false;
+  document.getElementById("share").hidden = true;
+  const stop = document.getElementById("stop");
+  stop.hidden = false;
+  stop.onclick = () => end(stream, "Sharing stopped. You can share again, or close this page.");
+  const track = stream.getVideoTracks()[0];
+  track.onended = () => { if (!stopped) end(stream, "The browser stopped sharing. Press the button to share again."); };
+  let reader = null, video = null;
+  if (typeof MediaStreamTrackProcessor === "function") {
+    reader = new MediaStreamTrackProcessor({track}).readable.getReader();
+  } else {
+    video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+  }
+  let last = null, sent = 0;  // the last picture, sent again while the game does not change
+  while (!stopped) {
+    const started = performance.now();
+    try {
+      const one = await oneFrame(reader, video);
+      if (!one) break;  // sharing ended
+      if (one !== "still") {
+        const {canvas, about} = one;
+        const encoding = performance.now();
+        const png = await canvas.convertToBlob({type: "image/png"});
+        about.png_ms = Math.round(performance.now() - encoding);
+        about.browser = browserName;
+        last = {png, about, size: `${canvas.width} × ${canvas.height}`};
+      }
+      if (last) {
+        const about = one === "still" ? {...last.about, again: true} : last.about;
+        const answer = await fetch("/picture", {method: "POST", body: last.png, headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
+        sent += 1;
+        statusText.textContent = answer.ok
+          ? `Shared: ${sent} pictures sent, the last ${last.size}${one === "still" ? ", sent again because the game's window did not change" : ""}.`
+          : `LeafPeek refused a picture: ${await answer.text()}`;
+      }
+    } catch (error) {  // LeafPeek's share is not answering, for example while it is started again: keep the stream and try again
+      statusText.textContent = `LeafPeek's share is not answering (${error.message}); still sharing, trying again…`;
+    }
+    await new Promise(r => setTimeout(r, Math.max(0, 1000 - (performance.now() - started))));
+  }
+  if (!stopped) end(stream, "The browser stopped sharing. Press the button to share again.");
+};
+</script>

@@ -27,6 +27,7 @@ from leafpeek.frames import data
 PAGE = Path(__file__).with_name("browser_check.html")
 LARGEST = 40_000_000  # bytes of one picture
 KEPT_EVERY = 5  # the first picture and every fifth one are kept
+ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page tells about a picture; "again": sent again unchanged
 VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "job")
 
 
@@ -82,7 +83,8 @@ def summary(results: list[dict[str, Any]]) -> str:
              f"pixel format: {', '.join(sorted({str(r.get('format') or 'not told by this browser') for r in results}))}",
              f"colour space: {first.get('color_space') or 'not told by this browser'}",
              f"picture size: {', '.join(sorted({'x'.join(map(str, r['size'])) for r in results}))}",
-             f"pictures read: {len(results)}",
+             f"pictures read: {len(results)}" + (f" ({again} of them sent again because the game's window did not change)"
+                                                 if (again := sum(1 for r in results if r.get("again") == "True")) else ""),
              f"double-size interface recognised: {sum(1 for r in results if r['double_size'])} of {len(results)}"]
     for name in (*VALUES, "mesos", "inventory", "shop"):
         values = Counter(str(r[name]) for r in results)
@@ -91,14 +93,33 @@ def summary(results: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-class Check:
+class Results:
+    """The readings of the pictures so far, with the first and every fifth picture kept in `folder`."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.results: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
+
+    def add(self, png: bytes, about: dict[str, Any]) -> dict[str, Any]:
+        found = read(png)
+        found.update({k: str(about[k])[:200] for k in ABOUT if k in about})
+        with self._lock:
+            self.results.append(found)
+            number = len(self.results)
+        if number == 1 or number % KEPT_EVERY == 0:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            (self.folder / f"{number:03}.png").write_bytes(png)
+            (self.folder / f"{number:03}.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+        return found
+
+
+class Check(Results):
     """The page and the reading, served to this computer only."""
 
     def __init__(self, folder: Path, port: int = 8771) -> None:
-        self.folder = folder
-        self.results: list[dict[str, Any]] = []
+        super().__init__(folder)
         self.done = threading.Event()
-        self._lock = threading.Lock()
         check = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -159,18 +180,6 @@ class Check:
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.address = f"127.0.0.1:{self.server.server_port}"
 
-    def add(self, png: bytes, about: dict[str, Any]) -> dict[str, Any]:
-        found = read(png)
-        found.update({k: str(about[k])[:200] for k in ("browser", "format", "color_space", "png_ms") if k in about})
-        with self._lock:
-            self.results.append(found)
-            number = len(self.results)
-        if number == 1 or number % KEPT_EVERY == 0:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            (self.folder / f"{number:03}.png").write_bytes(png)
-            (self.folder / f"{number:03}.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
-        return found
-
     def start(self) -> None:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -182,10 +191,48 @@ class Check:
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--port", type=int, default=8771, help="the port of the page on this computer (default 8771)")
     parser.add_argument("--seconds", type=int, default=20, help="how long to take pictures (default 20)")
+    parser.add_argument("--shared", action="store_true", help="read from leafpeek browser-share, which keeps the game shared, instead of asking for a new share")
+    parser.add_argument("--share", default="127.0.0.1:8772", help="where leafpeek browser-share runs (default 127.0.0.1:8772)")
+
+
+def _from_share(results: Results, address: str, seconds: int) -> bool:
+    """Reads the share's pictures for `seconds`; False when the share is not running."""
+    from leafpeek.tools.browser_share import latest  # the share imports nothing from here
+
+    share, number, end = None, 0, time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            found = latest(address, number, timeout=min(4.0, max(0.5, end - time.monotonic() + 2.5)))
+        except OSError:
+            if share is None:
+                return False
+            time.sleep(1.0)  # started again: wait for it
+            continue
+        run, arrived, png, about = found
+        if run != share or (arrived and arrived < number):
+            share, number = run, 0
+        if arrived and time.monotonic() < end:
+            number = arrived
+            try:
+                results.add(png, about)
+            except ValueError as error:
+                print(f"A picture could not be read: {error}")
+    return True
 
 
 def _run(args: argparse.Namespace) -> int:
     folder = data.data_folder() / "browser-check" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    if args.shared:
+        results = Results(folder)
+        print(f"Reading the game from leafpeek browser-share at {args.share} for {max(1, args.seconds)} seconds.", flush=True)
+        if not _from_share(results, args.share, max(1, args.seconds)):
+            print(f"Nothing answers at {args.share}. Start leafpeek browser-share first, and share the game's window on its page.")
+            return 1
+        print()
+        print(summary(results.results))
+        if results.results:
+            print(f"\nPictures and readings kept in {folder}. They show other players' names and chat: share them only with care.")
+        return 0 if results.results else 1
     check = Check(folder, args.port)
     check.start()
     url = f"http://{check.address}/?seconds={max(1, args.seconds)}"
@@ -205,6 +252,13 @@ def _run(args: argparse.Namespace) -> int:
     if check.results:
         print(f"\nPictures and readings kept in {folder}. They show other players' names and chat: share them only with care.")
     return 0 if check.results else 1
+
+
+def main(argv: list[str]) -> int:
+    """The command, with these arguments; for tests."""
+    parser = argparse.ArgumentParser(prog="leafpeek browser-check")
+    _arguments(parser)
+    return _run(parser.parse_args(argv))
 
 
 COMMAND = ("browser-check", "check what LeafPeek reads from your browser's screen sharing of the game", _arguments, _run)

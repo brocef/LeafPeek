@@ -1,0 +1,255 @@
+"""`leafpeek browser-share` and its readers: the game is shared once, and readers come and go."""
+
+import http.client
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+from test_status_bar import frame_with
+
+from leafpeek.engine.inputs import CaptureReason
+from leafpeek.tools import browser_app, browser_share
+from leafpeek.tools.browser_share import SharedInput, Share
+
+PNG = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+
+
+def picture(shade):
+    return cv2.imencode(".png", np.full((40, 60, 3), shade, np.uint8))[1].tobytes()
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def share():
+    one = Share(port=0)
+    one.start()
+    yield one
+    one.stop()
+
+
+def ask(share, method, path, body=b"", host=None, **headers):
+    connection = http.client.HTTPConnection(share.address, timeout=10)
+    connection.putrequest(method, path, skip_host=True)
+    connection.putheader("Host", host or share.address)
+    for name, value in {"Content-Length": str(len(body)), **headers}.items():
+        connection.putheader(name.replace("_", "-"), value)
+    connection.endheaders()
+    connection.send(body)
+    answer = connection.getresponse()
+    return answer.status, dict(answer.getheaders()), answer.read()
+
+
+def post(share, png, about=None, **headers):
+    return ask(share, "POST", "/picture", png, Origin=f"http://{share.address}", X_About=json.dumps(about or {}), **headers)[0]
+
+
+def latest(share, after=0, **headers):
+    return ask(share, "GET", f"/latest?after={after}", X_LeafPeek="reader", **headers)
+
+
+def free_port():
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        return one.getsockname()[1]
+
+
+def within(frames, seconds=10.0):
+    """The next observation, or None after `seconds`, so a test fails rather than waiting for ever."""
+    stopped = threading.Event()
+    timer = threading.Timer(seconds, stopped.set)
+    timer.start()
+    try:
+        return frames.next(stopped)
+    finally:
+        timer.cancel()
+
+
+def until(condition, seconds=10.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return
+        time.sleep(0.05)
+    raise AssertionError("not in time")
+
+
+def test_a_picture_from_the_page_is_given_to_readers(share):
+    assert post(share, PNG, {"format": "NV12", "browser": "B" * 500, "secret": "x"}) == 204
+    status, headers, body = latest(share)
+    about = json.loads(headers["X-About"])
+    assert status == 200 and body == PNG and headers["X-Number"] == "1" and headers["X-Share"] == share.id
+    assert about == {"format": "NV12", "browser": "B" * 200}  # parsed, only its known fields, each cut to 200 characters
+    post(share, PNG, {"again": True})
+    assert json.loads(latest(share, 1)[1]["X-About"]) == {"again": True}
+    post(share, PNG, {"again": "False"})
+    assert json.loads(latest(share, 2)[1]["X-About"]) == {"again": False}
+
+
+def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(share):
+    post(share, picture(1))
+    started = time.monotonic()
+    status, headers, _ = latest(share, after=1)
+    assert status == 204 and 1.8 < time.monotonic() - started < 3 and headers["X-Share"] == share.id
+    threading.Timer(0.3, post, (share, picture(2))).start()
+    started = time.monotonic()
+    status, headers, body = latest(share, after=1)
+    assert status == 200 and headers["X-Number"] == "2" and body == picture(2) and time.monotonic() - started < 1.5
+
+
+def test_an_old_picture_is_never_given():
+    clock = Clock()
+    share = Share(port=0, clock=clock)
+    share.start()
+    try:
+        post(share, picture(1))
+        clock.now += browser_share.FRESH + 0.1
+        assert latest(share)[0] == 204
+    finally:
+        share.stop()
+
+
+def test_the_page_is_served_only_to_its_own_address(share):
+    status, _, page = ask(share, "GET", "/")
+    assert status == 200 and b"getDisplayMedia" in page and b"/done" not in page
+    assert ask(share, "GET", "/", host="evil.example")[0] == 403
+
+
+@pytest.mark.parametrize("change", ["host", "origin", "no_origin", "not_png", "reader_without_header", "options"])
+def test_what_is_not_its_own_is_refused(share, change):
+    if change == "host":
+        status = ask(share, "POST", "/picture", PNG, host="evil.example", Origin=f"http://{share.address}")[0]
+    elif change == "origin":
+        status = ask(share, "POST", "/picture", PNG, Origin="http://evil.example")[0]
+    elif change == "no_origin":
+        status = ask(share, "POST", "/picture", PNG)[0]
+    elif change == "not_png":
+        status = post(share, b"GIF89a" + PNG)
+    elif change == "reader_without_header":
+        post(share, PNG)
+        status = ask(share, "GET", "/latest?after=0")[0]
+    else:  # a web page of another site would have to be allowed to send X-LeafPeek first
+        status = ask(share, "OPTIONS", "/latest?after=0", Origin="http://evil.example", Access_Control_Request_Headers="x-leafpeek")[0]
+    assert 400 <= status < 600 and status != 204
+    if change != "reader_without_header":
+        assert latest(share)[0] == 204  # nothing was taken
+
+
+def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, tmp_path):
+    host = browser_app.host_for(tmp_path, share.address)
+    host.start()
+    try:
+        post(share, PNG)
+        until(lambda: host.engine.state.areas())
+        assert all(area.browser for area in host.engine.state.areas().values())
+        assert host.view()["picture"]  # what the plugins page shows
+    finally:
+        host.stop()
+
+
+def test_a_reader_follows_the_share_through_stops_and_restarts():
+    clock = Clock()
+    port = free_port()
+    frames = SharedInput(f"127.0.0.1:{port}", clock=clock)
+    frames.open()  # before the share runs
+    try:
+        share = Share(port=port)
+        share.start()
+        for shade in range(1, 4):
+            post(share, picture(shade))
+            seen = within(frames)
+            assert int(seen.pixels[0, 0, 0]) == shade
+        share.stop()
+        clock.now += 4
+        assert within(frames).reason is CaptureReason.STREAM_LOST
+        share = Share(port=port)  # numbers from 1 again
+        share.start()
+        post(share, picture(9))
+        seen = within(frames)
+        assert seen is not None and seen.pixels is not None and int(seen.pixels[0, 0, 0]) == 9
+        share.stop()
+    finally:
+        started = time.monotonic()
+        frames.close()
+        assert time.monotonic() - started < 0.5
+
+
+def test_a_reader_stopped_or_killed_does_not_trouble_the_share(share):
+    post(share, picture(1))
+    first = SharedInput(share.address)
+    first.open()
+    assert int(within(first).pixels[0, 0, 0]) == 1
+    first.close()
+    killed = subprocess.Popen([sys.executable, "-c", f"""
+import http.client
+c = http.client.HTTPConnection("{share.address}")
+c.request("GET", "/latest?after=1", headers={{"X-LeafPeek": "reader"}})
+c.getresponse()"""])
+    time.sleep(0.5)  # waiting for a newer picture
+    killed.kill()
+    killed.wait()
+    post(share, picture(2))
+    second = SharedInput(share.address)
+    second.open()
+    try:
+        assert int(within(second).pixels[0, 0, 0]) == 2
+    finally:
+        second.close()
+
+
+def test_the_app_writes_only_in_its_own_folder_and_saves_on_sigterm(share, tmp_path):
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "mine.txt").write_text("the owner's")
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    port = free_port()
+    app = subprocess.Popen([sys.executable, "-m", "leafpeek", "browser-app", "--port", str(port), "--share", share.address],
+                           env={**os.environ, "LEAFPEEK_DATA": str(tmp_path)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    keep = threading.Event()
+
+    def page():  # as the page does: a picture each second, while the app starts
+        while not keep.wait(0.5):
+            share.put(PNG, {})
+
+    threading.Thread(target=page, daemon=True).start()
+    try:
+        def view():
+            try:
+                connection = http.client.HTTPConnection(f"127.0.0.1:{port}", timeout=2)
+                connection.request("GET", "/view")
+                answer = connection.getresponse()
+                return answer.status == 200 and json.loads(answer.read())["picture"]
+            except OSError:
+                return False
+
+        until(view, 20)
+        own = f"127.0.0.1:{port}"
+        connection = http.client.HTTPConnection(own, timeout=5)
+        connection.request("POST", "/send", json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}),
+                           {"Origin": f"http://{own}"})
+        assert connection.getresponse().status == 204
+        time.sleep(1)
+        app.send_signal(signal.SIGTERM)
+        assert app.wait(10) == 0
+    finally:
+        keep.set()
+        if app.poll() is None:
+            app.kill()
+    after = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    assert [p for p in after if p not in before and p.parts[0] != "browser-app"] == []
+    assert (tmp_path / "mine.txt").read_text() == "the owner's"
+    assert (tmp_path / "browser-app/plugin-data/progression_tracker/current.json").exists()  # the plugins had their time to save

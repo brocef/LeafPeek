@@ -94,6 +94,29 @@ It opens no port. It talks only through its standard input and output, in messag
 
 When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. A message over 64 MB, or of an unknown kind, ends it with 2, and so does nobody reading its output any more. A program that closes its input must keep reading the output until the process ends, or the process may wait for it forever. Anything else that is printed goes to standard error.
 
+## Sharing the game once, for readers that come and go
+
+While LeafPeek is being changed, sharing the game again for every run is tiresome. `leafpeek browser-share` keeps one share
+running instead:
+
+```bash
+leafpeek browser-share                        # once: opens its page; share the game's window there, and keep the page open
+leafpeek browser-check --shared --seconds 10  # the browser check's printout, from the kept share; run it as often as needed
+leafpeek browser-app                          # LeafPeek and its plugins, reading the kept share, at http://127.0.0.1:8770
+```
+
+The share (port 8772, `--port`) only serves its page and holds the latest picture in memory; it reads nothing, so changing
+LeafPeek never needs it restarted, and the readers can be stopped (Ctrl+C, or SIGTERM) and started again at any time. If the
+share itself is started again, its page keeps the game shared and goes on sending. When the game's window does not change, the
+browser sends no new picture, so the page sends the last one again each second; the check's summary says how many of those it
+read. Pictures older than 5 seconds are never given out.
+
+`browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
+writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. Its page is
+`leafpeek/host/web_page.py`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
+computer: only it can connect, and no other web site can use the share through the browser. A program of your own can read the
+share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again.
+
 ## Checking a browser's pictures
 
 Browsers share windows as video frames, which can lose the exact colours the readers need (`docs/design.md`, section 18, question 13). To see what your browser delivers, open the game and run

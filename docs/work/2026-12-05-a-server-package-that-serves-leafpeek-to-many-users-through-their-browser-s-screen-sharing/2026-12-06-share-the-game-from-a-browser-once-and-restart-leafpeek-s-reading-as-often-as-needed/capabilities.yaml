@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/tools/browser-share
+changed:
+  - leafpeek.capabilities/tools/browser-check
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

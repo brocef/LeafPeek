@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
-name: Check what LeafPeek reads from a browser's screen sharing, including the inventory's items with their counts and the shop's rows
+name: Check what LeafPeek reads from a browser's screen sharing, including the inventory's items with their counts and the shop's rows, from a new share or from one kept by leafpeek browser-share
 Status: Supported
 Subject:
 - leafpeek.taxonomy/frame-streaming

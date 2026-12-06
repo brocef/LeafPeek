@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: Share the game from a browser once, and restart LeafPeek's reading as often
+  as needed
+stage: completed
+priority: medium
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing

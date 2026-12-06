@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Share the game from a browser once, and read it with LeafPeek's readers started and stopped as often as needed
+Status: Supported
+Gaps: This computer only, and tried with Chrome on Mac. No overlay is drawn from a browser's pictures.
+Subject:
+- leafpeek.taxonomy/frame-streaming
