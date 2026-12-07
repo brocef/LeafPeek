@@ -87,6 +87,7 @@ app records that moment by itself (a recording named `auto-new-level-digit-…`)
    .venv/bin/leafpeek build-templates --levels-only NAME:FRAME
    ```
 
-   It halves a frame of a doubled interface when the badge is an exact double, refuses a digit that differs from one already
-   stored, and writes nothing if anything is wrong.
+   It uses a frame as it is when the status bar shows at its own size, and otherwise halves a tall frame of a doubled interface
+   when the badge is an exact double. It refuses a digit that differs from one already stored, and when anything is wrong it
+   says what in one line and writes nothing.
 3. Keep the recording, with the category `new-level-digit`, since the template came from it.

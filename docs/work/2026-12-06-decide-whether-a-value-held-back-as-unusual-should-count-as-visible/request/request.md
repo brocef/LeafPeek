@@ -1,0 +1,1 @@
+A value that GameState reads but holds back as unusual is still marked visible, while it shows its old accepted value. Decide whether such a value should count as visible, and test it. This was already true before 2026-12-03-show-old-values-as-not-visible-during-an-identity-check-and-refuse-two-panels-with-the-same-name; its reviewer found it.

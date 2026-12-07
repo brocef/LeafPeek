@@ -1,0 +1,4 @@
+tcw-version: 4.3.0
+title: Keep the stored level digits when the full build-templates runs
+stage: completed
+priority: medium

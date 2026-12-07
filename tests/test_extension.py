@@ -200,3 +200,15 @@ def test_another_thread_reading_at_the_same_time_is_not_told_it_came_from_a_brow
     outside.set()
     reading.join(5)
     assert seen["test.browser"].value is True and seen["other"] is False and seen["other read"] is False
+
+
+def test_two_different_panels_with_the_same_name_are_refused():
+    from leafpeek.builtin import shop
+    from leafpeek.engine.loop import Engine
+    mine = type("MyShop", (Corner,), {"name": shop.EXTENSION.panels[0].name})()  # would replace the built-in shop's panel
+    with pytest.raises(ValueError, match="shop"):
+        analyse(make_frame().pixels, [shop.EXTENSION, Extension("mine", panels=[mine])])
+    with pytest.raises(ValueError, match="shop"):
+        Engine(extensions=[Extension("mine", panels=[mine])])
+    same = Extension("again", panels=[shop.EXTENSION.panels[0]])  # the very same panel twice is fine
+    analyse(make_frame().pixels, [shop.EXTENSION, same])

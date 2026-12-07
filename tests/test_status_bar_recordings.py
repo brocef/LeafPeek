@@ -92,9 +92,12 @@ LEVEL_45 = "auto-new-level-digit-20261206-003202"  # the level-up from 44 to 45;
 
 @pytest.mark.skipif(not data.recording_path(LEVEL_45).exists(), reason=f"needs the recording {LEVEL_45}")
 def test_the_level_reads_44_then_45_through_the_level_up():
-    levels = []
+    levels, away = [], []
     for path in sorted((data.recording_path(LEVEL_45) / "frames").glob("*.png")):
         reading = analyse(cv2.imread(str(path)), [EXTENSION])["level"]
-        if reading.reason not in ("not_found", "covered", "unsupported_display_mode"):  # the bar may be away for a moment (3 frames)
+        if reading.reason:
+            away.append((path.stem, reading.reason))
+        else:
             levels.append(reading.value)
-    assert None not in levels and levels == sorted(levels) and set(levels) == {44, 45} and levels.count(45) >= 50
+    assert away == [(f"0000{n}", "unsupported_display_mode") for n in (63, 64, 65)]  # 3 frames during the level-up where the bar is not found
+    assert levels == sorted(levels) and set(levels) == {44, 45} and levels.count(45) >= 50

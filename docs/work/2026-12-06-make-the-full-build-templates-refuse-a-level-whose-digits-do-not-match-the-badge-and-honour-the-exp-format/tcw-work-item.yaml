@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Make the full build-templates refuse a level whose digits do not match the
+  badge, and honour the EXP format
+stage: completed
+priority: medium

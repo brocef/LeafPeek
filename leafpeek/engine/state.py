@@ -150,7 +150,9 @@ class GameState:
         self._visible = frozenset(read)
         if self._check and not self._panel & read.keys():
             self._check.seen_at = None
-        if self._same_character(out, time, read):
+        if not self._same_character(out, time, read):
+            self._visible = frozenset()  # nothing read now is accepted, so no old value is current (design 7.3)
+        else:
             for unit in self._units:
                 if (new := unit.complete(read)) is not None:
                     self._judge(out, time, unit, new)

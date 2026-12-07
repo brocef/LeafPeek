@@ -749,7 +749,8 @@ whatever rules each value or group supplies.
 
 **Hidden or covered values keep their last accepted value**, together with the time it was read and a flag
 saying the area is not currently visible. A program can tell "EXP is 12,345, read 0.4 s ago" from "EXP was 12,345
-when the inventory covered the bar 3 minutes ago".
+when the inventory covered the bar 3 minutes ago". During an identity check (section 7.4) nothing read is accepted, so every value is shown
+as not visible until the check ends, even where its area can be seen.
 
 A **gap** is recorded for a value whenever its area is not seen for a while, either because capture failed
 (section 5.2) or because the area was covered or its panel was absent. The game state records the start and end
@@ -1320,8 +1321,10 @@ Only Mac has one so far. On the game's own computer, all plugins share the host'
   values. Labels can also be drafted by another program writing the same file; the window picks drafts up,
   and a person marks each one checked. Tk does not come with every Python; the tool says how to get one.
 - `leafpeek compare`: runs several analyzers over labelled recordings and compares them (section 6.7).
-- `leafpeek build-templates`: builds templates from labelled frames. With `--levels-only` it only adds new level digits from labelled frames (also of a doubled
-  interface, halved when the badge is an exact double), keeping the stored ones (docs/recordings.md).
+- `leafpeek build-templates`: builds templates from labelled frames. It keeps the stored level digits that the frames do not show,
+  and refuses one that differs (if the game ever redraws its digits, remove them from `level.json` first). With `--levels-only` it only adds new level digits from labelled frames (a frame showing the status bar at its own size is used as it is; a
+  tall frame of a doubled interface is halved when the badge is an exact double), keeping the stored ones (docs/recordings.md). A refusal is one line
+  naming the frame and the reason, and nothing is written.
 - `leafpeek build-tables`: builds the EXP and map-name tables from labelled recordings (section 11).
 - `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code.
 - `leafpeek.testing`: the same test kit the framework uses for itself: run a reader or analyzer over labelled

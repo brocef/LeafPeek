@@ -504,3 +504,14 @@ def test_before_the_wait_is_over_only_the_current_frame_decides():
         p.see()
     assert p.see(character_name="Snow", exp=None) == []
     assert "identity_check_ended" in kinds(p.see(exp=1000))
+
+
+def test_during_an_identity_check_no_old_value_is_shown_as_visible():
+    p = Player()
+    p.see()
+    assert kinds(p.see(character_name=None, level=14)) == ["identity_check_started"]
+    now = p.state.snapshot()
+    assert now["level"].value == 41  # the old character's, kept until the check ends
+    assert not any(value.visible for value in now.values())  # read in this picture, but not accepted: not current
+    events = p.see(character_name="Snow", level=41)
+    assert kinds(events)[0] == "identity_check_ended" and p.state.snapshot()["level"].visible

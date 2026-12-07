@@ -10,7 +10,7 @@ from types import MappingProxyType
 from typing import Any
 
 from leafpeek.builtin import descriptions, gain_messages, inventory, shop, status_bar
-from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
 from leafpeek.engine.learning import Learner
@@ -51,6 +51,7 @@ class Engine:
         self.state = StateView()
         self._frames = frames or LocalCapture()
         self._extensions = [*BUILT_IN_EXTENSIONS, *extensions]
+        panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
         self._helpers = Running(self._game, helpers)
         self._learner: Learner | None = None

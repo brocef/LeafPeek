@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/state/values
+  - leafpeek.capabilities/extensions/readers
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

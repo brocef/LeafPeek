@@ -130,6 +130,17 @@ def corner(area: ReadArea) -> tuple[int, int]:
     return (area.x - area.across) // area.scale, (area.y - area.down) // area.scale
 
 
+def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition]:
+    """Each panel by its name. Two different panels with one name are refused: the later one would take the other's place, and
+    that panel's readers would read the wrong part of the picture."""
+    panels: dict[str, PanelDefinition] = {}
+    for extension in extensions:
+        for panel in extension.panels:
+            if panels.setdefault(panel.name, panel) is not panel:
+                raise ValueError(f"two panels are named {panel.name!r}; the one of extension {extension.name!r} needs another name")
+    return panels
+
+
 def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False) -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
@@ -143,7 +154,7 @@ def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str
 
 def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool) -> dict[str, Reading]:
     extensions = list(extensions)
-    panels = {panel.name: panel for extension in extensions for panel in extension.panels}
+    panels = panels_by_name(extensions)
 
     def located(picture: np.ndarray, known: dict[str, PanelPlace | Reading]) -> dict[str, PanelPlace | Reading]:
         picture.flags.writeable = False

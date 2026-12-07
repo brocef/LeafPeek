@@ -31,6 +31,7 @@ for c, d in drawn.items():
     out[c] = {"rows": ["".join("#" if p else "." for p in row[left:right]) for row in d[rows[0]:rows[-1] + 1]],
               "before": int(left - 10), "after": round(font.getlength(c)) - int(right - 10)}
 out["A"].update(before=1, after=1)  # the game's spacing (checked on "PARTY", "Avenger" and "Avarice", 2026-12-03)
+out["V"].update(before=0, after=1)  # the game draws it a column further right, same advance (checked on "Bronze Viking Helm", 2026-12-06)
 out["f"]["rows"][0] = "..#."  # the game draws one pixel here, not two (checked on "for", 2026-12-03)
 TEMPLATES = Path(__file__).parent.parent / "leafpeek/builtin/templates"
 target = TEMPLATES / "names.json"
