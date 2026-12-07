@@ -6,6 +6,7 @@ import hashlib
 import json
 from functools import cache
 
+import cv2
 import numpy as np
 
 from leafpeek.engine.colours import brightness, snapped
@@ -24,6 +25,9 @@ HAND, HIDES = np.array([(255, 255, 221), (238, 238, 221), (221, 221, 187), (204,
 NEAR_EMPTY = 8  # largest channel difference from EMPTY of an empty slot's pixels: 1 there; a filled slot's differ by 225
 BRIGHT, DARK = 150, 60  # a count's digits are at least 197 bright there (the darkest fill, 255/204/153, is 197), their outline at most 6
 NEAR_HAND = 12  # the pointer's hand: its colours, within this
+TINTED, PLACE, MIN_TINTED = 5, 8, 2  # FILL's rows from 5 on are clearly tinted; 2 such pixels anywhere in a digit's place (8 columns) show a digit (the Mac)
+EXACT_SHOWN = 3  # a digit beside the hand (the Mac): at least this many of its pixels show, all exactly right
+SHOWN_SHARE = 0.8  # a digit beside the hand (a browser): this share of its pixels left showing right
 NEAR_FILL = 32  # part of a digit beside a count: each pixel this near its row's fill colour (Chrome's are at most 24 off)
 
 
@@ -82,8 +86,52 @@ def count(slot: np.ndarray, left: int = 0) -> int | None:
             return int(text) if text and not hidden else None
 
 
+def _tinted(slot: np.ndarray, pen: int) -> bool:
+    """Whether a further digit's place shows its tinted fill (the Mac's exact colours): the lower rows of the digits' fill
+    have colours (cream to orange, each row its own) that item pictures seldom have, so even a sliver of a digit beside the
+    pointer shows. The whole place is looked at, since a 2, 3, 5 or 7 has little fill on its left, and the pointer may cover
+    just that. Row 4's colour (255, 255, 238) is left out: it is nearly white, and item pictures have lines of it."""
+    rows = slice(DIGITS_TOP - 1 + 1 + TINTED, DIGITS_TOP - 1 + 1 + len(FILL))
+    return int((slot[rows, pen:pen + PLACE] == FILL[TINTED:, None]).all(-1).sum()) >= MIN_TINTED
+
+
+def _beside_hand(slot: np.ndarray, pen: int) -> bool:
+    """Whether a digit fits here wherever the pointer's hand leaves it showing. The hand, and a pixel around it for its
+    outline (and, in a browser's pictures, the blur), may cover any part. On the Mac every pixel left showing must be exactly
+    the digit's, a few at least; in a browser's pictures, where colours are not exact, most of them (none need be fill: a 1,
+    4 or 7 whose lower stroke the hand covers may show only outline). Only where the hand is: elsewhere this would be
+    guessing."""
+    browser = from_browser()
+    for inside, outline in _digits().values():
+        area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
+        width = area.shape[1]
+        if width < 5:
+            continue
+        inside, outline = inside[:, :width], outline[:, :width]
+        near = snapped(area, [tuple(c) for c in HAND.tolist()], NEAR_HAND) if browser else area
+        hand = (near[:, :, None] == HAND).all(-1).any(-1)
+        if not hand.any():
+            continue
+        hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        shown = int(((inside | outline) & ~hand).sum())
+        if browser:
+            light = brightness(area)
+            fill = inside & ~hand & (light > BRIGHT)
+            right = int(fill.sum()) + int((outline & ~hand & (light < DARK)).sum())
+            if right >= SHOWN_SHARE * shown:
+                return True
+        else:
+            colours = np.pad(FILL, ((1, 1), (0, 0)))[:area.shape[0], None]
+            right = int((inside & ~hand & (area == colours).all(-1)).sum()) + int((outline & ~hand & (area == 0).all(-1)).sum())
+            if shown >= EXACT_SHOWN and right == shown:
+                return True
+    return False
+
+
 def _partly_hidden(slot: np.ndarray, pen: int) -> bool:
     """Whether part of another digit can be seen here: its upper or lower rows, or its left side where the last column of slots is cut off."""
+    if _beside_hand(slot, pen) or (not from_browser() and _tinted(slot, pen)):
+        return True
     for inside, outline in _digits().values():
         area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
         width = area.shape[1]

@@ -199,3 +199,56 @@ def test_a_count_under_the_pointer_is_not_read_short(browser):
         pixels = through_browser(pixels)
     found = analyse(pixels, [inventory.EXTENSION], browser=browser)["inventory"].value
     assert found.slots[21].count is None
+
+
+SWEEP = dict(CONTENTS) | {4: ("Orange Potion", "100"), 5: ("Dexterity Potion", "79"), 6: ("White Potion", "72"), 10: ("Kumbi Throwing Stars", "700"), 11: ("Pet Food", "55")}
+# Where the pointer's top left was when the hand hid a count's next digit and the count was read short: 63 as 6, 700 as 7
+# or 70, 100 as 1 or 10, 552 as 5 or 55, 79 as 7, 72 as 7, 55 as 5 (sweeps of the hand over this inventory, at even and at
+# odd pixels, found them; the last five, at odd pixels, show only the right part or the bottom row of a 3, 7, 2 or 5)
+SHORT = [(216, 110), (188, 110), (258, 110), (178, 114), (186, 114), (248, 114), (256, 114), (106, 148), (142, 148), (178, 148),
+         (180, 148), (186, 148), (214, 148), (106, 182), (114, 182), (142, 182), (144, 182),
+         (213, 115), (105, 149), (141, 149), (177, 149), (141, 183)]
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+def test_a_count_whose_next_digit_the_hand_hides_is_never_read_short(browser):
+    clean = with_items(SWEEP)
+    truth = [s.count for s in analyse(through_browser(clean) if browser else clean, [inventory.EXTENSION], browser=browser)["inventory"].value.slots]
+    shown = HAND[..., 3] > 0
+    for x, y in SHORT:
+        pixels = clean.copy()
+        pixels[y:y + 32, x:x + 32][shown] = HAND[..., :3][shown]
+        found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value
+        assert all(s.count in (None, t) for s, t in zip(found.slots, truth)), (x, y, [(s.count, t) for s, t in zip(found.slots, truth) if s.count not in (None, t)])
+
+
+# Counts whose last digit is a 1, 2, 4 or 7: with the hand over that digit's lower stroke, little or none of its fill shows
+# (a review's sweep over one slot found them read short, 17 as 1, 44 as 4, 554 as 55)
+@pytest.mark.parametrize("browser, texts", [(False, ("11", "14", "17", "41", "42")), (True, ("11", "17", "44", "554"))], ids=["mac", "browser"])
+def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser, texts):
+    """The hand at every place, 1 pixel apart, where it overlaps one slot."""
+    from leafpeek import extend
+    shown, margin = HAND[..., 3] > 0, 8  # the inventory's background round the slot, for the browser's blur at its edges
+    token = extend._BROWSER.set(browser)
+    try:
+        for text in texts:
+            clean = np.full((32 + 2 * margin, 32 + 2 * margin, 3), 221, np.uint8)
+            write_count(slot := clean[margin:margin + 32, margin:margin + 32], text)
+            slot[slots.DIGITS_TOP + 11:] = PICTURE[slots.DIGITS_TOP + 11:]
+            slot[:slots.DIGITS_TOP - 1] = PICTURE[:slots.DIGITS_TOP - 1]
+            assert slots.count((through_browser(clean) if browser else clean)[margin:margin + 32, margin:margin + 32]) == int(text)
+            wrong = []
+            for y in range(-31, 32):
+                for x in range(-31, 32):
+                    pixels = clean.copy()
+                    top, left = margin + y, margin + x
+                    rows, cols = slice(max(top, 0), top + 32), slice(max(left, 0), left + 32)
+                    mask = shown[rows.start - top:rows.start - top + pixels[rows, cols].shape[0], cols.start - left:cols.start - left + pixels[rows, cols].shape[1]]
+                    pixels[rows, cols][mask] = HAND[..., :3][rows.start - top:, cols.start - left:][:mask.shape[0], :mask.shape[1]][mask]
+                    seen = through_browser(pixels) if browser else pixels
+                    got = slots.count(seen[margin:margin + 32, margin:margin + 32])
+                    if got not in (None, int(text)):
+                        wrong.append((x, y, got))
+            assert not wrong, (text, wrong[:10])
+    finally:
+        extend._BROWSER.reset(token)
