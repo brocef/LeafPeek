@@ -27,6 +27,9 @@ The plugin's web interface shows:
 - a stream of the items scanned, with the context above;
 - a search: the player looks an item up by name and sees its past scans (price history and the like).
 
+Added by the owner on 2026-12-06: while a player shop is open, the overlay highlights items priced below their average,
+with how much cheaper they are, as a percentage.
+
 The owner named cozy.markets as inspiration for the data to collect (https://cozy.markets/items/169).
 *(That page refuses automated readers, so it could not be read; the spec should ask the owner what they like about
 it. Design section 16.1 describes what is known of cozy.markets' own reader, which reads the game's network traffic to

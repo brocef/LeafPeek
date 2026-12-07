@@ -29,3 +29,14 @@ automatically, so the spec should ask the owner which of its views to follow.
 - the server and channel part and the player-shop reader (parts of leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price);
 - reading the map name (leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-06-read-the-map-name-from-the-minimap-checked-against-a-table-of-the-game-s-maps);
 - the complete item table (leafpeek.work/2026-12-06-ship-complete-tables-of-the-game-s-items-and-maps-taken-in-bulk-from-a-comprehensive-source).
+
+## Added (2026-12-06, the project owner)
+
+"We should highlight, via the overlay, items which are cheaper than the average price and show in text how much cheaper
+(percent)."
+
+- While a player shop is open, the overlay marks each item whose price is below that item's average price, and shows
+  beside it how much cheaper it is, as a percentage.
+- *(For the spec:)* the average over which scans and which time span (for example, the last 7 days); whether the
+  quantity is taken into account; how few scans are too few for an average; and that it uses the shop reader's row
+  places, as the debugger's outlines do.
