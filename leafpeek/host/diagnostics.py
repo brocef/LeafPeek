@@ -18,6 +18,7 @@ from leafpeek.frames.clips import Clips
 log = logging.getLogger("leafpeek")
 UNREAD = 5  # seconds for which the level must be unreadable; the mouse pointer can rest on it for a while
 APART = 600  # seconds between two recordings of an unreadable level
+CAPTURE_SHOWN = 5  # seconds for which the overlay says what the Capture button did
 FAILING, PICTURES_APART = 5, 60  # seconds for which reading must fail before a debug picture is saved, and between two pictures of the same failure
 
 
@@ -89,6 +90,9 @@ class Watcher:
 
     @property
     def notice(self) -> str:
+        told, at = self._clips.captured
+        if told and time.monotonic() - at < CAPTURE_SHOWN:
+            return told
         return f"saving {self._clips.saving}" if self._clips.saving else self._clips.failed
 
     def step(self) -> None:

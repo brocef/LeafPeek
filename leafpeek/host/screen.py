@@ -43,9 +43,10 @@ class Shown:
 
 
 class Screen:
-    def __init__(self, send: Callable[[Mapping[str, Any]], object], file: Path | None = None) -> None:
-        """`send` passes messages to the host. `file` keeps the text's size, and where the player put things."""
-        self._send, self._file = send, file
+    def __init__(self, send: Callable[[Mapping[str, Any]], object], file: Path | None = None, capture: Callable[[], object] | None = None) -> None:
+        """`send` passes messages to the host. `file` keeps the text's size, and where the player put things. `capture`, where the
+        pictures are at hand, saves the newest one; the toolbar then has a button for it."""
+        self._send, self._file, self._capture = send, file, capture
         self._plugins: list[Shown] = []
         self.hidden, self.scale = False, 1
         self.shut_down = False  # whether the player asked for it
@@ -116,6 +117,7 @@ class Screen:
         """These keep their size and place, so that + can be clicked again and again."""
         buttons = [("Show" if self.hidden else "Hide", self._toggle), ("−", lambda: self._resize(1 / 1.15)), ("+", lambda: self._resize(1.15)),
                    *((f"{p.title}: {'on' if p.on else 'off'}", lambda p=p: self._send({"type": "turn", "plugin": p.name, "on": not p.on})) for p in self._plugins),
+                   *([("Capture", self._capture)] if self._capture else []),
                    ("Click again to shut down" if time.monotonic() - self._asked < SURE else "Shut down", self._shut_down)]
         s = self.scale
         widths = [(12 + 7 * len(text)) * s for text, _ in buttons]

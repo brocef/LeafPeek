@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import math
 import queue
+import shutil
 import threading
+import time
 from collections import deque
 from datetime import datetime
 
@@ -27,8 +29,10 @@ class Clips(FrameInput):
         self._queue: queue.SimpleQueue[Observation | None] | None = None
         self._until = 0.0
         self._writer: threading.Thread | None = None
+        self._capturing: list[threading.Thread] = []
         self.saving = ""  # the name of the recording being written
         self.failed = ""  # why the last one that failed could not be written
+        self.captured = ("", -math.inf)  # what the last capture did, and the monotonic clock reading when it was asked for
 
     def open(self) -> None:
         self._source.open()
@@ -68,6 +72,48 @@ class Clips(FrameInput):
             self._writer = threading.Thread(target=self._write, args=(self.saving, what, self._queue), name="leafpeek clip")
             self._writer.start()
 
+    def capture(self) -> None:
+        """Saves the newest picture as a recording of one frame, `capture-` and the time. The name is taken at once, so that
+        clicks in the same second get names of their own; the picture is written on a thread of its own."""
+        now = time.monotonic()
+        with self._lock:
+            seen = next((s for s in reversed(self._kept) if s.pixels is not None), None)
+            if seen is None:
+                self.captured = ("there is no picture of the game to save", now)
+                return
+            stem = f"capture-{datetime.now():%Y%m%d-%H%M%S}"
+            name, number = stem, 1
+            while data.recording_path(name).exists():
+                number += 1
+                name = f"{stem}-{number}"
+            try:
+                writer = RecordingWriter(data.recording_path(name), notes="saved with the overlay's Capture button", start=seen.time)
+            except FileExistsError as error:  # something else made it after the check; it is not ours to remove
+                self.captured = (f"{name} could not be written: {error}", now)
+                return
+            except OSError as error:
+                shutil.rmtree(data.recording_path(name), ignore_errors=True)  # it did not exist before: nothing half-made is left
+                self.captured = (f"{name} could not be written: {error}", now)
+                return
+            asked = self.captured = (f"saving {name}", now)
+
+        def write() -> None:
+            try:
+                with writer:
+                    writer.frame(Frame(pixels=seen.pixels, time=seen.time, window=seen.window))
+                told = f"saved {name}"
+            except Exception as error:  # a full disk must not end the program
+                log.exception("the capture %s could not be written", name)
+                shutil.rmtree(writer.path, ignore_errors=True)  # so that nothing half-written looks like a recording
+                told = f"{name} could not be written: {error}"
+            with self._lock:
+                if self.captured is asked:  # a later capture says what it did instead, even one that reused this name
+                    self.captured = (told, self.captured[1])
+
+        thread = threading.Thread(target=write, name="leafpeek capture")
+        self._capturing = [t for t in self._capturing if t.is_alive()] + [thread]
+        thread.start()
+
     def _finish(self) -> None:
         if self._queue is not None:
             self._queue.put(None)
@@ -97,3 +143,5 @@ class Clips(FrameInput):
         self._source.close()
         if self._writer is not None:
             self._writer.join(10)
+        for thread in self._capturing:  # a picture asked for just before stopping is still saved
+            thread.join(10)

@@ -2,7 +2,7 @@
 
 LeafPeek's core reads the game. Everything that does something with it is a plugin: a program of its own that gets values and events from the core, and draws on the game through one shared overlay.
 
-`.venv/bin/leafpeek run` starts the core and every plugin. Buttons at the top of the game hide everything, change the text size, turn each plugin on and off, and shut LeafPeek down (after a second click). Drag the handle (⠿) to the left of these buttons, or of a plugin's panel, to move it. LeafPeek remembers the text size, and the places for each resolution of the game.
+`.venv/bin/leafpeek run` starts the core and every plugin. Buttons at the top of the game hide everything, change the text size, turn each plugin on and off, save the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`), and shut LeafPeek down (after a second click). Drag the handle (⠿) to the left of these buttons, or of a plugin's panel, to move it. LeafPeek remembers the text size, and the places for each resolution of the game.
 
 | Comes with LeafPeek | |
 |---|---|

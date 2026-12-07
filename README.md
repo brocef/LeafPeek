@@ -104,7 +104,7 @@ While the mouse is on an item, `snapshot()["descriptions"]` holds its descriptio
 `examples/descriptions.py` prints them.
 
 `leafpeek run` reads the running game and starts the plugins, which draw on top of it (`docs/plugins.md`). The core and plugins also run without an overlay, for example on a server (`docs/displays.md`). Two come with LeafPeek: the Debugger shows what is read and where, and the
-Progression Tracker counts EXP, mesos and items in sessions. Buttons on the game hide everything, change the text size, turn each plugin on and off, and shut LeafPeek down.
+Progression Tracker counts EXP, mesos and items in sessions. Buttons on the game hide everything, change the text size, turn each plugin on and off, save the picture on screen (Capture), and shut LeafPeek down.
 When something cannot be read for 5 seconds, it saves a picture of the game in `~/LeafPeekData/debug`, with a file that says what failed.
 It saves a recording of each level-up, death and unknown level number, starting 10 seconds before. `--record` records everything. A program that is not a plugin can draw there too (Mac only):
 

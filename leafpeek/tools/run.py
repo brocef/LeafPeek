@@ -23,7 +23,7 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays. Returns an exit code."""
     folder, clips = data.data_folder(), Clips(LocalCapture())
     host = Host(clips, folder, [folder / "plugins"])
-    watcher, screen = Watcher(host.engine, clips, record), Screen(host.send, folder / "overlay.json")
+    watcher, screen = Watcher(host.engine, clips, record), Screen(host.send, folder / "overlay.json", clips.capture)
     try:
         overlay = Overlay(lambda: screen.shapes(host.view(), watcher.notice))
         host.start()

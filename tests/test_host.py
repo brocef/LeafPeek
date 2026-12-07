@@ -33,9 +33,9 @@ def plugin(title, rows, shapes=()):
 class Display(Screen):
     """A screen with a view of its own, that remembers what it sent."""
 
-    def __init__(self, plugins, file=None, scale=1, status_bar=None):
+    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None):
         self.sent = []
-        super().__init__(self.sent.append, file)
+        super().__init__(self.sent.append, file, capture)
         self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins}
 
     def now(self, notice="", picture=None):
@@ -332,3 +332,14 @@ def test_the_example_web_page(tmp_path):
         server.shutdown()
         server.server_close()
         host.stop()
+
+
+def test_the_capture_button_comes_before_shut_down_and_only_when_pictures_are_at_hand():
+    asked = []
+    screen = Display([plugin("One", [])])
+    assert "Capture" not in [s.text for s in screen.now() if isinstance(s, Button)]
+    screen = Display([plugin("One", [])], capture=lambda: asked.append(1))
+    texts = [s.text for s in screen.now() if isinstance(s, Button) and not s.drag]
+    assert texts[-3:] == ["One: on", "Capture", "Shut down"]
+    screen.press("Capture")
+    assert asked == [1]

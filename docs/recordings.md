@@ -4,6 +4,8 @@ Recordings are large (about 300 MB a minute), and only parts of them are useful.
 
 Recordings are in `~/LeafPeekData/recordings` (or `LEAFPEEK_DATA`), never in the repository: they show other players' names and chat. The same goes for overview pictures.
 
+To collect single pictures (for example of each map, for the minimap's letters), use the overlay's **Capture** button in `leafpeek run` rather than a recording: each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the overlay says the name for a few seconds. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
+
 Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, `NAME` is a recording's name.
 
 ## After each recording

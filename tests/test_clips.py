@@ -9,7 +9,8 @@ import pytest
 
 from fakes import FakeGame, fake_platform
 from leafpeek.engine.analysis import ReadArea, analyse
-from leafpeek.engine.inputs import LocalCapture
+from leafpeek.engine.inputs import LocalCapture, Observation
+from leafpeek.platform.base import CaptureReason
 from leafpeek.frames import data, debug, recording
 from leafpeek.frames.clips import Clips
 from leafpeek.builtin.status_bar import EXTENSION
@@ -162,3 +163,106 @@ def test_a_name_that_can_never_be_read_saves_no_pictures_however_often_the_statu
         always = {**good, "name_text": replace(good["name_text"], reason=reason)}
         assert sum(bool(f.of({} if t % 120 == 0 else always, t)) for t in range(1, 3600)) == pictures
         f.of(good, 3600)
+
+
+def captures():
+    return sorted(p.name for p in data.recordings_folder().iterdir() if p.name.startswith("capture-")) if data.recordings_folder().exists() else []
+
+
+def finish(clips):
+    for thread in clips._capturing:
+        thread.join(5)
+
+
+def test_a_capture_is_a_recording_of_the_newest_picture(clips):
+    clips.run(2)
+    clips.capture()
+    finish(clips)
+    (name,) = captures()
+    entries = list(recording.read_entries(data.recording_path(name)))
+    assert [e["type"] for e in entries] == ["header", "frame"] and "Capture button" in entries[0]["notes"]
+    saved_pixels = cv2.imread(str(data.recording_path(name) / entries[1]["file"]))
+    assert (saved_pixels == clips.latest.pixels).all() and clips.captured[0] == f"saved {name}"
+
+
+def test_captures_in_one_second_have_names_of_their_own(clips):
+    clips.run(1)
+    for _ in range(3):
+        clips.capture()
+    finish(clips)
+    assert len(captures()) == 3 and len({n[:len("capture-20261207-101010")] for n in captures()}) <= 2  # the same second, or the next
+
+
+def test_with_no_picture_nothing_is_captured(clips):
+    clips.capture()
+    assert captures() == [] and clips.captured[0] == "there is no picture of the game to save"
+    clips._kept.append(Observation(0.0, None, None, CaptureReason.WINDOW_GONE))  # only a failure is kept
+    clips.capture()
+    assert captures() == [] and "no picture" in clips.captured[0]
+
+
+def test_a_capture_that_cannot_be_written_leaves_nothing_and_says_so(clips, monkeypatch):
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", full)
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    assert captures() == [] and "could not be written: the disk is full" in clips.captured[0]
+
+
+def test_the_overlay_says_what_a_capture_did_for_five_seconds(clips, monkeypatch):
+    from leafpeek.host import diagnostics
+
+    now = [1000.0]
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    watcher = diagnostics.Watcher.__new__(diagnostics.Watcher)
+    watcher._clips = clips
+    clips.captured = ("saved capture-x", 1000.0)
+    assert watcher.notice == "saved capture-x"
+    now[0] += 4.9
+    assert watcher.notice == "saved capture-x"
+    now[0] += 0.2
+    assert watcher.notice == ""
+
+
+def test_a_capture_whose_header_cannot_be_written_leaves_nothing(clips, monkeypatch):
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.RecordingWriter, "_write", full)
+    clips.run(1)
+    clips.capture()
+    assert captures() == [] and "could not be written: the disk is full" in clips.captured[0]
+
+
+def test_a_failed_capture_does_not_speak_for_a_later_one_that_took_its_name(clips, monkeypatch):
+    from leafpeek.frames import clips as module
+
+    removed, reported = threading.Event(), threading.Event()
+    real_frame, real_remove = recording.RecordingWriter.frame, module.shutil.rmtree
+    failing = [True]
+
+    def frame(self, *args, **kwargs):
+        if failing[0]:
+            failing[0] = False
+            raise OSError("the disk is full")
+        reported.set()
+        clips._capturing[0].join(5)  # the first one reports while this one is still being written
+        return real_frame(self, *args, **kwargs)
+
+    def remove(path, **kwargs):
+        real_remove(path, **kwargs)
+        removed.set()
+        reported.wait(5)  # the second click comes between the removal and the failure's report
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
+    monkeypatch.setattr(module.shutil, "rmtree", remove)
+    clips.run(1)
+    clips.capture()
+    removed.wait(5)
+    clips.capture()  # the first one's name is free again, and this one takes it
+    finish(clips)
+    (name,) = captures()
+    assert clips.captured[0] == f"saved {name}"
