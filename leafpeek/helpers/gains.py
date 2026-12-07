@@ -61,7 +61,8 @@ class Gains(Helper):
                 self._item[place] = name
                 return
             known = identify(line.item, line.category)
-            emit("item_gained", item=known.name if known else line.item, count=line.amount, category=line.category, id=known.id if known else None)
+            emit("item_gained", item=known.name if known else line.item, count=line.amount, category=line.category, id=known.id if known else None,
+                 ids=list(known.ids) if known else [])
         elif line.kind == "mesos":
             emit("mesos_gained", amount=line.amount)
         else:

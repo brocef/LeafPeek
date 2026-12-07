@@ -1021,9 +1021,23 @@ identify the map name's font.
 ## 11. Fixed game data
 
 - **EXP needed per level**: needed for the level-and-EXP group check and for EXP progress across level-ups.
-- **Known map names**: needed to check map-name readings.
+- **Every map**: needed to check map-name readings.
+- **Every item**: needed to name items in messages, shops, descriptions and the inventory.
 
-**Source.** The best source is meowdb.com, run by NiaDB (`meowdb.com/msclassic/guides/exp-table-level-1-to-100`
+**Items and maps** come complete from OSMS Data Explorer (`osmsdataexplorer.com`), whose data files are published under
+CC BY 4.0 (decided 2026-12-06; `docs/game-data.md`). The owner ruled out tables that grow as things are seen: a table
+that names only what one person happened to see makes LeafPeek unusable for anyone else.
+- `leafpeek/tables/items.json` and `maps.json` hold only facts: IDs, names, categories, streets and regions. They are
+  keyed by the game's own IDs, and an item's category comes from the first digit of its ID.
+- `leafpeek tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
+  rewrites the tables. The client build and each file's date are recorded.
+- Several IDs can share a name, in one category (two Red Potions) or across categories (Leaf, an Etc item and a cash
+  hat). A reading names the item but gives no ID when the name is shared, and is never guessed (6.4).
+- Links to meowdb.com's articles come from a separate table, `leafpeek/tables/meowdb.json` (game ID to meowdb's item
+  number; a map's page is its ID padded to 9 digits). Nothing else uses it, and removing it only removes the links: it
+  stays while NiaDB is asked for permission, and goes if they refuse.
+
+**Source of the EXP table.** The best source is meowdb.com, run by NiaDB (`meowdb.com/msclassic/guides/exp-table-level-1-to-100`
 for EXP, the same source the reference project uses). NiaDB's reuse policy (`meowdb.com/reuse`, checked
 2026-12-01) allows reusing individual facts with credit linked to the exact page used, but requires permission
 to republish a whole data file or catalog, and its terms forbid collecting data from the site with scripts
@@ -1035,7 +1049,6 @@ without permission. So:
      that level to a narrow range (EXP ÷ percentage, allowing for the percentage's rounding). Several frames at
      one level narrow it further. The table records, for each level, the narrowest range found (often a single
      figure), and which recordings it came from.
-   - **Map names**: the minimap titles seen in recordings, as labelled by hand.
 
    This is a quick, partial version. At levels the table does not cover, the level-and-EXP group check skips the
    table check (section 6.6), percentage-only display cannot estimate EXP, and `exp_progress` across such a
@@ -1043,10 +1056,10 @@ without permission. So:
    that is not possible.
 2. **Then, NiaDB's permission.** Once the repository is public, the project asks NiaDB (by email to
    contact@meowdb.com, subject "Permission request: LeafPeek", as their policy describes) to include their EXP
-   table and map list. If they agree, the tables are copied with the credit and links they ask for, and checked
+   table. If they agree, the tables are copied with the credit and links they ask for, and checked
    against our own frame-built figures wherever both exist. If they do not, the frame-built tables stay.
 
-**Items** (`leafpeek/tables/items.json`) are looked up one at a time, as they are seen in the game: the full name, NiaDB's number and the page it came from (`docs/items.md`). `item_gained` events carry the full name and the number.
+**Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
 
 Tables are stored in `leafpeek/tables/`, each with its source, the date taken, the game version checked
 against when it is known, and any credit required. The framework never fetches anything while running. Extensions can ship their
@@ -1532,8 +1545,7 @@ repository):
   forbid reuse without permission, so nothing is taken from it.
 
 Lessons taken: the approach of sections 6.2 to 6.4 is the one both successful tools converged on; a Free Market
-shop panel is a good candidate for an extension (an item list would need NiaDB's permission, like the tables in
-section 11).
+shop panel is a good candidate for an extension, using the item table of section 11.
 
 ### 16.2 RuneLite as a model for the host and apps
 
@@ -1660,8 +1672,9 @@ piece of work.
 
 ## 18. Open questions
 
-1. **Licence.** MIT, like the reference project, is the suggested default. Any tables copied from meowdb.com, if
-   NiaDB agrees, carry the credit they ask for.
+1. **Licence.** MIT, like the reference project, is the suggested default. The item and map tables carry OSMS Data
+   Explorer's CC BY 4.0 credit (`docs/game-data.md`); any tables copied from meowdb.com, if NiaDB agrees, carry the
+   credit they ask for.
 2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
    cost.
 3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
@@ -1674,8 +1687,8 @@ piece of work.
    runs with the user's full access to their computer, like any program they install. LeafPeek leaves
    distribution and review to others (section 16.2). Should the documentation at least explain how to run an
    engine in a container to limit what extensions can reach?
-8. **NiaDB's permission** for meowdb.com's EXP table and map list (section 11). To ask once the repository is
-   public.
+8. **NiaDB's permission** for meowdb.com's EXP table, and for keeping the table of links to its item pages (section
+   11). Asked by the owner (2026-12-06).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
    are noticeably late or missed? Milestone 4 measures this.
 10. **Overlays across machines.** An overlay app on the game's computer works with a remote engine (section

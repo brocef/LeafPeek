@@ -1,0 +1,26 @@
+{
+ "schema_version": 1,
+ "game": "MapleStory Classic World",
+ "client_build": "test-build",
+ "data_updated_at": "2026-11-24T19:06:14Z",
+ "files": {
+  "items.json": {
+   "sha256": "783f5f3445d73b8b610a425f0829b0dd9169d0a929d6acdf244c1a90fe7cb13d",
+   "bytes": 1027,
+   "records": 6,
+   "updated_at": "2026-11-24T19:06:14Z"
+  },
+  "cash_shop.json": {
+   "sha256": "23824795bb261597b5291b9edb589e858cb7080f90cadccc303d7bc1fc4e2ec9",
+   "bytes": 505,
+   "records": 3,
+   "updated_at": "2026-11-24T19:06:14Z"
+  },
+  "maps.json": {
+   "sha256": "a097f74e068f6c0ceedec12cefa76ad0304ec071eacac4dc26f15affd4aba8e1",
+   "bytes": 852,
+   "records": 3,
+   "updated_at": "2026-11-24T19:06:14Z"
+  }
+ }
+}

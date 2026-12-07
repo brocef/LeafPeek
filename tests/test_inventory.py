@@ -59,7 +59,7 @@ def read(pixels):
 @pytest.mark.parametrize("at", [(0, 0), (100, 50), (1096, 440)])
 def test_slots_are_read_wherever_the_window_is(known, at):
     found = read(window({0: "1", 6: "44", 12: "700", 29: "9"}, at)).value.slots
-    assert [(i, s.name, s.count, s.id) for i, s in enumerate(found) if not s.empty] == [(0, "Red Potion", 1, 270), (6, "Red Potion", 44, 270), (12, "Red Potion", 700, 270), (29, "Red Potion", 9, 270)]
+    assert [(i, s.name, s.count, s.id) for i, s in enumerate(found) if not s.empty] == [(0, "Red Potion", 1, None), (6, "Red Potion", 44, None), (12, "Red Potion", 700, None), (29, "Red Potion", 9, None)]  # two IDs share the name
 
 
 def test_thousands_of_an_item(known):
@@ -252,3 +252,16 @@ def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser,
             assert not wrong, (text, wrong[:10])
     finally:
         extend._BROWSER.reset(token)
+
+
+def test_a_name_of_two_categories_is_named_within_the_chosen_tab(monkeypatch):
+    monkeypatch.setattr(items, "_pictures", lambda: {slots.fingerprint(PICTURE): "Leaf"})
+    pixels = window({0: "5"})
+    assert read(pixels).value.slots[0].id is None  # no tab is chosen in the picture: Leaf is an Etc item and a cash hat
+    pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS["etc"]] = inventory.CHOSEN
+    found = read(pixels).value
+    assert (found.tab, found.slots[0].name, found.slots[0].id) == ("etc", "Leaf", 4000011)
+    pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS["etc"]] = 240
+    pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS["deco"]] = inventory.CHOSEN
+    found = read(pixels).value
+    assert (found.tab, found.slots[0].id) == ("deco", 1017057)  # the decoration tab holds cash equipment: the Leaf hat

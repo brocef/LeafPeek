@@ -1,0 +1,62 @@
+[
+ {
+  "id": 2000000,
+  "name": "Red Potion",
+  "category": "Consumable",
+  "sub_category": "Potion",
+  "description": "left out",
+  "price": 5,
+  "stats": {},
+  "icon_url": "x"
+ },
+ {
+  "id": 2000007,
+  "name": "Red Potion",
+  "category": "Consumable",
+  "sub_category": "Potion",
+  "description": "",
+  "price": 5,
+  "stats": {},
+  "icon_url": "x"
+ },
+ {
+  "id": 4000011,
+  "name": "Leaf",
+  "category": "Etc",
+  "sub_category": "Etc",
+  "description": "",
+  "price": 11,
+  "stats": {},
+  "icon_url": "x"
+ },
+ {
+  "id": 4000000,
+  "name": "Blue Snail Shell\r\n",
+  "category": "Etc",
+  "sub_category": "Etc",
+  "description": "",
+  "price": 1,
+  "stats": {},
+  "icon_url": "x"
+ },
+ {
+  "id": 1302000,
+  "name": "Sword",
+  "category": "Equipment",
+  "sub_category": "One-Handed Sword",
+  "description": "",
+  "price": 10,
+  "stats": {},
+  "icon_url": "x"
+ },
+ {
+  "id": 3010000,
+  "name": "The Relaxer",
+  "category": "Setup",
+  "sub_category": "Chair",
+  "description": "",
+  "price": 1,
+  "stats": {},
+  "icon_url": "x"
+ }
+]

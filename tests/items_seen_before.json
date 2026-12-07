@@ -1,0 +1,452 @@
+{
+ "about": "The 110 items LeafPeek's earlier table held, each seen in the game, with how its messages shortened the names. The complete tables must still name each one (tests/test_game_tables.py).",
+ "items": [
+  {
+   "name": "Adamantium Ingot",
+   "category": "Etc"
+  },
+  {
+   "name": "Adamantium Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Amethyst Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Animal Fur Bundle",
+   "category": "Etc",
+   "shown_as": "Animal Fur Bun..."
+  },
+  {
+   "name": "Apple",
+   "category": "Use"
+  },
+  {
+   "name": "Aquamarine Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Arrows for Bows",
+   "category": "Use"
+  },
+  {
+   "name": "Arrows for Crossbows",
+   "category": "Use",
+   "shown_as": "Arrows for Cros..."
+  },
+  {
+   "name": "Bazlud",
+   "category": "Equip"
+  },
+  {
+   "name": "Black Crystal Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Black Sneak Pants",
+   "category": "Equip"
+  },
+  {
+   "name": "Blood Avarice",
+   "category": "Equip"
+  },
+  {
+   "name": "Blue Axe",
+   "category": "Equip"
+  },
+  {
+   "name": "Blue Bamboo Hat",
+   "category": "Equip"
+  },
+  {
+   "name": "Blue Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Blue Shark",
+   "category": "Equip"
+  },
+  {
+   "name": "Bronze Aroa Boots",
+   "category": "Equip",
+   "shown_as": "Bronze Aroa Bo..."
+  },
+  {
+   "name": "Bronze Ingot",
+   "category": "Etc"
+  },
+  {
+   "name": "Bronze Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Brown Jester",
+   "category": "Equip"
+  },
+  {
+   "name": "Charm of the Undead",
+   "category": "Etc",
+   "shown_as": "Charm of the U..."
+  },
+  {
+   "name": "Claw Attack Scroll: Intermediate",
+   "category": "Use"
+  },
+  {
+   "name": "Cold Eye Tail",
+   "category": "Etc"
+  },
+  {
+   "name": "Cutlus",
+   "category": "Equip"
+  },
+  {
+   "name": "Dark Avenger",
+   "category": "Equip"
+  },
+  {
+   "name": "Dark Master Sergeant",
+   "category": "Equip"
+  },
+  {
+   "name": "Dark Pilfer",
+   "category": "Equip"
+  },
+  {
+   "name": "Dexterity Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Diamond Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Drake Skull",
+   "category": "Etc"
+  },
+  {
+   "name": "Eagle Crow",
+   "category": "Equip"
+  },
+  {
+   "name": "Egg",
+   "category": "Use"
+  },
+  {
+   "name": "Emerald Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Evil Eye Tail",
+   "category": "Etc"
+  },
+  {
+   "name": "Fall Store Permit",
+   "category": "Cash"
+  },
+  {
+   "name": "Fire Boar's Tooth",
+   "category": "Etc"
+  },
+  {
+   "name": "Firewood",
+   "category": "Etc"
+  },
+  {
+   "name": "Forked Dagger",
+   "category": "Equip"
+  },
+  {
+   "name": "Fragment of Magic",
+   "category": "Etc",
+   "shown_as": "Fragment of Ma..."
+  },
+  {
+   "name": "Garnet Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Gold Ingot",
+   "category": "Etc"
+  },
+  {
+   "name": "Gold Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Horny Mushroom Cap",
+   "category": "Etc",
+   "shown_as": "Horny Mushroo..."
+  },
+  {
+   "name": "Iron Dagger",
+   "category": "Equip"
+  },
+  {
+   "name": "Iron Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Kumbi Throwing Stars",
+   "category": "Use"
+  },
+  {
+   "name": "Lakelis Statue",
+   "category": "Setup"
+  },
+  {
+   "name": "Leaf",
+   "category": "Etc"
+  },
+  {
+   "name": "Leather",
+   "category": "Etc"
+  },
+  {
+   "name": "Lemon",
+   "category": "Use"
+  },
+  {
+   "name": "Magic Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Meat",
+   "category": "Use"
+  },
+  {
+   "name": "Meba",
+   "category": "Equip"
+  },
+  {
+   "name": "Milk Jug",
+   "category": "Etc"
+  },
+  {
+   "name": "Mithril Ingot",
+   "category": "Etc"
+  },
+  {
+   "name": "Mithril Maul",
+   "category": "Equip"
+  },
+  {
+   "name": "Mithril Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Mithril War Boots",
+   "category": "Equip"
+  },
+  {
+   "name": "Mokbi Throwing Stars",
+   "category": "Use"
+  },
+  {
+   "name": "Niam",
+   "category": "Equip"
+  },
+  {
+   "name": "Opal Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Orange",
+   "category": "Use"
+  },
+  {
+   "name": "Orange Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Orihalcon Ingot",
+   "category": "Etc"
+  },
+  {
+   "name": "Orihalcon Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Overall Armor INT Scroll: Greater",
+   "category": "Use"
+  },
+  {
+   "name": "Pet Food",
+   "category": "Use"
+  },
+  {
+   "name": "Pie Flour",
+   "category": "Etc"
+  },
+  {
+   "name": "Pumpkin Pie",
+   "category": "Use"
+  },
+  {
+   "name": "Pumpkin Piece",
+   "category": "Etc"
+  },
+  {
+   "name": "Pure Water",
+   "category": "Use"
+  },
+  {
+   "name": "Red Hwarang Shirt",
+   "category": "Equip"
+  },
+  {
+   "name": "Red Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Red Sauna Robe",
+   "category": "Equip"
+  },
+  {
+   "name": "Return Scroll - Nearest Town",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Ellinia",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Forgotten Hollow",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Henesys",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Kerning City",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Lith Harbor",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to My Home",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Perion",
+   "category": "Use"
+  },
+  {
+   "name": "Return Scroll to Sleepywood",
+   "category": "Use"
+  },
+  {
+   "name": "Rotten Root Fragment",
+   "category": "Etc",
+   "shown_as": "Rotten Root Fra..."
+  },
+  {
+   "name": "Safety Charm",
+   "category": "Cash"
+  },
+  {
+   "name": "Sap of Ancient Tree",
+   "category": "Use"
+  },
+  {
+   "name": "Sapphire Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Scimitar",
+   "category": "Equip"
+  },
+  {
+   "name": "Screw",
+   "category": "Etc"
+  },
+  {
+   "name": "Silver Ingot",
+   "category": "Etc"
+  },
+  {
+   "name": "Silver Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Sky Sneak Pants",
+   "category": "Equip"
+  },
+  {
+   "name": "Slime Bubble",
+   "category": "Etc"
+  },
+  {
+   "name": "Snail Shell",
+   "category": "Etc"
+  },
+  {
+   "name": "Squishy Liquid",
+   "category": "Etc"
+  },
+  {
+   "name": "Squishy Shoes",
+   "category": "Equip"
+  },
+  {
+   "name": "Steel Fingerless Gloves",
+   "category": "Equip"
+  },
+  {
+   "name": "Steel Shield",
+   "category": "Equip"
+  },
+  {
+   "name": "Stiff Feather",
+   "category": "Etc"
+  },
+  {
+   "name": "Stirge Wing",
+   "category": "Etc"
+  },
+  {
+   "name": "Subi Throwing Stars",
+   "category": "Use"
+  },
+  {
+   "name": "The Green Relaxer",
+   "category": "Setup"
+  },
+  {
+   "name": "Topaz Ore",
+   "category": "Etc"
+  },
+  {
+   "name": "Torn Ledger Pages",
+   "category": "Etc"
+  },
+  {
+   "name": "Tree Branch",
+   "category": "Etc"
+  },
+  {
+   "name": "Unagi",
+   "category": "Use"
+  },
+  {
+   "name": "Warrior Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Weighted Earrings",
+   "category": "Equip"
+  },
+  {
+   "name": "White Potion",
+   "category": "Use"
+  },
+  {
+   "name": "Wild Boar Tooth",
+   "category": "Etc"
+  }
+ ]
+}

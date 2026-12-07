@@ -81,7 +81,9 @@ and the first may stop getting them until the second ends. Several engines insid
 `Engine(helpers=["exp_progress", "level_ups", "deaths"])` adds events for EXP gained and lost (`exp_progress`), level-ups (`level_up`) and deaths (`died`,
 `revived`). `examples/exp_tracker.py` uses them to show your EXP per hour in a small window. You can write your own; see `leafpeek/helpers/`.
 
-`leafpeek items` lists the items LeafPeek knows by their number on meowdb.com, and those still to look up (`docs/items.md`).
+LeafPeek knows every item and map in the game, by the game's own IDs. `leafpeek items --find <text>` looks them up, `leafpeek items` says where the tables come from,
+and `leafpeek tables update` brings them up to date after a patch (`docs/game-data.md`). Item and map data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0;
+the game's names are © Nexon.
 
 `leafpeek browser-check` shows what LeafPeek reads from your browser's screen sharing of the game (`docs/displays.md`).
 `leafpeek browser-share` keeps one such share running, for `leafpeek browser-check --shared` and `leafpeek browser-app` to read as
@@ -95,7 +97,7 @@ LeafPeek reads the game at every window size and in full screen when the game's 
 While an NPC shop is open, `engine.state.snapshot()["shop"]` holds its visible rows (names, prices and counts), the player's rows and mesos, wherever the window is. Its `visible` is false when no
 shop is open, or the mouse is on the coin beside the mesos. Rows under the mouse or a description are None. `examples/shop.py` prints them.
 
-While the inventory is open, `snapshot()["inventory"]` holds its tab, mesos and visible slots: the item, how many, and its number on meowdb.com if it is known. LeafPeek recognises an item by its picture, so
+While the inventory is open, `snapshot()["inventory"]` holds its tab, mesos and visible slots: the item, how many, and its game ID (None when several items share the name). LeafPeek recognises an item by its picture, so
 it must have seen it once, with its name, in a shop or a description (`docs/items.md`). `examples/inventory.py` prints it.
 
 While the mouse is on an item, `snapshot()["descriptions"]` holds its description: the name, the N of an item improved to +N, and for equipment the requirements and stats. If the game shows what you wear beside it, that comes second.

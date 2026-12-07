@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+name: Look up every item of the game
+Status: Supported
+Subject:
+- leafpeek.taxonomy/fixed-game-table

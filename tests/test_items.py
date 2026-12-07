@@ -17,23 +17,22 @@ from leafpeek.tables.seen import SeenItems
 
 def test_the_table_is_sound():
     table = items.table()
-    assert max(Counter(i.id for i in table).values()) == 1
-    for item in table:
-        assert item.source.startswith("https://meowdb.com/msclassic/") and item.checked and item.category in ("Equip", "Use", "Etc", "Setup", "Cash")
-        assert not item.shown_as or item.shown_as.endswith("...") and item.name.startswith(item.shown_as[:-3])
+    assert len({(i.name, i.category) for i in table}) == len(table)
+    assert len({i for item in table for i in item.ids}) == sum(len(item.ids) for item in table)
+    assert all(item.category in ("Equip", "Use", "Etc", "Setup", "Cash") for item in table)
 
 
 @pytest.mark.parametrize("shown, category, expected", [
-    ("Charm of the U...", "Etc", 367), ("Charm of the Undead", "Etc", 367), ("Charm of the U...", "Use", None), ("Charm of...", "Etc", None)])
+    ("Charm of the U...", "Etc", 4000020), ("Charm of the Undead", "Etc", 4000020), ("Charm of the U...", "Use", None),
+    ("Charm of...", "Etc", 4000020), ("Ch...", "Etc", None)])
 def test_an_item_is_identified_by_its_whole_or_shortened_name(shown, category, expected):
     found = items.identify(shown, category)
     assert (found and found.id) == expected
 
 
-def test_a_shortened_name_of_two_items_is_not_guessed(monkeypatch):
-    two = [items.Item(n, name, "Use", "", "", "Bronze Arrow f...") for n, name in ((1, "Bronze Arrow for Bow"), (2, "Bronze Arrow for Crossbow"))]
-    monkeypatch.setattr(items, "table", lambda: two)
-    assert items.identify("Bronze Arrow f...", "Use") is None and items.identify("Bronze Arrow for Bow", "Use").id == 1
+def test_a_shortened_name_of_two_items_is_not_guessed():
+    assert items.identify("Arrows for Cros...", "Use").name == "Arrows for Crossbows"
+    assert items.identify("Arrows for...", "Use") is None  # for bows, or for crossbows
 
 
 def test_each_unknown_item_is_listed_once_until_it_is_in_the_table(tmp_path, monkeypatch, capsys):
@@ -46,7 +45,17 @@ def test_each_unknown_item_is_listed_once_until_it_is_in_the_table(tmp_path, mon
     assert [w[0] for w in SeenItems(tmp_path / "items").waiting()] == ["Mystery Thin...", "Unknown Thing"]
     assert cli.main(["items"]) == 0
     shown = capsys.readouterr().out
-    assert "to look up: 2" in shown and "NiaDB" in shown and items.table()[0].source in shown
+    assert "not in the tables: 2" in shown and "OSMS Data Explorer" in shown and "CC BY 4.0" in shown and "Nexon" in shown
+    assert "Maps: 364" in shown and "5275 IDs" in shown
+
+
+def test_items_and_maps_are_found_by_part_of_their_name(capsys):
+    assert cli.main(["items", "--find", "Red Potion"]) == 0
+    shown = capsys.readouterr().out
+    assert "2000000, 2000007" in shown and " Use " in shown and "https://meowdb.com/msclassic/item-db/270" in shown and "meowdb.com, run by NiaDB" in shown
+    assert cli.main(["items", "--find", "henesys"]) == 0
+    shown = capsys.readouterr().out
+    assert "Victoria Road / Henesys (Victoria Island, town)" in shown and "Warning Street / Henesys Dungeon Entrance" in shown and "maps: 19" in shown
 
 
 @pytest.mark.parametrize("names", [("Mystery Thin...", "Mystery Thing of Old"), ("Mystery Thing of Old", "Mystery Thin..."), ("Mystery Thin...", "Mystery Thing o...", "Mystery Thing of Old")])

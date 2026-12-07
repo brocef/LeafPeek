@@ -48,7 +48,7 @@ class ShopItem:
     name: str  # the game shortens long names
     price: int
     count: int | None = None  # None when the game shows none, as for what a shop always has
-    id: int | None = None  # meowdb's number, if the item is in the table
+    id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
     place: tuple[int, int, int, int] | None = field(default=None, compare=False)  # x, y, width and height in the window, in pixels of the interface
 
 
@@ -148,7 +148,7 @@ def slot(window: np.ndarray, side: int, row: int) -> np.ndarray:
     return window[y + row * PITCH:y + row * PITCH + 36, x:x + 36]
 
 
-def _rows(window: np.ndarray, x: int) -> tuple[ShopItem | None, ...]:
+def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None) -> tuple[ShopItem | None, ...]:
     found: list[ShopItem | None] = []
     for row in range(ROWS):
         top = FIRST + row * PITCH
@@ -161,7 +161,7 @@ def _rows(window: np.ndarray, x: int) -> tuple[ShopItem | None, ...]:
         if not name or not price:
             found.append(None)
             continue
-        item = items.named(name)
+        item = items.named(name, among)
         left, first = PICTURE[x]
         place = (left, first + row * PITCH, x + WIDTH - left, 36)
         found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row)), item.id if item else None, place))
@@ -203,7 +203,8 @@ class ShopReader(Reader):
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         if from_browser():  # then the exact colours below are found in a copy with the near ones put onto them
             area = snapped(area, COLOURS, NEAR)
-        return {"shop": Reading.of(Shop(_rows(area, STOCK), _rows(area, OWN), _own_tab(area), _buy_back(area), _mesos(area)))}
+        own_tab = _own_tab(area)  # what the player can sell is of that tab's category; the stock may be of any
+        return {"shop": Reading.of(Shop(_rows(area, STOCK), _rows(area, OWN, items.in_tab(own_tab)), own_tab, _buy_back(area), _mesos(area)))}
 
 
 EXTENSION = Extension("shop", panels=[ShopWindow()], readers=[ShopReader()], values=[ValueDefinition("shop", announced=False)])

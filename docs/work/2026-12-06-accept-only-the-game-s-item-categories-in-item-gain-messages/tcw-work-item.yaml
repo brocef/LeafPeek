@@ -1,0 +1,4 @@
+tcw-version: 4.3.0
+title: Accept only the game's item categories in item gain messages
+stage: request
+priority: medium

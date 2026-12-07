@@ -1,34 +1,21 @@
-# The table of items
+# Items
 
-The game's messages shorten long item names ("Horny Mushroo..."). `leafpeek/tables/items.json` says which item each one is, with its number on meowdb.com, so that LeafPeek and meowdb mean the same thing.
-
-It holds only items that were seen in the game.
+LeafPeek knows every item in the game from complete tables (`docs/game-data.md`), so names need no looking up. What it
+still learns in play is which **picture** is which item, because the inventory shows pictures, not names.
 
 ## What LeafPeek learns while playing
 
-`leafpeek run` records every item that the tables do not have, each one once, in `~/LeafPeekData/items/`: the name, the category, and where and when it was first seen (`seen.json`), and the item's own small picture. Names come from
-gain messages, shops and descriptions. A shortened name and the whole one count as one item. For a shortened name in a gain message it also saves a debug picture, which shows the monsters.
-
-It also learns which picture belongs to which name, and from then on recognises the item in the inventory:
+`leafpeek run` learns which picture belongs to which name, and from then on recognises the item in the inventory:
 
 - a shop shows the name beside the picture;
 - a description shows the name above the same picture at double size, so pointing at an unknown item once is enough.
 
 A picture that two items share gets no name, and a picture is only learned while nothing covers it. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because they share pictures.
+The pictures are kept in `~/LeafPeekData/items/`.
 
-`.venv/bin/leafpeek items` lists what is known and what is still to look up.
-
-## Looking items up
-
-NiaDB, who run meowdb.com, allow using individual facts with a link to the page they came from. Copying their list, and collecting data with scripts, needs their permission (design section 11; `meowdb.com/reuse`, checked 2026-12-03).
-So:
-
-1. Take only items from the list above, shortened names first.
-2. Search the web for the item on meowdb.com. If that does not give its number, read one page that links to it, such as a monster that drops it or a quest that needs it. Never read the whole item list
-   (`item-db/all`), and never fetch pages with a script.
-3. Check that no other item of the same category begins with the same letters. If one does, use the monsters in the debug picture. If it is still not certain, leave the item out: a wrong name is worse than a short one.
-   When several items really are shown the same way, add them all with the same `shown_as`, and LeafPeek will not guess.
-4. Add it to `items.json`, with the page used as `source` and today's date as `checked`, and run `.venv/bin/pytest tests/test_items.py`.
+A name seen in gain messages, shops or descriptions that the tables lack is recorded there too (`seen.json`), each one once. A shortened name and the whole one count as one item.
+For a shortened name in a gain message it also saves a debug picture, which shows the monsters. `.venv/bin/leafpeek items` lists such names under "not in the tables": run `leafpeek tables
+update`, and if a name is still missing, the source lacks it.
 
 ## The pictures of items
 

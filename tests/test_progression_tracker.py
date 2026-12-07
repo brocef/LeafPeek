@@ -45,12 +45,12 @@ def saved(folder):
 def test_nothing_counts_before_a_session_and_while_it_is_paused(player, tmp_path):
     player.after(5, exp=999, mesos=999, item="Firewood")
     player.press("Start session")
-    player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=367)
+    player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=4000020)
     player.press("Pause")
     player.after(600, exp=999, mesos=999, item="Firewood")
     assert "paused" in player.text() and "1 min 00 s" in player.text()
     player.press("Resume")
-    player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=367)
+    player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=4000020)
     shown = player.text()
     assert "2 min 00 s" in shown and "EXP gained              2,000" in shown and "mesos                   100" in shown and "2 × Charm of the Undead" in shown and "Firewood" not in shown
     player.press("End")
@@ -58,7 +58,7 @@ def test_nothing_counts_before_a_session_and_while_it_is_paused(player, tmp_path
     assert "ended" in player.text() and "2,000" in player.text() and "Start session" in player.text()
     (session,) = saved(tmp_path)
     assert (session["seconds"], session["exp"], session["mesos"]) == (120, 2000, 100)
-    assert session["items"] == [{"name": "Charm of the Undead", "id": 367, "count": 2}]
+    assert session["items"] == [{"name": "Charm of the Undead", "game_id": 4000020, "count": 2}]
     player.press("Start session")
     assert "EXP gained              0" in player.text()
 
@@ -221,3 +221,13 @@ def test_an_ended_session_can_be_cleared_and_stays_saved(player, tmp_path):
 def test_every_event_it_asks_for_reaches_the_session():
     asked = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text())["events"]
     assert set(asked) == set(main.plugin._functions)
+
+
+def test_a_session_saved_with_meowdbs_numbers_keeps_its_counts_and_drops_the_numbers(tmp_path):
+    (tmp_path / "current.json").write_text(json.dumps({"started": 1.0, "seconds": 60, "exp": 100, "exp_lost": 0, "mesos": 5,
+                                                        "items": [{"name": "Charm of the Undead", "id": 367, "count": 2}]}))
+    again = Player(tmp_path)
+    assert "2 × Charm of the Undead" in again.text()
+    again.press("End")
+    again.tracker.close()
+    assert saved(tmp_path)[0]["items"] == [{"name": "Charm of the Undead", "game_id": None, "count": 2}]

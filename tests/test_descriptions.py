@@ -37,7 +37,7 @@ def test_a_name_is_read_over_any_scenery(name, improved, gender):
 
 def test_an_improved_item_and_the_worn_one():
     found = read(picture(("Dark Avenger (F) (+12)", d.ORANGE), ("Iron Ore", d.WHITE))).value
-    assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dark Avenger", 12, "F", 1130), ("Iron Ore", 0, None, 414)]
+    assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dark Avenger", 12, "F", 1051016), ("Iron Ore", 0, None, 4010001)]
 
 
 def test_a_covered_name_is_never_read_as_another():

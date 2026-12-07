@@ -1,6 +1,8 @@
 tcw-version: 4.3.0
 name: Track progress in sessions
 Status: Partial
-Gaps: Mac only. Ended sessions are kept in a file, which nothing shows yet. EXP of a level-up that cannot be worked out is left out.
+Gaps: Mac only. Ended sessions are kept in a file, which nothing shows yet. EXP of
+  a level-up that cannot be worked out is left out. Items in sessions saved before
+  the game's IDs were used keep their counts but lose their IDs.
 Subject:
 - leafpeek.taxonomy/helper-library

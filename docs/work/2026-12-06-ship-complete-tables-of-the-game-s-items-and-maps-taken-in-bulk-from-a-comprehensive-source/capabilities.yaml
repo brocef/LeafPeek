@@ -1,0 +1,17 @@
+new:
+  - leafpeek.capabilities/game-data/items
+  - leafpeek.capabilities/game-data/maps
+changed:
+  - leafpeek.capabilities/tools/items
+  - leafpeek.capabilities/helpers/gain-messages
+  - leafpeek.capabilities/reading/learned-items
+  - leafpeek.capabilities/reading/shops
+  - leafpeek.capabilities/reading/item-descriptions
+  - leafpeek.capabilities/reading/inventory
+  - leafpeek.capabilities/plugins/progression-tracker
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/fixed-game-table
+  removed: []

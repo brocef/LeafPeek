@@ -1,0 +1,47 @@
+[
+ {
+  "id": 100000000,
+  "name": "Henesys",
+  "street_name": "Victoria Road",
+  "region": "Victoria Island",
+  "is_town": true,
+  "bgm": "x",
+  "map_mark": "x",
+  "exits": [],
+  "portals": [],
+  "npcs": [],
+  "minimap_url": "x",
+  "render_url": "x",
+  "map_mark_url": "x"
+ },
+ {
+  "id": 100010000,
+  "name": "A Hill West of Henesys ",
+  "street_name": "Victoria Road",
+  "region": "Victoria Island",
+  "is_town": false,
+  "bgm": "x",
+  "map_mark": "x",
+  "exits": [],
+  "portals": [],
+  "npcs": [],
+  "minimap_url": "x",
+  "render_url": "x",
+  "map_mark_url": "x"
+ },
+ {
+  "id": 1,
+  "name": "Mushroom Town - West Entrance",
+  "street_name": "Maple Road",
+  "region": "Maple Island",
+  "is_town": true,
+  "bgm": "x",
+  "map_mark": "x",
+  "exits": [],
+  "portals": [],
+  "npcs": [],
+  "minimap_url": "x",
+  "render_url": "x",
+  "map_mark_url": "x"
+ }
+]

@@ -60,7 +60,7 @@ class Description:
     name: str  # without (F), (M) and (+N), as in lists
     improved: int = 0  # the N of (+N)
     gender: str | None = None  # "F" or "M" when only they can wear it
-    id: int | None = None  # meowdb's number, if the item is in the table
+    id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
     equipment: Equipment | None = None  # None for other items, and when a part of it could not be read
     place: tuple[int, int, int, int] | None = None  # x, y, width and height of what was read, in the reader's area, in pixels of the interface
 
@@ -123,7 +123,7 @@ def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
         ink = ink[:, :filled[ends[0] if len(ends) else -1] + 1]
         texts = _all(14, ink)
         if len(texts) > 1:  # a point and a comma look alike
-            texts = tuple(t for t in texts if items.named(t))
+            texts = tuple(t for t in texts if items.known(t))
         found = re.fullmatch(r"(.+?)(?: \(([FM])\))?(?: \(\+(\d+)\))?", texts[0]) if len(texts) == 1 else None
         if found and (found[3] is not None) == (colour == ORANGE):
             return found[1], int(found[3] or 0), found[2], NAME + ink.shape[1]
@@ -227,9 +227,10 @@ class DescriptionReader(Reader):
             name = _name(one)
             if name is None:
                 return {"descriptions": Reading.none("unreadable")}
-            item = items.named(name[0])
-            *name, end = name
             equipment, bottom = _equipment(one) or (None, 14)
+            # Equipment when its stats, a gender or an improvement show; otherwise any category, since the stats of equipment can be unreadable
+            item = items.named(name[0], among={"Equip"} if equipment or name[1] or name[2] else None)
+            *name, end = name
             place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
             found.append(Description(*name, item.id if item else None, equipment, place))
         return {"descriptions": Reading.of(tuple(found))}

@@ -31,7 +31,7 @@ class Session:
         self.lost = 0  # EXP lost in deaths
         self._fall: tuple[float | None, int] = (None, 0)  # when the EXP last fell, and by how much
         self.items: Counter[str] = Counter()
-        self.ids: dict[str, int] = {}  # meowdb's numbers
+        self.ids: dict[str, int] = {}  # the game's IDs (docs/game-data.md)
         self.exp_rate, self.meso_rate = RateTracker(), RateTracker()
         self.running_since: float | None = None
         self._resumed_at: float | None = None
@@ -106,7 +106,7 @@ class Session:
 
     def to_json(self, now: float) -> dict:
         return {"started": self.started, "seconds": round(self.length(now)), "exp": self.exp, "exp_lost": self.lost, "mesos": self.mesos,
-                "items": [{"name": name, "id": self.ids.get(name), "count": count} for name, count in self.items.most_common()]}
+                "items": [{"name": name, "game_id": self.ids.get(name), "count": count} for name, count in self.items.most_common()]}
 
     @classmethod
     def of_json(cls, saved: dict) -> Session:
@@ -115,7 +115,8 @@ class Session:
         session.started, session.seconds, session.mesos = saved["started"], saved["seconds"], saved["mesos"]
         session.net, session.lost = saved["exp"] - saved["exp_lost"], saved["exp_lost"]
         session.items = Counter({i["name"]: i["count"] for i in saved["items"]})
-        session.ids = {i["name"]: i["id"] for i in saved["items"] if i["id"] is not None}
+        # Sessions saved before the game's IDs were used kept meowdb's numbers under "id"; those are left out.
+        session.ids = {i["name"]: i["game_id"] for i in saved["items"] if i.get("game_id") is not None}
         return session
 
 

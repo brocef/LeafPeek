@@ -1,0 +1,1 @@
+As a developer, I can look up any item in the game by its ID or by its name as the game shows it, whole or shortened, with its category; a name that several items share gives every candidate ID. The table comes complete from OSMS Data Explorer (docs/game-data.md).

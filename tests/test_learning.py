@@ -14,6 +14,7 @@ from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.learning import FRAME, OFTEN, Learner
 from leafpeek.engine.loop import Engine
+from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
 from leafpeek.frames import data
 from leafpeek.tables import items
@@ -147,3 +148,21 @@ def test_nothing_is_learned_or_named_from_a_browser_s_pictures(tmp_path):
     assert look(learner, screen(in_shop=art(1)), sold="Odd Leaf") == (None, [{"item": "Odd Leaf", "category": None, "seen_in": "shop"}])
     assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1, areas=browser) == (None, [])  # readings left as they were
     assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
+
+
+def test_a_gained_item_whose_name_several_items_share_is_not_new(tmp_path):
+    def gained(item, category):
+        return Event("item_gained", 1, 0.0, 1, {"item": item, "count": 1, "category": category, "id": None, "ids": []})
+
+    learner = Learner(SeenItems(tmp_path))
+    assert learner.gained([gained("Red Potion", "Use"), gained("Horny Mushroo...", "Etc")]) == []  # Red Potion has two IDs
+    assert learner.gained([gained("Made Up Thing", "Etc"), gained("Made Up Thing", "Etc")]) == [{"item": "Made Up Thing", "category": "Etc", "seen_in": "message"}]
+
+
+def test_a_learned_picture_is_named_within_the_inventory_s_tab(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_shop=art(3)), sold="Leaf")
+    for tab, expected in (("etc", 4000011), ("cash", None)):  # Leaf is an Etc item and a cash hat
+        readings = {"inventory": Reading.of(Inventory(tab, (Slot(place=(10, 50, 32, 32)),), None)), "shop": CLOSED, "descriptions": CLOSED}
+        done, _ = learner.complete(screen(in_inventory=art(3)), readings, AREAS)
+        assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].id) == ("Leaf", expected)

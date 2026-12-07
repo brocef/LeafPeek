@@ -1,1 +1,1 @@
-As a player or developer, new items that I see in shops, descriptions, messages and the inventory are recorded, each one once, and recognised from then on.
+As a player or developer, the pictures of items that I see in shops and descriptions are learned, each one once, and the items are recognised from then on in the inventory. Names seen that the tables lack are recorded, as a sign the tables need updating.

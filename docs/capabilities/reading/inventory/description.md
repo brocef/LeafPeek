@@ -1,1 +1,1 @@
-A program can read the open inventory: the chosen tab, the mesos, and the item and count of each visible slot.
+A program can read the open inventory: the chosen tab, the mesos, and each visible slot's item, count and game ID. The ID is none when several items of the chosen tab's category share the name (the decoration tab holds equipment), or, in the cash tab and when no tab can be told, when several items of any category do.

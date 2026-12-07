@@ -28,7 +28,7 @@ def _same(one: str, other: str) -> bool:
 
 
 def _in_table(name: str, category: str | None) -> bool:
-    return any(name == item.name or _same(name, item.name) and category in (None, item.category) for item in items.table())
+    return items.known(name) if not name.endswith("...") else items.known(name, category)
 
 
 class SeenItems:

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from browser_like import browser_like
+from leafpeek.builtin import shop as shop_module
 from leafpeek.builtin.gain_messages import font
 from leafpeek.builtin.shop import EXTENSION, PLAIN, SELECTED, Shop, ShopItem, digits
 from leafpeek.engine.analysis import analyse
@@ -58,7 +59,17 @@ def test_items_prices_and_mesos_are_read():
     shop = read(pixels).value
     assert shop.stock == (item("Red Potion", 50), item("Pure Water", 1120))
     assert shop.own == (item("Iron Ore", 20),)
+    assert [i.id for i in shop.stock + shop.own] == [None, 2022000, 4010001]  # two Red Potions share the name
     assert shop.mesos == 1203456
+
+
+def test_the_players_rows_are_named_within_the_chosen_tab(monkeypatch):
+    pixels = empty_shop()
+    write(pixels, STOCK, 0, "Leaf", 11)
+    write(pixels, OWN, 0, "Leaf", 11, SELECTED[0])
+    monkeypatch.setattr(shop_module, "_own_tab", lambda window: "etc")
+    found = read(pixels).value
+    assert (found.stock[0].id, found.own[0].id) == (None, 4000011)  # Leaf is also a cash hat; the own side is the Etc tab
 
 
 @pytest.mark.parametrize("width", [1, 3, 10, 40])
@@ -172,6 +183,7 @@ def test_a_shop_from_a_browser_is_found_and_read(start):
     shop = analyse(through_browser(a_shop(), *start, seed=sum(start)), [EXTENSION], browser=True)["shop"].value
     assert shop.stock == (item("Red Potion", 50), item("Pure Water", 1120))
     assert shop.own == (item("Iron Ore", 20),)
+    assert [i.id for i in shop.stock + shop.own] == [None, 2022000, 4010001]  # two Red Potions share the name
     assert shop.mesos == 1203456
 
 

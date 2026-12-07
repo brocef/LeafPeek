@@ -79,7 +79,7 @@ def test_a_line_that_is_first_read_later_is_told_then():
 def test_a_new_item_is_told_at_once():
     s = Screen()
     s.frame()
-    assert s.frame(POTION) == [("Orange Potion", 1, "Use", 271)]
+    assert s.frame(POTION) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
     assert s.frame() == []
     s.lines[0][0] = GainLine("item", 1, "Orange Potlon", "Use")
     assert s.frame() == []
@@ -93,7 +93,7 @@ def test_a_faded_item_needs_two_equal_readings():
     assert s.frame() == []
     s.lines[0][0] = POTION
     assert s.frame() == []
-    assert s.frame() == [("Orange Potion", 1, "Use", 271)]
+    assert s.frame() == [("Orange Potion", 1, "Use", 2000001, [2000001])]
 
 
 def test_messages_under_a_window_are_not_told_twice():

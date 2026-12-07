@@ -57,7 +57,7 @@ class Learner:
         return readings, new
 
     def gained(self, events: Iterable[Event]) -> list[dict]:
-        return [new for e in events if e.kind == "item_gained" and e.data["id"] is None for new in self._name(e.data["item"], e.data["category"], "message")]
+        return [new for e in events if e.kind == "item_gained" and items.identify(e.data["item"], e.data["category"]) is None for new in self._name(e.data["item"], e.data["category"], "message")]
 
     def _name(self, name: str, category: str | None, where: str) -> Iterator[dict]:
         if self.seen.add(name, category, where):
@@ -115,7 +115,7 @@ class Learner:
                     self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None)
                     self._matched.update(shown if len(shown) == 1 else ())
                 if name := self.seen.named(fingerprint):
-                    item = items.named(name)
+                    item = items.named(name, among=items.in_tab(value.tab))
                     slot = replace(slot, name=name, count=slots.count(picture), id=item.id if item else None)
             done.append(slot)
         return replace(value, slots=tuple(done))

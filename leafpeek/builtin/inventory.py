@@ -34,7 +34,7 @@ class Slot:
 
     name: str | None = None
     count: int | None = None
-    id: int | None = None  # meowdb's number, if the item is in the table
+    id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
     empty: bool = False
     place: tuple[int, int, int, int] | None = field(default=None, compare=False)  # x, y, width and height in the window, in pixels of the interface
 
@@ -62,7 +62,7 @@ class InventoryWindow(PanelDefinition):
         return PanelPlace(*found[0]) if len(found) == 1 else Reading.none("not_open")
 
 
-def _slot(picture: np.ndarray) -> Slot:
+def _slot(picture: np.ndarray, tab: str | None) -> Slot:
     if slots.is_empty(picture):
         return Slot(empty=True)
     known = items.pictured(slots.fingerprint(picture))
@@ -75,7 +75,7 @@ def _slot(picture: np.ndarray) -> Slot:
             known = items.pictured(fingerprint)
     if known is None:
         return Slot()
-    item = items.named(known)
+    item = items.named(known, among=items.in_tab(tab))
     return Slot(known, slots.count(picture), item.id if item else None)
 
 
@@ -105,8 +105,9 @@ class InventoryReader(Reader):
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         places = [(FIRST[0] + c * PITCH[0], FIRST[1] + r * PITCH[1]) for r in range(ROWS) for c in range(COLUMNS)]
-        found = tuple(replace(_slot(area[y:y + slots.SIZE, x:x + slots.SIZE]), place=(x, y, slots.SIZE, slots.SIZE)) for x, y in places)
-        return {"inventory": Reading.of(Inventory(_tab(area), found, _mesos(area)))}
+        tab = _tab(area)
+        found = tuple(replace(_slot(area[y:y + slots.SIZE, x:x + slots.SIZE], tab), place=(x, y, slots.SIZE, slots.SIZE)) for x, y in places)
+        return {"inventory": Reading.of(Inventory(tab, found, _mesos(area)))}
 
 
 EXTENSION = Extension("inventory", panels=[InventoryWindow()], readers=[InventoryReader()], values=[ValueDefinition("inventory", announced=False)])

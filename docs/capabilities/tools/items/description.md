@@ -1,1 +1,1 @@
-As a player or developer, I can see which items LeafPeek knows by their number on meowdb.com, and which of those that were seen are still to look up.
+As a player or developer, I can see where LeafPeek's tables of items and maps come from, look items and maps up by name, see which names seen in play the tables lack, and bring the tables up to date after a game patch.

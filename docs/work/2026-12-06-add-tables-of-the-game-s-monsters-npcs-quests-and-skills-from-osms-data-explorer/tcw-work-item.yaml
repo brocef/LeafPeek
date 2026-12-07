@@ -1,0 +1,4 @@
+tcw-version: 4.3.0
+title: Add tables of the game's monsters, NPCs, quests and skills from OSMS Data Explorer
+stage: request
+priority: medium

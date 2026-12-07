@@ -1,1 +1,1 @@
-A program can read an open NPC shop: the names, prices and counts on both sides, the chosen tabs, and the player's mesos.
+A program can read an open NPC shop: the names, prices and counts on both sides, the chosen tabs, the player's mesos, and each item's game ID. The ID is none when the name is not in the tables, is shortened, or is shared by several items: on the player's side, by several items of the chosen tab's category; on the shop's side, by any.

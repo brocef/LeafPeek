@@ -1,8 +1,12 @@
-"""Which item a message means. The table holds only items that were seen and looked up (docs/items.md), and nothing is looked up while running."""
+"""The game's items: every one, from `items.json`, which `leafpeek tables update` makes from OSMS Data Explorer's files
+(docs/game-data.md). Nothing is looked up while running. Also the kept pictures of items, which name them in the inventory
+(docs/items.md)."""
 
 from __future__ import annotations
 
 import json
+from bisect import bisect_left
+from collections.abc import Collection
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -13,33 +17,114 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Item:
-    id: int
+    """Every item of the game with one name in one category (docs/game-data.md). Several IDs can share a name: the male and
+    female versions of a piece of equipment, or two potions."""
     name: str
-    category: str
-    source: str
-    checked: str
-    shown_as: str = ""
+    category: str  # "Equip", "Use", "Setup", "Etc" or "Cash", as the inventory's tabs and the gain messages name them
+    ids: tuple[int, ...]
+    sub_category: str  # the first ID's, when several share the name
+    cash: bool  # whether any of its IDs is sold in the Cash Shop
+
+    @property
+    def id(self) -> int | None:
+        """The game's ID, or None when several items have this name."""
+        return self.ids[0] if len(self.ids) == 1 else None
+
+
+@dataclass(frozen=True)
+class _Index:
+    by_key: dict[tuple[str, str], Item]
+    by_name: dict[str, tuple[Item, ...]]
+    by_id: dict[int, Item]
+    names: dict[str, tuple[str, ...]]  # each category's names, sorted, for shortened names
+
+
+@cache
+def _index() -> _Index:
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for record in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"]:
+        groups.setdefault((record["name"], record["category"]), []).append(record)
+    by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found)) for key, found in groups.items()}
+    by_name: dict[str, tuple[Item, ...]] = {}
+    names: dict[str, list[str]] = {}
+    for (name, category), item in by_key.items():
+        by_name[name] = (*by_name.get(name, ()), item)
+        names.setdefault(category, []).append(name)
+    return _Index(by_key, by_name, {i: item for item in by_key.values() for i in item.ids}, {c: tuple(sorted(n)) for c, n in names.items()})
 
 
 @cache
 def table() -> tuple[Item, ...]:
-    return tuple(Item(**entry) for entry in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"])
+    return tuple(_index().by_key.values())
 
 
-def _matching(shown: str, category: str) -> list[Item]:
-    return [item for item in table() if item.category == category and shown in (item.name, item.shown_as)]
+# The decoration tab holds the Cash Shop's equipment, whose IDs start with 1 (seen by the project owner, 2026-12-06)
+TABS = {"equip": frozenset({"Equip"}), "use": frozenset({"Use"}), "setup": frozenset({"Setup"}), "etc": frozenset({"Etc"}), "deco": frozenset({"Equip"})}
+
+
+def in_tab(tab: str | None) -> frozenset[str] | None:
+    """The categories of the items an inventory or shop tab holds: None (any) for the cash tab, whose items are of several
+    kinds, and when the tab is not known."""
+    return TABS.get(tab or "")
+
+
+def by_id(item_id: int) -> Item | None:
+    return _index().by_id.get(item_id)
+
+
+def named(name: str, among: Collection[str] | None = None) -> Item | None:
+    """The item with this full name, in one of the categories `among` (any, when None), or None when there is none or it
+    is in several of them."""
+    found = [item for item in _index().by_name.get(name, ()) if among is None or item.category in among]
+    return found[0] if len(found) == 1 else None
+
+
+def _beginning(prefix: str, category: str, most: int) -> list[str]:
+    """Up to `most` names of the category that begin with `prefix`."""
+    names = _index().names.get(category, ())
+    found = []
+    for name in names[bisect_left(names, prefix):]:
+        if not name.startswith(prefix) or len(found) == most:
+            break
+        found.append(name)
+    return found
 
 
 def identify(shown: str, category: str) -> Item | None:
-    """The item with this name in a message, or None when it is not in the table or could be several."""
-    found = _matching(shown, category)
-    return found[0] if len(found) == 1 else None
+    """The item a message names, whole or shortened ("Horny Mushroo..."), or None when it is not in the tables or could be
+    several names."""
+    if item := _index().by_key.get((shown, category)):
+        return item
+    if shown.endswith("...") and len(found := _beginning(shown[:-3], category, 2)) == 1:
+        return _index().by_key[(found[0], category)]
+    return None
 
 
-def named(name: str) -> Item | None:
-    """The only item with this full name, or None."""
-    found = [item for item in table() if item.name == name]
-    return found[0] if len(found) == 1 else None
+def known(shown: str, category: str | None = None) -> bool:
+    """Whether the tables have this name, whole or shortened, in the category (any, when None), even if it could be several items."""
+    categories = _index().names if category is None else (category,)
+    if any((shown, c) in _index().by_key for c in categories):
+        return True
+    return shown.endswith("...") and any(_beginning(shown[:-3], c, 1) for c in categories)
+
+
+MEOWDB_ITEMS = "https://meowdb.com/msclassic/item-db/{}"
+MEOWDB = Path(__file__).with_name("meowdb.json")
+
+
+@cache
+def _meowdb() -> dict[int, int]:
+    """Game ID to meowdb's number, for linking to its pages only. Nothing else uses it, and it may be removed (docs/game-data.md)."""
+    try:
+        return {int(k): v for k, v in json.loads(MEOWDB.read_text(encoding="utf-8"))["items"].items()}
+    except FileNotFoundError:
+        return {}
+
+
+def meowdb_url(item_id: int | None) -> str | None:
+    """The item's page on meowdb.com, when it is known."""
+    number = _meowdb().get(item_id) if item_id is not None else None
+    return MEOWDB_ITEMS.format(number) if number is not None else None
 
 
 @cache

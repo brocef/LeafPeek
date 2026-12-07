@@ -1,8 +1,10 @@
 tcw-version: 4.3.0
 name: Be told about each EXP, meso and item message
 Status: Partial
-Gaps: Only with UI Size Ideal or an unenlarged interface, and only the messages seen so far. Long item names are shortened
-  by the game, and are only whole for items in the table of items. About one item message in ten is missed, when something bright or moving
-  is behind the name.
+Gaps: Only with UI Size Ideal or an unenlarged interface, and only the messages seen
+  so far. Long item names are shortened by the game; a shortened name that begins
+  several names of its category is told as shown. A name several items share is told
+  without a single ID. About one item message in ten is missed, when something bright
+  or moving is behind the name.
 Subject:
 - leafpeek.taxonomy/helper-library

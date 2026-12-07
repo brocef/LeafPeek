@@ -1,7 +1,5 @@
 tcw-version: 4.3.0
-name: List the items that were seen and are known
-Status: Partial
-Gaps: Items are looked up by hand, one at a time, as docs/items.md says. The table keeps each known item's picture, for reading browsers'
-  pictures; five known items have none yet.
+name: See and update the tables of items and maps
+Status: Supported
 Subject:
 - leafpeek.taxonomy/helper-library
