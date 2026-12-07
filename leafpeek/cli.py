@@ -19,10 +19,10 @@ def _commands() -> list[Command]:
     # Imported here so that `leafpeek --version` stays fast and a missing optional package only affects the
     # subcommand that needs it.
     from leafpeek.host import process
-    from leafpeek.tools import browser_app, browser_check, browser_share, build_templates, collect, doctor, events, info, items, label, overlay, read, record, rules, run, tables
+    from leafpeek.tools import browser_app, browser_check, browser_share, build_templates, collect, doctor, events, info, items, label, minimap_font, overlay, read, record, rules, run, tables
 
     return [run.COMMAND, overlay.COMMAND, read.COMMAND, events.COMMAND, record.COMMAND, collect.COMMAND, info.COMMAND, items.COMMAND, tables.COMMAND, label.COMMAND,
-            build_templates.COMMAND, doctor.COMMAND, rules.COMMAND, browser_check.COMMAND, browser_share.COMMAND, browser_app.COMMAND, process.COMMAND]
+            build_templates.COMMAND, minimap_font.COMMAND, doctor.COMMAND, rules.COMMAND, browser_check.COMMAND, browser_share.COMMAND, browser_app.COMMAND, process.COMMAND]
 
 
 def build_parser() -> argparse.ArgumentParser:

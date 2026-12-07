@@ -9,7 +9,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from leafpeek.builtin import descriptions, gain_messages, inventory, shop, status_bar
+from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, shop, status_bar
 from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
@@ -22,7 +22,7 @@ from leafpeek.platform.base import CaptureReason
 from leafpeek.tables.seen import SeenItems
 
 log = logging.getLogger("leafpeek")
-BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION)
+BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION, minimap.EXTENSION)
 FAILING = 3.0  # seconds without pictures, for no visible reason, before saying so
 
 

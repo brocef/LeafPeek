@@ -1,0 +1,1 @@
+The minimap is read only when fully drawn. When the game fades it (seen in m0-kill-2026-12-02, own-shop-open and the map-change recordings), its "WORLD" button is not found and the map is reported as not open. Read the faded minimap too, or report it as faded, from those recordings. Follow-up of the map-name item.

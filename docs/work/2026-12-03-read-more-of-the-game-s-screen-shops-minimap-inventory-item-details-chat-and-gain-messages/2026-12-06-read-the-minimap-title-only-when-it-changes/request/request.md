@@ -1,0 +1,1 @@
+The minimap reader runs every pass (under 5 ms). Design 6.4 describes a cheap changed(area, last_area) check so that a reader runs only when its area changes, or every 30 seconds; no reader has it. Build it for the minimap reader. Follow-up of the map-name item.

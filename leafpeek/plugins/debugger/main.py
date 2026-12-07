@@ -19,6 +19,8 @@ LABELS = {
     "hp_text": (lambda v: f"{v['hp']}/{v['hp_max']}", 0, 1),
     "mp_text": (lambda v: f"{v['mp']}/{v['mp_max']}", 0, 1),
     "exp_text": (lambda v: f"{v['exp']} {v['exp_percent']}%", 0, 1),
+    # below the minimap, which is at the top of the picture
+    "minimap": (lambda v: f"{v['map']['street']}: {v['map']['name']}" + (f" #{v['map']['id']}" if v["map"]["id"] else ""), -80, 0),
 }
 
 

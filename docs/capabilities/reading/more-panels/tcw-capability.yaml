@@ -1,5 +1,10 @@
 tcw-version: 4.1.2
 name: Read the minimap and party list
-Status: Missing
+Status: Partial
 Subject:
 - leafpeek.taxonomy/panel-finding
+Gaps: The party size is not read. The compact minimap shows no name, and a faded minimap
+  is not found. The full minimap's title is read only where its letters were recorded
+  (58 letters, enough for 318 of the 359 titles, so far; the rest need G, ' or Y);
+  the minimized bar reads all but the one title with *. Not from a browser's screen
+  sharing.

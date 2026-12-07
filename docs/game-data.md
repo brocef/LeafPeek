@@ -11,7 +11,7 @@ name every item and map the game shows, not only those someone happened to see (
 
 `leafpeek items` shows where the tables come from and how many records they hold; `leafpeek items --find <text>` looks
 items and maps up by name. Programs use `leafpeek.tables.items` (`named`, `identify`, `by_id`) and
-`leafpeek.tables.maps` (`by_id`, `titled`).
+`leafpeek.tables.maps` (`by_id`, `titled`). The minimap's reader gives a map only when `titled` has its title.
 
 ## Source and credit
 

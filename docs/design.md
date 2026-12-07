@@ -150,7 +150,7 @@ pictures; never a window handle or any path back to the game's computer.
   definition** saying how to find it and where its areas are.
 - **Area**: a rectangle inside a panel that one reader reads, for example the EXP numbers.
 - **Reader**: a small module that reads one area, for example the EXP numbers on the status bar.
-- **Value**: one named thing the framework knows, such as `exp`, `level` or `map_name`. Every value has a **value
+- **Value**: one named thing the framework knows, such as `exp`, `level` or `map`. Every value has a **value
   definition** saying its type and how changes to it are accepted (section 7.2).
 - **Reading**: one result from a reader: a value or `None`, the frame it came from, and the reason when it is
   `None`. A reader never guesses.
@@ -576,8 +576,8 @@ result not in the list is `None`.
 
 **Readers that run only when needed.** A reader can supply a cheap `changed(area, last_area)` check. The loop then
 runs the full reader only when that check says the area changed, plus at its `interval` as a safety net. The map
-name reader uses this: it compares the minimap title area with the last pass, and reads the name only when that
-area changes, or every 30 seconds.
+name reader is meant to use this: it would compare the minimap title area with the last pass, and read the name only when that
+area changes, or every 30 seconds. Not built yet: no reader has the check, and the minimap's reader takes under 5 ms a pass.
 
 ### 6.5 Built-in panels and readers
 
@@ -585,7 +585,14 @@ These ship with the framework and are added through the same extension interface
 
 - **Status bar**: EXP (number and percentage, or percentage only, because the game can show either format),
   level, HP (current/max), MP (current/max), character name and job.
-- **Minimap**: map name.
+- **Minimap**: the map, as one value, `map`: the `Map` from the table of the game's maps (`leafpeek/tables/maps.json`, with its
+  ID, name, street, region and whether it is a town), or a `MapTitle` with every ID when maps share the title, such as Hidden
+  Street's "Coconut Harvest". The minimap is found by its "WORLD" button, and its state by the "–" and "+" beside it. Minimized,
+  its one-line bar "Street: Name" is read with the pixel letters of names (the gap before the colon is not
+  fixed: 2 to 5 empty columns, as in "Dungeon:" and "Victoria Road :", so the street is read up to its last ink, alone; no street
+  begins with another, so a cover over a street's end cannot leave another real street); full, its two lines are read with the minimap's own
+  letters (section 9). Compact, it shows no name: the reason is `no_name_shown`. A faded minimap is not found (`not_open`). A title
+  is given only when it is read exactly, nothing covers its end, and it is in the table (`not_in_table` otherwise).
 - **Inventory** (when open): mesos.
 - **Inventory** (when open): the chosen tab, the mesos, and the item and count of each visible slot, as one value, `inventory`. Items are recognised by a fingerprint of their picture (`leafpeek/tables/pictures.json`),
   which is the same in the inventory and in shops. Equipment improved with a scroll looks the same; its description tells them apart. A slot is known, empty or unknown, and a count that the mouse hides in part is not read.
@@ -691,7 +698,7 @@ Every value the framework knows about has a definition, supplied by whoever supp
 ```python
 @dataclass
 class ValueDefinition:
-    name: str                          # "exp", "map_name", or an extension's own, e.g. "mybuffs.active"
+    name: str                          # "exp", "map", or an extension's own, e.g. "mybuffs.active"
     type: type                         # int, str, a dataclass, ...
     frequent: bool                     # True: changes many times a minute (affects queue limits, section 7.6)
     identity: bool = False             # True: identifies the character (only the character name)
@@ -997,8 +1004,11 @@ bar and keeps the one that reads it cleanly. A setting can force a particular fo
 shared by every font set. Display-mode detection uses only artwork, so it never depends on the font set.
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
-font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text, and did not
-identify the map name's font.
+font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
+(2026-12-06) is in smoothed white letters with a shadow, on a light blue panel. Each pixel is taken as ink when it is at least
+half way from the panel's colour to white, which gives the same letters on any panel. At that level a letter can fall into
+several pieces, such as the two strokes of an H, so its letters (`builtin/templates/minimap.json`) are learned with
+`leafpeek minimap-font` from recordings whose titles a person names, and matched from their first piece to their last. Single pictures saved with the overlay's Capture button serve as well as recordings. As of 2026-12-07 it has 58 letters, enough for 318 of the 359 titles (the rest need G, ' or Y); the minimized bar's letters cover 358 (all but the one with `*`).
 
 ## 10. Templates
 
@@ -1097,7 +1107,7 @@ engine.start()                                   # runs in the background and re
 def level(event):
     print(f"Level {event.new} at {event.time}")
 
-sub = engine.subscribe(["value_changed:map_name", "panel_hidden"])   # polling, for programs with windows
+sub = engine.subscribe(["value_changed:map", "panel_hidden"])   # polling, for programs with windows
 for event in sub.poll(): ...
 
 state = engine.state.snapshot()                  # current values at any time, from any thread
@@ -1126,9 +1136,9 @@ from leafpeek.app import connect
 
 peek = connect()                                # the host passes the address and token; or connect("ws://...")
 
-@peek.on("value_changed:map_name")
+@peek.on("value_changed:map")
 def moved(event):
-    print("Now in", event.new)
+    print("Now in", event.new.name)
 
 peek.run_forever()                              # or peek.subscribe(...).poll() from a window's own timer
 ```
@@ -1630,7 +1640,7 @@ play passes the rare-event checks with correct final values and totals.
 
 The app protocol and its Python kit, the recent-events buffer and resuming, the host with its app and extension
 manager, worker processes for extensions, and adding and removing both while running. The EXP tracker becomes an
-app, and a second app that uses no EXP (a map-visit log, from `map_name` and session events) is added. The
+app, and a second app that uses no EXP (a map-visit log, from `map` and session events) is added. The
 built-in map name, mesos and party size readers.
 
 **Done when** the isolation tests and protocol tests in section 14.4 pass, both apps can be installed, started

@@ -1,0 +1,1 @@
+The minimap's map name is not read from a browser's screen sharing, whose colours are near the game's but not exact: the WORLD button is found exactly, and the bar's grey and the full title's panel are compared exactly. Follow-up of the map-name item.

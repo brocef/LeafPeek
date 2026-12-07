@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: Read the map name from the minimap, checked against a table of the game's maps
-stage: request
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages
 blocked-by:

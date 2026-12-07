@@ -1,0 +1,159 @@
+"""`leafpeek minimap-font`: learns the letters of the full minimap's title from recordings whose titles a person names.
+
+Each `--title RECORDING "Street" "Name"` says that every frame of the recording showing the full minimap shows that title. A recording
+whose frames show more than one title is refused; give a range of its frames as `RECORDING:FIRST-LAST`. A title that is not in the table
+of the game's maps is refused too.
+
+A letter can fall apart into several pieces of ink, such as the two strokes of an H, so each word's pieces are grouped into its letters.
+A grouping is taken only when exactly one fits the letters already known and gives the same ink for a letter each time it appears. Words
+that cannot be settled yet are tried again after the others have taught more letters. Nothing is written when a letter would get two
+different inks.
+"""
+
+from __future__ import annotations
+
+import argparse
+from itertools import combinations
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from leafpeek.builtin import minimap
+from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
+from leafpeek.engine.glyphs import columns
+from leafpeek.frames import data
+from leafpeek.tables import maps
+
+Line = tuple[np.ndarray, str]  # a line's ink, and its text
+
+
+def lines_of(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """The full title's two lines in one frame, or None when the frame does not show the full minimap."""
+    areas: dict[str, ReadArea] = {}
+    analyse(pixels, [minimap.EXTENSION], areas=areas)
+    if "minimap" not in areas:
+        return None
+    area = areas["minimap"]
+    x, y = corner(area)
+    top = interface(pixels, area)[y:y + area.height // area.scale, x:x + area.width // area.scale]
+    found = minimap._button(top)
+    if found is None or minimap.state(top, *found) != "full":
+        return None
+    return minimap.title_lines(top, *found)
+
+
+def frames(source: str) -> list[Path]:
+    name, _, part = source.partition(":")
+    paths = sorted((data.recording_path(name) / "frames").glob("*.png"))
+    if part:
+        first, last = (int(n) for n in part.split("-"))
+        paths = [p for p in paths if first <= int(p.stem) <= last]
+    return paths
+
+
+def titled_lines(source: str, street: str, name: str) -> list[Line]:
+    if not maps.titled(street, name):
+        raise SystemExit(f"{street}: {name} is not a title in the table of the game's maps")
+    seen = {}
+    for path in frames(source):
+        found = lines_of(cv2.imread(str(path)))
+        if found is not None:
+            seen[found[0].tobytes() + found[1].tobytes()] = found
+    if not seen:
+        raise SystemExit(f"{source}: no frame shows the full minimap")
+    if len(seen) > 1:
+        raise SystemExit(f"{source}: its frames show {len(seen)} different titles; give a range of frames, as {source}:FIRST-LAST")
+    street_ink, name_ink = next(iter(seen.values()))
+    return [(street_ink, street), (name_ink, name)]
+
+
+def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
+    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps."""
+    runs = columns(ink)
+    spaces = text.count(" ")
+    gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
+    if len(runs) < len(text.replace(" ", "")):
+        return None
+    order = sorted(range(len(gaps)), key=lambda i: -gaps[i])
+    cuts = sorted(order[:spaces])
+    if spaces and len(gaps) > spaces and gaps[order[spaces - 1]] <= gaps[order[spaces]]:
+        return None
+    words, start = [], 0
+    for cut in cuts:
+        words.append(runs[start:cut + 1])
+        start = cut + 1
+    words.append(runs[start:])
+    return words, [gaps[c] for c in cuts]
+
+
+def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: dict[str, np.ndarray]):
+    """Every way to group the word's pieces into its letters that fits the known letters, as (letter inks, gaps between letters)."""
+    for cuts in combinations(range(1, len(runs)), len(word) - 1):
+        bounds = [0, *cuts, len(runs)]
+        inks: dict[str, np.ndarray] = {}
+        fits = True
+        for c, a, b in zip(word, bounds, bounds[1:]):
+            piece = ink[:, runs[a][0]:runs[b - 1][1]]
+            ref = known.get(c, inks.get(c))
+            if ref is not None and (ref.shape != piece.shape or not (ref == piece).all()):
+                fits = False
+                break
+            inks[c] = piece
+        if fits:
+            yield inks, [runs[b][0] - runs[b - 1][1] for b in cuts]
+
+
+def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont, list[str]]:
+    """The font with what the lines teach, and the words it could not settle."""
+    known = dict(font.letters)
+    letter_gaps, space_gaps = set(font.letter_gaps), set(font.space_gaps)
+    pending = []
+    for ink, text in lines:
+        split = _words(ink, text)
+        if split is None:
+            raise SystemExit(f"{text!r}: its spaces are not the widest gaps between its letters")
+        words, spaces = split
+        space_gaps.update(spaces)
+        pending += [(ink, runs, word) for runs, word in zip(words, text.split(" "))]
+    while True:
+        left = []
+        for ink, runs, word in pending:
+            found = list(_groupings(ink, runs, word, known)) if len(runs) >= len(word) else []
+            if not found:
+                raise SystemExit(f"{word!r}: no grouping of its {len(runs)} pieces fits the letters already known")
+            if len(found) == 1:
+                inks, gaps = found[0]
+                known.update(inks)
+                letter_gaps.update(gaps)
+            else:
+                left.append((ink, runs, word))
+        if len(left) == len(pending):
+            break
+        pending = left
+    return minimap.TitleFont(known, frozenset(letter_gaps), frozenset(space_gaps)), [w for _, _, w in pending]
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--title", nargs=3, action="append", required=True, metavar=("RECORDING", "STREET", "NAME"),
+                        help="a recording (or RECORDING:FIRST-LAST) whose frames show this title on the full minimap")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be learned, and write nothing")
+
+
+def _run(args: argparse.Namespace) -> int:
+    lines = [line for source, street, name in args.title for line in titled_lines(source, street, name)]
+    before = minimap.title_font()
+    font, unsettled = learn(lines, before)
+    new = sorted(set(font.letters) - set(before.letters))
+    print(f"letters: {len(font.letters)} ({len(new)} new: {''.join(new)})")
+    print(f"gaps between letters: {sorted(font.letter_gaps)}; between words: {sorted(font.space_gaps)}")
+    if unsettled:
+        print(f"not settled yet, for want of other titles: {', '.join(unsettled)}")
+    if not args.dry_run:
+        import json
+        minimap.TITLE_FONT.write_text(json.dumps(font.dump(), indent=1) + "\n", encoding="utf-8")
+        print(f"wrote {minimap.TITLE_FONT}")
+    return 0
+
+
+COMMAND = ("minimap-font", "learn the full minimap title's letters from recordings whose titles you name", _arguments, _run)
