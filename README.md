@@ -89,7 +89,7 @@ the game's names are © Nexon.
 `leafpeek browser-share` keeps one such share running, for `leafpeek browser-check --shared` and `leafpeek browser-app` to read as
 often as needed while LeafPeek is changed (`docs/displays.md`).
 
-`Engine(helpers=["gains"])` adds an event for each EXP, meso and item message at the bottom right of the game (`exp_received`, `mesos_gained`, `item_gained`).
+`Engine(helpers=["gains"])` adds an event for each EXP, meso and item message at the bottom right of the game (`exp_received`, `mesos_gained`, `item_gained`). An item name that is not in the game's item table is a misreading and is told as `item_not_in_table` instead.
 `examples/gains.py` prints them.
 
 LeafPeek reads the game at every window size and in full screen when the game's **UI Size is Ideal**. (800 × 600 has not been tried.) Under Default, most sizes enlarge the interface with smoothing, which is not supported yet.
@@ -105,7 +105,7 @@ While the mouse is on an item, `snapshot()["descriptions"]` holds its descriptio
 
 `leafpeek run` reads the running game and starts the plugins, which draw on top of it (`docs/plugins.md`). The core and plugins also run without an overlay, for example on a server (`docs/displays.md`). Two come with LeafPeek: the Debugger shows what is read and where, and the
 Progression Tracker counts EXP, mesos and items in sessions. Buttons on the game hide everything, change the text size, turn each plugin on and off, save the picture on screen (Capture), and shut LeafPeek down.
-When something cannot be read for 5 seconds, it saves a picture of the game in `~/LeafPeekData/debug`, with a file that says what failed.
+When something cannot be read for 5 seconds, it saves a picture of the game in `~/LeafPeekData/debug`, with a file that says what failed. For a message at the bottom right that cannot be read, or that names an item the table does not have, it saves a picture of the message area alone.
 It saves a recording of each level-up, death and unknown level number, starting 10 seconds before. `--record` records everything. A program that is not a plugin can draw there too (Mac only):
 
 ```python

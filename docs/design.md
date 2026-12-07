@@ -972,7 +972,7 @@ anything being announced, and returns to alive without `revived`.
 
 `Gains` tells each EXP, party bonus, meso and item message once (`exp_received`, `mesos_gained`, `item_gained`). The reader gives the lines on screen, newest first, as the value
 `gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
-out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds.
+out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`.
 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring

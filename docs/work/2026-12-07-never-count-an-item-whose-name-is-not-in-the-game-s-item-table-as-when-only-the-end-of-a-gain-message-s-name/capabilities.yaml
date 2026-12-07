@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/helpers/gain-messages
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/reading/learned-items
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

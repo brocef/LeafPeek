@@ -202,3 +202,21 @@ def test_no_single_missing_picture_changes_the_total():
             if i != missing:
                 helper.on_observation([], {"gain_lines": lines}, lambda kind, **d: amounts.append(d["amount"] if kind == "exp_received" else 0))
         assert sum(amounts) == 1012, f"without the picture at {seen[missing].read_at}"
+
+
+@pytest.mark.parametrize("line", [GainLine("item", 1, "ur", "Etc"), GainLine("item", 1, "a", "Etc"), GainLine("item", 1, "Orange Potion", "Etcc")])
+def test_a_name_the_table_does_not_have_is_not_counted(line):
+    s = Screen()
+    s.frame()
+    assert s.frame(line) == []
+    told = [e for e in s.events if e.kind == "item_not_in_table"]
+    assert [(e.data["item"], e.data["count"], e.data["category"]) for e in told] == [(line.item, 1, line.category)]
+    assert s.frame() == [] and len([e for e in s.events if e.kind == "item_not_in_table"]) == 1  # told once
+
+
+def test_whole_and_shortened_names_from_the_table_are_counted():
+    s = Screen()
+    s.frame()
+    assert s.frame(GainLine("item", 2, "Lupin's Ban...", "Etc")) == [("Lupin's Banana", 2, "Etc", 4000031, [4000031])]
+    assert s.frame(GainLine("item", 1, "Blue Potion", "Use")) == [("Blue Potion", 1, "Use", None, [2000003, 2000008])]
+    assert not [e for e in s.events if e.kind == "item_not_in_table"]

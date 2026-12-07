@@ -19,6 +19,7 @@ log = logging.getLogger("leafpeek")
 UNREAD = 5  # seconds for which the level must be unreadable; the mouse pointer can rest on it for a while
 APART = 600  # seconds between two recordings of an unreadable level
 CAPTURE_SHOWN = 5  # seconds for which the overlay says what the Capture button did
+MESSAGES_APART = 60  # seconds between two pictures of the message area
 FAILING, PICTURES_APART = 5, 60  # seconds for which reading must fail before a debug picture is saved, and between two pictures of the same failure
 
 
@@ -69,12 +70,12 @@ class Failures:
         return {}
 
 
-def save_picture(seen: Observation, failed: Mapping[str, str]) -> None:
-    """Saves a debug picture on a thread of its own, since writing takes longer than the overlay may wait."""
+def save_picture(seen: Observation, failed: Mapping[str, str], area: ReadArea | None = None) -> None:
+    """Saves a debug picture, of the whole game or of one area, on a thread of its own, since writing takes longer than the overlay may wait."""
 
     def save() -> None:
         try:
-            debug.save(seen, failed)
+            debug.save(seen, failed) if area is None else debug.save_area(seen, area, failed)
         except Exception:  # a full disk must not end the program
             log.exception("a debug picture could not be saved")
 
@@ -85,8 +86,9 @@ class Watcher:
     def __init__(self, engine: Engine, clips: Clips, record: bool = False) -> None:
         """With `record`, everything is recorded."""
         self._engine, self._clips, self._record = engine, clips, record
-        self._events = engine.subscribe(("new_item", "level_up", "died"))
+        self._events = engine.subscribe(("new_item", "item_not_in_table", "level_up", "died"))
         self._moments, self._failures = Moments(), Failures()
+        self._message_saved = -math.inf  # when the message area was last saved
 
     @property
     def notice(self) -> str:
@@ -100,6 +102,11 @@ class Watcher:
         for event in new:
             if event.kind == "new_item" and event.data["seen_in"] == "message" and event.data["item"].endswith("..."):
                 self._picture({"item": event.data["item"]})  # the monsters in it help to find out what dropped
+            elif event.kind == "item_not_in_table":
+                self._messages(now, {"item_not_in_table": event.data["item"]}, force=True)
+        unread = self._engine.state.snapshot().get("gain_unread")
+        if unread is not None and unread.visible and unread.value:
+            self._messages(now, {"gain_unread": ", ".join(map(str, unread.value))})
         if self._record and not (self._clips.saving or self._clips.failed):
             self._clips.save("session", until_closed=True)
         for what in self._moments.of(new, areas, now):
@@ -107,6 +114,15 @@ class Watcher:
         seen = self._clips.latest
         if failed := self._failures.of(areas if seen is not None and seen.pixels is not None else None, now):
             self._picture(failed)
+
+    def _messages(self, now: float, failed: Mapping[str, str], force: bool = False) -> None:
+        """A picture of the message area alone: an item the table does not have (always), or a line that could not be read (at most once a
+        minute, since on busy backgrounds about one item line in ten cannot be read)."""
+        area, seen = self._engine.state.areas().get("gain_lines"), self._clips.latest
+        if area is None or seen is None or seen.pixels is None or not force and now - self._message_saved < MESSAGES_APART:
+            return
+        self._message_saved = now
+        save_picture(seen, failed, area)
 
     def _picture(self, failed: Mapping[str, str]) -> None:
         if (seen := self._clips.latest) is not None and seen.pixels is not None:

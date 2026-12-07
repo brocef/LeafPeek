@@ -22,6 +22,7 @@ COLOURS = (np.array([32.0, 255.0, 255.0]), np.array([255.0, 255.0, 255.0]))  # y
 PHRASES = {"exp": "You received EXP (+", "party_exp": "Bonus EXP for PARTY (+", "mesos": "You have gained mesos (+"}
 ITEM = re.compile(r"(.+) x(\d+) earned\. \((\w+)\)")
 FAINTEST = 0.45  # weaker lines are not read
+FRESH = 0.85  # a line this strong, ending in a bracket, should have been read: it is told as unread
 SLACK = 8  # how far ink may be from the range
 
 
@@ -169,6 +170,14 @@ def _item(line: np.ndarray) -> GainLine | None:
     return None
 
 
+def _unread(line: np.ndarray) -> bool:
+    """Whether a line that was not read ends in a fresh bracket, as every message LeafPeek reads does: a message of another kind, or one
+    it could not read."""
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - _advance(")"))
+    top = line[bracket][:, 1:].min() / 255
+    return top >= FRESH and any(_in_range(line, colour, top)[bracket].all() and not _in_range(line, colour, top)[_shadow(bracket)].any() for colour in COLOURS)
+
+
 def _first_column(ink: np.ndarray) -> int:
     """Where the text starts: after the last 8 empty columns in a row."""
     filled = ink.any(axis=0)
@@ -180,12 +189,14 @@ def _first_column(ink: np.ndarray) -> int:
 
 
 class GainLines(Reader):
-    name, panel, area, produces = "gain_lines", "gain_messages", "lines", ("gain_lines",)
+    name, panel, area, produces = "gain_lines", "gain_messages", "lines", ("gain_lines", "gain_unread")
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         pixels = area.astype(float)
-        lines = (pixels[top:top + ROWS] for top in range(PITCH * (LINES - 1), -1, -PITCH))
-        return {"gain_lines": Reading.of(tuple(_phrase(line) or _item(line) for line in lines))}
+        lines = [pixels[top:top + ROWS] for top in range(PITCH * (LINES - 1), -1, -PITCH)]
+        read = tuple(_phrase(line) or _item(line) for line in lines)
+        unread = tuple(place for place, (line, found) in enumerate(zip(lines, read)) if found is None and _unread(line))
+        return {"gain_lines": Reading.of(read), "gain_unread": Reading.of(unread)}
 
 
-EXTENSION = Extension("gain_messages", panels=[GainMessages()], readers=[GainLines()], values=[ValueDefinition("gain_lines", announced=False)])
+EXTENSION = Extension("gain_messages", panels=[GainMessages()], readers=[GainLines()], values=[ValueDefinition("gain_lines", announced=False), ValueDefinition("gain_unread", announced=False)])

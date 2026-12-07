@@ -6,7 +6,7 @@ The same message often appears several times in a row, so what counts is how far
 from __future__ import annotations
 
 from leafpeek.helpers import Helper
-from leafpeek.tables.items import identify
+from leafpeek.tables.items import identify, known
 
 FASTEST = 1.15  # the share of its strength a line can lose in a second (measured: up to 1.05)
 SLOWEST = 0.1  # the share it loses at least (measured: 0.15)
@@ -19,7 +19,7 @@ CLEAR = 0.6  # a line this strong is normally read
 
 class Gains(Helper):
     name = "gains"
-    produces = {"exp_received": True, "mesos_gained": True, "item_gained": True}
+    produces = {"exp_received": True, "mesos_gained": True, "item_gained": True, "item_not_in_table": False}
 
     def __init__(self) -> None:
         self._start()
@@ -60,9 +60,12 @@ class Gains(Helper):
             if line.strength < SURE and self._item[place] != name:  # something bright behind a faded name can turn one letter into another
                 self._item[place] = name
                 return
-            known = identify(line.item, line.category)
-            emit("item_gained", item=known.name if known else line.item, count=line.amount, category=line.category, id=known.id if known else None,
-                 ids=list(known.ids) if known else [])
+            if not known(line.item, line.category):  # a misreading, such as the end of a name whose beginning was not found
+                emit("item_not_in_table", item=line.item, count=line.amount, category=line.category)
+            else:
+                found = identify(line.item, line.category)
+                emit("item_gained", item=found.name if found else line.item, count=line.amount, category=line.category, id=found.id if found else None,
+                     ids=list(found.ids) if found else [])
         elif line.kind == "mesos":
             emit("mesos_gained", amount=line.amount)
         else:

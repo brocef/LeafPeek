@@ -108,3 +108,24 @@ def test_a_black_bar_at_the_bottom_is_not_a_doubled_interface():
     pixels = np.zeros((1600, 1920, 3), np.uint8)
     pixels[260:1340] = frame_with("level-41", 1920, 1080).pixels
     assert analyse(pixels, [EXTENSION])["gain_lines"].value == (None,) * 6
+
+
+def unread(picture):
+    return GainLines().read(picture)["gain_unread"].value
+
+
+@pytest.mark.parametrize("behind", ["dark", "grey", "noisy"])
+@pytest.mark.parametrize("colour", [YELLOW, WHITE])
+def test_a_fresh_line_of_another_kind_is_told_as_unread(behind, colour):
+    picture = write(write(background(behind), 0, "You received EXP (+11)", colour, 0.97), 1, "Your pet earned a reward. (Etc)", colour, 0.97)
+    found = read(picture)
+    assert found[0] and found[0].amount == 11 and found[1] is None and unread(picture) == (1,)
+
+
+@pytest.mark.parametrize("text, expected", MESSAGES)
+@pytest.mark.parametrize("behind", ["dark", "grey", "noisy", "bright"])
+def test_a_fresh_line_is_read_or_told_as_unread_and_a_faded_or_absent_one_is_neither(text, expected, behind):
+    picture = write(background(behind), 0, text, YELLOW, 0.97)
+    assert unread(picture) == (() if read(picture)[0] else (0,))
+    assert unread(write(background(behind), 0, "Your pet earned a reward. (Etc)", YELLOW, 0.6)) == ()
+    assert unread(background(behind)) == ()

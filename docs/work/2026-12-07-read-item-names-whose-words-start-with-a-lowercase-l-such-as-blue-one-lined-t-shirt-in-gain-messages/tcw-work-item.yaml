@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Read item names whose words start with a lowercase l, such as Blue One-lined
+  T-Shirt, in gain messages
+stage: request
+priority: medium

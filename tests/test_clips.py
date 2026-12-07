@@ -266,3 +266,65 @@ def test_a_failed_capture_does_not_speak_for_a_later_one_that_took_its_name(clip
     finish(clips)
     (name,) = captures()
     assert clips.captured[0] == f"saved {name}"
+
+
+def test_an_area_picture_holds_only_that_area(clips):
+    clips.run(1)
+    area = ReadArea(10, 6, 12, 8, "")  # the fake game's pictures are 32 by 24
+    path = debug.save_area(clips.latest, area, {"gain_unread": "1"})
+    assert (cv2.imread(str(path)) == clips.latest.pixels[6:14, 10:22]).all()
+    about = json.loads(path.with_suffix(".json").read_text())
+    assert about["failed"] == {"gain_unread": "1"} and about["area"] == [10, 6, 12, 8]
+    clips.close()
+
+
+class FakeEngine:
+    """Only what the watcher asks of the engine."""
+
+    def __init__(self):
+        self.pending, self.values = [], {}
+        engine = self
+
+        class Subscription:
+            def poll(self):
+                found, engine.pending = engine.pending, []
+                return found
+
+        class State:
+            def areas(self):
+                return {"gain_lines": ReadArea(40, 30, 120, 50, "")}
+
+            def snapshot(self):
+                return engine.values
+
+        self.state, self._subscription = State(), Subscription()
+
+    def subscribe(self, kinds):
+        return self._subscription
+
+
+def test_the_message_area_is_saved_for_an_unknown_item_always_and_for_unread_lines_once_a_minute(clips, monkeypatch):
+    from leafpeek.engine.state import Accepted, Event
+    from leafpeek.host import diagnostics
+
+    saved, now = [], [1000.0]
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None: area and saved.append((dict(failed), area)))  # area pictures only
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    engine = FakeEngine()
+    watcher = diagnostics.Watcher(engine, clips)
+    clips.run(1)
+    engine.values = {"gain_unread": Accepted((1,), 0.0, True)}
+    for _ in range(3):
+        watcher.step()
+        now[0] += 10
+    assert [f for f, _ in saved] == [{"gain_unread": "1"}] and saved[0][1].width == 120
+    engine.pending = [Event("item_not_in_table", 1, 0.0, 1, {"item": "ur", "count": 1, "category": "Etc"})]
+    watcher.step()
+    assert saved[-1][0] == {"item_not_in_table": "ur"}  # however soon after the last one
+    now[0] += 61
+    watcher.step()
+    assert len(saved) == 3 and saved[-1][0] == {"gain_unread": "1"}
+    engine.values = {"gain_unread": Accepted((), 0.0, True)}
+    now[0] += 61
+    watcher.step()
+    assert len(saved) == 3

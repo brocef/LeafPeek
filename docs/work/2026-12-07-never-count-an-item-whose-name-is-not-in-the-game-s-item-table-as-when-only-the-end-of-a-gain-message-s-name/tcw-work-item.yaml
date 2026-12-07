@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Never count an item whose name is not in the game's item table, as when only
+  the end of a gain message's name is read
+stage: qa
+priority: medium

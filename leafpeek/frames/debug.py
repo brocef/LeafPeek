@@ -9,6 +9,7 @@ from pathlib import Path
 
 import cv2
 
+from leafpeek.engine.analysis import ReadArea
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import data
 
@@ -22,4 +23,17 @@ def save(seen: Observation, failed: Mapping[str, str]) -> Path:
         raise OSError(f"could not write {path}")
     height, width = seen.pixels.shape[:2]
     path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height], "failed": dict(failed)}, indent=1))
+    return path
+
+
+def save_area(seen: Observation, area: ReadArea, failed: Mapping[str, str]) -> Path:
+    """Writes only the part of the picture an area covers (with no other players' chat in it), and beside it what failed."""
+    now = datetime.now().astimezone()
+    path = data.data_folder() / "debug" / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(path), seen.pixels[area.y:area.y + area.height, area.x:area.x + area.width]):
+        raise OSError(f"could not write {path}")
+    height, width = seen.pixels.shape[:2]
+    path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height],
+                                                     "area": [area.x, area.y, area.width, area.height], "failed": dict(failed)}, indent=1))
     return path
