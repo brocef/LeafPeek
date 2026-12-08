@@ -340,6 +340,31 @@ def test_the_capture_button_comes_before_shut_down_and_only_when_pictures_are_at
     assert "Capture" not in [s.text for s in screen.now() if isinstance(s, Button)]
     screen = Display([plugin("One", [])], capture=lambda: asked.append(1))
     texts = [s.text for s in screen.now() if isinstance(s, Button) and not s.drag]
-    assert texts[-3:] == ["One: on", "Capture", "Shut down"]
+    assert texts[-6:] == ["One: on", "Capture", "▾", "0 s", "▴", "Shut down"]
     screen.press("Capture")
     assert asked == [1]
+
+
+def test_a_delayed_capture_counts_down_on_the_overlay_and_can_be_cancelled(monkeypatch, tmp_path):
+    asked, now = [], [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    screen = Display([plugin("One", [])], file=tmp_path / "overlay.json", capture=lambda: asked.append(now[0]))
+    screen.press("▾")  # never below 0
+    for _ in range(3):
+        screen.press("▴")
+    texts = lambda: [s.text for s in screen.now() if isinstance(s, (Button, Text))]
+    assert "3 s" in texts()
+    screen.press("Capture")
+    assert asked == [] and "Capture in 3" in texts() and "Cancel capture" in texts()
+    now[0] += 1.5
+    assert "Capture in 2" in texts() and asked == []
+    now[0] += 1.6
+    screen.now()  # the overlay draws often; the capture is taken on the first drawing after the delay
+    assert asked == [103.1] and "Capture" in texts() and not any(t.startswith("Capture in") for t in texts())
+    screen.press("Capture")
+    screen.press("Cancel capture")
+    now[0] += 10
+    assert asked == [103.1] and "Capture" in texts()
+    assert Display([], file=tmp_path / "overlay.json", capture=lambda: None).delay == 3  # remembered
+    screen.press("3 s")
+    assert screen.delay == 0

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ LETTER = 0.62  # the width of a letter, compared with its size
 TEXT_ROW, BUTTON_ROW = 15, 19  # their heights; 15 is as close as lines can be
 HANDLE, HANDLE_WIDTH = "⠿", 12
 SURE = 4.0  # seconds in which a second click shuts LeafPeek down
+MOST_DELAY = 30  # seconds the Capture button can wait, so that the mouse can be put on something first
 TOOLBAR = ""  # the group of the overlay's own buttons; the others have their plugin's name
 
 
@@ -53,25 +55,29 @@ class Screen:
         self._asked = -SURE  # when the button for it was clicked once
         self._picture: tuple[float | None, float | None] = (None, None)  # its width and height
         self._widest: dict[tuple, float] = {}
-        self.text_size, self._saved = self._read()
+        self.text_size, self._saved, self.delay = self._read()
+        self._due: float | None = None  # when a delayed capture is taken
         self._places: dict[str, tuple[float, float]] = {}  # of the groups that were dragged, in pixels of the game's interface, for this size of the picture
         if self.text_size != 1:
             self._send({"type": "text_size", "size": self.text_size})
 
-    def _read(self) -> tuple[float, dict[str, dict[str, tuple[float, float]]]]:
-        """The text's size, and the places for each size of the picture."""
+    def _read(self) -> tuple[float, dict[str, dict[str, tuple[float, float]]], int]:
+        """The text's size, the places for each size of the picture, and the Capture button's delay."""
         try:
             saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file else {"text_size": 1, "places": {}}
             places = {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
-            return float(saved["text_size"]) if SIZES[0] <= saved["text_size"] <= SIZES[1] else 1.0, places
+            delay = saved.get("capture_delay", 0)
+            return (float(saved["text_size"]) if SIZES[0] <= saved["text_size"] <= SIZES[1] else 1.0, places,
+                    delay if type(delay) is int and 0 <= delay <= MOST_DELAY else 0)  # not True, which Python counts as 1
         except (OSError, ValueError, TypeError, AttributeError, KeyError):  # there is none, or it is damaged
-            return 1.0, {}
+            return 1.0, {}, 0
 
     def _save(self) -> None:
         if self._file:
             try:
                 self._file.parent.mkdir(parents=True, exist_ok=True)
-                self._file.write_text(json.dumps({"text_size": self.text_size, "places": {size: groups for size, groups in self._saved.items() if groups}}), encoding="utf-8")
+                self._file.write_text(json.dumps({"text_size": self.text_size, "capture_delay": self.delay,
+                                                       "places": {size: groups for size, groups in self._saved.items() if groups}}), encoding="utf-8")
             except OSError as error:
                 log.warning("the overlay's text size and places could not be saved: %s", error)
 
@@ -99,6 +105,31 @@ class Screen:
         now = time.monotonic()
         self.shut_down, self._asked = now - self._asked < SURE, now
 
+    def _press_capture(self) -> None:
+        """At once, or after the delay, so that the mouse can be put on something first; a second click cancels it."""
+        if self._due is not None:
+            self._due = None
+        elif self.delay:
+            self._due = time.monotonic() + self.delay
+        else:
+            self._capture()
+
+    def _set_delay(self, change: int | None) -> None:
+        """Changes the delay by a second, or sets it back to none."""
+        self.delay = 0 if change is None else min(max(self.delay + change, 0), MOST_DELAY)
+        self._save()
+
+    def _counting(self) -> str:
+        """Takes the delayed capture when it is due, and says how long is left until then."""
+        if self._due is None:
+            return ""
+        left = self._due - time.monotonic()
+        if left <= 0:
+            self._due = None
+            self._capture()
+            return ""
+        return f"Capture in {math.ceil(left)}"
+
     def _toggle(self) -> None:
         self.hidden = not self.hidden
 
@@ -106,7 +137,7 @@ class Screen:
         self.scale, self._picture = view["scale"], tuple(view["picture"] or (None, None))
         self._places = self._saved.setdefault("x".join(map(str, view["picture"])), {}) if view["picture"] else {}  # nothing can be moved before the first picture
         self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], Drawing.of(p)) for p in view["plugins"]]
-        found = self._toolbar("   ".join(t for t in (view["notice"], notice, *(p.problem for p in self._plugins)) if t))
+        found = self._toolbar("   ".join(t for t in (self._counting(), view["notice"], notice, *(p.problem for p in self._plugins)) if t))
         if self.hidden:
             return found
         for plugin in self._plugins:
@@ -117,7 +148,8 @@ class Screen:
         """These keep their size and place, so that + can be clicked again and again."""
         buttons = [("Show" if self.hidden else "Hide", self._toggle), ("−", lambda: self._resize(1 / 1.15)), ("+", lambda: self._resize(1.15)),
                    *((f"{p.title}: {'on' if p.on else 'off'}", lambda p=p: self._send({"type": "turn", "plugin": p.name, "on": not p.on})) for p in self._plugins),
-                   *([("Capture", self._capture)] if self._capture else []),
+                   *([("Cancel capture" if self._due is not None else "Capture", self._press_capture), ("▾", lambda: self._set_delay(-1)),
+                      (f"{self.delay} s", lambda: self._set_delay(None)), ("▴", lambda: self._set_delay(1))] if self._capture else []),
                    ("Click again to shut down" if time.monotonic() - self._asked < SURE else "Shut down", self._shut_down)]
         s = self.scale
         widths = [(12 + 7 * len(text)) * s for text, _ in buttons]
