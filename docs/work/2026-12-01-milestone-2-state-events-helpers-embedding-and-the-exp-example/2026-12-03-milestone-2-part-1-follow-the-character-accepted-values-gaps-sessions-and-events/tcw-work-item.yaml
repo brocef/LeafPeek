@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Milestone 2 part 1: follow the character (accepted values, gaps, sessions
   and events)'
-stage: qa
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example

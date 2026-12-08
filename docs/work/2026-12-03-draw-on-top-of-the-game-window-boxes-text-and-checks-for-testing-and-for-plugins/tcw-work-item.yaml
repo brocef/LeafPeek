@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Draw on top of the game window: boxes, text and checks for testing, and for
   plugins'
-stage: qa
+stage: completed
 priority: medium
