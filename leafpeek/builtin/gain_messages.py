@@ -10,12 +10,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import cache
+from itertools import product
 
 import numpy as np
 
 from leafpeek.builtin.status_bar import MATCH, NEAR, _find, expected_place, find_above_black_bar
 from leafpeek.engine.glyphs import SPACE, Font, Glyph
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.tables import items
 
 LINES, PITCH, ROWS, WIDTH = 6, 14, 11, 300
 COLOURS = (np.array([32.0, 255.0, 255.0]), np.array([255.0, 255.0, 255.0]))  # yellow and white, as blue, green, red
@@ -83,6 +85,28 @@ def with_capital_i(text: str) -> str | None:
         elif word[0] == "l":
             words[i] = "I" + word[1:]
     return "".join(words)
+
+
+MOST_READINGS = 256  # a name with more l's than this allows (8) is left to with_capital_i alone
+
+
+def item_name(text: str, category: str) -> str | None:
+    """The name a message shows, with each l that could be a capital I tried both ways against the table of the game's items.
+    The one reading the table has; None when it has several, since either could be wrong; and with_capital_i's guess when it has
+    none, so that the helper can say the name is not in the table."""
+    places = [i for i, c in enumerate(text) if c == "l"]
+    if not places or 2 ** len(places) > MOST_READINGS:
+        return with_capital_i(text)
+    found = set()
+    for capitals in product("lI", repeat=len(places)):
+        letters = list(text)
+        for place, letter in zip(places, capitals):
+            letters[place] = letter
+        if items.known(reading := "".join(letters), category):
+            found.add(reading)
+    if len(found) > 1:
+        return None
+    return found.pop() if found else with_capital_i(text)
 
 
 def _advance(text: str) -> int:
@@ -164,9 +188,9 @@ def _item(line: np.ndarray) -> GainLine | None:
             start = _first_column(ink)
             texts = font().texts(ink[:, start:], limit=2)
             if len(texts) == 1:
-                if found := ITEM.fullmatch(with_capital_i(texts[0]) or ""):
+                if (found := ITEM.fullmatch(texts[0])) and (name := item_name(found[1], found[3])):
                     strength = np.percentile(line[:, start:][ink[:, start:]][:, 1:].min(axis=-1), 5) / 255
-                    return GainLine("item", int(found[2]), found[1], found[3], float(strength))
+                    return GainLine("item", int(found[2]), name, found[3], float(strength))
     return None
 
 

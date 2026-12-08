@@ -129,3 +129,23 @@ def test_a_fresh_line_is_read_or_told_as_unread_and_a_faded_or_absent_one_is_nei
     assert unread(picture) == (() if read(picture)[0] else (0,))
     assert unread(write(background(behind), 0, "Your pet earned a reward. (Etc)", YELLOW, 0.6)) == ()
     assert unread(background(behind)) == ()
+
+
+@pytest.mark.parametrize("shown, category", [("Blue One-lined T-Shirt", "Equip"), ("Pig Il...", "Equip"), ("Return Scroll to El Nath", "Use"),
+                                             ("Iron Hog's Tooth", "Etc"), ("Orange Potion", "Use")])
+def test_a_name_whose_l_could_be_a_capital_i_is_read_as_the_table_has_it(shown, category):
+    """The letters cannot tell a capital I from an l, so each l is tried both ways and the reading in the table is kept."""
+    picture = write(background("dark"), 0, f"{shown.replace('I', 'l')} x1 earned. ({category})", YELLOW, 0.97)
+    line = read(picture)[0]
+    assert line and (line.item, line.category) == (shown, category)
+
+
+def test_a_name_the_table_has_with_either_letter_is_not_read(monkeypatch):
+    from leafpeek.builtin import gain_messages
+    monkeypatch.setattr(gain_messages.items, "known", lambda shown, category=None: shown in ("Vl Hat", "VI Hat"))
+    assert gain_messages.item_name("Vl Hat", "Equip") is None
+
+
+def test_a_name_not_in_the_table_keeps_the_usual_guess_so_it_is_told_as_unknown():
+    from leafpeek.builtin.gain_messages import item_name
+    assert item_name("Blue lnky Shirt", "Equip") == "Blue Inky Shirt"
