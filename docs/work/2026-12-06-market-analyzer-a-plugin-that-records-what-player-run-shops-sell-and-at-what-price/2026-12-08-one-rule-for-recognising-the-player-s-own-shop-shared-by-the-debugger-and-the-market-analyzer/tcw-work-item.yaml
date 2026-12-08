@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: One rule for recognising the player's own shop, shared by the Debugger and
+  the Market Analyzer
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

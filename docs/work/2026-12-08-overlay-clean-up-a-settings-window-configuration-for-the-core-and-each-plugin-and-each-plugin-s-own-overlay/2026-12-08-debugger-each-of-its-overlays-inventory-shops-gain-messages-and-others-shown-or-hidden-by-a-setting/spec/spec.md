@@ -4,7 +4,7 @@ Part of the epic "Overlay clean-up" (the parent folder). It builds on the config
 (`2026-12-08-configuration-for-the-core-and-each-plugin-...`, its spec at `spec/spec.md` in that folder), which this
 part waits for: that part brings the way a plugin declares settings in `plugin.yaml`, the file
 `settings/plugins/debugger.yaml` made with the defaults, `plugin.settings` in the Python kit, and the `shown` setting
-that every plugin has. Its table "Debugger" (lines 437-448 of that spec) proposed seven settings and said this part
+that every plugin has. Its table "Debugger" (lines 442-453 of that spec) proposed seven settings and said this part
 may group them differently; this spec settles them.
 
 ## Capability changes
@@ -30,7 +30,7 @@ visible; and so on" (the epic's request). The only choice today is the whole plu
 | NPC shop: an outline and number on each item of the stock (or buy back) and of the player's own side | `shop`, `main.py:54-63` | yes | the stock kind, own tab and mesos, then one row per item; rows not read have no outline |
 | Player shop: an outline and number on each row, in another colour when the shop is the player's own | `player_shop`, `main.py:71-86` | yes | title, seller and which part of the list is shown, then one row per item |
 | Item descriptions: an outline on the description under the mouse and on the worn item beside it | `descriptions`, `main.py:89-100` | yes | the name, and for equipment its type, needs and stats |
-| Gain messages: what was read in each line, written beside the game's own lines | `boxes`, `main.py:135-140` | yes, with a box around the area (`main.py:125`) | no |
+| Gain messages: what was read in each line, written beside the game's own lines; when the area was not read, a red box with the reason instead | `boxes`, `main.py:135-140` | yes, with a box around the area, green when read and red when not (`main.py:125`), and the reason above it when not read (`main.py:129`) | no |
 | Every other read area: a box, green when read and red when not, with its value or the reason above it (level, name, job, HP, MP, EXP, the map from the minimap, and the areas of any reader a player's own extension adds) | `boxes`, `main.py:119-134`, with `LABELS` at `main.py:15-24` | yes | no |
 | An item area that was not read (the inventory, a shop, a player shop or the descriptions with a `reason`): a red box with the reason | `boxes`, `main.py:123` lets these through | yes | no |
 | The last 5 events noticed (level-up, death, session, identity check, game window, capture, problem, new item) | `noticed`, `main.py:143-149`; kept by `main.py:152-155` | no | one row each |
@@ -39,7 +39,7 @@ The areas read by the readers that come with LeafPeek are `level_badge`, `name_t
 (`leafpeek/builtin/status_bar.py:167`, `:212`, `:230`, `:201`), `hp_text`, `mp_text`, `exp_text` (`status_bar.py:151`,
 `:155`, `:159`), `minimap` (`leafpeek/builtin/minimap.py:300`), `gain_lines` (`leafpeek/builtin/gain_messages.py:216`),
 `inventory` (`leafpeek/builtin/inventory.py:108`), `shop` (`leafpeek/builtin/shop.py:201`), `player_shop`
-(`leafpeek/builtin/player_shop.py:192`) and `descriptions` (`leafpeek/builtin/descriptions.py:221`). A test already
+(`PlayerShopReader` in `leafpeek/builtin/player_shop.py`) and `descriptions` (`leafpeek/builtin/descriptions.py:221`). A test already
 fails when a reader is added and the Debugger does not draw it (`tests/test_debugger.py:76-78`).
 
 ### Does any of it belong to another plugin?
@@ -82,7 +82,7 @@ So nothing moves out of the Debugger, and no other plugin's part needs to take a
   Non-goals).
 - **Changing what is drawn** when a setting is on: shapes, rows, colours and the order of the panel stay as today.
 - **Whether the Debugger starts with LeafPeek by default.** Today its `plugin.yaml` has no `on`, so it starts; the
-  player's choice is remembered by `started` (configuration part). See Open question.
+  player's choice is remembered by `started` (configuration part). See Decision.
 
 ## Design
 
@@ -98,7 +98,7 @@ in). All are `type: boolean`, `default: true`. The descriptions are the comments
 | `show_shops` | Outline each item in an NPC shop and list what it is and its price. | `shop()`; and the shop's red box when not read |
 | `show_player_shops` | Outline each row of a player's shop and list its item, price and count. | `player_shop()`; and the player shop's red box when not read |
 | `show_descriptions` | Outline the item description under the mouse and list what was read in it. | `descriptions()`; and the descriptions' red box when not read |
-| `show_gain_messages` | Write beside each gain message at the bottom right what was read in it. | the box around `gain_lines` and the texts beside its lines (`main.py:125`, `135-140`) |
+| `show_gain_messages` | Write beside each gain message at the bottom right what was read in it. | the box around `gain_lines`, green when read and red when not, the reason above it when not read, and the texts beside its lines (`main.py:125`, `129`, `135-140`) |
 | `show_read_areas` | Draw a box around every other area LeafPeek reads, with its value or why it was not read. | every other area's box and label: the status bar's areas, the minimap, and the areas of readers that a player's own extension adds |
 | `show_recent_events` | List the last things LeafPeek noticed, such as level-ups and deaths, in the Debugger's panel. | `noticed()`'s rows |
 
@@ -110,7 +110,7 @@ Decided here:
 - **An item area that was not read follows the item's own setting**, not `show_read_areas`: turning
   `show_inventory` off removes everything about the inventory, including its red box. Today `boxes()` draws these
   (`main.py:123`); after this change it leaves them to the item's setting.
-- **The names are those the configuration part proposed** (its table at lines 440-448), so that the plan for the
+- **The names are those the configuration part proposed** (its table at lines 442-453), so that the plan for the
   settings window and the documents can name them already.
 - **`show_read_areas` takes in the areas of a player's own readers** (any name not in `ITEMS`, `SAME_PLACE` or
   `gain_lines`), as `boxes()` draws them today. A new kind of reader that comes with LeafPeek must be given to one of
@@ -136,6 +136,11 @@ Decided here:
 Nothing of its own. The settings are not `local`: a server's player has a `debugger.yaml` in their folder with the
 same seven, changed through the `setting` message like any plugin's.
 
+**The paired overlay cannot change them.** The overlay paired with a server has a token that allows `setting`
+messages for `text_size`, `started` and `shown` only (configuration part, Design, and its "Changes after spec review"
+list). So on a server the seven `show_*` settings are changed from the web app only; the paired overlay follows them
+(it draws what the Debugger sends) but has no way to change them.
+
 ### Documents
 
 - `docs/plugins.md`: the Debugger's row in the table of plugins says each of its drawings can be hidden, and a short
@@ -159,11 +164,13 @@ Each is checked by an automatic test unless it says otherwise. "Made states" mea
    unchanged, and one test compares the whole drawing of a state holding every kind of area, item and an event).
 3. **Each setting hides only its own.** For each of the seven, with that one `false` and the rest `true`, on one made
    state holding an inventory, an NPC shop, a player shop, descriptions, gain lines, a status-bar area that was read, a
-   status-bar area that was not read (with a reason), and one recent event: the drawing is the all-on drawing less exactly the shapes and rows the table in Design gives
-   that setting, and nothing else.
+   status-bar area that was not read (with a reason), and one recent event: the drawing is the all-on drawing less
+   exactly the shapes and rows the table in Design gives that setting, and nothing else. The same is checked on a
+   second made state in which `gain_lines` was not read (it has a reason): `show_gain_messages: false` removes its red
+   box and reason and nothing else, and every other setting off leaves them.
 4. **Item areas not read.** With an `inventory` area that has a reason: `show_inventory: false` draws no box or text
    for it, and `show_read_areas: false` with `show_inventory: true` still draws its red box and reason. The same for
-   `shop`, `player_shop` and `descriptions` with their own settings.
+   `shop`, `player_shop` and `descriptions` with their own settings, and for `gain_lines` with `show_gain_messages`.
 5. **A player's own reader.** An area named `my_reader` (not one of LeafPeek's) is drawn with a box under
    `show_read_areas: true` and not at all under `false`.
 6. **Every reader has a setting.** The test at `tests/test_debugger.py:76` is extended: each reader name of
@@ -179,8 +186,11 @@ Each is checked by an automatic test unless it says otherwise. "Made states" mea
     one of the Debugger's settings; the `tools/overlay` capability record says each kind of drawing can be hidden.
 11. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate` pass.
 12. **QA, by hand** (the owner, with the game open): in `settings/plugins/debugger.yaml`, set `show_inventory: false`
-    with the inventory open: within about 3 seconds its outlines and rows go, and the rest stays. The same with a
-    shop, a player shop, an item's description, a gain message, the status bar, and the recent events.
+    with the inventory open: within about 3 seconds its outlines and rows go, and everything else on the overlay
+    stays visible. (A panel that was never dragged may shift sideways when the panel beside it empties or comes back;
+    that is how the overlay places panels today, `leafpeek/host/screen.py:95-97` and `:174-178`, and not part of this
+    change.) The same with a shop, a player shop, an item's description, a gain message, the status bar, and the
+    recent events.
 
 ## Risks
 
@@ -192,11 +202,25 @@ Each is checked by an automatic test unless it says otherwise. "Made states" mea
 - **Seven settings is more than the owner's three**; each is on by default and explained in its comment, so an
   untouched file behaves as today.
 
-## Open question
+## Decision
 
-1. **Should the Debugger start with LeafPeek by default from now on?** The owner said each plugin's own overlay is
-   "shown when the Debugger is off", which suggests the Debugger is for checking and would be off in normal play. It is
-   on by default today (no `on` in its `plugin.yaml`), and turning it off once is remembered (`started`, configuration
-   part). Recommended: leave it on by default, since the owner is the only player and uses it, and decide again before
-   LeafPeek is first shared, beside the line about automatic recordings that the configuration part adds to design
-   section 18. Changing it would be one line, `on: false`, in its `plugin.yaml`.
+1. **The Debugger stays on by default for now** (the orchestrator, 2026-12-08, deciding in the owner's place as the
+   owner asked; recorded in a comment on this item). The owner said each plugin's own overlay is "shown when the
+   Debugger is off", which suggests the Debugger is for checking and would be off in normal play; but the owner is
+   the only player today and uses it, and turning it off once is remembered (`started`, configuration part). Its
+   default is reviewed before LeafPeek is first shared with other players, beside the automatic recordings that the
+   configuration part adds to design section 18. Changing it then is one line, `on: false`, in its `plugin.yaml`.
+
+## Changes after spec review 1
+
+- **The unread gain-messages area** (its red box at `leafpeek/plugins/debugger/main.py:125` and its reason at `:129`)
+  falls under `show_gain_messages`, as the other item areas that were not read fall under their own settings. The
+  table of what the Debugger draws, the settings table, and criteria 3 and 4 now say so.
+- **References corrected**: the configuration spec's Debugger table is at its lines 442-453; the player-shop reader is
+  named (`PlayerShopReader`) rather than given a line number, since that file has changes not yet committed.
+- **The open question on the default is now a decision** (above), from the orchestrator's comment on this item.
+- **QA wording**: "everything else on the overlay stays visible", since panels that were never dragged can shift
+  sideways when one empties (today's behaviour, `leafpeek/host/screen.py:95-97`, `:174-178`).
+- **The paired overlay**: on a server the `show_*` settings change only from the web app, because the paired token
+  allows only `text_size`, `started` and `shown` (Design, On a server).
+- A new QA plan comment replaces the first one.

@@ -74,6 +74,13 @@ built). Missing ones are recorded as unknown, never guessed.
   a sold row counts only when the previous visit saw a row of that item at that price for sale that is not seen for
   sale now, and under the same "at least as many rows" condition as a drop; and a shop seen again within 60 seconds of
   the end of its visit continues that visit, so a visit split in two is not compared with its own first half.
+  Amended 2026-12-08 (work item `2026-12-08-market-analyzer-compare-the-player-s-own-shop-while-it-stays-open-so-its-sales-are-recorded`):
+  the player's own shop, open for long stretches, is cut into parts while open. A part ends when two pictures in a row
+  showing the list's first row show the same change from the newest such picture, place by place, every changed place
+  read in both. Only rows read the same in two pictures in a row are kept for that shop (at the top of its list, two
+  pictures at the top), so no single picture's misreading reaches its listings or a comparison; the next part is its own visit
+  record, compared with the part before by the same rule when only counts or sold marks changed, and not compared when
+  an item at a place changed. A sale's time is when its visit (or part) began.
   An item whose price changed since the previous visit is not compared, so a drop hidden by a price change is missed
   (an accepted limit). Its listing keeps the old price as "from", as cozy.markets shows it.
 
