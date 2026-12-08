@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Market Analyzer overlay: beside each row of another player''s shop, how far
   its price is from the market''s, coloured from green through black to red'
-stage: spec
+stage: plan
 priority: medium
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
 blocked-by:

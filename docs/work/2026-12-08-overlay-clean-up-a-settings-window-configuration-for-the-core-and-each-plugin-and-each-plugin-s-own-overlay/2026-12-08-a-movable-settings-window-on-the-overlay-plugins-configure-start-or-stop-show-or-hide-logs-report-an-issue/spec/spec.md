@@ -30,11 +30,13 @@ Words used here:
 - **New** `tools/settings-window`: as a player, I open one window on top of the game from a Settings button, move it
   where I like, and from it see every plugin and configure, start or stop, show or hide it, open its log, or report a
   problem; and for LeafPeek itself change the text size, take a screen capture (at once or after a delay), open my
-  captures, its settings and its log, report a problem, and shut it down. Clicks on the window never reach the game.
-- **Changed** `tools/overlay`: the row of buttons at the top of the game shrinks to a handle and one Settings button,
-  with the notices beside them; everything else it held moves into the settings window.
-- **Changed** `apps/overlay`: a developer can draw a window, an area that takes every click inside it (so none reaches
-  the game) and holds its own text, boxes and buttons above everything else the overlay draws.
+  captures, its settings and its log, report a problem, hide every drawing, and shut it down. Clicks on the window
+  never reach the game.
+- **Changed** `tools/overlay`: the row of buttons at the top of the game shrinks to a handle, a Settings button and
+  the Hide button, with the notices beside them; everything else it held moves into the settings window.
+- **Not changed**: `apps/overlay`. The new `Dialog` shape and the `Button`'s new `detail` text are for LeafPeek's own
+  overlay only; they are not promised to developers (spec review 1). Design 12.8 describes them as part of what a
+  canvas must draw, so that the Windows overlay builds them.
 - **Changed** `host/manage-apps`: a plugin is started, stopped, shown and hidden from the settings window, and its
   settings file and log are opened from there.
 - **Taxonomy, new**: `settings-window` (Vocabulary): the overlay's movable window holding the core's and the plugins'
@@ -73,16 +75,17 @@ controls and is not the overlay; it is not changed (the plugin architecture item
 
 ## Goals
 
-1. The toolbar holds only a handle, a Settings button and the notices; every other control moves into the settings
-   window.
+1. The toolbar holds only a handle, a Settings button, the Hide button and the notices; every other control moves
+   into the settings window.
 2. The window looks like a small desktop window, can be moved by its title bar, keeps its place for each size of the
    game's picture, and opens and closes from the Settings button or its own close button.
 3. It lists every plugin, scrolls when they do not fit, and gives the chosen plugin Configure, Start/Stop, Show/Hide,
    Open logs and Report issue.
 4. It holds the core's controls: text size, Capture with its delay, View screenshots, Configure, Open logs, Report
    issue, Hide all drawings, and Shut down.
-5. No click, scroll or key while the window is open reaches the game through it; outside it, the game gets every
-   click and key as now (design section 2: the overlay sends the game nothing).
+5. No click or drag inside the window reaches the game; outside it, the game gets every click as now. The overlay
+   never takes the keyboard, so keys keep going to the game while the window is open (design section 2: the overlay
+   sends the game nothing).
 6. One helper opens a place on the computer the same way for every button, on the Mac and on Windows, and never stops
    the overlay.
 7. Remotely, every button either works or says plainly where the thing is; nothing fails silently.
@@ -106,6 +109,8 @@ controls and is not the overlay; it is not changed (the plugin architecture item
   the owner asked.
 - **Remembering whether the window was open**, or the plugin chosen in it, from one start to the next.
 - **Keyboard shortcuts** for the window (a global hotkey is allowed by design section 2, but nobody asked for one).
+- **The mouse wheel.** The list scrolls with ▴ and ▾ only; design 12.8 promises clicks and drags, nothing more.
+- **More than one settings window, or a `Dialog` for plugins or other developers** (spec review 1).
 - **The web page of `leafpeek run --page`**, and the `turn` and `text_size` messages, which stay for displays that send
   them (configuration part).
 
@@ -117,13 +122,17 @@ At the same place as today (`LEFT, TOP`, moved by its handle, remembered as the 
 
 - the handle `⠿` (dragging it moves the toolbar, as now);
 - one button, `Settings`, which opens the window, or closes it when it is open;
-- beside it, the notice line exactly as today (`screen.py:140`, `:164-166`): the capture countdown (`Capture in 3`),
+- the `Hide` button, as today (`screen.py:133-134`, `:149`): one click hides every drawing, so the game is uncovered
+  at once; it then reads `Show`. It is the same action as the window's "Hide all drawings" (below), and it closes the
+  window too. Kept here by the orchestrator's decision in spec review 1: the owner's list did not mention Hide, and
+  one click to uncover the game is worth a button;
+- beside them, the notice line exactly as today (`screen.py:140`, `:164-166`): the capture countdown (`Capture in 3`),
   the view's `notice`, the recording notice from `Watcher.notice` (`leafpeek/tools/run.py:32`), and each plugin's
   problem.
 
-Removed from the toolbar: Hide/Show, −, +, each plugin's on/off button, Capture, ▾, the delay, ▴ and Shut down. Each
-reappears in the window. When everything is hidden ("Hide all drawings", below), the toolbar still shows the handle,
-Settings and the notices, so the player can always get back.
+Removed from the toolbar: −, +, each plugin's on/off button, Capture, ▾, the delay, ▴ and Shut down. Each reappears
+in the window. When everything is hidden, the toolbar still shows the handle, Settings, `Show` and the notices (today
+it shows only `Show`, `screen.py:159-161`), so the player can always get back.
 
 ### The window
 
@@ -152,7 +161,18 @@ clicked (the same reason the toolbar keeps its size, `screen.py:148`). From the 
 └──────────────────────────────────────────┘
 ```
 
-Rows are 20 pixels of the interface, so the whole window is at most about 380 high and fits a game of 800 × 600.
+Rows are 20 pixels of the interface, so the whole window is about 400 high and fits a game of 800 × 600.
+
+**Its height never changes** while LeafPeek runs, so a button never moves under the mouse between two clicks:
+
+- the three rows for the chosen plugin's problem are always kept, empty when it has none; a problem longer than three
+  rows is cut at the end of the third with `…`;
+- the five rows of the list are always kept, empty below the last plugin;
+- the two rows of plugin buttons are kept, empty, when there are no plugins;
+- the notice row is always kept.
+
+Only the remote overlay leaves out the Capture row and View screenshots (below), and that does not change while it
+runs.
 
 **Where it opens.** The first time, just below the toolbar's left end. After that, where the player last left it,
 for each size of the game's picture, kept in `overlay.json` beside the other groups (`screen.py:60`, `:138`) under
@@ -164,10 +184,12 @@ corner wins when the picture is smaller than the window.
 click outside it does not close it: the overlay never sees clicks outside its buttons and window, which go to the
 game. Pressing Capture with a delay above 0 also closes it, so that the game is uncovered while the mouse is put on
 an item; the countdown goes on in the toolbar's notice. With a delay of 0 it stays open (the capture is of the game
-window alone and never shows the overlay, design 12.8).
+window alone and never shows the overlay, design 12.8). Hiding every drawing (the toolbar's Hide, or the window's
+"Hide all drawings") closes it too. There is only ever one settings window.
 
 **The plugin list.** One row per plugin, in the view's order (`Host.view()["plugins"]`, `leafpeek/host/host.py:59`).
-Each row is a button: its title, and its state on the right:
+Each row is a `Button` whose `text` is the plugin's title, drawn at the left, and whose new `detail` is its state,
+drawn at the right (see "Clicks, the game, and the new shape"):
 
 | The view says | The row says |
 |---|---|
@@ -178,12 +200,16 @@ Each row is a button: its title, and its state on the right:
 
 Clicking a row chooses that plugin; the chosen row starts with `▸`. The first plugin is chosen when the window opens,
 and the choice is kept by name while it stays open; if that plugin leaves the view, the first is chosen again. Five
-rows are shown. With more, ▴ and ▾ appear at the right of the list and move it by one row, and the mouse wheel over
-the window moves it by one row a notch; neither goes past the ends. With no plugins the list says
-`No plugins are running.` and the plugin buttons are not drawn.
+rows are shown. With more, ▴ and ▾ appear at the right of the list and move it by one row; neither goes past the
+ends. There is no scrolling with the mouse wheel. With no plugins the list says `No plugins are running.` and the
+plugin buttons are not drawn (their rows stay, empty).
 
-**For the chosen plugin.** Under the list, its full problem in red when it has one (several rows if needed, at most
-three), then:
+**What a view leaves out.** A view without `settings`, or a plugin without `shown` or `started` (a core older than the
+configuration part, or a hand-made view fed to `leafpeek overlay`), is drawn with the defaults: text size 1 (`100%`),
+Capture delay 0, `shown` true, and Start/Stop from the view's `on`. Nothing fails.
+
+**For the chosen plugin.** Under the list, its full problem in red when it has one (up to three rows, cut with `…`
+past them), then:
 
 | Button | What it does |
 |---|---|
@@ -203,12 +229,13 @@ three), then:
 | Configure | the core's settings file, `<settings folder>/core.yaml` (helper: edit a file). Added by this part: the owner listed Configure for plugins only, but the core's settings (the data folder, how many screenshots are kept) need it too. |
 | Open logs | the core's log, from the logs part's function (helper: show a file) |
 | Report issue | the same address as a plugin's. Added by this part, for problems that are not one plugin's. |
-| Hide all drawings / Show all drawings | what the toolbar's Hide does today (`screen.py:133-134`, `:141-142`): no plugin's shapes or panels are drawn, until clicked again; not remembered at the next start. |
+| Hide all drawings | the same action as the toolbar's Hide (`screen.py:133-134`, `:141-142`): no plugin's shapes or panels are drawn, and the window closes; the toolbar's `Show` brings them back. Not remembered at the next start. |
 | Shut down | below |
 
 **The window's notice.** A line at the bottom, for what the helper reports (a place that could not be opened, or where
 a thing is when the core is elsewhere), shown for 10 seconds and replaced by the next one. It is the window's own, so
-it never covers the toolbar's.
+it never covers the toolbar's. A notice that arrives while the window is closed is shown in the toolbar's notice line
+instead, for the same 10 seconds.
 
 ### Shut down
 
@@ -218,14 +245,19 @@ Locally (`leafpeek run`), exactly what today's toolbar button does, from the win
    `:104-106`); a second click within them sets `screen.shut_down`. A click after that starts over.
 2. The overlay's loop ends (`run.py:40`, `until=… or screen.shut_down`) and its windows close
    (`leafpeek/overlay.py:133-134`).
-3. `host.stop()` (`run.py:42`, `host.py:46-53`): the host's thread stops; every plugin is asked to end and has
+3. `host.stop()` (`run.py:42`, `host.py:46-53`): the host's thread stops. **Then the host handles every display
+   message still queued** (new: today the thread's loop ends at `_stopped` without emptying `self._messages`,
+   `host.py:38`, `:78-90`, so a Stop, Hide or text size clicked just before Shut down could be lost). Each is handled
+   as `_step` handles it (`host.py:88-95`), so a `setting` is written to its file; a `click` or `turn` is handled
+   too, before the plugins are asked to end. Also noted for the configuration part, which adds the `setting`
+   message. Then every plugin is asked to end and has
    2 seconds to save, then is ended (`leafpeek/host/plugins.py:335-341`); the engine stops, which closes the picture
    source, and a recording being written is finished, waiting up to 10 seconds (`clips.py:140-148`). The logs part
    writes its shut-down lines here.
 4. `leafpeek run` returns 0, and the program ends, with the web page of `--page` if it was open.
 
 What it does **not** do: write `started: false` for any plugin (shutting down is not turning plugins off, so they
-all start again next time), take a capture that was still counting down (it is dropped, as today), or change any
+all start again next time; a plugin the player stopped before stays stopped), take a capture that was still counting down (it is dropped, as today), or change any
 setting. The panels' places were already saved when each was let go (`screen.py:90-91`).
 
 Remotely the button reads `Close overlay` and ends only the overlay program, as docs/displays.md already says of
@@ -236,23 +268,42 @@ elsewhere keeps running.
 
 The overlay sends the game nothing (design section 2). The window keeps that, and adds no way of reaching the game:
 
-- **A new shape, `Window`**, in `leafpeek/overlay.py` beside `Box`, `Line`, `Text` and `Button`: a rectangle with its
-  own contents (`Box`, `Line`, `Text` and `Button` shapes, placed in pixels of the picture like any other) and, if
-  given, a function called with the number of wheel notches over it. The canvas draws it **above every other shape,
-  including every other button**, with its contents above its background and its buttons above its text. **Every
-  click, drag and wheel turn inside its rectangle goes to the overlay, never to the game or to a button beneath it**;
-  a click on its background does nothing. It never takes the keyboard and never becomes the active window, like the
-  overlay's other windows (`mac/overlay.py:98-111`), so the game keeps the keyboard while it is open.
+- **A new shape, `Dialog`**, in `leafpeek/overlay.py` beside `Box`, `Line`, `Text` and `Button` (named `Dialog`, not
+  `Window`, so that it is never confused with the game's window or the overlay's own windows): a rectangle with its
+  own contents, which are `Box`, `Line`, `Text` and `Button` shapes placed in pixels of the picture like any other.
+  The canvas draws it **above every other shape, including every other button**, with its background first, then its
+  boxes, lines and text, then its buttons. **Every click and drag inside its rectangle goes to the overlay, never to
+  the game or to a button beneath it**; a click on its background does nothing. It never takes the keyboard and never
+  becomes the active window, like the overlay's other windows (`mac/overlay.py:98-111`), so keys keep going to the
+  game while it is open. It does nothing with the mouse wheel (a wheel turn over it is taken by the overlay's window
+  there and dropped, since that window takes the mouse; it is not passed on to the game).
+- **Its rules**, checked where it is made (as `_check` does for the other shapes, `leafpeek/overlay.py:22-27`): its
+  contents may not hold another `Dialog` (`ValueError: a Dialog cannot hold another Dialog`). `Overlay._shapes`
+  (`leafpeek/overlay.py:147-159`) refuses a list with more than one `Dialog` (`ValueError: only one Dialog can be
+  drawn at a time`), and its message for a wrong shape becomes `… is not a Box, Line, Text, Button or Dialog`
+  (`:151`). As today, a refused list is drawn as that one red line and logged once.
+- **`Button` gains `detail`**, an optional text (default empty). When given, the canvas draws `text` at the button's
+  left and `detail` at its right, instead of `text` in the middle (today `ButtonView.drawRect_` always centres it,
+  `mac/overlay.py:83-95`). The plugin rows use it (title left, state right).
+- **Plugins can never send either.** A plugin's shapes are read through `SHAPES` (`leafpeek/plugin.py:33`:
+  `box`, `line` and `text` only), and `Drawing.of` (`leafpeek/host/plugins.py:114`) refuses any other `shape`, so a
+  plugin drawing `{"shape": "dialog", …}` is refused like any other wrong drawing; a test shows it. Plugins have no
+  `Button` shape either (their buttons are panel parts), so `detail` is the core's alone. Neither is promised to
+  developers in `apps/overlay`.
 - The title bar is a `Button` with a `drag` function, like today's handles (`screen.py:84-93`).
 - **The canvas contract changes** (`leafpeek/platform/base.py:139`, "lets clicks and keys through, except clicks on
-  `Button` shapes"): it lets them through except on `Button` and `Window` shapes. The Mac canvas implements it; the
-  Windows canvas (milestone 6) must. Several `Window` shapes are allowed; a later one is above an earlier one.
+  `Button` shapes"): it lets clicks through except on `Button` and `Dialog` shapes, never takes the keyboard, draws a
+  `Dialog` and its contents above everything else, and draws a `Button`'s `detail` at its right. The Mac canvas
+  implements it; the Windows canvas (milestone 6) must. On the Mac this is one more see-through panel of the
+  `Dialog`'s rectangle that takes the mouse (`_panel(…, clicks=True)`, `mac/overlay.py:98`), whose view draws the
+  background, boxes, lines and text; it is ordered above every other button window, and the `Dialog`'s own button
+  windows above it. (Today each button window is ordered directly above the drawing, `:161`, so a later one ends up
+  below an earlier one; the `Dialog`'s panels are ordered last, above all of them.)
 - Outside the window nothing changes: the drawing window still ignores the mouse (`mac/overlay.py:105`, `:123`), and
   clicks there go to the game.
 - When something else covers the game, the window lies below it with the rest of the overlay
   (`mac/overlay.py:139-141`).
-- `leafpeek check-rules leafpeek/` still passes: nothing here posts events to another program. Receiving the wheel
-  in the overlay's own window is listening to its own window, not sending.
+- `leafpeek check-rules leafpeek/` still passes: nothing here posts events to another program.
 
 ### The helper that opens a place
 
@@ -261,10 +312,13 @@ an address, and a function to report what went wrong:
 
 | Asked to | On the Mac | On Windows |
 |---|---|---|
-| show a file, selected, in the file browser (Open logs; the owner's choice for logs) | `open -R <file>` | `explorer /select,"<file>"` |
-| open a folder (View screenshots; Open logs when the log file does not exist yet, which the logs part answers with the folder) | `open <folder>` | `os.startfile(<folder>)` |
-| edit a file (Configure) | `open -t <file>` (`.yaml` has no program of its own on a fresh Mac) | `os.startfile(<file>)`, which uses the program set for `.yaml`; when there is none (an `OSError`), `notepad.exe <file>` |
-| open a web address (Report issue; Configure when paired) | `webbrowser.open(<address>)` | the same |
+| show a file, selected, in the file browser (Open logs; the owner's choice for logs) | `["open", "-R", file]` | `explorer /select,"<file>"` |
+| open a folder (View screenshots; Open logs when the log file does not exist yet, which the logs part answers with the folder) | `["open", folder]` | `os.startfile(folder)` |
+| edit a file (Configure) | `["open", "-t", file]` (`.yaml` has no program of its own on a fresh Mac) | `os.startfile(file)`, which uses the program set for `.yaml`; when there is none (an `OSError`), `["notepad.exe", file]` |
+| open a web address (Report issue; Configure when paired) | `["open", address]` | `os.startfile(address)` |
+
+`webbrowser` is not used, so that every program goes through the one starter with the rules below (`webbrowser`
+starts its own programs, which share the overlay's standard input and output).
 
 Rules for all of them:
 
@@ -273,16 +327,29 @@ Rules for all of them:
   given as **one command line** written by LeafPeek, `explorer /select,"C:\Users\…\core.log"`, which `subprocess`
   passes to Windows unchanged; the quotes keep spaces and commas in the path together, and a Windows path cannot
   contain `"`. Notepad's command is a list of arguments.
+- **Nothing the program does reaches the overlay's own streams.** Every program is started with standard input from
+  `subprocess.DEVNULL` and its standard output and error captured (`stdout=PIPE, stderr=STDOUT`). This matters for
+  `leafpeek overlay`, whose standard input carries the views and whose standard output carries the messages to the
+  core (`leafpeek/tools/overlay.py:3`, `:31-32`): a program that inherited them could take a view or write a line
+  the core would read as a message. A test presses Report issue on a remote overlay and finds that nothing was
+  written to its message stream.
 - **Exit codes.** On the Mac a code other than 0 from `open` is a failure, reported with the first line of what it
   printed. **Explorer's code is ignored**: it is 1 even when it worked. `os.startfile` reports failure by raising.
-  `webbrowser.open` returning false is a failure.
 - **It never stops the overlay.** The overlay's main thread starts the program and returns; a thread waits for the
   exit code for at most 10 seconds and then stops waiting, reporting nothing.
-- **Before opening**: a file that does not exist is reported (`~/LeafPeekData/settings/core.yaml does not exist`)
-  rather than passed on; the configuration part writes a deleted settings file again within a few seconds, so Configure
-  can simply be clicked again. The screenshots folder is made if it does not exist (it is LeafPeek's own).
-- **Reporting**: a failure goes to the window's notice and the core's log (paths with the home folder written as `~`,
-  the logs part's rule). Success says nothing; the opened program is the answer.
+- **From that thread to the notice.** The waiting thread never touches `Screen`: it puts the failure's text in a
+  queue (`queue.SimpleQueue`) that `Screen.shapes` empties on the main thread each time it draws, and the newest text
+  becomes the window's notice. Writing to the log is done by the thread itself (Python's `logging` may be called from
+  any thread).
+- **Before opening**: a file that does not exist is reported rather than passed on. For a settings file the notice
+  reads `~/LeafPeekData/settings/core.yaml does not exist; LeafPeek writes it within a few seconds, or the log says why
+  it cannot` (the configuration part writes a missing settings file again, and logs a folder it cannot write in, its
+  "Never stopped" criterion), so Configure can simply be clicked again. The screenshots folder is made if it does not
+  exist (it is LeafPeek's own); if it cannot be made, that is reported with the reason.
+- **Reporting**: a failure goes to the window's notice and to a log: the core's log in `leafpeek run`, and
+  `overlay.log` in `leafpeek overlay` (the logs part's file for an overlay without a core, in this computer's data
+  folder). Paths are written with the home folder as `~` (the logs part's rule). Success says nothing; the opened
+  program is the answer.
 - **On any other system** (no overlay exists there), each says `Opening files is not supported on this system yet.`
 - The program opened comes to the front, so the game loses the keyboard until the player clicks back on it. That is
   what the player asked for by clicking.
