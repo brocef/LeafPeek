@@ -1,6 +1,7 @@
 """The Market Analyzer, with made-up shops: every seller and title here is invented, never a real player's."""
 
 import json
+import sqlite3
 
 import pytest
 
@@ -30,10 +31,14 @@ class Game:
         self.analyzer.open(store or Store(":memory:"))
         self.area = Area(100, 50, 300, 400, "", 1)
 
-    def state(self, value, map_name="Free Market <1>", channel=None):
+    def state(self, value, map_name="Free Market <1>", channel=None, player=None, bar_shown=True):
+        """`player` is the character's name as the status bar offers it with I and l taken as one letter
+        (`character_name_folded`); `bar_shown` False is the status bar hidden, its last name still known."""
         values = {"map": Value({"street": "Hidden Street", "name": map_name, "id": None}, self.now, True)}
         if channel is not None:
             values["channel"] = Value(channel, self.now, True)
+        if player is not None:
+            values["character_name_folded"] = Value(player, self.now, bar_shown)
         if value is not None:
             values["player_shop"] = Value(value, self.now, True)
         return State(self.now, values, {"player_shop": self.area} if value is not None else {})
@@ -201,7 +206,7 @@ def test_the_data_stays_small_and_is_built_only_when_something_changed(monkeypat
     game = Game(now=NOW)
     store = game.store
     with store._db:
-        store._db.executemany("insert into visits values (?, ?, null, null, null, 't', ?, ?, 1)", [(n, f"Seller {n}", NOW - n, NOW - n) for n in range(1, 20_001)])
+        store._db.executemany("insert into visits values (?, ?, null, null, null, 't', ?, ?, 1, null)", [(n, f"Seller {n}", NOW - n, NOW - n) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (?, 'Opal', null, 'Etc', ?, 1, 1, 0, 1, null)", [(n, 700 + n % 300) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (1, ?, null, 'Etc', 5, 1, 1, 0, 1, null)", [(f"Made-up item {n}",) for n in range(5_000)])
     store.changes += 1
@@ -328,3 +333,143 @@ def test_a_shop_looked_into_every_minute_is_still_compared_now_and_then():
     assert game.store.counts()[0] >= 2
     assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(800, 3)]
     assert LONGEST > JOIN
+
+
+# The player's own shop: its seller is the character's name (`character_name_folded`), made up here like every other name
+
+
+def _own(store):
+    return store._db.execute("select seller, own from visits order by id").fetchall()
+
+
+def test_the_player_s_own_shop_is_marked_and_another_s_is_not():
+    game = Game()
+    game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A")
+    game.show(shop([row("Opal", 750)], "Seller B"), player="Hero A")
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert _own(game.store) == [("Hero A", 1), ("Seller B", 0)]
+    assert {(l["seller"], l["own"]) for l in game.store.listings()} == {("Hero A", True), ("Seller B", False)}
+
+
+def test_the_mark_is_unknown_while_the_character_s_name_is_not_known():
+    game = Game()
+    game.visit([row("Opal", 800)])
+    assert _own(game.store) == [("Seller A", None)]
+    assert game.store.listings()[0]["own"] is None
+
+
+def test_a_name_read_later_in_the_visit_marks_it_when_it_is_written_again():
+    game = Game()
+    game.show(shop([row("Opal", 800)], "Hero A"))  # written at once, the name not read yet
+    assert _own(game.store) == [("Hero A", None)]
+    game.show(None, GONE + 1)
+    game.show(None)  # ended, then reopened within JOIN seconds, with the name read now
+    game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A")
+    assert _own(game.store) == [("Hero A", 1)]
+    game.show(shop([row("Opal", 800)], "Hero A"))  # the name not seen for a moment: the visit keeps it
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert _own(game.store) == [("Hero A", 1)]
+
+
+def test_the_overlay_calls_the_player_s_own_shop_theirs_in_another_colour():
+    from leafpeek.plugin import Row as PanelRow
+    from leafpeek.plugins.market_analyzer.main import GREEN, OWN
+    game = Game()
+    mine = [r for r in game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A") if isinstance(r, PanelRow)][-1]
+    other = [r for r in game.show(shop([row("Opal", 800)], "Seller B"), player="Hero A") if isinstance(r, PanelRow)][-1]
+    unknown = [r for r in game.show(shop([row("Opal", 800)], "Seller C")) if isinstance(r, PanelRow)][-1]
+    assert (mine.parts, mine.colour) == (("Your shop: 0 cheaper than usual",), OWN)
+    assert (other.parts, other.colour) == (("Seller B's shop: 0 cheaper than usual",), GREEN)
+    assert unknown.colour == GREEN and OWN != GREEN
+
+
+def test_a_name_with_a_capital_i_or_a_lowercase_l_is_marked_too():
+    """The status bar cannot tell a capital I from a lowercase l, so it offers the name with every I written as l; the
+    seller is compared the same way."""
+    from leafpeek.plugin import Row as PanelRow
+    from leafpeek.plugins.market_analyzer.main import OWN
+    game = Game()
+    drawn = game.show(shop([row("Opal", 800)], "IvoIl"), player="lvoll")
+    game.show(shop([row("Opal", 800)], "Ivy"), player="lvoll")
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert _own(game.store) == [("IvoIl", 1), ("Ivy", 0)]
+    mine = [r for r in drawn if isinstance(r, PanelRow)][-1]
+    assert (mine.parts, mine.colour) == (("Your shop: 0 cheaper than usual",), OWN)
+
+
+def test_the_last_known_name_marks_the_shop_while_the_status_bar_is_hidden():
+    """The name changes only with the character, and the core forgets it then, so the last one read is used, as the
+    Debugger does."""
+    from leafpeek.plugin import Row as PanelRow
+    from leafpeek.plugins.market_analyzer.main import OWN
+    game = Game()
+    drawn = game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A", bar_shown=False)
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert _own(game.store) == [("Hero A", 1)]
+    mine = [r for r in drawn if isinstance(r, PanelRow)][-1]
+    assert (mine.parts, mine.colour) == (("Your shop: 0 cheaper than usual",), OWN)
+
+
+def test_two_programs_upgrading_one_older_database_at_once_both_open_it(tmp_path, monkeypatch):
+    """Between one program looking at the columns and adding the mark, another may add it: the first must still open."""
+    from leafpeek.plugins.market_analyzer import store as stored
+    path = tmp_path / "scans.sqlite3"
+    Store(path).close()  # the other program has added the column already
+    monkeypatch.setattr(stored, "_columns", lambda db, table: {"id", "seller"})  # what this one saw before that
+    Store(path).close()
+    monkeypatch.undo()
+    assert [r[1] for r in sqlite3.connect(path).execute("pragma table_info(visits)")].count("own") == 1
+
+
+def test_the_page_s_data_says_which_listings_are_the_player_s_own():
+    game = Game(now=NOW)
+    for seller in ("Seller A", "Seller B"):
+        listed(game.store, seller, "Opal", 800, NOW - 100)
+    game.show(shop([row("Opal", 900)], "Hero A"), player="Hero A")
+    game.analyzer.clicked("search Opal")
+    data = game.analyzer.data()
+    expected = {("Seller A", None), ("Seller B", None), ("Hero A", True)}  # the first two written with no character's name known
+    assert {(r["seller"], r["own"]) for r in data["stream"]} == expected
+    assert {(r["seller"], r["own"]) for r in data["search"]["item"]["listings"]} == expected
+
+
+def test_the_player_s_own_listings_and_sales_still_count_in_prices():
+    game = Game(now=NOW)
+    for seller in ("Seller A", "Seller B"):
+        listed(game.store, seller, "Opal", 800, NOW - 100)
+    for stock in (4, 1):  # two visits to the player's own shop, a minute apart: 3 sold between them
+        game.show(shop([row("Opal", 1100, stock)], "Hero A"), player="Hero A")
+        game.show(None, JOIN + 1)
+        game.show(None)
+    assert _own(game.store)[-2:] == [("Hero A", 1), ("Hero A", 1)]
+    assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(1100, 3)]
+    assert prices.usual(game.store, "Opal", game.now) == prices.Usual(800, "listed by 3 shops")
+    assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # its own rows are not judged against themselves
+
+
+def test_an_older_database_gets_the_mark_and_keeps_its_visits(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    old = sqlite3.connect(path)  # the tables as the first Market Analyzer made them
+    old.executescript("""
+    create table visits (id integer primary key, seller text not null, server text, channel integer, map text,
+        title text, started real not null, seen real not null, finished integer not null);
+    create table listings (visit integer not null references visits(id), name text not null, item_id integer,
+        category text, price integer not null, per_bundle integer not null, count integer not null, sold integer not null,
+        rows integer not null, was real);
+    create table sales (visit integer not null references visits(id), name text not null, item_id integer,
+        category text, each real not null, items integer not null, time real not null);
+    insert into visits values (1, 'Seller A', null, null, 'Free Market <1>', 't', 5.0, 6.0, 1);
+    insert into listings values (1, 'Opal', null, 'Etc', 800, 1, 5, 0, 1, null);
+    """)
+    old.commit()
+    old.close()
+    game = Game(Store(path))
+    assert game.store.listings()[0]["own"] is None and game.store.counts() == (1, 1)
+    game.show(shop([row("Opal", 800, 5)], "Hero A"), player="Hero A")
+    game.analyzer.close()
+    assert _own(Store(path)) == [("Seller A", None), ("Hero A", 1)]
+    Store(path).close()  # opened again: the column is not added twice

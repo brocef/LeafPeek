@@ -13,7 +13,7 @@ from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
 
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
-    title text, started real not null, seen real not null, finished integer not null);
+    title text, started real not null, seen real not null, finished integer not null, own integer);
 create table if not exists listings (visit integer not null references visits(id), name text not null, item_id integer,
     category text, price integer not null, per_bundle integer not null, count integer not null, sold integer not null,
     rows integer not null, was real);
@@ -23,14 +23,29 @@ create index if not exists listings_by_name on listings(name);
 create index if not exists sales_by_name on sales(name);
 create index if not exists visits_by_shop on visits(seller, server, finished);
 """
+# Columns added after the first databases were made, with their type: added to an older database when it is opened
+ADDED = {"visits": {"own": "integer"}}  # 1 the player's own shop, 0 another's, null not known
 LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.count, l.sold, l.rows, l.was, v.id, v.seller, v.title,
-    v.server, v.channel, v.map, v.seen from listings l join visits v on v.id = l.visit"""
+    v.server, v.channel, v.map, v.seen, v.own from listings l join visits v on v.id = l.visit"""
+
+
+def _columns(db: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in db.execute(f"pragma table_info({table})")}
 
 
 class Store:
     def __init__(self, path: Path | str) -> None:
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.executescript(SCHEMA)
+        with self._db:
+            for table, columns in ADDED.items():
+                for name, kind in columns.items():
+                    if name not in _columns(self._db, table):
+                        try:
+                            self._db.execute(f"alter table {table} add column {name} {kind}")
+                        except sqlite3.OperationalError as error:  # another program opening the same database added it first
+                            if "duplicate column name" not in str(error):
+                                raise
         with self._db:  # a visit left open by a crash has its sales already, so the next visit is compared with it
             self._db.execute("update visits set finished = 1 where finished = 0")
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
@@ -41,12 +56,13 @@ class Store:
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings and sales, replacing what was written of it before."""
         with self._db:
-            fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished))
+            mine = None if visit.own is None else int(visit.own)
+            fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
             if visit.number is None:
-                visit.number = self._db.execute("insert into visits (seller, server, channel, map, title, started, seen, finished) values (?, ?, ?, ?, ?, ?, ?, ?)",
+                visit.number = self._db.execute("insert into visits (seller, server, channel, map, title, started, seen, finished, own) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                                 fields).lastrowid
             else:
-                self._db.execute("update visits set seller = ?, server = ?, channel = ?, map = ?, title = ?, started = ?, seen = ?, finished = ? where id = ?",
+                self._db.execute("update visits set seller = ?, server = ?, channel = ?, map = ?, title = ?, started = ?, seen = ?, finished = ?, own = ? where id = ?",
                                  (*fields, visit.number))
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
@@ -74,8 +90,9 @@ class Store:
         query = LISTING + " where v.seen >= ?" + (" and l.name = ?" if name is not None else "") + " order by v.seen desc, l.rowid"
         query += f" limit {int(newest)}" if newest is not None else ""
         given = (since, name) if name is not None else (since,)
-        keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time")
-        return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4]} for row in self._db.execute(query, given)]
+        keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
+        return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
+                for row in self._db.execute(query, given)]
 
     def sales(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         query = "select s.each, s.items, s.time, v.seller from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time"

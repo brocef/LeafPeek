@@ -1,1 +1,1 @@
-As a developer, I can get the character's EXP, EXP percentage, level, HP, MP and name, never guessed.
+As a developer, I can get the character's EXP, EXP percentage, level, HP, MP and name, never guessed, and the name with every capital I written as a lowercase l, which is read even when the name has either letter, to compare it with other names written the same way.

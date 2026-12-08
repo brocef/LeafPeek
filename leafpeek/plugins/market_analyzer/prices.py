@@ -2,7 +2,9 @@
 
 The usual price follows cozy.markets: once an item has sold 10 or more times, the middle (median) of what it sold for,
 over the last day, 3 days or week, whichever is shortest and holds 10 sales; before that, the median of what it is
-listed for, taking each shop's newest listing, from 3 or more shops. Lowball and joke prices are left out."""
+listed for, taking each shop's newest listing, from 3 or more shops. Lowball and joke prices are left out. The player's own
+shop's listings and sales count like any other's (they are real); only a shop's own rows are left out of the price they
+are judged against."""
 
 from __future__ import annotations
 
@@ -87,7 +89,7 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
                     "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
                     "listings": sum(r["rows"] for r in listings), "sold": sum(s["items"] for s in sales)},
         "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
-                      "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"],
+                      "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
                       "vs_usual": round((r["each"] / found.price - 1) * 100) if found else None} for r in current[:MOST_LISTINGS]],
         "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
                     "sold": _points([(s["time"], s["each"]) for s in sales], since, now)},
@@ -105,5 +107,5 @@ def search(store: Store, asked: str, now: float) -> dict[str, Any]:
 
 
 def stream(store: Store, newest: int = 30) -> list[dict[str, Any]]:
-    return [{k: row[k] for k in ("time", "name", "each", "count", "per_bundle", "sold", "seller", "title", "map", "channel")}
+    return [{k: row[k] for k in ("time", "name", "each", "count", "per_bundle", "sold", "seller", "title", "map", "channel", "own")}
             for row in store.listings(newest=newest)]

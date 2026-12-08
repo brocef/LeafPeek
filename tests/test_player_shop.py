@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import pytest
 
-from leafpeek.builtin import player_shop
+from leafpeek.builtin import player_shop, status_bar
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
 from leafpeek.plugins.market_analyzer.visits import rows_of
@@ -72,19 +72,26 @@ def test_a_covered_row_is_not_read():
     assert shop.rows[1] is None and shop.rows[0] is not None and shop.rows[2] is not None
 
 
-def test_the_player_s_own_shop_is_not_taken_for_another_s():
-    """It has the same coin, but no button to buy (m0-p2-1366-sharp-2026-12-03 is captured at full pixel size)."""
+def test_the_player_s_own_shop_is_read_like_any_other():
+    """It has the same window (m0-p2-1366-sharp-2026-12-03 is captured at full pixel size); the Market Analyzer marks it as
+    the player's by the seller's name, which here is the character's name in the status bar."""
     path = data.recording_path("m0-p2-1366-sharp-2026-12-03") / "frames/000001.png"
     if not path.exists():
         pytest.skip("needs the owner's recording of their own shop")
-    pixels = cv2.imread(str(path))
-    assert player_shop._coin().places(pixels)  # the coin is there
-    assert analyse(pixels, [player_shop.EXTENSION])["player_shop"].reason == "not_open"
+    found = analyse(cv2.imread(str(path)), [player_shop.EXTENSION, status_bar.EXTENSION])
+    shop = found["player_shop"].value
+    assert shop is not None and len(shop.rows) == 6 and None not in shop.rows
+    assert shop.seller and shop.seller == found["character_name"].value  # read, but not written here
+
+
+def test_the_window_stays_found_with_the_button_to_buy_lit():
+    """The pointer lights "BUY ITEM" (capture-20261208-132232); a window lost for 2 seconds would split the Market Analyzer's visit."""
+    shop = read("capture-20261208-132232")
+    assert shop is not None and shop.seller and len(shop.rows) == 6
 
 
 @pytest.mark.parametrize("left", range(150, 215, 16))
 def test_the_window_stays_found_with_the_pointer_over_the_button_to_buy(left):
-    """The player points there to buy; a window lost for 2 seconds would split the Market Analyzer's visit."""
     pixels = capture("capture-20261208-123018").copy()
     pointer = pixels[152 + 117:152 + 145, 422 + 127:422 + 150].copy()  # where it is in that capture, beside the buttons
     pixels[152 + 88:152 + 116, 422 + left:422 + left + 23] = pointer
@@ -169,10 +176,36 @@ def test_a_reading_built_without_the_scroll_bar_knows_neither_end():
     assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
 
 
-def test_a_list_shorter_than_the_window_is_seen_whole():
-    pixels = capture("capture-20261208-123008").copy()
-    for row in (4, 5):  # the last two rows emptied: their text lines left as the plain background
-        top = 152 + player_shop.NAME_TOP + row * player_shop.PITCH
-        pixels[top:top + player_shop.PRICE_BELOW + player_shop.LINE, 422 + 42:422 + 42 + player_shop.TEXT_WIDTH] = player_shop.FOR_SALE[1]
-    shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
-    assert len(shop.rows) == 4 and shop.first_row_visible is True and shop.last_row_visible is True
+def _emptied(pixels, from_row):
+    """The reading of a capture with its rows from this one down emptied: their text lines left as the plain background."""
+    for row in range(from_row, player_shop.ROWS):
+        top = CORNER[1] + player_shop.NAME_TOP + row * player_shop.PITCH
+        left = CORNER[0] + player_shop.TEXT_X
+        pixels[top:top + player_shop.PRICE_BELOW + player_shop.LINE, left:left + player_shop.TEXT_WIDTH] = player_shop.FOR_SALE[1]
+    return analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
+
+
+def test_an_empty_row_shows_the_end_and_the_scroll_bar_the_start():
+    """An empty row proves only that the list's end is visible; the start is the scroll bar's to say."""
+    shop = _emptied(capture("capture-20261208-123000").copy(), 4)  # the thumb at the bottom: scrolled to the end
+    assert len(shop.rows) == 4 and (shop.first_row_visible, shop.last_row_visible) == (False, True)
+    shop = _emptied(capture("capture-20261208-123008").copy(), 4)  # the thumb at the top: the start shown as well
+    assert len(shop.rows) == 4 and (shop.first_row_visible, shop.last_row_visible) == (True, True)
+
+
+def test_an_empty_row_with_the_scroll_bar_covered_shows_only_the_end():
+    pixels = capture("capture-20261208-123000").copy()
+    _track(pixels)[100:120] = (40, 200, 40)  # something over the bar
+    shop = _emptied(pixels, 4)
+    assert len(shop.rows) == 4 and (shop.first_row_visible, shop.last_row_visible) == (None, True)
+
+
+def test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start():
+    """m0-p2-dell-2-2026-12-03 frame 304: the owner's own shop scrolled to its end shows two rows of its list, then empty
+    ones; the pointer is over the scroll bar (and two rows), so the bar is not read and the start is not known."""
+    path = data.recording_path("m0-p2-dell-2-2026-12-03") / "frames/000304.png"
+    if not path.exists():
+        pytest.skip("needs the owner's recording of their own shop")
+    shop = analyse(cv2.imread(str(path)), [player_shop.EXTENSION])["player_shop"].value
+    assert len(shop.rows) == 4 and shop.rows[0] is not None and shop.rows[1] is not None
+    assert (shop.first_row_visible, shop.last_row_visible) == (None, True)

@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Read the player's own shop too, and mark it as theirs in the Market Analyzer
+stage: qa
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

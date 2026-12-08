@@ -23,13 +23,17 @@ from test_extension import Brightness, Corner
 PICTURES = Path(__file__).parent / "fixtures" / "status_bar"
 EXPECTED = {
     "level-40": {"level": 40, "exp": 40848, "exp_percent": 13.88, "exp_format": "number_and_percent", "hp": 919, "hp_max": 1359,
-                 "mp": 449, "mp_max": 1123, "job": "Bandit", "character_name": None},
+                 "mp": 449, "mp_max": 1123, "job": "Bandit", "character_name": None,
+                 "character_name_folded": None},
     "level-41": {"level": 41, "exp": 244913, "exp_percent": 75.53, "exp_format": "number_and_percent", "hp": 1381, "hp_max": 1381,
-                 "mp": 985, "mp_max": 1140, "job": "Bandit", "character_name": None},
+                 "mp": 985, "mp_max": 1140, "job": "Bandit", "character_name": None,
+                 "character_name_folded": None},
     "level-42": {"level": 42, "exp": 574, "exp_percent": 0.16, "exp_format": "number_and_percent", "hp": 1403, "hp_max": 1403,
-                 "mp": 1048, "mp_max": 1157, "job": "Bandit", "character_name": None},
+                 "mp": 1048, "mp_max": 1157, "job": "Bandit", "character_name": None,
+                 "character_name_folded": None},
     "level-43": {"level": 43, "exp": 92, "exp_percent": 0.02, "exp_format": "number_and_percent", "hp": 1425, "hp_max": 1425,
-                 "mp": 1174, "mp_max": 1174, "job": "Bandit", "character_name": None},
+                 "mp": 1174, "mp_max": 1174, "job": "Bandit", "character_name": None,
+                 "character_name_folded": None},
 }
 
 
@@ -84,12 +88,16 @@ def test_exp_may_begin_with_any_digit(digit):
     assert analyse(pixels, [EXTENSION])["exp"].value == int(digit) * 10_000 + 563
 
 
-@pytest.mark.parametrize("text, value, reason", [("Maple", None, "ambiguous"), ("Snow", "Snow", "")])
-def test_a_name_with_letters_that_look_the_same_is_not_guessed(text, value, reason):
+@pytest.mark.parametrize("text, value, reason, folded", [("Maple", None, "ambiguous", "Maple"), ("Ivy", None, "ambiguous", "lvy"),
+                                                         ("IlIa", None, "ambiguous", "llla"), ("Snow", "Snow", "", "Snow")])
+def test_a_name_with_letters_that_look_the_same_is_not_guessed(text, value, reason, folded):
+    """`character_name` is never guessed; `character_name_folded` is the name with every capital I written as a lowercase l,
+    which is the same whichever of the two letters the name has."""
     pixels = frame_with("level-41").pixels.copy()
     write(pixels, "name", "names", text, start=4)
-    reading = analyse(pixels, [EXTENSION])["character_name"]
-    assert (reading.value, reading.reason) == (value, reason)
+    readings = analyse(pixels, [EXTENSION])
+    assert (readings["character_name"].value, readings["character_name"].reason) == (value, reason)
+    assert readings["character_name_folded"].value == folded
 
 
 def test_a_status_bar_above_the_black_bar_of_full_screen_is_found():
@@ -136,14 +144,16 @@ def test_a_name_covered_from_above_or_below_is_never_read_as_another(name, colou
         for part_of in (slice(0, rows), slice(-rows, None)):
             pixels = frame_with("level-41").pixels.copy()
             write(pixels, "name", "names", name, start=4)[part_of] = colour
-            assert analyse(pixels, [EXTENSION])["character_name"].value is None
+            readings = analyse(pixels, [EXTENSION])
+            assert readings["character_name"].value is None and readings["character_name_folded"].value is None
 
 
 def test_names_are_read_when_nothing_covers_them():
     for name in ("hana", "hero", "Roxy"):
         pixels = frame_with("level-41").pixels.copy()
         write(pixels, "name", "names", name, start=4)
-        assert analyse(pixels, [EXTENSION])["character_name"].value == name
+        readings = analyse(pixels, [EXTENSION])
+        assert readings["character_name"].value == readings["character_name_folded"].value == name
 
 
 def test_a_third_level_tile_is_not_ignored():

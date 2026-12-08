@@ -1,8 +1,10 @@
 """Market Analyzer: records what player-run shops offer and sell, and at what price; shows on the game which items in
 an open shop are cheaper than usual, and on its web page each item's usual price, history and current listings.
 
-It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), and `map`, `channel`
-and `server` when they are known."""
+It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
+`server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
+l. A shop whose seller is the character's name (compared the same way) is the player's own: it is kept and counted like any
+other, and shown as "your shop" in another colour."""
 
 from __future__ import annotations
 
@@ -13,15 +15,23 @@ from typing import Any
 from leafpeek.plugin import Box, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import Visits, compare, row_of
+from leafpeek.plugins.market_analyzer.visits import Visits, compare, own, row_of
 
 GREEN = "#40ff80"
+OWN = "#60c0ff"  # the player's own shop, here and on the page
 SEARCH = "search "
 
 
 def _known(state: State, name: str) -> Any:
     found = state.values.get(name)
     return found.value if found is not None and found.visible else None
+
+
+def _player(state: State) -> str | None:
+    """The character's name as last read, with I and l as one letter. It is taken while the status bar is hidden too, as the
+    Debugger takes it: the name changes only with the character, and the core forgets it then (a new session begins)."""
+    found = state.values.get("character_name_folded")
+    return found.value if found is not None else None
 
 
 def _map(value: Mapping[str, Any] | None) -> str | None:
@@ -51,7 +61,8 @@ class Analyzer:
     def step(self, state: State) -> None:
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
-        context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map"))}
+        context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
+                   "character": _player(state)}
         for visit, finished in self.visits.see(value, context, self.clock()):
             self._write(visit, finished)
 
@@ -85,7 +96,11 @@ class Analyzer:
             x, y, width, height = (n * area.scale for n in raw["place"])
             yield Box(area.x + x, area.y + y, width, height, GREEN)
             yield Text(area.x + x + width + 2 * area.scale, area.y + y, f"-{percent}%", GREEN, 10 * area.scale * state.text_size)
-        yield Row(f"{shop.value.get('seller')}'s shop: {cheaper} cheaper than usual", colour=GREEN)
+        seller = shop.value.get("seller")
+        if own(seller, _player(state)):
+            yield Row(f"Your shop: {cheaper} cheaper than usual", colour=OWN)
+        else:
+            yield Row(f"{seller}'s shop: {cheaper} cheaper than usual", colour=GREEN)
 
     def clicked(self, id: str) -> None:
         if id.startswith(SEARCH):

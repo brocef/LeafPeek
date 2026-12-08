@@ -8,7 +8,7 @@ from typing import Any
 
 from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text
 
-GREEN, RED = "#00ff00", "#ff5050"
+GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
 # What is printed above a reader's area, from its values, and how far above: fixed pixels and lines of text. The name is below the job in the game, so both are
 # printed above the job.
@@ -22,6 +22,9 @@ LABELS = {
     # below the minimap, which is at the top of the picture
     "minimap": (lambda v: f"{v['map']['street']}: {v['map']['name']}" + (f" #{v['map']['id']}" if v["map"]["id"] else ""), -80, 0),
 }
+
+# Readers whose area is another's, already outlined and labelled: not drawn again. The folded name is shown by the name's label.
+SAME_PLACE = {"name_folded_text"}
 
 
 def _outline(area: Area, place: tuple[int, int, int, int], colour: str, number: int | None = None) -> Iterator[Box | Text]:
@@ -65,18 +68,22 @@ PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "s
               (False, True): "end of the list shown", (False, False): "middle of the list shown"}
 
 
-def player_shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
-    """Rows that cannot be read have a number and no outline."""
+def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None) -> Iterator[Box | Text | Row]:
+    """Rows that cannot be read have a number and no outline. The player's own shop (its seller is `player`, the character's
+    name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
+    colour. The seller is written the same way to compare them, as the Market Analyzer does."""
     part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
-    yield Row(f"player shop: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=GREEN)
+    mine = bool(value["seller"] and player and value["seller"].replace("I", "l") == player)
+    colour = OWN if mine else GREEN
+    yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)
     for number, row in enumerate(value["rows"], 1):
         if row is None:
             yield Row(f"{number:3}. unreadable or covered", colour=RED)
         else:
-            yield from _outline(area, row["place"], GREEN, number)
+            yield from _outline(area, row["place"], colour, number)
             state = "sold" if row["sold"] else f"{row['count']} left"
             yield Row(f"{number:3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
-                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}", colour=GREEN)
+                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}", colour=colour)
 
 
 def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
@@ -100,14 +107,20 @@ def items(state: State) -> Iterator[Box | Text | Row]:
     """An outline around each item, and what is known about it in the panel."""
     for name, show in ITEMS.items():
         if name in state.areas and not state.areas[name].reason and name in state.values and state.time - state.values[name].read_at < OLD:
-            yield from show(state.areas[name], state.values[name].value)
+            if name == "player_shop":  # it tells the player's own shop by the character's name
+                # the last name read, also while the status bar is hidden: it changes only with the character, and the core
+                # forgets it then. The Market Analyzer takes it the same way, so the two agree.
+                me = state.values.get("character_name_folded")
+                yield from show(state.areas[name], state.values[name].value, me.value if me is not None else None)
+            else:
+                yield from show(state.areas[name], state.values[name].value)
 
 
 def boxes(state: State) -> Iterator[Box | Text]:
     """A box around each area that is read, and what was read there."""
     values = {name: v.value for name, v in state.values.items()}
     for name, area in state.areas.items():
-        if name in ITEMS and not area.reason:  # each item has an outline of its own
+        if (name in ITEMS and not area.reason) or name in SAME_PLACE:  # each item has an outline of its own
             continue
         yield Box(area.x, area.y, area.width, area.height, RED if area.reason else GREEN)
         label, fixed, lines = LABELS.get(name, (None, 0, 1))

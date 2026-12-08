@@ -14,15 +14,18 @@ from leafpeek.builtin.shop import Shop, ShopItem
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
 from leafpeek.plugins.debugger import main
-from leafpeek.plugins.debugger.main import ITEMS, LABELS, boxes, items, last, noticed, plugin
+from leafpeek.plugins.debugger.main import ITEMS, LABELS, SAME_PLACE, boxes, items, last, noticed, plugin
 
 
 def test_the_values_are_printed_above_their_places():
     values = {n: Value(v, 1.0, True) for n, v in {"character_name": "Somebody", "job": "Bandit", "hp": 13, "hp_max": 20}.items()}
     areas = {"name_text": Area(67, 108, 128, 11, "", 1), "job_text": Area(67, 94, 128, 11, "", 1), "hp_text": Area(224, 93, 90, 12, "", 1),
-             "mp_text": Area(335, 93, 90, 12, "covered", 1), "exp_text": Area(451, 93, 106, 12, "", 1)}
-    texts = {s.text: (s.x, s.y) for s in boxes(State(1.0, values, areas)) if isinstance(s, Text)}
+             "mp_text": Area(335, 93, 90, 12, "covered", 1), "exp_text": Area(451, 93, 106, 12, "", 1),
+             "name_folded_text": Area(67, 108, 128, 11, "ambiguous", 1)}  # the name's own area, already outlined: not drawn again
+    drawn = list(boxes(State(1.0, values, areas)))
+    texts = {s.text: (s.x, s.y) for s in drawn if isinstance(s, Text)}
     assert texts == {"Bandit": (67, 66), "Somebody": (67, 80), "13/20": (224, 79), "covered": (335, 79)}  # EXP was not accepted yet
+    assert len([b for b in drawn if isinstance(b, Box)]) == 5
 
 
 def test_items_are_outlined_and_described():
@@ -54,9 +57,25 @@ def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said):
     assert shown == [f"player shop: Shop by Seller, {said}", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered"]
 
 
+@pytest.mark.parametrize("seller, player, shown, mine", [
+    ("Seller", "Seller", True, True), ("Seller", "Someone Else", True, False), ("Seller", None, True, False),
+    ("SeIIer", "Seller", True, True),  # the status bar offers the name with every capital I written as l; the seller is compared so
+    ("Seller", "Seller", False, True),  # the status bar hidden: the last name read, as the Market Analyzer uses
+])
+def test_the_player_s_own_shop_is_shown_as_theirs_in_another_colour(seller, player, shown, mine):
+    shop = PlayerShop("Shop", seller, (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)),), True, True)
+    values = {"player_shop": Value(plain(shop), 1.0, True)}
+    if player is not None:
+        values["character_name_folded"] = Value(player, 1.0, shown)
+    shown = list(items(State(1.0, values, {"player_shop": Area(0, 0, 1024, 800, "", 2)}, 2)))
+    rows, boxes_drawn = [r for r in shown if isinstance(r, Row)], [b for b in shown if isinstance(b, Box)]
+    assert rows[0].parts[0].startswith("your shop: " if mine else "player shop: ")
+    assert {r.colour for r in rows} == {main.OWN if mine else main.GREEN} and {b.colour for b in boxes_drawn} == {main.OWN if mine else main.GREEN}
+
+
 def test_everything_the_core_reads_is_shown():
     """A new reader has to be added to the debugger too."""
-    assert {r.name for e in BUILT_IN_EXTENSIONS for r in e.readers} == {*LABELS, *ITEMS, "gain_lines"}
+    assert {r.name for e in BUILT_IN_EXTENSIONS for r in e.readers} == {*LABELS, *ITEMS, *SAME_PLACE, "gain_lines"}
 
 
 def test_the_last_events_are_listed():

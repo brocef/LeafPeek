@@ -1,13 +1,19 @@
-"""A shop another player runs, as a visitor sees it: its title, the seller's name and the visible rows (measured on the owner's
+"""A shop a player runs, as a visitor or its owner sees it: its title, the seller's name and the visible rows (measured on the owner's
 captures capture-20261208-123000 to -123018, Free Market <1>).
 
-The window is found by its coin beside the visitor's mesos and the button to buy, which the player's own shop lacks. Each row has the item's picture with the bundles in stock, its name,
-and "N for P mesos". A sold row is greyed and shows no stock. Its text is not smoothed, on one colour, so any other colour in a
-line means that the mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`).
+The window is found by its coin beside the mesos alone. The player's own shop has the same window and is read the same way
+(the owner decided on 2026-12-08 that it is analysed too; the Market Analyzer marks it by the seller's name). A check for the
+button to buy was dropped then: the game showed it in the owner's own shop as well, and while the pointer lit it the window was
+lost (capture-20261208-132232). Each row has the item's picture with the bundles in stock, its name, and "N for P mesos". A
+sold row is greyed and shows no stock. Its text is not smoothed, on one colour, so any other colour in a line means that the
+mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`).
 
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
 means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
 not tell the list's length. Anything on the bar but the empty track and one thumb (the pointer, say) leaves both unknown (None).
+An empty row below the last one read shows that the list's end is visible, whatever the bar shows, but says nothing about its
+start: scrolled to its end, a list shows its last rows and then empty ones. No list short enough to need no scrolling has been
+recorded, so what the bar shows then is not known.
 
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
@@ -32,8 +38,6 @@ from leafpeek.tables import items
 
 # Everything below is relative to the window's corner (the white line inside its border).
 COIN = (110, 132)  # the coin beside the mesos, and the start of their box
-BUY = (150, 92)  # part of the button "BUY ITEM"; the player's own shop window, with the same coin, has "OPEN STORE" there
-MOST_COVERED = 0.5  # the pointer may cover up to this share of the button, since the player points there to buy
 ROWS, PITCH = 6, 40
 NAME_TOP, PRICE_BELOW, TEXT_X, TEXT_WIDTH = 161, 17, 42, 161  # a row's name line, its price line that far below, both this wide (a sold row's colour is a column narrower)
 SLOT = (5, 159)  # the first row's picture, as the inventory's slots are cut (`slots.count`)
@@ -73,11 +77,6 @@ def _coin() -> Finder:
 
 
 @cache
-def _buttons() -> tuple[np.ndarray, np.ndarray]:
-    return cv2.imread(str(TEMPLATES / "player-shop-buy.png")), cv2.imread(str(TEMPLATES / "own-shop-button.png"))
-
-
-@cache
 def _bar() -> tuple[np.ndarray, np.ndarray]:
     """The empty track's one row and the thumb, cut from capture-20261208-123008."""
     return cv2.imread(str(TEMPLATES / "player-shop-track.png")), cv2.imread(str(TEMPLATES / "player-shop-thumb.png"))
@@ -98,17 +97,6 @@ def _scrolled(window: np.ndarray) -> int | None:
     return None
 
 
-def _visiting(pixels: np.ndarray, x: int, y: int) -> bool:
-    """Whether the window at this corner is a visitor's: most of the button to buy is there exactly, and more of it than of the
-    own shop's button. So the pointer over the button does not hide the window, as it would if every pixel had to match."""
-    buy, own = _buttons()
-    part = pixels[y + BUY[1]:y + BUY[1] + buy.shape[0], x + BUY[0]:x + BUY[0] + buy.shape[1]]
-    if part.shape != buy.shape:
-        return False
-    alike, like_own = (part == buy).all(axis=-1).mean(), (part == own).all(axis=-1).mean()
-    return bool(alike >= 1 - MOST_COVERED and alike > like_own)
-
-
 class PlayerShopWindow(PanelDefinition):
     name = "player_shop"
     areas = {"window": AreaSpec(0, 0, 512, 400)}
@@ -117,9 +105,9 @@ class PlayerShopWindow(PanelDefinition):
         if from_browser():  # not measured on a browser's pictures yet
             return Reading.none("not_open")
         found = _coin().places(pixels)
-        if len(found) != 1 or not _visiting(pixels, x := found[0][0] - COIN[0], y := found[0][1] - COIN[1]):
-            return Reading.none("not_open")  # the player's own shop window has the same coin
-        return PanelPlace(x, y)
+        if len(found) != 1:
+            return Reading.none("not_open")
+        return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1])
 
 
 def _text(ink: np.ndarray) -> str | None:
@@ -171,11 +159,13 @@ def read_window(window: np.ndarray) -> PlayerShop:
     title = _text((window[top:top + LINE, left:left + width] == 0).all(axis=-1)) or None
     top, left, width = SELLER
     seller = _text((window[top:top + LINE, left:left + width] == 255).all(axis=-1)) or None
-    if len(rows) < ROWS:  # an empty row: the whole list fits, whatever the scroll bar shows
-        return PlayerShop(title, seller, tuple(rows), True, True)
     at = _scrolled(window)
     end = TRACK[3] - len(_bar()[1])
-    return PlayerShop(title, seller, tuple(rows), None if at is None else at == 0, None if at is None else at == end)
+    first = None if at is None else at == 0
+    # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
+    # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
+    last = True if len(rows) < ROWS else None if at is None else at == end
+    return PlayerShop(title, seller, tuple(rows), first, last)
 
 
 class PlayerShopReader(Reader):

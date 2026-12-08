@@ -12,5 +12,10 @@ Gaps: The server and channel are kept as unknown until they are read. Equipment 
   change keeps both counts as rows, so the next comparison of that item may be skipped.
   When two visits each missed a different row of the same item at the same price,
   or the seller took stock back, a sale that did not happen can still be counted.
+  Visits recorded before the player's own shop was marked stay not known (no mark).
+  A visit is marked as the player's own when the shop's seller and the character's name
+  in the status bar are read the same, with a capital I and a lowercase l taken as one
+  letter (they look alike), so another character whose name differs from the player's
+  only by those letters would be marked as the player's own.
 Subject:
 - leafpeek.taxonomy/app

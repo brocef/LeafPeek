@@ -50,6 +50,13 @@ def row_of(row: Mapping[str, Any] | None) -> Row | None:
     return None
 
 
+def own(seller: str | None, player: str | None) -> bool | None:
+    """Whether a shop is the player's own: its seller is the character's name. `player` is the name as the status bar offers
+    it (`character_name_folded`), with every capital I written as a lowercase l, since the two letters have the same pixels;
+    the seller is written the same way to compare them. None when either name is not known."""
+    return None if not seller or not player else seller.replace("I", "l") == player
+
+
 def rows_of(value: Mapping[str, Any]) -> list[Row]:
     """The readable rows of a `player_shop` value."""
     return [row for raw in value.get("rows") or () if (row := row_of(raw)) is not None]
@@ -67,6 +74,13 @@ class Visit:
     rows: Counter = field(default_factory=Counter)  # each kind of row, as many times as most seen in one picture
     number: int | None = None  # its record in the store, once written
     written: float = float("-inf")
+    player: str | None = None  # the character's name, as last known during the visit, with I and l as one letter
+
+    @property
+    def own(self) -> bool | None:
+        """Whether it is the player's own shop, worked out each time the visit is written, since the character's name may be
+        read only after the visit began."""
+        return own(self.seller, self.player)
 
     def add(self, rows: Iterable[Row]) -> None:
         for row, times in Counter(rows).items():
@@ -90,7 +104,8 @@ class Visits:
         self.open = None
 
     def see(self, value: Mapping[str, Any] | None, context: Mapping[str, Any], now: float) -> list[tuple[Visit, bool]]:
-        """The visits to write now, each with whether it has ended. `value` is `player_shop` when its window is seen."""
+        """The visits to write now, each with whether it has ended. `value` is `player_shop` when its window is seen; `context`
+        has the `server`, `channel`, `map` and `character` (the character's name) where they are known."""
         out: list[tuple[Visit, bool]] = []
         seller = value and value.get("seller")
         if seller:
@@ -108,6 +123,7 @@ class Visits:
             visit.add(rows_of(value))
             visit.seen, visit.title = now, value.get("title") or visit.title
             visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
+            visit.player = context.get("character") or visit.player
             if now - visit.written >= WRITE_EVERY:
                 visit.written = now
                 out.append((visit, False))

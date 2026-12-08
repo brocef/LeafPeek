@@ -29,8 +29,16 @@ def checking():
         for file, label in (labels.read(path) if path.exists() else {}).items():
             frame = file.removeprefix("frames/").removesuffix(".png")
             if (recording, frame) not in BUILDING and label["values"]:
-                found.append((recording, frame, label["values"]))
+                found.append((recording, frame, with_folded(label["values"])))
     return found
+
+
+def with_folded(values):
+    """The labels, with the name as `character_name_folded` gives it (every capital I written as a lowercase l)."""
+    if "character_name" not in values:
+        return values
+    name = values["character_name"]
+    return {**values, "character_name_folded": None if name is None else name.replace("I", "l")}
 
 
 FRAMES = checking()

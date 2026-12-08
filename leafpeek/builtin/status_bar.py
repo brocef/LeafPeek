@@ -136,6 +136,12 @@ def _names() -> Font:
 
 
 @cache
+def _names_folded() -> Font:
+    """The names' letters without the capital I, which has exactly the pixels of a lowercase l: every I is read as l."""
+    return Font({c: g for c, g in _names().glyphs.items() if c != "I"})
+
+
+@cache
 def _levels() -> dict[str, np.ndarray]:
     stored = json.loads((TEMPLATES / "level.json").read_text(encoding="utf-8"))
     return {c: np.array([[p == "#" for p in row] for row in rows]) for c, rows in stored.items()}
@@ -215,6 +221,24 @@ class Name(Reader):
         return {"character_name": Reading.of(texts[0]) if texts else Reading.none("unreadable")}
 
 
+class FoldedName(Reader):
+    """The character's name with every capital I written as a lowercase l (`character_name_folded`). `character_name` is not
+    read when the name has either letter, since the two have the same pixels; this value is the same whichever letters the name
+    has, so a plugin can compare it with another name written the same way, such as a shop's seller. It is a value of its own so
+    that `character_name`, which tells characters and sessions apart, stays never guessed."""
+
+    name, panel, area, produces = "name_folded_text", "status_bar", "name", ("character_name_folded",)
+
+    def read(self, area: np.ndarray) -> dict[str, Reading]:
+        ink = _text_ink(area, "name")
+        if ink is None:
+            return {"character_name_folded": Reading.none("covered")}
+        texts = _names_folded().texts(ink, start=4, limit=2)
+        if len(texts) > 1:
+            return {"character_name_folded": Reading.none("ambiguous")}
+        return {"character_name_folded": Reading.of(texts[0]) if texts else Reading.none("unreadable")}
+
+
 class _AtMost(GroupCheck):
     frequent = True
 
@@ -273,6 +297,7 @@ class LevelAndExp(GroupCheck):
         return new["level"] == old["level"] and new["exp"] >= old["exp"]
 
 
-EXTENSION = Extension("status_bar", panels=[StatusBar()], readers=[Level(), Exp(), Hp(), Mp(), Name(), Job()],
+EXTENSION = Extension("status_bar", panels=[StatusBar()], readers=[Level(), Exp(), Hp(), Mp(), Name(), FoldedName(), Job()],
                       checks=[LevelAndExp(), _AtMost("hp", "hp_max"), _AtMost("mp", "mp_max")],
-                      values=[ValueDefinition("character_name", identity=True)])
+                      values=[ValueDefinition("character_name", identity=True),
+                              ValueDefinition("character_name_folded", announced=False)])  # for plugins; character_name's changes are the events
