@@ -100,6 +100,21 @@ def identify(shown: str, category: str) -> Item | None:
     return None
 
 
+def shown_anywhere(shown: str) -> tuple[str, Item | None] | None:
+    """For a name as a list shows it, whole or shortened ("Spear Attack Scroll: Great..."), with no category: the full name, and its
+    item when only one item has that name; None when no item has it, or a shortened one could be several names."""
+    if found := _index().by_name.get(shown):
+        return shown, found[0] if len(found) == 1 else None
+    if not shown.endswith("..."):
+        return None
+    names = {name for category in _index().names for name in _beginning(shown[:-3], category, 2)}
+    if len(names) != 1:
+        return None
+    name = names.pop()
+    found = _index().by_name[name]
+    return name, found[0] if len(found) == 1 else None
+
+
 def known(shown: str, category: str | None = None) -> bool:
     """Whether the tables have this name, whole or shortened, in the category (any, when None), even if it could be several items."""
     categories = _index().names if category is None else (category,)

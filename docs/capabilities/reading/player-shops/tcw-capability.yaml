@@ -1,0 +1,11 @@
+tcw-version: 4.3.0
+name: Read a shop another player runs
+Status: Partial
+Subject:
+- leafpeek.taxonomy/panel-finding
+Gaps: Only the six visible rows; only the game's own pictures, not yet a browser's;
+  not the player's own shop. If the button to buy lights up under the pointer, the
+  window may be lost while it is lit (not yet seen in a capture). A capital I looks
+  like a lowercase l, so words are taken to begin with a capital. A name or title
+  with a letter the shared font does not match there (a J after a space, for one)
+  is left unread, as is a shortened name that could be several items.

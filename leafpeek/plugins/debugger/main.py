@@ -60,6 +60,19 @@ def shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
             yield Row(f"{number:3}. {_item(item)}, {item['price']:,} mesos", colour=GREEN)
 
 
+def player_shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
+    """Rows that cannot be read have a number and no outline."""
+    yield Row(f"player shop: {value['title'] or '?'} by {value['seller'] or '?'}", colour=GREEN)
+    for number, row in enumerate(value["rows"], 1):
+        if row is None:
+            yield Row(f"{number:3}. unreadable or covered", colour=RED)
+        else:
+            yield from _outline(area, row["place"], GREEN, number)
+            state = "sold" if row["sold"] else f"{row['count']} left"
+            yield Row(f"{number:3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
+                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}", colour=GREEN)
+
+
 def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
     for place, item in enumerate(value):
         yield from _outline(area, item["place"], GREEN)
@@ -74,7 +87,7 @@ def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | T
                 yield Row(f"     {stat['name']} {stat['total']}" + (f" ({stat['added']:+})" if stat["added"] else ""), colour=GREEN)
 
 
-ITEMS = {"inventory": inventory, "shop": shop, "descriptions": descriptions}  # descriptions are last, since they come and go with the mouse
+ITEMS = {"inventory": inventory, "shop": shop, "player_shop": player_shop, "descriptions": descriptions}  # descriptions are last, since they come and go with the mouse
 
 
 def items(state: State) -> Iterator[Box | Text | Row]:

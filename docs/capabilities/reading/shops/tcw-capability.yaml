@@ -1,9 +1,10 @@
 tcw-version: 4.3.0
 name: Read an open NPC shop
 Status: Partial
-Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows, and only NPC shops; players' shops are not read.
-  A capital I looks like a lowercase
-  l, so words are taken to begin with a capital. From a browser's screen sharing only at double size.
-  A count partly under the mouse pointer is left unread; from a browser's screen sharing a few such counts are still read short.
+Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows, and
+  only NPC shops (players' shops are reading/player-shops). A capital I looks like
+  a lowercase l, so words are taken to begin with a capital. From a browser's screen
+  sharing only at double size. A count partly under the mouse pointer is left unread;
+  from a browser's screen sharing a few such counts are still read short.
 Subject:
 - leafpeek.taxonomy/panel-finding
