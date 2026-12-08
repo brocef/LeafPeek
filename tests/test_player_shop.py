@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from leafpeek.builtin import player_shop, status_bar
+from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
 from leafpeek.plugins.market_analyzer.visits import rows_of
@@ -56,7 +57,8 @@ def test_the_rows_of_the_owner_s_captures(name):
 
 def test_titles_are_read_where_the_font_has_their_letters():
     assert read("capture-20261208-123000").title and read("capture-20261208-123008").title
-    assert read("capture-20261208-123013").title is None  # not every letter of it is matched
+    unread = read("capture-20261208-123013").title is None  # not every letter is matched (a failure does not print it)
+    assert unread
 
 
 def test_the_market_analyzer_takes_the_reading_as_it_is():
@@ -81,7 +83,8 @@ def test_the_player_s_own_shop_is_read_like_any_other():
     found = analyse(cv2.imread(str(path)), [player_shop.EXTENSION, status_bar.EXTENSION])
     shop = found["player_shop"].value
     assert shop is not None and len(shop.rows) == 6 and None not in shop.rows
-    assert shop.seller and shop.seller == found["character_name"].value  # read, but not written here
+    same = bool(shop.seller) and shop.seller == found["character_name"].value  # compared, so a failure does not print them
+    assert same
 
 
 def test_the_window_stays_found_with_the_button_to_buy_lit():
@@ -209,3 +212,160 @@ def test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start():
     shop = analyse(cv2.imread(str(path)), [player_shop.EXTENSION])["player_shop"].value
     assert len(shop.rows) == 4 and shop.rows[0] is not None and shop.rows[1] is not None
     assert (shop.first_row_visible, shop.last_row_visible) == (None, True)
+
+
+# The seller's name and the shop's title: each capture's reading is compared with its uncovered reading, never with a name.
+OWN_SHOP = ("m0-p2-1366-sharp-2026-12-03", "000001.png")
+
+
+def _window(name, frame="000001.png"):
+    path = data.recording_path(name) / "frames" / frame
+    if not path.exists():
+        pytest.skip("needs the owner's captures of player shops")
+    pixels = cv2.imread(str(path))
+    place = player_shop.PlayerShopWindow().locate(pixels)
+    return pixels[place.y:place.y + 400, place.x:place.x + 512].copy()
+
+
+def _pointer():
+    """The pointer beside the buttons in -123018, and which of its pixels are the pointer (those that differ from -123008)."""
+    place = (slice(117, 145), slice(127, 150))
+    pointer = _window("capture-20261208-123018")[place]
+    return pointer, (pointer != _window("capture-20261208-123008")[place]).any(axis=-1)
+
+
+def _covered(window, field, x, kind):
+    top = getattr(player_shop, field.upper())[0]
+    if kind == "block":
+        window[top - 2:top + player_shop.LINE + 2, x:x + 6] = (40, 200, 40)
+    elif kind == "strip":  # two pixels high, inside the line
+        window[top + 4:top + 6, x:x + 3] = (128, 128, 128)
+    else:
+        pointer, mask = _pointer()
+        under = window[top - 6:top + 22, x:x + 23]
+        under[mask] = pointer[mask]
+    return getattr(player_shop.read_window(window), field)
+
+
+@pytest.mark.parametrize("name, frame", [OWN_SHOP, ("capture-20261208-123008", "000001.png"), ("capture-20261208-132223", "000001.png")])
+@pytest.mark.parametrize("kind", ["block", "strip", "pointer"])
+def test_a_seller_with_anything_over_it_is_not_read(name, frame, kind):
+    """Before, a cover over the end of the name shortened it (a separate Market Analyzer visit, or another's shop taken for
+    the player's own); now anything in the seller's box but the white name and the box's blue leaves it unread."""
+    window = _window(name, frame)
+    assert player_shop.read_window(window).seller  # read, but not written here
+    _, left, width = player_shop.SELLER
+    for x in range(left, left + width, 3):
+        unread = _covered(window.copy(), "seller", x, kind) is None  # compared, so a failure does not print the name
+        assert unread, (kind, x)
+
+
+@pytest.mark.parametrize("name, frame", [OWN_SHOP, ("capture-20261208-123008", "000001.png"), ("capture-20261208-132223", "000001.png")])
+@pytest.mark.parametrize("kind", ["block", "strip", "pointer"])
+def test_a_title_with_anything_over_it_is_not_read(name, frame, kind):
+    window = _window(name, frame)
+    title = player_shop.read_window(window).title
+    assert title  # read, but not written here
+    _, left, _ = player_shop.TITLE
+    for x in range(left, left + 8 * len(title), 3):
+        unread = _covered(window.copy(), "title", x, kind) is None  # compared, so a failure does not print the title
+        assert unread, (kind, x)
+
+
+def test_covers_beside_the_seller_and_title_leave_them_read_the_same():
+    window = _window(*OWN_SHOP)
+    shop = player_shop.read_window(window)
+    for field in ("seller", "title"):
+        top, left, width = getattr(player_shop, field.upper())
+        covered = window.copy()
+        covered[top - 6:top - 1, left:left + width] = (40, 200, 40)  # just above the line
+        covered[top + player_shop.LINE + 1:top + player_shop.LINE + 4, left:left + width] = (40, 200, 40)  # just below it
+        same = getattr(player_shop.read_window(covered), field) == getattr(shop, field)  # a failure does not print it
+        assert same, field
+
+
+def _seller_moved(window, right):
+    """The window with the seller's name moved this many columns right, the box's blue behind it."""
+    top, left, width = player_shop.SELLER
+    area = window[top:top + player_shop.LINE, left:left + width]
+    ink = (area == 255).all(axis=-1)
+    area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
+    area[np.roll(ink, right, axis=1)] = 255
+    return player_shop.read_window(window).seller
+
+
+@pytest.mark.parametrize("name, frame", [OWN_SHOP, ("capture-20261208-132223", "000001.png")])
+def test_a_seller_reaching_either_end_of_its_box_is_not_read(name, frame):
+    """The name is centred: ink in the box's first or last two columns could be a name that goes on past it."""
+    window = _window(name, frame)
+    seller = player_shop.read_window(window).seller
+    _, left, width = player_shop.SELLER
+    ink = (window[player_shop.SELLER[0]:player_shop.SELLER[0] + player_shop.LINE, left:left + width] == 255).all(axis=-1).any(axis=0)
+    first, last = int(np.argmax(ink)), width - 1 - int(np.argmax(ink[::-1]))
+    # Each compared first, so a failure does not print the name
+    same_short_of_end = _seller_moved(window.copy(), width - 3 - last) == seller  # two columns short of the end: the same
+    unread_at_end = _seller_moved(window.copy(), width - 2 - last) is None
+    same_short_of_start = _seller_moved(window.copy(), 2 - first) == seller
+    unread_at_start = _seller_moved(window.copy(), 1 - first) is None
+    assert same_short_of_end and unread_at_end and same_short_of_start and unread_at_start, (
+        same_short_of_end, unread_at_end, same_short_of_start, unread_at_start)
+
+
+def test_a_title_reaching_the_end_of_its_line_is_not_read():
+    window = _window(*OWN_SHOP)
+    top, left, width = player_shop.TITLE
+    window[top + 3, left + width - 1] = 0  # a dot of ink in the line's last column
+    unread = player_shop.read_window(window).title is None  # compared, so a failure does not print the title
+    assert unread
+
+
+def _title_moved(window, right):
+    """The window with the title moved this many columns right on its white, and whatever passes the line's end cut off, as the
+    box's white goes on past the line read."""
+    top, left, width = player_shop.TITLE
+    area = window[top:top + player_shop.LINE, left:left + width]
+    ink = (area == 0).all(axis=-1)
+    moved = np.zeros_like(ink)
+    moved[:, right:] = ink[:, :width - right]
+    area[:] = 255
+    area[moved] = 0
+    return player_shop.read_window(window).title
+
+
+# the captures whose titles have spaces
+@pytest.mark.parametrize("name", ["capture-20261208-123000", "capture-20261208-123008", "capture-20261208-132223"])
+def test_a_title_cut_off_at_a_word_space_is_not_read(name):
+    """The title's white box goes on past the line read, so a long title whose word space falls at the line's end showed only
+    its first words, and those were read as the whole title. Now ink anywhere in the line's last TITLE_END columns (wider than
+    any word space) leaves it unread; a title that stops just short of them is read the same."""
+    window = _window(name)
+    title = player_shop.read_window(window).title
+    assert title  # read, but not written here
+    _, _, width = player_shop.TITLE
+    filled = np.flatnonzero((window[player_shop.TITLE[0]:][:player_shop.LINE, player_shop.TITLE[1]:][:, :width] == 0)
+                            .all(axis=-1).any(axis=0))
+    gaps = [(a + 1, b - 1) for a, b in zip(filled, filled[1:]) if b - a - 1 >= 3]  # the blank columns of each word space
+    assert gaps, "the title has no word space"
+    for first, last in gaps:
+        for right in range(width - 1 - last, width - first):  # the line's end falls inside the space: the next word is cut off
+            unread = _title_moved(window.copy(), right) is None  # compared, so a failure does not print the title
+            assert unread, right
+    same = _title_moved(window.copy(), width - 1 - player_shop.TITLE_END - filled[-1]) == title  # just short of the last columns
+    assert same
+
+
+def test_the_widest_word_space_cut_off_at_the_title_s_end_is_not_read():
+    """A space after a "1" leaves 7 empty columns, the widest the font has: a drawn title cut off there is not read either."""
+    window = _window(*OWN_SHOP)
+    top, left, width = player_shop.TITLE
+    ink = font().draw("Sale 1 Day", width=width)
+    filled = np.flatnonzero(ink.any(axis=0))
+    gaps = [(a + 1, b - 1) for a, b in zip(filled, filled[1:]) if b - a - 1 >= 3]
+    assert max(b - a + 1 for a, b in gaps) == 7
+    area = window[top:top + player_shop.LINE, left:left + width]
+    area[:] = 255
+    area[ink] = 0
+    assert player_shop.read_window(window).title == "Sale 1 Day"
+    first, last = gaps[-1]  # the space after the "1"
+    for right in range(width - 1 - last, width - first):
+        assert _title_moved(window.copy(), right) is None, right

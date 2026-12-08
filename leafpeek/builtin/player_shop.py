@@ -6,7 +6,10 @@ The window is found by its coin beside the mesos alone. The player's own shop ha
 button to buy was dropped then: the game showed it in the owner's own shop as well, and while the pointer lit it the window was
 lost (capture-20261208-132232). Each row has the item's picture with the bundles in stock, its name, and "N for P mesos". A
 sold row is greyed and shows no stock. Its text is not smoothed, on one colour, so any other colour in a line means that the
-mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`).
+mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`). The title (black on white) and
+the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
+background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
+`TITLE_END` columns, as its white goes on past the part read), leaves them unread (None).
 
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
 means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
@@ -42,8 +45,15 @@ ROWS, PITCH = 6, 40
 NAME_TOP, PRICE_BELOW, TEXT_X, TEXT_WIDTH = 161, 17, 42, 161  # a row's name line, its price line that far below, both this wide (a sold row's colour is a column narrower)
 SLOT = (5, 159)  # the first row's picture, as the inventory's slots are cut (`slots.count`)
 ROW_PLACE = (5, 156, 199, 36)  # the first row: x, y, width, height
-TITLE = (10, 16, 494)  # its top, left and width: dark text on white
-SELLER = (137, 14, 82)  # its top, left and width: white text on dark blue
+TITLE = (10, 17, 493)  # its top, left and width: black text on white, right of the light grey column at the box's left edge
+# The title's white box goes on 8 columns past the line read (to window column 517, beyond the window's area), so a title can
+# go on there unseen. A word space leaves at most 7 empty columns between two letters (3 after a "1", 3 for the space, 1 before
+# the next letter), so a line with no ink in its last 8 columns cannot be a title cut off at a word space.
+TITLE_END = 8
+SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark blue (the box inside its white edge)
+# The seller box's blue darkens down the line, one colour a row, with some pixels one step off it (as blue, green, red)
+SELLER_BLUE = ((86, 57, 35), (85, 56, 34), (84, 55, 33), (83, 55, 32), (82, 54, 31), (81, 53, 30), (80, 51, 28), (79, 50, 27),
+               (77, 49, 26), (77, 48, 25), (76, 47, 24))
 LINE = 11  # the font's rows
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
@@ -118,12 +128,18 @@ def _text(ink: np.ndarray) -> str | None:
     return with_capital_i(texts[0]) if len(texts) == 1 else None
 
 
-def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int]) -> str | None:
-    """The text of a line, "" when it has none, or None when anything but its ink and background is there, or it reaches the end."""
-    ink = (area == ink_colour).all(axis=-1)
-    if not (ink | (area == background).all(axis=-1)).all() or ink[:, -2:].any():
+def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2) -> str | None:
+    """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
+    the area's last `end` columns (it may go on past them), or, for centred text, its first two."""
+    if not (ink | background).all() or ink[:, -end:].any() or (centred and ink[:, :2].any()):
         return None
     return _text(ink)
+
+
+def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], end: int = 2) -> str | None:
+    """The text of a line, "" when it has none, or None when anything but its ink and background is there, or it has ink in its
+    last `end` columns."""
+    return _only((area == ink_colour).all(axis=-1), (area == background).all(axis=-1), end=end)
 
 
 def _row(window: np.ndarray, row: int) -> PlayerShopRow | str | None:
@@ -156,9 +172,14 @@ def read_window(window: np.ndarray) -> PlayerShop:
             break
         rows.append(found or None)
     top, left, width = TITLE
-    title = _text((window[top:top + LINE, left:left + width] == 0).all(axis=-1)) or None
+    title = _line(window[top:top + LINE, left:left + width], (0, 0, 0), (255, 255, 255), end=TITLE_END) or None
     top, left, width = SELLER
-    seller = _text((window[top:top + LINE, left:left + width] == 255).all(axis=-1)) or None
+    area = window[top:top + LINE, left:left + width].astype(int)
+    if area.shape[:2] == (LINE, width):  # not cut off by the screen's edge
+        blue = (np.abs(area - np.array(SELLER_BLUE)[:, None]) <= 1).all(axis=-1)  # each row's blue, or one step off it
+        seller = _only((area == 255).all(axis=-1), blue, centred=True) or None
+    else:
+        seller = None
     at = _scrolled(window)
     end = TRACK[3] - len(_bar()[1])
     first = None if at is None else at == 0

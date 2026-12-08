@@ -1,7 +1,9 @@
 A program can read a shop a player runs, another player's or the player's own (the same window): the shop's title, the
 seller's name, and for each visible row the item (whole name and game ID, also when the game shortens the name, if only
-one item begins so), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A row
-that anything covers is left unread. The window stays found while the pointer lights its buttons. From the window's
+one item begins so), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A row,
+the title or the seller's name that anything covers is left unread, as is one whose text reaches the end of its box; the
+title's white box goes on past the part read, so a title with ink in that part's last 8 columns, wider than any space
+between words, is left unread too. The window stays found while the pointer lights its buttons. From the window's
 scroll bar it also says whether the first row and the last row of the shop's whole list are among the visible ones, or
 that this is not known (when anything covers the bar); an empty row below the last one also shows that the list's last
 row is visible, though not whether its first is. The Market Analyzer plugin takes this value as it is, and tells
