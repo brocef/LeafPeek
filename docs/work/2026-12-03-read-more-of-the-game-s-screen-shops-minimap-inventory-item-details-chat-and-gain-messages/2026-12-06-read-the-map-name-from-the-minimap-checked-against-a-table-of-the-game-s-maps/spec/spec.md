@@ -48,6 +48,8 @@
    whatever the panel's colour.
 5. **The owner's recording session** covers the characters the full state lacks: the route in the request's amendment.
    This item ships the reader, and its font grows from that session to 61 of 62 characters (all but `*`).
+   *(Amended 2026-12-08: 60 characters, all but `*` and Y. Y is used only by the two Yellow Mushroom House titles, and
+   the owner found that map's minimap cannot be expanded, so the game never shows them in the full state.)*
 6. **Strict:** a title is given only when it is read exactly and is in the table. No guessing and no "nearest title"
    (design 6.4).
 
@@ -121,7 +123,8 @@
    - `map-change-1` to `map-change-4`: the titles each shows, before and after the change.
    A frame whose minimap is see-through or changing may give None, but never a wrong map.
 4. **Full, all titles:** after the owner's session, each of the 358 titles without `*` (359 in all) is drawn with the `minimap`
-   font and read back as its map.
+   font and read back as its map. *(Amended 2026-12-08: the 356 the game can show in the full state; the two Yellow
+   Mushroom House titles never are, as above.)*
 5. **Compact:** `gameplay-2026-12-03` gives None with `"no_name_shown"`.
 6. **Absent:** a picture with no minimap gives `"not_open"`. A title the table lacks, drawn in either state, gives
    `"not_in_table"`.

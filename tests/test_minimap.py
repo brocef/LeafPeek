@@ -220,6 +220,8 @@ RECORDED = {
     "capture-20261207-114016": [(None, ('Victoria Road', 'Yellow Mushroom House'))],
     "capture-20261207-114409": [(None, ('Florina Road', 'A Look-Out Shed Around the Beach'))],
     "capture-20261207-114412": [(None, ('Florina Road', 'A Look-Out Shed Around the Beach'))],
+    "capture-20261208-095459": [(None, ('Victoria Road', "The Entrance of Golem's Temple"))],  # full title: G and '
+    "capture-20261208-095502": [(None, ('Victoria Road', "The Entrance of Golem's Temple"))],  # minimized bar
     "m0-kill-2026-12-02": [(None, ("Dungeon", "Ant Tunnel IV"))],
 }
 
