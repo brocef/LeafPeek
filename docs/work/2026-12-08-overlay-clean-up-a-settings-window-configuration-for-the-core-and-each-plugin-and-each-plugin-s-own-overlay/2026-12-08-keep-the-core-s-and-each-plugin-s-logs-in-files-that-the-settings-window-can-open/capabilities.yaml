@@ -1,0 +1,11 @@
+new:
+  - leafpeek.capabilities/host/logs
+changed:
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/host/process
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/host/log
+  changed: []
+  removed: []

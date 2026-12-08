@@ -1,0 +1,14 @@
+new:
+  - leafpeek.capabilities/host/settings
+changed:
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/host/process
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/setting
+    - leafpeek.taxonomy/data-folder
+  changed: []
+  removed: []

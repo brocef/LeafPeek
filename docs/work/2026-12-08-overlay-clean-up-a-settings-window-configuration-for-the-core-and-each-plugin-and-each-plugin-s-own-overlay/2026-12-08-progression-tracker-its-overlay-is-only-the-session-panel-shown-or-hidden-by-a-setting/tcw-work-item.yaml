@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Progression Tracker: its overlay is only the session panel, shown or hidden
   by a setting'
-stage: request
+stage: spec
 priority: medium
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
 blocked-by:
