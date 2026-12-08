@@ -7,7 +7,7 @@ the milestones, is in [`docs/design.md`](docs/design.md).
 
 It is early. It can record the game's screen, and read your level, EXP, HP, MP, name and job from the status bar. Capture
 works on Mac only so far, and reading only works when the game draws its interface at normal size (a window up to 768 pixels
-tall, or UI Size Ideal). Level digits other than 0, 1 and 4 are not known yet, and a name containing a capital I or a lowercase l
+tall, or UI Size Ideal). Level digits 7, 8 and 9 are not known yet, and a name containing a capital I or a lowercase l
 cannot be read, because the game draws both letters the same.
 
 ## Setup

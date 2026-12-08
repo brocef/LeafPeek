@@ -101,3 +101,12 @@ def test_the_level_reads_44_then_45_through_the_level_up():
             levels.append(reading.value)
     assert away == [(f"0000{n}", "unsupported_display_mode") for n in (63, 64, 65)]  # 3 frames during the level-up where the bar is not found
     assert levels == sorted(levels) and set(levels) == {44, 45} and levels.count(45) >= 50
+
+
+LEVEL_46 = "auto-new-level-digit-20261207-101548"  # the level-up from 45 to 46; frame 000073 gave the "6" (build-templates --levels-only)
+
+
+@pytest.mark.skipif(not data.recording_path(LEVEL_46).exists(), reason=f"needs the recording {LEVEL_46}")
+def test_the_level_reads_45_then_46_through_the_level_up():
+    levels = [analyse(cv2.imread(str(path)), [EXTENSION])["level"].value for path in sorted((data.recording_path(LEVEL_46) / "frames").glob("*.png"))]
+    assert levels == sorted(levels) and set(levels) == {45, 46} and levels.count(46) >= 60
