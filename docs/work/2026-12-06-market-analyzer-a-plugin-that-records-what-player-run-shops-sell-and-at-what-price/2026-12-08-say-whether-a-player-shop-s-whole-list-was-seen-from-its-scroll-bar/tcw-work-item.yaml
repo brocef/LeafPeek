@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: Say whether a player shop's whole list was seen, from its scroll bar
-stage: qa
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
