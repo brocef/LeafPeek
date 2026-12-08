@@ -105,3 +105,74 @@ def test_no_window_is_found_where_there_is_none():
 def test_a_shown_name_is_looked_up_in_every_category(shown, expected):
     found = items.shown_anywhere(shown)
     assert (None if found is None else (found[0], found[1].id if found[1] else None)) == expected
+
+
+# The window's corner in the owner's captures, and the scroll bar's track (x, y, width, height) from there
+CORNER = (422, 152)
+
+
+def _track(pixels):
+    left, top, width, height = player_shop.TRACK
+    x, y = CORNER
+    return pixels[y + top:y + top + height, x + left:x + left + width]
+
+
+@pytest.mark.parametrize("name, first, last", [
+    ("capture-20261208-123008", True, False), ("capture-20261208-123013", True, False),  # the thumb at the top
+    ("capture-20261208-123000", False, True), ("capture-20261208-123018", False, True),  # and at the bottom
+])
+def test_the_scroll_bar_says_which_end_of_the_list_is_shown(name, first, last):
+    shop = read(name)
+    assert (shop.first_row_visible, shop.last_row_visible) == (first, last)
+    assert type(shop.first_row_visible) is bool and type(shop.last_row_visible) is bool
+
+
+@pytest.mark.parametrize("down", range(0, 211 - 28 + 1, 30))
+def test_the_scroll_bar_under_the_pointer_is_not_read(down):
+    pixels = capture("capture-20261208-123008").copy()
+    place = (slice(152 + 117, 152 + 145), slice(422 + 127, 422 + 150))  # beside the buttons in -123018
+    pointer, without = capture("capture-20261208-123018")[place], pixels[place]
+    under = _track(pixels)[down:down + 28, 0:23]
+    mask = (pointer != without).any(axis=-1)  # only what differs from -123008 there: the pointer, not its background
+    under[mask] = pointer[mask]
+    shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
+    assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
+
+
+def test_a_thumb_between_the_ends_shows_neither_end():
+    pixels = capture("capture-20261208-123008").copy()
+    track = _track(pixels)
+    empty, thumb = player_shop._bar()
+    track[:] = empty
+    track[93:93 + len(thumb)] = thumb
+    shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
+    assert (shop.first_row_visible, shop.last_row_visible) == (False, False)
+
+
+def test_a_bar_with_no_thumb_is_not_read():
+    """A list of six rows or fewer has not been captured; if its bar has no thumb, nothing is known from it."""
+    pixels = capture("capture-20261208-123008").copy()
+    _track(pixels)[:] = player_shop._bar()[0]
+    shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
+    assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
+
+
+def test_plugins_receive_which_part_is_shown_and_the_same_rows():
+    from leafpeek.host.plugins import plain
+    value = plain(read("capture-20261208-123008"))
+    assert value["first_row_visible"] is True and value["last_row_visible"] is False
+    assert [(r.name, r.count) for r in rows_of(value)][:2] == [("Moon Rock", 18), ("Black Crystal", 22)]
+
+
+def test_a_reading_built_without_the_scroll_bar_knows_neither_end():
+    shop = player_shop.PlayerShop("a", "b", ())
+    assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
+
+
+def test_a_list_shorter_than_the_window_is_seen_whole():
+    pixels = capture("capture-20261208-123008").copy()
+    for row in (4, 5):  # the last two rows emptied: their text lines left as the plain background
+        top = 152 + player_shop.NAME_TOP + row * player_shop.PITCH
+        pixels[top:top + player_shop.PRICE_BELOW + player_shop.LINE, 422 + 42:422 + 42 + player_shop.TEXT_WIDTH] = player_shop.FOR_SALE[1]
+    shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
+    assert len(shop.rows) == 4 and shop.first_row_visible is True and shop.last_row_visible is True

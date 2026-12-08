@@ -60,9 +60,15 @@ def shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
             yield Row(f"{number:3}. {_item(item)}, {item['price']:,} mesos", colour=GREEN)
 
 
+# Which part of a player shop's list is shown, by whether its first row and its last row are visible
+PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "start of the list shown",
+              (False, True): "end of the list shown", (False, False): "middle of the list shown"}
+
+
 def player_shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
     """Rows that cannot be read have a number and no outline."""
-    yield Row(f"player shop: {value['title'] or '?'} by {value['seller'] or '?'}", colour=GREEN)
+    part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
+    yield Row(f"player shop: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=GREEN)
     for number, row in enumerate(value["rows"], 1):
         if row is None:
             yield Row(f"{number:3}. unreadable or covered", colour=RED)

@@ -5,9 +5,13 @@ The window is found by its coin beside the visitor's mesos and the button to buy
 and "N for P mesos". A sold row is greyed and shows no stock. Its text is not smoothed, on one colour, so any other colour in a
 line means that the mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`).
 
+The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
+means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
+not tell the list's length. Anything on the bar but the empty track and one thumb (the pointer, say) leaves both unknown (None).
+
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
-or None, ...]}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
+or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ ROW_PLACE = (5, 156, 199, 36)  # the first row: x, y, width, height
 TITLE = (10, 16, 494)  # its top, left and width: dark text on white
 SELLER = (137, 14, 82)  # its top, left and width: white text on dark blue
 LINE = 11  # the font's rows
+TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
 PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
 
@@ -58,6 +63,8 @@ class PlayerShop:
     title: str | None
     seller: str | None
     rows: tuple[PlayerShopRow | None, ...]  # the visible rows, top to bottom; None for one that cannot be read for certain
+    first_row_visible: bool | None = None  # whether the list's first row is among the visible ones; None when not certain
+    last_row_visible: bool | None = None  # the same for its last row
 
 
 @cache
@@ -68,6 +75,27 @@ def _coin() -> Finder:
 @cache
 def _buttons() -> tuple[np.ndarray, np.ndarray]:
     return cv2.imread(str(TEMPLATES / "player-shop-buy.png")), cv2.imread(str(TEMPLATES / "own-shop-button.png"))
+
+
+@cache
+def _bar() -> tuple[np.ndarray, np.ndarray]:
+    """The empty track's one row and the thumb, cut from capture-20261208-123008."""
+    return cv2.imread(str(TEMPLATES / "player-shop-track.png")), cv2.imread(str(TEMPLATES / "player-shop-thumb.png"))
+
+
+def _scrolled(window: np.ndarray) -> int | None:
+    """How far down the track the thumb is, 0 at the top, or None unless the track is exactly the empty track and one thumb."""
+    left, top, width, height = TRACK
+    track = window[top:top + height, left:left + width]
+    empty, thumb = _bar()
+    if track.shape != (height, width, 3):
+        return None
+    plain = (track == empty).all(axis=-1).all(axis=-1)  # each line of the track that is empty
+    for at in range(height - len(thumb) + 1):
+        if (plain[:at].all() and plain[at + len(thumb):].all()
+                and (track[at:at + len(thumb)] == thumb).all()):
+            return at
+    return None
 
 
 def _visiting(pixels: np.ndarray, x: int, y: int) -> bool:
@@ -143,7 +171,11 @@ def read_window(window: np.ndarray) -> PlayerShop:
     title = _text((window[top:top + LINE, left:left + width] == 0).all(axis=-1)) or None
     top, left, width = SELLER
     seller = _text((window[top:top + LINE, left:left + width] == 255).all(axis=-1)) or None
-    return PlayerShop(title, seller, tuple(rows))
+    if len(rows) < ROWS:  # an empty row: the whole list fits, whatever the scroll bar shows
+        return PlayerShop(title, seller, tuple(rows), True, True)
+    at = _scrolled(window)
+    end = TRACK[3] - len(_bar()[1])
+    return PlayerShop(title, seller, tuple(rows), None if at is None else at == 0, None if at is None else at == end)
 
 
 class PlayerShopReader(Reader):

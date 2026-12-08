@@ -9,6 +9,7 @@ from leafpeek.frames import data
 from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
 from leafpeek.builtin.descriptions import Description, Equipment, Stat
 from leafpeek.builtin.inventory import Inventory, Slot
+from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
 from leafpeek.builtin.shop import Shop, ShopItem
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
@@ -40,6 +41,17 @@ def test_items_are_outlined_and_described():
         (100, 138, 64, 64), (244, 138, 64, 64), (508, 302, 398, 72), (200, 300, 448, 400), (676, 300, 120, 28)]
     assert not list(items(State(1.0, {n: Value(v, 1.0, False) for n, v in plain(values).items()}, {})))  # closed
     assert not list(items(State(9.0, {n: Value(v, 1.0, True) for n, v in plain(values).items()}, areas, 2)))  # not accepted for a while
+
+
+@pytest.mark.parametrize("first, last, said", [
+    (True, False, "start of the list shown"), (False, True, "end of the list shown"), (False, False, "middle of the list shown"),
+    (True, True, "start and end of the list shown"), (None, None, "part of the list unknown"),
+])
+def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said):
+    shop = PlayerShop("Shop", "Seller", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)), None), first, last)
+    shown = [r.parts[0] for r in items(State(1.0, {"player_shop": Value(plain(shop), 1.0, True)}, {"player_shop": Area(0, 0, 1024, 800, "", 2)}, 2))
+             if isinstance(r, Row)]
+    assert shown == [f"player shop: Shop by Seller, {said}", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered"]
 
 
 def test_everything_the_core_reads_is_shown():

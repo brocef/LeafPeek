@@ -3,9 +3,14 @@ name: Read a shop another player runs
 Status: Partial
 Subject:
 - leafpeek.taxonomy/panel-finding
-Gaps: Only the six visible rows; only the game's own pictures, not yet a browser's;
-  not the player's own shop. If the button to buy lights up under the pointer, the
-  window may be lost while it is lit (not yet seen in a capture). A capital I looks
-  like a lowercase l, so words are taken to begin with a capital. A name or title
-  with a letter the shared font does not match there (a J after a space, for one)
-  is left unread, as is a shortened name that could be several items.
+Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first and
+  last rows are among them, but not which rows of the list they are or how long it
+  is. A list with an empty row is seen whole; a shop with exactly six rows has not
+  been captured, and if the game draws a thumb at the top there, the last row would
+  wrongly read as not visible. A thumb that stops a pixel short of an end reads as
+  that end not visible. Only the game''s own pictures, not yet a browser''s; not the
+  player''s own shop. While the button to buy is lit under the pointer the window
+  is lost (capture-20261208-132232). A capital I looks like a lowercase l, so words
+  are taken to begin with a capital. A name or title with a letter the shared font
+  does not match there is left unread, as is a shortened name that could be several
+  items.'
