@@ -1,0 +1,7 @@
+tcw-version: 4.3.0
+title: Keep at most a set number of manual screenshots, deleting the oldest
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
+blocked-by:
+- leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay/2026-12-08-configuration-for-the-core-and-each-plugin-files-made-with-their-defaults-at-start-per-user-on-a-hosted

@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: 'Overlay clean-up: a settings window, configuration for the core and each plugin,
+  and each plugin''s own overlay'
+stage: request
+priority: medium
