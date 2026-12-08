@@ -119,6 +119,19 @@ def test_a_pointer_over_the_frame_is_still_a_cover(tmp_path):
     assert not list(learner.seen.pictures())
 
 
+def test_a_picture_under_a_cooldown_is_not_kept_and_a_learned_one_is_named_under_it(tmp_path):
+    """A cooldown's band moves as it runs, so a picture under it is never kept; one learned without it is named under it."""
+    item = art(6)
+    under = item.copy()
+    under[14:] = slots.cooled(item[14:])
+    under[12:14] = np.round((item[12:14].astype(float) + under[14:16].astype(float)) / 2)
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, screen(in_inventory=under), inventory=True, times=OFTEN * 3) == (None, [])
+    assert not list(learner.seen.pictures())
+    learner.seen.picture(slots.fingerprint(item), item, "Odd Leaf")
+    assert look(learner, screen(in_inventory=under), inventory=True, times=1) == ("Odd Leaf", [])
+
+
 def test_a_covered_item_is_not_recorded(tmp_path):
     learner, pixels = Learner(SeenItems(tmp_path)), screen(in_inventory=art(3))
     pixels[40:70, 30:60] = 9  # a window

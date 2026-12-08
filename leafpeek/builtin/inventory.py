@@ -73,10 +73,14 @@ def _slot(picture: np.ndarray, tab: str | None) -> Slot:
         # 20 more pixels of its hand than the item's own picture has (fewer give way to the browser's noise in items of those colours).
         if slots.hand_pixels(picture[part]) - slots.hand_pixels(kept[part]) < slots.HIDES:
             known = items.pictured(fingerprint)
+    cooldown = slots.cooldown_top(picture) if known is None else None
+    if cooldown is not None:
+        known = items.cooled(picture, cooldown)
     if known is None:
         return Slot()
     item = items.named(known, among=items.in_tab(tab))
-    return Slot(known, slots.count(picture), item.id if item else None)
+    under = cooldown is not None and cooldown <= slots.DIGITS_TOP - 1 - slots.EDGE  # the count wholly under the band
+    return Slot(known, slots.count(picture, cooldown=under), item.id if item else None)
 
 
 def _tab(window: np.ndarray) -> str | None:

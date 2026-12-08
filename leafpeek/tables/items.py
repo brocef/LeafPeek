@@ -156,6 +156,14 @@ def _kept() -> tuple[tuple[str, ...], np.ndarray]:
     return tuple(path.stem for path in found), np.array([cv2.imread(str(path)) for path in found], np.uint8).reshape(len(found), 32, 32, 3)
 
 
+def cooled(slot: np.ndarray, top: int) -> str | None:
+    """The name of the one kept picture that this slot shows under a cooldown's band from row `top`, or None."""
+    from leafpeek.builtin import slots  # the builtin readers import this table
+    fingerprints, pictures = _kept()
+    found = {pictured(f) for f, art in zip(fingerprints, pictures) if slots.cooled_alike(slot, top, art)}
+    return found.pop() if len(found) == 1 else None
+
+
 def nearest(slot: np.ndarray) -> tuple[str, np.ndarray] | None:
     """The fingerprint and picture of the kept item picture this slot is clearly nearest to, or None. For a browser's pictures only:
     two items whose pictures differ less than a browser's colours do (Fire Boar's Tooth and Wild Boar Tooth) are both left out, but an

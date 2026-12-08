@@ -14,6 +14,7 @@ from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.extend import from_browser
 
 SIZE = 32  # of a slot in the inventory
+SOLID_COMPARED = 40  # the fewest of an item's own pixels that say which item it is
 EMPTY = (213, 223, 225)
 DIGITS_TOP = 21
 # The digits' colour in each of their rows, as blue, green, red. Their outline is black.
@@ -29,6 +30,10 @@ TINTED, PLACE, MIN_TINTED = 5, 8, 2  # FILL's rows from 5 on are clearly tinted;
 EXACT_SHOWN = 3  # a digit beside the hand (the Mac): at least this many of its pixels show, all exactly right
 SHOWN_SHARE = 0.8  # a digit beside the hand (a browser): this share of its pixels left showing right
 NEAR_FILL = 32  # part of a digit beside a count: each pixel this near its row's fill colour (Chrome's are at most 24 off)
+# An item on cooldown (Return Scroll to My Home): a dark band over the lower part of its slot, rising or falling as the cooldown
+# runs, turns each colour into TIMES times it plus PLUS (blue, green, red), within 1; measured on capture-20261208-122122 against
+# the item's description. The band's top edge is soft: its EDGE rows above the first fully darkened row are neither.
+COOLDOWN_TIMES, COOLDOWN_PLUS, EDGE = 0.468, np.array([0, 18, 27]), 2
 
 
 @cache
@@ -49,11 +54,52 @@ def is_empty(slot: np.ndarray) -> bool:
     return bool((inside == EMPTY).all())
 
 
-def _digit_at(area: np.ndarray, inside: np.ndarray, edge: np.ndarray) -> bool:
-    """Whether this digit is drawn here, its outline where `edge` says. Exact colours from the game; brightness in a browser's picture."""
+def cooled(colours: np.ndarray) -> np.ndarray:
+    """These colours under a cooldown's band."""
+    return np.round(COOLDOWN_TIMES * np.asarray(colours, float) + COOLDOWN_PLUS)
+
+
+def _near(area: np.ndarray, colours: np.ndarray) -> np.ndarray:
+    return (np.abs(area.astype(float) - colours) <= 1).all(axis=-1)
+
+
+def cooldown_top(slot: np.ndarray) -> int | None:
+    """The first row of a cooldown's band over this slot, or None. The band shows where the slot's empty colour, darkened, can be
+    seen; rows the item covers wholly cannot say, so a band may begin higher than this (the comparison then finds nothing)."""
+    if from_browser():
+        return None
+    shows = _near(slot[1:SIZE - 1, 1:SIZE - 1], cooled(EMPTY)).any(axis=1)
+    if not shows.any():
+        return None
+    top = int(np.argmax(shows)) + 1
+    below = slot[top:SIZE - 1, 1:SIZE - 1]
+    return None if (below == EMPTY).all(axis=-1).any() else top  # under the band nothing has the empty colour itself
+
+
+def cooled_alike(slot: np.ndarray, top: int, art: np.ndarray) -> bool:
+    """Whether a slot with a cooldown's band from row `top` shows this item's picture: exactly above the band's edge, darkened in it,
+    in the part the fingerprint covers. Enough of the item's own pixels must be compared (SOLID_COMPARED)."""
+    rows, columns = range(2, 18), slice(12, 30)
+    compared = 0
+    for row in rows:
+        if top - EDGE <= row < top:
+            continue
+        mine, theirs = slot[row, columns], art[row, columns]
+        same = (mine == theirs).all(axis=-1) if row < top - EDGE else _near(mine, cooled(theirs))
+        if not same.all():
+            return False
+        compared += int((theirs != EMPTY).any(axis=-1).sum())
+    return compared >= SOLID_COMPARED
+
+
+def _digit_at(area: np.ndarray, inside: np.ndarray, edge: np.ndarray, cooldown: bool = False) -> bool:
+    """Whether this digit is drawn here, its outline where `edge` says. Exact colours from the game (darkened under a cooldown's
+    band, within 1); brightness in a browser's picture."""
     if from_browser():
         light = brightness(area)
         return bool((light[edge] < DARK).all() and (light[1:-1][inside[1:-1]] > BRIGHT).all())
+    if cooldown:
+        return bool(_near(area[edge], cooled((0, 0, 0))).all() and _near(area[1:-1][inside[1:-1]], cooled(_colours(inside))).all())
     return bool((area[edge] == 0).all() and (area[1:-1][inside[1:-1]] == _colours(inside)).all())
 
 
@@ -69,20 +115,23 @@ def fingerprint(slot: np.ndarray) -> str:
     return hashlib.sha256(slot[2:18, 12:30].tobytes()).hexdigest()[:16]
 
 
-def count(slot: np.ndarray, left: int = 0) -> int | None:
-    """The number at the slot's bottom left, or None. `left` is where its outline begins."""
+def count(slot: np.ndarray, left: int = 0, cooldown: bool = False) -> int | None:
+    """The number at the slot's bottom left, or None. `left` is where its outline begins. `cooldown`: under a cooldown's band."""
     text, pen = "", left
     while True:
         for digit, (inside, outline) in _digits().items():
             area = slot[DIGITS_TOP - 1:DIGITS_TOP - 1 + inside.shape[0], pen:pen + inside.shape[1]]
             edge = outline.copy()
             edge[:, 0] &= bool(text)  # the frame of the chosen item covers the first digit's left edge
-            if area.shape[:2] == inside.shape and _digit_at(area, inside, edge):
+            if area.shape[:2] == inside.shape and _digit_at(area, inside, edge, cooldown):
                 text, pen = text + digit, pen + inside.shape[1]
                 break
         else:
             after = slot[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + 8]
-            hidden = hand_pixels(after) >= HIDES or _partly_hidden(slot, pen)
+            if cooldown:  # the checks below look for the digits' own colours, which the band darkens: here any of the pointer hides one
+                hidden = hand_pixels(after) > 0  # (darkened digits' colours are too near items' own darkened colours to look for)
+            else:
+                hidden = hand_pixels(after) >= HIDES or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
 
 

@@ -109,6 +109,14 @@ class Learner:
                 x, y = corner[0] + slot.place[0], corner[1] + slot.place[1]
                 picture = pixels[y:y + slots.SIZE, x:x + slots.SIZE]
                 fingerprint = slots.fingerprint(picture)
+                if (top := slots.cooldown_top(picture)) is not None:  # a cooldown's band, which moves: its picture is never kept
+                    found = {self.seen.named(f) for f, art in self.seen.pictures() if art is not None and slots.cooled_alike(picture, top, art)}
+                    if len(found) == 1 and (name := found.pop()):
+                        item = items.named(name, among=items.in_tab(value.tab))
+                        under = top <= slots.DIGITS_TOP - 1 - slots.EDGE
+                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under), id=item.id if item else None)
+                    done.append(slot)
+                    continue
                 if free and value.tab and _framed(pixels, x, y, FRAME) and self._often(fingerprint, None):
                     solid = _solid(picture)
                     shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]

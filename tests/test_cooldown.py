@@ -1,0 +1,63 @@
+"""Items on cooldown: a dark band over the lower part of the slot (Return Scroll to My Home, capture-20261208-122122)."""
+
+import numpy as np
+import pytest
+
+from leafpeek.builtin import inventory, slots
+from leafpeek.tables import items
+
+KEPT = list(zip(*items._kept()))
+
+
+def banded(art, top):
+    """The picture under a cooldown's band from row `top`, with its soft edge: the two rows above it half darkened."""
+    picture = art.copy()
+    picture[top:] = slots.cooled(art[top:])
+    picture[top - slots.EDGE:top] = np.round((art[top - slots.EDGE:top].astype(float) + picture[top:top + 1].astype(float).repeat(slots.EDGE, 0)) / 2)
+    picture[0] = art[0]  # the frame's row is not darkened
+    return picture.astype(np.uint8)
+
+
+def test_no_kept_picture_looks_like_a_cooldown():
+    assert [items.pictured(f) for f, art in KEPT if slots.cooldown_top(art) is not None] == []
+
+
+@pytest.mark.parametrize("top", [8, 12, 16, 20, 26])
+def test_a_kept_item_under_a_cooldown_is_named_and_never_as_another(top):
+    named = 0
+    for fingerprint, art in KEPT:
+        picture = banded(art, top)
+        found = slots.cooldown_top(picture)
+        if found is None:  # the item covers every row of the band: nothing can be said
+            continue
+        name = items.cooled(picture, found)
+        assert name in (None, items.pictured(fingerprint)), (items.pictured(fingerprint), name)
+        named += name is not None
+    assert named >= len(KEPT) * 0.8
+
+
+def test_the_count_is_read_under_the_band():
+    with_count = [(f, art) for f, art in KEPT if slots.count(art) is not None]
+    assert with_count
+    for fingerprint, art in with_count[:20]:
+        picture = banded(art, 12)
+        slot = inventory._slot(picture, "use")
+        if slot.name is not None:
+            assert slot.count == slots.count(art), items.pictured(fingerprint)
+
+
+def test_an_unknown_item_under_a_cooldown_gets_no_name():
+    art = KEPT[0][1].copy()
+    art[4:16, 14:28] = 7  # no item looks like this
+    assert slots.cooldown_top(banded(art, 12)) is not None
+    assert inventory._slot(banded(art, 12), "use").name is None
+
+
+
+def test_a_count_whose_next_digit_the_pointer_partly_covers_is_not_shortened_under_the_band():
+    """Found in review: Magic Potion 96 with a few of the hand's pixels on the 6 read as 9 under the band."""
+    fingerprint, art = next((f, a) for f, a in KEPT if (slots.count(a) or 0) >= 10)
+    two_digits = banded(art, 12)
+    second = slots._digits()["0"][0].shape[1]  # where the second digit begins, near enough
+    two_digits[24:27, 1 + second + 2:1 + second + 4] = slots.HAND[0]  # 6 pixels of the pointer's hand
+    assert inventory._slot(two_digits, "use").count is None
