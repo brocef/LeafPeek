@@ -381,12 +381,21 @@ The local object gets its paths from the configuration part (the settings folder
 function), and from `data.recordings_folder()` (or the screenshot part's folder). Paths are never put in the view, so a
 remote overlay never sees the paths of the computer the core runs on.
 
+### Other ways weighed
+
+- **A real window of the system (an `NSPanel` with controls, or a Tk window).** Rejected: it would be a second kind of
+  window beside the overlay's drawing, with its own look on each system, and a Tk window becomes active and takes the
+  keyboard from the game. The `Dialog` shape keeps one way of drawing for everything the overlay shows.
+- **Laying the window out as many small buttons with no background that takes clicks.** Rejected: a click in a gap
+  between buttons would reach the game (problem 3), and text behind the buttons could not be read.
+
 ### Documents
 
-Design 12.8 (the toolbar, the settings window, the `Window` shape and the changed rule on which clicks reach the
-game), docs/plugins.md (its opening paragraph, which lists today's buttons, line 5), the README (its list of buttons,
-line 112), docs/displays.md (the overlay for a host elsewhere: what each button does there; `Window` for developers
-of their own overlay), and the capability and taxonomy records in `capabilities.yaml`.
+Design 12.8 (the toolbar, the settings window, the `Dialog` shape and `Button`'s `detail` as part of what a canvas
+draws, and the changed rule on which clicks reach the game), docs/plugins.md (its opening paragraph, which lists
+today's buttons, line 5), the README (its list of buttons, line 112), docs/displays.md (the overlay for a host
+elsewhere: what each button does there, and that its failures go to `overlay.log`), and the capability and taxonomy
+records in `capabilities.yaml`. `Dialog` is not described for developers (it is not in `apps/overlay`).
 
 ## Acceptance criteria
 
@@ -394,65 +403,85 @@ Each is checked by an automatic test unless it says QA. The tests drive `Screen`
 `tests/test_host.py` does now (`Display`, `:40-45`), and replace the toolbar tests that the change makes wrong
 (`tests/test_host.py:48`, `:61`, `:184`, `:228`, `:337`, `:348`).
 
-1. **Toolbar.** With the window closed, `Screen.shapes()` holds exactly two `Button`s of its own: the handle and one
-   whose text is `Settings`; plus the plugins' panel buttons and handles, and the notice `Text` when there is one. No
-   button reads `Hide`, `−`, `+`, `Capture`, `Shut down`, or a plugin's `title: on`.
-2. **Opening and closing.** Pressing `Settings` gives exactly one `Window` shape whose contents include a `Button`
-   `✕`; pressing `Settings` again, or `✕`, removes it. A `Screen` made afresh has no `Window`.
-3. **Inside and above.** With the window open, every shape of the window is inside the `Window`'s rectangle, and the
-   `Window` comes after every other shape in the list. Its width is 300 × `scale`, and it does not change when the
-   text size changes from 0.6 to 2.5.
+1. **Toolbar.** With the window closed, `Screen.shapes()` holds exactly three `Button`s of its own: the handle, one
+   whose text is `Settings` and one whose text is `Hide`; plus the plugins' panel buttons and handles, and the notice
+   `Text` when there is one. No button reads `−`, `+`, `Capture`, `Shut down`, or a plugin's `title: on`.
+2. **Opening and closing.** Pressing `Settings` gives exactly one `Dialog` shape whose contents include a `Button`
+   `✕`; pressing `Settings` again, or `✕`, removes it. A `Screen` made afresh has no `Dialog`.
+3. **Inside, above, and a fixed size.** With the window open, every shape of the window is inside the `Dialog`'s
+   rectangle, and the `Dialog` comes after every other shape in the list. Its width is 300 × `scale`, and it does not
+   change when the text size changes from 0.6 to 2.5. Its height, and the place of every button below the list
+   (Configure through Shut down), is the same for views with 0, 1, 5 and 7 plugins and with a chosen plugin with no
+   problem, a one-row problem and a problem of five rows; the five-row problem is shown in three rows ending in `…`.
 4. **Moving and remembering.** Dragging the title bar by (40, 30) moves every shape of the window by (40, 30) ×
    `scale`; after the drag ends, `overlay.json` holds the place under the group `core` for that size of the picture,
    and a new `Screen` on the same file opens the window there. With a picture smaller than that place allows, the
    window's top-left corner is inside the picture.
-5. **Plugin rows.** For a view with plugins in the four states of the table, the rows read `on`, `on, hidden`,
-   `off: ` with the problem cut to fit, and `off`. The first is chosen (`▸`) on opening; pressing another row chooses
-   it; the chosen problem is shown in full under the list.
+5. **Plugin rows.** For a view with plugins in the four states of the table, each row is a `Button` whose `text` is
+   the plugin's title (with `▸ ` before it when chosen) and whose `detail` is `on`, `on, hidden`, `off: ` with the
+   problem cut to fit and ending in `…`, and `off`. The first is chosen on opening; pressing another row chooses it;
+   the chosen plugin's problem is shown under the list.
 6. **Scrolling.** With seven plugins, five rows show, ▴ and ▾ are drawn; ▾ twice shows the third to the seventh, a
-   third ▾ changes nothing, and the `Window`'s wheel function with −1 moves back one row. With five plugins neither
-   ▴ nor ▾ is drawn. With none, the list says `No plugins are running.` and no plugin buttons are drawn.
+   third ▾ changes nothing, and ▴ then moves back one row. With five plugins neither ▴ nor ▾ is drawn. With none, the
+   list says `No plugins are running.` and no plugin buttons are drawn. The `Dialog` has no wheel function.
 7. **Plugin messages.** For a chosen plugin that is on and shown, `Stop` sends `{"type": "setting", "owner": name,
    "name": "started", "value": false}` and `Hide` sends the same for `shown`; for one that is off and hidden, the
    buttons read `Start` and `Show` and send `true`. No `turn` message is sent.
 8. **Text size.** With the view's `settings.text_size` at 1, the window shows `100%`; `+` sends a `setting` for
    `text_size` of 1.15, and with a view of 2.5, `+` sends 2.5 (never more); `−` from 0.6 sends 0.6.
-9. **Capture.** Locally, with a delay of 0, `Capture` takes the picture at once and the window stays open; with a
-   view `capture_delay` of 3, `Capture` closes the window, the toolbar's notice counts down `Capture in 3`, and the
-   picture is taken after 3 seconds; pressing `Settings` and then `Cancel capture` cancels it. ▴ and ▾ send `setting`
-   messages for `capture_delay` within 0 to 30, and the delay's own button sends 0. Remotely (no `capture`), neither
-   Capture nor View screenshots is drawn.
-10. **Hide all drawings.** It removes every plugin's shapes and panel rows while leaving the toolbar; pressing it again
-    (now `Show all drawings`) brings them back.
-11. **Shut down.** Locally, one press changes the button to `Click again to shut down`; a second within 4 seconds
+9. **A view that leaves things out.** A view with no `settings`, and plugins with no `shown` or `started`, is drawn
+   without an error: the window shows `100%` and a delay of `0 s`, a plugin with `on` true reads `on` with `Stop`
+   and `Hide`, and one with `on` false reads `off` with `Start`.
+10. **Capture.** Locally, with a delay of 0, `Capture` takes the picture at once and the window stays open; with a
+    view `capture_delay` of 3, `Capture` closes the window, the toolbar's notice counts down `Capture in 3`, and the
+    picture is taken after 3 seconds; pressing `Settings` and then `Cancel capture` cancels it. ▴ and ▾ send
+    `setting` messages for `capture_delay` within 0 to 30, and the delay's own button sends 0. Remotely (no
+    `capture`), neither Capture nor View screenshots is drawn.
+11. **Hiding everything.** The toolbar's `Hide`, and the window's `Hide all drawings`, each remove every plugin's
+    shapes and panel rows and close the window, while the toolbar keeps the handle, `Settings` and a button reading
+    `Show`; pressing `Show` brings the drawings back.
+12. **Shut down.** Locally, one press changes the button to `Click again to shut down`; a second within 4 seconds
     sets `shut_down`; one after 5 seconds does not. A test of `play` with a stand-in overlay shows that after
     `shut_down` the host is stopped once and `play` returns 0, and no plugin's settings file changes. Remotely the
     button reads `Close overlay`, and the same two presses end `Connected.run` without sending any message.
-12. **Where each button goes.** With the helper replaced by a recorder, a local `Screen` asks: plugin Configure →
+13. **Queued messages are kept at Shut down.** A `Host` that is sent a `setting` message (for example `shown: false`
+    for a plugin) and is stopped at once, before its thread has handled it, has written that value to the plugin's
+    settings file when `stop()` returns.
+14. **Where each button goes.** With the helper replaced by a recorder, a local `Screen` asks: plugin Configure →
     edit `<settings>/plugins/<name>.yaml`; core Configure → edit `<settings>/core.yaml`; plugin and core Open logs →
     show the paths the logs part's function gives; View screenshots → open the recordings folder; both Report issue →
     open `https://github.com/brocef/LeafPeek/issues`. A remote `Screen` asks only for the web address; its Configure
     and Open logs buttons put the sentences in the table in the window's notice, and no path appears in any message it
     sends.
-13. **The helper's commands.** With the system's functions replaced by recorders and the platform set to each in
-    turn: on the Mac, `["open", "-R", path]`, `["open", path]`, `["open", "-t", path]`, never with a shell; on
-    Windows, the single command line `explorer /select,"C:\Users\A B\Logs, old\core.log"` for a path with a space and
-    a comma, `os.startfile` for a folder and a file, and `["notepad.exe", path]` when `os.startfile` raises
-    `OSError` for a file. Explorer exiting with 1 reports nothing; `open` exiting with 1 puts its first line in the
-    window's notice and the core's log; a missing settings file is reported and nothing is started; a missing
-    screenshots folder is made and then opened; a program that never exits does not hold up the caller, which returns
-    at once.
-14. **No input to the game.** `.venv/bin/leafpeek check-rules leafpeek/` passes. QA: with the window open over the
-    game, clicking its background, its title bar, its text and a gap between its buttons, and turning the wheel over
-    it, does nothing in the game; clicking outside it reaches the game as before; typing while it is open goes to the
-    game (for example the chat box).
-15. **Above plugin buttons.** QA: with the window dragged over a plugin's panel (the Market Analyzer's or the
+15. **The helper's commands.** With the system's functions replaced by recorders and the platform set to each in
+    turn: on the Mac, `["open", "-R", path]`, `["open", path]`, `["open", "-t", path]` and `["open", address]`,
+    never with a shell; on Windows, the single command line `explorer /select,"C:\Users\A B\Logs, old\core.log"` for
+    a path with a space and a comma, `os.startfile` for a folder, a file and an address, and `["notepad.exe", path]`
+    when `os.startfile` raises `OSError` for a file. Every program is started with standard input from `DEVNULL` and
+    its output captured. Explorer exiting with 1 reports nothing; `open` exiting with 1 puts its first line in the
+    window's notice (through the queue, on the next drawing) and in the log; a missing settings file is reported with
+    the sentence under "Before opening" and nothing is started; a missing screenshots folder is made and then opened;
+    a program that never exits does not hold up the caller, which returns at once.
+16. **Nothing reaches the remote message stream.** A `Connected` overlay (`leafpeek/tools/overlay.py`) whose
+    output is a buffer, with the helper's program starter replaced by one that records its arguments: pressing
+    Report issue starts the program with `stdin=DEVNULL` and its output captured, and nothing is written to the
+    buffer. A failure there is written to `overlay.log`, not to the buffer.
+17. **The new shapes' rules.** A `Dialog` holding a `Dialog` raises `ValueError`; an `Overlay` whose drawing returns
+    two `Dialog`s, or a shape of another kind, draws the one red line whose text names `Box, Line, Text, Button or
+    Dialog` (or the one-`Dialog` rule), and logs it once. A `Button` made without `detail` has an empty one.
+18. **Plugins cannot draw a `Dialog`.** A plugin's drawing message with a shape `{"shape": "dialog", …}` is refused
+    by `Drawing.of`, as any wrong drawing is, and nothing of it is drawn.
+19. **No input to the game.** `.venv/bin/leafpeek check-rules leafpeek/` passes. QA: with the window open over the
+    game, clicking its background, its title bar, its text and a gap between its buttons does nothing in the game,
+    and turning the wheel over it does not scroll the game; clicking outside it reaches the game as before; typing
+    while it is open goes to the game (for example the chat box).
+20. **Above plugin buttons.** QA: with the window dragged over a plugin's panel (the Market Analyzer's or the
     Debugger's), clicking a window button where a panel button lies beneath does only the window button's action.
-16. **Opening on the Mac.** QA, locally: Open logs shows `core.log` selected in Finder, and a plugin's log likewise;
+21. **Opening on the Mac.** QA, locally: Open logs shows `core.log` selected in Finder, and a plugin's log likewise;
     Configure opens `core.yaml` and a plugin's file in the text editor; View screenshots opens the folder with the
     captures; Report issue opens the issues page in the browser; with a data folder path containing a space, each
     still works.
-17. **Documents** listed under Design say what is built. `.venv/bin/pytest`, `leafpeek check-rules leafpeek/` and
+22. **Documents** listed under Design say what is built. `.venv/bin/pytest`, `leafpeek check-rules leafpeek/` and
     `tcw validate` pass.
 
 ## Risks
@@ -461,10 +490,10 @@ Each is checked by an automatic test unless it says QA. The tests drive `Screen`
   player clicks the game to get it back. If the game runs full screen on the Mac, the Mac may switch to another
   desktop to show Finder. Both follow from the player's click; nothing is sent to the game.
 - **The window hides part of the game while open**, and takes the clicks there. It starts closed, can be moved, and
-  closes on a delayed capture.
+  closes on a delayed capture and when everything is hidden.
 - **The new shape changes the canvas contract** that the Windows overlay must meet (milestone 6). It is small (one
-  rectangle that takes the mouse and draws its contents above the rest), and written into design 12.8 so that it is
-  not missed.
+  rectangle that takes the mouse and draws its contents above the rest, and a button's text on the right), and
+  written into design 12.8 so that it is not missed.
 - **Windows commands are tested with stand-ins only** until a Windows computer runs the overlay; Explorer's argument
   handling is the likeliest to surprise, which is why the command line is written out and tested with a space and a
   comma.
@@ -474,16 +503,52 @@ Each is checked by an automatic test unless it says QA. The tests drive `Screen`
   plugin's panel.
 - **View screenshots opens the recordings folder**, where captures sit beside automatic recordings, until the
   screenshot limit part decides otherwise; noted on that part.
+- **This part and the deal labels part both change `leafpeek/overlay.py` and `mac/overlay.py`.** When both have
+  landed, their combined change is reviewed together (spec review 1).
 
-## Open questions
+## Decisions
 
-None for the owner. Decided here from the code and the sibling specs:
+None are left open. Decided here from the code and the sibling specs:
 
 1. The window's size follows the picture's scale, not the text size (as the toolbar's).
 2. Configure and Report issue are added for LeafPeek itself, beside the plugins' own.
-3. "Hide all drawings" is kept, moved into the window, and not remembered.
+3. "Hide all drawings" is in the window, and the toolbar keeps its Hide button (spec review 1); both are one action,
+   close the window, and are not remembered.
 4. A delayed capture closes the window; one at once does not.
 5. Remotely, Shut down is `Close overlay` and ends only the overlay (docs/displays.md already says so).
 6. Before pairing, the remote Configure and Open logs say where the files are, using the logs part's sentence and a
    matching one for the settings.
 7. The window's place is kept under the group `core` in `overlay.json`.
+8. The shape is called `Dialog`, there is one at a time, it cannot hold another, and it is the core's alone.
+9. No mouse wheel; the window's height is fixed.
+
+## Changes after spec review 1
+
+Spec review 1 (adversarial spec reviewer, NOT DONE, and Codex, read-only); the orchestrator's decisions are this
+item's comment of 2026-12-08T20:49:13Z. Each was checked against the code named.
+
+- **No mouse wheel** (reviewer 1): the wheel function is gone from the shape, the list scrolls with ▴ and ▾ only, and
+  a Non-goal says so. Design 12.8 promises clicks and drags only.
+- **Plugin rows** (reviewer 2): `Button` gains `detail`, drawn at the right (`ButtonView.drawRect_` centres the text
+  today, `mac/overlay.py:83-95`); described in the canvas contract; criterion 5 checks `text` and `detail`.
+- **The open helper** (reviewer 3): every program starts with `stdin=DEVNULL` and its output captured; web addresses
+  open with `["open", url]` on the Mac and `os.startfile` on Windows, not `webbrowser`; criterion 16 checks that
+  nothing reaches `leafpeek overlay`'s message stream (`tools/overlay.py:31-32`).
+- **Fixed height** (reviewer 4): the problem, list, plugin button and notice rows are always kept; criterion 3.
+- **Hide stays in the toolbar** (reviewer 5, decided by the orchestrator): beside Settings; the window keeps "Hide
+  all drawings", the same action; criteria 1 and 11.
+- **A view that leaves things out** (reviewer 6): defaults, and criterion 9.
+- **Plugins never send the shape** (reviewer 7): `SHAPES` (`plugin.py:33`) has no `dialog`, and `Drawing.of`
+  (`host/plugins.py:114`) refuses it; criterion 18.
+- **Smaller ones**: one `Dialog` at a time, not promised in `apps/overlay` (removed from the capability changes);
+  renamed from `Window` to `Dialog`; "Other ways weighed" added; remote failures go to `overlay.log`; the hand-off
+  from the waiting thread to the notice is a queue emptied while drawing; Configure's sentence for a file that does
+  not exist; hiding everything closes the window; problems past three rows are cut with `…`; a `Dialog` inside a
+  `Dialog` is refused; `Overlay._shapes`'s error text names `Dialog` (criterion 17).
+- **Keyboard** (Codex): Goal 5 said no key reaches the game, which contradicted keeping the keyboard with the game. It
+  now says the overlay never takes the keyboard, so keys keep going to the game.
+- **Queued messages at Shut down** (Codex): `Host.stop` (`host.py:46-53`) ended the thread without handling
+  `self._messages`; it now handles them before the plugins are asked to end (Shut down, step 3; criterion 13). Also
+  noted for the configuration part.
+- **Separate**: the screenshot spec's wording that "the settings window draws the settings" went to that spec's
+  reviser; the combined review with the deal labels part is in Risks.
