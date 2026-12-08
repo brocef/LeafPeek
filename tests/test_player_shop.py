@@ -33,10 +33,10 @@ ROWS = {
     "capture-20261208-123008": [("Moon Rock", 18, 1, 33333, False), ("Black Crystal", 22, 1, 9999, False), ("Diamond", 74, 1, 3999, False),
                                 ("Drake's Blood", 21, 1, 2999, False), ("Dragon Skin", 200, 1, 999, False),
                                 ("Shoes Speed Scroll: Chaos", 32, 1, 75000, False)],
-    # "One-Handed Blunt Weap..." and "Overall Armor DEF Scroll:..." could each be several scrolls; "Pet Equip Jump Scroll"
-    # stops being read at the J after a space
+    # "One-Handed Blunt Weap..." and "Overall Armor DEF Scroll:..." could each be several scrolls
     "capture-20261208-123013": [("Fairy Wand", 1, 1, 79999, False), None, ("Hat Accuracy Scroll: Intermediate", 0, 1, 54999, True),
-                                ("Topwear HP Scroll: Intermediate", 0, 1, 19999, True), None, None],
+                                ("Topwear HP Scroll: Intermediate", 0, 1, 19999, True), None,
+                                ("Pet Equip Jump Scroll: Intermediate", 0, 1, 49999, True)],
     # "Overall Armor STR Scroll:..." could be several scrolls
     "capture-20261208-123018": [("Spear Attack Scroll: Greater", 1, 1, 29999, False), ("Polearm Attack Scroll: Greater", 1, 1, 49999, False),
                                 ("Shoes Speed Scroll: Chaos", 0, 1, 54999, True), ("Shield Accuracy Scroll: Chaos", 1, 1, 9999, False),

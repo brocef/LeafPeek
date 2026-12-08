@@ -168,7 +168,8 @@ RECORDINGS = {  # EXP gained in the status bar, EXP in messages, and some of the
     "gains-bright-2": (1012, 1012, [55, 74, 75, 63, 51]),
 }
 ITEMS = {"Charm of the Undead", "Horny Mushroom Cap", "Pumpkin Piece", "Orange Potion", "Pie Flour", "Blue Potion", "Gold Ore", "Bronze Ore", "Fire Boar's Tooth", "Wild Boar Tooth",
-         "Firewood", "Squishy Liquid", "Snail Shell", "Bronze Aroa Boots", "Iron Ore", "Red Potion", "Slime Bubble", "Tree Branch", "Forked Dagger"}
+         "Firewood", "Squishy Liquid", "Snail Shell", "Bronze Aroa Boots", "Iron Ore", "Red Potion", "Slime Bubble", "Tree Branch", "Forked Dagger",
+         "Milk Jug"}  # read since the J's spacing was measured (2026-12-08); before, its lines were left unread
 
 
 @pytest.mark.parametrize("name", RECORDINGS)
