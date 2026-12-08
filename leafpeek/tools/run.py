@@ -17,6 +17,10 @@ from leafpeek.overlay import Overlay
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--record", action="store_true", help="also record everything until it stops (about 300 MB a minute)")
+    parser.add_argument("--page", action="store_true", help=f"also show the plugins on a web page on this computer, http://127.0.0.1:{PAGE_PORT}")
+
+
+PAGE_PORT = 8770
 
 
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None) -> int:
@@ -40,7 +44,13 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 
 
 def _run(args: argparse.Namespace) -> int:
-    return play(args.record)
+    if not args.page:
+        return play(args.record)
+    from leafpeek.host.web_page import serve
+
+    def started(host: Host) -> None:
+        serve(host, PAGE_PORT)  # which says where
+    return play(args.record, started)
 
 
 COMMAND = ("run", "Read the running game, and show on top of it what the plugins draw", _arguments, _run)

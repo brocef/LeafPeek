@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'The Market Analyzer plugin: record each scan, keep it, and search it in a
   web interface'
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
 blocked-by:

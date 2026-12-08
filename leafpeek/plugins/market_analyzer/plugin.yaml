@@ -1,0 +1,3 @@
+title: Market Analyzer
+command: [python, main.py]
+events: []

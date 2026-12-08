@@ -8,6 +8,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end |
+| Market Analyzer | what player shops offer and sell, and at what price; items cheaper than usual marked on the game; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `~/LeafPeekData/plugin-data/<name>`, with its log in `log.txt`.
 
@@ -66,8 +67,8 @@ def data():
     return {"kills": len(kills)}
 ```
 
-`web/index.html` in the plugin's folder replaces the page that shows its panel. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). It runs without an address of its own, so its
-scripts and styles belong in the file itself, and it cannot use `fetch`.
+`web/index.html` in the plugin's folder replaces the page that shows its panel. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
+scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run --page` shows the plugins on a web page at http://127.0.0.1:8770.
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
 

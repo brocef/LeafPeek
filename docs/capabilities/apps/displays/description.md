@@ -1,1 +1,1 @@
-As a developer, I can show the plugins on a display of my own, such as a web page, with working buttons, while an overlay is connected or not.
+As a developer, I can show the plugins on a display of my own, such as a web page, with working buttons, while an overlay is connected or not. A plugin's own web page can send clicks of its own, such as a search, which the plugin gets with `on_click`.

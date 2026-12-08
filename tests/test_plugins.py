@@ -189,3 +189,15 @@ def test_a_drawing_stays_the_same_on_its_way_to_a_display():
 def test_data_that_a_browser_could_not_read_is_refused(data):
     with pytest.raises(ValueError):
         host.Drawing.of({"shapes": [], "panel": [], "data": data})
+
+
+def test_a_click_that_is_not_a_button_goes_to_on_click_and_a_button_wins():
+    from leafpeek.plugin import Button, Plugin, Row
+    plugin, pressed, asked = Plugin(), [], []
+    plugin.draw(lambda state: [Row(Button("search Opal", lambda: pressed.append(1)))])
+    plugin.on_click(asked.append)
+    plugin._out = open("/dev/null", "w")
+    plugin.receive({"type": "state", "time": 0.0, "values": {}, "areas": {}, "scale": 1.0, "text_size": 1.0})
+    plugin.receive({"type": "click", "id": "search Opal"})
+    plugin.receive({"type": "click", "id": "search Blue Potion"})
+    assert pressed == [1] and asked == ["search Blue Potion"]

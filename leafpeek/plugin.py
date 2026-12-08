@@ -94,6 +94,7 @@ class Plugin:
         self._data: Callable[[], Any] = lambda: None
         self._state: State | None = None
         self._actions: dict[str, Callable[[], object]] = {}
+        self._clicked: Callable[[str], object] = lambda id: None
         self._out = sys.stdout
 
     def on(self, kind: str) -> Callable:
@@ -117,6 +118,12 @@ class Plugin:
         self._data = function
         return function
 
+    def on_click(self, function: Callable[[str], object]) -> Callable:
+        """Called with the id of a click that is not one of the panel's buttons, such as one a plugin's own web page sends
+        (`search Opal`). A button with that text always wins."""
+        self._clicked = function
+        return function
+
     def run(self) -> None:
         self._out, sys.stdout = sys.stdout, sys.stderr  # a print must not get between the messages
         for line in sys.stdin:
@@ -138,7 +145,10 @@ class Plugin:
             for function in self._functions.get(event.kind, []):
                 _safely(function, event)
         elif kind == "click":
-            _safely(self._actions.get(message["id"], lambda: None))  # the button may be gone by now
+            if (action := self._actions.get(message["id"])) is not None:
+                _safely(action)
+            else:  # the button may be gone by now, or the id is the plugin's page's own
+                _safely(self._clicked, message["id"])
             self._send_drawing()
         elif kind == "state":
             self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},

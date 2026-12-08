@@ -1184,6 +1184,8 @@ session had just begun (its first values are `first`), and its totals say from w
 **What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` adds an overlay. A **plugin** is an app that the host starts. It is a folder with a
 `plugin.yaml`, and exchanges the app protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for apps on other computers,
 installing, separate Python environments, settings and frames for apps come later.
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its
+own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
 
 `leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
 It runs an engine (with local capture, or receiving a frame stream) and manages apps while it runs:

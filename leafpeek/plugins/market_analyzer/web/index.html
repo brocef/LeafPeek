@@ -1,0 +1,138 @@
+<!doctype html><meta charset="utf-8"><title>Market Analyzer</title>
+<!-- The Market Analyzer's page (docs/plugins.md): the newest listings, and a search for an item's usual price, history and
+     current listings. Sellers' names and shop titles are other players' words, so everything is put in with textContent. -->
+<style>
+  body { font: 13px system-ui; background: #12171c; color: #dde; margin: 8px; }
+  .ask { display: flex; gap: 6px; margin-bottom: 8px; }
+  input { flex: 1; font: inherit; background: #1c242c; color: #eef; border: 1px solid #456; border-radius: 4px; padding: 4px 6px; }
+  button { font: inherit; background: #26323d; color: #dde; border: 1px solid #456; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  button.chosen { background: #3a5266; }
+  h2 { font-size: 15px; margin: 10px 0 4px; } h3 { font-size: 13px; margin: 10px 0 4px; color: #9ab; }
+  table { border-collapse: collapse; width: 100%; } td, th { padding: 2px 4px; text-align: left; vertical-align: top; } td.n, td.dim { white-space: nowrap; }
+  td small { display: block; color: #789; font-size: 11px; }
+  th { color: #9ab; font-weight: normal; } tr:nth-child(even) td { background: #182028; }
+  td.n { text-align: right; } .cheap { color: #40ff80; } .dear { color: #ff9070; } .sold { color: #ffb040; } .dim { color: #789; }
+  .numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .numbers div { background: #1c242c; border-radius: 4px; padding: 4px 6px; } .numbers b { display: block; font-size: 14px; color: #fff; }
+  .small { font-size: 11px; } canvas { width: 100%; height: 150px; background: #161d24; border-radius: 4px; display: block; }
+  .matches button { margin: 0 4px 4px 0; } .wrap { overflow-x: auto; }
+</style>
+<div class="ask"><input id="name" placeholder="Search an item, e.g. Opal" autocomplete="off"><button id="search">Search</button></div>
+<div id="found"></div>
+<h2>Newest listings</h2><div class="wrap"><table id="stream"></table></div>
+<script>
+const SEARCH = "search ";
+const send = id => parent.postMessage({type: "click", id}, "*");
+let data = null, shownKey = null, span = 7 * 86400;
+
+// Not a form: the page is in a frame sandboxed without forms, where submitting one does nothing.
+const ask = () => send(SEARCH + document.getElementById("name").value);
+document.getElementById("search").onclick = ask;
+document.getElementById("name").onkeydown = event => { if (event.key === "Enter") ask(); };
+
+function el(tag, text, cls) {
+  const one = document.createElement(tag);
+  if (text !== undefined && text !== null) one.textContent = text;
+  if (cls) one.className = cls;
+  return one;
+}
+const money = n => n === null || n === undefined ? "–" : Math.round(n).toLocaleString("en-US");
+function ago(time) {
+  const s = Math.max(0, Date.now() / 1000 - time);
+  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+}
+const where = row => [row.channel ? `Ch ${row.channel}` : "Ch ?", row.map || "?"].join(" · ");
+
+function table(target, head, rows) {
+  target.replaceChildren();
+  const top = el("tr");
+  for (const h of head) top.append(el("th", h));
+  target.append(top);
+  for (const cells of rows) {
+    const line = el("tr");
+    for (const [text, cls, below] of cells) { const cell = el("td", text, cls); if (below) cell.append(el("small", below)); line.append(cell); }
+    target.append(line);
+  }
+}
+
+function drawStream() {
+  table(document.getElementById("stream"), ["When", "Item", "Each", "Stock", "Seller"],
+    (data.stream || []).map(r => [[ago(r.time), "dim"], [r.name], [money(r.each), "n"], r.sold ? ["SOLD", "n sold"] : [`${r.count} × ${r.per_bundle}`, "n"],
+      [r.seller, "", where(r)]]));
+}
+
+function chart(canvas, item) {
+  const ratio = devicePixelRatio || 1, width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.width = width * ratio; canvas.height = height * ratio;
+  const pen = canvas.getContext("2d");
+  pen.scale(ratio, ratio);
+  const end = Date.now() / 1000, start = end - span;
+  const listed = item.history.listed.filter(p => p[0] >= start), sold = item.history.sold.filter(p => p[0] >= start);
+  const all = [...listed, ...sold].map(p => p[1]).sort((a, b) => a - b);
+  pen.fillStyle = "#789"; pen.font = "11px system-ui";
+  if (!all.length) { pen.fillText("No prices in this time", 10, 20); return; }
+  const middle = all[Math.floor(all.length / 2)], kept = all.filter(p => p <= middle * 10 && p >= middle / 10);
+  let low = kept[0], high = kept[kept.length - 1];
+  if (high === low) { low *= 0.9; high *= 1.1; }
+  const left = 52, x = t => left + (t - start) / (end - start) * (width - left - 6), y = p => 8 + (1 - (p - low) / (high - low)) * (height - 24);
+  for (const p of [low, (low + high) / 2, high]) pen.fillText(money(p), 4, y(p) + 4);
+  if (item.summary.usual) {
+    pen.strokeStyle = "#ffe060"; pen.setLineDash([4, 4]); pen.beginPath();
+    pen.moveTo(left, y(item.summary.usual)); pen.lineTo(width - 6, y(item.summary.usual)); pen.stroke(); pen.setLineDash([]);
+  }
+  for (const [points, colour] of [[listed, "#60a8ff"], [sold, "#ffb040"]]) {
+    pen.fillStyle = colour;
+    for (const [t, p] of points) if (p >= low && p <= high) { pen.beginPath(); pen.arc(x(t), y(p), 2.5, 0, 7); pen.fill(); }
+  }
+  pen.fillStyle = "#60a8ff"; pen.fillText("● listed", left, height - 4);
+  pen.fillStyle = "#ffb040"; pen.fillText("● sold", left + 60, height - 4);
+  pen.fillStyle = "#ffe060"; pen.fillText("- - usual", left + 110, height - 4);
+}
+
+function drawFound() {
+  const found = document.getElementById("found"), search = data.search;
+  found.replaceChildren();
+  if (!search) return;
+  if (!search.item) {
+    found.append(el("p", search.matches.length ? "Did you mean:" : search.asked ? `Nothing scanned is called “${search.asked}”.` : "", "dim"));
+    const box = el("div", null, "matches");
+    for (const name of search.matches) { const b = el("button", name); b.onclick = () => send(SEARCH + name); box.append(b); }
+    found.append(box);
+    return;
+  }
+  const item = search.item, s = item.summary;
+  found.append(el("h2", item.name + (item.id ? ` #${item.id}` : "")));
+  const numbers = el("div", null, "numbers");
+  for (const [label, value] of [["Usual", money(s.usual)], ["Average listed", money(s.average_listed)], ["Average sold", money(s.average_sold)],
+                                ["Lowest now", money(s.lowest_listed)], ["Highest now", money(s.highest_listed)], ["Listed · sold", `${s.listings} · ${s.sold}`]]) {
+    const box = el("div", label, "small"); box.append(el("b", value)); numbers.append(box);
+  }
+  found.append(numbers, el("p", `Usual price: ${s.usual_how}. Last 7 days, price of one item.`, "dim small"));
+  const spans = el("div");
+  for (const [label, seconds] of [["Week", 7 * 86400], ["3 days", 3 * 86400], ["24h", 86400]]) {
+    const b = el("button", label, seconds === span ? "chosen" : ""); b.onclick = () => { span = seconds; drawFound(); }; spans.append(b);
+  }
+  const canvas = el("canvas");
+  found.append(el("h3", "Price history"), spans, canvas);
+  chart(canvas, item);
+  const listings = el("table");
+  table(listings, ["When", "Seller", "Stock", "Each", "vs usual"], item.listings.map(r => [
+    [ago(r.time), "dim"], [r.seller, "", `${r.title} · ${where(r)}`], [`${r.count} × ${r.per_bundle}`, "n"],
+    [money(r.each), "n", r.was ? `${r.was > r.each ? "↓" : "↑"} from ${money(r.was)}` : ""],
+    r.vs_usual === null ? ["–", "n"] : [`${r.vs_usual > 0 ? "+" : ""}${r.vs_usual}%`, "n " + (r.vs_usual < 0 ? "cheap" : r.vs_usual > 0 ? "dear" : "")]]));
+  const wrap = el("div", null, "wrap"); wrap.append(listings);
+  found.append(el("h3", "Current listings, cheapest first"), wrap);
+}
+
+addEventListener("message", event => {
+  if (event.source !== parent || event.data.type !== "view") return;
+  data = event.data.plugin.data || {stream: [], search: null};
+  const key = JSON.stringify(data);
+  if (key === shownKey) return;  // the view comes several times a second; draw only when it changed
+  shownKey = key;
+  drawStream();
+  drawFound();
+});
+setInterval(() => data && drawStream(), 30000);  // so that "16m ago" stays true
+parent.postMessage({type: "ready"}, "*");
+</script>

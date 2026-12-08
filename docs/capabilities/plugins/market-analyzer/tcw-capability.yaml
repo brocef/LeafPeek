@@ -1,0 +1,10 @@
+tcw-version: 4.3.0
+name: Record player shops' prices and see what is cheap
+Status: Partial
+Gaps: 'Nothing is recorded yet: player shops are not read (the player-shop reader
+  is a separate part), and the server and channel are kept as unknown until they are
+  read. Equipment is never marked cheaper, since its stats are not read. Two equal
+  stacks on different parts of a shop''s list count as one, and a stock drop hidden
+  by a price change is not counted as a sale.'
+Subject:
+- leafpeek.taxonomy/app

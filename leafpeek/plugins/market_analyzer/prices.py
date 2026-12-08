@@ -1,0 +1,109 @@
+"""An item's usual price and the rest of what the Market Analyzer's page shows about it.
+
+The usual price follows cozy.markets: once an item has sold 10 or more times, the middle (median) of what it sold for,
+over the last day, 3 days or week, whichever is shortest and holds 10 sales; before that, the median of what it is
+listed for, taking each shop's newest listing, from 3 or more shops. Lowball and joke prices are left out."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from statistics import mean, median
+from typing import Any
+
+from leafpeek.plugins.market_analyzer.store import Store
+
+DAY = 86_400.0
+WEEK = 7 * DAY
+ENOUGH_SALES = 10
+ENOUGH_SHOPS = 3
+JOKE = 10  # a price below a tenth, or above ten times, the first median is left out
+MOST_POINTS = 150  # of each of listed and sold in the price history
+MOST_LISTINGS = 30
+MOST_MATCHES = 20
+
+
+@dataclass(frozen=True)
+class Usual:
+    price: float
+    how: str  # how it was found, for the page
+
+
+def middle(prices: Iterable[float]) -> float:
+    """The median, with lowball and joke prices left out."""
+    prices = list(prices)
+    first = median(prices)
+    return median([p for p in prices if first / JOKE <= p <= first * JOKE])
+
+
+def _newest_by_shop(listings: list[dict[str, Any]], leave_out: str | None = None) -> list[dict[str, Any]]:
+    """The unsold listings of each shop's newest visit that had the item (listings come newest first)."""
+    newest: dict[str, int] = {}
+    for row in listings:
+        if not row["sold"] and row["seller"] != leave_out:
+            newest.setdefault(row["seller"], row["visit"])
+    return [row for row in listings if not row["sold"] and newest.get(row["seller"]) == row["visit"]]
+
+
+def usual(store: Store, name: str, now: float, leave_out: str | None = None) -> Usual | None:
+    """`leave_out` is a seller whose own listings must not make the price its rows are judged against."""
+    sales = store.sales(name, now - WEEK)
+    if len(sales) >= ENOUGH_SALES:
+        for days in (1, 3, 7):
+            recent = [s["each"] for s in sales if s["time"] >= now - days * DAY]
+            if len(recent) >= ENOUGH_SALES:
+                return Usual(middle(recent), f"sold, last {days} day{'s' * (days > 1)}")
+    shops: dict[str, float] = {}
+    for row in _newest_by_shop(store.listings(name, now - WEEK), leave_out):
+        shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])
+    if len(shops) >= ENOUGH_SHOPS:
+        return Usual(middle(shops.values()), f"listed by {len(shops)} shops")
+    return None
+
+
+def _points(points: list[tuple[float, float]], start: float, end: float) -> list[tuple[float, float]]:
+    """At most MOST_POINTS: when there are more, the median of each of that many equal spans of time."""
+    if len(points) <= MOST_POINTS:
+        return points
+    width = (end - start) / MOST_POINTS
+    spans: dict[int, list[tuple[float, float]]] = {}
+    for time, price in points:
+        spans.setdefault(min(MOST_POINTS - 1, int((time - start) / width)), []).append((time, price))
+    return [(start + (span + 0.5) * width, median(p for _, p in found)) for span, found in sorted(spans.items())]
+
+
+def item(store: Store, name: str, now: float) -> dict[str, Any]:
+    """Everything the page shows about an item, from the last 7 days."""
+    since = now - WEEK
+    listings, sales, found = store.listings(name, since), store.sales(name, since), usual(store, name, now)
+    current = sorted(_newest_by_shop(listings), key=lambda r: (r["each"], -r["time"]))
+    unsold = [r["each"] for r in listings if not r["sold"]]
+    item_id, category = store.identity(name)
+    return {
+        "name": name, "id": item_id, "category": category,
+        "summary": {"usual": found.price if found else None, "usual_how": found.how if found else "too few scans",
+                    "average_listed": mean(unsold) if unsold else None,
+                    "average_sold": sum(s["each"] * s["items"] for s in sales) / sum(s["items"] for s in sales) if sales else None,
+                    "lowest_listed": min((r["each"] for r in current), default=None), "highest_listed": max((r["each"] for r in current), default=None),
+                    "listings": sum(r["rows"] for r in listings), "sold": sum(s["items"] for s in sales)},
+        "listings": [{"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
+                      "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"],
+                      "vs_usual": round((r["each"] / found.price - 1) * 100) if found else None} for r in current[:MOST_LISTINGS]],
+        "history": {"listed": _points([(r["time"], r["each"]) for r in listings if not r["sold"]][::-1], since, now),
+                    "sold": _points([(s["time"], s["each"]) for s in sales], since, now)},
+    }
+
+
+def search(store: Store, asked: str, now: float) -> dict[str, Any]:
+    """The item with this name (any case), or the scanned names that contain it."""
+    asked = asked.strip()
+    names = store.names()
+    exact = next((n for n in names if n.lower() == asked.lower()), None)
+    if exact is not None:
+        return {"asked": asked, "item": item(store, exact, now), "matches": []}
+    return {"asked": asked, "item": None, "matches": [n for n in names if asked.lower() in n.lower()][:MOST_MATCHES] if asked else []}
+
+
+def stream(store: Store, newest: int = 30) -> list[dict[str, Any]]:
+    return [{k: row[k] for k in ("time", "name", "each", "count", "per_bundle", "sold", "seller", "title", "map", "channel")}
+            for row in store.listings(newest=newest)]
