@@ -4,7 +4,8 @@ an open shop are cheaper than usual, and on its web page each item's usual price
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
 `server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
 l. A shop whose seller is the character's name (compared the same way) is the player's own: it is kept and counted like any
-other, and shown as "your shop" in another colour."""
+other, and shown as "your shop" in another colour. Since it stays open for long stretches, it is compared while open, part by
+part, whenever a row seen at the top of its list changes (`visits.Visits`)."""
 
 from __future__ import annotations
 
@@ -55,7 +56,7 @@ class Analyzer:
             self.store.close()
 
     def _write(self, visit, finished: bool) -> None:
-        sales, was = compare(self.store.previous(visit), visit.rows)
+        sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
         self.store.write(visit, finished, sales, was)
 
     def step(self, state: State) -> None:

@@ -1,0 +1,386 @@
+"""Settings of the core and of each plugin: what each declares, checking values, and one file per owner that the player can
+change while LeafPeek runs (the spec of the configuration item; docs/plugins.md, "Settings").
+
+Nothing here knows about the host. The host makes one `File` for the core and one for each plugin, and asks each, once a
+second, what changed.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import time
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+TYPES = ("boolean", "integer", "number", "text")
+KEYS = {"type", "default", "description", "minimum", "maximum", "restart", "local"}
+NAME = re.compile(r"[a-z][a-z0-9_]*")
+LONGEST_NAME, LONGEST_DESCRIPTION = 40, 200  # letters
+YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}  # YAML reads these as true, false or nothing
+YAML_KEYS = {True: "on, yes or true", False: "off, no or false", None: "null"}  # what such a word arrives as
+ADDED = ("started", "shown")  # the core gives every plugin these two
+CORE_FILE = Path(__file__).with_name("settings.yaml")
+PATIENCE = 1.0  # seconds over which replacing a file is tried, while another program holds it open (Windows)
+CHECKED = 1.0  # seconds between two looks at a file
+HEADER = (
+    "# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,",
+    "# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web",
+    "# page, so comments of your own are not kept. Delete the file to go back to the defaults.",
+)
+NOT_DECLARED = "# Not a setting of this version; kept as it was:"
+
+
+def shown(value: Any) -> str:
+    """A value as the player would write it, with text in double quotes."""
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _number(value: Any) -> str:
+    return str(int(value)) if isinstance(value, float) and value.is_integer() and abs(value) < 1e15 else str(value)
+
+
+@dataclass(frozen=True)
+class Setting:
+    name: str
+    type: str
+    default: Any
+    description: str
+    minimum: float | None = None
+    maximum: float | None = None
+    restart: bool = False  # it applies when LeafPeek next starts; the core's settings only
+    local: bool = False  # it means something only on the player's own computer, so a server leaves it out
+
+    def fit(self, value: Any) -> tuple[bool, Any]:
+        """Whether the value may be used, and the value to use: a whole `number` such as 2 becomes 2.0."""
+        if self.type == "boolean":
+            return (True, value) if type(value) is bool else (False, None)
+        if self.type == "text":
+            return (True, value) if isinstance(value, str) else (False, None)
+        if self.type == "integer":
+            if type(value) is not int:  # not True, which Python counts as 1, and not 7.0
+                return False, None
+        elif type(value) not in (int, float) or not math.isfinite(value):
+            return False, None
+        else:
+            value = float(value)
+        if self.minimum is not None and value < self.minimum or self.maximum is not None and value > self.maximum:
+            return False, None
+        return True, value
+
+    def allowed(self) -> str:
+        """What it takes, in words: "a whole number from 1 to 30"."""
+        if self.type in ("boolean", "text"):
+            return "true or false" if self.type == "boolean" else "text"
+        kind = "a whole number" if self.type == "integer" else "a number"
+        low, high = self.minimum, self.maximum
+        if low is not None and high is not None:
+            return f"{kind} from {_number(low)} to {_number(high)}"
+        if low is not None:
+            return f"{kind} of at least {_number(low)}"
+        return kind if high is None else f"{kind} of at most {_number(high)}"
+
+    def comment(self) -> str:
+        """The line above it in its file."""
+        default = "empty" if self.default == "" else shown(self.default)
+        later = "; applies when LeafPeek next starts" if self.restart else ""
+        return f"# {self.description} ({self.allowed()}; default: {default}{later})"
+
+
+def problem(label: str, setting: Setting, value: Any) -> str:
+    """Why a value is not used, as the player is told: `settings/core.yaml: capture_delay must be a whole number from 0 to 30,
+    not 99; using 0`."""
+    text = f"{label}: {setting.name} must be {setting.allowed()}, not {shown(value)}; using {shown(setting.default)}"
+    if setting.type == "text" and not isinstance(value, str):  # YAML read it as something else: `no`, `1e3`, a date
+        text += " (put it in quotes to make it text)"
+    return text
+
+
+def _declaration(name: Any, entry: Any, core: bool) -> Setting:
+    if not isinstance(name, str) or name.lower() in YAML_WORDS:
+        raise ValueError("its name is a word that YAML reads as true, false or nothing")
+    if name in ADDED:
+        raise ValueError(f"the core gives every plugin a setting called {name}")
+    if not NAME.fullmatch(name) or len(name) > LONGEST_NAME:
+        raise ValueError(f"a name has lowercase letters, digits and _, starts with a letter, and has at most {LONGEST_NAME} letters")
+    if not isinstance(entry, Mapping):
+        raise ValueError("its declaration is not a list of names and values")
+    if unknown := sorted(map(str, set(entry) - KEYS)):
+        raise ValueError(f"no setting has {', '.join(unknown)}")
+    kind = entry.get("type")
+    if kind not in TYPES:
+        raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {shown(kind)}")
+    if "default" not in entry:
+        raise ValueError("it has no default")
+    description = entry.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("it has no description")
+    if "\n" in description.strip():
+        raise ValueError("its description must be one line")
+    if len(description.strip()) > LONGEST_DESCRIPTION:
+        raise ValueError(f"its description has more than {LONGEST_DESCRIPTION} letters")
+    limits = {}
+    for limit in ("minimum", "maximum"):
+        if limit in entry:
+            value = entry[limit]
+            if kind not in ("integer", "number"):
+                raise ValueError(f"only a whole number or a number has a {limit}")
+            if type(value) not in ((int,) if kind == "integer" else (int, float)) or not math.isfinite(value):
+                raise ValueError(f"its {limit} must be {'a whole number' if kind == 'integer' else 'a number'}")
+            limits[limit] = value
+    if "minimum" in limits and "maximum" in limits and limits["minimum"] > limits["maximum"]:
+        raise ValueError("its minimum is above its maximum")
+    marks = {}
+    for mark in ("restart", "local"):
+        if type(entry.get(mark, False)) is not bool:
+            raise ValueError(f"its {mark} must be true or false")
+        marks[mark] = entry.get(mark, False)
+    if marks["restart"] and not core:
+        raise ValueError("only the core's settings may have restart: a plugin is given every change at once")
+    setting = Setting(name, kind, None, description.strip(), limits.get("minimum"), limits.get("maximum"), **marks)
+    fits, default = setting.fit(entry["default"])
+    if not fits:
+        raise ValueError(f"its default {shown(entry['default'])} is not {setting.allowed()}")
+    return replace(setting, default=default)
+
+
+def declarations(block: Any, owner: str, core: bool = False) -> tuple[list[Setting], list[str]]:
+    """The settings an owner declares, in the order declared, and why any were left out (naming the owner and the setting)."""
+    if not block:
+        return [], []
+    if not isinstance(block, Mapping):
+        return [], [f"{owner}: its settings are left out: they are not a list of names, each with its declaration"]
+    found, problems = [], []
+    for name, entry in block.items():
+        try:
+            found.append(_declaration(name, entry, core))
+        except ValueError as error:
+            problems.append(f"{owner}: the setting {YAML_KEYS.get(name, name) if not isinstance(name, str) else name} is left out: {error}")
+    return found, problems
+
+
+def core_declarations() -> tuple[list[Setting], list[str]]:
+    return declarations(yaml.safe_load(CORE_FILE.read_text(encoding="utf-8")), "core", core=True)
+
+
+def for_plugin(on: bool, declared: Iterable[Setting]) -> list[Setting]:
+    """A plugin's settings, after the two every plugin has. `on` is its manifest's."""
+    return [Setting("started", "boolean", on, "Whether LeafPeek starts this plugin."),
+            Setting("shown", "boolean", True, "Whether its drawings on the game are shown. It keeps running when they are not."), *declared]
+
+
+def _line(name: Any, value: Any) -> str:
+    if isinstance(value, float) and math.isfinite(value) and not value.is_integer():
+        value = round(value, 2)  # 0.7934999999999999 would only puzzle the player
+    return yaml.safe_dump({name: value}, allow_unicode=True, default_flow_style=False, sort_keys=False, width=1_000_000).rstrip("\n")
+
+
+def render(title: str, settings: list[Setting], values: Mapping[str, Any], extras: Mapping[Any, Any]) -> str:
+    """The whole file: a comment above each setting, and names that are not declared kept at the end."""
+    lines = [f"# Settings of {title}. LeafPeek made this file with the defaults.", *HEADER]
+    for number, setting in enumerate(settings):
+        if number == 0 or settings[number - 1].name in ADDED and setting.name not in ADDED:
+            lines.append("")
+        lines += [setting.comment(), _line(setting.name, values[setting.name])]
+    if extras:
+        lines += ["", NOT_DECLARED]
+        for name, value in extras.items():
+            try:
+                lines.append(_line(name, value))
+            except yaml.YAMLError:  # nothing that safe_load gave can fail, but a file must still be written
+                continue
+    return "\n".join(lines) + "\n"
+
+
+def parse(data: bytes) -> tuple[dict | None, str]:
+    """A file's names and values, or None and why it cannot be read. Notepad's mark at the start and either line end are read."""
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None, "it is not UTF-8 text"
+    try:
+        found = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        where = f" on line {mark.line + 1}" if mark is not None else ""
+        return None, f"it is not YAML{where} ({getattr(error, 'problem', None) or error})"
+    if found is None:
+        return {}, ""
+    if not isinstance(found, dict):
+        return None, "it is not a list of names and values"
+    return found, ""
+
+
+def read_values(path: Path) -> dict:
+    """A file's names and values without any checks or reports, or nothing when it cannot be read."""
+    try:
+        found, _ = parse(Path(path).read_bytes())
+    except OSError:
+        return {}
+    return found or {}
+
+
+_NOTHING = object()  # no change waiting to be taken in
+
+
+class File:
+    """One owner's settings file. `values` always holds a valid value for every setting. Each change is answered with the
+    values that changed and the problems to report."""
+
+    def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting], first: Mapping[str, Any] | None = None,
+                 replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep) -> None:
+        """`label` names the file to the player (`settings/core.yaml`). `first` holds values to write instead of the defaults
+        when the file is made."""
+        self.path, self.label, self.title = Path(path), label, title
+        self.settings = list(settings)
+        self.by_name = {s.name: s for s in self.settings}
+        self.values: dict[str, Any] = {s.name: s.default for s in self.settings}
+        self._first = dict(first or {})
+        self._extras: dict[Any, Any] = {}
+        self._known: bytes | None = None  # what was last taken in or written; None while there is no file
+        self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
+        self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
+        self._checked = -math.inf
+        self._replace, self._sleep = replace, sleep
+
+    def open(self) -> list[str]:
+        """At start: makes a missing file, or reads it and adds what it lacks."""
+        data, error = self._read()
+        if error:
+            return [f"{self.label} cannot be read ({error}); using the defaults"]
+        if data is None:
+            for name, value in self._first.items():
+                if name in self.by_name and (fitting := self.by_name[name].fit(value))[0]:
+                    self.values[name] = fitting[1]
+            return self._save()
+        self._known = data
+        found, why = parse(data)
+        if found is None:
+            self._broken = True
+            return [f"{self.label} cannot be read: {why}; using the defaults"]
+        problems, missing = self._take(found)
+        return problems + (self._save() if missing else [])
+
+    def check(self, now: float) -> tuple[dict[str, Any], list[str]]:
+        """While running, at most once a second: takes in a change once the file is the same at two looks in a row, so that an
+        editor's half-written save is never read."""
+        if now - self._checked < CHECKED:
+            return {}, []
+        self._checked = now
+        data, error = self._read()
+        if error or data == self._known:
+            self._seen = _NOTHING
+            return {}, []
+        if self._seen is _NOTHING or data != self._seen:
+            self._seen = data
+            return {}, []
+        self._seen = _NOTHING
+        before = dict(self.values)
+        if data is None:  # deleted: back to the defaults, but a plugin stays started or not as the player chose
+            self.values = {s.name: s.default for s in self.settings} | ({"started": before["started"]} if "started" in before else {})
+            self._extras, self._broken = {}, False
+            problems = self._save()
+        else:
+            self._known = data
+            found, why = parse(data)
+            if found is None:
+                self._broken = True
+                return {}, [f"{self.label} cannot be read: {why}; keeping the values it had"]
+            self._broken = False
+            problems, _ = self._take(found)
+        return self._changes(before), problems
+
+    def set(self, name: str, value: Any) -> tuple[dict[str, Any], list[str]]:
+        """A change from a display, of a value already checked. A change the player made in the file meanwhile is taken in first."""
+        before = dict(self.values)
+        problems = self._refresh()
+        self.values[name] = value
+        return self._changes(before), problems + self._save()
+
+    def _changes(self, before: Mapping[str, Any]) -> dict[str, Any]:
+        return {name: value for name, value in self.values.items() if name not in before or before[name] != value or type(before[name]) is not type(value)}
+
+    def _take(self, found: Mapping[Any, Any]) -> tuple[list[str], bool]:
+        """Uses a file's values: the default for one that does not fit or is missing. Says whether any was missing."""
+        values, problems, missing = {}, [], False
+        for setting in self.settings:
+            if setting.name not in found:
+                values[setting.name], missing = setting.default, True
+                continue
+            fits, value = setting.fit(found[setting.name])
+            values[setting.name] = value if fits else setting.default
+            if not fits:
+                problems.append(problem(self.label, setting, found[setting.name]))
+        self.values, self._extras = values, {k: v for k, v in found.items() if k not in self.by_name}
+        return problems, missing
+
+    def _read(self) -> tuple[bytes | None, str]:
+        try:
+            return self.path.read_bytes(), ""
+        except FileNotFoundError:
+            return None, ""
+        except OSError as error:
+            return None, str(error)
+
+    def _refresh(self) -> list[str]:
+        """Before a write: takes in the player's edit, or keeps a file that cannot be read as a copy beside it."""
+        self._seen = _NOTHING
+        data, error = self._read()
+        if error or data is None:
+            return []
+        if data != self._known:
+            self._known = data
+            found, _ = parse(data)
+            if found is not None:
+                self._broken = False
+                return self._take(found)[0]
+            self._broken = True
+        if not self._broken:
+            return []
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        copy = self.path.with_name(f"{self.path.stem}.broken-{stamp}.yaml")
+        number = 1
+        while copy.exists():
+            number += 1
+            copy = self.path.with_name(f"{self.path.stem}.broken-{stamp}-{number}.yaml")
+        try:
+            self.path.rename(copy)
+        except OSError as error:
+            return [f"{self.label} cannot be read, and could not be kept as {copy.name} ({error}); it was not written"]
+        self._broken = False
+        return []
+
+    def _save(self) -> list[str]:
+        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
+        if self._broken:  # nothing the player wrote is thrown away: only _refresh may move it aside
+            return []
+        data = render(self.title, self.settings, self.values, self._extras).encode("utf-8")
+        temporary = self.path.with_name(f".{self.path.name}.tmp")
+        error: OSError | None = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_bytes(data)
+        except OSError as failed:
+            error = failed
+        else:
+            for attempt in range(3):  # on Windows another program may hold the file open for a moment
+                try:
+                    self._replace(temporary, self.path)
+                    self._known, self._seen = data, _NOTHING
+                    return []
+                except OSError as failed:
+                    error = failed
+                    if attempt < 2:
+                        self._sleep(PATIENCE / 2)
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+        return [f"{self.label} could not be saved ({error}); its values hold until LeafPeek ends"]

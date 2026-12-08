@@ -10,7 +10,8 @@
 
     @plugin.draw                               # several times a second
     def draw(state):
-        return [Row(f"{len(kills)} kills"), Row(Button("Reset", kills.clear))]
+        recent = kills[-plugin.settings["kills_counted"]:]  # a setting declared in plugin.yaml
+        return [Row(f"{len(kills)} kills, {sum(recent)} exp from the last ones"), Row(Button("Reset", kills.clear))]
 
     plugin.run()
 
@@ -25,6 +26,7 @@ import traceback
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from leafpeek.overlay import Box, Line, Text
@@ -87,6 +89,8 @@ class Row:
 class Plugin:
     def __init__(self) -> None:
         self.data_folder = Path()  # for the plugin's own files; known when the plugin runs
+        self.settings: Mapping[str, Any] = MappingProxyType({})  # its declared settings, as the player set them; known before on_start
+        self._settings: list[Callable[[Mapping[str, Any]], object]] = []
         self._functions: dict[str, list[Callable[[Event], object]]] = {}
         self._start: list[Callable[[], object]] = []
         self._end: list[Callable[[], object]] = []
@@ -118,6 +122,12 @@ class Plugin:
         self._data = function
         return function
 
+    def on_settings(self, function: Callable[[Mapping[str, Any]], object]) -> Callable:
+        """Called with the new settings after the player changed one, once `plugin.settings` holds them. A plugin that reads
+        `plugin.settings` where it uses a value needs none."""
+        self._settings.append(function)
+        return function
+
     def on_click(self, function: Callable[[str], object]) -> Callable:
         """Called with the id of a click that is not one of the panel's buttons, such as one a plugin's own web page sends
         (`search Opal`). A button with that text always wins."""
@@ -135,9 +145,11 @@ class Plugin:
             _safely(function)
 
     def receive(self, message: Mapping[str, Any]) -> None:
+        """Any message of a type it does not know is ignored, so that a newer host can send more."""
         kind = message["type"]
         if kind == "hello":
             self.data_folder = Path(message["data_folder"])
+            self.settings = MappingProxyType(dict(message.get("settings", {})))  # an older host sends none
             for function in self._start:
                 _safely(function)
         elif kind == "event":
@@ -150,6 +162,10 @@ class Plugin:
             else:  # the button may be gone by now, or the id is the plugin's page's own
                 _safely(self._clicked, message["id"])
             self._send_drawing()
+        elif kind == "settings":
+            self.settings = MappingProxyType(dict(message["settings"]))
+            for function in self._settings:
+                _safely(function, self.settings)
         elif kind == "state":
             self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},
                                 message["scale"], message["text_size"])

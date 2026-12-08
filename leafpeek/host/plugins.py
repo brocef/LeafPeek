@@ -13,7 +13,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass, fields, is_dataclass
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ from leafpeek.plugin import NAMES, SHAPES, Area
 
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
+CORE = "core"  # the owner of the core's settings, so no plugin may have this name
 MOST_WAITING = 100  # messages on their way to a plugin; more events wait in its subscription, under the rules of design section 7.6
 STUCK = 10.0  # seconds for which a plugin may read nothing
 MOST_CLICKS = 10  # messages on their way to a plugin, with which no more clicks are taken
@@ -47,6 +48,7 @@ class Manifest:
     folder: Path
     events: tuple[str, ...] = ()
     on: bool = True
+    settings: Mapping[str, Any] = field(default_factory=dict, compare=False)  # its `settings:` block as written; the host checks it
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -54,13 +56,23 @@ class Manifest:
         command = tuple(sys.executable if part == "python" else str(part) for part in entries["command"])
         if not command:
             raise ValueError("its command is empty")
-        return cls(folder.name, str(entries["title"]), command, folder, tuple(map(str, entries.get("events", ()))), bool(entries.get("on", True)))
+        # YAML 1.1 reads the key `on` as true, so `on: false` arrives as {True: False}; written in quotes it is the text "on".
+        on = entries.get("on", entries.get(True, True))
+        if not isinstance(on, bool):
+            raise ValueError(f"its `on` must be true or false, not {on!r}")
+        block = entries.get("settings") or {}
+        if not isinstance(block, Mapping):
+            raise ValueError("its `settings` must be a list of names, each with its declaration")
+        return cls(folder.name, str(entries["title"]), command, folder, tuple(map(str, entries.get("events", ()))), on, dict(block))
 
 
 def find(folders: Iterable[Path]) -> list[Manifest]:
     """The plugins in these folders. One with a wrong plugin.yaml is left out, and the log says why."""
     found: dict[str, Manifest] = {}
     for path in (p for folder in folders if folder.is_dir() for p in sorted(folder.iterdir()) if (p / "plugin.yaml").exists()):
+        if path.name == CORE:
+            log.error("the plugin in %s is not started: `%s` names the core's settings", path, CORE)
+            continue
         try:
             found.setdefault(path.name, Manifest.read(path))
         except Exception as error:
@@ -142,7 +154,7 @@ def _colour(value: Any) -> str:
 class _Process:
     """One run of a plugin's program. Reading and writing have their own threads, so a plugin that does neither holds up nobody."""
 
-    def __init__(self, manifest: Manifest, data_folder: Path) -> None:
+    def __init__(self, manifest: Manifest, data_folder: Path, settings: Mapping[str, Any] | None = None) -> None:
         data_folder.mkdir(parents=True, exist_ok=True)
         self.drawing = Drawing()
         self._writing_since: float | None = None
@@ -154,7 +166,7 @@ class _Process:
         with open(data_folder / "log.txt", "ab") as errors:
             # In a session of its own, so that Ctrl+C reaches only the host, which then says goodbye.
             self._program = subprocess.Popen(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, start_new_session=True)
-        self.send({"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder)})
+        self.send({"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})})
         for work in (self._write, self._read):
             threading.Thread(target=work, name=f"leafpeek plugin {manifest.name}", daemon=True).start()
 
@@ -243,10 +255,14 @@ class _Process:
 
 
 class Running:
-    """A plugin that can be turned on and off, and is started again after a crash."""
+    """A plugin that can be turned on and off, and is started again after a crash. Only the player turns it on or off for good
+    (the host writes `started`); a crash, or turning it off after too many, writes nothing."""
 
-    def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription]) -> None:
-        self.manifest, self.on, self.problem = manifest, manifest.on, ""
+    def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
+                 settings: Callable[[], Mapping[str, Any]] = dict) -> None:
+        """`settings` gives its current settings, with `started` and `shown`."""
+        self._settings = settings
+        self.manifest, self.on, self.problem = manifest, bool(settings().get("started", manifest.on)), ""
         self._subscribe = subscribe
         self._events: Subscription | None = None
         self._folder = data_folder
@@ -269,6 +285,15 @@ class Running:
             process.ask_to_end()
             threading.Thread(target=process.end, args=(time.monotonic() + PATIENCE,)).start()  # the overlay must not wait for it
 
+    def own_settings(self) -> dict[str, Any]:
+        """Its declared settings, without the two the core adds."""
+        return {name: value for name, value in self._settings().items() if name not in ("started", "shown")}
+
+    def configure(self) -> None:
+        """Passes its settings on after one changed. One that is not running gets them when it starts."""
+        if self._process:
+            self._process.send({"type": "settings", "settings": self.own_settings()})
+
     def click(self, button: str) -> None:
         if self._process and self._process.waiting < MOST_CLICKS:  # otherwise the goodbye would come too late
             self._process.send({"type": "click", "id": button})
@@ -289,7 +314,7 @@ class Running:
             if not self.on or now < self._start_at:
                 return
             try:
-                self._process = _Process(self.manifest, self._folder)
+                self._process = _Process(self.manifest, self._folder, self.own_settings())
                 self._events = self._subscribe(self.manifest.events)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host
@@ -318,9 +343,10 @@ class Running:
 
 
 class Plugins:
-    def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any]) -> None:
-        """`subscribe` is the engine's."""
-        self.all = [Running(m, data_folder / m.name, subscribe) for m in manifests]
+    def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
+                 settings: Callable[[str], Mapping[str, Any]] = lambda name: {}) -> None:
+        """`subscribe` is the engine's. `settings` gives a plugin's current settings, by its name."""
+        self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name)) for m in manifests]
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""

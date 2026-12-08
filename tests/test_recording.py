@@ -12,10 +12,35 @@ from leafpeek.frames import data, recording
 from leafpeek.platform.base import CaptureReason
 
 
-def test_the_data_folder_comes_from_the_environment_or_the_home_folder(data_folder, monkeypatch):
-    assert data.recordings_folder() == data_folder / "recordings"
+def test_the_leafpeek_folder_comes_from_the_environment_or_the_home_folder(data_folder, monkeypatch):
+    assert data.recordings_folder() == data_folder / "recordings" and data.leafpeek_folder() == data_folder
     monkeypatch.delenv("LEAFPEEK_DATA")
-    assert data.data_folder() == Path.home() / "LeafPeekData"
+    assert data.leafpeek_folder() == Path.home() / "LeafPeekData"
+
+
+def core_yaml(folder, text):
+    (folder / "settings").mkdir(parents=True)
+    (folder / "settings" / "core.yaml").write_text(text)
+
+
+def test_the_data_folder_can_be_moved_by_the_core_s_setting(tmp_path, monkeypatch):
+    """Criterion 15, the function half."""
+    first, second, elsewhere = tmp_path / "first", tmp_path / "second", tmp_path / "elsewhere"
+    monkeypatch.setenv("LEAFPEEK_DATA", str(first))
+    core_yaml(first, f"data_folder: '{elsewhere}'\n")
+    assert data.data_folder() == elsewhere and data.recordings_folder() == elsewhere / "recordings" and data.leafpeek_folder() == first
+    monkeypatch.setenv("LEAFPEEK_DATA", str(second))  # a fresh answer, not the one kept for the first folder
+    assert data.data_folder() == second
+    for value in ("relative/folder", "/dev/null/cannot/be/made", 3):
+        assert data.chosen_data_folder(value, second)[0] == second and data.chosen_data_folder(value, second)[1]
+    assert data.chosen_data_folder("", second) == (second, "") and data.chosen_data_folder("~/x", second)[0] == Path.home() / "x"
+
+
+@pytest.mark.parametrize("text", ["", "data_folder: ''\n", "data_folder: [\n", "data_folder: relative\n", "data_folder: 5\n"])
+def test_without_a_usable_data_folder_everything_is_in_the_leafpeek_folder(tmp_path, monkeypatch, text):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "data"))
+    core_yaml(tmp_path / "data", text)
+    assert data.data_folder() == tmp_path / "data"
 
 
 def write_sample(path):

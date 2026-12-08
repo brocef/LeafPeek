@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections import Counter
 
 import pytest
 
@@ -9,7 +10,7 @@ from leafpeek.plugin import Area, Box, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Visits, compare
+from leafpeek.plugins.market_analyzer.visits import GONE, IN_PLACE, JOIN, LONGEST, OTHERWISE, SAME, Row, Visits, change, compare, confirmed
 
 DAY = prices.DAY
 
@@ -18,8 +19,12 @@ def row(name, price, count=1, per_bundle=1, sold=False, category="Etc", place=(0
     return {"name": name, "id": None, "category": category, "count": count, "per_bundle": per_bundle, "price": price, "sold": sold, "place": list(place)}
 
 
-def shop(rows, seller="Seller A", title="Made-up wares"):
-    return {"title": title, "seller": seller, "rows": rows}
+def shop(rows, seller="Seller A", title="Made-up wares", top=None):
+    """`top` is whether the list's first row is shown (`first_row_visible`); left out when None."""
+    value = {"title": title, "seller": seller, "rows": rows}
+    if top is not None:
+        value["first_row_visible"] = top
+    return value
 
 
 class Game:
@@ -344,7 +349,8 @@ def _own(store):
 
 def test_the_player_s_own_shop_is_marked_and_another_s_is_not():
     game = Game()
-    game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A")
+    for _ in range(2):  # the player's own shop gathers a row once two pictures in a row show it
+        game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A")
     game.show(shop([row("Opal", 750)], "Seller B"), player="Hero A")
     game.show(None, GONE + 1)
     game.show(None)
@@ -429,7 +435,8 @@ def test_the_page_s_data_says_which_listings_are_the_player_s_own():
     game = Game(now=NOW)
     for seller in ("Seller A", "Seller B"):
         listed(game.store, seller, "Opal", 800, NOW - 100)
-    game.show(shop([row("Opal", 900)], "Hero A"), player="Hero A")
+    for _ in range(3):  # the player's own shop gathers a row once two pictures in a row show it, written each 10 seconds
+        game.show(shop([row("Opal", 900)], "Hero A"), 5.0, player="Hero A")
     game.analyzer.clicked("search Opal")
     data = game.analyzer.data()
     expected = {("Seller A", None), ("Seller B", None), ("Hero A", True)}  # the first two written with no character's name known
@@ -442,7 +449,8 @@ def test_the_player_s_own_listings_and_sales_still_count_in_prices():
     for seller in ("Seller A", "Seller B"):
         listed(game.store, seller, "Opal", 800, NOW - 100)
     for stock in (4, 1):  # two visits to the player's own shop, a minute apart: 3 sold between them
-        game.show(shop([row("Opal", 1100, stock)], "Hero A"), player="Hero A")
+        for _ in range(2):  # the player's own shop gathers a row once two pictures in a row show it
+            game.show(shop([row("Opal", 1100, stock)], "Hero A"), player="Hero A")
         game.show(None, JOIN + 1)
         game.show(None)
     assert _own(game.store)[-2:] == [("Hero A", 1), ("Hero A", 1)]
@@ -473,3 +481,290 @@ def test_an_older_database_gets_the_mark_and_keeps_its_visits(tmp_path):
     game.analyzer.close()
     assert _own(Store(path)) == [("Seller A", None), ("Hero A", 1)]
     Store(path).close()  # opened again: the column is not added twice
+
+
+# The player's own shop kept open: cut into parts, each compared with the one before, when a row at the top of its list
+# changes where it is (work item 2026-12-08-market-analyzer-compare-the-player-s-own-shop-while-it-stays-open-so-its-sales-are-recorded)
+
+
+def _row(name, price, count=1, sold=False):
+    return Row(name, None, "Etc", price, 1, count, sold)
+
+
+def test_a_picture_at_the_top_is_compared_place_by_place():
+    before = [_row("Opal", 800, 5), _row("Garnet", 900, 1), None]
+    assert change(None, before) == SAME
+    assert change(before, [_row("Opal", 800, 5), None, _row("Ruby", 700)]) == SAME  # places read in both only
+    assert change(before, [_row("Opal", 800, 4), _row("Garnet", 900, 1), None]) == IN_PLACE
+    assert change(before, [_row("Opal", 800, 5), _row("Garnet", 900, 0, sold=True), None]) == IN_PLACE
+    assert change(before, [_row("Opal", 800, 4), _row("Ruby", 900, 1), None]) == OTHERWISE
+    assert change(before, [_row("Opal", 750, 5), _row("Garnet", 900, 1), None]) == OTHERWISE
+    assert change(before, [_row("Opal", 800, 5), _row("Garnet", 900, 1)]) == OTHERWISE
+
+
+def _open(game, rows, seconds, top=True, seller="Hero A", player="Hero A", step=5.0):
+    """The shop seen for `seconds`, a picture every `step` seconds."""
+    for _ in range(int(seconds / step)):
+        game.show(shop(rows, seller, top=top), step, player=player)
+
+
+def _sales(store, name):
+    return [(s["each"], s["items"]) for s in store.sales(name)]
+
+
+def _newest(store):
+    newest = store._db.execute("select max(id) from visits").fetchone()[0]
+    return sorted(store._db.execute("select name, count, sold from listings where visit = ?", (newest,)).fetchall())
+
+
+def test_the_player_s_own_shop_left_open_records_its_sales_while_open():
+    game = Game()
+    _open(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], 300)
+    assert _sales(game.store, "Opal") == []
+    _open(game, [row("Opal", 800, 4), row("Garnet", 900, 1)], 300)
+    assert _sales(game.store, "Opal") == [(800, 1)]  # recorded while the shop is still open
+    _open(game, [row("Opal", 800, 3), row("Garnet", 900, 1)], 300)
+    _open(game, [row("Opal", 800, 3), row("Garnet", 900, 0, sold=True)], 300)
+    assert game.analyzer.visits.open is not None
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Garnet")) == ([(800, 1), (800, 1)], [(900, 1)])
+    assert _newest(game.store) == [("Garnet", 0, 1), ("Opal", 3, 0)]
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Garnet")) == ([(800, 1), (800, 1)], [(900, 1)])
+    assert game.store._db.execute("select count(*), sum(finished) from visits").fetchone() == (4, 4)
+
+
+def test_a_change_seen_in_one_picture_only_is_no_sale():
+    game = Game()
+    _open(game, [row("Opal", 800, 5)], 60)
+    _open(game, [row("Opal", 800, 4)], 5)
+    _open(game, [row("Opal", 800, 5)], 60)
+    assert _sales(game.store, "Opal") == []
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+
+
+@pytest.mark.parametrize("top", [False, None])
+def test_a_change_not_seen_at_the_top_of_the_list_cuts_nothing(top):
+    game = Game()
+    for count in (5, 4, 3):
+        _open(game, [row("Opal", 800, count)], 60, top=top)
+    assert _sales(game.store, "Opal") == []
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+
+
+@pytest.mark.parametrize("player", ["Hero B", None])
+def test_another_player_s_shop_is_not_cut(player):
+    game = Game()
+    for count in (5, 4, 3):
+        _open(game, [row("Opal", 800, count)], 60, player=player)
+    assert _sales(game.store, "Opal") == []
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+
+
+def test_a_change_otherwise_keeps_the_listings_current_but_counts_no_sale():
+    game = Game()
+    _open(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], 60)
+    _open(game, [row("Opal", 800, 4), row("Ruby", 700, 1)], 60)
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (2,)
+    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 1, 0)]
+    assert _sales(game.store, "Opal") == []
+    _open(game, [row("Opal", 800, 3), row("Ruby", 700, 1)], 60)
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (3,)
+    assert _sales(game.store, "Opal") == [(800, 1)]
+
+
+def test_a_covered_row_neither_hides_nor_makes_a_change():
+    game = Game()
+    _open(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], 60)
+    _open(game, [None, row("Garnet", 900, 1)], 60)  # the pointer over the Opal row
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+    game.show(shop([row("Opal", 800, 4), row("Garnet", 900, 1)], "Hero A", top=True), player="Hero A")
+    game.show(shop([None, row("Garnet", 900, 1)], "Hero A", top=True), player="Hero A")  # covered again: no second sight
+    assert _sales(game.store, "Opal") == []
+    _open(game, [row("Opal", 800, 4), row("Garnet", 900, 1)], 10)
+    assert _sales(game.store, "Opal") == [(800, 1)]
+
+
+def test_two_changes_each_seen_once_with_the_other_place_covered_are_no_sale():
+    """Review round 1, finding A: the Opal drop is seen only in the first picture (the Garnet row covered) and the
+    Garnet sale only in the second (the Opal row covered). Neither change is seen twice, so nothing is cut or sold."""
+    game = Game()
+    _open(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], 60)
+    game.show(shop([row("Opal", 800, 4), None], "Hero A", top=True), player="Hero A")
+    game.show(shop([None, row("Garnet", 900, 0, sold=True)], "Hero A", top=True), player="Hero A")
+    _open(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], 60)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Garnet")) == ([], [])
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+
+
+def test_a_change_covered_in_the_second_picture_waits_for_a_second_clear_sight():
+    """The second picture covers the Opal place, and the third misreads it once: the Opal count is taken only when two
+    pictures in a row read it the same."""
+    game = Game()
+    _open(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], 60)
+    game.show(shop([row("Opal", 800, 4), row("Garnet", 900, 1)], "Hero A", top=True), player="Hero A")
+    game.show(shop([None, row("Garnet", 900, 0, sold=True)], "Hero A", top=True), player="Hero A")
+    game.show(shop([row("Opal", 800, 3), row("Garnet", 900, 0, sold=True)], "Hero A", top=True), player="Hero A")
+    assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+    _open(game, [row("Opal", 800, 4), row("Garnet", 900, 0, sold=True)], 10)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Garnet")) == ([(800, 1)], [(900, 1)])
+
+
+def test_a_change_is_taken_only_when_every_changed_place_is_read_the_same_in_both_pictures():
+    top = [_row("Opal", 800, 5), _row("Garnet", 900, 1)]
+    opal_down = [_row("Opal", 800, 4), _row("Garnet", 900, 1)]
+    assert confirmed(top, opal_down, opal_down) == opal_down
+    assert confirmed(top, opal_down, [_row("Opal", 800, 4), None]) == opal_down  # an unchanged place covered in one
+    assert confirmed(top, [_row("Opal", 800, 4), None], [None, _row("Garnet", 900, 0, sold=True)]) is None
+    assert confirmed(top, opal_down, [_row("Opal", 800, 4), _row("Garnet", 900, 0, sold=True)]) is None
+    assert confirmed(top, opal_down, [None, _row("Garnet", 900, 1)]) is None
+    assert confirmed(top, opal_down, [_row("Opal", 800, 3), _row("Garnet", 900, 1)]) is None
+    shorter = [_row("Opal", 800, 4)]  # another number of places: no place is known, so only a place read in both is taken
+    assert confirmed(top, shorter, shorter) == shorter and confirmed(top, shorter, [None]) == [None]
+    assert confirmed(top, shorter, [_row("Opal", 800, 3)]) is None
+
+
+def test_a_sale_made_while_the_window_was_hidden_is_seen_at_the_top():
+    game = Game()
+    _open(game, [row("Opal", 800, 5)], 30)
+    game.show(None, GONE + 1)
+    game.show(None)
+    _open(game, [row("Opal", 800, 4)], 30)
+    assert _sales(game.store, "Opal") == [(800, 1)]
+
+
+def test_a_sale_is_dated_when_the_change_was_first_seen():
+    game = Game()
+    _open(game, [row("Opal", 800, 5)], 60)
+    first = game.now
+    _open(game, [row("Opal", 800, 4)], 60)
+    assert [s["time"] for s in game.store.sales("Opal")] == [first]
+
+
+def test_a_new_part_gathers_nothing_from_before_its_cut():
+    game = Game()
+    _open(game, [row("Opal", 800, 5), row("Ruby", 700, 1)], 30)
+    _open(game, [row("Garnet", 900, 2), row("Topaz", 600, 1)], 30, top=False)  # scrolled down
+    _open(game, [row("Opal", 800, 4), row("Ruby", 700, 1)], 30)
+    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 1, 0)]
+    assert _sales(game.store, "Opal") == [(800, 1)] and _sales(game.store, "Garnet") == []
+
+
+def test_cutting_can_be_switched_on_for_every_shop():
+    visits = Visits(parted=lambda visit: True)
+    out = []
+    for at, count in enumerate((5, 5, 4, 4)):
+        out += visits.see(shop([row("Opal", 800, count)], top=True), {}, float(at))
+    assert [ended for _, ended in out] == [False, True, False]  # the first part written, ended, and the next part written
+    assert out[0][0] is out[1][0] and out[2][0] is visits.open and visits.open.started == 2.0
+    assert out[1][0].rows == Counter({_row("Opal", 800, 5): 1}) and visits.open.rows == Counter({_row("Opal", 800, 4): 1})
+
+
+# Review round 2, finding C: a value enters the top view, and a part's rows, only once two pictures in a row read it the
+# same, whether its place was read before or not.
+
+
+def _see(game, rows, top=True, times=1):
+    for _ in range(times):
+        game.show(shop(rows, "Hero A", top=top), player="Hero A")
+
+
+def _visits(store):
+    return store._db.execute("select count(*) from visits").fetchone()[0]
+
+
+def test_a_place_covered_when_the_shop_opened_and_then_read_once_wrong_makes_no_sale():
+    game = Game()
+    _see(game, [row("Opal", 800, 5), None], times=10)  # the pointer over the Ruby row from the start
+    _see(game, [row("Opal", 800, 5), row("Ruby", 700, 4)])  # its first reading, wrong
+    _see(game, [row("Opal", 800, 5), row("Ruby", 700, 3)], times=40)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby"), _visits(game.store)) == ([], [], 1)
+    assert _newest(game.store) == [("Opal", 5, 0), ("Ruby", 3, 0)]
+
+
+def test_the_shop_s_first_picture_read_wrong_makes_no_sale():
+    game = Game()
+    _see(game, [row("Opal", 800, 6)])  # misread once as the shop opens
+    _see(game, [row("Opal", 800, 5)], times=40)
+    assert (_sales(game.store, "Opal"), _visits(game.store)) == ([], 1)
+    assert _newest(game.store) == [("Opal", 5, 0)]
+
+
+def test_a_place_covered_in_both_pictures_of_a_cut_keeps_its_count():
+    game = Game()
+    _see(game, [row("Opal", 800, 5), row("Ruby", 700, 3)], times=10)
+    _see(game, [row("Opal", 800, 4), None], times=2)  # a sale, the Ruby row covered in both pictures
+    _see(game, [row("Opal", 800, 4), row("Ruby", 700, 4)])  # then read once wrong
+    _see(game, [row("Opal", 800, 4), row("Ruby", 700, 3)], times=40)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby"), _visits(game.store)) == ([(800, 1)], [], 2)
+    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 3, 0)]
+
+
+def test_a_count_read_once_wrong_and_then_covered_until_the_shop_closes_is_no_sale():
+    game = Game()
+    _see(game, [row("Opal", 800, 5), row("Ruby", 700, 3)], times=10)
+    _see(game, [row("Opal", 800, 4), None], times=2)
+    _see(game, [row("Opal", 800, 4), row("Ruby", 700, 2)])  # read once wrong
+    _see(game, [row("Opal", 800, 4), None], times=30)
+    game.show(None, GONE + 1)
+    game.show(None, JOIN + 10)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
+    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 3, 0)]
+
+
+def test_a_new_row_read_once_wrong_after_the_list_grows_is_no_sale():
+    game = Game()
+    _see(game, [row("Opal", 800, 5), row("Garnet", 900, 1)], times=10)
+    _see(game, [row("Opal", 800, 5), row("Garnet", 900, 1), None], times=2)  # a row added, covered in both pictures
+    _see(game, [row("Opal", 800, 5), row("Garnet", 900, 1), row("Ruby", 700, 4)])  # its first reading, wrong
+    _see(game, [row("Opal", 800, 5), row("Garnet", 900, 1), None])  # and covered in the next picture
+    _see(game, [row("Opal", 800, 5), row("Garnet", 900, 1), row("Ruby", 700, 3)], times=10)
+    _see(game, [row("Opal", 800, 4), row("Garnet", 900, 1), row("Ruby", 700, 3)], times=10)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
+    assert _newest(game.store) == [("Garnet", 1, 0), ("Opal", 4, 0), ("Ruby", 3, 0)]
+
+
+def test_a_place_first_read_once_wrong_after_the_shop_is_opened_again_is_no_sale():
+    game = Game()
+    _see(game, [row("Opal", 800, 5), None], times=10)
+    game.show(None, GONE + 1)
+    game.show(None)
+    _see(game, [row("Opal", 800, 5), row("Ruby", 700, 4)])  # opened again within a minute, first reading wrong
+    _see(game, [row("Opal", 800, 5), None])
+    _see(game, [row("Opal", 800, 5), row("Ruby", 700, 3)], times=40)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby"), _visits(game.store)) == ([], [], 1)
+
+
+def test_a_row_seen_once_while_scrolled_does_not_join_the_part():
+    game = Game()
+    _see(game, [row("Opal", 800, 5)], times=10)
+    _see(game, [row("Ruby", 700, 4)], top=False)  # one picture scrolled down, read wrong
+    _see(game, [row("Opal", 800, 5)], times=10)
+    _see(game, [row("Opal", 800, 4)], times=10)  # a sale cuts the part
+    _see(game, [row("Ruby", 700, 3)], top=False, times=10)
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
+    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 3, 0)]
+
+
+def test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same():
+    top = [_row("Opal", 800, 5), None]
+    assert confirmed(top, [_row("Opal", 800, 5), _row("Ruby", 700, 4)], [_row("Opal", 800, 5), None]) == top
+    assert confirmed(top, [_row("Opal", 800, 5), _row("Ruby", 700, 4)], [_row("Opal", 800, 5), _row("Ruby", 700, 3)]) is None
+    ruby = [_row("Opal", 800, 5), _row("Ruby", 700, 3)]
+    assert confirmed(top, ruby, ruby) == ruby
+    assert confirmed(None, [_row("Opal", 800, 5), None], [_row("Opal", 800, 5), _row("Ruby", 700, 3)]) == top
+    assert confirmed(None, [_row("Opal", 800, 6)], [_row("Opal", 800, 5)]) is None
+
+
+def test_rows_seen_once_before_the_character_s_name_was_known_are_dropped_once_it_is():
+    game = Game()
+    for rows, top in (([row("Opal", 800, 5)], True), ([row("Ruby", 700, 4)], False), ([row("Opal", 800, 5)], True)):
+        game.show(shop(rows, "Hero A", top=top))  # no name known yet: an ordinary visit, gathering every row
+    _see(game, [row("Opal", 800, 5)], times=10)
+    _see(game, [row("Opal", 800, 4)], times=10)
+    _see(game, [row("Ruby", 700, 3)], top=False, times=10)
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])

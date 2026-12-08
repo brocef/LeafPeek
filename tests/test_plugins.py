@@ -201,3 +201,39 @@ def test_a_click_that_is_not_a_button_goes_to_on_click_and_a_button_wins():
     plugin.receive({"type": "click", "id": "search Opal"})
     plugin.receive({"type": "click", "id": "search Blue Potion"})
     assert pressed == [1] and asked == ["search Blue Potion"]
+
+
+def test_the_manifest_s_on_is_read_although_yaml_turns_the_key_into_true(tmp_path):
+    assert host.Manifest.read(FOLDER / "off").on is False and host.Manifest.read(FOLDER / "good").on is True
+    (tmp_path / "quoted").mkdir()
+    (tmp_path / "quoted" / "plugin.yaml").write_text('title: Quoted\ncommand: [python, main.py]\n"on": false')
+    assert host.Manifest.read(tmp_path / "quoted").on is False
+    (tmp_path / "wrong").mkdir()
+    (tmp_path / "wrong" / "plugin.yaml").write_text("title: Wrong\ncommand: [python, main.py]\non: sometimes")
+    assert [m.name for m in host.find([tmp_path])] == ["quoted"]
+
+
+def test_a_plugin_in_a_folder_named_core_is_not_started(tmp_path, caplog):
+    for name in ("core", "fine"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]")
+    assert [m.name for m in host.find([tmp_path])] == ["fine"]
+    assert "`core` names the core's settings" in caplog.text and str(tmp_path / "core") in caplog.text
+
+
+def test_a_plugin_reads_its_settings_and_is_told_when_they_change():
+    from leafpeek.plugin import Plugin
+    plugin, seen, told = Plugin(), [], []
+    plugin.on_start(lambda: seen.append(dict(plugin.settings)))
+    plugin.on_settings(told.append)
+    assert dict(plugin.settings) == {}
+    plugin.receive({"type": "hello", "protocol": 1, "data_folder": ".", "settings": {"lookback_days": 7}})
+    assert seen == [{"lookback_days": 7}] and told == []
+    plugin.receive({"type": "settings", "settings": {"lookback_days": 3}})
+    assert plugin.settings["lookback_days"] == 3 and len(told) == 1 and told[0]["lookback_days"] == 3
+    with pytest.raises(TypeError):
+        plugin.settings["lookback_days"] = 1
+    plugin.receive({"type": "something_new", "anything": 1})  # a message it does not know is ignored
+    old = Plugin()
+    old.receive({"type": "hello", "protocol": 1, "data_folder": "."})  # from a host without settings
+    assert dict(old.settings) == {}

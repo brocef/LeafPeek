@@ -25,9 +25,9 @@ PAGE_PORT = 8770
 
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None) -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays. Returns an exit code."""
-    folder, clips = data.data_folder(), Clips(LocalCapture())
-    host = Host(clips, folder, [folder / "plugins"])
-    watcher, screen = Watcher(host.engine, clips, record), Screen(host.send, folder / "overlay.json", clips.capture)
+    leafpeek, folder, clips = data.leafpeek_folder(), data.data_folder(), Clips(LocalCapture())
+    host = Host(clips, folder, [leafpeek / "plugins"])
+    watcher, screen = Watcher(host.engine, clips, record), Screen(host.send, leafpeek / "overlay.json", clips.capture)
     try:
         overlay = Overlay(lambda: screen.shapes(host.view(), watcher.notice))
         host.start()

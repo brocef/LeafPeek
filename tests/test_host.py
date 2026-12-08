@@ -18,7 +18,7 @@ import leafpeek
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host.plugins import Drawing, Part
-from leafpeek.host.screen import Screen
+from leafpeek.host.screen import Screen, old_values
 from leafpeek.overlay import Box, Button, Text
 from leafpeek.platform.base import CaptureReason, Size
 from leafpeek.tools.overlay import Connected
@@ -31,12 +31,19 @@ def plugin(title, rows, shapes=()):
 
 
 class Display(Screen):
-    """A screen with a view of its own, that remembers what it sent."""
+    """A screen with a view of its own, that remembers what it sent. Unless `follow` is false, its view takes the core's settings it
+    sends at once, as a host would at its next step."""
 
-    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None):
-        self.sent = []
-        super().__init__(self.sent.append, file, capture)
-        self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins}
+    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, settings=None, follow=True):
+        self.sent, self.follow = [], follow
+        super().__init__(self._sending, file, capture)
+        self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins,
+                     "settings": {"text_size": 1.0, "capture_delay": 0, **(settings or {})}}
+
+    def _sending(self, message):
+        self.sent.append(message)
+        if self.follow and message.get("type") == "setting" and message["owner"] == "core":
+            self.view["settings"] = {**self.view["settings"], message["name"]: message["value"]}
 
     def now(self, notice="", picture=None):
         return self.shapes({**self.view, "picture": picture}, notice)
@@ -68,10 +75,10 @@ def test_hide_text_size_and_turning_plugins_off():
     for text in ["+"] * 30 + ["−"] * 60:
         screen.press(text)
         assert 5 < next(s for s in screen.now() if isinstance(s, Text)).size < 40
-    assert places() == toolbar and screen.sent[-1] == {"type": "text_size", "size": 0.6}
+    assert places() == toolbar and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "text_size", "value": 0.6}
     screen.press("Go")
     screen.press("One: on")
-    assert screen.sent[-2:] == [{"type": "click", "plugin": "One", "id": "go"}, {"type": "turn", "plugin": "One", "on": False}]
+    assert screen.sent[-2:] == [{"type": "click", "plugin": "One", "id": "go"}, {"type": "setting", "owner": "One", "name": "started", "value": False}]
     screen.press("Hide")
     assert [s.text for s in screen.now()] == ["Show"]
 
@@ -137,7 +144,10 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("message", [None, [], {}, {"type": "click", "plugin": "nobody", "id": "x"}, {"type": "click", "plugin": "debugger"}, {"type": "turn", "plugin": "debugger", "on": 1},
-                                     {"type": "text_size", "size": float("nan")}, {"type": "text_size", "size": "big"}, {"type": "text_size", "size": 10 ** 400}, {"type": "click", "plugin": "debugger", "id": "x" * 10_000}, {"type": "turn", "plugin": ["debugger"], "on": True}])
+                                     {"type": "text_size", "size": float("nan")}, {"type": "text_size", "size": "big"}, {"type": "text_size", "size": 10 ** 400}, {"type": "click", "plugin": "debugger", "id": "x" * 10_000}, {"type": "turn", "plugin": ["debugger"], "on": True},
+                                     {"type": "setting", "owner": "core", "name": "text_size", "value": 9}, {"type": "setting", "owner": "core", "name": "text_size"},
+                                     {"type": "setting", "owner": ["core"], "name": "text_size", "value": 1}, {"type": "setting", "owner": "debugger", "name": "started", "value": "yes"},
+                                     {"type": "setting", "owner": "core", "name": "data_folder", "value": "/tmp"}])
 def test_what_a_display_cannot_send_is_refused(tmp_path, message):
     with pytest.raises(ValueError):
         leafpeek.Host(PushInput(), tmp_path).send(message)
@@ -225,18 +235,21 @@ def test_nothing_can_be_dragged_out_of_reach():
             assert all(s.x + s.width <= picture[0] for s in screen.now(picture=picture) if isinstance(s, Button))
 
 
-def test_the_text_size_is_remembered_and_the_places_for_each_size_of_the_picture(tmp_path):
+def test_the_places_are_remembered_for_each_size_of_the_picture_with_the_text_size_and_delay_beside_them(tmp_path):
     one, small, large = plugin("One", [[("Go", "go")]]), (1366, 768), (2560, 1440)
-    screen = Display([one], tmp_path / "overlay.json")
+    screen = Display([one], tmp_path / "overlay.json", capture=lambda: None)
     usual = find(screen, "Go", small).x
     screen.press("+")
+    screen.press("▴")
     size = screen.text_size
     handle(screen, 1, small).dragged(100, 50, True)
     moved = find(screen, "Go", small).x
     assert moved == pytest.approx(usual + 100) and find(screen, "Go", large).x == pytest.approx(usual)
     handle(screen, 1, large).dragged(300, 50, True)
+    saved = json.loads((tmp_path / "overlay.json").read_text())
+    assert set(saved) == {"text_size", "capture_delay", "places"} and old_values(tmp_path / "overlay.json") == {"text_size": size, "capture_delay": 1}  # criterion 14
     again = Display([one], tmp_path / "overlay.json")
-    assert again.text_size == size > 1 and again.sent == [{"type": "text_size", "size": size}]
+    assert again.text_size == 1 and again.sent == []  # the size is the core's setting now, which the view brings
     assert find(again, "Go", small).x == pytest.approx(moved) and find(again, "Go", large).x == pytest.approx(usual + 300)
 
 
@@ -365,6 +378,46 @@ def test_a_delayed_capture_counts_down_on_the_overlay_and_can_be_cancelled(monke
     screen.press("Cancel capture")
     now[0] += 10
     assert asked == [103.1] and "Capture" in texts()
-    assert Display([], file=tmp_path / "overlay.json", capture=lambda: None).delay == 3  # remembered
+    assert old_values(tmp_path / "overlay.json")["capture_delay"] == 3  # for the core's file, when it is first made
     screen.press("3 s")
-    assert screen.delay == 0
+    assert screen.delay == 0 and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "capture_delay", "value": 0}
+
+
+def test_the_overlay_draws_with_the_view_s_text_size_and_delay_and_works_out_its_buttons_from_them():
+    """Criterion 8, the overlay's half: a change made in core.yaml, or by another display, shows at the next drawing."""
+    screen = Display([plugin("One", [[("hello",)]])], capture=lambda: None, follow=False)
+    assert find(screen, "hello").size == 12
+    screen.view["settings"] = {"text_size": 1.5, "capture_delay": 4}
+    assert find(screen, "hello").size == pytest.approx(18) and find(screen, "4 s")
+    screen.press("+")
+    screen.press("▴")
+    assert screen.sent == [{"type": "setting", "owner": "core", "name": "text_size", "value": pytest.approx(1.5 * 1.15)},
+                           {"type": "setting", "owner": "core", "name": "capture_delay", "value": 5}]
+
+
+def test_two_quick_clicks_add_up_before_the_view_shows_the_first(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    screen = Display([], follow=False)
+    screen.press("+")
+    screen.press("+")
+    assert [m["value"] for m in screen.sent] == [pytest.approx(1.15), pytest.approx(1.15 ** 2)]
+    now[0] += 2  # the view never showed it: its own value counts again
+    screen.press("+")
+    assert screen.sent[-1]["value"] == pytest.approx(1.15)
+
+
+def test_a_plugin_that_is_not_shown_draws_nothing_but_keeps_its_button():
+    """Criterion 13."""
+    hidden = {**plugin("One", [[("hello",)]], [Box(1, 2, 3, 4)]), "shown": False}
+    screen = Display([hidden, plugin("Two", [[("there",)]])])
+    shapes = screen.now()
+    assert not any(isinstance(s, Box) or getattr(s, "text", "") == "hello" for s in shapes)
+    assert any(getattr(s, "text", "") == "there" for s in shapes) and any(getattr(s, "text", "") == "One: on" for s in shapes)
+
+
+@pytest.mark.parametrize("text, found", [('{"text_size": 0.79, "capture_delay": 2, "places": {}}', {"text_size": 0.79, "capture_delay": 2}),
+                                         ('{"text_size": 9, "capture_delay": true}', {}), ('{"text_size": 1}', {"text_size": 1.0}), ("[", {}), ("[]", {})])
+def test_old_values_are_taken_from_overlay_json_only_where_valid(tmp_path, text, found):
+    (tmp_path / "overlay.json").write_text(text)
+    assert old_values(tmp_path / "overlay.json") == found
