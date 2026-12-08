@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'Market Analyzer: do not count rows as newly sold when the previous visit never
+  saw them'
+stage: qa
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

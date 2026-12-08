@@ -8,7 +8,7 @@ from leafpeek.plugin import Area, Box, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import GONE, Row, Visits, compare
+from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Visits, compare
 
 DAY = prices.DAY
 
@@ -72,11 +72,12 @@ def test_another_seller_s_shop_ends_the_visit_at_once():
 
 
 def test_sales_against_the_shop_s_previous_visit():
-    before = {Row("Opal", None, "Etc", 800, 1, 5, False): 1, Row("Garnet", None, "Etc", 900, 1, 4, False): 2, Row("Topaz", None, "Etc", 100, 1, 0, True): 1}
+    before = {Row("Opal", None, "Etc", 800, 1, 5, False): 1, Row("Garnet", None, "Etc", 900, 1, 4, False): 2, Row("Topaz", None, "Etc", 100, 1, 0, True): 1,
+              Row("Ruby", None, "Etc", 50, 10, 1, False): 2}
     now = {Row("Opal", None, "Etc", 800, 1, 2, False): 1,  # 3 sold
            Row("Garnet", None, "Etc", 900, 1, 4, False): 1, Row("Garnet", None, "Etc", 900, 1, 1, False): 1,  # two stacks: 8 down to 5
            Row("Topaz", None, "Etc", 100, 1, 0, True): 1,  # already sold before
-           Row("Ruby", None, "Etc", 50, 10, 1, True): 2}  # two rows newly shown sold, 10 each
+           Row("Ruby", None, "Etc", 50, 10, 1, True): 2}  # two rows seen for sale before, now shown sold, 10 each
     from collections import Counter
     sales, was = compare(Counter(before), Counter(now))
     assert {(s.name, s.each, s.items) for s in sales} == {("Opal", 800, 3), ("Garnet", 900, 3), ("Ruby", 5, 20)}
@@ -91,7 +92,7 @@ def test_a_changed_price_is_no_sale_and_keeps_the_old_price():
 
 def test_sales_are_found_between_two_visits_of_the_same_shop():
     game = Game()
-    game.visit([row("Opal", 800, 5)])
+    game.visit([row("Opal", 800, 5), row("Garnet", 900, 1)], wait=JOIN + 1)
     game.visit([row("Opal", 800, 2), row("Garnet", 900, 0, sold=True)])
     assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(800, 3)]
     assert [(s["each"], s["items"]) for s in game.store.sales("Garnet")] == [(900, 1)]
@@ -233,7 +234,7 @@ def test_a_row_that_cannot_be_read_is_left_out():
 def test_a_visit_left_open_by_a_crash_does_not_make_its_sales_count_twice(tmp_path):
     path = tmp_path / "scans.sqlite3"
     game = Game(Store(path))
-    game.visit([row("Opal", 800, 10)])
+    game.visit([row("Opal", 800, 10)], wait=JOIN + 1)
     game.show(shop([row("Opal", 800, 6)]))  # 4 sold; then the plugin is killed, without on_end
     game.analyzer.store._db.close()
     again = Game(Store(path), now=game.now + 60)
@@ -257,3 +258,73 @@ def test_a_stack_that_sold_out_still_counts_as_seen_beside_one_that_dropped(sold
     now = Counter({Row("Opal", None, "Etc", 800, 1, sold_count, True): 1, Row("Opal", None, "Etc", 800, 1, 5, False): 1})
     sales, _ = compare(before, now)
     assert [(s.name, s.items) for s in sales] == [("Opal", 15)]
+
+
+def opal(count=1, sold=False, price=800):
+    return Row("Opal", None, "Etc", price, 1, count, sold)
+
+
+def garnet(count=1, sold=False):
+    return Row("Garnet", None, "Etc", 900, 1, count, sold)
+
+
+def test_a_row_seen_for_sale_before_and_sold_now_is_a_sale():
+    from collections import Counter
+    sales, _ = compare(Counter({opal(): 1}), Counter({opal(sold=True): 1}))
+    assert [(s.name, s.each, s.items) for s in sales] == [("Opal", 800, 1)]
+
+
+def test_a_sold_row_the_previous_visit_never_saw_is_no_sale():
+    from collections import Counter
+    sales, _ = compare(Counter({opal(): 1}), Counter({opal(): 1, garnet(0, sold=True): 1}))
+    assert sales == []
+
+
+def test_a_sold_row_beside_the_rows_still_for_sale_that_were_seen_before_is_no_sale():
+    from collections import Counter  # the previous visit did not scroll to the sold Opal row
+    sales, _ = compare(Counter({opal(): 1}), Counter({opal(): 1, opal(0, sold=True): 1}))
+    assert sales == []
+
+
+def test_a_sold_row_counts_only_when_as_many_rows_were_seen_as_before():
+    from collections import Counter  # the other Opal row was not scrolled to, and may be the one that sold
+    sales, _ = compare(Counter({opal(5): 1, opal(3): 1}), Counter({opal(0, sold=True): 1}))
+    assert sales == []
+
+
+@pytest.mark.parametrize("other_shop_between", [False, True])
+def test_a_visit_split_in_two_is_one_visit_and_counts_no_sale_against_itself(other_shop_between):
+    game = Game()
+    game.visit([row("Opal", 800, 4)], wait=JOIN + 1)  # an earlier visit that saw the top of the list only
+    game.show(shop([row("Opal", 800, 4)]))
+    if other_shop_between:
+        game.show(shop([row("Topaz", 700)], "Seller B"))
+    game.show(None, GONE + 1)  # the window hidden, say by a lit button
+    game.show(None)
+    game.visit([row("Opal", 800, 1), row("Garnet", 900, 0, sold=True)])  # seen again, scrolled down
+    shops = game.store._db.execute("select seller, count(*) from visits group by seller order by seller").fetchall()
+    assert shops == ([("Seller A", 2), ("Seller B", 1)] if other_shop_between else [("Seller A", 2)])
+    assert game.store.sales("Opal") == [] and game.store.sales("Garnet") == []
+
+
+def test_the_same_shop_seen_again_after_a_while_is_a_new_visit_with_its_sales():
+    game = Game()
+    game.visit([row("Opal", 800, 4), row("Garnet", 900, 1)], wait=JOIN + 1)
+    game.visit([row("Opal", 800, 4), row("Garnet", 900, 0, sold=True)])
+    assert game.store.counts()[0] == 2
+    assert [(s["each"], s["items"]) for s in game.store.sales("Garnet")] == [(900, 1)] and game.store.sales("Opal") == []
+
+
+def test_a_sold_row_counts_where_the_stock_shows_no_drop():
+    from collections import Counter  # one of two Opal rows sold; a new, larger Opal row hides it from the stock's total
+    sales, _ = compare(Counter({opal(1): 2}), Counter({opal(0, sold=True): 1, opal(5): 1}))
+    assert [(s.name, s.each, s.items) for s in sales] == [("Opal", 800, 1)]
+
+
+def test_a_shop_looked_into_every_minute_is_still_compared_now_and_then():
+    game = Game()
+    for look in range(12):  # ten minutes, a look every 50 seconds; three Opal sold after the sixth look
+        game.visit([row("Opal", 800, 10 if look < 6 else 7)], wait=50)
+    assert game.store.counts()[0] >= 2
+    assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(800, 3)]
+    assert LONGEST > JOIN

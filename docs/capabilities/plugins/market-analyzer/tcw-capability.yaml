@@ -1,10 +1,16 @@
 tcw-version: 4.3.0
 name: Record player shops' prices and see what is cheap
 Status: Partial
-Gaps: 'Nothing is recorded yet: player shops are not read (the player-shop reader
-  is a separate part), and the server and channel are kept as unknown until they are
-  read. Equipment is never marked cheaper, since its stats are not read. Two equal
-  stacks on different parts of a shop''s list count as one, and a stock drop hidden
-  by a price change is not counted as a sale.'
+Gaps: The server and channel are kept as unknown until they are read. Equipment is
+  never marked cheaper, since its stats are not read. Two equal stacks on different
+  parts of a shop's list count as one, and a stock drop hidden by a price change is
+  not counted as a sale. A sale is counted only when the visit saw at least as many
+  rows of the item at that price as the shop's previous visit, and a row shown sold
+  only when the previous visit saw it for sale, so some real sales are missed. Seeing
+  a shop again within a minute continues the same visit, for up to five minutes from
+  its start, so a sale made in that time is missed; a visit that sees an item's stock
+  change keeps both counts as rows, so the next comparison of that item may be skipped.
+  When two visits each missed a different row of the same item at the same price,
+  or the seller took stock back, a sale that did not happen can still be counted.
 Subject:
 - leafpeek.taxonomy/app

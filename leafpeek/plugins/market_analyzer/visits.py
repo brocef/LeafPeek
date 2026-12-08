@@ -10,6 +10,8 @@ from typing import Any
 
 GONE = 2.0  # seconds without the shop window that end a visit
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
+JOIN = 60.0  # seconds within which the same shop seen again continues its visit
+LONGEST = 300.0  # but not a visit that began this long ago, so looking in again and again does not make one endless visit
 
 
 @dataclass(frozen=True)
@@ -72,10 +74,20 @@ class Visit:
 
 
 class Visits:
-    """Turns what is seen, picture by picture, into visits to write: each open visit now and then, and once when it ends."""
+    """Turns what is seen, picture by picture, into visits to write: each open visit now and then, and once when it ends.
+
+    A shop seen again within `JOIN` seconds of the end of its visit continues that visit, so a visit split in two (its
+    window hidden for a moment, or another shop looked at in between) is not compared with its own first half; but only
+    while the visit began less than `LONGEST` seconds ago, or a shop looked into every minute would never be compared."""
 
     def __init__(self) -> None:
         self.open: Visit | None = None
+        self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server
+
+    def _end(self, out: list[tuple[Visit, bool]]) -> None:
+        out.append((self.open, True))
+        self.ended[(self.open.seller, self.open.server)] = self.open
+        self.open = None
 
     def see(self, value: Mapping[str, Any] | None, context: Mapping[str, Any], now: float) -> list[tuple[Visit, bool]]:
         """The visits to write now, each with whether it has ended. `value` is `player_shop` when its window is seen."""
@@ -84,10 +96,14 @@ class Visits:
         if seller:
             server = context.get("server")
             if self.open is not None and (self.open.seller != seller or self.open.server != server):  # another shop at once
-                out.append((self.open, True))
-                self.open = None
+                self._end(out)
             if self.open is None:
-                self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
+                self.ended = {shop: v for shop, v in self.ended.items() if now - v.seen < JOIN and now - v.started < LONGEST}
+                self.open = self.ended.pop((seller, server), None)
+                if self.open is not None:
+                    self.open.written = float("-inf")  # written again at once, as open
+                else:
+                    self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
             visit = self.open
             visit.add(rows_of(value))
             visit.seen, visit.title = now, value.get("title") or visit.title
@@ -96,8 +112,7 @@ class Visits:
                 visit.written = now
                 out.append((visit, False))
         elif self.open is not None and now - self.open.seen >= GONE:
-            out.append((self.open, True))
-            self.open = None
+            self._end(out)
         return out
 
 
@@ -105,28 +120,46 @@ def _stock(rows: Counter, name: str, each: float) -> int:
     return sum(r.count * r.per_bundle * n for r, n in rows.items() if not r.sold and r.name == name and r.each == each)
 
 
-def _stacks(rows: Counter, name: str, each: float) -> int:
-    """The rows seen of an item at a price, sold ones too: a stack that sold out is still seen."""
-    return sum(n for r, n in rows.items() if r.name == name and r.each == each)
+def _stacks(rows: Counter, name: str, each: float, sold: bool | None = None) -> int:
+    """The rows seen of an item at a price, sold ones too: a stack that sold out is still seen. With `sold`, only the
+    rows shown sold (True) or only those for sale (False)."""
+    return sum(n for r, n in rows.items() if r.name == name and r.each == each and sold in (None, r.sold))
+
+
+def _newly_sold(previous: Counter, now: Counter, name: str, each: float) -> int:
+    """The items of the rows of an item at a price that were seen for sale before and are seen sold now.
+
+    A row shown sold now matches one seen for sale before only while there are rows seen for sale before that are not
+    seen for sale now; a sold row the previous visit never saw for sale (it did not scroll to it, or saw it sold
+    already) is no sale. Of the rows newly shown sold, the ones with the fewest items are counted, so as not to count
+    more than was sold."""
+    rows = min(_stacks(now, name, each, True) - _stacks(previous, name, each, True),
+               _stacks(previous, name, each, False) - _stacks(now, name, each, False))
+    if rows <= 0:
+        return 0
+    items = sorted(max(r.count, 1) * r.per_bundle for r, n in now.items()
+                   if r.sold and r.name == name and r.each == each for _ in range(max(0, n - previous[r])))
+    return sum(items[:rows])
 
 
 def compare(previous: Counter | None, now: Counter) -> tuple[list[Sale], dict[tuple[str, float], float]]:
     """The sales since the shop's previous finished visit, and the old price each of an item whose price changed.
 
-    A sale is a row shown sold that was not shown sold before, or a drop in an item's stock at a price that is still
-    there (meso.watch's rule); the larger of the two, since a stack seen selling out is both. A drop is only counted
-    when at least as many of the item's rows at that price were seen as before (sold ones included), since a visit that did not scroll to
-    a stack would otherwise count it as sold. An item at a new price is not compared, so a drop hidden by a price change
-    is missed."""
+    A sale is a row seen for sale before and shown sold now, or a drop in an item's stock at a price that is still
+    there (meso.watch's rule); the larger of the two, since a stack seen selling out is both. Both are counted only
+    when at least as many of the item's rows at that price were seen as before (sold ones included): rows are known by
+    what they show, not where they are in the list, so this is the belief that the two visits saw the same rows. A
+    visit that did not scroll to a stack would otherwise count it as sold. The belief is wrong when each visit missed a
+    different row of the item at that price and they saw as many: then a sale can still be counted that did not happen.
+    An item at a new price is not compared, so a drop hidden by a price change is missed."""
     previous = previous or Counter()
     sales, was = [], {}
     for name, each in sorted({(r.name, r.each) for r in now}):
         kinds = [r for r in now if r.name == name and r.each == each]
-        newly_sold = sum(max(0, now[r] - previous[r]) * max(r.count, 1) * r.per_bundle for r in kinds if r.sold)
         before = {r.each for r in previous if r.name == name}
-        items = newly_sold
+        items = 0
         if each in before and _stacks(now, name, each) >= _stacks(previous, name, each):
-            items = max(items, _stock(previous, name, each) - _stock(now, name, each))
+            items = max(_newly_sold(previous, now, name, each), _stock(previous, name, each) - _stock(now, name, each))
         elif before and not any(r.name == name and r.each in before for r in now):
             was[(name, each)] = min(before)
         if items > 0:
