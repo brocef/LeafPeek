@@ -215,13 +215,21 @@ So a capture is deleted in three steps (decision 6):
    rule 1 skips them, and `describe` on the old name fails with an error, so the owner knows that capture is going.
 2. The renamed folder is checked again against rules 3 to 5. If it no longer passes (for example `describe` wrote
    `about.json` just before the rename), it is renamed back to its name and kept. This covers a capture sorted while
-   the limit runs.
+   the limit runs. If that rename back fails (for example the name has been taken meanwhile), the dot folder is left
+   as it is, nothing in it is deleted, and a log line names it; the next start handles it as a leftover (below), and
+   since it holds the evidence that it was meant to be kept, it is renamed back then.
 3. Otherwise the renamed folder is deleted.
 
 **Leftovers at start**: a folder named `.capture-….deleting` left by a run that stopped in the middle (a crash, the
-computer turned off) is handled when `leafpeek run` starts, before the limit is applied: if it still passes rules 3 to
-5, it is deleted, and logged like any deletion; if it does not, it is renamed back to its name, or, when that name is
-taken, left as it is and logged. Leftovers do not count toward the 10.
+computer turned off, or a deletion that failed part-way) is handled when `leafpeek run` starts, before the limit is
+applied. It is renamed back to its name **only when it shows it was meant to be kept**: it holds any file or folder
+besides `recording.jsonl`, `frames` and `frames/000001.png` (an `about.json`, labels, anything else), or its
+`recording.jsonl` can be read and has a non-empty `category`. Otherwise it is deleted and logged like any deletion. This
+includes a leftover that a stopped deletion has already partly emptied (its `recording.jsonl` or its picture gone, or
+`recording.jsonl` unreadable): it was chosen for deletion, nothing in it says to keep it, and renaming it back would
+put a damaged recording in the folder. When a leftover is to be renamed back and its name is taken, it is left as it
+is and logged. Leftovers do not count toward the 10. (Spec review 2, finding 2: before this, a leftover that failed
+rule 4 because it was half-deleted would have been renamed back.)
 
 Debug pictures are single files: each is deleted directly, the `.png` first and then the `.json`, so a deletion that
 stops half-way leaves a lone `.json`, which counts as one picture and goes at a later application.
@@ -240,9 +248,10 @@ the limit.
 
 Each application that deletes something writes one line through the `leafpeek` logger, which the logs part sends to
 `<data folder>/logs/core.log`, naming the folder, the number kept and each name deleted, for example
-`kept 1000 captures; deleted the oldest: capture-20261207-093421`. When the bound of 10 stops it short, the line says
-so (for example `… 10 deleted, 5 more over the limit are left for later`). An application that deletes nothing writes
-nothing.
+`kept 1000 captures; deleted the oldest: capture-20261201-000001` (an example name already on the guard test's list).
+When the bound of 10 stops it short, the line says so (for example `… 10 deleted, 5 more over the limit are left for
+later`). An application that deletes nothing writes nothing. A capture that could not be renamed back (below) gets a
+line too.
 
 ### What happens to what is already there
 
@@ -293,20 +302,30 @@ the work items about items reaching over their slot's frame and the capture dela
 
 - `capture-20261208-110214`, `capture-20261208-110218`, `capture-20261208-122122`
 
-Implement says it sorted each, with which category. The two captures the repository does not name
-(`capture-20261207-093421`, `capture-20261208-122127`) stay unsorted and are counted like any new one.
+Implement says it sorted each, with which category. The two captures on disk that the repository does not name (the
+one saved on 7 December 2026 at 09:34:21, and the one saved on 8 December 2026 at 12:21:27) stay unsorted and are
+counted like any new one. They are described here in words, not by their folder names, on purpose: the guard test
+finds every capture name written anywhere in the repository, this spec included, and would then require them to be
+sorted (spec review 2, finding 1).
 
 ### The guard test
 
-A private test (decision 4) keeps Goal 4 true. It runs whenever the owner's recordings folder exists (and is skipped
-otherwise, like `tests/test_minimap.py:231-233`); it opts out of the temporary data folder (below). It:
+A private test (decision 4) keeps Goal 4 true. It opts out of the temporary data folder (below). It:
 
 1. finds every `capture-YYYYMMDD-HHMMSS[-N]` name in the repository's files (the same search as above, this time with
    nothing but `.git`, `.venv` and `__pycache__` left out);
 2. removes the names on its own explicit list of example or test-made names that are not real captures:
    `capture-20261201-000001`, `capture-20261201-000001-2`, `capture-20261201-000001-3`, `capture-20261201-000009`
    (examples in this spec) and `capture-20261207-101010` (the length of a name, `tests/test_clips.py:193`);
-3. asserts that every remaining name **exists** in the owner's recordings folder and **is sorted** (has a category).
+3. if **none** of the remaining names exists in the owner's recordings folder, it is skipped (a computer without the
+   owner's recordings, such as a fresh clone; like `tests/test_minimap.py:231-233`);
+4. otherwise, when at least one exists, asserts that **every** remaining name **exists** in the owner's recordings
+   folder and **is sorted** (has a category).
+
+It runs on whether a named capture exists, not on whether the recordings folder exists (spec review 2, finding 4): a
+recordings folder can exist on a computer that never had the owner's captures (any `leafpeek run` makes one), and the
+test would then fail there for no fault; and the test must not be skipped on the owner's computer just because one
+capture is missing, which is exactly what it is there to catch.
 
 So a new test, comment or work item that names an unsorted capture fails on the owner's computer instead of silently
 skipping later, and so does one naming a capture that has gone. The fix is to sort the capture, or, for a new example
@@ -325,6 +344,14 @@ path). Tests that read the owner's recordings opt out with a new marker, `owner_
 `pyproject.toml`'s `markers`), set on the test or on the whole file (`pytestmark`). An opted-out test keeps the data
 folder as it was when the tests started, and must not save captures or debug pictures.
 
+So that an opted-out test cannot delete anything even by mistake (spec review 2, finding 5), the same `autouse`
+fixture, for a test marked `owner_data`, replaces the deleting step with one that raises. The limit's code does all its
+changes to the folders through one small function of its own (for example `_remove(path)`, which renames a capture
+to its dot name, deletes a dot folder, or deletes a debug picture file); the fixture swaps that function (with
+`monkeypatch`) for one that raises an error which is **not** an `OSError`, so the limit's own handling of files that
+cannot be deleted ("Failure", which catches `OSError`) does not swallow it, and the test fails at once, naming the
+path. Unmarked tests keep the real function, since their data folder is a temporary one.
+
 Paths worked out when a file is imported (for example `SMOKE = data.recording_path(…)`,
 `tests/test_events_command.py:57`) are fixed before any fixture runs, so they keep pointing at the owner's folder; but
 calls made inside a test (for example `tests/test_minimap.py:231`, `tests/test_player_shop.py:19`) would point at the
@@ -342,7 +369,9 @@ missed is criterion 15.
   deletes the oldest, at most 10 at a time; that only captures without a category are counted, so sort the ones to
   keep, and do so before any test, code or work item names one (the guard test checks it); and that captures marked
   `to-remove` are not counted and are still deleted by hand (step 6). In "Debug pictures", that at most
-  `debug_pictures_kept` are kept, and that moving one into a folder inside `debug` keeps it.
+  `debug_pictures_kept` are kept, and that moving one into a folder inside `debug` keeps it. Also one sentence (spec
+  review 2): captures copied in from another computer should be sorted there first, or given a category as soon as
+  they are copied in, since unsorted ones are counted and the oldest deleted at the next capture or start.
 - `README.md:113` (the debug pictures sentence): that only the newest 100 are kept unless the setting says otherwise.
 - `docs/design.md`: beside the debug paragraph (line 985, "in `~/LeafPeekData/debug`") and in 14.2 (line 1411, where
   recordings live), one sentence each on the two limits and what is never deleted.
@@ -390,9 +419,12 @@ pictures; none opens the owner's folder except the guard test in 11.
    of 10).
 10. **Deleting through a dot name.** (a) While a capture is being deleted, it is under `.capture-….deleting` and not
     under its name. (b) When `about.json` with a category appears in the renamed folder before step 3 (made to happen
-    in the test), the capture is renamed back and kept. (c) At start, a leftover `.capture-….deleting` that passes rules
-    3 to 5 is deleted and logged; one that holds an `about.json` is renamed back; one whose name is taken is left and
-    logged.
+    in the test), the capture is renamed back and kept; when that rename back is made to fail, the dot folder is left
+    whole and a log line names it. (c) At start, a leftover `.capture-….deleting` that passes rules 3 to 5 is deleted
+    and logged; one that holds an `about.json` is renamed back; one that holds another extra file (for example
+    `labels.json`) and no category is renamed back; one whose `recording.jsonl` is missing, or whose picture is missing,
+    and which holds nothing else, is deleted and logged, not renamed back; one that is to be renamed back but whose name
+    is taken is left and logged.
 11. **A file that cannot be deleted.** When deleting one capture raises `OSError` (made to fail in the test), the next
     oldest is still deleted, one log line names the failure, and `Clips.capture`'s message stays `saved <name>`.
 12. **Log.** An application that deletes captures `a` and `b` writes one line naming both through the `leafpeek`
@@ -402,16 +434,17 @@ pictures; none opens the owner's folder except the guard test in 11.
     under a comment with its description (as in the table, synced folders included) and default; `0` and `100001` for
     `screenshots_kept`, and `0` and `10001` for `debug_pictures_kept`, are refused as the configuration part refuses a
     value outside its limits.
-14. **The guard test** (private, runs whenever the owner's recordings folder exists): every capture name found in the
-    repository, except the five on its list, exists in the owner's recordings folder and has a category. A test of the
-    test itself, in a temporary folder, shows that an unsorted named capture and a missing named capture each make it
-    fail.
+14. **The guard test** (private; runs when at least one named capture exists in the owner's recordings folder,
+    skipped when none does): every capture name found in the repository, except the five on its list, exists in the
+    owner's recordings folder and has a category. A test of the test itself, in a temporary folder, shows that an
+    unsorted named capture and a missing named capture (with the others present) each make it fail, and that an
+    empty recordings folder makes it skip.
 15. **Tests stay out of the owner's folder.** A test without the `owner_data` marker sees `data.data_folder()` inside
     a temporary folder. On the owner's computer, `.venv/bin/pytest -rs` lists the same skipped tests after the change as
     before it (none newly skipped because a marker is missing), plus none for the guard test.
 16. **The owner's folders after implement**: `leafpeek recording list` shows each of the 42 captures listed above with
     the category given there; applying both limits at their defaults to the owner's folders (the function
-    `leafpeek run` calls at start, called directly, without the game) deletes no capture (`ls ~/LeafPeekData/recordings
+    `leafpeek run` calls at start, called directly, without the game) deletes no capture (`ls <data folder>/recordings
     | grep -c "^capture-"` is the same before and after) and no debug picture while there are 100 or fewer. If the owner
     has saved more than 100 debug pictures by then, it deletes the oldest beyond 100, at most 10, each named in the log,
     and nothing else; implement reports which.
@@ -427,8 +460,8 @@ pictures; none opens the owner's folder except the guard test in 11.
 - **A capture with an extra file is kept for ever**: for example `.DS_Store`, if the system writes one into a capture
   folder. This only ever keeps more than the limit, never deletes more; such a capture can still be deleted by hand.
 - **A test that names an unsorted capture**: the limit could delete it, and the test would start skipping without
-  anyone noticing. Mitigated by sorting the 42 now and by the guard test; it only runs where the owner's recordings
-  are. A work item that names a capture which is later deleted by hand (as `to-remove`) makes the guard test fail; the
+  anyone noticing. Mitigated by sorting the 42 now and by the guard test; it only runs where at least one of the
+  named captures is (the owner's computer). A work item that names a capture which is later deleted by hand (as `to-remove`) makes the guard test fail; the
   answer is then to keep the capture or add its name to the test's list.
 - **The clock going back** (a time-zone or daylight-saving change, or a wrong clock): names are local time, so a
   capture made in the repeated hour may be thought older than it is and deleted a little early. The capture just
