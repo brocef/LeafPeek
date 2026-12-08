@@ -1,0 +1,12 @@
+new:
+  - leafpeek.capabilities/tools/settings-window
+changed:
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/host/manage-apps
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/settings-window
+  changed: []
+  removed: []
