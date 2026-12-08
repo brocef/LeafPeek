@@ -98,7 +98,7 @@ def test_two_debug_pictures_in_one_second_are_both_kept(tmp_path, monkeypatch):
 def test_each_kept_item_picture_is_named_by_its_fingerprint_and_is_in_the_table():
     folder = Path(items.__file__).with_name("item-pictures")
     kept = sorted(folder.glob("*.png"))
-    assert len(kept) == 98
+    assert len(kept) == 100
     for path in kept:
         picture = cv2.imread(str(path))
         assert picture.shape == (slots.SIZE, slots.SIZE, 3)

@@ -122,18 +122,36 @@ class Learner:
 
 
 def _framed(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> bool:
-    """Whether the frame around a slot can be seen, so that nothing covers the item. In shops, the count is on its left side."""
+    """Whether the frame around a slot can be seen, so that nothing covers the item. In shops, the count is on its left side.
+    Some items reach over the frame (Cranberry Sauce): their black outline, and their shadow, which darkens the frame's colour
+    evenly, are not a cover. The pointer's outline is black too, but its hand's colours are then near."""
     end = slots.SIZE
     if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
         return False
     sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
-    return all(bool((side == colour).all()) for side in sides)
+    if all(bool((side == colour).all()) for side in sides):
+        return True
+    item = [(side == colour).all(-1) | (side == 0).all(-1) | _shadow(side, colour) for side in sides]
+    return all(bool(seen.all()) for seen in item) and slots.hand_pixels(pixels[y - 1:y + end + 1, x - 1:x + end + 1]) == 0
+
+
+SHADOW = (0.4, 1.0)  # how much a see-through edge or shadow darkens what is behind it
+
+
+def _shadow(part: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
+    """Which pixels are this colour darkened by the same amount in each channel, as a see-through edge or a shadow leaves it."""
+    behind = np.array(colour, float)
+    times = (part.astype(float) / behind).mean(axis=-1, keepdims=True)
+    return (np.abs(part - times * behind) <= 1.5).all(axis=-1) & (times[..., 0] >= SHADOW[0]) & (times[..., 0] < SHADOW[1])
 
 
 def _solid(art: np.ndarray) -> np.ndarray:
-    """The item's own pixels, in the part that the fingerprint covers."""
+    """The item's own pixels, in the part that the fingerprint covers. A see-through pixel, such as a soft edge or a shadow, is the
+    slot's colour darkened by the same amount in each channel; it is left out, since in a description it darkens the description's
+    own colour instead (Cranberry Sauce has one, beside its clock)."""
+    shadow = _shadow(art[2:18, 12:30], slots.EMPTY)
     solid = np.zeros(art.shape[:2], bool)
-    solid[2:18, 12:30] = (art[2:18, 12:30] != slots.EMPTY).any(axis=-1)
+    solid[2:18, 12:30] = (art[2:18, 12:30] != slots.EMPTY).any(axis=-1) & ~shadow
     return solid
 
 

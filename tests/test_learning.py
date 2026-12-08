@@ -89,6 +89,36 @@ def test_an_unknown_item_is_recorded_once_and_gets_its_name_from_its_description
     assert len(list(learner.seen.pictures())) == 1 and learner.seen.unnamed() == []
 
 
+def darkened(colour, times):
+    return np.round(np.array(colour, float) * times).astype(np.uint8)
+
+
+def reaching_over_its_frame(pixels):
+    """Like Cranberry Sauce: its black outline over the slot's left frame, its shadow over the frame below."""
+    pixels[59:65, 9] = 0
+    pixels[82, 13:30] = darkened(FRAME, 0.6)
+    return pixels
+
+
+def test_an_item_with_a_see_through_edge_that_reaches_over_its_frame_is_learned_from_its_description(tmp_path):
+    """The see-through pixel darkens the slot's colour in the inventory, and the description's own colour in the description;
+    it is left out of the comparison, and the outline and shadow over the frame are not a cover."""
+    item, large = art(4), art(4)
+    item[8, 12] = darkened(slots.EMPTY, 0.87)
+    large[8, 12] = darkened(FRAME, 0.87)
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, reaching_over_its_frame(screen(in_inventory=item)), inventory=True, times=9) == (None, [])
+    look(learner, reaching_over_its_frame(screen(in_inventory=item, described=large)), inventory=True, described="Odd Leaf", times=2)
+    assert look(learner, reaching_over_its_frame(screen(in_inventory=item)), inventory=True) == ("Odd Leaf", [])
+
+
+def test_a_pointer_over_the_frame_is_still_a_cover(tmp_path):
+    learner, pixels = Learner(SeenItems(tmp_path)), reaching_over_its_frame(screen(in_inventory=art(3)))
+    pixels[56:64, 12:18] = slots.HAND[0]  # the hand inside the slot; only its black outline is on the frame, which alone would pass
+    look(learner, pixels, inventory=True)
+    assert not list(learner.seen.pictures())
+
+
 def test_a_covered_item_is_not_recorded(tmp_path):
     learner, pixels = Learner(SeenItems(tmp_path)), screen(in_inventory=art(3))
     pixels[40:70, 30:60] = 9  # a window
