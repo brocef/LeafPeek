@@ -59,8 +59,9 @@ What exists now, from the code (`leafpeek/host/plugins.py`):
 
 ## Non-goals
 
-- Windows. `_end_group` does nothing there (`:356`) and `end` then waits for the program (`:349`); milestone 6 replaces
-  process groups with a job object for every way a run ends, this one included.
+- Windows. `_end_group` does nothing there (`:356`), so `end` waits for the program (`:349`); if the writer never started,
+  nothing closes its standard input and that wait never ends, freezing the host. Milestone 6 must end the program (a job
+  object, or `kill()`) before waiting, for this way of ending too. (Changed after plan review 1.)
 - The "started" line. `started()` runs before the step that fails, so the plugin's log says "started (LeafPeek …)" and
   then "crashed: could not start: …". It is true (the program did start) and is left as it is.
 - Closing pipes by hand. A pipe whose reader never started is closed when the dropped `Popen` object is garbage

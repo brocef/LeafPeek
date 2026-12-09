@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Plugins: end a plugin''s program when the host fails to finish starting it'
-stage: implement
+stage: qa
 priority: low
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay

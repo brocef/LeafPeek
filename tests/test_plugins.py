@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import threading
 import time
 from pathlib import Path
@@ -556,6 +557,69 @@ def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path):
     assert alive(pid)
     time.sleep(1.5)
     assert not [line for line in after_line(log_of(tmp_path, "escapes"), "LeafPeek: crashed:") if "| child still here" in line]
+
+
+@pytest.mark.parametrize("which", [1, 3])
+def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(start, tmp_path, monkeypatch, which):
+    """The item "end a plugin's program when the host fails to finish starting it", criteria 1 to 5. The `which`-th of the run's
+    three threads cannot start: the first is the writer (so `hello` is never written), the third reads standard error (the writer
+    and reader run, and the plugin has started its two other programs)."""
+    real_start, real_init, real_killpg = threading.Thread.start, host._Process.__init__, os.killpg
+    counted, runs, calls = [0], [], []
+
+    def failing_start(thread):
+        if thread.name == "leafpeek plugin orphans":
+            counted[0] += 1
+            if counted[0] == which:
+                if which == 3:
+                    wait_for((tmp_path / "orphans" / "pids").exists, 5)
+                raise RuntimeError("can't start new thread")
+        return real_start(thread)
+
+    def kept_init(self, *args, **kwargs):
+        runs.append(self)
+        real_init(self, *args, **kwargs)
+
+    def spy(number, sig):
+        try:
+            os.waitid(os.P_PID, number, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            unreaped = True
+        except ChildProcessError:
+            unreaped = False
+        calls.append((number, unreaped))
+        return real_killpg(number, sig)
+
+    monkeypatch.setattr(threading.Thread, "start", failing_start)
+    monkeypatch.setattr(host._Process, "__init__", kept_init)
+    monkeypatch.setattr(host.os, "killpg", spy)
+    try:
+        plugins, _ = start("orphans")
+        plugin = plugins.all[0]
+        until(plugins, lambda: plugin.problem)
+        program = runs[0]._program
+        assert plugin.problem == "orphans could not start: can't start new thread"
+        assert program.returncode is not None and not alive(program.pid)
+        if which == 3:
+            pids = pids_of(tmp_path, "orphans")
+            wait_for(lambda: not any(alive(pid) for pid in pids), 2)
+        assert calls == [(program.pid, True)]
+        wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"], 2)
+    finally:
+        # Not part of what is tested: the test cleaning up after a failure, when the code under test has not ended the run, so
+        # that nothing is left running for 30 seconds. It does nothing once the run has been ended.
+        program = runs[0]._program if runs and hasattr(runs[0], "_program") else None
+        if program is not None and program.returncode is None:
+            real_killpg(program.pid, signal.SIGKILL)
+            program.wait()
+        # The plugin's other programs too, but only those still in the run's group, so that a number since given to some other
+        # program is never signalled.
+        path = tmp_path / "orphans" / "pids"
+        for pid in ([int(number) for number in path.read_text().split()] if program is not None and path.exists() else []):
+            try:
+                if os.getpgid(pid) == program.pid:
+                    os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path):

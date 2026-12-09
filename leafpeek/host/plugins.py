@@ -215,10 +215,17 @@ class _Process:
         # UTF-8 on Windows too.
         self._program = subprocess.Popen(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          start_new_session=True, env={**os.environ, "PYTHONUTF8": "1"})
-        started()
-        self.send({"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})})
-        for work in (self._write, self._read, self._read_errors):
-            threading.Thread(target=work, name=f"leafpeek plugin {manifest.name}", daemon=True).start()
+        try:
+            started()
+            self.send({"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})})
+            for work in (self._write, self._read, self._read_errors):
+                threading.Thread(target=work, name=f"leafpeek plugin {manifest.name}", daemon=True).start()
+        except BaseException:
+            # The program is already running, and nothing else holds it yet: if a step after starting it fails (a thread the
+            # system will not start, say), it is ended here, with every program in its process group, before the error is passed
+            # on unchanged. Otherwise it would be left running with no way to reach it.
+            self.end(0.0)
+            raise
 
     @property
     def running(self) -> bool:
@@ -334,11 +341,12 @@ class _Process:
     def end(self, until: float) -> bool:
         """Waits for it to end, and ends it at the given time. Whether it had to be ended.
 
-        Every run, however it ends (turned off, crashed, hung, too slow, a failing step, shut down), ends here: its writer is woken
-        so that it closes the program's standard input and ends; once the program has ended, or been ended, every program still in
-        its process group is ended (`_end_group`), before the program is reaped. One run's `running` and `end` are only ever called
-        from one thread at a time (the host's step; the thread `Running.turn` starts after `_forget`; or `Plugins.close` after the
-        host's thread has stopped), so nothing reaps it between the two."""
+        Every run, however it ends (turned off, crashed, hung, too slow, a failing step, shut down, failing to finish starting), ends
+        here: its writer is woken so that it closes the program's standard input and ends; once the program has ended, or been ended,
+        every program still in its process group is ended (`_end_group`), before the program is reaped. One run's `running` and `end`
+        are only ever called from one thread at a time (the host's step; the thread `Running.turn` starts after `_forget`; or
+        `Plugins.close` after the host's thread has stopped; or `__init__`, when it fails to finish starting the run, before anything
+        else has it), so nothing reaps it between the two."""
         with self._changed:
             self._ending = True  # a goodbye already waiting is still written first
             self._changed.notify()
