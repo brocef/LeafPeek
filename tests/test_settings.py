@@ -1,0 +1,395 @@
+"""Settings: declarations, values, and one owner's file (leafpeek/host/settings.py)."""
+
+import os
+import stat
+
+import pytest
+import yaml
+
+from leafpeek.host import settings
+
+GOOD = {
+    "shown_rows": {"type": "integer", "default": 7, "minimum": 1, "maximum": 30, "description": "Rows shown."},
+    "scale": {"type": "number", "default": 1.5, "minimum": 0.5, "description": "How large."},
+    "enabled": {"type": "boolean", "default": True, "description": "Whether it works."},
+    "greeting": {"type": "text", "default": "", "description": "What it says."},
+}
+
+
+def declared(block, core=False):
+    found, problems = settings.declarations(block, "tester", core=core)
+    return [s.name for s in found], problems
+
+
+def test_one_setting_of_each_type_is_kept_in_the_order_declared():
+    assert declared(GOOD) == (["shown_rows", "scale", "enabled", "greeting"], [])
+
+
+@pytest.mark.parametrize("change, rule", [
+    ({"default": None}, "default"), ("no default", "default"), ("no description", "description"),
+    ({"default": 40}, "from 1 to 30"), ({"type": "choice"}, "type"), ({"type": "list"}, "type"),
+    ({"restart": True}, "restart"), ({"description": "two\nlines"}, "one line"), ({"description": "x" * 201}, "200"),
+    ({"minimum": 9, "maximum": 3}, "minimum"), ({"longest": 3}, "longest")])
+def test_a_declaration_that_breaks_a_rule_is_left_out_and_the_others_stay(change, rule):
+    one = dict(GOOD["shown_rows"])
+    if change == "no default":
+        del one["default"]
+    elif change == "no description":
+        del one["description"]
+    else:
+        one.update(change)
+    names, problems = declared({**GOOD, "shown_rows": one})
+    assert names == ["scale", "enabled", "greeting"]
+    assert len(problems) == 1 and "tester" in problems[0] and "shown_rows" in problems[0] and rule in problems[0]
+
+
+def test_restart_is_allowed_for_the_core_only():
+    block = {"later": {"type": "boolean", "default": True, "restart": True, "description": "Later."}}
+    assert declared(block, core=True) == (["later"], [])
+    assert declared(block)[0] == []
+
+
+@pytest.mark.parametrize("name", ["on", "no", "started", "Shown", "2x", "a" * 41, "yes", "null"])
+def test_names_that_yaml_or_the_core_would_take_are_refused(name):
+    block = yaml.safe_load(f"{name}:\n  type: boolean\n  default: true\n  description: A setting.\nfine:\n  type: boolean\n  default: true\n  description: Fine.")
+    names, problems = declared(block)
+    assert names == ["fine"] and len(problems) == 1 and "tester" in problems[0]
+
+
+def test_every_plugin_gets_started_and_shown_first():
+    found, _ = settings.declarations(GOOD, "tester")
+    every = settings.for_plugin(False, found)
+    assert [(s.name, s.default) for s in every[:2]] == [("started", False), ("shown", True)] and len(every) == 6
+
+
+def setting(name="shown_rows"):
+    found, _ = settings.declarations(GOOD, "tester")
+    return next(s for s in found if s.name == name)
+
+
+@pytest.mark.parametrize("name, value, used", [("shown_rows", 3, 3), ("scale", 2, 2.0), ("scale", 0.75, 0.75), ("enabled", False, False), ("greeting", "hi", "hi")])
+def test_values_that_fit(name, value, used):
+    fits, value = setting(name).fit(value)
+    assert fits and value == used and type(value) is type(used)
+
+
+@pytest.mark.parametrize("name, value", [("shown_rows", 0), ("shown_rows", 31), ("shown_rows", True), ("shown_rows", 7.0), ("shown_rows", "7"),
+                                         ("scale", float("inf")), ("scale", float("nan")), ("scale", 0.1), ("scale", False), ("enabled", 1), ("enabled", "yes"), ("greeting", 3)])
+def test_values_that_do_not_fit(name, value):
+    assert setting(name).fit(value) == (False, None)
+
+
+def test_a_problem_names_the_file_the_setting_the_value_and_what_is_allowed():
+    assert settings.problem("settings/plugins/x.yaml", setting(), "seven") == \
+        'settings/plugins/x.yaml: shown_rows must be a whole number from 1 to 30, not "seven"; using 7'
+    assert "put it in quotes" in settings.problem("f", setting("greeting"), False)
+
+
+def core():
+    found, problems = settings.core_declarations()
+    assert problems == []
+    return {s.name: s for s in found}
+
+
+def test_the_core_s_declarations_read_without_problems():
+    every = core()
+    assert list(every) == ["data_folder", "text_size", "capture_delay", "record_moments", "debug_pictures"]
+    assert every["data_folder"].restart and every["data_folder"].local and not every["text_size"].local
+    capture_delay, text_size = every["capture_delay"], every["text_size"]
+    assert settings.problem("settings/core.yaml", capture_delay, 99) == "settings/core.yaml: capture_delay must be a whole number from 0 to 30, not 99; using 0"
+    assert settings.problem("settings/core.yaml", text_size, "big") == 'settings/core.yaml: text_size must be a number from 0.6 to 2.5, not "big"; using 1.0'
+
+
+def test_the_written_text_has_a_comment_above_each_setting_and_reads_back_as_the_values():
+    found, _ = settings.declarations(GOOD, "tester")
+    every = settings.for_plugin(True, found)
+    values = {s.name: s.default for s in every} | {"scale": 1.23456}
+    text = settings.render("Tester", every, values, {"colour": "red"})
+    lines = text.splitlines()
+    assert lines[0].startswith("# Settings of Tester.")
+    for s in every:
+        at = lines.index(next(line for line in lines if line.startswith(f"{s.name}:")))
+        assert lines[at - 1].startswith("# ") and "default:" in lines[at - 1]
+    assert "# Rows shown. (a whole number from 1 to 30; default: 7)" in lines
+    read = yaml.safe_load(text)
+    assert read == {**values, "colour": "red"} and list(read)[-1] == "colour"  # 1.23456 keeps every digit
+    assert "not a setting of this version" in lines[lines.index("colour: red") - 1].lower()
+
+
+def test_the_core_s_file_warns_about_windows_paths_and_says_what_applies_later():
+    every = list(core().values())
+    text = settings.render("LeafPeek", every, {s.name: s.default for s in every}, {})
+    comment = text.splitlines()[text.splitlines().index("data_folder: ''") - 1]
+    assert "double quotes" in comment and "applies when LeafPeek next starts" in comment and "default: empty" in comment
+
+
+@pytest.mark.parametrize("data", ["﻿shown_rows: 3\r\nenabled: false\r\n".encode(), b"shown_rows: 3\nenabled: false\n", b"shown_rows: 3\renabled: false\r"])
+def test_windows_forms_of_a_file_are_read(data):
+    assert settings.parse(data) == ({"shown_rows": 3, "enabled": False}, "")
+
+
+@pytest.mark.parametrize("data, why", [(b"started: [\n", "line 2"), (b"- 1\n- 2\n", "not a list of names"), (b"\xff\xfe", "UTF-8")])
+def test_a_file_that_cannot_be_read_says_why(data, why):
+    found, problem = settings.parse(data)
+    assert found is None and why in problem
+
+
+def test_an_empty_file_holds_no_values():
+    assert settings.parse(b"") == ({}, "")
+
+
+# One owner's file -------------------------------------------------------------------------------------------------
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def plugin_file(folder, first=None, replace=os.replace):
+    found, _ = settings.declarations({**GOOD, "lookback_days": {"type": "integer", "default": 7, "minimum": 1, "maximum": 30, "description": "Days."},
+                                      "show_deals": {"type": "boolean", "default": True, "description": "Deals."}}, "tester")
+    return settings.File(folder / "settings/plugins/tester.yaml", "settings/plugins/tester.yaml", "Tester", settings.for_plugin(True, found), first=first,
+                         replace=replace, sleep=lambda seconds: None)
+
+
+def on_disk(file):
+    return yaml.safe_load(file.path.read_text(encoding="utf-8"))
+
+
+def test_a_missing_file_is_written_with_the_defaults(tmp_path):
+    file = plugin_file(tmp_path)
+    assert file.open() == []
+    assert on_disk(file) == file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+
+
+def test_first_values_are_used_only_when_the_file_is_made(tmp_path):
+    file = plugin_file(tmp_path, first={"shown_rows": 3, "scale": "big"})
+    file.open()
+    assert on_disk(file)["shown_rows"] == 3 and on_disk(file)["scale"] == 1.5
+    again = plugin_file(tmp_path, first={"shown_rows": 9})
+    again.open()
+    assert again.values["shown_rows"] == 3
+
+
+def write(file, text):
+    file.path.parent.mkdir(parents=True, exist_ok=True)
+    file.path.write_text(text, encoding="utf-8")
+
+
+def test_a_missing_setting_is_added_and_the_others_kept(tmp_path):
+    """Criterion 3."""
+    file = plugin_file(tmp_path)
+    write(file, "started: false\nlookback_days: 3\n")
+    assert file.open() == []
+    assert on_disk(file)["shown"] is True and on_disk(file)["started"] is False and on_disk(file)["lookback_days"] == 3
+
+
+def test_a_name_that_is_not_declared_is_kept(tmp_path):
+    """Criterion 4."""
+    file = plugin_file(tmp_path)
+    write(file, "colour: red\n")
+    assert file.open() == []
+    file.set("lookback_days", 3)
+    text = file.path.read_text()
+    assert on_disk(file)["colour"] == "red" and "not a setting of this version" in text.splitlines()[text.splitlines().index("colour: red") - 1].lower()
+
+
+def test_a_bad_value_gives_that_setting_s_default_only(tmp_path):
+    file = plugin_file(tmp_path)
+    write(file, 'lookback_days: "seven"\nshown_rows: 3\n')
+    problems = file.open()
+    assert problems == ['settings/plugins/tester.yaml: lookback_days must be a whole number from 1 to 30, not "seven"; using 7']
+    assert file.values["lookback_days"] == 7 and file.values["shown_rows"] == 3
+
+
+def test_a_damaged_file_at_start_gives_every_default_and_is_kept_and_copied_before_a_write(tmp_path):
+    """Criterion 5, at start."""
+    file = plugin_file(tmp_path)
+    write(file, "lookback_days: 3\nstarted: [\n")
+    problems = file.open()
+    assert len(problems) == 1 and "cannot be read" in problems[0] and "line 3" in problems[0]
+    assert file.values["lookback_days"] == 7 and file.path.read_text() == "lookback_days: 3\nstarted: [\n"
+    file.set("lookback_days", 4)
+    copies = list(file.path.parent.glob("tester.broken-*.yaml"))
+    assert len(copies) == 1 and copies[0].read_text() == "lookback_days: 3\nstarted: [\n" and on_disk(file)["lookback_days"] == 4
+
+
+def test_a_change_is_taken_in_only_when_it_is_the_same_at_two_checks(tmp_path):
+    """Criterion 7, the two-checks rule."""
+    clock, file = Clock(), plugin_file(tmp_path)
+    file.open()
+    assert file.check(clock()) == ({}, [])
+    for number in range(5):  # rewritten between every two checks
+        write(file, f"lookback_days: {number + 2}\n")
+        clock.now += 1
+        assert file.check(clock()) == ({}, [])
+    assert file.values["lookback_days"] == 7
+    clock.now += 1
+    assert file.check(clock()) == ({"lookback_days": 6}, [])
+
+
+def test_a_change_is_taken_in_and_only_once(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path)
+    file.open()
+    write(file, file.path.read_text().replace("lookback_days: 7", "lookback_days: 3"))
+    clock.now += 1
+    assert file.check(clock()) == ({}, [])
+    clock.now += 0.5  # not yet a second later: not even looked at
+    assert file.check(clock()) == ({}, [])
+    clock.now += 0.5
+    assert file.check(clock()) == ({"lookback_days": 3}, [])
+    write(file, file.path.read_text() + "\n")  # saved again with the same values
+    for _ in range(3):
+        clock.now += 1
+        assert file.check(clock()) == ({}, [])
+
+
+def test_while_running_a_damaged_file_keeps_the_last_good_values_and_is_reported_once(tmp_path):
+    """Criterion 5, while running."""
+    clock, file = Clock(), plugin_file(tmp_path)
+    write(file, "lookback_days: 3\n")
+    file.open()
+    write(file, "lookback_days: [\n")
+    found = []
+    for _ in range(5):
+        clock.now += 1
+        found.append(file.check(clock()))
+    assert [changed for changed, _ in found] == [{}] * 5 and sum(len(problems) for _, problems in found) == 1
+    assert file.values["lookback_days"] == 3
+
+
+def test_a_deleted_file_is_written_again_with_the_defaults_and_the_remembered_started(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path)
+    write(file, "started: false\nlookback_days: 3\n")
+    file.open()
+    file.path.unlink()
+    clock.now += 1
+    assert file.check(clock()) == ({}, []) and not file.path.exists()  # an editor may be in the middle of saving
+    clock.now += 1
+    assert file.check(clock()) == ({"lookback_days": 7}, [])
+    assert on_disk(file)["started"] is False and on_disk(file)["lookback_days"] == 7
+
+
+def test_an_edit_and_a_change_from_a_display_are_both_kept(tmp_path):
+    """Criterion 10, at the level of one file."""
+    file = plugin_file(tmp_path)
+    file.open()
+    write(file, file.path.read_text().replace("lookback_days: 7", "lookback_days: 5"))
+    changed, problems = file.set("show_deals", False)
+    assert changed == {"lookback_days": 5, "show_deals": False} and problems == []
+    assert on_disk(file)["lookback_days"] == 5 and on_disk(file)["show_deals"] is False
+
+
+def test_its_own_write_is_not_taken_for_the_player_s(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path)
+    file.open()
+    file.set("lookback_days", 4)
+    for _ in range(3):
+        clock.now += 1
+        assert file.check(clock()) == ({}, [])
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a read-only folder")
+def test_a_folder_that_cannot_be_written_keeps_the_values_for_the_run(tmp_path):
+    """Criterion 18, at the level of one file."""
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "settings").chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        file = plugin_file(tmp_path)
+        problems = file.open()
+        assert len(problems) == 1 and "could not be saved" in problems[0] and file.values["lookback_days"] == 7
+        changed, problems = file.set("lookback_days", 4)
+        assert changed == {"lookback_days": 4} and "could not be saved" in problems[0] and file.values["lookback_days"] == 4
+    finally:
+        (tmp_path / "settings").chmod(stat.S_IRWXU)
+
+
+def test_a_replacement_that_keeps_failing_is_tried_three_times_and_reported(tmp_path):
+    tries = []
+
+    def replace(source, target):
+        tries.append(1)
+        raise PermissionError("held open by another program")
+
+    file = plugin_file(tmp_path, replace=replace)
+    problems = file.open()
+    assert len(tries) == 3 and "could not be saved" in problems[0] and not list(file.path.parent.glob("*.tmp"))
+
+
+# Review round 1 --------------------------------------------------------------------------------------------------
+
+
+def small_file(folder, declaration):
+    found, problems = settings.declarations({"small": declaration}, "tester")
+    assert problems == []
+    return settings.File(folder / "small.yaml", "small.yaml", "Small", found, sleep=lambda seconds: None)
+
+
+@pytest.mark.parametrize("default", [0.004, 0.000125, 12345.678])
+def test_a_number_is_written_with_its_meaning(tmp_path, default):
+    """Finding B: a small default is not rounded away, so the file made with the defaults reads back with no problems."""
+    file = small_file(tmp_path, {"type": "number", "default": default, "minimum": 0, "description": "Small."})
+    assert file.open() == []
+    assert on_disk(file) == {"small": default}
+    again = small_file(tmp_path, {"type": "number", "default": default, "minimum": 0, "description": "Small."})
+    assert again.open() == [] and again.values == {"small": default}
+
+
+def test_a_number_with_a_long_tail_is_written_short():
+    every = settings.declarations({"scale": GOOD["scale"]}, "tester")[0]
+    assert "scale: 0.7935\n" in settings.render("Tester", every, {"scale": 0.7934999999999999}, {})
+
+
+def test_a_written_number_always_passes_its_own_setting_s_checks(tmp_path):
+    """Finding B: 0.1 + 0.2 is 0.30000000000000004; written short it would fall below its own minimum."""
+    lowest = 0.1 + 0.2
+    file = small_file(tmp_path, {"type": "number", "default": lowest, "minimum": lowest, "description": "Small."})
+    assert file.open() == []
+    again = small_file(tmp_path, {"type": "number", "default": lowest, "minimum": lowest, "description": "Small."})
+    assert again.open() == [] and again.values == {"small": lowest}
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a file without read permission")
+def test_a_file_that_cannot_be_opened_counts_as_damaged_and_is_kept_as_a_copy(tmp_path):
+    """Finding C: no read permission is treated as a damaged file, so the next write keeps it beside the new one."""
+    file = plugin_file(tmp_path)
+    write(file, "lookback_days: 3\n")
+    file.path.chmod(0)
+    try:
+        problems = file.open()
+        assert len(problems) == 1 and "cannot be read" in problems[0] and file.values["lookback_days"] == 7
+        assert file.check(2000.0) == ({}, []) and file.check(2001.0) == ({}, [])  # still unreadable: nothing changes
+        changed, problems = file.set("lookback_days", 4)
+        assert changed == {"lookback_days": 4} and problems == []
+        copies = list(file.path.parent.glob("tester.broken-*.yaml"))
+        assert len(copies) == 1
+        copies[0].chmod(stat.S_IRUSR | stat.S_IWUSR)
+        assert copies[0].read_text() == "lookback_days: 3\n" and on_disk(file)["lookback_days"] == 4
+    finally:
+        for path in file.path.parent.iterdir():
+            path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a file without read permission")
+def test_a_file_that_cannot_be_opened_or_kept_is_not_written_over(tmp_path, monkeypatch):
+    file = plugin_file(tmp_path)
+    write(file, "lookback_days: 3\n")
+    file.path.chmod(0)
+    try:
+        file.open()
+
+        def refuse(self, target):
+            raise PermissionError("not allowed")
+
+        monkeypatch.setattr(type(file.path), "rename", refuse)
+        changed, problems = file.set("lookback_days", 4)
+        assert changed == {"lookback_days": 4} and len(problems) == 1 and "it was not written" in problems[0]
+        monkeypatch.undo()
+        file.path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+        assert file.path.read_text() == "lookback_days: 3\n" and not list(file.path.parent.glob("tester.broken-*"))
+    finally:
+        file.path.chmod(stat.S_IRUSR | stat.S_IWUSR)

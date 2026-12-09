@@ -328,3 +328,29 @@ def test_the_message_area_is_saved_for_an_unknown_item_always_and_for_unread_lin
     now[0] += 61
     watcher.step()
     assert len(saved) == 3
+
+
+@pytest.mark.parametrize("settings, record, saved_kinds", [
+    ({}, False, {"level-up", "picture", "message area"}),  # an older host's settings: as before
+    ({"record_moments": True, "debug_pictures": True}, False, {"level-up", "picture", "message area"}),
+    ({"record_moments": False, "debug_pictures": False}, False, set()),
+    ({"record_moments": False, "debug_pictures": False}, True, {"session"}),  # --record records whatever the setting says
+    ({"record_moments": True, "debug_pictures": False}, False, {"level-up"}),
+])
+def test_what_is_saved_by_itself_follows_the_core_s_settings(clips, monkeypatch, settings, record, saved_kinds):
+    """Criterion 17: a level-up, reading that fails for 5 seconds, and an item the table does not have."""
+    from leafpeek.engine.state import Event
+    from leafpeek.host import diagnostics
+
+    saved, now = set(), [1000.0]
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None: saved.add("message area" if area else "picture"))
+    monkeypatch.setattr(clips, "save", lambda what, until_closed=False: saved.add(what))
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    engine = FakeEngine()  # its status bar is never found: reading fails
+    watcher = diagnostics.Watcher(engine, clips, record, lambda: settings)
+    clips.run(1)
+    engine.pending = [Event("level_up", 1, 0.0, 1, {}), Event("item_not_in_table", 1, 0.0, 1, {"item": "ur", "count": 1, "category": "Etc"})]
+    for _ in range(7):
+        watcher.step()
+        now[0] += 1
+    assert saved == saved_kinds

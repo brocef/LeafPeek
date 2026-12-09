@@ -2,7 +2,7 @@
 
 LeafPeek's core reads the game. Everything that does something with it is a plugin: a program of its own that gets values and events from the core, and draws on the game through one shared overlay.
 
-`.venv/bin/leafpeek run` starts the core and every plugin. Buttons at the top of the game hide everything, change the text size, turn each plugin on and off, save the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first), and shut LeafPeek down (after a second click). Drag the handle (⠿) to the left of these buttons, or of a plugin's panel, to move it. LeafPeek remembers the text size, the Capture delay, and the places for each resolution of the game.
+`.venv/bin/leafpeek run` starts the core and every plugin. Buttons at the top of the game hide everything, change the text size, turn each plugin on and off, save the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first), and shut LeafPeek down (after a second click). Drag the handle (⠿) to the left of these buttons, or of a plugin's panel, to move it. The text size and the Capture delay are the core's settings (below); the places are remembered for each resolution of the game, in `~/LeafPeekData/overlay.json`.
 
 | Comes with LeafPeek | |
 |---|---|
@@ -10,7 +10,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end |
 | Market Analyzer | what player shops offer and sell, and at what price; items cheaper than usual marked on the game; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
-Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `~/LeafPeekData/plugin-data/<name>`, with its log in `log.txt`.
+Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), with its log in `log.txt`.
 
 ## The rules
 
@@ -31,7 +31,9 @@ A folder with two files. `plugin.yaml`:
 title: Kill Counter
 command: [python, main.py]       # "python" is the one LeafPeek runs with; any other program works too
 events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
-on: true                         # whether it starts with LeafPeek; this is the default
+on: true                         # whether it starts with LeafPeek the first time; this is the default
+settings:                        # optional: what the player can change (below)
+  kills_counted: {type: integer, default: 10, minimum: 1, maximum: 100, description: Kills whose EXP is added up.}
 ```
 
 `main.py`:
@@ -48,7 +50,9 @@ def gained(event):
 @plugin.draw                     # several times a second
 def draw(state):
     place = state.areas.get("exp_text")
-    return [Row(f"{len(kills)} kills"), Row(Button("Reset", kills.clear)), *([Box(place.x, place.y, place.width, place.height)] if place else [])]
+    recent = sum(kills[-plugin.settings["kills_counted"]:])
+    return [Row(f"{len(kills)} kills, {recent} EXP from the last ones"), Row(Button("Reset", kills.clear)),
+            *([Box(place.x, place.y, place.width, place.height)] if place else [])]
 
 plugin.run()
 ```
@@ -56,6 +60,43 @@ plugin.run()
 - **Rows** are the plugin's panel. The host decides where it goes, and the player can move it. No two buttons of a plugin may have the same text, and it can have 30.
 - **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
+
+## Settings
+
+Each plugin, and the core, has a settings file that LeafPeek makes with the defaults the first time it starts, in the LeafPeek
+folder (`~/LeafPeekData`, or the folder `LEAFPEEK_DATA` names): `settings/core.yaml` and `settings/plugins/<plugin's folder name>.yaml`.
+Above each setting is a comment saying what it does, what it takes and its default. The player changes a value and saves; LeafPeek
+takes the change in within about 3 seconds (once the file has stayed the same for two checks a second apart). A value it cannot use
+is replaced by its default for this run, and a file it cannot read keeps the values it had; either is written in the log and shown
+on the overlay for 10 seconds, and LeafPeek goes on. A deleted file is written again. LeafPeek writes a file again when a setting is
+changed from a display, so a player's own comments in it are not kept; a file that cannot be read is first kept beside it as
+`<name>.broken-<time>.yaml`.
+
+**Declaring.** Under `settings:` in `plugin.yaml`, each name has:
+
+| Key | |
+|---|---|
+| `type` | `text`, `integer` (a whole number: `7`, not `7.0` or `true`), `number` (`2` counts as `2.0`) or `boolean` (`true` or `false`) |
+| `default` | required, and must fit the type and limits |
+| `description` | required: one line of at most 200 letters, shown above the setting in the file |
+| `minimum`, `maximum` | optional, for `integer` and `number` |
+| `local` | optional: `true` for a setting that only makes sense on the player's own computer. A host on a server leaves it out, so it is then missing from `plugin.settings`: read it with `plugin.settings.get(name, default)`, not `plugin.settings[name]`, which fails there. |
+
+A name has lowercase letters, digits and `_`, starts with a letter, and has at most 40 letters. It cannot be a word YAML reads as
+true, false or nothing (`y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, `null`), nor `started` or `shown`. A declaration that
+breaks a rule is left out, with a line in the log naming the plugin, the setting and the rule; the plugin's other settings remain and
+it starts. A `settings:` that is not a list of names (a list of words, or a line of text) leaves out all of the plugin's own settings,
+with one line in the log, and the plugin still starts. (`restart: true`, "applies when LeafPeek next starts", is for the core's settings only.)
+
+**Two settings every plugin has**, first in its file: `started` (whether it starts with LeafPeek; at first the manifest's `on`, then
+written whenever the player turns it on or off, but never by a crash) and `shown` (whether its shapes and panel are drawn on the game;
+while `false` it keeps running and its page still shows it). A plugin does not see these two.
+
+**Reading.** `plugin.settings` holds the plugin's own settings, read-only, from before `on_start` runs. `@plugin.on_settings` is called
+with the new mapping after the player changed one; a plugin that reads `plugin.settings` where it uses a value does not need it.
+
+**A plugin's folder may not be named `core`**: that name is the core's settings file, and such a plugin is not started (the log says
+why).
 
 ## On a web page, and for other programs
 
@@ -78,13 +119,14 @@ One JSON object per line. The plugin reads them on standard input and answers on
 
 | From the host | Holds |
 |---|---|
-| `hello` | `protocol` (1), `data_folder` |
+| `hello` | `protocol` (1), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
+| `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `session`, `time`, `sequence`, `data` |
 | `state` | `time`, `values`, `areas`, `scale`, `text_size` |
 | `click` | `id` of a button |
 | `goodbye` | nothing; save and end within 2 seconds |
 
-The only answer is `draw`, which replaces the one before. `data` is optional, and can be any JSON value:
+A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before. `data` is optional, and can be any JSON value:
 
 ```json
 {"type": "draw", "shapes": [{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "colour": "#00ff00"}],

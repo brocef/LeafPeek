@@ -1,0 +1,259 @@
+"""The host with settings files: made at start, followed while running, and changed from displays (the configuration item's spec)."""
+
+import json
+import os
+import shutil
+import stat
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+import leafpeek
+from leafpeek.engine.inputs import PushInput
+from leafpeek.host import plugins as bridge
+
+FOLDER = Path(__file__).parent / "plugins"
+BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
+SETTINGS = {"rows_shown": 7, "scale": 1.5, "enabled": True, "greeting": "hello", "lookback_days": 7, "show_deals": True}
+
+
+def make(tmp_path, *names, **given):
+    more = tmp_path / "more"
+    more.mkdir(exist_ok=True)
+    for name in names:
+        if not (more / name).exists():
+            shutil.copytree(FOLDER / name, more / name)
+    return leafpeek.Host(PushInput(), tmp_path / "player", [more], **given)
+
+
+def until(true, seconds=10.0):
+    end = time.monotonic() + seconds
+    while not true():
+        assert time.monotonic() < end, "it did not happen"
+        time.sleep(0.05)
+
+
+def entry(host, name):
+    return next(p for p in host.view()["plugins"] if p["name"] == name)
+
+
+def rows(host, name):
+    return [part["text"] for row in entry(host, name)["panel"] for part in row["parts"] if "text" in part]
+
+
+def row(host, name, start):
+    return next((text[len(start):] for text in rows(host, name) if text.startswith(start)), None)
+
+
+def settings_file(tmp_path, owner):
+    return tmp_path / "player/settings" / ("core.yaml" if owner == "core" else f"plugins/{owner}.yaml")
+
+
+def on_disk(tmp_path, owner):
+    return yaml.safe_load(settings_file(tmp_path, owner).read_text(encoding="utf-8"))
+
+
+def write(tmp_path, owner, text):
+    path = settings_file(tmp_path, owner)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def running():
+    started = []
+
+    def start(host):
+        started.append(host)
+        host.start()
+        return host
+
+    yield start
+    for host in started:
+        host.stop()
+
+
+def test_files_are_made_with_the_defaults(tmp_path):
+    """Criterion 2."""
+    make(tmp_path, local=True)
+    assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True}
+    for name in BUNDLED:
+        assert on_disk(tmp_path, name) == {"started": True, "shown": True}
+    for owner in ("core", *BUNDLED):
+        lines = settings_file(tmp_path, owner).read_text().splitlines()
+        for at, line in enumerate(lines):
+            if line and not line.startswith("#"):
+                assert lines[at - 1].startswith("# ") and "default:" in lines[at - 1]
+    lines = settings_file(tmp_path, "core").read_text().splitlines()
+    assert "double quotes" in lines[lines.index("data_folder: ''") - 1]
+
+
+def test_a_host_that_is_not_local_has_no_local_settings(tmp_path):
+    """Criterion 19, the first half."""
+    host = make(tmp_path)
+    assert on_disk(tmp_path, "core") == {"text_size": 1.0} and host.view()["settings"] == {"text_size": 1.0}
+    for message in ({"type": "setting", "owner": "core", "name": "data_folder", "value": "/tmp"}, {"type": "setting", "owner": "core", "name": "capture_delay", "value": 2}):
+        with pytest.raises(ValueError):
+            host.send(message)
+
+
+def test_declared_settings_reach_the_plugin_in_order_and_wrong_ones_are_left_out(tmp_path, running, caplog):
+    """Criterion 1."""
+    host = running(make(tmp_path, "settings", "wrong_settings"))
+    assert list(on_disk(tmp_path, "settings")) == ["started", "shown", *SETTINGS]
+    until(lambda: row(host, "settings", "hello ") == json.dumps(SETTINGS))
+    until(lambda: row(host, "wrong_settings", "hello ") == json.dumps({"good": True}))
+    assert on_disk(tmp_path, "wrong_settings") == {"started": True, "shown": True, "good": True}
+    refused = [r.getMessage() for r in caplog.records if r.getMessage().startswith("wrong_settings: the setting")]
+    assert len(refused) == 10
+    for name in ("no_default", "no_description", "outside", "chosen", "later", "on, yes or true", "off, no or false", "started", "Shown", "2x"):
+        assert any(f"the setting {name} is left out" in text for text in refused), name
+
+
+def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
+    """Criterion 3, through the host."""
+    write(tmp_path, "debugger", "started: false\n")
+    host = make(tmp_path)
+    assert on_disk(tmp_path, "debugger") == {"started": False, "shown": True}
+    assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False and entry(host, "debugger")["shown"] is True
+
+
+def test_on_false_in_the_manifest_gives_started_false(tmp_path):
+    """Criterion 12."""
+    host = make(tmp_path, "off")
+    assert on_disk(tmp_path, "off") == {"started": False, "shown": True} and not entry(host, "off")["on"]
+
+
+def test_bad_values_give_their_defaults_and_are_reported(tmp_path):
+    """Criterion 6, through the host."""
+    write(tmp_path, "core", 'capture_delay: 99\ntext_size: "big"\nrecord_moments: false\n')
+    host = make(tmp_path, local=True)
+    view = host.view()
+    assert view["settings"]["capture_delay"] == 0 and view["settings"]["text_size"] == 1.0 and view["settings"]["record_moments"] is False
+    assert "capture_delay must be a whole number from 0 to 30, not 99; using 0" in view["notice"]
+    assert 'text_size must be a number from 0.6 to 2.5, not "big"' in view["notice"] and view["notice"].count("settings/core.yaml") == 2
+
+
+def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running):
+    """Criterion 7."""
+    host = running(make(tmp_path, "settings"))
+    until(lambda: row(host, "settings", "hello "))
+    before = time.monotonic()
+    text = settings_file(tmp_path, "settings").read_text()
+    write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 3"))
+    until(lambda: row(host, "settings", "told ") == "1", 5)
+    assert time.monotonic() - before < 3.5 and json.loads(row(host, "settings", "now "))["lookback_days"] == 3
+    write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 3") + "# the same values\n")
+    time.sleep(2.5)
+    assert row(host, "settings", "told ") == "1"
+
+
+def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, running):
+    """Criterion 8, the host's half."""
+    host = running(make(tmp_path, "settings", local=True))
+    until(lambda: row(host, "settings", "text size ") == "1.0")
+    text = settings_file(tmp_path, "core").read_text()
+    write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5").replace("data_folder: ''", f"data_folder: '{tmp_path / 'elsewhere'}'"))
+    until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
+    until(lambda: row(host, "settings", "text size ") == "1.5")
+    assert "data_folder applies when LeafPeek next starts" in host.view()["notice"] and host.folder == tmp_path / "player"
+
+
+def test_messages_from_a_display(tmp_path, running):
+    """Criterion 9."""
+    host = running(make(tmp_path, "settings"))
+    until(lambda: row(host, "settings", "hello "))
+    for wrong in ({"owner": "settings", "name": "lookback_days", "value": 0}, {"owner": "settings", "name": "lookback_days", "value": True},
+                  {"owner": "settings", "name": "lookback_days", "value": 7.0}, {"owner": "nobody", "name": "lookback_days", "value": 3},
+                  {"owner": "settings", "name": "nothing", "value": 3}, {"owner": "settings", "name": "lookback_days"}, {"owner": "settings", "name": "greeting", "value": None}):
+        with pytest.raises(ValueError):
+            host.send({"type": "setting", **wrong})
+    host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 3})
+    host.send({"type": "setting", "owner": "settings", "name": "scale", "value": 2})
+    until(lambda: json.loads(row(host, "settings", "now ") or "{}").get("lookback_days") == 3)
+    until(lambda: on_disk(tmp_path, "settings")["scale"] == 2.0)
+    assert on_disk(tmp_path, "settings")["lookback_days"] == 3
+    host.send({"type": "turn", "plugin": "settings", "on": False})
+    until(lambda: on_disk(tmp_path, "settings")["started"] is False and not entry(host, "settings")["on"])
+    host.send({"type": "text_size", "size": 1.3})
+    until(lambda: on_disk(tmp_path, "core")["text_size"] == 1.3 and host.view()["settings"]["text_size"] == 1.3)
+
+
+def test_an_edit_and_a_message_together_are_both_kept(tmp_path, running):
+    """Criterion 10."""
+    host = running(make(tmp_path, "settings"))
+    until(lambda: row(host, "settings", "hello "))
+    write(tmp_path, "settings", settings_file(tmp_path, "settings").read_text().replace("lookback_days: 7", "lookback_days: 5"))
+    host.send({"type": "setting", "owner": "settings", "name": "show_deals", "value": False})
+    until(lambda: on_disk(tmp_path, "settings")["show_deals"] is False)
+    assert on_disk(tmp_path, "settings")["lookback_days"] == 5
+    until(lambda: json.loads(row(host, "settings", "now ") or "{}").get("lookback_days") == 5)
+
+
+def test_crashes_write_nothing_and_turning_on_is_always_acted_on(tmp_path, running, monkeypatch):
+    """Criterion 11, the host's half."""
+    monkeypatch.setattr(bridge, "CRASHES", 2)
+    host = running(make(tmp_path, "crashes", "broken_command"))
+    written = {name: settings_file(tmp_path, name).read_bytes() for name in ("crashes", "broken_command")}
+    until(lambda: not entry(host, "crashes")["on"] and not entry(host, "broken_command")["on"], 15)
+    assert {name: settings_file(tmp_path, name).read_bytes() for name in written} == written
+    assert entry(host, "crashes")["started"] is True
+    for name in written:  # saved again without a change: still off
+        write(tmp_path, name, written[name].decode() + "# saved again\n")
+    time.sleep(2.5)
+    assert not entry(host, "crashes")["on"] and not entry(host, "broken_command")["on"]
+    host.send({"type": "setting", "owner": "crashes", "name": "started", "value": True})
+    host.send({"type": "turn", "plugin": "broken_command", "on": True})
+    until(lambda: entry(host, "crashes")["on"] and entry(host, "broken_command")["on"])
+
+
+def test_a_message_for_a_damaged_file_keeps_it_as_a_copy(tmp_path, running):
+    """Criterion 5, the message's half."""
+    write(tmp_path, "settings", "started: [\n")
+    host = make(tmp_path, "settings")
+    assert "settings/plugins/settings.yaml cannot be read" in host.view()["notice"] and "line 2" in host.view()["notice"]
+    assert settings_file(tmp_path, "settings").read_text() == "started: [\n"
+    running(host)
+    until(lambda: row(host, "settings", "hello ") == json.dumps(SETTINGS))
+    host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 4})
+    until(lambda: list(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml")))
+    copy = next(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml"))
+    assert copy.read_text() == "started: [\n"
+    until(lambda: on_disk(tmp_path, "settings")["lookback_days"] == 4)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a read-only folder")
+def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path, running, caplog):
+    """Criterion 18."""
+    folder = tmp_path / "read-only"
+    folder.mkdir()
+    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        host = running(make(tmp_path, settings_folder=folder))
+        assert "could not be saved" in caplog.text and "could not be saved" in host.view()["notice"]
+        until(lambda: all(p["on"] for p in host.view()["plugins"]) and entry(host, "progression_tracker")["panel"])
+        caplog.clear()
+        host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
+        until(lambda: host.view()["settings"]["text_size"] == 1.5)
+        assert "settings/core.yaml could not be saved" in caplog.text
+    finally:
+        folder.chmod(stat.S_IRWXU)
+
+
+@pytest.mark.parametrize("block", ["[rows, scale]", "just some text"])
+def test_a_settings_block_that_is_not_a_list_of_names_leaves_out_only_the_settings(tmp_path, running, caplog, block):
+    """Finding D: the plugin still starts, with only `started` and `shown`, and the problem is reported once."""
+    more = tmp_path / "more"
+    shutil.copytree(FOLDER / "settings", more / "odd")
+    manifest = more / "odd" / "plugin.yaml"
+    entries = yaml.safe_load(manifest.read_text())
+    entries.pop("settings")
+    manifest.write_text(yaml.safe_dump(entries) + f"settings: {block}\n")
+    host = running(make(tmp_path))
+    assert "odd" in [p["name"] for p in host.view()["plugins"]]
+    until(lambda: entry(host, "odd")["on"] and row(host, "odd", "hello ") == json.dumps({}))
+    assert on_disk(tmp_path, "odd") == {"started": True, "shown": True}
+    refused = [r.getMessage() for r in caplog.records if r.getMessage().startswith("odd: its settings are left out")]
+    assert len(refused) == 1

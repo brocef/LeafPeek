@@ -2,7 +2,9 @@
 
 Recordings are large (about 300 MB a minute), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
 
-Recordings are in `~/LeafPeekData/recordings` (or `LEAFPEEK_DATA`), never in the repository: they show other players' names and chat. The same goes for overview pictures.
+Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another (README, "Where recordings go").
+
+`leafpeek run` records by itself each level-up, death and level it cannot read while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
 
 To collect single pictures (for example of each map, for the minimap's letters), use the overlay's **Capture** button in `leafpeek run` rather than a recording: each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the overlay says the name for a few seconds. To capture what shows only while the mouse is on something, such as an item's description, set a delay with ▾ and ▴ beside the button (up to 30 seconds), click Capture, and put the mouse there before the countdown on the game ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
 
@@ -46,7 +48,7 @@ Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, 
 
 ## Debug pictures
 
-`leafpeek run` saves a picture in `~/LeafPeekData/debug` when something could not be read for 5 seconds in a row, at most one a minute for the same failure. The `.json` file beside it says what failed and why.
+While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row, at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.
 They show other players' names, like recordings. Once the cause is known, offer them for deletion.
 
 ## Categories

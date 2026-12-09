@@ -1,0 +1,1 @@
+A value with a type, a default and a description that the core or a plugin declares, and that the player can change in a file LeafPeek made for them (`settings/core.yaml`, `settings/plugins/<plugin>.yaml`) or from a display with a `setting` message. Every plugin also has `started` and `shown`.

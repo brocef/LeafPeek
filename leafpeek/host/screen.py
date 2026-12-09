@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from leafpeek.host.host import SIZES
+from leafpeek.host.host import MOST_DELAY, SIZES
 from leafpeek.host.plugins import Drawing, Part
 from leafpeek.overlay import Button, Shape, Text
 
@@ -24,8 +24,26 @@ LETTER = 0.62  # the width of a letter, compared with its size
 TEXT_ROW, BUTTON_ROW = 15, 19  # their heights; 15 is as close as lines can be
 HANDLE, HANDLE_WIDTH = "⠿", 12
 SURE = 4.0  # seconds in which a second click shuts LeafPeek down
-MOST_DELAY = 30  # seconds the Capture button can wait, so that the mouse can be put on something first
 TOOLBAR = ""  # the group of the overlay's own buttons; the others have their plugin's name
+SENT_KEPT = 1.0  # seconds for which a value the overlay sent counts until the view shows it, so that two quick clicks add up
+
+
+def old_values(file: Path) -> dict[str, Any]:
+    """The text size and the Capture delay that `overlay.json` kept before they became the core's settings, where they are valid,
+    for the core's file when it is first made."""
+    try:
+        saved = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    found: dict[str, Any] = {}
+    if not isinstance(saved, dict):
+        return found
+    size, delay = saved.get("text_size"), saved.get("capture_delay")
+    if type(size) in (int, float) and SIZES[0] <= size <= SIZES[1]:  # not True, which Python counts as 1
+        found["text_size"] = float(size)
+    if type(delay) is int and 0 <= delay <= MOST_DELAY:
+        found["capture_delay"] = delay
+    return found
 
 
 def _inside(start: float, length: float, whole: float | None) -> float:
@@ -42,12 +60,14 @@ class Shown:
     on: bool
     problem: str
     drawing: Drawing
+    shown: bool = True  # its `shown` setting: whether the overlay draws its shapes and panel
 
 
 class Screen:
     def __init__(self, send: Callable[[Mapping[str, Any]], object], file: Path | None = None, capture: Callable[[], object] | None = None) -> None:
-        """`send` passes messages to the host. `file` keeps the text's size, and where the player put things. `capture`, where the
-        pictures are at hand, saves the newest one; the toolbar then has a button for it."""
+        """`send` passes messages to the host. `file` keeps where the player put things. `capture`, where the pictures are at hand,
+        saves the newest one; the toolbar then has a button for it. The text size and the Capture delay are the core's settings,
+        read from each view, and changed with `setting` messages."""
         self._send, self._file, self._capture = send, file, capture
         self._plugins: list[Shown] = []
         self.hidden, self.scale = False, 1
@@ -55,31 +75,53 @@ class Screen:
         self._asked = -SURE  # when the button for it was clicked once
         self._picture: tuple[float | None, float | None] = (None, None)  # its width and height
         self._widest: dict[tuple, float] = {}
-        self.text_size, self._saved, self.delay = self._read()
+        self._saved = self._read()
+        self._settings: Mapping[str, Any] = {}  # the core's, from the last view
+        self._sent: dict[str, tuple[Any, float]] = {}  # values sent that the view may not show yet, and when
         self._due: float | None = None  # when a delayed capture is taken
         self._places: dict[str, tuple[float, float]] = {}  # of the groups that were dragged, in pixels of the game's interface, for this size of the picture
-        if self.text_size != 1:
-            self._send({"type": "text_size", "size": self.text_size})
 
-    def _read(self) -> tuple[float, dict[str, dict[str, tuple[float, float]]], int]:
-        """The text's size, the places for each size of the picture, and the Capture button's delay."""
+    def _read(self) -> dict[str, dict[str, tuple[float, float]]]:
+        """The places for each size of the picture."""
         try:
-            saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file else {"text_size": 1, "places": {}}
-            places = {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
-            delay = saved.get("capture_delay", 0)
-            return (float(saved["text_size"]) if SIZES[0] <= saved["text_size"] <= SIZES[1] else 1.0, places,
-                    delay if type(delay) is int and 0 <= delay <= MOST_DELAY else 0)  # not True, which Python counts as 1
+            saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file else {"places": {}}
+            return {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
         except (OSError, ValueError, TypeError, AttributeError, KeyError):  # there is none, or it is damaged
-            return 1.0, {}, 0
+            return {}
 
     def _save(self) -> None:
+        """The places, and the text size and delay too, which an older LeafPeek on the same folder still reads from here."""
         if self._file:
             try:
                 self._file.parent.mkdir(parents=True, exist_ok=True)
                 self._file.write_text(json.dumps({"text_size": self.text_size, "capture_delay": self.delay,
                                                        "places": {size: groups for size, groups in self._saved.items() if groups}}), encoding="utf-8")
             except OSError as error:
-                log.warning("the overlay's text size and places could not be saved: %s", error)
+                log.warning("the overlay's places could not be saved: %s", error)
+
+    def _value(self, name: str, usual: Any) -> Any:
+        """A core setting as the view shows it, or the value last sent for it while the view does not show that yet."""
+        viewed = self._settings.get(name, usual)
+        if name in self._sent:
+            value, at = self._sent[name]
+            if viewed != value and time.monotonic() - at < SENT_KEPT:
+                return value
+            del self._sent[name]
+        return viewed
+
+    @property
+    def text_size(self) -> float:
+        return self._value("text_size", 1.0)
+
+    @property
+    def delay(self) -> int:
+        """The Capture button's, in seconds."""
+        return self._value("capture_delay", 0)
+
+    def _set(self, name: str, value: Any) -> None:
+        self._sent[name] = (value, time.monotonic())
+        self._send({"type": "setting", "owner": "core", "name": name, "value": value})
+        self._save()
 
     def _handle(self, group: str, x: float, y: float, height: float) -> Button:
         scale = self.scale
@@ -97,9 +139,7 @@ class Screen:
         return tuple(v * self.scale for v in self._places[group]) if group in self._places else (x, y)
 
     def _resize(self, factor: float) -> None:
-        self.text_size = min(max(self.text_size * factor, SIZES[0]), SIZES[1])
-        self._send({"type": "text_size", "size": self.text_size})  # plugins need it for text on the game
-        self._save()
+        self._set("text_size", min(max(self.text_size * factor, SIZES[0]), SIZES[1]))
 
     def _shut_down(self) -> None:
         now = time.monotonic()
@@ -116,8 +156,7 @@ class Screen:
 
     def _set_delay(self, change: int | None) -> None:
         """Changes the delay by a second, or sets it back to none."""
-        self.delay = 0 if change is None else min(max(self.delay + change, 0), MOST_DELAY)
-        self._save()
+        self._set("capture_delay", 0 if change is None else min(max(self.delay + change, 0), MOST_DELAY))
 
     def _counting(self) -> str:
         """Takes the delayed capture when it is due, and says how long is left until then."""
@@ -136,18 +175,21 @@ class Screen:
     def shapes(self, view: Mapping[str, Any], notice: str = "") -> list[Shape]:
         self.scale, self._picture = view["scale"], tuple(view["picture"] or (None, None))
         self._places = self._saved.setdefault("x".join(map(str, view["picture"])), {}) if view["picture"] else {}  # nothing can be moved before the first picture
-        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], Drawing.of(p)) for p in view["plugins"]]
+        self._settings = view.get("settings") or {}  # an older host sends none
+        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], Drawing.of(p), p.get("shown", True)) for p in view["plugins"]]
         found = self._toolbar("   ".join(t for t in (self._counting(), view["notice"], notice, *(p.problem for p in self._plugins)) if t))
         if self.hidden:
             return found
         for plugin in self._plugins:
-            found += plugin.drawing.shapes
+            if plugin.shown:
+                found += plugin.drawing.shapes
         return found + self._panels(view["status_bar"])
 
     def _toolbar(self, notice: str) -> list[Shape]:
         """These keep their size and place, so that + can be clicked again and again."""
         buttons = [("Show" if self.hidden else "Hide", self._toggle), ("−", lambda: self._resize(1 / 1.15)), ("+", lambda: self._resize(1.15)),
-                   *((f"{p.title}: {'on' if p.on else 'off'}", lambda p=p: self._send({"type": "turn", "plugin": p.name, "on": not p.on})) for p in self._plugins),
+                   *((f"{p.title}: {'on' if p.on else 'off'}", lambda p=p: self._send({"type": "setting", "owner": p.name, "name": "started", "value": not p.on}))
+                     for p in self._plugins),
                    *([("Cancel capture" if self._due is not None else "Capture", self._press_capture), ("▾", lambda: self._set_delay(-1)),
                       (f"{self.delay} s", lambda: self._set_delay(None)), ("▴", lambda: self._set_delay(1))] if self._capture else []),
                    ("Click again to shut down" if time.monotonic() - self._asked < SURE else "Shut down", self._shut_down)]
@@ -172,7 +214,7 @@ class Screen:
         x = LEFT * self.scale
         # Panels with buttons come first, so that a panel that grows does not move them.
         for plugin in sorted(self._plugins, key=lambda p: not any(part.button is not None for parts, _ in p.drawing.panel for part in parts)):
-            if plugin.drawing.panel:
+            if plugin.drawing.panel and plugin.shown:
                 shapes, width = self._panel(plugin, x, None if status_bar is None else status_bar - 24 * self.scale)
                 found += shapes
                 x += width + 12 * self.text_size * self.scale

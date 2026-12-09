@@ -1,0 +1,1 @@
+Where LeafPeek keeps what it collects: recordings and captures, debug pictures, learned items and each plugin's own files. It is the LeafPeek folder (`LEAFPEEK_DATA`, or else `~/LeafPeekData`) unless the core's `data_folder` setting names another. The settings, `overlay.json` and the player's own plugins always stay in the LeafPeek folder.

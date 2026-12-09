@@ -24,11 +24,18 @@ host.stop()                                      # plugins have 2 seconds to sav
 
 - Pictures must be PNG and show the game's window in full size. Others blur the letters, which are one or two pixels wide.
 - `Host(frames, folder, plugins=[...])` takes folders with more plugins. Several hosts can share them.
+- The player's settings are kept in `<folder>/settings/` (`core.yaml`, and `plugins/<name>.yaml` for each plugin; docs/plugins.md says
+  what is in them), made with the defaults when missing. `Host(..., settings_folder=...)` puts them elsewhere. Settings marked `local`
+  (the data folder, the Capture delay, and whether recordings and debug pictures are saved) exist only with `local=True`, which
+  `leafpeek run` passes on the player's own computer.
 - `host.engine` gives the values and events themselves (design section 12.2).
 
 ## The view and the messages
 
-`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `notice`, and `plugins`. Each of these has `name`, `title`, `on`, `problem`, and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md).
+`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `notice`, `settings` (the core's settings and their
+values, such as `text_size`), and `plugins`. Each of these has `name`, `title`, `on`, `problem`, its `started` and `shown` settings,
+and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md). A display that draws on the game leaves out the shapes and
+panel of a plugin whose `shown` is `false`.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later.
 
 A display can send:
@@ -36,10 +43,13 @@ A display can send:
 | | |
 |---|---|
 | `{"type": "click", "plugin": …, "id": …}` | a button of the plugin was clicked |
-| `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off |
-| `{"type": "text_size", "size": 1.2}` | for plugins that put text on the game; the last one counts |
+| `{"type": "setting", "owner": "core", "name": "text_size", "value": 1.2}` | change a setting, of the core (`core`) or of a plugin (its name), and write it to its file |
+| `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off; also writes its `started` setting |
+| `{"type": "text_size", "size": 1.2}` | for plugins that put text on the game; also writes the core's `text_size` setting |
 
-`send()` raises `ValueError` for anything else, so messages from a browser can be passed on as they are. Limit how often a browser may send them, and pictures, as for any request.
+A `setting` for an unknown owner or name, with a value its declaration does not allow (`7.0` or `true` for a whole number), or for a
+`local` setting on a host made without `local=True`, raises `ValueError` and changes nothing. A `setting` or `turn` that turns a
+plugin on starts it even when it was turned off after crashing. `send()` raises `ValueError` for anything else too, so messages from a browser can be passed on as they are. Limit how often a browser may send them, and pictures, as for any request.
 
 ## On a web page
 
@@ -77,6 +87,8 @@ leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Ho
 leafpeek host-process --browser players/17  # the pictures come through a browser's screen sharing
 ```
 
+Each player's settings are in `players/17/settings/`, without the settings marked `local`.
+
 Pass `--browser` when the pictures come from a player's browser. A browser's colours are near the game's, never exact; with it, the
 inventory and shops are read with rules that tolerate that (`docs/design.md`, "Near copies from a browser"), and nothing is learned from
 the pictures. Without it, only exact colours are read, as from the Mac's own capture or a capture program.
@@ -86,7 +98,7 @@ It opens no port. It talks only through its standard input and output, in messag
 | Kind | Way | Content |
 |---|---|---|
 | `P` | in | a PNG picture of the game's window at full size |
-| `M` | in | a display message as JSON, as `send()` takes it |
+| `M` | in | a display message as JSON, as `send()` takes it, `setting` included (one for a `local` setting is answered with `E`) |
 | `G` | in | `{"plugin": …, "id": …}`: asks for a plugin's page |
 | `V` | out | the view as JSON, whenever it changes, at most 10 times a second |
 | `G` | out | `{"id": …, "plugin": …, "html": …}`, or `{"id": …, "plugin": …, "problem": …}` |

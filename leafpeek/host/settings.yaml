@@ -1,0 +1,34 @@
+# The core's settings, declared as a plugin declares its own under `settings:` in plugin.yaml (docs/plugins.md).
+# Other parts add theirs here: screenshots_kept and debug_pictures_kept (the screenshot limit), log_file_kb and
+# log_files_kept (the logs).
+data_folder:
+  type: text
+  default: ""
+  restart: true
+  local: true
+  description: >-
+    Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves.
+    On Windows write it with / or in single quotes, not in double quotes.
+text_size:
+  type: number
+  default: 1
+  minimum: 0.6
+  maximum: 2.5
+  description: Size of the overlay's text, compared with the usual size.
+capture_delay:
+  type: integer
+  default: 0
+  minimum: 0
+  maximum: 30
+  local: true
+  description: Seconds the overlay's Capture button waits, so that the mouse can be put on something first.
+record_moments:
+  type: boolean
+  default: true
+  local: true
+  description: Whether level-ups, deaths and unreadable levels are recorded by themselves. They show other players' names and chat.
+debug_pictures:
+  type: boolean
+  default: true
+  local: true
+  description: Whether pictures are saved when reading fails, and of the message area. They show other players' names and chat.

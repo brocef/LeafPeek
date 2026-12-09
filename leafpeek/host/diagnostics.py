@@ -6,7 +6,8 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from leafpeek.engine.analysis import ReadArea
 from leafpeek.engine.inputs import Observation
@@ -83,9 +84,11 @@ def save_picture(seen: Observation, failed: Mapping[str, str], area: ReadArea | 
 
 
 class Watcher:
-    def __init__(self, engine: Engine, clips: Clips, record: bool = False) -> None:
-        """With `record`, everything is recorded."""
-        self._engine, self._clips, self._record = engine, clips, record
+    def __init__(self, engine: Engine, clips: Clips, record: bool = False, settings: Callable[[], Mapping[str, Any]] = dict) -> None:
+        """With `record`, everything is recorded. `settings` gives the core's settings, read at each step: moments are recorded only
+        while `record_moments` is true, and debug pictures saved only while `debug_pictures` is (a missing one counts as true)."""
+        self._engine, self._clips, self._record, self._settings = engine, clips, record, settings
+        self._pictures = True
         self._events = engine.subscribe(("new_item", "item_not_in_table", "level_up", "died"))
         self._moments, self._failures = Moments(), Failures()
         self._message_saved = -math.inf  # when the message area was last saved
@@ -99,6 +102,9 @@ class Watcher:
 
     def step(self) -> None:
         now, areas, new = time.monotonic(), self._engine.state.areas(), self._events.poll()
+        settings = self._settings()
+        self._pictures = settings.get("debug_pictures", True) is not False
+        moments = settings.get("record_moments", True) is not False
         for event in new:
             if event.kind == "new_item" and event.data["seen_in"] == "message" and event.data["item"].endswith("..."):
                 self._picture({"item": event.data["item"]})  # the monsters in it help to find out what dropped
@@ -109,8 +115,9 @@ class Watcher:
             self._messages(now, {"gain_unread": ", ".join(map(str, unread.value))})
         if self._record and not (self._clips.saving or self._clips.failed):
             self._clips.save("session", until_closed=True)
-        for what in self._moments.of(new, areas, now):
-            self._clips.save(what)
+        for what in self._moments.of(new, areas, now):  # asked even when nothing is recorded, so that it knows what was seen
+            if moments:
+                self._clips.save(what)
         seen = self._clips.latest
         if failed := self._failures.of(areas if seen is not None and seen.pixels is not None else None, now):
             self._picture(failed)
@@ -119,11 +126,11 @@ class Watcher:
         """A picture of the message area alone: an item the table does not have (always), or a line that could not be read (at most once a
         minute, since on busy backgrounds about one item line in ten cannot be read)."""
         area, seen = self._engine.state.areas().get("gain_lines"), self._clips.latest
-        if area is None or seen is None or seen.pixels is None or not force and now - self._message_saved < MESSAGES_APART:
+        if not self._pictures or area is None or seen is None or seen.pixels is None or not force and now - self._message_saved < MESSAGES_APART:
             return
         self._message_saved = now
         save_picture(seen, failed, area)
 
     def _picture(self, failed: Mapping[str, str]) -> None:
-        if (seen := self._clips.latest) is not None and seen.pixels is not None:
+        if self._pictures and (seen := self._clips.latest) is not None and seen.pixels is not None:
             save_picture(seen, failed)

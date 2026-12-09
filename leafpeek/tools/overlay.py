@@ -25,7 +25,7 @@ class Connected:
         self._views, self._out = views, out
         self._view: dict[str, Any] | None = None
         self._ended = False
-        self._screen = Screen(self._send, data.data_folder() / "overlay.json")
+        self._screen = Screen(self._send, data.leafpeek_folder() / "overlay.json")
         self.overlay = Overlay(self._draw, platform=platform, picture=lambda: self._view["picture"] if self._view else None)
 
     def _send(self, message: Any) -> None:

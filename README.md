@@ -35,8 +35,18 @@ On Mac, capture needs **Screen Recording** permission for the terminal applicati
 
 ## Where recordings go
 
-Whole recorded frames show other players' names and chat, so recordings are kept outside the repository, in
-`~/LeafPeekData` (or the folder named by the `LEAFPEEK_DATA` environment variable). Never commit them.
+Whole recorded frames show other players' names and chat, so recordings are kept outside the repository. Never commit them.
+
+- The **LeafPeek folder** is `~/LeafPeekData`, or the folder named by the `LEAFPEEK_DATA` environment variable. It holds the
+  settings (`settings/core.yaml` and one file for each plugin in `settings/plugins/`, made with the defaults and explained by
+  their comments), the overlay's places (`overlay.json`) and your own plugins (`plugins/`).
+- The **data folder** holds what LeafPeek collects: recordings and captures (`recordings/`), debug pictures (`debug/`), learned
+  items (`items/`) and each plugin's files (`plugin-data/`). It is the LeafPeek folder, unless `data_folder` in
+  `settings/core.yaml` names another; a change applies the next time LeafPeek starts, and nothing already collected moves.
+
+`leafpeek run` saves some things by itself: a recording of each level-up, death and unreadable level while the core's
+`record_moments` setting is on, and debug pictures when reading fails while `debug_pictures` is on. Both are on unless you turn
+them off in `settings/core.yaml`. `leafpeek run --record` records everything whatever `record_moments` says.
 
 ## Commands
 

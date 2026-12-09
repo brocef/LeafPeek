@@ -151,7 +151,7 @@ def test_what_is_not_its_own_is_refused(share, change):
 
 
 def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, tmp_path):
-    host = browser_app.host_for(tmp_path, share.address)
+    host = browser_app.host_for(tmp_path, tmp_path, share.address)
     host.start()
     try:
         post(share, PNG)

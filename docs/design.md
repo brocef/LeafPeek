@@ -1154,7 +1154,9 @@ The protocol's messages:
 - **resume**: reconnect from a sequence number (section 7.6);
 - **snapshot**: the current state;
 - **frames** (only if the engine allows it): read-only pictures at a stated rate (section 12.7);
-- **settings**: the app's own settings, as given by the host (section 12.5), and a message when they change;
+- **settings**: the app's own settings, as given by the host (section 12.5), and a message when they change. Built
+  for plugins (2026-12-08): `hello` carries them, and a `settings` message carries them all again after the player
+  changed one (`docs/plugins.md`);
 - **goodbye**: either side closing, with a reason.
 
 The protocol offers nothing that acts on the game or on the engine's analysis. An app can only listen and ask.
@@ -1186,7 +1188,18 @@ session had just begun (its first values are `first`), and its totals say from w
 
 **What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` adds an overlay. A **plugin** is an app that the host starts. It is a folder with a
 `plugin.yaml`, and exchanges the app protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for apps on other computers,
-installing, separate Python environments, settings and frames for apps come later.
+installing, separate Python environments and frames for apps come later.
+**Settings** exist (2026-12-08): the core and each plugin declare theirs (the core in `leafpeek/host/settings.yaml`, a plugin
+under `settings:` in its `plugin.yaml`, each with a type, default and description), and the host keeps one file for each, with the
+defaults when first made and a comment above each setting: `settings/core.yaml` and `settings/plugins/<name>.yaml` in the LeafPeek
+folder for `leafpeek run`, or in the player's folder for a host on a server, where settings marked `local` are left out. The host
+checks every value, notices a player's change to a file within about 3 seconds, passes a plugin its settings, and takes a display's
+`setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. Every plugin has
+`started` (whether it starts with LeafPeek, written only when the player turns it on or off) and `shown`. The text size and the
+Capture delay are the core's settings, and so are `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
+recordings and debug pictures by itself. The core's `data_folder` setting can put the data folder (what is collected) somewhere
+other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
+plugins. The settings window that shows them comes with the overlay clean-up's next part.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its
 own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
 
@@ -1199,7 +1212,8 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
 - **restart** an app that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
   minutes, with a `problem` event;
 - keep **each app's log** separately;
-- show **each app's settings**, built from the settings the app declares in its manifest;
+- show **each app's settings**, built from the settings the app declares in its manifest (the files and the
+  messages exist; the window that shows them is planned);
 - the same for **extensions** (section 12.6).
 
 Each app has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
@@ -1730,6 +1744,11 @@ piece of work.
     size, but not yet at normal size. Either the readers learn to tolerate the rest, or players run a small capture program, or browsers on other
     systems turn out to deliver exact pictures. Measured in the LeafPeek
     server's work item (`spec/browser-capture-findings.md`); the owner has not chosen yet.
+
+14. **What `leafpeek run` saves by itself, before LeafPeek is shared.** The core's `record_moments` and
+    `debug_pictures` settings are on by default (decided 2026-12-08, while the owner is the only player): recordings
+    and debug pictures show other players' names and chat. Review these defaults before LeafPeek is first shared with
+    other players.
 
 ## 19. Review history
 

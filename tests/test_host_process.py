@@ -9,6 +9,7 @@ import time
 from queue import Empty, Queue
 
 import cv2
+import yaml
 from test_status_bar import frame_with
 
 from leafpeek.host.process import message, read_message
@@ -17,10 +18,10 @@ from leafpeek.host.process import message, read_message
 class Running:
     """The process, with a thread that collects what it writes."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, stderr=subprocess.DEVNULL):
         environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
         self.program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player")],
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=environment)
         self.messages: Queue = Queue()
         threading.Thread(target=self._collect, daemon=True).start()
 
@@ -155,3 +156,29 @@ def test_sigterm_while_stopping_does_not_cut_it_short(tmp_path):
             assert running.program.wait(10) in (0, 130)  # never killed by the signal itself, which would be -2
         finally:
             running.program.kill()
+
+
+def test_each_player_s_settings_are_in_their_folder_without_the_local_ones(tmp_path):
+    """Criterion 19, and the held start-up lines printed once."""
+    settings = tmp_path / "player" / "settings"
+    settings.mkdir(parents=True)
+    (settings / "core.yaml").write_text('text_size: "big"\n')
+    core = lambda: yaml.safe_load((settings / "core.yaml").read_text())  # noqa: E731
+    with open(tmp_path / "errors.txt", "wb") as errors:
+        running = Running(tmp_path, errors)
+        try:
+            view = running.wait_for(b"V")
+            assert view["settings"] == {"text_size": 1} and core() == {"text_size": "big"}  # a value it cannot use is left in the file
+            assert {p.name for p in (settings / "plugins").iterdir()} >= {"debugger.yaml", "progression_tracker.yaml"}
+            running.send(b"M", {"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
+            running.wait_for(b"V", lambda view: view["settings"]["text_size"] == 1.5)
+            assert core() == {"text_size": 1.5}
+            for name in ("capture_delay", "data_folder", "record_moments", "debug_pictures"):
+                running.send(b"M", {"type": "setting", "owner": "core", "name": name, "value": 3})
+                assert name in running.wait_for(b"E")["problem"]
+            assert core() == {"text_size": 1.5}
+            running.program.stdin.close()
+            assert running.program.wait(10) == 0
+        finally:
+            running.program.kill()
+    assert (tmp_path / "errors.txt").read_text().count('"big"') == 1  # printed when found, and not again when the host started

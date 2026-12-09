@@ -5,13 +5,15 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from leafpeek.engine.inputs import LocalCapture
 from leafpeek.frames import data
 from leafpeek.frames.clips import Clips
+from leafpeek.host import early
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
-from leafpeek.host.screen import Screen
+from leafpeek.host.screen import Screen, old_values
 from leafpeek.overlay import Overlay
 
 
@@ -23,11 +25,18 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 PAGE_PORT = 8770
 
 
+def build(clips: Clips, record: bool, leafpeek: Path, folder: Path) -> tuple[Host, Watcher, Screen]:
+    """The host, the watcher of what is saved by itself, and what the overlay shows. The settings, `overlay.json` and the player's own
+    plugins are in the LeafPeek folder; everything collected is in the data folder `folder`."""
+    host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
+                first_values=old_values(leafpeek / "overlay.json"))
+    return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture)
+
+
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None) -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays. Returns an exit code."""
-    folder, clips = data.data_folder(), Clips(LocalCapture())
-    host = Host(clips, folder, [folder / "plugins"])
-    watcher, screen = Watcher(host.engine, clips, record), Screen(host.send, folder / "overlay.json", clips.capture)
+    early.hold()  # what is logged before the core's log opens is kept for it
+    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder())
     try:
         overlay = Overlay(lambda: screen.shapes(host.view(), watcher.notice))
         host.start()

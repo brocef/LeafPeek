@@ -1,0 +1,120 @@
+"""`leafpeek run`: which folder each thing comes from, the values taken over from `overlay.json`, and the order of the first log lines."""
+
+import json
+import logging
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+from conftest import make_window
+
+from leafpeek.engine.inputs import Observation, PushInput
+from leafpeek.frames import data, debug
+from leafpeek.frames.clips import Clips
+from leafpeek.host import early
+from leafpeek.host.host import Host
+from leafpeek.tools import run
+
+PLUGINS = Path(__file__).parent / "plugins"
+
+
+@pytest.fixture
+def leafpeek(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "leafpeek"))
+    (tmp_path / "leafpeek").mkdir()
+    yield tmp_path / "leafpeek"
+    early.release(None)  # a test that failed half-way leaves nothing held for the next
+
+
+def core(folder):
+    return yaml.safe_load((folder / "settings" / "core.yaml").read_text())
+
+
+def write_core(folder, text):
+    (folder / "settings").mkdir(parents=True, exist_ok=True)
+    (folder / "settings" / "core.yaml").write_text(text)
+
+
+def test_the_first_start_takes_the_text_size_and_delay_overlay_json_kept(leafpeek):
+    """Criterion 14."""
+    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2, "places": {}}))
+    host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    assert core(leafpeek)["text_size"] == 0.79 and core(leafpeek)["capture_delay"] == 2
+    assert host.core_settings["text_size"] == 0.79
+
+
+def test_once_core_yaml_is_there_overlay_json_s_values_are_ignored(leafpeek):
+    write_core(leafpeek, "text_size: 1.2\n")
+    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2}))
+    run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    assert core(leafpeek)["text_size"] == 1.2 and core(leafpeek)["capture_delay"] == 0
+
+
+def test_with_another_data_folder_collected_data_goes_there_and_the_rest_stays(leafpeek, tmp_path):
+    """Criterion 15, the start half."""
+    elsewhere = tmp_path / "elsewhere"
+    write_core(leafpeek, f"data_folder: '{elsewhere}'\n")
+    shutil.copytree(PLUGINS / "good", leafpeek / "plugins" / "good")
+    (leafpeek / "recordings" / "old").mkdir(parents=True)
+    clips = Clips(PushInput())
+    host, _, screen = run.build(clips, False, data.leafpeek_folder(), data.data_folder())
+    assert host.folder == elsewhere and host.settings_folder == leafpeek / "settings"
+    assert "good" in [p["name"] for p in host.view()["plugins"]]  # the player's own plugins are still read from the LeafPeek folder
+    assert screen._file == leafpeek / "overlay.json"  # and so is overlay.json
+    assert host._plugins.all[0]._folder.parent == elsewhere / "plugin-data"
+    assert host.engine._learner is not None and host.engine._learner.seen._folder == elsewhere / "items"
+    seen = Observation(0.0, make_window(), np.zeros((24, 32, 3), np.uint8), None)
+    assert debug.save(seen, {"exp_text": "unreadable"}).parent == elsewhere / "debug"
+    clips._kept.append(seen)
+    clips.capture()
+    for thread in clips._capturing:
+        thread.join(5)
+    assert [p.name[:8] for p in (elsewhere / "recordings").iterdir()] == ["capture-"]
+    assert (leafpeek / "recordings" / "old").is_dir() and not (leafpeek / "debug").exists()  # nothing already there moves, and nothing new is added
+
+
+class Recorded(Host):
+    """A host whose core's log is a list, as the logs part's file will be."""
+
+    def _open_log(self):
+        self.lines = []
+        handler = logging.Handler()
+        handler.emit = lambda record: self.lines.append(record.getMessage())
+        return handler
+
+
+def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the_core_s_log(leafpeek, tmp_path, capsys):
+    """Criterion 16."""
+    write_core(leafpeek, 'capture_delay: 99\n')
+    early.hold()
+    host = Recorded(PushInput(), tmp_path / "data", settings_folder=leafpeek / "settings", local=True)
+    printed = capsys.readouterr().err
+    assert "capture_delay" in printed and "99" in printed  # before the host starts
+    host.start()
+    try:
+        problem = next(i for i, line in enumerate(host.lines) if "capture_delay" in line)
+        assert host.lines[0] == "LeafPeek started"
+        assert host.lines[1] == f"settings in {leafpeek / 'settings'}, data in {tmp_path / 'data'}"
+        assert problem == 2
+        logging.getLogger("leafpeek").warning("a line after the start")
+        assert host.lines[-1] == "a line after the start"
+    finally:
+        host.stop()
+    assert "capture_delay" not in capsys.readouterr().err  # printed once only
+    logging.getLogger("leafpeek").warning("a line after the stop")
+    assert host.lines[-1] == "a line after the start"
+
+
+def test_the_home_folder_is_written_as_a_tilde():
+    assert run.Host.where(Path.home() / "LeafPeekData" / "settings", Path("/elsewhere")) == "settings in ~/LeafPeekData/settings, data in /elsewhere"
+
+
+def test_held_lines_are_dropped_without_a_log_and_nothing_is_held_afterwards(leafpeek, capsys):
+    early.hold(echo=False)
+    logging.getLogger("leafpeek").warning("held")
+    assert "held" not in capsys.readouterr().err  # without echo, only kept
+    early.release(None)
+    early.release(None)  # twice does nothing
+    assert all(type(h).__name__ != "_Held" for h in logging.getLogger("leafpeek").handlers)

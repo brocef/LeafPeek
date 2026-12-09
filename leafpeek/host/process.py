@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from leafpeek.engine.inputs import PushInput
+from leafpeek.host import early
 from leafpeek.host.host import Host
 
 LONGEST = 64 * 1024 * 1024  # bytes in one message
@@ -174,6 +175,7 @@ def _run(args: argparse.Namespace) -> int:
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    early.hold(echo=False)  # kept for the core's log; the logging set up above already prints each line on standard error
     frames = PushInput()
     host = Host(frames, Path(args.folder), args.plugins, args.browser)
     process = Process(host, frames, out)

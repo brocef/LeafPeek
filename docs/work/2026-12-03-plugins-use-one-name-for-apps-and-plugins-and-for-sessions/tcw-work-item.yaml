@@ -1,0 +1,4 @@
+tcw-version: 4.3.0
+title: 'Plugins: use one name for apps and plugins, and for sessions'
+stage: request
+priority: medium

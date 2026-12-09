@@ -8,40 +8,105 @@ import threading
 import time
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import leafpeek.plugins
 from leafpeek.engine.inputs import FrameInput
 from leafpeek.engine.loop import Engine
+from leafpeek.frames.data import chosen_data_folder
 from leafpeek.helpers import BUILT_IN
+from leafpeek.host import early
 from leafpeek.host import plugins as bridge
+from leafpeek.host import settings as declared
 
 log = logging.getLogger("leafpeek")
 INTERVAL = 0.1  # seconds between two messages with the state to the plugins
-SIZES = (0.6, 2.5)  # the smallest and largest text, compared with the usual size
+SIZES = (declared.core_setting("text_size").minimum, declared.core_setting("text_size").maximum)  # smallest and largest text, from settings.yaml
+MOST_DELAY = declared.core_setting("capture_delay").maximum  # seconds the Capture button can wait, from settings.yaml
 PANEL = Path(__file__).with_name("web") / "panel.html"
+CORE = bridge.CORE
+TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
+ADDED = declared.ADDED  # the two settings the core gives every plugin
 
 
 class Host:
     """`view()` and `send()` can be called from any thread."""
 
-    def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False) -> None:
-        """Everything it writes is in `folder`. `plugins` are folders with more plugins. `browser` says that the pictures come through a
-        browser's screen sharing."""
+    def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
+                 settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None) -> None:
+        """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
+        `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
+        `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
+        are used instead of the core's defaults when its file is first made (the text size and delay `overlay.json` kept)."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
+        self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
+        self.local = local
         manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *(Path(p).expanduser().absolute() for p in plugins)])
+        self._told, self._told_until = "", 0.0
+        self._log: logging.Handler | None = None
+        self._files, problems = self._open_settings(manifests, first_values or {})
+        self._values = {owner: MappingProxyType(dict(file.values)) for owner, file in self._files.items()}
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser)
-        self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe)
+        self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name])
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed"))
-        self._notice, self._text_size, self._scale = "", 1.0, 1
+        self._notice, self._scale = "", 1
         self._messages: queue.SimpleQueue[Mapping[str, Any]] = queue.SimpleQueue()
         self._changed, self._stopped = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek host", daemon=True)
+        self._report(problems)
+
+    def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any]) -> tuple[dict[str, declared.File], list[str]]:
+        """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local."""
+        wanted = lambda found: [s for s in found if self.local or not s.local]  # noqa: E731
+        core, problems = declared.core_declarations()
+        files = {CORE: declared.File(self.settings_folder / "core.yaml", "settings/core.yaml", "LeafPeek's core", wanted(core), first)}
+        for manifest in manifests:
+            own, refused = declared.declarations(manifest.settings, manifest.name)
+            problems += refused
+            files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
+                                                 manifest.title, declared.for_plugin(manifest.on, wanted(own)))
+        for file in files.values():
+            problems += file.open()
+        return files, problems + self._data_folder_problem(files[CORE].values)
+
+    def _data_folder_problem(self, core: Mapping[str, Any]) -> list[str]:
+        """The same check as `leafpeek.frames.data.data_folder()`, which reads the setting quietly."""
+        if "data_folder" not in core:
+            return []
+        why = chosen_data_folder(core["data_folder"], self.settings_folder.parent)[1]
+        return [f"settings/core.yaml: {why}"] if why else []
+
+    @property
+    def core_settings(self) -> Mapping[str, Any]:
+        """The core's current values. Safe to read from any thread: a change gives a new mapping."""
+        return self._values[CORE]
 
     def start(self) -> None:
+        """Opens the core's log, which starts with two lines of its own and then what was logged before it opened (`early`)."""
+        self._log = self._open_log()
+        if self._log is not None:
+            for line in ("LeafPeek started", self.where(self.settings_folder, self.folder)):
+                self._log.handle(log.makeRecord(log.name, logging.INFO, __file__, 0, line, (), None))
+        early.release(self._log)
+        if self._log is not None:
+            log.addHandler(self._log)
+        if self._told:
+            self._told_until = time.monotonic() + TOLD  # from when a display can show it
         self.engine.start()
         self._thread.start()
+
+    def _open_log(self) -> logging.Handler | None:
+        """The core's log. There is none yet: the logs part opens `<folder>/logs/core.log` here."""
+        return None
+
+    @staticmethod
+    def where(settings: Path, data: Path) -> str:
+        """The log line saying where the settings and the data are, with the home folder written as ~."""
+        def short(folder: Path) -> str:
+            return str(Path("~") / folder.relative_to(Path.home())) if folder.is_relative_to(Path.home()) else str(folder)
+        return f"settings in {short(settings)}, data in {short(data)}"
 
     def stop(self) -> None:
         """Plugins have 2 seconds to save."""
@@ -51,24 +116,44 @@ class Host:
             self._thread.join()
         self._plugins.close()
         self.engine.stop()
+        if self._log is not None:
+            log.removeHandler(self._log)
 
     def view(self) -> dict[str, Any]:
         """What every display shows now, as JSON can hold it. Places are in pixels of the picture."""
         areas = self.engine.state.areas()
-        return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None, "notice": self._notice,
-                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "on": p.on, "problem": p.problem, **p.drawing.to_json()} for p in self._plugins.all]}
+        told = self._told if time.monotonic() < self._told_until else ""
+        return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
+                "notice": "   ".join(t for t in (self._notice, told) if t), "settings": dict(self._values[CORE]),
+                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "on": p.on, "problem": p.problem, "started": self._values[p.manifest.name]["started"],
+                             "shown": self._values[p.manifest.name]["shown"], **p.drawing.to_json()} for p in self._plugins.all]}
 
     def send(self, message: Mapping[str, Any]) -> None:
-        """What somebody did at a display: `click` with `plugin` and `id`, `turn` with `plugin` and `on`, or `text_size` with `size`. ValueError for anything else."""
+        """What somebody did at a display: `click` with `plugin` and `id`, `turn` with `plugin` and `on`, `text_size` with `size`, or
+        `setting` with `owner`, `name` and `value`. ValueError for anything else."""
         kind = message.get("type") if isinstance(message, Mapping) else None
-        if kind in ("click", "turn") and not (isinstance(message.get("plugin"), str) and message["plugin"] in self._by_name):
-            raise ValueError(f"there is no plugin {message.get('plugin')!r}")
-        size = message.get("size") if kind == "text_size" else None
-        if not (kind == "click" and isinstance(message.get("id"), str) and len(message["id"]) <= bridge.LONGEST_TEXT or kind == "turn" and isinstance(message.get("on"), bool)
-                or kind == "text_size" and isinstance(size, (int, float)) and 0 < size < 1000):
-            raise ValueError(f"a display cannot send {message!r}")
+        if kind == "setting":
+            self._check_setting(message)
+        else:
+            if kind in ("click", "turn") and not (isinstance(message.get("plugin"), str) and message["plugin"] in self._by_name):
+                raise ValueError(f"there is no plugin {message.get('plugin')!r}")
+            size = message.get("size") if kind == "text_size" else None
+            if not (kind == "click" and isinstance(message.get("id"), str) and len(message["id"]) <= bridge.LONGEST_TEXT or kind == "turn" and isinstance(message.get("on"), bool)
+                    or kind == "text_size" and isinstance(size, (int, float)) and 0 < size < 1000):
+                raise ValueError(f"a display cannot send {message!r}")
         self._messages.put(dict(message))
         self._changed.set()
+
+    def _check_setting(self, message: Mapping[str, Any]) -> None:
+        owner, name = message.get("owner"), message.get("name")
+        file = self._files.get(owner) if isinstance(owner, str) else None
+        if file is None:
+            raise ValueError(f"there are no settings of {owner!r}")
+        setting = file.by_name.get(name) if isinstance(name, str) else None
+        if setting is None:  # also a `local` one on a host that is not on the player's own computer
+            raise ValueError(f"{owner} has no setting {name!r} here")
+        if "value" not in message or not setting.fit(message["value"])[0]:
+            raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""
@@ -90,11 +175,52 @@ class Host:
             if message["type"] == "click":
                 self._by_name[message["plugin"]].click(message["id"])
             elif message["type"] == "turn":
-                self._by_name[message["plugin"]].turn(message["on"])
+                self._change(message["plugin"], "started", message["on"])
+            elif message["type"] == "setting":
+                self._change(message["owner"], message["name"], message["value"])
             else:
-                self._text_size = min(max(message["size"], SIZES[0]), SIZES[1])
+                self._change(CORE, "text_size", min(max(message["size"], SIZES[0]), SIZES[1]))
+        for owner, file in self._files.items():
+            changed, problems = file.check(now)
+            self._report(problems)
+            self._act(owner, changed)
         for event in self._events.poll():
             self._notice = event.data["text"] if event.kind == "problem" else ""
         areas = self.engine.state.areas()
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
-        self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale, "text_size": self._text_size})
+        self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
+                                 "text_size": self._values[CORE]["text_size"]})
+
+    def _change(self, owner: str, name: str, value: Any) -> None:
+        """A change from a display, which is written to the owner's file."""
+        file = self._files[owner]
+        value = file.by_name[name].fit(value)[1]  # checked when it was sent; a whole `number` becomes 2.0
+        changed, problems = file.set(name, value)
+        self._report(problems)
+        self._act(owner, changed)
+        if name == "started" and name not in changed:  # acted on also when unchanged: a plugin off after crashing has `started` true
+            self._by_name[owner].turn(value)
+
+    def _act(self, owner: str, changed: Mapping[str, Any]) -> None:
+        """Passes on the values that changed, from the file or from a display."""
+        if not changed:
+            return
+        self._values[owner] = MappingProxyType(dict(self._files[owner].values))
+        if owner == CORE:
+            if later := [name for name in changed if self._files[CORE].by_name[name].restart]:
+                self._report([f"settings/core.yaml: {', '.join(later)} applies when LeafPeek next starts"], logging.INFO)
+            if "data_folder" in changed:
+                self._report(self._data_folder_problem(self._files[CORE].values))
+            return
+        plugin = self._by_name[owner]
+        if "started" in changed:
+            plugin.turn(changed["started"])
+        if set(changed) - set(ADDED):
+            plugin.configure()
+
+    def _report(self, problems: list[str], level: int = logging.WARNING) -> None:
+        """A line in the log for each, and the view's notice for 10 seconds, kept apart from the engine's notice."""
+        for problem in problems:
+            log.log(level, "%s", problem)
+        if problems:
+            self._told, self._told_until = "   ".join(problems), time.monotonic() + TOLD

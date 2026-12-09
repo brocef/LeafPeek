@@ -1,0 +1,14 @@
+title: Wrong settings
+command: [python, main.py]
+settings:
+  no_default: {type: integer, description: It has no default.}
+  no_description: {type: integer, default: 1}
+  outside: {type: integer, default: 40, minimum: 1, maximum: 30, description: Outside its limits.}
+  chosen: {type: choice, default: a, description: An unknown type.}
+  later: {type: boolean, default: true, restart: true, description: Only the core may wait for a restart.}
+  on: {type: boolean, default: true, description: A word YAML reads as true.}
+  no: {type: boolean, default: true, description: A word YAML reads as false.}
+  started: {type: boolean, default: true, description: The core's.}
+  Shown: {type: boolean, default: true, description: Not lowercase.}
+  2x: {type: boolean, default: true, description: Starts with a digit.}
+  good: {type: boolean, default: true, description: The one good setting.}
