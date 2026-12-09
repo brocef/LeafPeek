@@ -1,9 +1,10 @@
 # Plan: beside each row of another player's shop, how far its price is from the market's
 
 Follows the spec beside this folder (`spec/spec.md`, with "Changes after spec review 1"). Criterion numbers below are
-the spec's acceptance criteria. The plan is written against the tree as it is after commit 0033eb4 (the player's own
-shop compared while open), with the configuration item's code uncommitted in the working tree. Line numbers are not
-used; functions and sections are named instead, since several items are changing the same files.
+the spec's acceptance criteria. The plan is written against the tree as it is after commit c52861a, which committed the
+configuration item's code (after 0033eb4, the player's own shop compared while open). Line numbers are not used, except
+where a review finding cites one; functions and sections are named instead, since several items are changing the same
+files.
 
 ## Before starting
 
@@ -12,9 +13,10 @@ used; functions and sections are named instead, since several items are changing
   recorded as this item's blocker). It truly needs it: this item declares four settings under `settings:` in the
   Market Analyzer's `plugin.yaml` (keys `type`, `default`, `description`, `minimum`, `maximum`, checked by
   `leafpeek/host/settings.py`) and reads them through `plugin.settings`, which the host fills from the `hello`
-  message and replaces on each `settings` message (`leafpeek/plugin.py`, `Plugin.receive`). None of that exists in a
-  commit yet. Before step 1, read the landed code and check those names still hold; if one differs, use the landed
-  name and say so in the implement notes. Do not add a second way of reading settings.
+  message and replaces on each `settings` message (`leafpeek/plugin.py`, `Plugin.receive`). That code is committed
+  (c52861a) and those names hold there (`KEYS` in `leafpeek/host/settings.py`; `Plugin.settings` replaced in
+  `Plugin.receive`); the item is still at qa. Before step 1, check them again against the tree as it then is; if one
+  differs, use the landed name and say so in the implement notes. Do not add a second way of reading settings.
 - **Files shared with other items**, called out in each step that changes them:
   - `leafpeek/overlay.py` (step 1) and `leafpeek/platform/mac/overlay.py` (step 2) are also changed by the **settings
     window** item (`…-a-movable-settings-window-on-the-overlay-…`, its plan's steps 2 and 3: a `Dialog` shape,
@@ -27,8 +29,11 @@ used; functions and sections are named instead, since several items are changing
     over (its plan says so). `background` is added as the **last** field of `Text`, so no positional call changes,
     whichever is first. When both have landed, the orchestrator has their combined change to these two files reviewed
     together.
-  - `leafpeek/host/plugins.py` (step 1, `_sound` and `Drawing.of`) and `leafpeek/plugin.py` are changed by the
-    configuration item; this item works on them as that item leaves them.
+  - `leafpeek/host/plugins.py` (step 1, `Drawing.of` only; `_sound` is unchanged, and the `null` background is handled
+    in `Drawing.of`) and `leafpeek/plugin.py` were changed by the configuration item; this item works on them as that
+    item left them.
+  - `tests/test_mac_overlay.py` is created by the settings window item's plan (its step 3) and by this item's step 2.
+    Whichever of the two items lands second extends that file rather than creating it.
   - `leafpeek/plugins/market_analyzer/main.py` and `plugin.yaml` (steps 4 and 5) are also to be changed by the sibling
     **market value** item (`…-market-analyzer-overlay-the-market-value-of-the-inventory-item-under-the-mouse-…`, still
     at request; it brings `show_market_value`). Whichever lands second keeps the other's settings and drawing.
@@ -59,8 +64,10 @@ used; functions and sections are named instead, since several items are changing
    or None. It is dropped (set to None) whenever no labels are drawn: the shop not visible, its area unknown,
    `show_deals` off, the seller unknown, or the player's own shop. So a shop opened later never takes another shop's
    memory.
-5. **The log line for wrong thresholds** is a `print` (the plugin's standard output already goes to its log, see
-   `Plugin.run`), written when the pair `(good, bad)` becomes wrong or changes to another wrong pair, not on every
+5. **The log line for wrong thresholds** is a `print`. It reaches the plugin's log because `Plugin.run` points
+   `sys.stdout` at `sys.stderr` (`leafpeek/plugin.py:138`, so that a print cannot get between the messages), and the
+   host sends the plugin's standard error to its log (`leafpeek/host/plugins.py`, the `stderr=` of the `Popen` that
+   starts it). It is written when the pair `(good, bad)` becomes wrong or changes to another wrong pair, not on every
    drawing. `Analyzer` keeps the last wrong pair it reported, and clears it when the pair is right again.
 6. **The panel's red row** uses `#ff5050`, the red the host already uses for a plugin's problems.
 7. **The backing check.** `Text.__post_init__` checks `background` with the same rule as `colour` when it is not None.
@@ -123,8 +130,10 @@ used; functions and sections are named instead, since several items are changing
     spread over 20 days give `"sold, last 30 days"` at `days=30` and no sales price at 7; the windows tried (checked
     through which `how` comes back for sales placed just inside each window) are 1, 3, 7 for 7, 1, 2 for 2, and 1, 3,
     7, 30 for 30.
-  - criterion 11: 10 sales in the last day, 6 by "Seller A", 4 by others, and listings from 2 other shops: no price
-    with `leave_out="Seller A"`, and `"sold, last 1 day"` with `leave_out="Seller B"`.
+  - criterion 11: 10 sales in the last day, 6 by "Seller A" and 4 by others, 2 by "Seller C" and 2 by "Seller D", and
+    listings from 2 shops, "Seller E" and "Seller F": no price with `leave_out="Seller A"`, and `"sold, last 1 day"`
+    with `leave_out="Seller B"`. "Seller B" has no sale or listing in the store, so leaving it out removes nothing; the
+    test must not name it among the sellers of the four other sales.
   - criterion 16's numbers: for a fixed store and time, `prices.item(...)`'s `summary["usual"]` and each listing's
     `vs_usual` are the values written into the test, worked out by hand with 7 days, Python's `round` and no sales left
     out (including one row whose `vs_usual` is a half, to show `round` is still used there).
@@ -181,8 +190,16 @@ used; functions and sections are named instead, since several items are changing
   - criterion 7: with `character_name_folded` "Hero A" and the seller "Hero A" (and "HerI A" read as the same name), no
     labels and `Your shop`; with no name known, labels and `<seller>'s shop: …`.
   - criterion 8: `show_deals` False gives no labels and `Seller D's shop`; True again at the next call gives them back
-    (the plugin side of a `settings` message is `plugin.settings` being replaced, which the configuration item tests;
-    here `rows` is called with the new mapping).
+    (here `rows` is called with the new mapping).
+  - criteria 8 and 10 through the module's hookup: with the plugin's module imported as `main` and a store and state
+    set up as in the tests above, `main.plugin.receive({"type": "settings", "settings": {"show_deals": False}})` and
+    then `main.plugin.drawing(state)` draw no labels and `Seller D's shop`; `main.plugin.receive({"type": "settings",
+    "settings": {"show_deals": True}})` and `main.plugin.drawing(state)` again draw them. Likewise `lookback_days` 7
+    then 3, with listings 5 days old and no write to the store in between: a label, then none. This fails if the
+    hookup read `plugin.settings` once when the module was loaded instead of at each drawing. `Plugin.drawing` returns
+    the `draw` message as a dict (`shapes`, `panel`) and turns an error into a red panel row, so the test checks the
+    `shapes` and the panel's text, and that no panel row is an error. The test restores `main.plugin.settings` and
+    whatever store it gave the module's analyzer when it ends, so other tests are not affected.
   - criterion 9: the three shops and their panel rows, word for word.
   - criterion 10's plugin part: with listings 5 days old, `lookback_days` 7 gives a label and 3 gives none, with no
     write to the store between the two calls; `prices.item` for the same store and time gives the same summary either
@@ -203,12 +220,29 @@ The riskiest change, kept apart from the drawing it relies on, which step 4 made
     (`self.visits.open.seller`) when a visit is open and the title read now is None or equal to the visit's title;
     otherwise None. `rows` uses it instead of the seller read now; with None, no labels and
     `A player's shop (seller not read)` in `GREY`, and the memory is dropped (decision 4).
-  - The memory of rows (decision 4): before judging, compare the picture with the memory. The list has not moved when
-    the seller (as `_seller` gives it), the number of places, `first_row_visible` and `last_row_visible` (missing
-    counts as None) are the same, and at every place where both the picture and the memory have a row, the two have
-    the same name, price, items per bundle, stock and sold mark (decision 3 for a place remembered as unread). If it
-    has not moved, each unread place with a remembered row is judged with that row and its remembered place; read
-    places update the memory. If it has moved, the memory becomes the picture's rows and places (None where unread).
+  - The memory of rows (decision 4): before judging, compare the picture with the memory. Two rows are **the same**
+    when they have the same name, price, items per bundle, stock and sold mark. With `n` the number of places, the
+    memory **matches the picture at shift `k`** when, for every place `i` where the picture's row is read and place
+    `i + k` is inside `0 … n − 1` and its remembered row is read, the two rows are the same. A pair where either side
+    is unread is not compared (decision 3), so a shift with no pair compared matches: nothing rules it out.
+  - The list **has not moved** only when all of these hold:
+    - the seller (as `_seller` gives it), `n`, `first_row_visible` and `last_row_visible` (missing counts as None) are
+      the same as remembered;
+    - (a) at least one place has a row read both in the picture and in the memory;
+    - (b) the memory matches the picture at shift 0;
+    - (c) the memory does **not** match the picture at any shift `k` from −(n − 1) to −1 and from 1 to n − 1.
+  - Reason for (c): in the middle of a long list, `read_window` gives `first_row_visible` and `last_row_visible` as
+    False both before and after a one-row wheel scroll (`leafpeek/builtin/player_shop.py:185-188`), and the pointer
+    rests over a row, not the scroll bar, so those two values do not show the scroll. With runs of identical rows the
+    read rows can still match at shift 0 after a scroll. Example: 6 places, the mouse on place 2, memory
+    `[X, X, X, Y, Y, Y]`, picture after one wheel step down `[X, X, None, Y, Y, Y]` (place 2 really shows a Y). Shift 0
+    matches, but so does shift 1, so the list counts as moved and place 2 gets no label, instead of X's label beside a
+    Y. A scroll by fewer rows than the window shows leaves the read rows the same as the memory at that scroll's shift
+    (the memory being what was read), so (c) refuses it; the price is that rows which repeat can withhold a label that
+    would have been right.
+  - If it has not moved, each unread place with a remembered row is judged with that row and its remembered place;
+    read places update the memory. Otherwise (it moved, or a shift also matched, or nothing was read in both), the
+    memory becomes the picture's rows and places (None where unread), so no remembered label is drawn.
   - The module docstring (step 7 rewrites its first lines) says that a covered seller or row keeps its labels as above.
 - `tests/test_market_deals.py`:
   - criterion 12: seller read, then `None` with the same title 0.5 seconds later: the labels stay, judged as that
@@ -219,7 +253,15 @@ The riskiest change, kept apart from the drawing it relies on, which step 4 made
     the same (text, colour, place) and counted; separately, the same with another row reading differently, with
     `first_row_visible` changed, with `last_row_visible` changed, and with one place fewer: the `None` row has no
     label. And decision 3: the mouse moving from row 2 (row 2 `None`) to row 3 (row 2 read again, row 3 `None`) keeps
-    row 3's label.
+    row 3's label. The rows in these cases are all different from one another, so no shift matches.
+  - The scroll the scroll bar does not show (condition c): 6 places, both scroll values False in both pictures, memory
+    `[X, X, X, Y, Y, Y]` (all read, X and Y with market prices), then the picture `[X, X, None, Y, Y, Y]`: place 2 has
+    no label and is not counted in the panel; the other places keep theirs.
+  - Nothing read in both (condition a): memory with places 0 to 2 read and 3 to 5 `None`, then a picture with places
+    0 to 2 `None` and 3 to 5 read: no remembered label is drawn at places 0 to 2.
+  - Condition (c) on its own terms: memory `[A, B, C, D, E, F]` all different, then `[A, B, None, D, E, F]` keeps C's
+    label at place 2 (criterion 13's case); memory `[A, B, C, D, E, F]` then `[A, None, None, None, None, None]` gives
+    no label at places 1 to 5, since shift −1 compares no pair and so is not ruled out.
   - The memory does not cross shops: shop A read whole, then shop B with a row `None` at the same place: no label there.
 - Done when: those tests pass, and all earlier ones still do.
 
@@ -325,3 +367,34 @@ page's numbers (3) and its label (6) are separate changes; the seller rule appea
   this item keeps its `show_market_value` declaration and drawing when it lands second.
 - **Step 4 changes what four existing Market Analyzer tests check.** They are named in step 4; any other existing test
   that fails there is a sign the change went further than the spec, and is looked at, not rewritten to pass.
+- **A row bought out under the pointer keeps its label for a while.** When the player buys a row while the pointer
+  rests on it, the row stays unread, the other rows have not changed, so the list counts as not moved and the
+  remembered row (not sold) keeps its label and its place in the panel's deal count until the mouse moves and the row
+  is read as sold. That briefly goes against criterion 6 (a sold row gets no label). Accepted: it lasts only while the
+  pointer stays still, and ends at the first picture in which the row is read.
+- **The rule for an unseen scroll (step 5) withholds labels where rows repeat**, and does not catch a jump of a whole
+  window or more between two pictures to rows that read the same as the remembered ones place for place. See the
+  spec's risk "A row under the mouse when the list has moved unseen".
+
+## Changes after plan review 1
+
+Plan review 1 said NOT DONE; the orchestrator checked its findings against the code and accepted all of them.
+
+- **Step 5, "the list has not moved"**: in the middle of a long list both scroll values are False before and after a
+  one-row wheel scroll (`player_shop.py:185-188`), so runs of identical rows could keep one row's label beside another.
+  The list now counts as not moved only when at least one place is read in both, the rows match with no shift, and they
+  match at no other shift from ±1 to ±(n − 1); otherwise no remembered label is drawn. New tests: the
+  `[X, X, X, Y, Y, Y]` sequence, nothing read in both, a shift with no pair compared, and criterion 13's case with
+  different rows still keeping its label. The spec's design, criterion 13 and its risk are changed to match.
+- **Step 4**: a test of the module's hookup for criteria 8 and 10 (`main.plugin.receive` of a `settings` message, then
+  `main.plugin.drawing(state)`), which fails if `plugin.settings` were read once at import.
+- **Step 3, criterion 11's test**: the sellers are named; "Seller B", the shop left out in the second case, is none of
+  the sellers of the four other sales.
+- **Wording**: "Before starting" no longer lists `_sound` as changed (the `null` background is handled in
+  `Drawing.of`), and says the configuration code is committed (c52861a) and the plan is written against it.
+  Decision 5 gives the real reason a print reaches the log (`Plugin.run` points `sys.stdout` at `sys.stderr`,
+  `plugin.py:138`, and the host sends standard error to the plugin's log).
+- **Risks**: a row bought out under the pointer keeps its label and deal count until the mouse moves (briefly against
+  criterion 6); and what the unseen-scroll rule still leaves.
+- **Before starting**: `tests/test_mac_overlay.py` is created by both this item (step 2) and the settings window item
+  (its step 3); whichever lands second extends it.

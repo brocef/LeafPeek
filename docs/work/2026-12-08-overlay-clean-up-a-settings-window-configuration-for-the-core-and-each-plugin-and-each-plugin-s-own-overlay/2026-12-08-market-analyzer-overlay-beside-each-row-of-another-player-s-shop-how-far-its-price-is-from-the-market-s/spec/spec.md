@@ -142,8 +142,13 @@ Every other row gets nothing: no label, no placeholder.
 **A row under the mouse.** The mouse over a row leaves it unread (`None`). The plugin remembers, for the shop on screen,
 the row last read at each place (and its `place`), and the list's `first_row_visible` and `last_row_visible`. The list
 has not moved when all of these hold against what is remembered: the same seller, the same number of places, the same
-`first_row_visible` and `last_row_visible` (None counts as a value, so None and None are the same), and every row read
-now the same as the one remembered at its place (name, price, items per bundle, stock and sold). While it has not moved,
+`first_row_visible` and `last_row_visible` (None counts as a value, so None and None are the same), at least one place
+read both now and in the memory, every row read now the same as the one remembered at its place (name, price, items per
+bundle, stock and sold), and the rows read now **not** also the same as the remembered ones shifted by any number of
+places from 1 to one less than the number of places, up or down (a shift is ruled out only by a pair of read rows that
+differ; a shift that compares no pair is not ruled out). The last condition is needed because in the middle of a long
+list both scroll values are False before and after a one-row scroll (`player_shop.py:185-188`), so with runs of
+identical rows the read rows can match their remembered places after a scroll. While it has not moved,
 an unread place stands in for its remembered row, which is judged as a read row would be, with today's settings and
 market price; so its label stays. When the list has moved, the memory is replaced by what is read now, and an unread
 place has no remembered row (so no label). A place read now always updates the memory.
@@ -182,7 +187,8 @@ like part of the window and hides chat text beneath it.
 Carrying it through: the host rebuilds shapes from a plugin's message and again from the view on the overlay's side
 (`leafpeek/host/plugins.py:100-111`, `leafpeek/host/screen.py:139`), and `asdict` writes `"background": null` for a text
 without one (`leafpeek/plugin.py:180`, `host/plugins.py:115`). `_sound` (`host/plugins.py:128-134`) refuses `null`
-today, so it accepts `null` for `background` only (meaning none) and checks any other value as a colour. A plugin of
+today, so the host accepts `null` for `background` only (meaning none; the plan does this in `Drawing.of`, leaving
+`_sound` as it is) and checks any other value as a colour. A plugin of
 another language may leave the key out.
 
 **Part of the plugin contract.** `docs/plugins.md` says so where it names the shapes (line 57: `Text` may have a
@@ -303,7 +309,10 @@ unless said.
 13. **A row under the mouse**: a shop read with all rows, then with one row `None` and every other row and both
     `first_row_visible` and `last_row_visible` the same, keeps that row's label (same text, colour and place) and its
     count in the panel. If instead another row reads differently, or `first_row_visible` or `last_row_visible`
-    changes, or the number of places changes, the unread row has no label.
+    changes, or the number of places changes, the unread row has no label. With 6 places remembered as
+    `[X, X, X, Y, Y, Y]` and then read as `[X, X, None, Y, Y, Y]` (scroll values unchanged), place 2 has no label,
+    since the rows read also match the memory shifted by one place; and when no place is read both now and in the
+    memory, no remembered label is drawn.
 14. **Bad thresholds**: with `good_deal_percent` 0 and `bad_deal_percent` 0, colours use −10 and 10, the panel has the
     red row naming them, and the plugin's log has the line once.
 15. **The backing through the host**: a plugin's `text` shape with `"background": "#ffffff"` and one with
@@ -340,10 +349,16 @@ unless said.
   labels go until it is read again. And for up to 2 seconds after one shop closes, another shop opened with its seller
   covered and its title covered or the same would be judged as the first one's (its listings and sales left out, and
   "your shop" if the first was). Both are short; accepted.
-- **A row under the mouse when the list has moved unseen.** The kept label rests on the other rows and the scroll
-  bar reading the same. When the scroll bar is not read (`None` both times) and the list scrolled to a part whose read
-  rows are exactly the remembered ones, a wrong label could stay. That needs identical rows at every read place;
-  accepted.
+- **A row under the mouse when the list has moved unseen.** The scroll values often do not show a scroll (both False
+  in the middle of a long list), so the kept label rests on the rows read. A scroll by fewer places than the window
+  shows leaves the rows read the same as the memory at that scroll's shift (each row reading as it did), so that shift
+  is not ruled out and no remembered label is drawn: for such scrolls the risk is a label withheld, never a wrong one.
+  Labels are withheld whenever rows repeat so that some shift cannot be ruled out (runs of identical rows, or so few
+  rows read that a shift compares none); the row gets its label again once the mouse moves off it and it is read. A
+  wrong label remains possible only when, between two pictures, the list jumps by the whole window or more (the scroll
+  bar dragged), the scroll values stay the same, every row read in the new part is the same as the one remembered at
+  its place, and every smaller shift is ruled out by the rows read. That needs a part of the list repeating the
+  remembered one place for place; accepted.
 - **Few observations**: with 3 shops a market price can rest on three listings; that is the existing rule, not this
   part's. The percent is only as good as it.
 - **The page and the overlay can differ** for the same listing: other days looked back, the shop's own sales, and
@@ -379,3 +394,20 @@ are applied here:
   contract in `docs/plugins.md`.
 - Left to other items: unknown shape keys across versions (the plugin architecture item); market-price rules across
   servers, old listings, one shop supplying all sales, and sale times (the Market Analyzer epic).
+
+## Changes after plan review 1
+
+Plan review 1 found that the rule for "the list has not moved" let a one-row scroll pass unseen: in the middle of a
+long list both scroll values are False before and after it (`player_shop.py:185-188`), so with runs of identical rows
+one row's kept label could stand beside another. The orchestrator's decision is applied here:
+
+- **"Which rows get a label"**: the list counts as not moved only when at least one place is read both now and in the
+  memory, the rows read match their remembered places, and they do not also match the memory shifted by 1 up to one
+  less than the number of places, either way. Otherwise no remembered label is drawn.
+- **Criterion 13** gains the `[X, X, X, Y, Y, Y]` case and the case with no place read in both.
+- **The risk "A row under the mouse when the list has moved unseen"** no longer says it needs an unreadable scroll
+  bar. It now says what remains: a scroll by fewer places than the window shows can no longer keep a wrong label, only
+  withhold one where rows repeat; a wrong label needs a jump of the whole window or more to rows that read the same
+  place for place.
+- **"Carrying it through"** says where the `null` background is accepted (`Drawing.of`; `_sound` unchanged), to agree
+  with the plan.
