@@ -1,12 +1,29 @@
-"""Shared test helpers, and what keeps the tests out of the owner's data folder."""
+"""Shared test helpers, and what keeps the tests away from the owner's files.
+
+Two guards are in place for the whole session, whichever test or thread acts:
+- `keeping._change`, the one function the limits delete and rename through, refuses any path outside pytest's base temporary
+  folder (`_guard`);
+- any write, new folder, rename or deletion that the test process itself makes, through Python or `cv2.imwrite`, is refused in
+  the owner's LeafPeek and data folders, and anywhere in the home folder outside the repository (`pytest_configure`).
+A refusal raises `OwnerDataTouched` before anything changes. Removing or renaming a symbolic link is checked where the link is,
+not where it points. Not checked: writes through a folder handle (os.open with dir_fd) and changes through a file already open
+(fchmod, fchown, futimes). Every thread a test starts is joined when it ends, and every thread left is joined after the last test,
+so that a refusal, or a thread that does not end, fails that test or the whole run; threads that Python's threading module did not
+start cannot be joined and are passed over.
+"""
 
 import os
+import sys
+import tempfile
+import threading
 import time
+from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
-from leafpeek.frames import keeping
+from leafpeek.frames import data, keeping
 from leafpeek.platform.base import Frame, GameWindow, Rect, Size
 
 
@@ -49,10 +66,135 @@ def _inside(path: str, base: str) -> bool:
     return os.path.commonpath([path, base]) == base
 
 
+# What the write guard protects, as real paths (symbolic links resolved), worked out once in pytest_configure.
+OWNER: list[str] = []  # the owner's LeafPeek folder, ~/LeafPeekData, and the data folder the owner's core settings name
+EXTRA: list[str] = []  # folders a test protects for its own check; treated like OWNER
+HOME = ""  # the home folder: protected except for ALLOWED and __pycache__ folders
+ALLOWED: list[str] = []  # the repository and pytest's base temporary folder
+
+
+def owner_data_folder(leafpeek: Path) -> Path:
+    """The data folder that the core's settings in `leafpeek` name, by the rules of `data.chosen_data_folder`, but without making
+    it, and without fixing the answer for the whole process as `data.data_folder()` does."""
+    from leafpeek.host.settings import read_values
+
+    value = read_values(leafpeek / "settings" / "core.yaml").get("data_folder", "")
+    if isinstance(value, str) and value and (value.startswith("~") or Path(value).expanduser().is_absolute()):
+        return Path(value).expanduser()
+    return leafpeek
+
+
+def _protected(real: str) -> bool:
+    if any(_inside(real, folder) for folder in OWNER + EXTRA):
+        return True
+    return bool(HOME) and _inside(real, HOME) and not any(_inside(real, folder) for folder in ALLOWED) and "__pycache__" not in Path(real).parts
+
+
+def _real(path: str, itself: bool) -> str:
+    """`path` with its symbolic links resolved. With `itself`, the last part is left as it is, for a change made to the name
+    itself (removing or renaming a symbolic link changes the folder the link is in, not the file it points to)."""
+    if itself:
+        folder, name = os.path.split(path.rstrip(os.sep) or path)
+        if name not in ("", ".", ".."):
+            return os.path.join(os.path.realpath(folder), name)
+    return os.path.realpath(path)
+
+
+def refused(path, itself: bool = False) -> bool:
+    """Whether the write guard refuses to let the tests change `path` (with `itself`, the name itself, not what it points to)."""
+    return _protected(_real(os.fsdecode(os.fspath(path)), itself))
+
+
+def _refuse(what: str, real: str) -> None:
+    REFUSED.append(f"{what} {real}")
+    raise OwnerDataTouched(f"the tests may not change {real} ({what})")
+
+
+# How each path is checked: "through" a symbolic link at its end (the change reaches the file the link points to), the name
+# "itself" (the change is to the folder entry: a link is removed, renamed or replaced, not followed), or "both", for the events
+# whose arguments do not say whether the link is followed (os.chmod, os.chown and os.utime serve lchmod, lchown and
+# follow_symlinks=False as well).
+_THROUGH, _ITSELF, _BOTH = (False,), (True,), (True, False)
+
+# The audit events that change the disk, with the place in their arguments of each path and of its folder handle (dir_fd), and
+# how the path is checked. "open" and "sqlite3.connect" are read by hand, and checked through links, as cv2.imwrite is.
+_CHANGES = {
+    "os.mkdir": [(0, 2, _THROUGH)], "os.rename": [(0, 2, _ITSELF), (1, 3, _ITSELF)], "os.remove": [(0, 1, _ITSELF)],
+    "os.rmdir": [(0, 1, _ITSELF)], "os.truncate": [(0, None, _THROUGH)], "os.symlink": [(1, 2, _ITSELF)],
+    "os.link": [(0, 2, _THROUGH), (1, 3, _ITSELF)], "os.chmod": [(0, 2, _BOTH)], "os.chown": [(0, 3, _BOTH)],
+    "os.chflags": [(0, None, _THROUGH)], "os.lchflags": [(0, None, _ITSELF)], "os.utime": [(0, 3, _BOTH)],
+    "shutil.rmtree": [(0, 1, _BOTH)],
+}
+_WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+
+
+def _check(event: str, path, folder_handle=None, how=_THROUGH) -> None:
+    if path is None or isinstance(path, int):  # an open file, not a path
+        return
+    path = os.fsdecode(os.fspath(path))
+    if isinstance(folder_handle, int) and folder_handle >= 0 and not os.path.isabs(path):
+        return  # a name inside a folder opened earlier (shutil.rmtree works so; its own event carried the whole path)
+    for itself in how:
+        real = _real(path, itself)
+        if _protected(real):
+            _refuse(event, real)
+
+
+def _audit(event: str, args: tuple) -> None:
+    if event == "open":
+        path, mode, flags = args
+        if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & _WRITING):
+            _check(event, path)
+    elif event == "sqlite3.connect":
+        name = args[0]
+        if isinstance(name, (str, bytes)) or hasattr(name, "__fspath__"):
+            name = os.fsdecode(os.fspath(name))
+            if name not in ("", ":memory:"):
+                _check(event, name[len("file:"):].split("?")[0] if name.startswith("file:") else name)
+    elif event in _CHANGES:
+        for at, handle, how in _CHANGES[event]:
+            _check(event, args[at], None if handle is None else args[handle], how)
+
+
+_installed = [False]
+
+
+@pytest.hookimpl(trylast=True)  # after pytest's own plugins, so that its base temporary folder is known
+def pytest_configure(config):
+    """Sets up the write guard, once, before any test is collected: an audit hook (Python's own report of each file opened for
+    writing, folder made, rename and deletion) and a `cv2.imwrite` that checks its path first, since it writes in C++ without
+    an audit event. Neither is ever taken down."""
+    global HOME
+    if _installed[0]:
+        return
+    home = os.path.realpath(Path.home())
+    temporary = os.path.realpath(tempfile.gettempdir())
+    if _inside(temporary, home):
+        pytest.exit(f"Python's temporary folder {temporary} is inside the home folder {home}, where the tests may not write; "
+                    "set TMPDIR to a folder outside it", returncode=pytest.ExitCode.USAGE_ERROR)
+    leafpeek = data.leafpeek_folder()  # LEAFPEEK_DATA as it is before any test changes it
+    for folder in (leafpeek, Path.home() / "LeafPeekData", owner_data_folder(leafpeek)):
+        if os.path.realpath(folder) not in OWNER:
+            OWNER.append(os.path.realpath(folder))
+    HOME = home
+    ALLOWED[:] = [os.path.realpath(Path(__file__).resolve().parent.parent), os.path.realpath(config._tmp_path_factory.getbasetemp())]
+    sys.addaudithook(_audit)
+    real_imwrite = cv2.imwrite
+
+    def imwrite(filename, *args, **kwargs):
+        _check("cv2.imwrite", filename)
+        return real_imwrite(filename, *args, **kwargs)
+
+    imwrite.guard = True
+    cv2.imwrite = imwrite
+    _installed[0] = True
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _guard(tmp_path_factory):
     """For the whole session, `keeping._change`, the one function the limit's code changes the disk through, refuses any path
-    outside pytest's base temporary folder, whichever test or thread asks, and whatever LEAFPEEK_DATA says."""
+    outside pytest's base temporary folder, whichever test or thread asks, and whatever LEAFPEEK_DATA says. (The write guard,
+    for every other way of writing, is set up earlier, in pytest_configure.)"""
     base = os.path.realpath(tmp_path_factory.getbasetemp())
     real = keeping._change
 
@@ -71,21 +213,52 @@ def _guard(tmp_path_factory):
     return guarded
 
 
+def _dummy(thread: threading.Thread) -> bool:
+    """Whether `thread` is a stand-in that threading made for a thread it did not start, when that thread asked for
+    threading.current_thread() (a thread started by _thread.start_new_thread, or by C code, such as a callback of the system's
+    screen capture). It cannot be joined, so the checks pass over it."""
+    return isinstance(thread, threading._DummyThread)
+
+
+TEST_THREAD_WAIT = 5  # seconds the threads a test started, together, may take to end after it
+
+
 @pytest.fixture(autouse=True)
 def _nothing_refused(_guard):
-    """Fails a test after which the guard has refused something (a thread of its own included), or that left `_change` replaced."""
+    """After each test (and its own fixtures), joins every thread it started, daemon or not, for TEST_THREAD_WAIT seconds in all,
+    so that what they do is counted against this test and not a later one. Then fails the test, once, naming everything wrong:
+    a thread still running, a change the guard refused (a thread of its own included), or `_change` left replaced."""
+    before = set(threading.enumerate())
     yield
-    replaced = keeping._change is not _guard
+    deadline = time.monotonic() + TEST_THREAD_WAIT
+    started = [t for t in threading.enumerate() if t not in before and t is not threading.current_thread() and not _dummy(t)]
+    for thread in started:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    problems = [f"the thread {t.name} was still running {TEST_THREAD_WAIT} seconds after its test ended" for t in started if t.is_alive()]
     new, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
     if new:
-        pytest.fail("the guard refused changes outside the tests' temporary folders: " + "; ".join(new), pytrace=False)
-    if replaced:
-        pytest.fail("keeping._change was replaced and not put back", pytrace=False)
+        problems.append("the guard refused changes outside the tests' temporary folders: " + "; ".join(new))
+    if keeping._change is not _guard:
+        problems.append("keeping._change was replaced and not put back")
+    if problems:
+        pytest.fail("; ".join(problems), pytrace=False)
+
+
+SESSION_THREAD_WAIT = 10  # seconds the threads still running after the last test, together, may take to end
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """A refusal made by a thread after its test ended fails the whole run."""
-    late = REFUSED[_reported[0]:]
+    """After the last test, joins every thread still running, daemon or not, for SESSION_THREAD_WAIT seconds in all. A thread
+    still running then, or a refusal no test has failed for yet (a thread's, after its test ended), fails the whole run."""
+    deadline = time.monotonic() + SESSION_THREAD_WAIT
+    running = [t for t in threading.enumerate() if t is not threading.current_thread() and not _dummy(t)]
+    for thread in running:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    still = [t.name for t in running if t.is_alive()]
+    late, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
+    if still:
+        print(f"\nthe threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
     if late:
         print("\nthe guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
+    if (still or late) and session.exitstatus == 0:  # any other status already says the run failed, or why it stopped
         session.exitstatus = 1

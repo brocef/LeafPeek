@@ -81,6 +81,10 @@ hook alone does not see a debug picture's `.png`.
 - A file removed through `os.unlink(name, dir_fd=...)` with a relative name. `shutil.rmtree` works this way, and the
   guard refuses it at its own "shutil.rmtree" event, which carries the whole path. A relative name with a folder
   handle cannot be resolved to a path, so it is let through.
+- Writes through a folder handle: `os.open(name, flags, dir_fd=...)`. The "open" audit event does not carry the folder
+  handle, so the name cannot be placed. Nothing in LeafPeek or its tests writes this way. (Added after review 1.)
+- Changes through a file already open: `os.fchmod`, `os.fchown`, `os.futimes` (and `os.utime`, `os.chmod` or
+  `os.chown` given an open file instead of a path). These name no path. (Added after review 1.)
 - Reading. Tests marked `owner_data` read the owner's recordings; reading stays allowed everywhere.
 - Changing the screenshot or debug-picture limits, or `keeping._change`.
 
@@ -185,3 +189,69 @@ run's base temporary folder; the outer test checks it afterwards and removes it.
   seconds. They need `leafpeek` importable in the subprocess, done as `tests/test_logs.py:484-485` does.
 - **The owner's settings file names a data folder that does not exist.** The guard protects the path anyway; it does
   not make it.
+
+## Changes after plan review 1
+
+Plan review 1 (comment of 2026-12-09T16:56:12Z) asked for twelve edits. They change this spec as follows; where a
+section above says otherwise, this section wins.
+
+1. **Daemon threads.** Measured again before building (2026-12-09, at efff7c4, a record-only plugin, whole suite):
+   no non-daemon thread outlived its test. New daemon threads were still alive after 11 tests; all ended within 3
+   seconds except one, the `leafpeek engine` thread of `tests/test_engine.py::test_stop_returns_soon_while_a_capture_is_waiting`,
+   which sleeps 30 seconds on purpose. That test now releases its thread when it ends. So Goal 2 and Design 2 cover
+   **every** new thread, daemon or not, and Goal 3 and Design 3 join **every** remaining thread, daemon or not. The
+   Non-goal about daemon threads after `pytest_sessionfinish` now covers only a daemon thread started after that
+   point (none is).
+2. **Criterion 10** no longer holds `RecordingWriter` (the folder is worked out before it is called, so that test
+   could not fail on the old code). It replaces `leafpeek.frames.clips.data.recording_path` with a wrapper that notes
+   the thread that called it, and asserts every call was made on the test's own thread; it also checks the recording
+   is in folder one. It fails on the old code.
+3. **The write guard is in place before collection**: it is set up in `pytest_configure`, not in the session fixture
+   `_guard` (which still replaces `keeping._change`, as before). `tests/test_browser_recordings.py` no longer calls
+   `data.data_folder()` when it is imported (that made the data folder and fixed the process's answer); it uses the
+   same no-making lookup as the guard.
+4. **Folder handles.** A remove, rmdir, unlink, mkdir or similar event is let through unchecked only when its folder
+   handle (`dir_fd`) is 0 or more and its path is relative. A relative path with `dir_fd` -1 or None is resolved
+   against the current folder and checked.
+5. `_nothing_refused` collects the threads still running, the new refusals and a replaced `_change` first, moves
+   `_reported` forward, and then fails the test once, with one message naming all of them.
+6. Events: "os.link" checks both paths; "os.symlink" checks only the new path; "os.chown", "os.chflags" and
+   "os.lchflags" are added.
+7. The `data_folder` value in the owner's `settings/core.yaml` is protected only when `chosen_data_folder` would use
+   it (a non-empty string that starts with `~` or is a whole path), without making the folder.
+8. `pytest_sessionfinish` sets the exit status to 1 only when it is 0, so it never hides another status.
+9. At the start of the session, the run ends with a clear message if Python's temporary folder
+   (`tempfile.gettempdir()`) is inside the home folder. It is never allowed.
+10. Inner runs use `pytester.runpytest_subprocess` only. pytester gives each inner run a home folder of its own
+    (`HOME` set to its temporary folder), so the inner guard's "home folder" is that folder.
+11. AGENTS.md says what the guard covers: writes made by the test process itself, through Python or `cv2.imwrite`;
+    not programs it starts, not other C code, not SQLite's `ATTACH`.
+12. `Clips.save` works out the recording's folder before it sets `self._queue`, so a failure there leaves nothing
+    half-started.
+
+## Changes after review 1
+
+Review 1 (`review/round-1.md`, rejected) and the orchestrator's decisions there change this spec as follows; where a
+section above says otherwise, this section wins.
+
+1. **Symbolic links (finding A).** A change made to a name itself is checked where the name is: the folder holding it
+   is resolved, the last part is not. This covers `os.remove`, `os.rmdir`, both paths of `os.rename`, the new path of
+   `os.symlink` and of `os.link`, and `os.lchflags`. So removing or renaming a symbolic link in a protected folder is
+   refused even when the link points elsewhere. Changes that reach through a link to the file it points to are checked
+   at that file, as before: `open` for writing, `cv2.imwrite`, `sqlite3.connect`, `os.mkdir`, `os.truncate`,
+   `os.chflags` and the existing path of `os.link`. `os.chmod`, `os.chown` and `os.utime` serve `lchmod`, `lchown` and
+   `follow_symlinks=False` as well, and their audit events do not say which, so both places are checked; so is
+   `shutil.rmtree`'s. The refusal names the path that was refused. Criterion 2's test gains two cases: a symbolic link
+   in the protected folder, pointing to a file in a `tempfile.mkdtemp()` folder, removed, and renamed out of the folder.
+2. **Threads that threading did not start (finding B).** A thread started outside Python's threading module (by
+   `_thread.start_new_thread`, or by C code such as a screen-capture callback) gets a stand-in `threading._DummyThread`
+   when it calls `threading.current_thread()`, and such a stand-in cannot be joined. Both join loops pass over them. A
+   new test (`test_a_thread_started_outside_threading_does_not_break_the_checks`) starts one during a test and one after
+   the last test, in an inner run, which must pass with exit status 0.
+3. **Not checked (finding E):** writes through a folder handle and changes through an already-open file, named in the
+   Non-goals and in AGENTS.md.
+4. **Criterion 12, restated (finding C).** The whole suite passes with the same 4 skips and no test identifier lost, and
+   takes no more than 10% longer than before the change, plus the time of the new tests themselves. The waits for
+   threads that used to run on after their tests ended are expected and are recorded, not counted. The before and after
+   times are measured back to back, alternating three times each (before, after, before, after, before, after) with
+   no other test suite running, and the medians compared. The 364 seconds above no longer applies.

@@ -201,3 +201,51 @@ Done when: the edits are made and `tcw validate` is clean.
 4. *Refuse `sqlite3.connect` in protected folders, even to read?* Yes. SQLite may write a journal even when only reading,
    and no test opens a database in the owner's folders (the whole-suite run in step 3 confirms it).
 5. *Item A?* Its remainder is in this item. Close A once this item reaches completed (a comment on A says so).
+
+## Changes after plan review 1
+
+The twelve edits of plan review 1 (comment of 2026-12-09T16:56:12Z), as this plan now takes them. The spec's section of
+the same name gives the reasons; where a step above says otherwise, this section wins.
+
+1. Before step 1, after the baseline: the record-only thread measurement (`threadprobe` in the scratch folder) over the
+   whole suite, counting new daemon threads still alive after each test and whether they end within 5 seconds. Result:
+   only `tests/test_engine.py::test_stop_returns_soon_while_a_capture_is_waiting` left one past 5 seconds; that test
+   now lets its thread end when it ends. Steps 1 and 2 therefore join daemon threads as well.
+2. Step 4's test wraps `data.recording_path` (as `leafpeek.frames.clips` sees it) to note the calling thread, and is run
+   once on the old `clips.py` to show it fails.
+3. Step 3: the audit hook, `cv2.imwrite`'s replacement and the protected folders are set up in a `pytest_configure`
+   hook (`trylast`, so pytest's own temporary-folder plugin is ready), once. `tests/test_browser_recordings.py:15`
+   uses `conftest.owner_data_folder()`, which reads the setting without making anything.
+4. Step 3: `dir_fd` is skipped only when it is an int of 0 or more and the path is relative.
+5. Step 1: `_nothing_refused` gathers everything, moves `_reported` forward, then calls `pytest.fail` once.
+6. Step 3: "os.link" both paths, "os.symlink" the new path only; add "os.chown", "os.chflags", "os.lchflags".
+7. Step 3: `owner_data_folder` applies `chosen_data_folder`'s rules except the `mkdir`.
+8. Step 2: `session.exitstatus = 1` only when it is 0.
+9. Step 3: `pytest_configure` ends the run (`pytest.exit`, usage error) if `tempfile.gettempdir()` is inside the home
+   folder. One more inner-run test shows it:
+   `test_a_temporary_folder_inside_the_home_folder_ends_the_run` (so the whole suite gains 19 items, not 18).
+10. Every inner run uses `runpytest_subprocess`; pytester sets `HOME` to its own folder for it.
+11. Step 5's AGENTS.md bullet says the guard covers the test process's own writes (Python-level and `cv2.imwrite`),
+    not programs it starts, other C code or SQLite `ATTACH`.
+12. Step 4: `Clips.save` works out the path before it sets `self._queue`.
+
+## Changes after review 1
+
+Review 1 (`review/round-1.md`, rejected) and the orchestrator's decisions there, as implement round 2 takes them. The
+spec's section of the same name gives the reasons; where a step above says otherwise, this section wins.
+
+1. Step 3 (finding A): each audit event's path is checked through a link at its end (open, `cv2.imwrite`,
+   `sqlite3.connect`, `os.mkdir`, `os.truncate`, `os.chflags`, the existing path of `os.link`), at the name itself
+   (`os.remove`, `os.rmdir`, both paths of `os.rename`, the new path of `os.symlink` and `os.link`, `os.lchflags`),
+   or both (`os.chmod`, `os.chown`, `os.utime`, whose events do not say whether the link is followed, and
+   `shutil.rmtree`). "The name itself" means the folder holding it is resolved and the last part is not. `_refuse`
+   is given the path that was refused. The `protected` fixture gains `link`, a symbolic link to a file in a second
+   `tempfile.mkdtemp()` folder, and criterion 2's test gains "os.remove of a link to elsewhere" and "os.rename of a
+   link to elsewhere" (renamed out of the protected folder, so only the old name can refuse it). Both fail first.
+2. Steps 1 and 2 (finding B): both join loops pass over `threading._DummyThread`. New inner-run test
+   `test_a_thread_started_outside_threading_does_not_break_the_checks`, failing first.
+3. Step 5 (finding E): the Non-goals and the AGENTS.md bullet name writes through a folder handle and changes through
+   an already-open file.
+4. Verification (criterion 12, restated): HEAD (efff7c4, in a git worktree in the scratch folder, run with `PYTHONPATH`
+   set to it and `leafpeek.__file__` checked) and the working tree, run back to back, alternating three times each,
+   with nothing else running; the medians compared, against 10% plus the new tests' own time, measured alone.

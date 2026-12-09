@@ -1,11 +1,15 @@
-"""The tests' own safety: every test without the `owner_data` marker gets a temporary data folder, and the guard in
-conftest.py refuses any change the limit's code would make outside the tests' temporary folders."""
+"""The tests' own safety: every test without the `owner_data` marker gets a temporary data folder; the guards in conftest.py
+refuse any change the limit's code would make outside the tests' temporary folders, and any write in the owner's folders or in
+the home folder outside the repository; and a thread that is refused, or does not end, fails its test or the whole run."""
 
 import os
 import shutil
+import sqlite3
 import tempfile
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
 import conftest
@@ -49,3 +53,269 @@ def test_the_guard_passes_a_change_inside_the_temporary_folders_on(tmp_path):
 
 def test_the_guard_is_in_place():
     assert getattr(keeping._change, "guard", False)
+    assert getattr(cv2.imwrite, "guard", False)
+
+
+@pytest.fixture
+def protected():
+    """A folder outside the temporary folders, holding a.txt, sub/ and `link`, that the write guard protects during the test.
+    `link` is a symbolic link to a file in a second folder, which nothing protects: removing or renaming the link changes the
+    protected folder, though the file it points to is elsewhere. The refusals the test asks for are taken back from REFUSED
+    afterwards, and both folders are removed once the first is no longer protected."""
+    folder = Path(os.path.realpath(tempfile.mkdtemp()))
+    elsewhere = Path(os.path.realpath(tempfile.mkdtemp()))
+    (folder / "a.txt").write_bytes(b"a")
+    (folder / "sub").mkdir()
+    (elsewhere / "target.txt").write_bytes(b"t")
+    (folder / "link").symlink_to(elsewhere / "target.txt")
+    before = len(conftest.REFUSED)
+    conftest.EXTRA.append(str(folder))
+    try:
+        yield folder
+    finally:
+        conftest.EXTRA.remove(str(folder))
+        del conftest.REFUSED[before:]
+        shutil.rmtree(folder)
+        shutil.rmtree(elsewhere)
+
+
+def _state(folder):
+    link = folder / "link"
+    return (sorted(str(p.relative_to(folder)) for p in folder.rglob("*")), (folder / "a.txt").read_bytes(),
+            link.is_symlink() and os.readlink(link), link.read_bytes())
+
+
+def test_the_guard_s_protected_places(tmp_path_factory):
+    home = Path.home()
+    assert conftest.refused(home / "LeafPeekData" / "debug" / "x.png")
+    assert conftest.refused(home / "Documents" / "x.txt")
+    assert conftest.refused(Path(conftest.OWNER[0]) / "x.txt")
+    assert not conftest.refused(Path(conftest.__file__))  # the repository
+    assert not conftest.refused(tmp_path_factory.getbasetemp() / "x.txt")
+    assert not conftest.refused(home / "x" / "__pycache__" / "y.pyc")
+
+
+WRITES = {
+    "open for writing": lambda f: open(f / "new.txt", "w"),
+    "Path.write_text": lambda f: (f / "a.txt").write_text("x"),
+    "Path.mkdir": lambda f: (f / "new").mkdir(),
+    "os.open": lambda f: os.open(f / "new.bin", os.O_CREAT | os.O_WRONLY),
+    "cv2.imwrite": lambda f: cv2.imwrite(str(f / "new.png"), np.zeros((2, 2, 3), np.uint8)),
+    "os.remove": lambda f: os.remove(f / "a.txt"),
+    "os.rename": lambda f: os.rename(f / "a.txt", f / "b.txt"),
+    "shutil.rmtree": lambda f: shutil.rmtree(f / "sub"),
+    "sqlite3.connect": lambda f: sqlite3.connect(f / "new.sqlite3"),
+    "os.remove of a link to elsewhere": lambda f: os.remove(f / "link"),
+    "os.rename of a link to elsewhere": lambda f: os.rename(f / "link", Path(os.readlink(f / "link")).parent / "moved"),  # moved out
+    "os.lchmod of a link to elsewhere": lambda f: os.chmod(f / "link", 0o600, follow_symlinks=False),
+}
+
+
+@pytest.mark.parametrize("write", WRITES.values(), ids=WRITES.keys())
+def test_the_guard_refuses_writing_in_a_protected_folder(protected, write):
+    before, refusals = _state(protected), len(conftest.REFUSED)
+    caught_by_exception = False
+    with pytest.raises(conftest.OwnerDataTouched):
+        try:
+            write(protected)
+        except Exception:  # what the code's own handlers catch; the refusal must get past them
+            caught_by_exception = True
+    assert not caught_by_exception
+    assert _state(protected) == before
+    assert len(conftest.REFUSED) == refusals + 1 and str(protected) in conftest.REFUSED[-1]
+
+
+def test_the_guard_lets_tests_read_a_protected_folder(protected):
+    refusals = len(conftest.REFUSED)
+    with open(protected / "a.txt") as file:
+        assert file.read() == "a"
+    assert sorted(os.listdir(protected)) == ["a.txt", "link", "sub"]
+    assert (protected / "a.txt").exists()
+    assert cv2.imread(str(protected / "a.txt")) is None  # not a picture, but read without a refusal
+    assert len(conftest.REFUSED) == refusals
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")  # the thread ends with its refusal, as asked
+def test_a_debug_picture_saved_on_a_thread_into_a_protected_folder_is_refused(protected, monkeypatch):
+    from conftest import make_frame
+    from leafpeek.engine.inputs import Observation
+    from leafpeek.host import diagnostics
+
+    monkeypatch.setenv("LEAFPEEK_DATA", str(protected))
+    frame = make_frame()
+    refusals = len(conftest.REFUSED)
+    diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}).join(5)
+    assert not (protected / "debug").exists()
+    assert any(str(protected) in refusal for refusal in conftest.REFUSED[refusals:])
+
+
+# The checks after each test and at the end of the session are shown in pytest runs of their own ("inner runs"), each in a
+# subprocess with a copy of conftest.py. Every folder an inner run is asked to change is made here with tempfile.mkdtemp(),
+# outside every home folder and outside the inner run's temporary folders.
+
+def _inner(pytester, monkeypatch, tests: str, settings: str = ""):
+    """Runs `tests` as test_inner.py in a pytest of its own, with conftest.py plus `settings`. pytester gives that run a home
+    folder of its own (HOME is its temporary folder). Only the subprocess form is used, never the in-process one."""
+    pytester.makeconftest(Path(conftest.__file__).read_text(encoding="utf-8") + settings)
+    pytester.makepyfile(test_inner=tests)
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(Path(keeping.__file__).parents[2]), os.environ.get("PYTHONPATH")])))
+    return pytester.runpytest_subprocess(timeout=60)
+
+
+@pytest.fixture
+def target(monkeypatch):
+    """A folder outside the temporary folders, holding a dot capture folder, named to inner runs by GUARD_TARGET."""
+    folder = Path(tempfile.mkdtemp())
+    dot = folder / "recordings" / f".capture-{20261201:08}-{1:06}.deleting"
+    (dot / "frames").mkdir(parents=True)
+    monkeypatch.setenv("GUARD_TARGET", str(folder))
+    yield dot
+    shutil.rmtree(folder)
+
+
+DELETE_LATER = """
+import os, threading, time
+from pathlib import Path
+from leafpeek.frames import keeping
+
+def delete_later(wait):
+    def run():
+        time.sleep(wait)
+        recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
+        try:
+            keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
+        except BaseException:
+            pass  # the thread ends quietly; the guard has noted the refusal
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
+"""
+
+
+def test_a_thread_s_refusal_fails_its_own_test(pytester, monkeypatch, target):
+    result = _inner(pytester, monkeypatch, DELETE_LATER + """
+def test_one():
+    delete_later(0.3)
+
+def test_two():
+    time.sleep(1)
+""")
+    assert result.ret != 0
+    errors = [line for line in result.outlines if line.startswith("ERROR")]
+    assert any("test_inner.py::test_one" in line for line in errors), result.outlines
+    assert not any("test_two" in line for line in errors), result.outlines
+    assert result.parseoutcomes()["passed"] == 2
+    assert target.is_dir()
+
+
+def test_a_thread_still_running_after_its_test_fails_that_test(pytester, monkeypatch):
+    result = _inner(pytester, monkeypatch, """
+import threading, time
+
+def test_slow():
+    threading.Thread(target=time.sleep, args=(2,), name="slow helper").start()
+""", settings="\nTEST_THREAD_WAIT = 0.2\n")
+    assert result.ret != 0
+    assert "slow helper" in result.stdout.str() and "was still running" in result.stdout.str()
+
+
+def _late(body: str) -> str:
+    """An inner test file whose one test uses a session fixture that starts a thread, running `body`, after the last test."""
+    return DELETE_LATER + f"""
+import pytest
+
+@pytest.fixture(scope="session")
+def late():
+    yield
+    def run():
+{body}
+    threading.Thread(target=run, name="late helper").start()
+
+def test_uses_it(late):
+    pass
+"""
+
+
+@pytest.fixture
+def write_target(monkeypatch):
+    """A second folder outside the temporary folders, named to inner runs by GUARD_WRITE_TARGET."""
+    folder = Path(os.path.realpath(tempfile.mkdtemp()))
+    monkeypatch.setenv("GUARD_WRITE_TARGET", str(folder))
+    yield folder
+    shutil.rmtree(folder)
+
+
+def test_a_late_thread_fails_the_run(pytester, monkeypatch, target, write_target):
+    result = _inner(pytester, monkeypatch, """
+import conftest, os
+conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this inner run
+""" + _late("""
+        time.sleep(0.3)
+        recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
+        try:
+            keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
+        except BaseException:
+            pass
+        try:
+            open(Path(os.environ["GUARD_WRITE_TARGET"]) / "late.txt", "w").close()
+        except BaseException:
+            pass
+"""))
+    assert result.ret == 1, result.stdout.str()
+    outcomes = result.parseoutcomes()
+    assert outcomes["passed"] == 1 and "failed" not in outcomes and "errors" not in outcomes
+    output = result.stdout.str()
+    assert "after their tests ended" in output and str(target) in output and str(write_target / "late.txt") in output
+    assert target.is_dir() and list(write_target.iterdir()) == []
+
+
+def test_a_thread_still_running_at_the_end_fails_the_run(pytester, monkeypatch):
+    result = _inner(pytester, monkeypatch, _late("        time.sleep(3)\n"), settings="\nSESSION_THREAD_WAIT = 0.3\n")
+    assert result.ret == 1
+    assert "late helper" in result.stdout.str()
+
+
+def test_a_clean_inner_run_exits_0(pytester, monkeypatch):
+    result = _inner(pytester, monkeypatch, _late("        time.sleep(0.1)\n") + """
+def test_with_a_quick_thread():
+    threading.Thread(target=lambda: None).start()
+""")
+    assert result.ret == 0, result.stdout.str()
+
+
+def test_a_temporary_folder_inside_the_home_folder_ends_the_run(pytester, monkeypatch):
+    inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder
+    inside.mkdir()
+    monkeypatch.setenv("TMPDIR", str(inside))
+    result = _inner(pytester, monkeypatch, "def test_nothing():\n    pass\n")
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    assert "is inside the home folder" in result.stderr.str() + result.stdout.str()
+
+
+def test_a_thread_started_outside_threading_does_not_break_the_checks(pytester, monkeypatch):
+    # A thread that Python's threading module did not start (here by _thread.start_new_thread; in a live run, a callback of the
+    # system's screen capture could be one) gets a stand-in Thread object, a "dummy thread", when it asks for
+    # threading.current_thread(). A dummy thread cannot be joined, so the checks must pass over it, after a test and at the end.
+    result = _inner(pytester, monkeypatch, """
+import _thread, threading, time
+import pytest
+
+def outside_thread():
+    asked = threading.Event()
+    def run():
+        threading.current_thread()  # makes the dummy thread
+        asked.set()
+        time.sleep(0.5)  # still running when the test, or the session, ends
+    _thread.start_new_thread(run, ())
+    asked.wait(5)
+
+@pytest.fixture(scope="session")
+def at_the_end():
+    yield
+    outside_thread()
+
+def test_it(at_the_end):
+    outside_thread()
+""")
+    assert result.ret == 0, result.stdout.str()
+    assert result.parseoutcomes() == {"passed": 1}, result.stdout.str()

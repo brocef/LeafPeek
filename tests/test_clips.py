@@ -603,3 +603,28 @@ def test_a_debug_picture_keeps_the_folder_it_was_asked_in(clips, monkeypatch, tm
     thread.join(5)
     assert len(_stems(folder)) == 1 and not set(old) & set(_stems(folder))  # the limit, 1, applied to the first folder: only the new one
     assert len(_stems(other / "debug")) == 2  # untouched
+
+
+def test_an_automatic_recording_keeps_the_folder_it_was_asked_in(clips, monkeypatch, tmp_path):
+    """The recording's folder is worked out when save() is called, not on the writer's thread, which could otherwise see a data
+    folder changed in the meantime (a test's ended, for example)."""
+    from leafpeek.frames import clips as clips_module
+
+    callers = []
+    real = clips_module.data.recording_path
+
+    def noting(name):
+        callers.append(threading.current_thread())
+        return real(name)
+
+    monkeypatch.setattr(clips_module.data, "recording_path", noting)
+    clips.run(1)
+    clips.save("x")
+    name = clips.saving
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "two"))
+    with clips._lock:
+        clips._finish()
+    clips._writer.join(5)
+    assert callers and all(thread is threading.current_thread() for thread in callers), [t.name for t in callers]
+    assert (tmp_path / "recordings" / name).is_dir()
+    assert not (tmp_path / "two" / "recordings").exists()

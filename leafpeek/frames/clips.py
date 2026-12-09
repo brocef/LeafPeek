@@ -11,6 +11,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 
 from leafpeek.engine.inputs import FrameInput, Observation, Stopped
 from leafpeek.frames import data, keeping
@@ -68,11 +69,14 @@ class Clips(FrameInput):
             self._until = max(self._until, math.inf if until_closed else self._kept[-1].time + self._after)
             if self._queue is not None:
                 return
-            self.saving = f"auto-{what}-{datetime.now():%Y%m%d-%H%M%S}"
-            self._queue = queue.SimpleQueue()
+            name = f"auto-{what}-{datetime.now():%Y%m%d-%H%M%S}"
+            # Worked out here, on the calling thread and before anything else changes, so that a change of data folder while the
+            # recording is written cannot move it.
+            path = data.recording_path(name)
+            self.saving, self._queue = name, queue.SimpleQueue()
             for seen in self._kept:
                 self._queue.put(seen)
-            self._writer = threading.Thread(target=self._write, args=(self.saving, what, self._queue), name="leafpeek clip")
+            self._writer = threading.Thread(target=self._write, args=(path, what, self._queue), name="leafpeek clip")
             self._writer.start()
 
     def capture(self) -> None:
@@ -130,10 +134,11 @@ class Clips(FrameInput):
             self._queue.put(None)
             self._queue, self.saving, self._until = None, "", 0.0
 
-    def _write(self, name: str, what: str, waiting: queue.SimpleQueue) -> None:
+    def _write(self, path: Path, what: str, waiting: queue.SimpleQueue) -> None:
+        name = path.name
         try:
             first = waiting.get()
-            with RecordingWriter(data.recording_path(name), notes=f"saved by itself: {what}", start=first.time) as writer:
+            with RecordingWriter(path, notes=f"saved by itself: {what}", start=first.time) as writer:
                 seen = first
                 while seen is not None:
                     if seen.pixels is not None:

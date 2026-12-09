@@ -34,6 +34,12 @@ Run `tcw validate` before committing.
 - Tests that need the running game, and the project owner at the Mac, are skipped unless `LEAFPEEK_LIVE=1`
   is set (for example `LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract`). Only run them when the
   project owner says the game is open.
+- `tests/conftest.py` refuses any write or deletion in the owner's data folder, and in the home folder outside the repository,
+  and fails a test whose threads are still running 5 seconds after it ends (and the whole run for a thread still running, or
+  refused, after the last test). A refusal is a defect to fix, not a check to loosen. It covers only what the test process
+  itself writes, through Python or `cv2.imwrite`: not programs a test starts, not other C code, not SQLite's `ATTACH`, not
+  writes through a folder handle (`os.open` with `dir_fd`), and not changes through a file already open (`fchmod`, `fchown`,
+  `futimes`).
 - Run `.venv/bin/leafpeek check-rules leafpeek/` before committing; it must exit 0.
 - After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.
 - Recordings stay in the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), never in the repository.

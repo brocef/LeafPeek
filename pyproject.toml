@@ -33,7 +33,8 @@ leafpeek = ["builtin/templates/*", "tables/*.json", "tables/item-pictures/*.png"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["-p", "pytester"]  # the `pytester` fixture, for the guard's own tests (tests/test_conftest.py)
 markers = [
     "live: needs the game running and LEAFPEEK_LIVE=1",
-    "owner_data: reads the owner's data folder; never saves captures or debug pictures",
+    "owner_data: reads the owner's data folder; the guard refuses any write to it",
 ]

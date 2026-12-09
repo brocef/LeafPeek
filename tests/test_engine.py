@@ -76,17 +76,22 @@ def test_a_missing_permission_is_explained_at_the_start():
 
 
 def test_stop_returns_soon_while_a_capture_is_waiting():
+    released = threading.Event()  # set when the test ends, so that its waiting thread ends too (conftest.py joins it)
+
     class Waiting(FrameInput):
         def next(self, stopped):
-            time.sleep(30)
+            released.wait(30)
 
     engine = leafpeek.Engine(frames=Waiting())
-    engine.on("value_changed", lambda e: time.sleep(30))
+    engine.on("value_changed", lambda e: released.wait(30))
     engine.start()
-    started = time.monotonic()
-    engine.stop()
-    assert time.monotonic() - started < 2
-    assert all(t.daemon for t in threading.enumerate() if t.name.startswith("leafpeek"))
+    try:
+        started = time.monotonic()
+        engine.stop()
+        assert time.monotonic() - started < 2
+        assert all(t.daemon for t in threading.enumerate() if t.name.startswith("leafpeek"))
+    finally:
+        released.set()
 
 
 def test_an_error_gives_a_problem_event_and_the_engine_carries_on():

@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 import pytest
 from browser_like import browser_like
+from conftest import owner_data_folder
 
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
@@ -12,7 +13,7 @@ from leafpeek.frames import data
 
 pytestmark = pytest.mark.owner_data  # these tests read the owner's recordings
 
-CHROME = data.data_folder() / "browser-check/20261205-211038"  # Chrome 158, 2560 x 1440, interface at double size
+CHROME = owner_data_folder(data.leafpeek_folder()) / "browser-check/20261205-211038"  # Chrome 158, 2560 x 1440, interface at double size
 CHROME_PICTURES = sorted(CHROME.glob("*.png")) if CHROME.exists() else []
 INVENTORY = (["empty"] * 2 + [("Mokbi Throwing Stars", 700)] * 5 + [("Kumbi Throwing Stars", 700)] * 3 + [("Red Potion", 63)]
              + [("Orange Potion", 100)] * 9 + [("White Potion", 72), ("Orange Potion", 67), ("Blue Potion", 27), ("Warrior Potion", 9),
