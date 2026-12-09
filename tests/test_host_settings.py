@@ -24,6 +24,7 @@ def declared(name):
     return {setting: given["default"] for setting, given in (manifest.get("settings") or {}).items()}
 
 
+BIG = 10**400  # a whole number of 401 digits: too large for a float, but well under Python's 4300-digit limit for reading one
 SETTINGS = {"rows_shown": 7, "scale": 1.5, "enabled": True, "greeting": "hello", "lookback_days": 7, "show_deals": True}
 
 
@@ -166,6 +167,61 @@ def test_bad_values_give_their_defaults_and_are_reported(tmp_path):
     assert view["settings"]["capture_delay"] == 0 and view["settings"]["text_size"] == 1.0 and view["settings"]["record_moments"] is False
     assert "capture_delay must be a whole number from 0 to 30, not 99; using 0" in view["notice"]
     assert 'text_size must be a number from 0.6 to 2.5, not "big"' in view["notice"] and view["notice"].count("settings/core.yaml") == 2
+
+
+def test_a_number_too_large_for_a_float_in_the_core_s_file_does_not_stop_the_host(tmp_path):
+    write(tmp_path, "core", f"text_size: {BIG}\n")
+    host = make(tmp_path, local=True)
+    assert host.view()["settings"]["text_size"] == 1.0
+    assert f"settings/core.yaml: text_size must be a number from 0.6 to 2.5, not {BIG}; using 1.0" in host.view()["notice"]
+
+
+def test_a_number_too_large_for_a_float_from_a_display_is_refused(tmp_path):
+    host = make(tmp_path, "settings")  # not started: send checks a value before it queues anything
+    with pytest.raises(ValueError):
+        host.send({"type": "setting", "owner": "settings", "name": "scale", "value": BIG})
+
+
+# Whole numbers PyYAML reads without Python's 4300-digit limit, so that they arrive and then cannot be written (review round 1).
+HEXADECIMAL, BINARY = "0x" + "f" * 4000, "0b" + "1" * 15000
+UNWRITABLE = "settings/core.yaml cannot be read: it has a value that cannot be read (a whole number of more than 4300 digits)"
+
+
+# The last four hide the number inside a mapping, at two depths, inside a mapping in a list, and behind a merge key inside a
+# mapping (review round 2); each file also leaves out every declared setting, which the host would otherwise write in.
+@pytest.mark.parametrize("text", [f"text_size: {HEXADECIMAL}\n", f"capture_delay: {BINARY}\n", f"other:\n  b: {HEXADECIMAL}\n",
+                                  f"other:\n  x:\n    y: {HEXADECIMAL}\n", f"other:\n  - b: {HEXADECIMAL}\n",
+                                  f"base: &b\n  k: {HEXADECIMAL}\nother:\n  <<: *b\n  j: 1\n"])
+def test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_host(tmp_path, text):
+    write(tmp_path, "core", text)
+    host = make(tmp_path, local=True)
+    assert host.view()["settings"]["text_size"] == 1.0 and host.view()["settings"]["capture_delay"] == 0
+    assert f"{UNWRITABLE}; using the defaults" in host.view()["notice"]
+    assert settings_file(tmp_path, "core").read_text() == text
+
+
+def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values(tmp_path, running):
+    host = running(make(tmp_path, local=True))
+    text = settings_file(tmp_path, "core").read_text()
+    write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5"))
+    until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
+    write(tmp_path, "core", text.replace("capture_delay: 0", f"capture_delay: {HEXADECIMAL}"))
+    until(lambda: f"{UNWRITABLE}; keeping the values it had" in host.view()["notice"], 5)
+    assert host.view()["settings"]["text_size"] == 1.5 and host.view()["settings"]["capture_delay"] == 0
+
+
+def test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out(tmp_path):
+    make(tmp_path, "settings")  # copies the plugin, so that its plugin.yaml can be changed
+    manifest = tmp_path / "more/settings/plugin.yaml"
+    manifest.write_text(manifest.read_text() + f"  huge_limit: {{type: integer, default: 1, maximum: {HEXADECIMAL}, description: Huge.}}\n"
+                        f"  huge_default: {{type: integer, default: {BINARY}, description: Huge.}}\n"
+                        f"  huge_number: {{type: number, default: {HEXADECIMAL}, description: Huge.}}\n"
+                        f"  huge_mapping: {{type: integer, default: {{b: {{c: {HEXADECIMAL}}}}}, description: Huge.}}\n", encoding="utf-8")
+    shutil.rmtree(tmp_path / "player")
+    host = make(tmp_path, "settings")
+    for name in ("huge_limit", "huge_default", "huge_number", "huge_mapping"):
+        assert f"settings: the setting {name} is left out: it holds a whole number of more than 4300 digits" in host.view()["notice"]
+    assert list(on_disk(tmp_path, "settings")) == ["started", "shown", *SETTINGS]
 
 
 def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running):

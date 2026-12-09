@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import sys
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -47,6 +48,45 @@ def _number(value: Any) -> str:
     return str(int(value)) if isinstance(value, float) and value.is_integer() and abs(value) < 1e15 else str(value)
 
 
+def _float(value: int | float) -> float | None:
+    """The value as a finite float, or None. A whole number may be too large for a float (one with 400 digits, say), and
+    turning it into one then fails with OverflowError, which is not a ValueError; infinity and "not a number" give None too."""
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _too_long(value: Any) -> bool:
+    """Whether the value holds, anywhere inside it, a whole number with more digits than Python will write out (4300, its
+    limit on turning a whole number into text). PyYAML reads a whole number written in hexadecimal, binary, octal or base 60
+    without that limit, so such a number can arrive; `str`, `json.dumps` and PyYAML's writer then all fail on it. Containers
+    are walked without recursion. A dictionary, list or set is walked only once, since YAML can make a list that holds
+    itself; each is remembered by its id, and kept in `seen` so that no other object can be given the same id during the
+    walk. A dictionary's names and values go straight into the walk: a `(name, value)` pair from `.items()` is a new object
+    that is thrown away at once, so its id is soon given to the next pair, and remembering it would skip that pair."""
+    waiting, seen = [value], {}
+    while waiting:
+        item = waiting.pop()
+        if type(item) is int:
+            try:
+                str(item)
+            except ValueError:
+                return True
+        elif isinstance(item, (dict, list, set)):
+            if id(item) not in seen:
+                seen[id(item)] = item
+                waiting.extend([*item.keys(), *item.values()] if isinstance(item, dict) else item)
+        elif isinstance(item, (tuple, frozenset)):  # cannot hold itself except through one of the three above
+            waiting.extend(item)
+    return False
+
+
+def _digits() -> str:
+    return f"a whole number of more than {sys.get_int_max_str_digits()} digits"
+
+
 @dataclass(frozen=True)
 class Setting:
     name: str
@@ -67,10 +107,10 @@ class Setting:
         if self.type == "integer":
             if type(value) is not int:  # not True, which Python counts as 1, and not 7.0
                 return False, None
-        elif type(value) not in (int, float) or not math.isfinite(value):
+        elif type(value) not in (int, float) or (number := _float(value)) is None:
             return False, None
         else:
-            value = float(value)
+            value = number
         if self.minimum is not None and value < self.minimum or self.maximum is not None and value > self.maximum:
             return False, None
         return True, value
@@ -112,6 +152,8 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         raise ValueError(f"a name has lowercase letters, digits and _, starts with a letter, and has at most {LONGEST_NAME} letters")
     if not isinstance(entry, Mapping):
         raise ValueError("its declaration is not a list of names and values")
+    if _too_long(dict(entry)):  # before anything below writes a part of it into a message, or a comment writes a limit
+        raise ValueError(f"it holds {_digits()}")
     if unknown := sorted(map(str, set(entry) - KEYS)):
         raise ValueError(f"no setting has {', '.join(unknown)}")
     kind = entry.get("type")
@@ -132,8 +174,10 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
             value = entry[limit]
             if kind not in ("integer", "number"):
                 raise ValueError(f"only a whole number or a number has a {limit}")
-            if type(value) not in ((int,) if kind == "integer" else (int, float)) or not math.isfinite(value):
-                raise ValueError(f"its {limit} must be {'a whole number' if kind == 'integer' else 'a number'}")
+            if kind == "integer" and type(value) is not int:  # no float is made: any whole number may be a limit
+                raise ValueError(f"its {limit} must be a whole number")
+            if kind == "number" and (type(value) not in (int, float) or _float(value) is None):
+                raise ValueError(f"its {limit} must be a number")
             limits[limit] = value
     if "minimum" in limits and "maximum" in limits and limits["minimum"] > limits["maximum"]:
         raise ValueError("its minimum is above its maximum")
@@ -159,6 +203,9 @@ def declarations(block: Any, owner: str, core: bool = False) -> tuple[list[Setti
         return [], [f"{owner}: its settings are left out: they are not a list of names, each with its declaration"]
     found, problems = [], []
     for name, entry in block.items():
+        if _too_long(name):  # the message below would have to write the name
+            problems.append(f"{owner}: a setting is left out: its name is {_digits()}")
+            continue
         try:
             found.append(_declaration(name, entry, core))
         except ValueError as error:
@@ -229,6 +276,13 @@ def parse(data: bytes) -> tuple[dict | None, str]:
         mark = getattr(error, "problem_mark", None)
         where = f" on line {mark.line + 1}" if mark is not None else ""
         return None, f"it is not YAML{where} ({getattr(error, 'problem', None) or error})"
+    # PyYAML builds dates and whole numbers with Python calls that raise ValueError, which is not a YAMLError: an impossible
+    # date such as 2024-02-30, or a whole number of more than 4300 digits written in decimal. That last is given the same
+    # plain words as the same number written another way, below, rather than Python's own.
+    except ValueError as error:
+        return None, f"it has a value that cannot be read ({_digits() if 'integer string conversion' in str(error) else error})"
+    if _too_long(found):  # a whole number PyYAML read past Python's limit (hexadecimal, say): nothing could write it back
+        return None, f"it has a value that cannot be read ({_digits()})"
     if found is None:
         return {}, ""
     if not isinstance(found, dict):

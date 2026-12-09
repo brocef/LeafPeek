@@ -14,6 +14,7 @@ GOOD = {
     "enabled": {"type": "boolean", "default": True, "description": "Whether it works."},
     "greeting": {"type": "text", "default": "", "description": "What it says."},
 }
+BIG = 10**400  # a whole number of 401 digits: too large for a float, but well under Python's 4300-digit limit for reading one
 
 
 def declared(block, core=False):
@@ -41,6 +42,46 @@ def test_a_declaration_that_breaks_a_rule_is_left_out_and_the_others_stay(change
     names, problems = declared({**GOOD, "shown_rows": one})
     assert names == ["scale", "enabled", "greeting"]
     assert len(problems) == 1 and "tester" in problems[0] and "shown_rows" in problems[0] and rule in problems[0]
+
+
+@pytest.mark.parametrize("change, text", [({"default": BIG}, "its default"), ({"minimum": -BIG}, "its minimum must be a number"),
+                                          ({"maximum": BIG}, "its maximum must be a number")])
+def test_a_number_s_default_or_limit_too_large_for_a_float_leaves_out_only_that_setting(change, text):
+    names, problems = declared({**GOOD, "scale": {**GOOD["scale"], **change}})
+    assert names == ["shown_rows", "enabled", "greeting"]
+    assert len(problems) == 1 and "tester" in problems[0] and "scale" in problems[0] and text in problems[0]
+
+
+# A whole number with more digits than Python writes out (4300), as PyYAML builds one from a hexadecimal spelling: it never
+# reaches Python's digit limit on the way in, only on the way out.
+LONG = int("f" * 4000, 16)
+TOO_LONG = "it holds a whole number of more than 4300 digits"
+
+
+@pytest.mark.parametrize("owner, change", [
+    ("scale", {"default": LONG}), ("scale", {"minimum": -LONG}), ("scale", {"maximum": LONG}),
+    ("shown_rows", {"default": LONG, "minimum": None, "maximum": None}), ("shown_rows", {"maximum": LONG}),
+    ("shown_rows", {"minimum": -LONG}), ("greeting", {"type": LONG}), ("greeting", {LONG: 1}), ("greeting", {"description": [LONG]}),
+    # inside a mapping, at two depths, and a mapping inside a list (review round 2)
+    ("greeting", {"default": {"b": LONG}}), ("greeting", {"default": {"x": {"y": LONG}}}), ("greeting", {"default": [{"b": LONG}]})])
+def test_a_declaration_holding_a_whole_number_too_long_to_write_is_left_out_plainly(owner, change):
+    entry = {key: value for key, value in {**GOOD[owner], **change}.items() if value is not None}
+    names, problems = declared({**GOOD, owner: entry})
+    assert names == [name for name in GOOD if name != owner]
+    assert problems == [f"tester: the setting {owner} is left out: {TOO_LONG}"]
+
+
+def test_a_setting_whose_name_is_a_whole_number_too_long_to_write_is_left_out_plainly():
+    names, problems = declared({**GOOD, LONG: GOOD["scale"]})
+    assert names == list(GOOD)
+    assert problems == ["tester: a setting is left out: its name is a whole number of more than 4300 digits"]
+
+
+def test_a_whole_number_setting_may_have_any_whole_number_as_a_limit():
+    block = {"many": {"type": "integer", "default": 1, "minimum": 1, "maximum": BIG, "description": "Many."}}
+    assert declared(block) == (["many"], [])
+    many = settings.declarations(block, "tester")[0][0]
+    assert many.allowed() == f"a whole number from 1 to {BIG}" and many.fit(BIG) == (True, BIG)
 
 
 def test_restart_is_allowed_for_the_core_only():
@@ -77,6 +118,12 @@ def test_values_that_fit(name, value, used):
                                          ("scale", float("inf")), ("scale", float("nan")), ("scale", 0.1), ("scale", False), ("enabled", 1), ("enabled", "yes"), ("greeting", 3)])
 def test_values_that_do_not_fit(name, value):
     assert setting(name).fit(value) == (False, None)
+
+
+def test_a_number_too_large_for_a_float_does_not_fit():
+    assert setting("scale").fit(BIG) == (False, None) and setting("scale").fit(-BIG) == (False, None)
+    fits, value = settings.Setting("big", "number", 1.0, "Big.").fit(10**300)  # a large whole number a float can hold still fits
+    assert fits and value == 1e300 and type(value) is float
 
 
 def test_a_problem_names_the_file_the_setting_the_value_and_what_is_allowed():
@@ -219,6 +266,75 @@ def test_a_bad_value_gives_that_setting_s_default_only(tmp_path):
     assert file.values["lookback_days"] == 7 and file.values["shown_rows"] == 3
 
 
+TOO_LARGE = f"settings/plugins/tester.yaml: scale must be a number of at least 0.5, not {BIG}; using 1.5"
+
+
+def test_a_number_too_large_for_a_float_in_a_file_gives_the_default(tmp_path):
+    file = plugin_file(tmp_path)
+    write(file, f"scale: {BIG}\n")
+    assert file.open() == [TOO_LARGE]
+    assert file.values["scale"] == 1.5
+
+
+# A date that does not exist, and a whole number with more digits than Python reads as one (4300).
+@pytest.mark.parametrize("text", ["lookback_days: 2024-02-30\n", "lookback_days: 1" + "0" * 4301 + "\n"])
+def test_a_value_yaml_cannot_build_makes_the_file_unreadable(tmp_path, text):
+    found, why = settings.parse(text.encode())
+    assert found is None and why.startswith("it has a value that cannot be read (")
+    file = plugin_file(tmp_path)
+    write(file, text)
+    problems = file.open()
+    assert len(problems) == 1
+    assert problems[0].startswith("settings/plugins/tester.yaml cannot be read: it has a value that cannot be read (")
+    assert problems[0].endswith("; using the defaults")
+    assert file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+    assert settings.read_values(file.path) == {}
+
+
+# PyYAML reads these spellings of a whole number without Python's 4300-digit limit, so the number arrives, and then nothing can
+# write it (`str`, `json.dumps` and PyYAML's own writer all fail). A decimal one is stopped by PyYAML itself; it is given the
+# same plain reason. The last two hide it where no setting is: under a name that is not declared, and as a name (written
+# with `?`, as YAML wants for a name longer than 1024 letters).
+UNWRITABLE = "it has a value that cannot be read (a whole number of more than 4300 digits)"
+SPELLINGS = {"hexadecimal": "0x" + "f" * 4000, "binary": "0b" + "1" * 15000, "octal": "0" + "7" * 6000, "base 60": "1" + ":59" * 2500,
+             "decimal": "1" + "0" * 4301}
+
+
+@pytest.mark.parametrize("text", [f"scale: {SPELLINGS['hexadecimal']}\n", f"shown_rows: {SPELLINGS['binary']}\n",
+                                  f"lookback_days: {SPELLINGS['octal']}\n", f"scale: {SPELLINGS['base 60']}\n",
+                                  f"shown_rows: {SPELLINGS['decimal']}\n", f"other:\n  - 1\n  - {SPELLINGS['hexadecimal']}\n",
+                                  f"? {SPELLINGS['binary']}\n: 1\n",
+                                  # inside a mapping, at two depths; a mapping inside a list; a merge key inside a mapping
+                                  # (review round 2)
+                                  f"other:\n  b: {SPELLINGS['hexadecimal']}\n", f"other:\n  x:\n    y: {SPELLINGS['hexadecimal']}\n",
+                                  f"other:\n  - b: {SPELLINGS['hexadecimal']}\n",
+                                  f"base: &b\n  k: {SPELLINGS['hexadecimal']}\nother:\n  <<: *b\n  j: 1\n"])
+def test_a_whole_number_too_long_to_write_makes_the_file_unreadable(tmp_path, text):
+    assert settings.parse(text.encode()) == (None, UNWRITABLE)
+    file = plugin_file(tmp_path)
+    write(file, text)
+    assert file.open() == [f"settings/plugins/tester.yaml cannot be read: {UNWRITABLE}; using the defaults"]
+    assert file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+    assert file.path.read_text() == text  # kept as the player wrote it
+    assert settings.read_values(file.path) == {}
+
+
+def test_a_whole_number_too_long_to_write_while_running_keeps_the_values_it_had(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path)
+    file.open()
+    write(file, file.path.read_text().replace("shown_rows: 7", "shown_rows: 3"))
+    clock.now += 1
+    file.check(clock())
+    clock.now += 1
+    assert file.check(clock()) == ({"shown_rows": 3}, [])
+    write(file, file.path.read_text().replace("shown_rows: 3", f"shown_rows: {SPELLINGS['hexadecimal']}"))
+    clock.now += 1
+    assert file.check(clock()) == ({}, [])
+    clock.now += 1
+    assert file.check(clock()) == ({}, [f"settings/plugins/tester.yaml cannot be read: {UNWRITABLE}; keeping the values it had"])
+    assert file.values["shown_rows"] == 3
+
+
 def test_a_damaged_file_at_start_gives_every_default_and_is_kept_and_copied_before_a_write(tmp_path):
     """Criterion 5, at start."""
     file = plugin_file(tmp_path)
@@ -273,6 +389,17 @@ def test_while_running_a_damaged_file_keeps_the_last_good_values_and_is_reported
         found.append(file.check(clock()))
     assert [changed for changed, _ in found] == [{}] * 5 and sum(len(problems) for _, problems in found) == 1
     assert file.values["lookback_days"] == 3
+
+
+def test_a_number_too_large_for_a_float_while_running_keeps_the_host_going(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path)
+    file.open()
+    write(file, file.path.read_text().replace("scale: 1.5", f"scale: {BIG}"))
+    clock.now += 1
+    assert file.check(clock()) == ({}, [])
+    clock.now += 1
+    assert file.check(clock()) == ({}, [TOO_LARGE])
+    assert file.values["scale"] == 1.5
 
 
 def test_a_deleted_file_is_written_again_with_the_defaults_and_the_remembered_started(tmp_path):

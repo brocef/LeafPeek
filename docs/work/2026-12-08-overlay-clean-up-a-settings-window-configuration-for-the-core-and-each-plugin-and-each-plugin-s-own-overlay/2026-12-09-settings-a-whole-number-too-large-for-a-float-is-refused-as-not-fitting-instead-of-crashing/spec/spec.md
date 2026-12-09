@@ -151,6 +151,14 @@ Each is a test that fails (with `OverflowError`, or an assertion) before the cha
    `settings/plugins/tester.yaml cannot be read: it has a value that cannot be read (` and ends with `; using the
    defaults`, with every value its default. `read_values` on such a file returns `{}`.
 9. `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits 0, and `tcw validate` is clean.
+10. (After review 1.) A whole number with more digits than Python writes out (4300), written in hexadecimal, binary,
+   octal, base 60 or decimal, anywhere in a settings file (a setting's value, a name that is not declared, inside a list,
+   or as a name) makes the file one that cannot be read, with the reason `it has a value that cannot be read (a whole
+   number of more than 4300 digits)`, for the core's file at start and while running, and for an `integer` setting as for
+   a `number`. In a `plugin.yaml`'s `settings:`, such a number anywhere in one declaration (its default, a limit, its
+   type, a key) leaves out only that setting, with the problem `<owner>: the setting <name> is left out: it holds a whole
+   number of more than 4300 digits`; as a setting's name, `<owner>: a setting is left out: its name is a whole number of
+   more than 4300 digits`. Tests in `tests/test_settings.py` and `tests/test_host_settings.py`.
 
 ## Risks
 
@@ -158,8 +166,16 @@ Each is a test that fails (with `OverflowError`, or an assertion) before the cha
   They agree on every `float` and on every `int` that a float can hold; criterion 1's `10**300` and the existing
   `test_values_that_fit` cover it.
 - **The two limits must not be mixed up in the tests.** A number of more than 4300 digits never reaches `fit`: `parse`
-  refuses the whole file first (criterion 8). `BIG`, 401 digits, is well under that limit, so criteria 4 to 6 do reach
-  `fit`. A test that used a longer number for those criteria would pass for the wrong reason.
+  refuses the whole file first (criterion 8, and, after review 1, criterion 10). `BIG`, 401 digits, is well under that
+  limit, so criteria 4 to 6 do reach `fit`. A test that used a longer number for those criteria would pass for the wrong
+  reason.
+- **Corrected after review 1.** This section first said that Python's 4300-digit limit alone stops such a number at
+  `parse`. That holds only for a number written in decimal digits: Python's limit is on turning decimal text into a
+  whole number, and PyYAML reads hexadecimal (`0x…`), binary (`0b…`), octal (`0…`) and base 60 (`1:59:…`) by
+  arithmetic, with no limit. Such a number arrives, and `str`, `json.dumps` and PyYAML's own writer then fail on it
+  (`written`, `_number`, `render`). `parse` now looks through everything it read and refuses the file when any whole
+  number in it, wherever it is, has more digits than Python will write; `_declaration` does the same for one setting of
+  a `plugin.yaml` (criterion 10).
 
 ## Open questions
 

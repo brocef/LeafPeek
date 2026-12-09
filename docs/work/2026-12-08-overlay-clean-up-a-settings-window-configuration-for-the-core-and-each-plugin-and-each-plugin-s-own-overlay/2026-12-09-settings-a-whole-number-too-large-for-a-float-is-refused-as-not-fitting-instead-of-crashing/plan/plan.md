@@ -113,3 +113,58 @@ Then `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits
   same code through `Host` without a game window. Nothing here needs the game.
 - The web page's 400 answer and a remote display's `E` message for criterion 7 are not tested end to end; they follow
   from `send` raising `ValueError`, which both callers already catch (`web_page.py:101-103`, `process.py:98-99`).
+
+## Changes after review 1
+
+Review round 1 (`../review/round-1.md`) was rejected: a whole number with more digits than Python writes out (4300),
+written in hexadecimal, binary, octal or base 60, still stopped LeafPeek. PyYAML builds such a spelling by arithmetic, so
+Python's limit (which is on reading decimal digits) never applies on the way in, and the number then breaks `written`,
+`_number` and PyYAML's writer on the way out. The orchestrator's decisions, and what round 2 does for each:
+
+- **Step 5. One check for such a number** (`leafpeek/host/settings.py`). `_too_long(value)` says whether a value holds,
+  anywhere inside it (dictionary names and values, lists, tuples, sets), a whole number that `str()` refuses to write. It
+  walks without recursion and visits each container once, since YAML can make a list that holds itself. The limit is
+  Python's own (`sys.get_int_max_str_digits()`), so the check and the failure it prevents always agree.
+- **Step 6. A settings file holding one anywhere cannot be read** (spec criterion 10). `parse` calls `_too_long` on what
+  it read and returns `None` with `it has a value that cannot be read (a whole number of more than 4300 digits)`, the same
+  form as an impossible date. A decimal one, which PyYAML itself stops with Python's `ValueError`, is given the same plain
+  words instead of Python's message. Every reader goes through `parse`, so the core's file at start, a file changed while
+  running, `_refresh` before a write, and `read_values` all follow.
+- **Step 7. In a `plugin.yaml`, only that setting is left out** (spec criterion 10). `_declaration` refuses an entry that
+  holds such a number anywhere, right after it checks the entry is a list of names and values and before any message
+  writes a part of it: `it holds a whole number of more than 4300 digits`. `declarations` checks the name first, because
+  its own message writes the name: `<owner>: a setting is left out: its name is a whole number of more than 4300 digits`.
+- **Tests** (each run before the code, failing): in `tests/test_settings.py`,
+  `test_a_declaration_holding_a_whole_number_too_long_to_write_is_left_out_plainly` (a `number`'s default and limits, an
+  `integer`'s default with no limits and its two limits, a type, a key, a description holding one),
+  `test_a_setting_whose_name_is_a_whole_number_too_long_to_write_is_left_out_plainly`,
+  `test_a_whole_number_too_long_to_write_makes_the_file_unreadable` (hexadecimal, binary, octal, base 60 and decimal; in
+  an `integer` and a `number` setting, in a list under a name that is not declared, and as a name) and
+  `test_a_whole_number_too_long_to_write_while_running_keeps_the_values_it_had`; in `tests/test_host_settings.py`,
+  `test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_host` (hexadecimal `text_size`, binary
+  `capture_delay`), `..._while_running_keeps_the_values` (the host started) and
+  `test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out` (a huge `integer` limit, `integer`
+  default and `number` default in a copied plugin's `plugin.yaml`).
+- **Spec**: the Risks sentence is corrected, and criterion 10 is added.
+- **`docs/plugins.md`**: the settings paragraph names this number among values YAML cannot build; the "Declaring" rules
+  say a declaration holding one is left out.
+
+## Changes after review 2
+
+Review round 2 (`../review/round-2.md`) was rejected: `_too_long` remembered each `(name, value)` pair from a
+dictionary's `.items()` by its id. Each pair is a new object that is thrown away at once, so Python gives its id to the
+next pair, and the walk then skipped that pair as already seen. A huge number inside a mapping (at any depth), inside a
+mapping in a list, or behind a merge key inside a mapping was therefore missed, and the core's file at start, a change
+from a display, and a `plugin.yaml` default still stopped on it. The orchestrator's decisions, and what round 3 does:
+
+- **Step 8. Remember only real containers, and keep them** (`leafpeek/host/settings.py`). `_too_long` remembers by id
+  only a dictionary, list or set (the containers that can hold themselves), and keeps a reference to each in `seen`, so
+  no other object can take its id during the walk. A tuple or frozenset is still walked, but not remembered.
+- **Step 9. A dictionary's names and values go into the walk directly**, never its `.items()` pairs.
+- **Tests** (each run before the code, failing): in `tests/test_settings.py`, three more cases of
+  `test_a_declaration_holding_a_whole_number_too_long_to_write_is_left_out_plainly` (a default that is a mapping, at two
+  depths, and a mapping inside a list) and four more of `test_a_whole_number_too_long_to_write_makes_the_file_unreadable`
+  (a mapping, at two depths; a mapping inside a list; a merge key inside a mapping). In `tests/test_host_settings.py`,
+  the same four cases of `test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_host`, whose files
+  leave out every declared setting, and a `plugin.yaml` default that is a mapping holding one, in
+  `test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out`.
