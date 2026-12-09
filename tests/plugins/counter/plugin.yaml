@@ -1,0 +1,2 @@
+title: counter
+command: [python, main.py]

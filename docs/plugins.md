@@ -7,7 +7,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 | Comes with LeafPeek | |
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; each kind of drawing can be hidden with a setting of its own (below) |
-| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end |
+| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden |
 | Market Analyzer | what player shops offer and sell, and at what price; items cheaper than usual marked on the game; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).

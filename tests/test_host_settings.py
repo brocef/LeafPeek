@@ -16,8 +16,14 @@ from leafpeek.host import plugins as bridge
 
 FOLDER = Path(__file__).parent / "plugins"
 BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
-# The Debugger's own settings, all true at first, as its plugin.yaml declares them (read from there, so this cannot drift)
-DEBUGGER = {name: True for name in yaml.safe_load((Path(leafpeek.__file__).parent / "plugins" / "debugger" / "plugin.yaml").read_text(encoding="utf-8"))["settings"]}
+
+
+def declared(name):
+    """A bundled plugin's own settings and their defaults, read from its plugin.yaml, so that this cannot drift; {} when it declares none."""
+    manifest = yaml.safe_load((Path(leafpeek.__file__).parent / "plugins" / name / "plugin.yaml").read_text(encoding="utf-8"))
+    return {setting: given["default"] for setting, given in (manifest.get("settings") or {}).items()}
+
+
 SETTINGS = {"rows_shown": 7, "scale": 1.5, "enabled": True, "greeting": "hello", "lookback_days": 7, "show_deals": True}
 
 
@@ -83,7 +89,7 @@ def test_files_are_made_with_the_defaults(tmp_path):
     assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True,
                                          "log_file_kb": 1024, "log_files_kept": 3}
     for name in BUNDLED:
-        assert on_disk(tmp_path, name) == {"started": True, "shown": True, **(DEBUGGER if name == "debugger" else {})}
+        assert on_disk(tmp_path, name) == {"started": True, "shown": True, **declared(name)}
     for owner in ("core", *BUNDLED):
         lines = settings_file(tmp_path, owner).read_text().splitlines()
         for at, line in enumerate(lines):
@@ -121,7 +127,7 @@ def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
     """Criterion 3, through the host."""
     write(tmp_path, "debugger", "started: false\n")
     host = make(tmp_path)
-    assert on_disk(tmp_path, "debugger") == {"started": False, "shown": True, **DEBUGGER}
+    assert on_disk(tmp_path, "debugger") == {"started": False, "shown": True, **declared("debugger")}
     assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False and entry(host, "debugger")["shown"] is True
 
 
@@ -262,3 +268,40 @@ def test_a_settings_block_that_is_not_a_list_of_names_leaves_out_only_the_settin
     assert on_disk(tmp_path, "odd") == {"started": True, "shown": True}
     refused = [r.getMessage() for r in caplog.records if r.getMessage().startswith("odd: its settings are left out")]
     assert len(refused) == 1
+
+
+def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
+    """The Progression Tracker item's criterion 2: `shown: false` hides a plugin on the overlay only. It still gets every state and
+    every click (which the web page sends), so a plugin such as the Progression Tracker, which saves while it draws, keeps working."""
+    from test_host import Display, until as wait  # the overlay's helper, and the host tests' 15 seconds
+
+    host = running(make(tmp_path, "counter"))
+
+    def data():
+        return entry(host, "counter")["data"] or {"states": 0, "clicks": 0}
+
+    def texts(view):
+        return [s.text for s in Display(view["plugins"]).now(picture=(1366, 768)) if hasattr(s, "text")]
+
+    def handles(view):  # the counter's alone, beside the toolbar's
+        return [s for s in Display([p for p in view["plugins"] if p["name"] == "counter"]).now(picture=(1366, 768)) if getattr(s, "drag", None)]
+
+    wait(lambda: data()["states"] >= 1)
+    host.send({"type": "setting", "owner": "counter", "name": "shown", "value": False})
+    wait(lambda: entry(host, "counter")["shown"] is False)
+    hidden_at = data()["states"]
+    host.send({"type": "click", "plugin": "counter", "id": "Count"})
+    wait(lambda: data()["clicks"] == 1 and data()["states"] >= hidden_at + 3)
+    view = host.view()
+    counter = next(p for p in view["plugins"] if p["name"] == "counter")
+    drawn = rows(host, "counter")[0]
+    assert drawn.startswith("states ") and drawn.endswith(" clicks 1") and counter["data"]["clicks"] == 1
+    assert [s["text"] for s in counter["shapes"]] == ["counter on the game"]
+    assert not any(t.startswith("states ") or t in ("Count", "counter on the game") for t in texts(view)) and "counter: on" in texts(view)
+    assert len(handles(view)) == 1  # the toolbar's
+    host.send({"type": "setting", "owner": "counter", "name": "shown", "value": True})
+    wait(lambda: entry(host, "counter")["shown"] is True)
+    view = host.view()
+    shown = texts(view)
+    assert "Count" in shown and "counter on the game" in shown and len(handles(view)) == 2
+    assert any(t.startswith("states ") and t.endswith(" clicks 1") and int(t.split()[1]) >= hidden_at + 3 for t in shown)

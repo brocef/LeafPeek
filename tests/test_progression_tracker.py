@@ -231,3 +231,54 @@ def test_a_session_saved_with_meowdbs_numbers_keeps_its_counts_and_drops_the_num
     again.press("End")
     again.tracker.close()
     assert saved(tmp_path)[0]["items"] == [{"name": "Charm of the Undead", "game_id": None, "count": 2}]
+
+
+def test_its_only_settings_are_started_and_shown(tmp_path):
+    """The overlay clean-up's Progression Tracker item, criterion 1: `shown` is its only overlay setting, with none of its own."""
+    import leafpeek
+    from leafpeek.engine.inputs import PushInput
+
+    assert "settings" not in yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))
+    leafpeek.Host(PushInput(), tmp_path)  # made, not started: it writes the settings files at once
+    assert yaml.safe_load((tmp_path / "settings/plugins/progression_tracker.yaml").read_text(encoding="utf-8")) == {"started": True, "shown": True}
+
+
+def test_the_tracker_keeps_counting_and_saving_on_the_host_s_messages(tmp_path):
+    """Criterion 3: the messages a plugin hidden with `shown: false` still gets keep it counting and saving, through `plugin.receive`
+    as the host's messages arrive. It draws only panel rows, never shapes on the game (goal 1)."""
+    import io
+    import runpy
+
+    copy = runpy.run_path(main.__file__, run_name="tracker_under_test")  # a fresh copy, sharing nothing with the other tests
+    plugin, out = copy["plugin"], io.StringIO()
+    plugin._out = out
+
+    def state(t):
+        plugin.receive({"type": "state", "time": t, "values": {"exp": {"value": 20_000, "read_at": t, "visible": True},
+                                                                "exp_percent": {"value": 20.0, "read_at": t, "visible": True}},
+                        "areas": {}, "scale": 1, "text_size": 1.0})
+
+    def event(kind, t, data, sequence):
+        plugin.receive({"type": "event", "event": {"kind": kind, "session": 1, "time": t, "sequence": sequence, "data": data}})
+
+    def current():
+        return json.loads((tmp_path / "current.json").read_text(encoding="utf-8"))
+
+    plugin.receive({"type": "hello", "data_folder": str(tmp_path), "settings": {}})
+    state(1000)  # the kit learns which button does what only from a drawing
+    plugin.receive({"type": "click", "id": "Start session"})  # the kit draws after a click, with the last state: the first save, at 1000
+    state(1002)
+    assert current()["exp"] == 0
+    event("exp_progress", 1003, {"amount": 100, "across_gap": False}, 1)  # later than the click, as the Tracker drops earlier events
+    event("mesos_gained", 1003, {"amount": 50}, 2)
+    state(1006)  # less than SAVE_EVERY (10 seconds) since the last save
+    assert current()["exp"] == 0
+    state(1013)  # SAVE_EVERY has passed
+    assert (current()["exp"], current()["mesos"]) == (100, 50)
+    plugin.receive({"type": "click", "id": "End"})
+    state(1016)  # more than LATE (2 seconds) after the click on End
+    ended = [json.loads(line) for line in (tmp_path / "sessions.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(s["exp"], s["mesos"]) for s in ended] == [(100, 50)] and not (tmp_path / "current.json").exists()
+    drawings = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert len(drawings) == 7  # five states and two clicks, each drawn
+    assert all(d["type"] == "draw" and d["shapes"] == [] and d["panel"] for d in drawings)

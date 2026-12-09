@@ -218,6 +218,7 @@ def test_a_click_that_is_not_a_button_goes_to_on_click_and_a_button_wins():
 
 def test_the_manifest_s_on_is_read_although_yaml_turns_the_key_into_true(tmp_path):
     assert host.Manifest.read(FOLDER / "off").on is False and host.Manifest.read(FOLDER / "good").on is True
+    assert host.Manifest.read(FOLDER / "counter").events == ()  # the stand-in of tests/test_host_settings.py asks for no events
     (tmp_path / "quoted").mkdir()
     (tmp_path / "quoted" / "plugin.yaml").write_text('title: Quoted\ncommand: [python, main.py]\n"on": false')
     assert host.Manifest.read(tmp_path / "quoted").on is False
