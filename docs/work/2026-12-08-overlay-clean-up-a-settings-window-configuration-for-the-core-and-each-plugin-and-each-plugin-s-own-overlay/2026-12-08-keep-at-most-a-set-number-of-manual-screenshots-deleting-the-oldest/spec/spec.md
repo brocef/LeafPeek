@@ -163,8 +163,8 @@ Both are core settings in `settings/core.yaml`, declared by this part in the con
 
 | Setting | Type, default, limits | Description (the file's comment) |
 |---|---|---|
-| `screenshots_kept` | integer, **1000**, from 1 to 100000 | How many captures from the Capture button to keep. When there are more, the oldest are deleted, at most 10 at a time. Only captures without a category are counted: a capture given a category (`leafpeek recording describe`), renamed, or holding anything besides its picture is kept and not counted. If the data folder is in a synced folder (iCloud Drive, Dropbox, OneDrive), the deletions reach the other copies too. |
-| `debug_pictures_kept` | integer, **100**, from 1 to 10000 | How many debug pictures (in the data folder's `debug` folder) to keep. When there are more, the oldest are deleted, at most 10 at a time. A picture moved into a folder inside `debug`, or renamed, is kept and not counted. If the data folder is in a synced folder (iCloud Drive, Dropbox, OneDrive), the deletions reach the other copies too. |
+| `screenshots_kept` | integer, **1000**, from 1 to 100000 | Capture-button pictures without a category to keep; past that, the oldest are deleted, at most 10 at a time. Give one a category to keep it. In a synced data folder, deletions reach every copy. |
+| `debug_pictures_kept` | integer, **100**, from 1 to 10000 | Debug pictures to keep; past that, the oldest are deleted, at most 10 at a time. Move one into a folder inside debug to keep it. In a synced data folder, deletions reach every copy. |
 
 - `screenshots_kept`: the owner's number and the configuration part's limits, unchanged.
 - `debug_pictures_kept` = 100: about a week at today's rate of 15 a day, and at most about 300 MB at today's mix of
@@ -406,7 +406,7 @@ pictures; none opens the owner's folder except the guard test in 11.
 
 1. **Captures, limit applied after a capture.** With `screenshots_kept` 3 and five unsorted captures already made with
    the Capture note (names `capture-20261201-000001` … `-000005`), one more `Clips.capture()` that is written in full
-   leaves exactly the newest three by name, including the new one; the two oldest folders are gone.
+   counts six, deletes the three oldest, and leaves exactly the newest three by name, including the new one.
 2. **Same second.** With the limit 2 and captures `capture-20261201-000001`, `capture-20261201-000001-2`,
    `capture-20261201-000001-3`, applying the limit deletes only `capture-20261201-000001`; `-2` and `-3` stay. A
    name with `-10` is newer than one with `-9`.
@@ -432,8 +432,9 @@ pictures; none opens the owner's folder except the guard test in 11.
 7. **At start.** `leafpeek run`'s start (tested through the function it calls, without the game) applies both limits
    to what is already in the folders, before the first picture is taken.
 8. **At most 10 at a time.** With the limit 5 and 25 unsorted captures, one application deletes exactly the 10
-   oldest, and the log line says 10 more are left; the next deletes the next 10; the next the last 5 (with the new
-   capture counted). The same for debug pictures, and for the start applying both.
+   oldest, and the log line says 10 more are left; the next deletes the next 10, leaving 5, at the limit; a
+   `Clips.capture()` after that counts 6 and deletes the 1 oldest. The same for debug pictures, and for the start
+   applying both (10 of each).
 9. **Changing the setting deletes nothing by itself.** The value comes from a function; changing what it returns
    deletes nothing until the next capture, debug picture or start, which then uses the new value (within the bound
    of 10).
@@ -567,3 +568,19 @@ Also, from the same comment: `docs/recordings.md` gains a sentence on captures c
 
 Round limit (same comment): after these changes the spec goes to plan without a third review round; the plan's review
 and the code review check them.
+
+## Changes after planning
+
+Found while writing the plan (plan decisions 6 and 11), each checked against the code:
+
+1. The two settings' descriptions in the table are shortened to 193 and 181 letters. The configuration part allows a
+   description of one line and at most 200 letters (`leafpeek/host/settings.py:26` and `:127`) and leaves out a
+   setting whose description is longer, so the earlier texts (about 420 and 350 letters) would have dropped both
+   settings. The new texts still say that the oldest are deleted, at most 10 at a time, how to keep one, and that
+   deletions reach every copy of a synced folder. What they no longer say (a renamed capture, or one holding anything
+   besides its picture, is kept too) is in `docs/recordings.md` ("Documents"). Criterion 13 is checked against these
+   texts.
+2. Criterion 1: with the limit 3, five captures and the new one, six are counted, so three are deleted (not two), and
+   the newest three by name remain.
+3. Criterion 8: the last clause now follows the rules: 10 deleted, then 10, leaving 5 at the limit; a capture after
+   that counts 6 and deletes 1.
