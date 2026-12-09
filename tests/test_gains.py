@@ -172,6 +172,7 @@ ITEMS = {"Charm of the Undead", "Horny Mushroom Cap", "Pumpkin Piece", "Orange P
          "Milk Jug"}  # read since the J's spacing was measured (2026-12-08); before, its lines were left unread
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("name", RECORDINGS)
 def test_the_messages_of_a_recording_are_counted_once(name):
     if not data.recording_path(name).exists():
@@ -192,6 +193,7 @@ def test_the_messages_of_a_recording_are_counted_once(name):
     assert name != "gains-bright-2" or "Forked Dagger" in items  # read in one frame only
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not data.recording_path("gains-bright-2").exists(), reason="needs the project owner's recording")
 def test_no_single_missing_picture_changes_the_total():
     path = data.recording_path("gains-bright-2")

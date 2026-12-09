@@ -309,7 +309,7 @@ def test_the_message_area_is_saved_for_an_unknown_item_always_and_for_unread_lin
     from leafpeek.host import diagnostics
 
     saved, now = [], [1000.0]
-    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="": area and saved.append((dict(failed), area, said)))  # area pictures only
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="", kept=None: area and saved.append((dict(failed), area, said)))  # area pictures only
     monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
     engine = FakeEngine()
     watcher = diagnostics.Watcher(engine, clips)
@@ -345,7 +345,7 @@ def test_what_is_saved_by_itself_follows_the_core_s_settings(clips, monkeypatch,
     from leafpeek.host import diagnostics
 
     saved, now = set(), [1000.0]
-    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="": saved.add("message area" if area else "picture"))
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="", kept=None: saved.add("message area" if area else "picture"))
     monkeypatch.setattr(clips, "save", lambda what, until_closed=False: saved.add(what))
     monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
     engine = FakeEngine()  # its status bar is never found: reading fails
@@ -376,3 +376,230 @@ def test_a_debug_picture_and_a_capture_saved_are_in_the_core_s_log_without_read_
     assert any(re.fullmatch(r"a debug picture was saved: \S+\.png \(exp_text covered\)", line) for line in said)
     assert f"the capture {captures()[0]} was saved" in said and not any("Zqx" in line for line in said)
     clips.close()
+
+
+# The screenshot limit after each capture (its criteria 1, 4, 5, 9 and 11). Old captures are named from parts, in 2026-12-01.
+
+def _old_captures(*seconds, day=20261201):
+    from test_keeping import make_capture, name
+
+    for n in seconds:
+        make_capture(data.recordings_folder(), name(n, day=day))
+    return [name(n, day=day) for n in seconds]
+
+
+def test_after_a_capture_the_newest_are_kept(clips):
+    old = _old_captures(1, 2, 3, 4, 5)
+    clips.kept = lambda: 3
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    (new,) = set(captures()) - set(old)
+    assert captures() == sorted([old[3], old[4], new]) and clips.captured[0] == f"saved {new}"
+
+
+def test_the_capture_just_written_is_kept_when_others_are_named_later(clips, caplog):
+    caplog.set_level("INFO", "leafpeek")
+    later = _old_captures(1, 2, day=20990101)  # as after the clock went back
+    clips.kept = lambda: 1
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    (new,) = set(captures()) - set(later)
+    assert set(captures()) == {new, later[1]}
+    assert any(r.getMessage().startswith(f"kept 1 captures; deleted the oldest: {later[0]}") for r in caplog.records)
+
+
+def test_a_part_cut_from_a_capture_still_plays_after_the_capture_is_deleted(clips):
+    from leafpeek.frames import cutting
+
+    (old,) = _old_captures(1)
+    part = data.recordings_folder() / "kept-part"
+    cutting.cut(data.recording_path(old), part, 0, 1, "shop", "a part")
+    clips.kept = lambda: 1
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    assert not data.recording_path(old).exists()
+    entries = list(recording.read_entries(part))
+    assert entries[0]["category"] == "shop" and cv2.imread(str(part / entries[1]["file"])) is not None
+
+
+def test_a_changed_value_deletes_nothing_until_the_next_capture(clips):
+    old = _old_captures(*range(1, 16))
+    value = [100]
+    clips.kept = lambda: value[0]
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    assert len(captures()) == 16
+    value[0] = 2
+    assert len(captures()) == 16  # nothing happens when the value changes
+    clips.capture()
+    finish(clips)
+    assert len(captures()) == 17 - 10 and not set(old[:10]) & set(captures())  # at most 10 at a time
+
+
+def test_a_capture_that_cannot_be_deleted_does_not_stop_the_next_or_change_what_the_overlay_says(clips, monkeypatch, caplog):
+    from leafpeek.frames import keeping
+
+    caplog.set_level("INFO", "leafpeek")
+    old = _old_captures(1, 2, 3)
+    replaced = keeping._change
+
+    def change(action, folder, called, new_name=None):
+        if called == old[0]:
+            raise PermissionError("not allowed")
+        return replaced(action, folder, called, new_name)
+
+    monkeypatch.setattr(keeping, "_change", change)
+    clips.kept = lambda: 2
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    (new,) = set(captures()) - set(old)
+    assert captures() == sorted([old[0], old[2], new]) and clips.captured[0] == f"saved {new}"
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == [f"could not delete the oldest captures: {old[0]} (not allowed)"]
+
+
+def test_an_error_escaping_the_limit_leaves_the_new_capture(clips, monkeypatch, caplog):
+    from leafpeek.frames import keeping
+
+    old = _old_captures(1, 2)
+    replaced = keeping._change
+
+    def change(action, folder, called, new_name=None):
+        if action == "rename":
+            raise RuntimeError("a mistake in the limit")
+        return replaced(action, folder, called, new_name)
+
+    monkeypatch.setattr(keeping, "_change", change)
+    clips.kept = lambda: 1
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    (new,) = set(captures()) - set(old)
+    assert set(captures()) == {*old, new} and clips.captured[0] == f"saved {new}"
+    assert any("limit" in r.getMessage() and r.exc_info for r in caplog.records)
+
+
+def test_a_failed_capture_deletes_nothing(clips, monkeypatch):
+    old = _old_captures(1, 2, 3)
+
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", full)
+    clips.kept = lambda: 1
+    clips.run(1)
+    clips.capture()
+    finish(clips)
+    assert captures() == old
+
+
+def test_a_clips_of_its_own_keeps_the_default():
+    from leafpeek.engine.inputs import PushInput
+
+    assert Clips(PushInput()).kept() == 1000
+
+
+# The debug-picture limit after each picture (its criteria 4, 6 and 9)
+
+def _old_pictures(folder, *seconds, micro=True, day=20261201):
+    from test_keeping import make_picture, picture_stem
+
+    for n in seconds:
+        make_picture(folder, picture_stem(n, micro=micro, day=day))
+    return [picture_stem(n, micro=micro, day=day) for n in seconds]
+
+
+def _stems(folder):
+    return sorted({p.name.rsplit(".", 1)[0] for p in folder.iterdir() if p.is_file()})
+
+
+def test_after_a_debug_picture_the_newest_two_are_kept(clips):
+    from leafpeek.host import diagnostics
+
+    folder = data.data_folder() / "debug"
+    oldest = _old_pictures(folder, 1, micro=False)
+    old = _old_pictures(folder, 2, 3)
+    lone = _old_pictures(folder, 0)  # older than all, but without its .json
+    (folder / f"{lone[0]}.json").unlink()
+    (folder / "keep").mkdir()
+    (folder / "keep" / "x.png").write_bytes(b"x")
+    (folder / "notes.txt").write_text("x")
+    (folder / "renamed.png").write_bytes(b"x")
+    clips.run(1)
+    diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 2).join(5)
+    (new,) = set(_stems(folder)) - {*oldest, *old, *lone, "notes", "renamed"}
+    assert not (folder / f"{oldest[0]}.png").exists() and not (folder / f"{oldest[0]}.json").exists()
+    assert not (folder / f"{old[0]}.png").exists() and not (folder / f"{old[0]}.json").exists()
+    for stem in (old[1], new):
+        assert (folder / f"{stem}.png").exists() and (folder / f"{stem}.json").exists()
+    assert (folder / f"{lone[0]}.png").exists() and (folder / "keep" / "x.png").exists()
+    assert (folder / "notes.txt").exists() and (folder / "renamed.png").exists()
+
+
+def test_the_debug_picture_just_saved_is_kept_when_others_are_named_later(clips):
+    from leafpeek.host import diagnostics
+
+    folder = data.data_folder() / "debug"
+    later = _old_pictures(folder, 1, 2, day=20990101)
+    clips.run(1)
+    diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 1).join(5)
+    (new,) = set(_stems(folder)) - set(later)
+    assert _stems(folder) == sorted([new, later[1]])
+
+
+def test_a_changed_value_deletes_no_debug_picture_until_the_next(clips, monkeypatch):
+    from leafpeek.engine.state import Event
+    from leafpeek.host import diagnostics
+
+    folder = data.data_folder() / "debug"
+    _old_pictures(folder, *range(1, 6))
+    settings = {"debug_pictures_kept": 100}
+    started = []
+    real = diagnostics.save_picture
+    monkeypatch.setattr(diagnostics, "save_picture", lambda *args, **kwargs: started.append(real(*args, **kwargs)))
+    engine = FakeEngine()
+    engine.state.areas = lambda: {"gain_lines": ReadArea(2, 2, 12, 8, "")}  # inside the fake game's 32 by 24 pictures
+    watcher = diagnostics.Watcher(engine, clips, settings=lambda: settings)
+    clips.run(1)
+
+    def one_picture():
+        engine.pending = [Event("item_not_in_table", 1, 0.0, 1, {"item": "ur", "count": 1, "category": "Etc"})]  # always saved at once
+        watcher.step()
+        for thread in started:
+            thread.join(5)
+
+    one_picture()
+    assert len(_stems(folder)) == 6
+    settings = {"debug_pictures_kept": 2}
+    assert len(_stems(folder)) == 6  # nothing happens when the value changes
+    one_picture()
+    assert len(_stems(folder)) == 2
+
+
+def test_a_debug_picture_keeps_the_folder_it_was_asked_in(clips, monkeypatch, tmp_path):
+    """The folder is worked out when save_picture is called, not on its thread, which a test cannot always join in time."""
+    from leafpeek.host import diagnostics
+
+    folder = data.data_folder() / "debug"
+    old = _old_pictures(folder, 1, 2)
+    other = tmp_path / "other"
+    _old_pictures(other / "debug", 1, 2)
+    go = threading.Event()
+    real = debug.save
+
+    def waiting(*args, **kwargs):
+        go.wait(5)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(debug, "save", waiting)
+    clips.run(1)
+    thread = diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 1)
+    monkeypatch.setenv("LEAFPEEK_DATA", str(other))
+    go.set()
+    thread.join(5)
+    assert len(_stems(folder)) == 1 and not set(old) & set(_stems(folder))  # the limit, 1, applied to the first folder: only the new one
+    assert len(_stems(other / "debug")) == 2  # untouched

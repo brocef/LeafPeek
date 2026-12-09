@@ -48,3 +48,17 @@ log_files_kept:
   restart: true
   local: true
   description: Older parts kept for each log; the oldest beyond this is deleted.
+screenshots_kept:
+  type: integer
+  default: 1000
+  minimum: 1
+  maximum: 100000
+  local: true
+  description: Capture-button pictures without a category to keep; past that, the oldest are deleted, at most 10 at a time. Give one a category to keep it. In a synced data folder, deletions reach every copy.
+debug_pictures_kept:
+  type: integer
+  default: 100
+  minimum: 1
+  maximum: 10000
+  local: true
+  description: Debug pictures to keep; past that, the oldest are deleted, at most 10 at a time. Move one into a folder inside debug to keep it. In a synced data folder, deletions reach every copy.

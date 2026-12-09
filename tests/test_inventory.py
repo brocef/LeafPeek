@@ -96,6 +96,7 @@ ETC = {0: ("Torn Ledger Pages", 4), 4: ("Bronze Ore", 100), 8: ("Iron Ore", 6), 
 EQUIP = {0: ("Blood Avarice", 1), 1: ("Blue Bamboo Hat", 1), 2: ("Mithril Maul", 1), 5: ("Niam", 1), 8: ("Eagle Crow", 1), 9: ("Blue Axe", 1), 26: ("Dark Avenger", 1), 29: ("Iron Dagger", 1)}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not RECORDING.exists(), reason="needs the project owner's recordings")
 @pytest.mark.parametrize("frame, tab, known_slots", [(30, "use", USE), (541, "etc", ETC), (273, "equip", EQUIP)])
 def test_the_recorded_tabs(frame, tab, known_slots):
@@ -103,6 +104,7 @@ def test_the_recorded_tabs(frame, tab, known_slots):
     assert found.tab == tab and {i: (found.slots[i].name, found.slots[i].count) for i in known_slots} == known_slots
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not RECORDING.exists(), reason="needs the project owner's recordings")
 def test_covered_counts_are_not_read_shorter_and_moved_shops_are_read():
     counts, rows, shops = Counter(), 0, set()

@@ -12,7 +12,7 @@ from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.frames import data
 
 SHOP = data.recording_path("sweatbottom-shop")
-pytestmark = pytest.mark.skipif(not SHOP.exists(), reason="needs the project owner's recordings")
+pytestmark = [pytest.mark.owner_data, pytest.mark.skipif(not SHOP.exists(), reason="needs the project owner's recordings")]  # reads the owner's recordings
 
 # Written down by eye. The price differs by side: what the player sells for, and what the shop asks.
 STOCK = {"Red Potion": 50, "Orange Potion": 150, "White Potion": 350, "Blue Potion": 220, "Apple": 20, "Egg": 30, "Meat": 80, "Orange": 50,

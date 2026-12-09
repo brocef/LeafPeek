@@ -8,6 +8,8 @@ Recordings are in `recordings/` in the data folder, never in the repository: the
 
 To collect single pictures (for example of each map, for the minimap's letters), use the overlay's **Capture** button in `leafpeek run` rather than a recording: each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the overlay says the name for a few seconds. To capture what shows only while the mouse is on something, such as an item's description, set a delay with ▾ and ▴ beside the button (up to 30 seconds), click Capture, and put the mouse there before the countdown on the game ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
 
+LeafPeek keeps at most `screenshots_kept` captures without a category (1000 unless `settings/core.yaml` says otherwise): after each capture, and when `leafpeek run` starts, it deletes the oldest of them by the time in their names, at most 10 at a time, and names each one it deletes in `logs/core.log` in the data folder. Only captures without a category are counted, so **give a category to each capture you want to keep**, and do so before any test, code or work item names it (`tests/test_capture_names.py` checks that every capture the repository names exists and has one). A capture whose folder was renamed, or that holds anything besides its picture (for example labels), is kept too. Captures marked `to-remove` have a category, so they are not counted, and are still deleted by hand (step 6 below). Captures copied in from another computer should be sorted there first, or given a category as soon as they are copied in: unsorted ones are counted, and the oldest deleted at the next capture or start.
+
 Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, `NAME` is a recording's name.
 
 ## After each recording
@@ -50,6 +52,7 @@ Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, 
 
 While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row, at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.
 They show other players' names, like recordings. Once the cause is known, offer them for deletion.
+LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.yaml` says otherwise): after each picture, and when `leafpeek run` starts, it deletes the oldest by the time in their names, both files of each, at most 10 at a time, and names each one it deletes in `logs/core.log`. To keep one, move both its files into a folder inside `debug/`.
 
 ## Categories
 

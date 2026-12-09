@@ -93,11 +93,14 @@ def core():
 
 def test_the_core_s_declarations_read_without_problems():
     every = core()
-    assert list(every) == ["data_folder", "text_size", "capture_delay", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept"]
+    assert list(every) == ["data_folder", "text_size", "capture_delay", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept",
+                           "screenshots_kept", "debug_pictures_kept"]
     assert every["data_folder"].restart and every["data_folder"].local and not every["text_size"].local
     assert all(every[name].restart and every[name].local for name in ("log_file_kb", "log_files_kept"))
     assert (every["log_file_kb"].default, every["log_file_kb"].minimum, every["log_file_kb"].maximum) == (1024, 10, 102400)
     assert (every["log_files_kept"].default, every["log_files_kept"].minimum, every["log_files_kept"].maximum) == (3, 0, 20)
+    for name, limits in (("screenshots_kept", (1000, 1, 100000)), ("debug_pictures_kept", (100, 1, 10000))):  # the screenshot limit's
+        assert (every[name].default, every[name].minimum, every[name].maximum) == limits and every[name].local and not every[name].restart
     capture_delay, text_size = every["capture_delay"], every["text_size"]
     assert settings.problem("settings/core.yaml", capture_delay, 99) == "settings/core.yaml: capture_delay must be a whole number from 0 to 30, not 99; using 0"
     assert settings.problem("settings/core.yaml", text_size, "big") == 'settings/core.yaml: text_size must be a number from 0.6 to 2.5, not "big"; using 1.0'

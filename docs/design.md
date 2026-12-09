@@ -982,7 +982,7 @@ anything being announced, and returns to alive without `revived`.
 
 `Gains` tells each EXP, party bonus, meso and item message once (`exp_received`, `mesos_gained`, `item_gained`). The reader gives the lines on screen, newest first, as the value
 `gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
-out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`.
+out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`. At most `debug_pictures_kept` debug pictures (100 unless changed) are kept: after each picture, and when `leafpeek run` starts, the oldest by the time in its name is deleted (its `.png` and its `.json`), at most 10 at a time; a picture moved into a folder inside `debug`, a renamed one, and a `.png` or `.json` without its partner are never deleted (`leafpeek/frames/keeping.py`).
 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
@@ -1425,7 +1425,10 @@ Beside the log file, a recording may hold `samples.jsonl` (the frames `leafpeek 
 labelling, one per line with its step) and `labels.jsonl` (one label per frame: its display settings, the
 correct values, the values covered or not readable with certainty, who drafted it and who checked it).
 Recordings live in a data folder outside the repository (`~/LeafPeekData`, or the folder named by
-`LEAFPEEK_DATA`), since whole frames show other players (section 14.5).
+`LEAFPEEK_DATA`), since whole frames show other players (section 14.5). LeafPeek keeps at most `screenshots_kept`
+captures without a category (1000 unless changed): after each capture, and when `leafpeek run` starts, the oldest by
+the time in its name is deleted, at most 10 at a time. A capture with a category, a renamed one, one holding anything
+besides its picture, and every other recording are never deleted (`leafpeek/frames/keeping.py`).
 
 The replay source (section 5) feeds a recording through the whole pipeline. For a frame stored as crops, it
 builds a frame of the recorded size with the crops placed at their positions and everything else blank. A

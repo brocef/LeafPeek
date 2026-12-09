@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from leafpeek.engine.inputs import LocalCapture
-from leafpeek.frames import data
+from leafpeek.frames import data, keeping
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early, logs
 from leafpeek.host.diagnostics import Watcher
@@ -30,7 +30,16 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path) -> tuple[Hos
     plugins are in the LeafPeek folder; everything collected is in the data folder `folder`."""
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
                 first_values=old_values(leafpeek / "overlay.json"))
+    clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture)
+
+
+def tidy(host: Host) -> None:
+    """Applies the screenshot and debug-picture limits to what is already in the data folder, at start. After `host.start()`, so that
+    what is deleted reaches the core's log. Never raises."""
+    values = host.core_settings
+    keeping.at_start(host.folder, keeping.current(lambda: values.get("screenshots_kept"), "screenshots_kept"),
+                     keeping.current(lambda: values.get("debug_pictures_kept"), "debug_pictures_kept"))
 
 
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None) -> int:
@@ -46,6 +55,7 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
         return 1
     print(f"Running with {', '.join(p['title'] for p in host.view()['plugins'])}. Ctrl+C, or Shut down at the top of the game, stops it.")
     try:
+        tidy(host)  # before the overlay's loop, which is what saves captures and debug pictures
         started(host)
         overlay.run(until=lambda: watcher.step() or screen.shut_down)  # a step answers None
     finally:

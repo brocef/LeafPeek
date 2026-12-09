@@ -13,7 +13,7 @@ from leafpeek.engine.analysis import ReadArea
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
-from leafpeek.frames import debug
+from leafpeek.frames import data, debug, keeping
 from leafpeek.frames.clips import Clips
 
 log = logging.getLogger("leafpeek")
@@ -71,18 +71,29 @@ class Failures:
         return {}
 
 
-def save_picture(seen: Observation, failed: Mapping[str, str], area: ReadArea | None = None, said: str = "") -> None:
-    """Saves a debug picture, of the whole game or of one area, on a thread of its own, since writing takes longer than the overlay may wait.
+def save_picture(seen: Observation, failed: Mapping[str, str], area: ReadArea | None = None, said: str = "",
+                 kept: Callable[[], int] | None = None) -> threading.Thread:
+    """Saves a debug picture, of the whole game or of one area, on a thread of its own, since writing takes longer than the overlay may wait,
+    and then keeps at most `kept()` debug pictures (`debug_pictures_kept`; its default when None). Returns the thread.
     The core's log names it and what failed: `said` when given, since `failed` may hold text read from the game, which no log may keep."""
+    folder = data.data_folder() / "debug"  # worked out here, not on the thread, so that it cannot change under it
 
     def save() -> None:
+        path = None
         try:
-            path = debug.save(seen, failed) if area is None else debug.save_area(seen, area, failed)
+            path = debug.save(seen, failed, folder) if area is None else debug.save_area(seen, area, failed, folder)
             log.info("a debug picture was saved: %s (%s)", path.name, said or ", ".join(f"{name} {reason}" for name, reason in failed.items()))
         except Exception:  # a full disk must not end the program
             log.exception("a debug picture could not be saved")
+        if path is not None:  # outside the try above, and only once the picture is saved
+            try:
+                keeping.debug_pictures(folder, keeping.current(kept, "debug_pictures_kept"), just=path.stem)
+            except Exception:
+                log.exception("the debug picture limit could not be applied")
 
-    threading.Thread(target=save).start()
+    thread = threading.Thread(target=save, name="leafpeek debug picture")
+    thread.start()
+    return thread
 
 
 class Watcher:
@@ -131,8 +142,12 @@ class Watcher:
         if not self._pictures or area is None or seen is None or seen.pixels is None or not force and now - self._message_saved < MESSAGES_APART:
             return
         self._message_saved = now
-        save_picture(seen, failed, area, said)
+        save_picture(seen, failed, area, said, kept=self._kept)
 
     def _picture(self, failed: Mapping[str, str]) -> None:
         if self._pictures and (seen := self._clips.latest) is not None and seen.pixels is not None:
-            save_picture(seen, failed)
+            save_picture(seen, failed, kept=self._kept)
+
+    def _kept(self) -> int:
+        """The current `debug_pictures_kept`, asked after each debug picture."""
+        return self._settings().get("debug_pictures_kept", keeping.default("debug_pictures_kept"))

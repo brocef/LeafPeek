@@ -170,6 +170,7 @@ def test_the_engine_reads_on_when_nothing_can_be_learned(tmp_path, monkeypatch):
     assert engine.process(Observation(0.0, None, np.zeros((768, 1366, 3), np.uint8), None)) == []
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not RECORDING.exists(), reason="needs the project owner's recordings")
 def test_no_item_of_a_recording_is_learned_wrongly(tmp_path, monkeypatch):
     known = dict(items._pictures())

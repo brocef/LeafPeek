@@ -623,3 +623,19 @@ changed:
   decision 5 refuses booleans; the settings-window item is added to the items that change the same code
   (`run.build`); `debug.py` is added to the files this item changes.
 - The spec's own changes are in its section "Changes after plan review 1".
+
+## Changes during implement
+
+Found by implement round 1, where the code disproved the plan:
+
+- **Step 2: the guard is never put back.** The plan had the session fixture put the real `_change` back after the last test.
+  pytest ends session fixtures before `pytest_sessionfinish`, so a thread that outlived its test then got the real,
+  unguarded function: checked by hand, such a thread deleted a folder outside the temporary folders and the run
+  passed. The guard now stays in place until the process ends; the same check then refuses the change and the run
+  fails with exit status 1.
+- **Decision 12 / step 3: the search also leaves out `.pytest_cache`.** pytest keeps test identifiers there, and a
+  parametrized test's identifier joins a capture's name to its frame (`<name>-000001`), which the search read as a
+  capture name of its own.
+- **Decision 1:** `counted_captures` and `counted_pictures` take no `just`: the one just written is still counted (rule
+  6), so it changes nothing there. The value check of decision 5 is `keeping.current(get, name)`.
+- **Step 7:** `save_picture` returns the thread it starts, so that tests can join it.

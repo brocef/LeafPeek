@@ -87,7 +87,7 @@ def test_files_are_made_with_the_defaults(tmp_path):
     """Criterion 2."""
     make(tmp_path, local=True)
     assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True,
-                                         "log_file_kb": 1024, "log_files_kept": 3}
+                                         "log_file_kb": 1024, "log_files_kept": 3, "screenshots_kept": 1000, "debug_pictures_kept": 100}
     for name in BUNDLED:
         assert on_disk(tmp_path, name) == {"started": True, "shown": True, **declared(name)}
     for owner in ("core", *BUNDLED):
@@ -99,6 +99,27 @@ def test_files_are_made_with_the_defaults(tmp_path):
     assert "double quotes" in lines[lines.index("data_folder: ''") - 1]
     for name, value in (("log_file_kb", 1024), ("log_files_kept", 3)):  # the logs item's two settings
         assert "applies when LeafPeek next starts" in lines[lines.index(f"{name}: {value}") - 1]
+
+
+def test_the_screenshot_limit_s_two_settings(tmp_path):
+    """The screenshot limit's criterion 13: in core.yaml with their comments, limits enforced, local only."""
+    make(tmp_path, local=True)
+    lines = settings_file(tmp_path, "core").read_text().splitlines()
+    for name, value, keep in (("screenshots_kept", 1000, "Give one a category to keep it."),
+                              ("debug_pictures_kept", 100, "Move one into a folder inside debug to keep it.")):
+        comment = lines[lines.index(f"{name}: {value}") - 1]
+        assert keep in comment and "the oldest are deleted, at most 10 at a time" in comment
+        assert "In a synced data folder, deletions reach every copy." in comment and f"default: {value}" in comment
+    for name, bad, default, limits in (("screenshots_kept", 0, 1000, "from 1 to 100000"), ("screenshots_kept", 100001, 1000, "from 1 to 100000"),
+                                       ("debug_pictures_kept", 0, 100, "from 1 to 10000"), ("debug_pictures_kept", 10001, 100, "from 1 to 10000")):
+        folder = tmp_path / f"{name}-{bad}"
+        folder.mkdir()
+        write(folder, "core", f"{name}: {bad}\n")
+        view = make(folder, local=True).view()
+        assert view["settings"][name] == default
+        assert f"{name} must be a whole number {limits}, not {bad}; using {default}" in view["notice"]
+    (tmp_path / "server").mkdir()
+    assert "screenshots_kept" not in make(tmp_path / "server").view()["settings"]
 
 
 def test_a_host_that_is_not_local_has_no_local_settings(tmp_path):

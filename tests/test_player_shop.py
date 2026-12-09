@@ -14,6 +14,8 @@ from leafpeek.frames import data
 from leafpeek.plugins.market_analyzer.visits import rows_of
 from leafpeek.tables import items
 
+pytestmark = pytest.mark.owner_data  # most of these tests read the owner's captures and recordings
+
 
 def capture(name):
     path = data.recording_path(name) / "frames/000001.png"

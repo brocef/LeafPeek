@@ -10,6 +10,8 @@ from leafpeek.engine.analysis import analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.frames import data
 
+pytestmark = pytest.mark.owner_data  # these tests read the owner's recordings
+
 CHROME = data.data_folder() / "browser-check/20261205-211038"  # Chrome 158, 2560 x 1440, interface at double size
 CHROME_PICTURES = sorted(CHROME.glob("*.png")) if CHROME.exists() else []
 INVENTORY = (["empty"] * 2 + [("Mokbi Throwing Stars", 700)] * 5 + [("Kumbi Throwing Stars", 700)] * 3 + [("Red Potion", 63)]

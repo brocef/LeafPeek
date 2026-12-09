@@ -106,6 +106,7 @@ def test_the_debugger_is_told_about_the_events_it_lists():
     assert set(Manifest.read(Path(main.__file__).parent).events) == set(plugin._functions)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not data.recording_path("gains-2560").exists(), reason="needs the project owner's recording")
 def test_what_is_read_in_a_recording_can_be_drawn():
     engine = leafpeek.Engine(frames=leafpeek.Replay("gains-2560"))

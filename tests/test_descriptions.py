@@ -75,6 +75,7 @@ SEEN = {
 }
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
 @pytest.mark.parametrize("frame", SEEN)
 def test_recorded_equipment(frame):
@@ -82,6 +83,7 @@ def test_recorded_equipment(frame):
     assert (found.name, found.improved, found.equipment) == SEEN[frame]
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
 def test_every_recorded_description_has_a_name():
     worn, names = set(), set()
@@ -94,6 +96,7 @@ def test_every_recorded_description_has_a_name():
     assert {("Blood Avarice", 6), ("Dagger Attack Scroll: Greater", 0), ("Return Scroll to Forgotten Hollow", 0), ("Emerald Ore", 0)} <= names and len(names) > 75
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
 def test_the_worn_item_is_never_taken_for_the_one_under_the_mouse():
     pixels = cv2.imread(str(data.recording_path(MAIN) / "frames/000735.png"))  # the left name is lower than the right one

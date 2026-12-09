@@ -226,6 +226,7 @@ RECORDED = {
 }
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("name", sorted(RECORDED))
 def test_recordings(name):
     recording = data.recording_path(name)
@@ -245,6 +246,7 @@ def test_recordings(name):
         assert read_any
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_speed():
     recording = data.recording_path("level-up-41-to-42")
     if not recording.exists():

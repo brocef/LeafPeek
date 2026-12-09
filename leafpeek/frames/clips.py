@@ -9,10 +9,11 @@ import shutil
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime
 
 from leafpeek.engine.inputs import FrameInput, Observation, Stopped
-from leafpeek.frames import data
+from leafpeek.frames import data, keeping
 from leafpeek.frames.recording import RecordingWriter
 from leafpeek.platform.base import Frame
 
@@ -22,8 +23,10 @@ log = logging.getLogger("leafpeek")
 class Clips(FrameInput):
     """Another input, whose pictures can be saved after the fact: `save()` writes those of the last `before` seconds and of the next `after` seconds."""
 
-    def __init__(self, source: FrameInput, before: float = 10, after: float = 15) -> None:
+    def __init__(self, source: FrameInput, before: float = 10, after: float = 15, kept: Callable[[], int] | None = None) -> None:
+        """`kept` gives the current `screenshots_kept`, asked after each capture (default: that setting's default)."""
         self._source, self._before, self._after = source, before, after
+        self.kept: Callable[[], int] = kept or (lambda: keeping.default("screenshots_kept"))
         self._lock = threading.Lock()
         self._kept: deque[Observation] = deque()
         self._queue: queue.SimpleQueue[Observation | None] | None = None
@@ -87,7 +90,8 @@ class Clips(FrameInput):
                 number += 1
                 name = f"{stem}-{number}"
             try:
-                writer = RecordingWriter(data.recording_path(name), notes="saved with the overlay's Capture button", start=seen.time)
+                # keeping.CAPTURE_NOTE: only captures with these notes are counted by the screenshot limit; see there before changing it.
+                writer = RecordingWriter(data.recording_path(name), notes=keeping.CAPTURE_NOTE, start=seen.time)
             except FileExistsError as error:  # something else made it after the check; it is not ours to remove
                 self.captured = (f"{name} could not be written: {error}", now)
                 return
@@ -107,6 +111,12 @@ class Clips(FrameInput):
                 log.exception("the capture %s could not be written", name)
                 shutil.rmtree(writer.path, ignore_errors=True)  # so that nothing half-written looks like a recording
                 told = f"{name} could not be written: {error}"
+            else:  # outside the try above, so that nothing the limit raises can reach its removal of the capture just written
+                try:
+                    # The folder was worked out on the calling thread, under the lock, so a change of data folder cannot move it.
+                    keeping.captures(writer.path.parent, keeping.current(self.kept, "screenshots_kept"), just=name)
+                except Exception:
+                    log.exception("the screenshot limit could not be applied after the capture %s", name)
             with self._lock:
                 if self.captured is asked:  # a later capture says what it did instead, even one that reused this name
                     self.captured = (told, self.captured[1])

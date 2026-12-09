@@ -57,6 +57,7 @@ def test_events_waits_for_the_game():
 SMOKE = data.recording_path("m0-smoke-2026-12-01")
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.skipif(not SMOKE.exists(), reason="needs the project owner's recordings")
 def test_a_real_recording_gives_only_changes_that_are_in_its_frames():
     state, seen, last = GameState([EXTENSION]), set(), {}

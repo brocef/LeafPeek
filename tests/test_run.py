@@ -118,3 +118,89 @@ def test_held_lines_are_dropped_without_a_log_and_nothing_is_held_afterwards(lea
     early.release(None)
     early.release(None)  # twice does nothing
     assert all(type(h).__name__ != "_Held" for h in logging.getLogger("leafpeek").handlers)
+
+
+def test_a_clips_from_build_reads_screenshots_kept_from_the_core_s_settings(leafpeek):
+    """The screenshot limit's step 6."""
+    write_core(leafpeek, "screenshots_kept: 7\n")
+    clips = Clips(PushInput())
+    run.build(clips, False, leafpeek, data.data_folder())
+    assert clips.kept() == 7
+
+
+# The screenshot limit at start (its criteria 7, 8, 10 and 12). Capture and picture names are built from parts.
+
+def _fill(folder, captures, pictures):
+    from test_keeping import make_capture, make_picture, name, picture_stem
+
+    for n in range(1, captures + 1):
+        make_capture(folder / "recordings", name(n))
+    for n in range(1, pictures + 1):
+        make_picture(folder / "debug", picture_stem(n))
+
+
+def _counts(folder):
+    from leafpeek.frames import keeping
+
+    return len(keeping.counted_captures(folder / "recordings")), len(keeping.counted_pictures(folder / "debug"))
+
+
+def test_tidy_applies_both_limits_from_the_core_s_settings(leafpeek):
+    from test_keeping import _leftover
+
+    write_core(leafpeek, "screenshots_kept: 2\ndebug_pictures_kept: 3\n")
+    _fill(leafpeek, 5, 5)
+    (leafpeek / "recordings").mkdir(exist_ok=True)
+    dot = _leftover(leafpeek / "recordings", 99)  # handled first, and not counted
+    host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    run.tidy(host)
+    assert _counts(leafpeek) == (2, 3) and not dot.exists()
+
+
+def test_at_start_at_most_10_of_each_go(leafpeek):
+    write_core(leafpeek, "screenshots_kept: 5\ndebug_pictures_kept: 5\n")
+    _fill(leafpeek, 25, 25)
+    host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    run.tidy(host)
+    assert _counts(leafpeek) == (15, 15)
+    run.tidy(host)
+    assert _counts(leafpeek) == (5, 5)
+
+
+def test_play_applies_the_limits_before_the_overlay_s_loop(leafpeek, monkeypatch):
+    import sys
+    import threading
+
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)  # play sets both, for the core's log
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    write_core(leafpeek, "screenshots_kept: 1\ndebug_pictures_kept: 2\n")
+    _fill(leafpeek, 4, 4)
+    seen = []
+
+    class Overlay:
+        def __init__(self, shapes):
+            pass
+
+        def run(self, until):
+            seen.append(_counts(leafpeek))
+
+    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "Overlay", Overlay)
+    assert run.play() == 0
+    assert seen == [(1, 2)]
+
+
+def test_what_tidy_deletes_is_one_line_in_core_log(leafpeek):
+    from test_keeping import name
+
+    write_core(leafpeek, "screenshots_kept: 3\n")
+    _fill(leafpeek, 5, 0)
+    host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    host.start()
+    try:
+        run.tidy(host)
+        run.tidy(host)  # nothing more over the limit: no line
+    finally:
+        host.stop()
+    said = [line for line in (leafpeek / "logs" / "core.log").read_text().splitlines() if "captures" in line]
+    assert len(said) == 1 and said[0].endswith(f"kept 3 captures; deleted the oldest: {name(1)}, {name(2)}")

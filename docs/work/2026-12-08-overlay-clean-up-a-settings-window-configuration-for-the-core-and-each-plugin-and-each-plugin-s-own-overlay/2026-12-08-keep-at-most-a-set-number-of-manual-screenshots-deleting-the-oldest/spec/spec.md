@@ -624,3 +624,8 @@ same name):
 4. Line numbers in `leafpeek/host/diagnostics.py` brought up to date (74-85 and 78-85), and a pointer added under
    "Tests never touch the owner's data folder" to the plan's stronger guard (finding B1), so the two documents do not
    disagree.
+
+## Changes during implement
+
+- "The guard test", item 1: the search also leaves out `.pytest_cache`, where pytest keeps test identifiers that join
+  a capture's name to its frame number (implement round 1; the plan's "Changes during implement").

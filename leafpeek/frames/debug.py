@@ -14,10 +14,10 @@ from leafpeek.engine.inputs import Observation
 from leafpeek.frames import data
 
 
-def save(seen: Observation, failed: Mapping[str, str]) -> Path:
-    """Writes the picture, and beside it what failed and why."""
+def save(seen: Observation, failed: Mapping[str, str], folder: Path | None = None) -> Path:
+    """Writes the picture, and beside it what failed and why, in `folder` (default: the data folder's `debug`)."""
     now = datetime.now().astimezone()
-    path = data.data_folder() / "debug" / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
+    path = (folder or data.data_folder() / "debug") / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(path), seen.pixels):
         raise OSError(f"could not write {path}")
@@ -26,10 +26,10 @@ def save(seen: Observation, failed: Mapping[str, str]) -> Path:
     return path
 
 
-def save_area(seen: Observation, area: ReadArea, failed: Mapping[str, str]) -> Path:
+def save_area(seen: Observation, area: ReadArea, failed: Mapping[str, str], folder: Path | None = None) -> Path:
     """Writes only the part of the picture an area covers (with no other players' chat in it), and beside it what failed."""
     now = datetime.now().astimezone()
-    path = data.data_folder() / "debug" / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
+    path = (folder or data.data_folder() / "debug") / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(path), seen.pixels[area.y:area.y + area.height, area.x:area.x + area.width]):
         raise OSError(f"could not write {path}")

@@ -42,7 +42,7 @@ def with_folded(values):
 
 
 FRAMES = checking()
-pytestmark = pytest.mark.skipif(not FRAMES, reason="needs the project owner's recordings")
+pytestmark = [pytest.mark.owner_data, pytest.mark.skipif(not FRAMES, reason="needs the project owner's recordings")]  # reads the owner's recordings
 
 
 def test_no_value_is_wrong_and_95_percent_are_read():
