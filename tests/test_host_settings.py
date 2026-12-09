@@ -78,7 +78,8 @@ def running():
 def test_files_are_made_with_the_defaults(tmp_path):
     """Criterion 2."""
     make(tmp_path, local=True)
-    assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True}
+    assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True,
+                                         "log_file_kb": 1024, "log_files_kept": 3}
     for name in BUNDLED:
         assert on_disk(tmp_path, name) == {"started": True, "shown": True}
     for owner in ("core", *BUNDLED):
@@ -88,6 +89,8 @@ def test_files_are_made_with_the_defaults(tmp_path):
                 assert lines[at - 1].startswith("# ") and "default:" in lines[at - 1]
     lines = settings_file(tmp_path, "core").read_text().splitlines()
     assert "double quotes" in lines[lines.index("data_folder: ''") - 1]
+    for name, value in (("log_file_kb", 1024), ("log_files_kept", 3)):  # the logs item's two settings
+        assert "applies when LeafPeek next starts" in lines[lines.index(f"{name}: {value}") - 1]
 
 
 def test_a_host_that_is_not_local_has_no_local_settings(tmp_path):

@@ -7,15 +7,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import threading
 from collections.abc import Iterable
 from typing import Any, TextIO
 
 from leafpeek.frames import data
+from leafpeek.host import logs
 from leafpeek.host.screen import Screen
 from leafpeek.overlay import Overlay, Shape
 from leafpeek.platform import Platform
+
+log = logging.getLogger("leafpeek")
 
 
 class Connected:
@@ -43,8 +47,16 @@ class Connected:
             self._ended = True
 
     def run(self) -> None:
-        threading.Thread(target=self.read, daemon=True).start()
-        self.overlay.run(until=lambda: self._ended or self._screen.shut_down)
+        """Until the views end or the player shuts it down. Meanwhile what is logged is in `<data folder>/logs/overlay.log`, with the
+        logs' default sizes (the overlay has no settings of its own), since the core's log is on the computer that runs the core."""
+        detach = logs.attach(logs.LogFile(data.data_folder() / "logs" / "overlay.log", *logs.sizes({})))
+        log.info("%s", logs.started_line("LeafPeek's overlay"))
+        try:
+            threading.Thread(target=self.read, daemon=True).start()
+            self.overlay.run(until=lambda: self._ended or self._screen.shut_down)
+        finally:
+            log.info("LeafPeek's overlay ended")
+            detach()
 
 
 def _run(args: argparse.Namespace) -> int:

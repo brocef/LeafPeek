@@ -10,7 +10,7 @@ from pathlib import Path
 from leafpeek.engine.inputs import LocalCapture
 from leafpeek.frames import data
 from leafpeek.frames.clips import Clips
-from leafpeek.host import early
+from leafpeek.host import early, logs
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
 from leafpeek.host.screen import Screen, old_values
@@ -36,6 +36,7 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path) -> tuple[Hos
 def play(record: bool = False, started: Callable[[Host], object] = lambda host: None) -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
+    logs.catch_uncaught()
     host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder())
     try:
         overlay = Overlay(lambda: screen.shapes(host.view(), watcher.notice))

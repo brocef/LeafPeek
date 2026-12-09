@@ -1,0 +1,1 @@
+A file of lines, each with its time, that the core or one plugin writes while it runs (`logs/core.log`, `logs/plugins/<name>.log` in the host's folder), kept to a set size by moving the oldest part to older files (`.1`, `.2`, …) and deleting the oldest of those.

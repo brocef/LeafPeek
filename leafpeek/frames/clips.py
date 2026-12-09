@@ -102,6 +102,7 @@ class Clips(FrameInput):
                 with writer:
                     writer.frame(Frame(pixels=seen.pixels, time=seen.time, window=seen.window))
                 told = f"saved {name}"
+                log.info("the capture %s was saved", name)
             except Exception as error:  # a full disk must not end the program
                 log.exception("the capture %s could not be written", name)
                 shutil.rmtree(writer.path, ignore_errors=True)  # so that nothing half-written looks like a recording
@@ -130,6 +131,7 @@ class Clips(FrameInput):
                     elif seen.reason is not None:
                         writer.capture_failure(seen.reason, at=seen.time)
                     seen = waiting.get()
+            log.info("the recording %s was saved", name)
         except Exception as error:  # a full disk must not end the program
             log.exception("the recording %s could not be written", name)
             with self._lock:

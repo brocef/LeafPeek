@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -19,7 +21,11 @@ from typing import Any
 
 import yaml
 
+import leafpeek
 from leafpeek.engine.state import Event
+from leafpeek.host import logs
+from leafpeek.host.logs import LogFile
+from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED
 from leafpeek.engine.subscriptions import Subscription
 from leafpeek.overlay import Shape
@@ -39,6 +45,9 @@ FARTHEST, LONGEST_TEXT, LONGEST_BUTTON = 20_000, 500, 40  # pixels, and letters
 CRASHES, PERIOD = 5, 600.0  # a plugin that crashes this often in this many seconds is turned off
 PATIENCE = 2.0  # seconds a plugin has to end
 STEADY = 10.0  # seconds after which a plugin that was started again is well
+COLOUR = re.compile("#[0-9a-fA-F]{6}")
+LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error that are kept; the rest of a longer line is read and dropped
+OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
 
 
 @dataclass(frozen=True)
@@ -111,16 +120,22 @@ class Drawing:
 
     @classmethod
     def of(cls, message: Mapping[str, Any]) -> Drawing:
-        """Raises an error for anything that could not be drawn."""
-        shapes = tuple(SHAPES[s["shape"]](**{k: _sound(v) for k, v in s.items() if k != "shape"}) for s in message["shapes"])
-        panel = tuple((tuple(Part(_text(p["button"], LONGEST_BUTTON), _text(p["id"])) if "button" in p else Part(_text(p["text"])) for p in row["parts"]), _colour(row["colour"]))
-                      for row in message["panel"])
+        """Raises `Wrong` for anything that could not be drawn. Its text names the fault and the kind of value, never the value, which
+        may be text read from the game, such as another player's name (docs/plugins.md, what a log may keep)."""
+        try:
+            shapes = tuple(_shape(s) for s in message["shapes"])
+            panel = tuple((tuple(Part(_text(p["button"], LONGEST_BUTTON), _text(p["id"])) if "button" in p else Part(_text(p["text"])) for p in row["parts"]), _colour(row["colour"]))
+                          for row in message["panel"])
+        except Wrong:
+            raise
+        except Exception as error:  # a part missing, or not of the protocol: its own message may quote what the plugin sent
+            raise Wrong(f"its drawing is not as the protocol says ({type(error).__name__})") from None
         parts = [part for row, _ in panel for part in row]
         letters = sum(len(p.text) for p in parts) + sum(len(getattr(s, "text", "")) for s in shapes)
         if len(shapes) + len(parts) > MOST_DRAWN or letters > MOST_LETTERS or sum(p.button is not None for p in parts) > MOST_BUTTONS:
-            raise ValueError("too much to draw")
+            raise Wrong("too much to draw")
         if len(json.dumps(data := message.get("data"), allow_nan=False, ensure_ascii=False).encode()) > MOST_DATA:  # a browser cannot read NaN or half a letter
-            raise ValueError("too much data")
+            raise Wrong("too much data")
         return cls(shapes, panel, data)
 
     def to_json(self) -> dict[str, Any]:
@@ -129,12 +144,34 @@ class Drawing:
                 "panel": [{"colour": colour, "parts": [{"text": p.text} if p.button is None else {"button": p.text, "id": p.button} for p in parts]} for parts, colour in self.panel]}
 
 
+class Wrong(ValueError):
+    """What a plugin sent that cannot be used. Its text never quotes what was sent."""
+
+
+def _kind(value: Any) -> str:
+    return "nothing" if value is None else f"a {type(value).__name__}"
+
+
+def _shape(entry: Any) -> Any:
+    kind = SHAPES.get(entry["shape"]) if isinstance(entry.get("shape"), str) else None
+    if kind is None:
+        raise Wrong(f"a shape is {_kind(entry.get('shape'))} that is not one of {', '.join(SHAPES)}")
+    parts = {k: _sound(v) for k, v in entry.items() if k != "shape"}
+    try:
+        return kind(**parts)
+    except (TypeError, ValueError) as error:  # a part missing, one too many, or a colour that is not a colour; its message may quote them
+        raise Wrong(f"a {entry['shape']} has wrong parts ({type(error).__name__})") from None
+
+
 def _text(value: Any, longest: int = LONGEST_TEXT) -> str:
     if not isinstance(value, str):
-        raise TypeError(f"{value!r} is not text")
-    value.encode()  # UnicodeEncodeError for half a letter, which the operating system could not draw
+        raise Wrong(f"a text is {_kind(value)}, not text")
+    try:
+        value.encode()  # UnicodeEncodeError for half a letter, which the operating system could not draw
+    except UnicodeEncodeError:
+        raise Wrong("a text has half a letter in it") from None
     if len(value) > longest:
-        raise ValueError(f"a text has more than {longest} letters")
+        raise Wrong(f"a text has more than {longest} letters")
     return value
 
 
@@ -142,20 +179,26 @@ def _sound(value: Any) -> Any:
     """Part of a shape. What the operating system could not draw would end the overlay for everybody."""
     if isinstance(value, str):
         return _text(value)
-    if not isinstance(value, (bool, int, float)) or not math.isfinite(value) or abs(value) > FARTHEST:
-        raise ValueError(f"{value!r} cannot be drawn")
+    if not isinstance(value, (bool, int, float)):
+        raise Wrong(f"{_kind(value)} cannot be drawn")
+    if not math.isfinite(value) or abs(value) > FARTHEST:
+        raise Wrong(f"a number cannot be drawn: it must be finite and at most {FARTHEST} from 0")
     return value
 
 
 def _colour(value: Any) -> str:
-    SHAPES["box"](0, 0, 0, 0, value)
+    if not isinstance(value, str) or not COLOUR.fullmatch(value):
+        raise Wrong("a colour must look like #00ff00" + ("" if isinstance(value, str) else f", not {_kind(value)}"))
     return value
 
 
 class _Process:
-    """One run of a plugin's program. Reading and writing have their own threads, so a plugin that does neither holds up nobody."""
+    """One run of a plugin's program. Reading and writing have their own threads, so a plugin that does neither holds up nobody.
+    Its standard error is read by a thread of its own too, line by line, into its log (`log`), even when the log cannot be written."""
 
-    def __init__(self, manifest: Manifest, data_folder: Path, settings: Mapping[str, Any] | None = None) -> None:
+    def __init__(self, manifest: Manifest, data_folder: Path, settings: Mapping[str, Any] | None = None, log_file: logging.Handler | None = None,
+                 started: Callable[[], object] = lambda: None) -> None:
+        """`started` is called once the program runs, before anything it wrote is read."""
         data_folder.mkdir(parents=True, exist_ok=True)
         self.drawing = Drawing()
         self._writing_since: float | None = None
@@ -164,11 +207,15 @@ class _Process:
         self._ending = False
         self._changed = threading.Condition()
         self._name = manifest.name
-        with open(data_folder / "log.txt", "ab") as errors:
-            # In a session of its own, so that Ctrl+C reaches only the host, which then says goodbye.
-            self._program = subprocess.Popen(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, start_new_session=True)
+        self._log = log_file
+        self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
+        # In a session of its own, so that Ctrl+C reaches only the host, which then says goodbye. PYTHONUTF8: a Python plugin writes
+        # UTF-8 on Windows too.
+        self._program = subprocess.Popen(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                         start_new_session=True, env={**os.environ, "PYTHONUTF8": "1"})
+        started()
         self.send({"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})})
-        for work in (self._write, self._read):
+        for work in (self._write, self._read, self._read_errors):
             threading.Thread(target=work, name=f"leafpeek plugin {manifest.name}", daemon=True).start()
 
     @property
@@ -229,12 +276,36 @@ class _Process:
                     if message["type"] == "draw":
                         self.drawing = Drawing.of(message)
                 except Exception as error:
-                    if not told:
-                        log.warning("the plugin %s sent something wrong: %s: %s", self._name, type(error).__name__, error)
+                    if not told:  # what it sent is never quoted: it may be text read from the game
+                        log.warning("the plugin %s sent something wrong: %s", self._name, error if isinstance(error, Wrong) else type(error).__name__)
                     told = True
                 time.sleep(max(0.02, 4 * (time.perf_counter() - start)))  # so that a plugin that sends without pausing does not slow the core
         except (OSError, ValueError):
             pass
+
+    def _read_errors(self) -> None:
+        """Each line of its standard error, after the time, into its log. At most LINE_BYTES of a line are kept, and the log cuts it to
+        its longest line; bytes that are not UTF-8 become replacement marks. It reads on whatever happens, so the plugin never waits."""
+        pipe = self._program.stderr
+        try:
+            while chunk := pipe.readline(LINE_BYTES):
+                longer = len(chunk) == LINE_BYTES and not chunk.endswith(b"\n")
+                while longer and (rest := pipe.readline(LINE_BYTES)):  # the rest of a longer line is read and dropped
+                    longer = not rest.endswith(b"\n")
+                text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
+                if self._log is not None:
+                    self._log.handle(logs.line(f"| {text}"))
+        except (OSError, ValueError):
+            pass
+        finally:
+            self.output_ended.set()
+            with contextlib.suppress(OSError):
+                pipe.close()
+
+    def how_it_ended(self) -> str:
+        """For its log, once it has ended."""
+        code = self._program.poll()
+        return f"ended by signal {-code}" if code is not None and code < 0 else f"stopped with exit code {code}"
 
     def ask_to_end(self) -> None:
         self.send({"type": "goodbye"})
@@ -242,17 +313,18 @@ class _Process:
             self._ending = True
             self._changed.notify()
 
-    def end(self, until: float) -> None:
-        """Waits for it to end, and ends it at the given time."""
+    def end(self, until: float) -> bool:
+        """Waits for it to end, and ends it at the given time. Whether it had to be ended."""
         try:
             self._program.wait(max(0.0, until - time.monotonic()))
+            return False
         except subprocess.TimeoutExpired:
-            log.warning("the plugin %s did not end by itself", self._name)
             try:
                 os.killpg(self._program.pid, signal.SIGKILL)  # with any programs it started
             except (ProcessLookupError, PermissionError):  # it ended just now; Mac says the second
                 pass
             self._program.wait()
+            return True
 
 
 class Running:
@@ -260,9 +332,12 @@ class Running:
     (the host writes `started`); a crash, or turning it off after too many, writes nothing."""
 
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
-                 settings: Callable[[], Mapping[str, Any]] = dict) -> None:
-        """`settings` gives its current settings, with `started` and `shown`."""
+                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None) -> None:
+        """`settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
+        what each run writes and LeafPeek's own lines go through one lock."""
         self._settings = settings
+        self._log = log_file
+        self._said: threading.Thread | None = None  # the last thread that writes LeafPeek's lines into its log; the next waits for it
         self.manifest, self.on, self.problem = manifest, bool(settings().get("started", manifest.on)), ""
         self._subscribe = subscribe
         self._events: Subscription | None = None
@@ -276,15 +351,66 @@ class Running:
         process = self._process  # another thread may end it meanwhile
         return process.drawing if process else Drawing()
 
+    @property
+    def log_path(self) -> Path | None:
+        return self._log.path if self._log is not None else None
+
+    def _say(self, *lines: str, after: _Process | None = None) -> None:
+        """LeafPeek's own lines in its log, in order. With `after`, they wait until that run's output has ended, for at most
+        OUTPUT_WAIT seconds, on a thread of their own, so that the host's step never waits for them."""
+        if self._log is None:
+            return
+        handler, previous = self._log, self._said
+        if after is None and (previous is None or not previous.is_alive()):
+            for text in lines:
+                handler.handle(logs.line(f"LeafPeek: {text}"))
+            return
+        until = time.monotonic() + OUTPUT_WAIT
+
+        def say() -> None:
+            if previous is not None:
+                previous.join()
+            if after is not None:
+                after.output_ended.wait(max(0.0, until - time.monotonic()))
+            for text in lines:
+                handler.handle(logs.line(f"LeafPeek: {text}"))
+
+        self._said = threading.Thread(target=say, name=f"leafpeek log {self.manifest.name}", daemon=True)
+        self._said.start()
+
+    def ended(self, process: _Process, forced: bool, why: str = "ended (shut down)") -> None:
+        """Says in both logs how a run that was asked to end ended."""
+        if forced:
+            log.warning("the plugin %s was ended forcibly: it did not end within %g seconds (its log is %s)", self.manifest.name, PATIENCE, logs.shown(self.log_path or ""))
+            self._say(f"ended forcibly; it did not end within {PATIENCE:g} seconds", after=process)
+        elif why:
+            log.info("the plugin %s %s", self.manifest.name, why)
+            self._say(why, after=process)
+
+    def finish(self) -> None:
+        """Waits a little for LeafPeek's last lines, and closes its log."""
+        said = self._said
+        if said is not None:
+            said.join(OUTPUT_WAIT + 1)
+        if self._log is not None:
+            self._log.close()
+
     def turn(self, on: bool) -> None:
         if on == self.on:
             return
         self.on, self.problem, self._start_at = on, "", 0.0
         self._crashes.clear()
+        if not self.on:
+            log.info("the plugin %s was turned off by the player", self.manifest.name)
+            self._say("stopped (turned off by the player)")
         if not self.on and self._process:
             process = self._forget()
             process.ask_to_end()
-            threading.Thread(target=process.end, args=(time.monotonic() + PATIENCE,)).start()  # the overlay must not wait for it
+
+            def end() -> None:
+                self.ended(process, process.end(time.monotonic() + PATIENCE), "")
+
+            threading.Thread(target=end).start()  # the overlay must not wait for it
 
     def own_settings(self) -> dict[str, Any]:
         """Its declared settings, without the two the core adds."""
@@ -310,12 +436,15 @@ class Running:
         if not self.on:
             return
         if self._process and (self._process.stuck or not self._process.running):
-            self.crashed(now, "hangs" if self._process.stuck else "stopped")
+            if self._process.stuck:
+                self.crashed(now, "hangs", f"read nothing for {STUCK:g} seconds, so it was ended")
+            else:
+                self.crashed(now, "stopped", self._process.how_it_ended())
         if self._process is None:
             if not self.on or now < self._start_at:
                 return
             try:
-                self._process = _Process(self.manifest, self._folder, self.own_settings())
+                self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started)
                 self._events = self._subscribe(self.manifest.events)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host
@@ -325,29 +454,45 @@ class Running:
             self.problem = ""
         for event in () if self._process.waiting > MOST_WAITING else self._events.poll():
             if event.kind == "subscription_closed":
-                self.crashed(now, "is too slow for its events")
+                self.crashed(now, "is too slow for its events", "was too slow for its events")
                 return
             self._process.send({"type": "event", "event": {k: plain(getattr(event, k)) for k in ("kind", "session", "time", "sequence", "data")}})
         self._process.send_state(state)
 
-    def crashed(self, now: float, why: str) -> None:
-        if self._process:
-            self._forget().end(0.0)
+    def _started(self) -> None:
+        log.info("the plugin %s started", self.manifest.name)
+        self._say(f"started (LeafPeek {leafpeek.__version__}, protocol {PROTOCOL})")
+
+    def crashed(self, now: float, why: str, told: str | None = None) -> None:
+        """`why` is what the player is shown after its title; `told`, what its log says, when that is not the same."""
+        process = self._forget() if self._process else None
+        if process is not None:
+            process.end(0.0)
         self._crashes.append(now)
         while self._crashes[0] < now - PERIOD:
             self._crashes.popleft()
-        self._start_at = now + 2 ** (len(self._crashes) - 1)
+        wait = 2 ** (len(self._crashes) - 1)
+        self._start_at = now + wait
         self.problem = f"{self.manifest.title} {why}"
+        then = f"starting it again in {wait} seconds"
         if len(self._crashes) >= CRASHES:
             self.on, self.problem = False, f"{self.problem}, and was turned off"
-        log.warning("%s (its log is %s)", self.problem, self._folder / "log.txt")
+            then = f"turned off after {CRASHES} crashes in {PERIOD / 60:g} minutes"
+        # Written once the run's output has ended (at most a second), on another thread: never on the host's step.
+        self._say(f"crashed: {told or why}", then, after=process)
+        log.warning("the plugin %s crashed: %s; %s (its log is %s)", self.manifest.name, told or why, then, logs.shown(self.log_path or ""))
 
 
 class Plugins:
     def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
-                 settings: Callable[[str], Mapping[str, Any]] = lambda name: {}) -> None:
-        """`subscribe` is the engine's. `settings` gives a plugin's current settings, by its name."""
-        self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name)) for m in manifests]
+                 settings: Callable[[str], Mapping[str, Any]] = lambda name: {}, *, logs: Path | None = None,
+                 sizes: tuple[int, int] | None = None) -> None:
+        """`subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
+        logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped."""
+        kb, kept = sizes or logs_of({})
+        self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name),
+                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent) if logs is not None else None) for m in manifests]
+        self._closed = False
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""
@@ -360,9 +505,15 @@ class Plugins:
                 plugin.crashed(now, f"failed: {error}")
 
     def close(self) -> None:
-        processes = [p._process for p in self.all if p._process]
-        for process in processes:
+        """Asks every plugin to end, gives them PATIENCE seconds together, and says in each log how it ended."""
+        if self._closed:
+            return
+        self._closed = True
+        running = [(p, p._process) for p in self.all if p._process]
+        for _, process in running:
             process.ask_to_end()
         until = time.monotonic() + PATIENCE
-        for process in processes:
-            process.end(until)
+        for plugin, process in running:
+            plugin.ended(process, process.end(until))
+        for plugin in self.all:
+            plugin.finish()

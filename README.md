@@ -41,7 +41,9 @@ Whole recorded frames show other players' names and chat, so recordings are kept
   settings (`settings/core.yaml` and one file for each plugin in `settings/plugins/`, made with the defaults and explained by
   their comments), the overlay's places (`overlay.json`) and your own plugins (`plugins/`).
 - The **data folder** holds what LeafPeek collects: recordings and captures (`recordings/`), debug pictures (`debug/`), learned
-  items (`items/`) and each plugin's files (`plugin-data/`). It is the LeafPeek folder, unless `data_folder` in
+  items (`items/`), each plugin's files (`plugin-data/`), and the logs (`logs/`: `core.log` for LeafPeek's core and
+  `plugins/<name>.log` for each plugin, each kept to about 1 MB with 3 older parts beside it; `log_file_kb` and
+  `log_files_kept` in `settings/core.yaml` change that). Look there first when something went wrong. It is the LeafPeek folder, unless `data_folder` in
   `settings/core.yaml` names another; a change applies the next time LeafPeek starts, and nothing already collected moves.
 
 `leafpeek run` saves some things by itself: a recording of each level-up, death and unreadable level while the core's

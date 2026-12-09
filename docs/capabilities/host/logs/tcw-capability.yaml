@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Find out what went wrong from LeafPeek's logs
+Status: Supported
+Subject:
+- leafpeek.taxonomy/host/log
+- leafpeek.taxonomy/diagnostics

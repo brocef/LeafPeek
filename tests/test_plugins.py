@@ -19,9 +19,9 @@ STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible
 def start(tmp_path):
     started = []
 
-    def start(*names):
+    def start(*names, sizes=None):
         events = Subscriptions()
-        plugins = host.Plugins([host.Manifest.read(FOLDER / n) for n in names], tmp_path, events.subscribe)
+        plugins = host.Plugins([host.Manifest.read(FOLDER / n) for n in names], tmp_path, events.subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes)
         started.append(plugins)
         return plugins, events
 
@@ -35,6 +35,18 @@ def until(plugins, true, seconds=10.0):
     while not true():
         assert time.monotonic() < end, "it did not happen"
         plugins.step(time.monotonic(), STATE)
+        time.sleep(0.02)
+
+
+def log_of(tmp_path, name):
+    path = tmp_path / "logs" / "plugins" / f"{name}.log"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def wait_for(true, seconds=10.0):
+    end = time.monotonic() + seconds
+    while not true():
+        assert time.monotonic() < end, "it did not happen"
         time.sleep(0.02)
 
 
@@ -58,7 +70,8 @@ def test_a_plugin_gets_values_events_and_clicks_and_saves_at_the_end(start, tmp_
     until(plugins, lambda: row(good)[0] == "seen 9")
     plugins.close()
     assert json.loads((tmp_path / "good" / "saved.json").read_text()) == [9]
-    assert "this must not get between" in (tmp_path / "good" / "log.txt").read_text()
+    assert "| this must not get between the messages" in log_of(tmp_path, "good")
+    assert not (tmp_path / "good" / "log.txt").exists()
 
 
 def test_misbehaving_plugins_do_not_disturb_the_others(start):
@@ -237,3 +250,146 @@ def test_a_plugin_reads_its_settings_and_is_told_when_they_change():
     old = Plugin()
     old.receive({"type": "hello", "protocol": 1, "data_folder": "."})  # from a host without settings
     assert dict(old.settings) == {}
+
+
+# Each plugin's log (the logs item: criteria 3 to 8).
+
+import re  # noqa: E402
+
+from leafpeek.host import logs  # noqa: E402
+
+TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
+
+
+def test_what_a_plugin_writes_on_standard_error_is_in_its_log_with_the_time(start, tmp_path):
+    """Criterion 3."""
+    plugins, _ = start("talks")
+    talks = plugins.all[0]
+    until(plugins, lambda: row(talks) == ["still talking"])
+    wait_for(lambda: "(cut)" in log_of(tmp_path, "talks"))
+    found = log_of(tmp_path, "talks").splitlines()
+    assert re.fullmatch(TIME + r" LeafPeek: started \(LeafPeek .+, protocol 1\)", found[0])
+    assert re.fullmatch(TIME + r" \| hello", found[1])
+    assert found[2].endswith("| not \ufffd\ufffd UTF-8")
+    assert found[3].endswith(" … (cut)") and found[3].count("y") < logs.LONGEST and len(found) == 4  # the rest of the long line is dropped
+    assert not (tmp_path / "talks" / "log.txt").exists() and talks.on and not talks.problem
+
+
+def test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size(start, tmp_path):
+    """Criteria 4 (for a plugin's log) and 5."""
+    plugins, _ = start("loud", sizes=(10, 2))
+    loud, slowest = plugins.all[0], 0.0
+    end = time.monotonic() + 60
+    while row(loud) != ["loud and done"]:
+        assert time.monotonic() < end, "its drawing did not arrive"
+        before = time.perf_counter()
+        plugins.step(time.monotonic(), STATE)
+        slowest = max(slowest, time.perf_counter() - before)
+        time.sleep(0.1)
+    assert slowest < 0.1 and loud.on and not loud.problem
+    process = loud._process
+    plugins.close()  # the drawing can arrive while up to a pipe's worth of its output is still unread: the files are listed once the
+    assert process.output_ended.wait(30), "its output was not read to the end"  # reader has read to the end, not while it moves them
+    folder = tmp_path / "logs" / "plugins"
+    assert sorted(p.name for p in folder.iterdir()) == ["loud.log", "loud.log.1", "loud.log.2"]
+    assert all(p.stat().st_size <= 10 * 1024 + 1100 for p in folder.iterdir())  # 10 KB and one line
+
+
+def test_a_crash_is_in_the_plugin_s_log_after_its_last_lines_and_in_the_core_s(start, tmp_path, caplog):
+    """Criterion 6, the first half."""
+    caplog.set_level("INFO", "leafpeek")
+    plugins, _ = start("crashes")
+    crashing = plugins.all[0]
+    until(plugins, lambda: crashing.problem)
+    wait_for(lambda: "starting it again" in log_of(tmp_path, "crashes"))
+    found = [line[len("2026-12-08 14:03:12.345 -0500 "):] for line in log_of(tmp_path, "crashes").splitlines()]
+    assert found[0].startswith("LeafPeek: started") and found[1] == "| about to fail" and found[2] == "| Traceback (most recent call last):"
+    assert found[-3:] == ["| RuntimeError: it fails on purpose", "LeafPeek: crashed: stopped with exit code 1", "LeafPeek: starting it again in 1 seconds"]
+    warning = next(r.getMessage() for r in caplog.records if "crashed" in r.getMessage())
+    assert warning.startswith("the plugin crashes crashed: stopped with exit code 1; starting it again in 1 seconds")
+    assert logs.shown(tmp_path / "logs" / "plugins" / "crashes.log") in warning
+    assert crashing.problem == "crashes stopped"  # what the player sees is as before
+
+
+def test_a_plugin_turned_off_after_crashes_says_so_in_both_logs(start, tmp_path, caplog):
+    """Criterion 6: after 5 crashes in the test's clock."""
+    plugins, _ = start("crashes")
+    crashing, now = plugins.all[0], 1000.0
+    while crashing.on:
+        plugins.step(now, STATE)
+        now += 0.5
+        time.sleep(0.01)
+    wait_for(lambda: "turned off after" in log_of(tmp_path, "crashes"))
+    assert log_of(tmp_path, "crashes").splitlines()[-1].endswith("LeafPeek: turned off after 5 crashes in 10 minutes")
+    assert log_of(tmp_path, "crashes").count("LeafPeek: crashed: stopped with exit code 1") == 5
+    assert "turned off after 5 crashes in 10 minutes" in caplog.text
+
+
+def test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends(start, tmp_path):
+    """Criterion 6: a program the plugin started keeps its standard error open after it crashed."""
+    plugins, _ = start("forks")
+    forks = plugins.all[0]
+    slowest, crashed_at = 0.0, None
+    end = time.monotonic() + 15
+    while forks.manifest and time.monotonic() < end:
+        before = time.perf_counter()
+        plugins.step(time.monotonic(), STATE)
+        took = time.perf_counter() - before
+        if forks.problem and crashed_at is None:
+            crashed_at, slowest = time.monotonic(), took
+        if crashed_at is not None and forks._process is not None:
+            break
+        time.sleep(0.02)
+    assert crashed_at is not None and forks._process is not None, "it was not started again"
+    assert slowest < 0.1  # the step on which the crash was noticed
+    assert time.monotonic() - crashed_at < 1 + 0.5  # started again on time
+    wait_for(lambda: "starting it again in 1 seconds" in log_of(tmp_path, "forks"), 3)
+    assert "LeafPeek: crashed: stopped with exit code 4" in log_of(tmp_path, "forks")
+
+
+def test_a_plugin_that_reads_nothing_and_one_that_does_not_end_say_so(start, tmp_path, monkeypatch):
+    """Criterion 7."""
+    monkeypatch.setattr(host, "STUCK", 0.3)
+    monkeypatch.setattr(host, "PATIENCE", 0.5)
+    plugins, _ = start("deaf", "stubborn")
+    big = {**STATE, "values": {"filler": {"value": "x" * 200_000, "read_at": 0.0, "visible": True}}}  # more than fits on the way
+    end = time.monotonic() + 10
+    while "hangs" not in plugins.all[0].problem:
+        assert time.monotonic() < end
+        plugins.step(time.monotonic(), big)
+        time.sleep(0.02)
+    wait_for(lambda: "crashed" in log_of(tmp_path, "deaf"))
+    assert "LeafPeek: crashed: read nothing for 0.3 seconds, so it was ended" in log_of(tmp_path, "deaf")
+    plugins.close()
+    assert log_of(tmp_path, "stubborn").splitlines()[-1].endswith("LeafPeek: ended forcibly; it did not end within 0.5 seconds")
+
+
+def test_turning_a_plugin_off_and_shutting_down_are_in_its_log(start, tmp_path, caplog):
+    caplog.set_level("INFO", "leafpeek")
+    plugins, _ = start("good")
+    good = plugins.all[0]
+    until(plugins, lambda: row(good))
+    good.turn(False)
+    good.turn(True)
+    until(plugins, lambda: row(good))
+    plugins.close()
+    said = [line.split(" LeafPeek: ")[1] for line in log_of(tmp_path, "good").splitlines() if " LeafPeek: " in line]
+    assert [s.split(" (")[0] for s in said] == ["started", "stopped", "started", "ended"]
+    assert said[1] == "stopped (turned off by the player)" and said[3] == "ended (shut down)"
+    core = [r.getMessage() for r in caplog.records if r.getMessage().startswith("the plugin good")]
+    assert core == ["the plugin good started", "the plugin good was turned off by the player", "the plugin good started", "the plugin good ended (shut down)"]
+
+
+def test_the_same_traceback_again_is_counted_not_printed(start, tmp_path):
+    """Criterion 8."""
+    plugins, _ = start("repeats")
+    repeats = plugins.all[0]
+    until(plugins, lambda: row(repeats) == ["Fail"])
+    for _ in range(50):
+        wait_for(lambda: repeats._process.waiting == 0)
+        repeats.click("Fail")
+    wait_for(lambda: repeats._process.waiting == 0)
+    plugins.close()
+    text = log_of(tmp_path, "repeats")
+    assert text.count("Traceback (most recent call last):") == 1 and text.count("ValueError: the same mistake") == 1
+    assert text.splitlines()[-2].endswith("| the same error again, 49 times")  # then LeafPeek's "ended (shut down)"

@@ -71,12 +71,14 @@ class Failures:
         return {}
 
 
-def save_picture(seen: Observation, failed: Mapping[str, str], area: ReadArea | None = None) -> None:
-    """Saves a debug picture, of the whole game or of one area, on a thread of its own, since writing takes longer than the overlay may wait."""
+def save_picture(seen: Observation, failed: Mapping[str, str], area: ReadArea | None = None, said: str = "") -> None:
+    """Saves a debug picture, of the whole game or of one area, on a thread of its own, since writing takes longer than the overlay may wait.
+    The core's log names it and what failed: `said` when given, since `failed` may hold text read from the game, which no log may keep."""
 
     def save() -> None:
         try:
-            debug.save(seen, failed) if area is None else debug.save_area(seen, area, failed)
+            path = debug.save(seen, failed) if area is None else debug.save_area(seen, area, failed)
+            log.info("a debug picture was saved: %s (%s)", path.name, said or ", ".join(f"{name} {reason}" for name, reason in failed.items()))
         except Exception:  # a full disk must not end the program
             log.exception("a debug picture could not be saved")
 
@@ -112,7 +114,7 @@ class Watcher:
                 self._messages(now, {"item_not_in_table": event.data["item"]}, force=True)
         unread = self._engine.state.snapshot().get("gain_unread")
         if unread is not None and unread.visible and unread.value:
-            self._messages(now, {"gain_unread": ", ".join(map(str, unread.value))})
+            self._messages(now, {"gain_unread": ", ".join(map(str, unread.value))}, said=f"gain_unread: {len(unread.value)} lines could not be read")
         if self._record and not (self._clips.saving or self._clips.failed):
             self._clips.save("session", until_closed=True)
         for what in self._moments.of(new, areas, now):  # asked even when nothing is recorded, so that it knows what was seen
@@ -122,14 +124,14 @@ class Watcher:
         if failed := self._failures.of(areas if seen is not None and seen.pixels is not None else None, now):
             self._picture(failed)
 
-    def _messages(self, now: float, failed: Mapping[str, str], force: bool = False) -> None:
+    def _messages(self, now: float, failed: Mapping[str, str], force: bool = False, said: str = "") -> None:
         """A picture of the message area alone: an item the table does not have (always), or a line that could not be read (at most once a
         minute, since on busy backgrounds about one item line in ten cannot be read)."""
         area, seen = self._engine.state.areas().get("gain_lines"), self._clips.latest
         if not self._pictures or area is None or seen is None or seen.pixels is None or not force and now - self._message_saved < MESSAGES_APART:
             return
         self._message_saved = now
-        save_picture(seen, failed, area)
+        save_picture(seen, failed, area, said)
 
     def _picture(self, failed: Mapping[str, str]) -> None:
         if self._pictures and (seen := self._clips.latest) is not None and seen.pixels is not None:

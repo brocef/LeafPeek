@@ -16,7 +16,7 @@ from leafpeek.engine.inputs import FrameInput
 from leafpeek.engine.loop import Engine
 from leafpeek.frames.data import chosen_data_folder
 from leafpeek.helpers import BUILT_IN
-from leafpeek.host import early
+from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
 from leafpeek.host import settings as declared
 
@@ -34,24 +34,33 @@ class Host:
     """`view()` and `send()` can be called from any thread."""
 
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
-                 settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None) -> None:
+                 settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
+                 log_file_kb: int | None = None, log_files_kept: int | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
-        are used instead of the core's defaults when its file is first made (the text size and delay `overlay.json` kept)."""
+        are used instead of the core's defaults when its file is first made (the text size and delay `overlay.json` kept).
+        `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
+        are in `folder / "logs"`."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
         manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *(Path(p).expanduser().absolute() for p in plugins)])
         self._told, self._told_until = "", 0.0
         self._log: logging.Handler | None = None
+        self._detach: Any = None  # what takes the core's log off the `leafpeek` logger
         self._files, problems = self._open_settings(manifests, first_values or {})
         self._values = {owner: MappingProxyType(dict(file.values)) for owner, file in self._files.items()}
+        kb, kept = logs.sizes(self._values[CORE])
+        self.log_sizes = (kb if log_file_kb is None else log_file_kb, kept if log_files_kept is None else log_files_kept)
+        self.logs = self.folder / "logs"
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser)
-        self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name])
+        self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
+                                       logs=self.logs / "plugins", sizes=self.log_sizes)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
-        self._events = self.engine.subscribe(("problem", "capture_resumed"))
+        self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
         self._notice, self._scale = "", 1
+        self._seen: tuple[Any, int] | None = None  # the game's picture's size and scale, as the log last said them
         self._messages: queue.SimpleQueue[Mapping[str, Any]] = queue.SimpleQueue()
         self._changed, self._stopped = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek host", daemon=True)
@@ -87,26 +96,24 @@ class Host:
         """Opens the core's log, which starts with two lines of its own and then what was logged before it opened (`early`)."""
         self._log = self._open_log()
         if self._log is not None:
-            for line in ("LeafPeek started", self.where(self.settings_folder, self.folder)):
+            for line in (logs.started_line(), self.where(self.settings_folder, self.folder)):
                 self._log.handle(log.makeRecord(log.name, logging.INFO, __file__, 0, line, (), None))
         early.release(self._log)
         if self._log is not None:
-            log.addHandler(self._log)
+            self._detach = logs.attach(self._log)
         if self._told:
             self._told_until = time.monotonic() + TOLD  # from when a display can show it
         self.engine.start()
         self._thread.start()
 
     def _open_log(self) -> logging.Handler | None:
-        """The core's log. There is none yet: the logs part opens `<folder>/logs/core.log` here."""
-        return None
+        """The core's log, `<folder>/logs/core.log`. Its folder is made when the first line is written."""
+        return logs.LogFile(self.logs / "core.log", *self.log_sizes)
 
     @staticmethod
     def where(settings: Path, data: Path) -> str:
         """The log line saying where the settings and the data are, with the home folder written as ~."""
-        def short(folder: Path) -> str:
-            return str(Path("~") / folder.relative_to(Path.home())) if folder.is_relative_to(Path.home()) else str(folder)
-        return f"settings in {short(settings)}, data in {short(data)}"
+        return f"settings in {logs.shown(settings)}, data in {logs.shown(data)}"
 
     def stop(self) -> None:
         """Plugins have 2 seconds to save."""
@@ -116,8 +123,10 @@ class Host:
             self._thread.join()
         self._plugins.close()
         self.engine.stop()
-        if self._log is not None:
-            log.removeHandler(self._log)
+        log.info("LeafPeek shut down")
+        if self._detach is not None:
+            self._detach()
+            self._detach = None
 
     def view(self) -> dict[str, Any]:
         """What every display shows now, as JSON can hold it. Places are in pixels of the picture."""
@@ -185,9 +194,19 @@ class Host:
             self._report(problems)
             self._act(owner, changed)
         for event in self._events.poll():
-            self._notice = event.data["text"] if event.kind == "problem" else ""
+            if event.kind == "game_window_found":
+                log.info("the game's window was found, %d×%d", *event.data["size"])
+            elif event.kind == "game_window_lost":
+                log.info("the game's window was lost")
+            else:
+                if event.kind == "problem" and event.data["text"] != self._notice:
+                    log.warning("the overlay shows: %s", event.data["text"])
+                self._notice = event.data["text"] if event.kind == "problem" else ""
         areas = self.engine.state.areas()
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
+        if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
+            self._seen = (picture, self._scale)
+            log.info("the game's picture is %d×%d, at scale %d", picture[0], picture[1], self._scale)
         self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
                                  "text_size": self._values[CORE]["text_size"]})
 

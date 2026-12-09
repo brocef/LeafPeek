@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
@@ -33,6 +34,7 @@ from leafpeek.overlay import Box, Line, Text
 
 __all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value"]
 SHAPES = {"box": Box, "line": Line, "text": Text}
+AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 NAMES = {kind: name for name, kind in SHAPES.items()}
 
 
@@ -143,6 +145,7 @@ class Plugin:
             self.receive(message)
         for function in self._end:  # also when the host has crashed, which closes the input
             _safely(function)
+        _errors.flush()
 
     def receive(self, message: Mapping[str, Any]) -> None:
         """Any message of a type it does not know is ignored, so that a newer host can send more."""
@@ -195,14 +198,41 @@ class Plugin:
                 else:
                     shapes.append({"shape": NAMES[type(item)], **asdict(item)})
         except Exception as error:  # shown, since the plugin's log is easily missed
-            traceback.print_exc()
+            _errors.print()
             shapes, panel = [], [{"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}]
         self._actions = actions
         return {"type": "draw", "shapes": shapes, "panel": panel, "data": data}
+
+
+class _Errors:
+    """Prints the traceback of an error on standard error, which the host puts in the plugin's log. The same traceback again only adds
+    to a count, which is printed at most once a minute, before a different one, and at the end."""
+
+    def __init__(self) -> None:
+        self._last, self._again, self._said_at = "", 0, 0.0
+
+    def print(self) -> None:
+        text, now = traceback.format_exc(), time.monotonic()
+        if text == self._last:
+            self._again += 1
+            if now - self._said_at >= AGAIN_EVERY:
+                self.flush()
+            return
+        self.flush()
+        print(text, end="", file=sys.stderr, flush=True)
+        self._last, self._said_at = text, now
+
+    def flush(self) -> None:
+        if self._again:
+            print(f"the same error again, {self._again} times", file=sys.stderr, flush=True)
+            self._again, self._said_at = 0, time.monotonic()
+
+
+_errors = _Errors()
 
 
 def _safely(function: Callable, *given: object) -> None:
     try:
         function(*given)
     except Exception:
-        traceback.print_exc()
+        _errors.print()

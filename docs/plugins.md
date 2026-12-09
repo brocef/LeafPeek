@@ -10,7 +10,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end |
 | Market Analyzer | what player shops offer and sell, and at what price; items cheaper than usual marked on the game; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
-Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), with its log in `log.txt`.
+Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).
 
 ## The rules
 
@@ -113,9 +113,47 @@ scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpe
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
 
+## Logs
+
+Everything a plugin writes on standard error, `print` included (the plugin library sends `print` there, so that it cannot get between
+the messages), goes to its log: `logs/plugins/<name>.log` in the data folder, for example `~/LeafPeekData/logs/plugins/debugger.log`.
+LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs are in their own folder, `FOLDER/logs`
+(docs/displays.md). Logs used to be `plugin-data/<name>/log.txt`; an old one is left as it was, and nothing new is written there.
+
+- **Every line starts with its time**, local time with its offset from UTC: `2026-12-08 14:03:12.345 -0500 | what the plugin wrote`.
+  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.0.1,
+  protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
+  within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
+  so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off
+  after 5 crashes in 10 minutes`. The core's log says the same, naming the plugin and its log.
+- **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
+  marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
+- **A log is kept to a size**: when it would grow past `log_file_kb` kilobytes (1024 unless the core's settings say otherwise), it becomes
+  `<name>.log.1`, the older ones move up one, the oldest beyond `log_files_kept` (3) is deleted, and a new file is begun. A plugin that
+  writes very much pushes its own older lines out, but cannot fill the disk, and never waits on its standard error: LeafPeek reads it
+  even when the log cannot be written.
+- **A repeated error is printed once.** The plugin library prints the traceback of an error in a handler or in `draw` once; the same
+  traceback again only adds to a count, printed as `the same error again, N times` at most once a minute, before a different error, and
+  when the plugin ends.
+
+**What a log may keep.** LeafPeek's own log and the logs of the plugins that come with it follow this rule, and every plugin should:
+
+- **Never** other players' names, sellers' names, shop titles, chat, or any other text another person wrote in the game; never
+  pictures; never the whole state or all values at once.
+- **May** keep item names and ids and map names (fixed game data); reader and area names and their reason codes; numbers such as
+  sizes, scales and times; plugin names; file names in the data folder. **The player's own character name may appear**: this is
+  allowed on purpose.
+- **Error messages are the one exception.** A traceback keeps its error's message, since that is often the only clue to a fault, and a
+  message may, rarely, quote the value it failed on. The bundled plugins write nothing to their logs but such tracebacks. LeafPeek never
+  sends a log anywhere; it stays on the computer (or in the player's folder on a server).
+
+The core does the same: when a plugin draws something that cannot be drawn, the core's log names the fault and the kind of value (`a
+text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
+
 ## In another language
 
-One JSON object per line. The plugin reads them on standard input and answers on standard output. Standard error goes to its log.
+One JSON object per line. The plugin reads them on standard input and answers on standard output. Standard error goes to its log, a line
+at a time with the time before each (see "Logs" above); write it as UTF-8.
 
 | From the host | Holds |
 |---|---|

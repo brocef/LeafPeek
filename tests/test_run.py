@@ -95,7 +95,7 @@ def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the
     host.start()
     try:
         problem = next(i for i, line in enumerate(host.lines) if "capture_delay" in line)
-        assert host.lines[0] == "LeafPeek started"
+        assert host.lines[0].startswith("LeafPeek ") and " started, with Python " in host.lines[0]
         assert host.lines[1] == f"settings in {leafpeek / 'settings'}, data in {tmp_path / 'data'}"
         assert problem == 2
         logging.getLogger("leafpeek").warning("a line after the start")
@@ -104,7 +104,7 @@ def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the
         host.stop()
     assert "capture_delay" not in capsys.readouterr().err  # printed once only
     logging.getLogger("leafpeek").warning("a line after the stop")
-    assert host.lines[-1] == "a line after the start"
+    assert host.lines[-1] == "LeafPeek shut down"  # the logs item's last line
 
 
 def test_the_home_folder_is_written_as_a_tilde():

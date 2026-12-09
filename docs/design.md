@@ -1211,7 +1211,9 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
 - **start, stop and restart** apps at any time, without restarting the engine or other apps;
 - **restart** an app that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
   minutes, with a `problem` event;
-- keep **each app's log** separately;
+- keep **each app's log** separately (built: the core's log is `logs/core.log` in the host's folder and each plugin's is
+  `logs/plugins/<name>.log`, every line with its time, each kept to `log_file_kb` with `log_files_kept` older parts, and none
+  keeps other players' names or chat; docs/plugins.md, "Logs");
 - show **each app's settings**, built from the settings the app declares in its manifest (the files and the
   messages exist; the window that shows them is planned);
 - the same for **extensions** (section 12.6).

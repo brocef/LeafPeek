@@ -1,6 +1,7 @@
 """Recordings that start before the moment that caused them."""
 
 import json
+import re
 import threading
 from dataclasses import replace
 
@@ -308,7 +309,7 @@ def test_the_message_area_is_saved_for_an_unknown_item_always_and_for_unread_lin
     from leafpeek.host import diagnostics
 
     saved, now = [], [1000.0]
-    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None: area and saved.append((dict(failed), area)))  # area pictures only
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="": area and saved.append((dict(failed), area, said)))  # area pictures only
     monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
     engine = FakeEngine()
     watcher = diagnostics.Watcher(engine, clips)
@@ -317,7 +318,8 @@ def test_the_message_area_is_saved_for_an_unknown_item_always_and_for_unread_lin
     for _ in range(3):
         watcher.step()
         now[0] += 10
-    assert [f for f, _ in saved] == [{"gain_unread": "1"}] and saved[0][1].width == 120
+    assert [f for f, *_ in saved] == [{"gain_unread": "1"}] and saved[0][1].width == 120
+    assert saved[0][2] == "gain_unread: 1 lines could not be read"  # the core's log gives how many, never the text
     engine.pending = [Event("item_not_in_table", 1, 0.0, 1, {"item": "ur", "count": 1, "category": "Etc"})]
     watcher.step()
     assert saved[-1][0] == {"item_not_in_table": "ur"}  # however soon after the last one
@@ -343,7 +345,7 @@ def test_what_is_saved_by_itself_follows_the_core_s_settings(clips, monkeypatch,
     from leafpeek.host import diagnostics
 
     saved, now = set(), [1000.0]
-    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None: saved.add("message area" if area else "picture"))
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="": saved.add("message area" if area else "picture"))
     monkeypatch.setattr(clips, "save", lambda what, until_closed=False: saved.add(what))
     monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
     engine = FakeEngine()  # its status bar is never found: reading fails
@@ -354,3 +356,23 @@ def test_what_is_saved_by_itself_follows_the_core_s_settings(clips, monkeypatch,
         watcher.step()
         now[0] += 1
     assert saved == saved_kinds
+
+
+def test_a_debug_picture_and_a_capture_saved_are_in_the_core_s_log_without_read_text(clips, caplog):
+    """The logs item: what else the core's log keeps (its step 9)."""
+    from leafpeek.host import diagnostics
+
+    caplog.set_level("INFO", "leafpeek")
+    clips.run(1)
+    before = set(threading.enumerate())
+    diagnostics.save_picture(clips.latest, {"gain_unread": "Zqx somebody's words"}, ReadArea(10, 6, 12, 8, ""), "gain_unread: 1 lines could not be read")
+    diagnostics.save_picture(clips.latest, {"exp_text": "covered"})
+    for thread in set(threading.enumerate()) - before:
+        thread.join(5)
+    clips.capture()
+    finish(clips)
+    said = [r.getMessage() for r in caplog.records]
+    assert any(re.fullmatch(r"a debug picture was saved: \S+\.png \(gain_unread: 1 lines could not be read\)", line) for line in said)
+    assert any(re.fullmatch(r"a debug picture was saved: \S+\.png \(exp_text covered\)", line) for line in said)
+    assert f"the capture {captures()[0]} was saved" in said and not any("Zqx" in line for line in said)
+    clips.close()

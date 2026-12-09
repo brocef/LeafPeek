@@ -1,6 +1,6 @@
 # The core's settings, declared as a plugin declares its own under `settings:` in plugin.yaml (docs/plugins.md).
-# Other parts add theirs here: screenshots_kept and debug_pictures_kept (the screenshot limit), log_file_kb and
-# log_files_kept (the logs).
+# Other parts add theirs here: screenshots_kept and debug_pictures_kept (the screenshot limit). log_file_kb and
+# log_files_kept are the logs part's (leafpeek/host/logs.py).
 data_folder:
   type: text
   default: ""
@@ -32,3 +32,19 @@ debug_pictures:
   default: true
   local: true
   description: Whether pictures are saved when reading fails, and of the message area. They show other players' names and chat.
+log_file_kb:
+  type: integer
+  default: 1024
+  minimum: 10
+  maximum: 102400
+  restart: true
+  local: true
+  description: When a log would grow past this many kilobytes, its lines so far become its .1 file and a new one is begun.
+log_files_kept:
+  type: integer
+  default: 3
+  minimum: 0
+  maximum: 20
+  restart: true
+  local: true
+  description: Older parts kept for each log; the oldest beyond this is deleted.

@@ -256,3 +256,22 @@ Every criterion has a step: 1 (steps 1, 3), 2 (3), 3 (5), 4 (1, 5), 5 (5), 6 (6)
 - **Step 5 changes every plugin's standard error** from a file to a pipe. A reader that stopped reading would make
   a plugin block on writing; the reader never stops while the process runs, and criterion 5's test is the guard.
 - **Tests with timing** (criterion 5's step loop, criterion 6's 0.1 s) must allow slack on a busy machine.
+
+## Changes during implementation (round 1)
+
+Where the code departed from the plan above; implement round 1 gives the reasons.
+
+- Decision 5: `Plugins` takes `logs` (the folder) and `sizes`; each `Running` is given its log's handler (`log_file`), not the folder.
+- Decision 3: `leafpeek host-process` keeps `logging.basicConfig(level=WARNING, …)` but with `logs.ToStandardError()` as its handler, so
+  that the `leafpeek` logger's information lines (now logged) do not reach the operator's standard error, and a failure already printed
+  is not printed twice.
+- Step 4: `catch_uncaught` logs the error and does not call the previous hook (except for Ctrl+C): the `leafpeek` logger already prints
+  it on standard error, so calling the hook would print it twice.
+- Step 6: with no run to wait for ("could not start"), LeafPeek's lines are written at once (after any earlier lines still waiting), not
+  on a short-lived thread: nothing is waited for, so the step is not held up.
+- Step 7: `leafpeek/overlay.py`'s message is "a button of the overlay failed", without the plugin's name: `Button` does not know it.
+  Beyond the three places named, every fault in a drawing is raised as `Wrong`, whose text never quotes what was sent (a wrong
+  shape name, a wrong key, or a colour that is not one would otherwise be quoted by Python's own messages).
+- Step 9: the debug-picture and capture lines are tested in `tests/test_clips.py`, beside the watcher's tests and fakes.
+- The `~` rule is applied by the log's line format to every line it writes, tracebacks and plugins' lines included, not only to paths
+  the core logs.

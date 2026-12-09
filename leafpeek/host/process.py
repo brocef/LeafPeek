@@ -19,8 +19,9 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from leafpeek.engine.inputs import PushInput
-from leafpeek.host import early
+from leafpeek.host import early, logs
 from leafpeek.host.host import Host
+from leafpeek.host.settings import core_setting
 
 LONGEST = 64 * 1024 * 1024  # bytes in one message
 INTERVAL = 0.1  # seconds between two views at most
@@ -167,6 +168,23 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("folder", help="where this player's plugins, learned items and logs are kept")
     parser.add_argument("--plugins", action="append", default=[], help="a folder with more plugins (may be given more than once)")
     parser.add_argument("--browser", action="store_true", help="the pictures come through a browser's screen sharing, whose colours are near but not exact")
+    for name, flag, what in (("log_file_kb", "--log-file-kb", "kilobytes a log may grow to before a new file is begun"),
+                             ("log_files_kept", "--log-files-kept", "older parts kept for each log")):
+        setting = core_setting(name)
+        parser.add_argument(flag, type=_within(setting), default=None, metavar="N", help=f"{what} ({setting.allowed()}; default: {setting.default})")
+
+
+def _within(setting: Any) -> Any:
+    """A whole number within the setting's limits, for argparse: the same limits as the setting's, written in settings.yaml only."""
+    def check(text: str) -> int:
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"must be {setting.allowed()}, not {text!r}") from None
+        if not setting.fit(value)[0]:
+            raise argparse.ArgumentTypeError(f"must be {setting.allowed()}, not {value}")
+        return value
+    return check
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -174,10 +192,12 @@ def _run(args: argparse.Namespace) -> int:
     out = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
-    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    # Warnings and errors on standard error, for the operator; the player's lines from information up are in FOLDER/logs/core.log.
+    logging.basicConfig(level=logging.WARNING, handlers=[logs.ToStandardError()])
     early.hold(echo=False)  # kept for the core's log; the logging set up above already prints each line on standard error
+    logs.catch_uncaught()
     frames = PushInput()
-    host = Host(frames, Path(args.folder), args.plugins, args.browser)
+    host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept)
     process = Process(host, frames, out)
     for number in (signal.SIGINT, signal.SIGTERM):  # like closing the input: plugins get their time to save
         signal.signal(number, process.stop_asked)

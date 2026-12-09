@@ -2,10 +2,12 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from queue import Empty, Queue
 
 import cv2
@@ -18,9 +20,9 @@ from leafpeek.host.process import message, read_message
 class Running:
     """The process, with a thread that collects what it writes."""
 
-    def __init__(self, folder, stderr=subprocess.DEVNULL):
+    def __init__(self, folder, stderr=subprocess.DEVNULL, more=()):
         environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
-        self.program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player")],
+        self.program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player"), *more],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=environment)
         self.messages: Queue = Queue()
         threading.Thread(target=self._collect, daemon=True).start()
@@ -173,7 +175,7 @@ def test_each_player_s_settings_are_in_their_folder_without_the_local_ones(tmp_p
             running.send(b"M", {"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
             running.wait_for(b"V", lambda view: view["settings"]["text_size"] == 1.5)
             assert core() == {"text_size": 1.5}
-            for name in ("capture_delay", "data_folder", "record_moments", "debug_pictures"):
+            for name in ("capture_delay", "data_folder", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept"):
                 running.send(b"M", {"type": "setting", "owner": "core", "name": name, "value": 3})
                 assert name in running.wait_for(b"E")["problem"]
             assert core() == {"text_size": 1.5}
@@ -182,3 +184,30 @@ def test_each_player_s_settings_are_in_their_folder_without_the_local_ones(tmp_p
         finally:
             running.program.kill()
     assert (tmp_path / "errors.txt").read_text().count('"big"') == 1  # printed when found, and not again when the host started
+
+
+def test_each_player_s_logs_are_in_their_folder_within_the_sizes_given(tmp_path):
+    """Criterion 14: the core's log and the plugins' logs in FOLDER/logs, with --log-file-kb and --log-files-kept."""
+    more = tmp_path / "more"
+    shutil.copytree(Path(__file__).parent / "plugins" / "loud", more / "loud")
+    running = Running(tmp_path, more=["--plugins", str(more), "--log-file-kb", "10", "--log-files-kept", "1"])
+    try:
+        running.wait_for(b"V", lambda view: any(row["parts"] == [{"text": "loud and done"}] for p in view["plugins"] for row in p["panel"]), 60)
+        running.program.stdin.close()
+        assert running.program.wait(10) == 0
+    finally:
+        running.program.kill()
+    logs = tmp_path / "player" / "logs"
+    assert (logs / "core.log").exists() and "started" in (logs / "core.log").read_text().splitlines()[0]
+    assert {p.name for p in (logs / "plugins").iterdir()} == {"debugger.log", "progression_tracker.log", "market_analyzer.log", "loud.log", "loud.log.1"}
+    assert all(p.stat().st_size <= 10 * 1024 + 1100 for p in [*logs.iterdir(), *(logs / "plugins").iterdir()] if p.is_file())
+    assert (logs / "plugins" / "debugger.log").read_text().splitlines()[-1].endswith("LeafPeek: ended (shut down)")
+    assert not (tmp_path / "data").exists()  # nothing in the LeafPeek folder of the computer
+
+
+def test_log_sizes_outside_the_settings_limits_are_refused(tmp_path):
+    for flag, value in (("--log-file-kb", "9"), ("--log-files-kept", "21"), ("--log-file-kb", "big")):
+        done = subprocess.run([sys.executable, "-m", "leafpeek", "host-process", str(tmp_path / "player"), flag, value], capture_output=True, text=True,
+                              env={**os.environ, "LEAFPEEK_DATA": str(tmp_path / "data")}, stdin=subprocess.DEVNULL, timeout=30)
+        assert done.returncode == 2 and "must be a whole number from" in done.stderr
+    assert not (tmp_path / "player").exists()

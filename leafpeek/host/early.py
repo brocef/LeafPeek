@@ -3,6 +3,7 @@
 `leafpeek run` and `leafpeek host-process` call `hold()` before they make the `Host`, since making it already logs (a plugin that
 cannot be used, a settings file with a problem). `Host.start` calls `release()` with the handler of the core's log, which then gets
 every kept line after its own first lines. Kept lines were already printed on standard error, so they are not printed there again.
+A line marked `printed` (a log's failure notice, printed when it happened) is kept but not echoed.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ class _Held(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if len(self.records) < KEPT:
             self.records.append(record)
-        if self.echo:
+        if self.echo and not getattr(record, "printed", False):  # a line already printed (logs' failure notice) is not printed again
             try:
                 print(self.format(record), file=sys.stderr, flush=True)
             except Exception:

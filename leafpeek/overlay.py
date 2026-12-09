@@ -99,7 +99,7 @@ class Button:
         try:
             function(*given)
         except Exception:  # a mistake in the program must not end the overlay
-            log.exception("the button %r failed", self.text)
+            log.exception("a button of the overlay failed")  # its text is not given: a plugin's button may show text read from the game
 
 
 Shape = Box | Line | Text | Button

@@ -87,7 +87,12 @@ leafpeek host-process players/17          # --plugins FOLDER adds plugins, as Ho
 leafpeek host-process --browser players/17  # the pictures come through a browser's screen sharing
 ```
 
-Each player's settings are in `players/17/settings/`, without the settings marked `local`.
+Each player's settings are in `players/17/settings/`, without the settings marked `local`. Each player's logs are in `players/17/logs/`:
+`core.log`, their host's own, and `plugins/<name>.log`, one for each plugin (docs/plugins.md, "Logs", says what they hold and what they
+never keep). Each file is kept to 1024 kilobytes, with 3 older parts beside it (`core.log.1`, …); `--log-file-kb N` (10 to 102400) and
+`--log-files-kept N` (0 to 20) change that for every player of this process. The two settings that do this on a player's own computer,
+`log_file_kb` and `log_files_kept`, are `local`, so a player cannot change them here. Warnings and errors are also written on standard
+error, for the operator.
 
 Pass `--browser` when the pictures come from a player's browser. A browser's colours are near the game's, never exact; with it, the
 inventory and shops are read with rules that tolerate that (`docs/design.md`, "Near copies from a browser"), and nothing is learned from
@@ -144,3 +149,7 @@ other players' names and chat.
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like. Its button for shutting down ends only this program.
+
+Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
+`data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the
+core, so "Open logs" in the settings window cannot reach `overlay.log`; open it there.
