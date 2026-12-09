@@ -104,7 +104,8 @@ class LogFile(logging.handlers.RotatingFileHandler):
 
     When renaming the full file or an older one fails (on Windows, while another program has it open), it keeps writing to the
     current file, tries again at most once a minute, and past twice the size drops lines, with one line saying so. Any other failure to write is said
-    once, on standard error and in the core's log, and the lines are dropped; opening is tried again at most once a minute."""
+    once, on standard error and in the core's log, and the lines are dropped; opening is tried again at most once a minute.
+    Once closed it writes nothing more and never opens its file again, so a thread that outlives what it was writing for cannot."""
 
     def __init__(self, path: Path, file_kb: int, files_kept: int, plain: bool = False, group: Path | None = None) -> None:
         """`group` is the logs folder it is in: a failure is said once for all the logs of one folder."""
@@ -116,11 +117,19 @@ class LogFile(logging.handlers.RotatingFileHandler):
         self._next_try = -float("inf")  # when opening, or beginning a new file, may be tried again
         self._stuck = False  # beginning a new file failed: the current file grows on, up to twice the size
         self._dropping = False  # past twice the size: said once in the file
+        self._shut = False  # closed on purpose: nothing more is written (not the standard library's own `_closed`)
 
     def rename(self, source: str, target: str) -> None:
         os.replace(source, target)
 
+    def close(self) -> None:
+        with self.lock:  # the lock `handle` holds around `emit`, so no line is half written when it closes
+            self._shut = True
+            super().close()
+
     def emit(self, record: logging.LogRecord) -> None:
+        if self._shut:
+            return
         try:
             text = self.format(record) + "\n"
         except Exception:  # a wrong message: the standard way of saying so

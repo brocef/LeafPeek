@@ -1,6 +1,8 @@
 """The bridge between the host and its plugins, with real programs, some of which misbehave (tests/plugins)."""
 
 import json
+import os
+import threading
 import time
 from pathlib import Path
 
@@ -48,6 +50,34 @@ def wait_for(true, seconds=10.0):
     while not true():
         assert time.monotonic() < end, "it did not happen"
         time.sleep(0.02)
+
+
+def alive(pid):
+    """Whether a process is still running; it is only asked, never signalled (signal 0)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def pids_of(tmp_path, name):
+    """The process ids an `orphans` or `escapes` test plugin wrote, once it has written them."""
+    path = tmp_path / name / "pids"
+    wait_for(path.exists, 5)
+    return [int(number) for number in path.read_text().split()]
+
+
+def threads_of(name):
+    return [t for t in threading.enumerate() if t.is_alive() and t.name in (f"leafpeek plugin {name}", f"leafpeek log {name}")]
+
+
+def after_line(text, line):
+    """The lines of `text` after the first that contains `line`."""
+    found = text.splitlines()
+    return next((found[number + 1:] for number, each in enumerate(found) if line in each), [])
 
 
 def exp(amount, sequence=1):
@@ -424,3 +454,134 @@ def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, 
         assert windowed.drawing.shapes == (Text(1, 2, "before"),)  # the refused drawing replaced nothing
     finally:
         plugins.close()
+
+
+# Ending a plugin's own programs with it (the crashed-children item). The test plugins `orphans` and `escapes` end by themselves;
+# these tests only ask whether a process is alive, and never signal one.
+
+
+def crash(plugins, tmp_path, name):
+    """Starts the only plugin, waits for its programs' ids, makes it crash, and steps only until the crash is noticed, so that it
+    is not started again. The ids."""
+    plugin = plugins.all[0]
+    until(plugins, lambda: (tmp_path / name / "pids").exists())
+    pids = pids_of(tmp_path, name)
+    plugin.click("crash")
+    until(plugins, lambda: plugin.problem)
+    return pids
+
+
+def test_a_crash_ends_the_programs_the_plugin_started(start, tmp_path):
+    """Criteria 1 and 2: both programs would sleep 30 seconds."""
+    plugins, _ = start("orphans")
+    pids = crash(plugins, tmp_path, "orphans")
+    wait_for(lambda: not any(alive(pid) for pid in pids), 2)
+    wait_for(lambda: not threads_of("orphans"), 2)
+
+
+@pytest.mark.parametrize("how", ["turn off", "close"])
+def test_ending_politely_ends_the_programs_too(start, tmp_path, how):
+    """Criterion 4."""
+    plugins, _ = start("orphans")
+    until(plugins, lambda: (tmp_path / "orphans" / "pids").exists())
+    pids = pids_of(tmp_path, "orphans")
+    if how == "turn off":
+        plugins.all[0].turn(False)
+    else:
+        plugins.close()
+    wait_for(lambda: not any(alive(pid) for pid in pids), 2)
+    wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"], 2)
+    if how == "close":
+        assert log_of(tmp_path, "orphans").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
+
+
+def test_the_group_is_ended_only_while_its_leader_is_unreaped(start, tmp_path, monkeypatch):
+    """Criterion 5: the group's number is the run's own only while its program has not been reaped."""
+    real, calls = os.killpg, []
+
+    def spy(number, sig):
+        try:
+            os.waitid(os.P_PID, number, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            unreaped = True
+        except ChildProcessError:
+            unreaped = False
+        calls.append((number, unreaped))
+        return real(number, sig)
+
+    monkeypatch.setattr(host.os, "killpg", spy)
+    plugins, _ = start("orphans", "good")
+    orphans, good = plugins.all
+    until(plugins, lambda: (tmp_path / "orphans" / "pids").exists() and row(good))
+    first, second = orphans._process._program.pid, good._process._program.pid
+    orphans.click("crash")
+    until(plugins, lambda: orphans.problem)
+    plugins.close()
+    assert calls and all(unreaped for _, unreaped in calls)
+    assert {number for number, _ in calls} == {first, second}
+
+
+def test_a_program_collected_behind_the_host_s_back_is_not_signalled(start, monkeypatch, caplog):
+    """Plan review 1, edit 1: once something else has reaped the program, its number may be another's, so nothing is signalled."""
+    caplog.set_level("INFO", "leafpeek")
+    calls = []
+    monkeypatch.setattr(host.os, "killpg", lambda number, sig: calls.append(number))
+    plugins, _ = start("good")
+    good = plugins.all[0]
+    until(plugins, lambda: row(good))
+    pid = good._process._program.pid
+    good._process.send({"type": "goodbye"})
+    os.waitpid(pid, 0)  # collected by the test, not by the host; `good` ends by itself on goodbye
+    until(plugins, lambda: good.problem)
+    assert calls == []
+    assert any(r.getMessage().startswith("the plugin good had already been collected by something else") for r in caplog.records)
+
+
+def test_nothing_follows_leafpeek_s_line_about_a_crash(start, tmp_path):
+    """Criterion 3. This proves the group is ended (step 3) more than the silencing (step 4); the `escapes` tests below prove that."""
+    plugins, _ = start("orphans")
+    crash(plugins, tmp_path, "orphans")
+    wait_for(lambda: "LeafPeek: starting it again in 1 seconds" in log_of(tmp_path, "orphans"), 3)
+    text = log_of(tmp_path, "orphans")
+    time.sleep(0.5)
+    assert log_of(tmp_path, "orphans") == text
+    assert not [line for line in after_line(text, "LeafPeek: crashed: stopped with exit code 4") if "| child still here" in line]
+
+
+def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path):
+    """Criterion 6: its program is in a session of its own, so it is not the plugin's to end; it ends by itself after 5 seconds."""
+    plugins, _ = start("escapes")
+    [pid] = crash(plugins, tmp_path, "escapes")
+    wait_for(lambda: "LeafPeek: crashed:" in log_of(tmp_path, "escapes"), 3)
+    time.sleep(0.5)
+    assert alive(pid)
+    time.sleep(1.5)
+    assert not [line for line in after_line(log_of(tmp_path, "escapes"), "LeafPeek: crashed:") if "| child still here" in line]
+
+
+def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path):
+    """Criterion 7: the program outside the group goes on writing for 5 seconds after the plugin was shut down."""
+    plugins, _ = start("escapes")
+    until(plugins, lambda: (tmp_path / "escapes" / "pids").exists())
+    [pid] = pids_of(tmp_path, "escapes")
+    plugins.close()
+    time.sleep(1)
+    assert plugins.all[0]._log.stream is None
+    assert log_of(tmp_path, "escapes").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
+    path = tmp_path / "logs" / "plugins" / "escapes.log"
+    path.unlink()
+    time.sleep(0.5)
+    assert alive(pid)  # it was still writing all the while
+    assert not path.exists()
+
+
+def test_a_run_turned_off_is_silenced_once_its_output_had_its_time(start, tmp_path):
+    """Goal 3 for a run turned off, where LeafPeek writes no line about its end: after OUTPUT_WAIT, nothing of that run is added."""
+    plugins, _ = start("escapes")
+    until(plugins, lambda: (tmp_path / "escapes" / "pids").exists())
+    [pid] = pids_of(tmp_path, "escapes")
+    plugins.all[0].turn(False)
+    time.sleep(host.OUTPUT_WAIT + 0.5)
+    text = log_of(tmp_path, "escapes")
+    time.sleep(0.5)
+    assert alive(pid)  # still writing all the while
+    assert log_of(tmp_path, "escapes") == text

@@ -44,6 +44,20 @@ def test_a_plain_log_has_only_the_time_and_the_text(tmp_path):
     assert re.fullmatch(TIME + r" \| hello", lines(tmp_path / "plugin.log")[0])
 
 
+def test_a_closed_log_is_never_opened_again(tmp_path):
+    """Criterion 8 of the crashed-children item: a reader that outlives its plugin cannot reopen the log."""
+    path = tmp_path / "plugin.log"
+    handler = logs.LogFile(path, 10, 2, plain=True)
+    handler.handle(logs.line("one"))
+    handler.close()
+    before = path.read_text(encoding="utf-8")
+    handler.handle(logs.line("two"))
+    assert path.read_text(encoding="utf-8") == before and handler.stream is None
+    path.unlink()
+    handler.handle(logs.line("three"))
+    assert not path.exists() and handler.stream is None
+
+
 def test_a_traceback_follows_on_the_lines_after(tmp_path):
     handler = logs.LogFile(tmp_path / "core.log", 10, 2)
     try:

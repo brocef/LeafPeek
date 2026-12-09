@@ -167,10 +167,34 @@ the section). The documents below are those criterion 10 names, done as one bloc
 - **Linux.** `os.waitid` with `WNOWAIT` and the `PermissionError`/`ProcessLookupError` answers were checked only on
   this Mac (spec, scratchpad `crashkids/probe.py`). Linux documents the same calls, but there `killpg` on a group whose
   only member is the zombie leader succeeds instead of raising; the code ignores both outcomes. Nobody runs the host on
-  Linux yet; when the LeafPeek server is built, run `tests/test_plugins.py` there once.
+  Linux yet; when the LeafPeek server is built, run `tests/test_plugins.py` there once. In a container where nothing reaps orphaned
+  processes, the programs ended this way stay as zombies, so the tests' `os.kill(pid, 0)` would count them alive; that
+  belongs with the server work.
 - **One thread per run.** That `running` and `end()` of one run are never called from two threads at once (spec,
   Risks) is checked by reading `Running.turn`, `Running.step`, `Running.crashed`, `Plugins.close` and `Host.stop`, not by
   a test. The reviewer should check it again.
 - **The bundled plugins.** By hand, at QA: `leafpeek run`, turn each bundled plugin off and on from the settings window,
   shut down, and read each plugin's log: the same lines as before (QA plan, scenario 4).
 - **Windows.** Not run (spec, non-goals).
+
+## Changes after plan review 1
+
+The review (comment of 2026-12-09T16:49:34Z) asked for five edits, made in implement round 1:
+
+1. **Step 3, `_end_group` asks again just before signalling.** It calls `os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG |
+   os.WNOWAIT)` itself, right before `os.killpg`. If that raises `ChildProcessError` (something other than the host has
+   collected the program's exit code, so its number may already be another's), it signals nothing and writes one line to the
+   core's log: `the plugin <name> had already been collected by something else, so the programs it started were not ended`.
+   Test: `test_a_program_collected_behind_the_host_s_back_is_not_signalled` (the test collects `good`'s exit code with
+   `os.waitpid` after a `goodbye`, then steps; no `killpg` call is made, and the line is in the core's log).
+2. **Step 5, `docs/plugins.md`.** It also says that the programs a plugin started are ended at once, with `SIGKILL` and no
+   chance to save, as soon as the plugin's own program has ended (often well before its 2 seconds), so a plugin that starts a
+   helper program must wait for it before it ends.
+3. **Step 4, criterion 7's test** also asserts that the `escapes` program is still alive after the 0.5-second wait (it was
+   writing all the while). Criterion 3's test (`test_nothing_follows_leafpeek_s_line_about_a_crash`) proves step 3 more than
+   step 4: with the group ended, nothing is left to write. Step 4's proof is the two `escapes` tests (criteria 6 and 7).
+4. **The simpler design.** `Running.ended` is not changed: the thread `turn(False)` starts waits for the run's output itself
+   (at most `OUTPUT_WAIT`) and then calls `process.silence()`, instead of going through `_say` with no lines. `LogFile`'s flag
+   is named `_shut`, not the standard library's private `_closed`.
+5. **Linux note**, added to the Verification section's first bullet: in a container where nothing reaps orphaned processes, programs killed by
+   `_end_group` stay as zombies, so the tests' `os.kill(pid, 0)` would count them alive. This belongs with the server work.

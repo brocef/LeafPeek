@@ -209,6 +209,8 @@ class _Process:
         self._name = manifest.name
         self._log = log_file
         self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
+        self._quiet = False  # silenced: nothing more it writes reaches its log
+        self._quiet_lock = threading.Lock()
         # In a session of its own, so that Ctrl+C reaches only the host, which then says goodbye. PYTHONUTF8: a Python plugin writes
         # UTF-8 on Windows too.
         self._program = subprocess.Popen(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -220,7 +222,16 @@ class _Process:
 
     @property
     def running(self) -> bool:
-        return self._program.poll() is None
+        """Asked without reaping it (collecting its exit code): until it is reaped, its process id, and so the number of its process
+        group, stays its own, so that `_end_group` can signal that group and nothing else. Windows has no `waitid`, and no groups."""
+        if self._program.returncode is not None:
+            return False
+        if not hasattr(os, "waitid"):
+            return self._program.poll() is None
+        try:
+            return os.waitid(os.P_PID, self._program.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
+        except ChildProcessError:  # reaped by something else
+            return False
 
     @property
     def stuck(self) -> bool:
@@ -285,7 +296,8 @@ class _Process:
 
     def _read_errors(self) -> None:
         """Each line of its standard error, after the time, into its log. At most LINE_BYTES of a line are kept, and the log cuts it to
-        its longest line; bytes that are not UTF-8 become replacement marks. It reads on whatever happens, so the plugin never waits."""
+        its longest line; bytes that are not UTF-8 become replacement marks. It reads on whatever happens, so the plugin never waits.
+        Once the run is silenced it writes nothing more, and goes on reading until the pipe closes."""
         pipe = self._program.stderr
         try:
             while chunk := pipe.readline(LINE_BYTES):
@@ -293,8 +305,9 @@ class _Process:
                 while longer and (rest := pipe.readline(LINE_BYTES)):  # the rest of a longer line is read and dropped
                     longer = not rest.endswith(b"\n")
                 text = chunk.decode("utf-8", errors="replace").rstrip("\r\n")
-                if self._log is not None:
-                    self._log.handle(logs.line(f"| {text}"))
+                with self._quiet_lock:
+                    if not self._quiet and self._log is not None:
+                        self._log.handle(logs.line(f"| {text}"))
         except (OSError, ValueError):
             pass
         finally:
@@ -302,8 +315,13 @@ class _Process:
             with contextlib.suppress(OSError):
                 pipe.close()
 
+    def silence(self) -> None:
+        """From now on nothing this run writes reaches its log. What it writes is still read, so no program waits on a full pipe."""
+        with self._quiet_lock:
+            self._quiet = True
+
     def how_it_ended(self) -> str:
-        """For its log, once it has ended."""
+        """For its log. Called only after `end`, which reaped it."""
         code = self._program.poll()
         return f"ended by signal {-code}" if code is not None and code < 0 else f"stopped with exit code {code}"
 
@@ -314,17 +332,38 @@ class _Process:
             self._changed.notify()
 
     def end(self, until: float) -> bool:
-        """Waits for it to end, and ends it at the given time. Whether it had to be ended."""
+        """Waits for it to end, and ends it at the given time. Whether it had to be ended.
+
+        Every run, however it ends (turned off, crashed, hung, too slow, a failing step, shut down), ends here: its writer is woken
+        so that it closes the program's standard input and ends; once the program has ended, or been ended, every program still in
+        its process group is ended (`_end_group`), before the program is reaped. One run's `running` and `end` are only ever called
+        from one thread at a time (the host's step; the thread `Running.turn` starts after `_forget`; or `Plugins.close` after the
+        host's thread has stopped), so nothing reaps it between the two."""
+        with self._changed:
+            self._ending = True  # a goodbye already waiting is still written first
+            self._changed.notify()
+        while self.running and (now := time.monotonic()) < until:
+            time.sleep(min(0.02, until - now))
+        forced = self.running
+        self._end_group()
+        self._program.wait()
+        return forced
+
+    def _end_group(self) -> None:
+        """Ends every program still in its process group, the program itself too if it still runs. The one place that knows about
+        process groups: at milestone 6 it becomes ending the run's Windows job object. It signals only while the program is not
+        reaped, as the operating system says just now, so that the group's number cannot have been given to another."""
+        if self._program.returncode is not None or not hasattr(os, "killpg"):
+            return
         try:
-            self._program.wait(max(0.0, until - time.monotonic()))
-            return False
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(self._program.pid, signal.SIGKILL)  # with any programs it started
-            except (ProcessLookupError, PermissionError):  # it ended just now; Mac says the second
-                pass
-            self._program.wait()
-            return True
+            os.waitid(os.P_PID, self._program.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            log.warning("the plugin %s had already been collected by something else, so the programs it started were not ended", self._name)
+            return
+        try:
+            os.killpg(self._program.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):  # it ended just now; Mac says the second, also when only its unreaped program is left
+            pass
 
 
 class Running:
@@ -357,7 +396,8 @@ class Running:
 
     def _say(self, *lines: str, after: _Process | None = None) -> None:
         """LeafPeek's own lines in its log, in order. With `after`, they wait until that run's output has ended, for at most
-        OUTPUT_WAIT seconds, on a thread of their own, so that the host's step never waits for them."""
+        OUTPUT_WAIT seconds, on a thread of their own, so that the host's step never waits for them; that run is then silenced
+        before they are written, so they are the last lines of that run."""
         if self._log is None:
             return
         handler, previous = self._log, self._said
@@ -372,6 +412,7 @@ class Running:
                 previous.join()
             if after is not None:
                 after.output_ended.wait(max(0.0, until - time.monotonic()))
+                after.silence()
             for text in lines:
                 handler.handle(logs.line(f"LeafPeek: {text}"))
 
@@ -409,6 +450,9 @@ class Running:
 
             def end() -> None:
                 self.ended(process, process.end(time.monotonic() + PATIENCE), "")
+                # Nothing is said of a run turned off (above, before it ended), so it is silenced here, once its output has ended.
+                process.output_ended.wait(OUTPUT_WAIT)
+                process.silence()
 
             threading.Thread(target=end).start()  # the overlay must not wait for it
 
@@ -439,7 +483,7 @@ class Running:
             if self._process.stuck:
                 self.crashed(now, "hangs", f"read nothing for {STUCK:g} seconds, so it was ended")
             else:
-                self.crashed(now, "stopped", self._process.how_it_ended())
+                self.crashed(now, "stopped", self._process.how_it_ended)  # read once it has been reaped
         if self._process is None:
             if not self.on or now < self._start_at:
                 return
@@ -463,11 +507,14 @@ class Running:
         log.info("the plugin %s started", self.manifest.name)
         self._say(f"started (LeafPeek {leafpeek.__version__}, protocol {PROTOCOL})")
 
-    def crashed(self, now: float, why: str, told: str | None = None) -> None:
-        """`why` is what the player is shown after its title; `told`, what its log says, when that is not the same."""
+    def crashed(self, now: float, why: str, told: str | Callable[[], str] | None = None) -> None:
+        """`why` is what the player is shown after its title; `told`, what its log says, when that is not the same. `told` may be a
+        function, called after the run was ended and reaped (its exit code is known only then)."""
         process = self._forget() if self._process else None
         if process is not None:
             process.end(0.0)
+        if callable(told):
+            told = told()
         self._crashes.append(now)
         while self._crashes[0] < now - PERIOD:
             self._crashes.popleft()
