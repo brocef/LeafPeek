@@ -6,7 +6,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last |
+| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end |
 | Market Analyzer | what player shops offer and sell, and at what price; items cheaper than usual marked on the game; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
@@ -94,6 +94,14 @@ while `false` it keeps running and its page still shows it). A plugin does not s
 
 **Reading.** `plugin.settings` holds the plugin's own settings, read-only, from before `on_start` runs. `@plugin.on_settings` is called
 with the new mapping after the player changed one; a plugin that reads `plugin.settings` where it uses a value does not need it.
+
+**The Debugger's settings**, in `settings/plugins/debugger.yaml`, are all `true` at first; each hides one kind of its
+drawing and nothing else: `show_inventory` (the inventory's outlines and rows), `show_shops` (an NPC shop's),
+`show_player_shops` (a player shop's), `show_descriptions` (the item description under the mouse), `show_gain_messages`
+(what was read beside each gain message), `show_read_areas` (the box and value of every other area read, the status
+bar's, the minimap's and those of a player's own readers) and `show_recent_events` (the list of the last things
+noticed; it is still kept while hidden). An item area that was not read, with its red box and reason, goes with its
+own setting (the gain lines' with `show_gain_messages`). With all seven off the Debugger draws nothing but keeps running.
 
 **A plugin's folder may not be named `core`**: that name is the core's settings file, and such a plugin is not started (the log says
 why).

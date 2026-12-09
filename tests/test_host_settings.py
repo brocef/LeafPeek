@@ -16,6 +16,8 @@ from leafpeek.host import plugins as bridge
 
 FOLDER = Path(__file__).parent / "plugins"
 BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
+# The Debugger's own settings, all true at first, as its plugin.yaml declares them (read from there, so this cannot drift)
+DEBUGGER = {name: True for name in yaml.safe_load((Path(leafpeek.__file__).parent / "plugins" / "debugger" / "plugin.yaml").read_text(encoding="utf-8"))["settings"]}
 SETTINGS = {"rows_shown": 7, "scale": 1.5, "enabled": True, "greeting": "hello", "lookback_days": 7, "show_deals": True}
 
 
@@ -81,7 +83,7 @@ def test_files_are_made_with_the_defaults(tmp_path):
     assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True,
                                          "log_file_kb": 1024, "log_files_kept": 3}
     for name in BUNDLED:
-        assert on_disk(tmp_path, name) == {"started": True, "shown": True}
+        assert on_disk(tmp_path, name) == {"started": True, "shown": True, **(DEBUGGER if name == "debugger" else {})}
     for owner in ("core", *BUNDLED):
         lines = settings_file(tmp_path, owner).read_text().splitlines()
         for at, line in enumerate(lines):
@@ -119,7 +121,7 @@ def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
     """Criterion 3, through the host."""
     write(tmp_path, "debugger", "started: false\n")
     host = make(tmp_path)
-    assert on_disk(tmp_path, "debugger") == {"started": False, "shown": True}
+    assert on_disk(tmp_path, "debugger") == {"started": False, "shown": True, **DEBUGGER}
     assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False and entry(host, "debugger")["shown"] is True
 
 

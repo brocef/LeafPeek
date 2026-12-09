@@ -1,20 +1,29 @@
 """The debugger plugin, with made states and on the project owner's recordings."""
 
+import json
 from pathlib import Path
 
+import cv2
 import pytest
+import yaml
 
 import leafpeek
 from leafpeek.frames import data
 from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
 from leafpeek.builtin.descriptions import Description, Equipment, Stat
+from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
 from leafpeek.builtin.shop import Shop, ShopItem
+from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.host.screen import HANDLE
+from leafpeek.overlay import Button
 from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
 from leafpeek.plugins.debugger import main
-from leafpeek.plugins.debugger.main import ITEMS, LABELS, SAME_PLACE, boxes, items, last, noticed, plugin
+from test_host import Display, until
+from test_status_bar import frame_with
+from leafpeek.plugins.debugger.main import AREA_SETTINGS, ITEMS, LABELS, SAME_PLACE, SETTINGS, boxes, items, last, noticed, plugin, setting_for
 
 
 def test_the_values_are_printed_above_their_places():
@@ -74,8 +83,14 @@ def test_the_player_s_own_shop_is_shown_as_theirs_in_another_colour(seller, play
 
 
 def test_everything_the_core_reads_is_shown():
-    """A new reader has to be added to the debugger too."""
-    assert {r.name for e in BUILT_IN_EXTENSIONS for r in e.readers} == {*LABELS, *ITEMS, *SAME_PLACE, "gain_lines"}
+    """A new reader has to be added to the debugger too, under one of its settings."""
+    names = {r.name for e in BUILT_IN_EXTENSIONS for r in e.readers}
+    assert names == {*LABELS, *ITEMS, *SAME_PLACE, "gain_lines"}
+    assert not (set(LABELS) & set(AREA_SETTINGS) or set(LABELS) & SAME_PLACE or set(AREA_SETTINGS) & SAME_PLACE)
+    assert all(setting_for(name) in SETTINGS for name in names - SAME_PLACE)
+    # a new reader that comes with LeafPeek is a read area only when it has a label; otherwise it needs a place in AREA_SETTINGS
+    assert {name for name in names - SAME_PLACE if setting_for(name) == "show_read_areas"} == set(LABELS)
+    assert {*AREA_SETTINGS.values(), "show_read_areas", "show_recent_events"} == set(SETTINGS)  # every setting covers something
 
 
 def test_the_last_events_are_listed():
@@ -99,3 +114,236 @@ def test_what_is_read_in_a_recording_can_be_drawn():
     engine.stop()
     state = plain({"values": engine.state.snapshot(), "areas": areas_for_plugins(engine.state.areas())})  # as a plugin gets it
     assert list(boxes(State(1.0, {n: Value(**v) for n, v in state["values"].items()}, {n: Area(**a) for n, a in state["areas"].items()})))
+
+
+# Every kind of thing the Debugger draws, on made states
+
+ALL_ON = Path(__file__).parent / "fixtures" / "debugger" / "all-on.json"  # the whole drawing of `everything()`, made from the code before its settings
+
+
+@pytest.fixture
+def fresh():
+    """The module's plugin and its list of events are shared by every test: each starts and ends with no settings and no events."""
+    last.clear()
+    plugin.receive({"type": "settings", "settings": {}})
+    yield
+    last.clear()
+    plugin.receive({"type": "settings", "settings": {}})
+
+
+def _state(values, areas):
+    return State(1.0, {n: Value(v, 1.0, True) for n, v in plain(values).items()}, areas, 2)
+
+
+def everything():
+    """An inventory, an NPC shop, a player shop, descriptions, gain lines, an HP that was read and an MP that was not."""
+    values = {
+        "inventory": Inventory("use", (Slot("Red Potion", 44, 270, place=(0, 44, 32, 32)), Slot(empty=True, place=(36, 44, 32, 32)), Slot(place=(72, 44, 32, 32))), 1234),
+        "shop": Shop((ShopItem("Leaf", 11, place=(4, 126, 199, 36)),), (None,), "etc", False, None),
+        "player_shop": PlayerShop("Shop", "Seller", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)), None), True, False),
+        "descriptions": (Description("Blood Avarice", 6, None, None, Equipment("Claw", "Fast", (("level", 40), ("str", 0)), ("thief",), (Stat("Weapon Attack", 36, 7),), 0), (0, 0, 224, 200)),
+                         Description("Meba", place=(238, 0, 60, 14))),
+        "gain_lines": (GainLine("exp", 120), GainLine("item", 1, "Leaf")),
+        "hp": 13, "hp_max": 20}
+    areas = {"inventory": Area(100, 50, 348, 552, "", 2), "shop": Area(500, 50, 922, 752, "", 2), "player_shop": Area(0, 0, 1024, 800, "", 2),
+             "descriptions": Area(200, 300, 960, 760, "", 2), "gain_lines": Area(2000, 1200, 400, 100, "", 2),
+             "hp_text": Area(448, 1386, 180, 24, "", 2), "mp_text": Area(670, 1386, 180, 24, "covered", 2)}
+    return _state(values, areas)
+
+
+def unread():
+    """The inventory, both shops, the descriptions and the gain lines not read, each with its reason, and an HP that was read."""
+    areas = {name: Area(100 * i, 50, 300, 300, f"{name} covered", 2) for i, name in enumerate(("inventory", "shop", "player_shop", "descriptions", "gain_lines"))}
+    return _state({"hp": 13, "hp_max": 20}, {**areas, "hp_text": Area(448, 1386, 180, 24, "", 2)})
+
+
+def drawn(state, **off):
+    """The Debugger's whole drawing, as JSON holds it, with the settings named in `off` set as given and the rest on."""
+    plugin.receive({"type": "settings", "settings": {**{name: True for name in SETTINGS}, **off}})
+    return json.loads(json.dumps(plugin.drawing(state)))
+
+
+def level_up(time=0.5):
+    plugin.receive({"type": "event", "event": {"kind": "level_up", "session": 1, "time": time, "sequence": 1, "data": {"old": 41, "new": 42, "across_gap": False}}})
+
+
+def test_with_everything_on_the_drawing_is_as_before(fresh):
+    level_up()
+    assert drawn(everything()) == json.loads(ALL_ON.read_text())
+
+
+def _all(drawing):
+    return [*drawing["shapes"], *drawing["panel"]]
+
+
+def _less(whole, part):
+    """`whole` with the items of `part` taken out, in order, each once; None when `part` is not all in it."""
+    rest, left = [], list(part)
+    for item in whole:
+        if left and item == left[0]:
+            left.pop(0)
+        else:
+            rest.append(item)
+    return None if left else rest
+
+
+def _texts(items):
+    return [i.get("text") or i["parts"][0]["text"] for i in items if "text" in i or "parts" in i]
+
+
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_each_setting_hides_only_its_own(fresh, setting):
+    """Criterion 3: the drawing with only one setting on is that setting's part; the seven parts make up the whole drawing, each item
+    in exactly one; and turning one off takes out exactly its part, in order."""
+    level_up()
+    whole = drawn(everything())
+    parts = {name: drawn(everything(), **{other: other == name for other in SETTINGS}) for name in SETTINGS}
+    for kind in ("shapes", "panel"):
+        rest = whole[kind]
+        for name in SETTINGS:
+            rest = _less(rest, parts[name][kind])
+            assert rest is not None, name
+        assert rest == []
+    own, off = parts[setting], drawn(everything(), **{setting: False})
+    assert off["shapes"] == _less(whole["shapes"], own["shapes"]) and off["panel"] == _less(whole["panel"], own["panel"])
+    texts, boxes_drawn = _texts(_all(own)), [(s["x"], s["y"]) for s in own["shapes"] if s["shape"] == "box"]
+    expected = {
+        "show_inventory": (["inventory: use, 1,234 mesos", "  1. 44 × Red Potion #270", "  3. unknown or covered", "1", "3"], [(100, 138), (244, 138)]),
+        "show_shops": (["shop: stock and own etc, ? mesos", "  1. Leaf, 11 mesos", "  2. unreadable or covered", "1"], [(508, 302)]),
+        "show_player_shops": (["player shop: Shop by Seller, start of the list shown", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered", "1"],
+                              [(10, 312)]),
+        "show_descriptions": (["under the mouse: Blood Avarice (+6)", "     Claw, Fast, 0 enhancements left", "     for thief; needs level 40", "     Weapon Attack 36 (+7)",
+                               "worn: Meba"], [(200, 300), (676, 300)]),
+        "show_gain_messages": (["exp 120", "item 1 Leaf"], [(2000, 1200)]),
+        "show_read_areas": (["13/20", "covered"], [(448, 1386), (670, 1386)]),
+        "show_recent_events": (["   0 s ago  level_up  old 41, new 42"], []),
+    }[setting]
+    assert sorted(texts) == sorted(expected[0]) and boxes_drawn == expected[1]
+    if setting == "show_recent_events":
+        assert not own["shapes"]
+    else:
+        assert all(r["parts"][0]["text"] != "   0 s ago  level_up  old 41, new 42" for r in own["panel"])
+
+
+def _at(drawing, area):
+    return [s for s in drawing["shapes"] if (s["x"], s["y"]) in ((area.x, area.y), (area.x, area.y - 28))]
+
+
+def test_an_unread_gain_area_follows_its_setting(fresh):
+    """Criterion 3, on a second state: the red box of the gain lines and its reason go with show_gain_messages, and nothing else."""
+    state = unread()
+    whole, area = drawn(state), state.areas["gain_lines"]
+    red = _at(whole, area)
+    assert [s.get("text") for s in red] == [None, "gain_lines covered"] and red[0]["colour"] == main.RED
+    assert drawn(state, show_gain_messages=False)["shapes"] == _less(whole["shapes"], red)
+    for other in set(SETTINGS) - {"show_gain_messages"}:
+        assert _at(drawn(state, **{other: False}), area) == red, other
+
+
+@pytest.mark.parametrize("name, setting", AREA_SETTINGS.items())
+def test_an_item_area_that_was_not_read_follows_its_item_s_setting(fresh, name, setting):
+    """Criterion 4."""
+    state = unread()
+    area = state.areas[name]
+    assert [s.get("text") for s in _at(drawn(state), area)] == [None, f"{name} covered"]
+    assert not _at(drawn(state, **{setting: False}), area)
+    assert [s.get("text") for s in _at(drawn(state, show_read_areas=False), area)] == [None, f"{name} covered"]
+
+
+def test_a_player_s_own_reader_is_one_of_the_read_areas(fresh):
+    """Criterion 5."""
+    state = State(1.0, {"my_value": Value(3, 1.0, True)}, {"my_reader": Area(10, 20, 30, 40, "", 1)})
+    assert drawn(state)["shapes"] == [{"shape": "box", "x": 10, "y": 20, "width": 30, "height": 40, "colour": main.GREEN}]
+    assert drawn(state, show_read_areas=False)["shapes"] == []
+
+
+def test_events_are_kept_while_their_list_is_hidden(fresh):
+    """Criterion 7."""
+    state = State(10.0, {}, {})
+    plugin.receive({"type": "settings", "settings": {"show_recent_events": False}})
+    for i in range(3):
+        level_up(float(i))
+    assert plugin.drawing(state)["panel"] == []
+    plugin.receive({"type": "settings", "settings": {"show_recent_events": True}})
+    assert [r["parts"][0]["text"][:10] for r in plugin.drawing(state)["panel"]] == ["   8 s ago", "   9 s ago", "  10 s ago"]
+
+
+# Its settings, declared and through a host
+
+def test_the_settings_are_declared():
+    """Criterion 1, first half."""
+    declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
+    assert tuple(declared) == SETTINGS
+    for name, setting in declared.items():
+        assert set(setting) == {"type", "default", "description"} and setting["type"] == "boolean" and setting["default"] is True, name
+        assert isinstance(setting["description"], str) and "\n" not in setting["description"] and len(setting["description"]) < 200, name
+
+
+def test_the_settings_file_is_made_with_them_all_on(tmp_path, monkeypatch):
+    """Criterion 1, second half: a declaration the host refused would be missing from the file."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    leafpeek.Host(PushInput(), tmp_path)
+    on_disk = yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))
+    assert list(on_disk) == ["started", "shown", *SETTINGS] and all(value is True for value in on_disk.values())
+
+
+@pytest.fixture
+def host(tmp_path, monkeypatch):
+    """A host that is reading the status bar, with the Debugger drawing its EXP."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    frames = PushInput()
+    host = leafpeek.Host(frames, tmp_path)
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+
+    def exp_drawn():
+        frames.submit(png)
+        return "244913 75.53%" in _host_texts(host)
+
+    host.start()
+    try:
+        until(exp_drawn)
+        yield host
+    finally:
+        host.stop()
+
+
+def _debugger(host):
+    return next(p for p in host.view()["plugins"] if p["name"] == "debugger")
+
+
+def _host_texts(host):
+    return [s.get("text") for s in _debugger(host)["shapes"]]
+
+
+def _pid(host):
+    return host._by_name["debugger"]._process._program.pid
+
+
+def test_a_setting_applies_without_a_restart(host, tmp_path):
+    """Criterion 8, with show_read_areas (the plan's decision 6): the status bar is the only picture a test host reads."""
+    pid = _pid(host)
+    others = {(a.x, a.y) for name, a in host.engine.state.areas().items() if setting_for(name) != "show_read_areas"}
+    assert not {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "box"} <= others  # the status bar's boxes
+    host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": False})
+    until(lambda: "244913 75.53%" not in _host_texts(host), 3.0)
+    # what is left is drawn at the areas of the other settings only (the gain lines' box, beside the status bar)
+    assert {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "box"} <= others and _pid(host) == pid
+    assert yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))["show_read_areas"] is False
+
+
+def _handles(view):
+    return [s for s in Display(view["plugins"]).now() if isinstance(s, Button) and s.text == HANDLE]
+
+
+def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
+    """Criterion 9: no shapes and an empty panel, so the overlay draws no panel or handle for it; it still gets states."""
+    pid, before = _pid(host), _handles(host.view())
+    for name in SETTINGS:
+        host.send({"type": "setting", "owner": "debugger", "name": name, "value": False})
+    until(lambda: not _debugger(host)["shapes"] and not _debugger(host)["panel"], 3.0)
+    view = host.view()
+    assert _debugger(host)["on"] and len(_handles(view)) == len(before) - 1
+    assert not [s for s in Display(view["plugins"]).now() if getattr(s, "text", None) == "244913 75.53%"]
+    host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": True})
+    until(lambda: "244913 75.53%" in _host_texts(host), 3.0)
+    assert _pid(host) == pid

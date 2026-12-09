@@ -1,4 +1,6 @@
-"""Shows on the game everything that LeafPeek reads, and where. Its panel lists what it noticed last, and the items on screen."""
+"""Shows on the game everything that LeafPeek reads, and where. Its panel lists what it noticed last, and the items on screen. Each kind
+of drawing (inventory, NPC shops, player shops, item descriptions, gain messages, the other read areas, the recent events) has a setting
+that hides it."""
 
 from __future__ import annotations
 
@@ -102,11 +104,27 @@ def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | T
 
 ITEMS = {"inventory": inventory, "shop": shop, "player_shop": player_shop, "descriptions": descriptions}  # descriptions are last, since they come and go with the mouse
 
+# The Debugger's settings, in the order of plugin.yaml: each hides one kind of drawing
+SETTINGS = ("show_inventory", "show_shops", "show_player_shops", "show_descriptions", "show_gain_messages", "show_read_areas", "show_recent_events")
+# The setting of each area that has one of its own, also when it was not read; every other area is one of the read areas
+AREA_SETTINGS = {"inventory": "show_inventory", "shop": "show_shops", "player_shop": "show_player_shops", "descriptions": "show_descriptions",
+                 "gain_lines": "show_gain_messages"}
 
-def items(state: State) -> Iterator[Box | Text | Row]:
-    """An outline around each item, and what is known about it in the panel."""
+
+def setting_for(name: str) -> str:
+    """The setting that shows the area of the reader `name`."""
+    return AREA_SETTINGS.get(name, "show_read_areas")
+
+
+def chosen(settings: Mapping[str, Any]) -> frozenset[str]:
+    """The settings that are on. One that is missing counts as on, so that an older host, which sends none, gets everything."""
+    return frozenset(name for name in SETTINGS if settings.get(name, True))
+
+
+def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text | Row]:
+    """An outline around each item, and what is known about it in the panel; only the kinds whose setting is in `shown`."""
     for name, show in ITEMS.items():
-        if name in state.areas and not state.areas[name].reason and name in state.values and state.time - state.values[name].read_at < OLD:
+        if AREA_SETTINGS[name] in shown and name in state.areas and not state.areas[name].reason and name in state.values and state.time - state.values[name].read_at < OLD:
             if name == "player_shop":  # it tells the player's own shop by the character's name
                 # the last name read, also while the status bar is hidden: it changes only with the character, and the core
                 # forgets it then. The Market Analyzer takes it the same way, so the two agree.
@@ -116,11 +134,13 @@ def items(state: State) -> Iterator[Box | Text | Row]:
                 yield from show(state.areas[name], state.values[name].value)
 
 
-def boxes(state: State) -> Iterator[Box | Text]:
-    """A box around each area that is read, and what was read there."""
+def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text]:
+    """A box around each area that is read, and what was read there; only the areas whose setting is in `shown`."""
     values = {name: v.value for name, v in state.values.items()}
     for name, area in state.areas.items():
         if (name in ITEMS and not area.reason) or name in SAME_PLACE:  # each item has an outline of its own
+            continue
+        if setting_for(name) not in shown:  # an item area that was not read goes with its item's setting
             continue
         yield Box(area.x, area.y, area.width, area.height, RED if area.reason else GREEN)
         label, fixed, lines = LABELS.get(name, (None, 0, 1))
@@ -153,7 +173,14 @@ plugin, last = Plugin(), deque(maxlen=5)
 for kind in ("level_up", "died", "death_updated", "revived", "session_started", "session_ended", "identity_check_started", "identity_check_ended",
              "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item"):
     plugin.on(kind)(last.append)
-plugin.draw(lambda state: [*boxes(state), *noticed(last, state.time), *items(state)])
+
+
+@plugin.draw
+def draw(state: State) -> list[Box | Text | Row]:
+    """Read where it is drawn, so that a changed setting shows at the next drawing. The events are kept also while their list is hidden."""
+    shown = chosen(plugin.settings)
+    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown)]
+
 
 if __name__ == "__main__":
     plugin.run()

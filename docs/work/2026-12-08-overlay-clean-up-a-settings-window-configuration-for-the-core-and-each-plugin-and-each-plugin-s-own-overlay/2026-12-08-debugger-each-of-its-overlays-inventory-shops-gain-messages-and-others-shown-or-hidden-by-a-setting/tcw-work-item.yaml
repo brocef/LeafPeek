@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Debugger: each of its overlays (inventory, shops, gain messages and others)
   shown or hidden by a setting'
-stage: plan
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
 blocked-by:

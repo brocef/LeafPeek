@@ -1,0 +1,272 @@
+{
+ "type": "draw",
+ "shapes": [
+  {
+   "shape": "box",
+   "x": 2000,
+   "y": 1200,
+   "width": 400,
+   "height": 100,
+   "colour": "#00ff00"
+  },
+  {
+   "shape": "text",
+   "x": 1996,
+   "y": 1276,
+   "text": "exp 120",
+   "colour": "#00ff00",
+   "size": 20.0,
+   "right": true
+  },
+  {
+   "shape": "text",
+   "x": 1996,
+   "y": 1248,
+   "text": "item 1 Leaf",
+   "colour": "#00ff00",
+   "size": 20.0,
+   "right": true
+  },
+  {
+   "shape": "box",
+   "x": 448,
+   "y": 1386,
+   "width": 180,
+   "height": 24,
+   "colour": "#00ff00"
+  },
+  {
+   "shape": "text",
+   "x": 448,
+   "y": 1358.0,
+   "text": "13/20",
+   "colour": "#00ff00",
+   "size": 20.0,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 670,
+   "y": 1386,
+   "width": 180,
+   "height": 24,
+   "colour": "#ff5050"
+  },
+  {
+   "shape": "text",
+   "x": 670,
+   "y": 1358.0,
+   "text": "covered",
+   "colour": "#ff5050",
+   "size": 20.0,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 100,
+   "y": 138,
+   "width": 64,
+   "height": 64,
+   "colour": "#00ff00"
+  },
+  {
+   "shape": "text",
+   "x": 102,
+   "y": 140,
+   "text": "1",
+   "colour": "#00ff00",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 244,
+   "y": 138,
+   "width": 64,
+   "height": 64,
+   "colour": "#ff5050"
+  },
+  {
+   "shape": "text",
+   "x": 246,
+   "y": 140,
+   "text": "3",
+   "colour": "#ff5050",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 508,
+   "y": 302,
+   "width": 398,
+   "height": 72,
+   "colour": "#00ff00"
+  },
+  {
+   "shape": "text",
+   "x": 510,
+   "y": 304,
+   "text": "1",
+   "colour": "#00ff00",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 10,
+   "y": 312,
+   "width": 398,
+   "height": 72,
+   "colour": "#00ff00"
+  },
+  {
+   "shape": "text",
+   "x": 12,
+   "y": 314,
+   "text": "1",
+   "colour": "#00ff00",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 200,
+   "y": 300,
+   "width": 448,
+   "height": 400,
+   "colour": "#00ff00"
+  },
+  {
+   "shape": "box",
+   "x": 676,
+   "y": 300,
+   "width": 120,
+   "height": 28,
+   "colour": "#00ff00"
+  }
+ ],
+ "panel": [
+  {
+   "parts": [
+    {
+     "text": "   0 s ago  level_up  old 41, new 42"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "inventory: use, 1,234 mesos"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "  1. 44 \u00d7 Red Potion #270"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "  3. unknown or covered"
+    }
+   ],
+   "colour": "#ff5050"
+  },
+  {
+   "parts": [
+    {
+     "text": "shop: stock and own etc, ? mesos"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "  1. Leaf, 11 mesos"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "  2. unreadable or covered"
+    }
+   ],
+   "colour": "#ff5050"
+  },
+  {
+   "parts": [
+    {
+     "text": "player shop: Shop by Seller, start of the list shown"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "  1. Leaf #4000000, 1 for 10 mesos, 3 left"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "  2. unreadable or covered"
+    }
+   ],
+   "colour": "#ff5050"
+  },
+  {
+   "parts": [
+    {
+     "text": "under the mouse: Blood Avarice (+6)"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "     Claw, Fast, 0 enhancements left"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "     for thief; needs level 40"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "     Weapon Attack 36 (+7)"
+    }
+   ],
+   "colour": "#00ff00"
+  },
+  {
+   "parts": [
+    {
+     "text": "worn: Meba"
+    }
+   ],
+   "colour": "#00ff00"
+  }
+ ],
+ "data": null
+}
