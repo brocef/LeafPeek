@@ -76,3 +76,28 @@ def test_a_wrong_shape_is_a_mistake_in_the_drawing(shape):
 def test_a_mistake_in_a_button_does_not_end_the_overlay(caplog):
     Button(1, 1, 10, 10, "x", lambda: 1 / 0).press()
     assert "ZeroDivisionError" in caplog.text
+
+
+def test_text_can_have_a_solid_backing_of_a_colour_checked_like_its_own():
+    assert Text(0, 0, "a").background is None  # the usual dark see-through backing
+    assert Text(0, 0, "a", background="#ffffff").background == "#ffffff"
+    with pytest.raises(ValueError):
+        Text(0, 0, "a", background="white")
+
+
+def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
+    """Plan step 1, criterion 15 (placed here rather than in tests/test_plugins.py, which another item is changing)."""
+    from leafpeek.host import plugins as host
+    from leafpeek.plugin import shape_message
+    text = {"shape": "text", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "size": 12, "right": False}
+    message = {"shapes": [{**text, "background": "#ffffff"}, {**text, "background": None}, text], "panel": []}  # the last as a plugin in another language may send it
+    drawing = host.Drawing.of(message)
+    assert drawing.shapes == (Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12), Text(1, 2, "+8%", "#d00000", 12))
+    again = host.Drawing.of(drawing.to_json())  # as the overlay's side rebuilds it from the view (leafpeek/host/screen.py)
+    assert again == drawing and "background" not in again.to_json()["shapes"][1]  # left out, so a text's message is as before
+    assert again.to_json()["shapes"][0]["background"] == "#ffffff"
+    assert shape_message(Text(1, 2, "a")) == {"shape": "text", "x": 1, "y": 2, "text": "a", "colour": "#ffffff", "size": 12, "right": False}
+    with pytest.raises(host.Wrong, match="a text has wrong parts"):  # through the same path as a bad colour
+        host.Drawing.of({"shapes": [{**text, "background": "white"}], "panel": []})
+    with pytest.raises(host.Wrong):
+        host.Drawing.of({"shapes": [{**text, "size": None}], "panel": []})  # nothing is still refused for every other part

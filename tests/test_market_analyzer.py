@@ -48,8 +48,9 @@ class Game:
             values["player_shop"] = Value(value, self.now, True)
         return State(self.now, values, {"player_shop": self.area} if value is not None else {})
 
-    def show(self, value, seconds=0.5, **context):
-        drawn = list(self.analyzer.rows(self.state(value, **context)))
+    def show(self, value, seconds=0.5, settings=None, **context):
+        """`settings` are the plugin's, as the player set them; none given is every default."""
+        drawn = list(self.analyzer.rows(self.state(value, **context), settings or {}))
         self.now += seconds
         return drawn
 
@@ -162,7 +163,7 @@ def test_the_usual_price_comes_from_sales_when_there_are_ten_choosing_the_shorte
     assert prices.usual(store, "Opal", NOW).price == 600
 
 
-def test_a_row_cheaper_than_usual_is_marked_on_the_game_and_others_are_not():
+def test_rows_with_a_market_price_get_a_label_and_others_do_not():
     game = Game(now=NOW)
     for seller, each in (("Seller A", 1000), ("Seller B", 1000), ("Seller C", 1000)):
         listed(game.store, seller, "Opal", each, NOW - 100)
@@ -170,8 +171,8 @@ def test_a_row_cheaper_than_usual_is_marked_on_the_game_and_others_are_not():
     rows = [row("Opal", 770, place=(10, 20, 200, 36)), row("Opal", 1200, place=(10, 60, 200, 36)), row("Garnet", 1, place=(10, 100, 200, 36)),
             row("Zard", 10, category="Equip", place=(10, 140, 200, 36))]
     drawn = game.show(shop(rows, "Seller D"))
-    assert [d for d in drawn if isinstance(d, Box)] == [Box(110, 70, 200, 36, "#40ff80")]
-    assert [d.text for d in drawn if isinstance(d, Text)] == ["-23%"]
+    assert [d for d in drawn if isinstance(d, Box)] == []
+    assert [d.text for d in drawn if isinstance(d, Text)] == ["-23%", "+20%"]
 
 
 def test_the_file_store_keeps_everything_and_the_memory_store_does_not(tmp_path):
@@ -386,8 +387,8 @@ def test_the_overlay_calls_the_player_s_own_shop_theirs_in_another_colour():
     mine = [r for r in game.show(shop([row("Opal", 800)], "Hero A"), player="Hero A") if isinstance(r, PanelRow)][-1]
     other = [r for r in game.show(shop([row("Opal", 800)], "Seller B"), player="Hero A") if isinstance(r, PanelRow)][-1]
     unknown = [r for r in game.show(shop([row("Opal", 800)], "Seller C")) if isinstance(r, PanelRow)][-1]
-    assert (mine.parts, mine.colour) == (("Your shop: 0 cheaper than usual",), OWN)
-    assert (other.parts, other.colour) == (("Seller B's shop: 0 cheaper than usual",), GREEN)
+    assert (mine.parts, mine.colour) == (("Your shop",), OWN)
+    assert (other.parts, other.colour) == (("Seller B's shop: 0 good deals, 0 bad deals on screen",), GREEN)
     assert unknown.colour == GREEN and OWN != GREEN
 
 
@@ -403,7 +404,7 @@ def test_a_name_with_a_capital_i_or_a_lowercase_l_is_marked_too():
     game.show(None)
     assert _own(game.store) == [("IvoIl", 1), ("Ivy", 0)]
     mine = [r for r in drawn if isinstance(r, PanelRow)][-1]
-    assert (mine.parts, mine.colour) == (("Your shop: 0 cheaper than usual",), OWN)
+    assert (mine.parts, mine.colour) == (("Your shop",), OWN)
 
 
 def test_the_last_known_name_marks_the_shop_while_the_status_bar_is_hidden():
@@ -417,7 +418,7 @@ def test_the_last_known_name_marks_the_shop_while_the_status_bar_is_hidden():
     game.show(None)
     assert _own(game.store) == [("Hero A", 1)]
     mine = [r for r in drawn if isinstance(r, PanelRow)][-1]
-    assert (mine.parts, mine.colour) == (("Your shop: 0 cheaper than usual",), OWN)
+    assert (mine.parts, mine.colour) == (("Your shop",), OWN)
 
 
 def test_two_programs_upgrading_one_older_database_at_once_both_open_it(tmp_path, monkeypatch):

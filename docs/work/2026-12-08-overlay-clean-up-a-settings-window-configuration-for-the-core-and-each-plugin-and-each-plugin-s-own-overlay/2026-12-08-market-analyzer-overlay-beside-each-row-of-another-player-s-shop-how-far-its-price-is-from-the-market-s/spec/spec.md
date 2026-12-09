@@ -185,9 +185,10 @@ has no label; the others still do. With the window as measured this does not hap
 like part of the window and hides chat text beneath it.
 
 Carrying it through: the host rebuilds shapes from a plugin's message and again from the view on the overlay's side
-(`leafpeek/host/plugins.py:100-111`, `leafpeek/host/screen.py:139`), and `asdict` writes `"background": null` for a text
-without one (`leafpeek/plugin.py:180`, `host/plugins.py:115`). `_sound` (`host/plugins.py:128-134`) refuses `null`
-today, so the host accepts `null` for `background` only (meaning none; the plan does this in `Drawing.of`, leaving
+(`leafpeek/host/plugins.py:100-111`, `leafpeek/host/screen.py:139`). `asdict` alone would write `"background": null` for
+a text without one, but every shape is written through `shape_message` (`leafpeek/plugin.py`, used by `Plugin.drawing`
+and `Drawing.to_json`), which leaves the key out, so such a text's message is exactly as before. `_sound`
+(`host/plugins.py:128-134`) refuses `null` today, so the host still accepts `null` for `background` only (meaning none; the plan does this in `Drawing.of`, leaving
 `_sound` as it is) and checks any other value as a colour. A plugin of
 another language may leave the key out.
 
@@ -411,3 +412,6 @@ one row's kept label could stand beside another. The orchestrator's decision is 
   place for place.
 - **"Carrying it through"** says where the `null` background is accepted (`Drawing.of`; `_sound` unchanged), to agree
   with the plan.
+- **A text with no backing is sent with no `background` key at all**, not `"background": null` (implement departure 2,
+  through `shape_message` in `leafpeek/plugin.py`), so every other message is exactly as before. The host still
+  accepts `null`.

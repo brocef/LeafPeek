@@ -3,11 +3,12 @@
 The usual price follows cozy.markets: once an item has sold 10 or more times, the middle (median) of what it sold for,
 over the last day, 3 days or week, whichever is shortest and holds 10 sales; before that, the median of what it is
 listed for, taking each shop's newest listing, from 3 or more shops. Lowball and joke prices are left out. The player's own
-shop's listings and sales count like any other's (they are real); only a shop's own rows are left out of the price they
-are judged against."""
+shop's listings and sales count like any other's (they are real); only a shop's own listings and sales are left out of the
+price its rows are judged against on the game, which can also look back another number of days than the page's week."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from statistics import mean, median
@@ -47,20 +48,29 @@ def _newest_by_shop(listings: list[dict[str, Any]], leave_out: str | None = None
     return [row for row in listings if not row["sold"] and newest.get(row["seller"]) == row["visit"]]
 
 
-def usual(store: Store, name: str, now: float, leave_out: str | None = None) -> Usual | None:
-    """`leave_out` is a seller whose own listings must not make the price its rows are judged against."""
-    sales = store.sales(name, now - WEEK)
+def usual(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Usual | None:
+    """`leave_out` is a seller whose own listings and sales must not make the price its rows are judged against. `days` is
+    how far back it looks; sales are tried over 1, 3 and 7 days when shorter than that, and then over all of it."""
+    sales = [s for s in store.sales(name, now - days * DAY) if leave_out is None or s["seller"] != leave_out]
     if len(sales) >= ENOUGH_SALES:
-        for days in (1, 3, 7):
-            recent = [s["each"] for s in sales if s["time"] >= now - days * DAY]
+        for window in [d for d in (1, 3, 7) if d < days] + [days]:
+            recent = [s["each"] for s in sales if s["time"] >= now - window * DAY]
             if len(recent) >= ENOUGH_SALES:
-                return Usual(middle(recent), f"sold, last {days} day{'s' * (days > 1)}")
+                return Usual(middle(recent), f"sold, last {window} day{'s' * (window > 1)}")
     shops: dict[str, float] = {}
-    for row in _newest_by_shop(store.listings(name, now - WEEK), leave_out):
+    for row in _newest_by_shop(store.listings(name, now - days * DAY), leave_out):
         shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])
     if len(shops) >= ENOUGH_SHOPS:
         return Usual(middle(shops.values()), f"listed by {len(shops)} shops")
     return None
+
+
+def percent(each: float, market: float) -> int:
+    """How far a price for one item is from the market price, in whole percent, halves rounded away from zero: 975 against
+    1000 is -3. Worked out as (each - market) * 100 / market, so that 1025 against 1000 is exactly 2.5. Never -0."""
+    exact = (each - market) * 100 / market
+    rounded = int(math.floor(abs(exact) + 0.5))
+    return -rounded if exact < 0 else rounded
 
 
 def _points(points: list[tuple[float, float]], start: float, end: float) -> list[tuple[float, float]]:

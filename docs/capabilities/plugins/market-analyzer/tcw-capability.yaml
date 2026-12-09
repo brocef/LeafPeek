@@ -1,8 +1,10 @@
 tcw-version: 4.3.0
-name: Record player shops' prices and see what is cheap
+name: Record player shops' prices and see good and bad deals
 Status: Partial
-Gaps: 'The server and channel are kept as unknown until they are read. Equipment is
-  never marked cheaper, since its stats are not read. Two equal stacks on different
+Gaps: 'The server and channel are kept as unknown until they are read. Equipment gets
+  no percent, since its stats are not read. The page''s usual price always looks back
+  7 days and counts the shop''s own sales, so it can differ from the market price beside
+  a row. Two equal stacks on different
   parts of a shop''s list count as one, and a stock drop hidden by a price change
   is not counted as a sale. A sale is counted only when the visit saw at least as
   many rows of the item at that price as the shop''s previous visit, and a row shown

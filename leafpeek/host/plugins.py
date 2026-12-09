@@ -29,7 +29,7 @@ from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Pl
 from leafpeek.host.settings import ADDED
 from leafpeek.engine.subscriptions import Subscription
 from leafpeek.overlay import Shape
-from leafpeek.plugin import NAMES, SHAPES, Area
+from leafpeek.plugin import SHAPES, Area, shape_message
 
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
@@ -140,7 +140,7 @@ class Drawing:
 
     def to_json(self) -> dict[str, Any]:
         """The message again, with nothing in it that was not checked."""
-        return {"shapes": [{"shape": NAMES[type(s)], **asdict(s)} for s in self.shapes], "data": self.data,
+        return {"shapes": [shape_message(s) for s in self.shapes], "data": self.data,
                 "panel": [{"colour": colour, "parts": [{"text": p.text} if p.button is None else {"button": p.text, "id": p.button} for p in parts]} for parts, colour in self.panel]}
 
 
@@ -156,7 +156,7 @@ def _shape(entry: Any) -> Any:
     kind = SHAPES.get(entry["shape"]) if isinstance(entry.get("shape"), str) else None
     if kind is None:
         raise Wrong(f"a shape is {_kind(entry.get('shape'))} that is not one of {', '.join(SHAPES)}")
-    parts = {k: _sound(v) for k, v in entry.items() if k != "shape"}
+    parts = {k: None if k == "background" and v is None else _sound(v) for k, v in entry.items() if k != "shape"}  # a text's null backing is the dark one
     try:
         return kind(**parts)
     except (TypeError, ValueError) as error:  # a part missing, one too many, or a colour that is not a colour; its message may quote them

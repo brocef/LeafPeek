@@ -38,6 +38,15 @@ AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 NAMES = {kind: name for name, kind in SHAPES.items()}
 
 
+def shape_message(shape: Box | Line | Text) -> dict[str, Any]:
+    """A shape as the protocol sends it. A text without a backing of its own leaves `background` out, so its message is as it
+    was before texts could have one (a missing or null background is the usual dark one)."""
+    parts = asdict(shape)
+    if parts.get("background", "") is None:
+        del parts["background"]
+    return {"shape": NAMES[type(shape)], **parts}
+
+
 @dataclass(frozen=True)
 class Event:
     kind: str
@@ -196,7 +205,7 @@ class Plugin:
                             parts.append({"text": str(part)})
                     panel.append({"parts": parts, "colour": item.colour})
                 else:
-                    shapes.append({"shape": NAMES[type(item)], **asdict(item)})
+                    shapes.append(shape_message(item))
         except Exception as error:  # shown, since the plugin's log is easily missed
             _errors.print()
             shapes, panel = [], [{"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}]

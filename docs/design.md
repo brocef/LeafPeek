@@ -1331,7 +1331,7 @@ belongs in an extension.
 
 ### 12.8 Drawing on top of the game
 
-`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
+`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a dark see-through backing, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
 several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks and keys through, never becomes active,
 and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
 (`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).

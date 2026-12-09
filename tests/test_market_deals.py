@@ -1,0 +1,399 @@
+"""The Market Analyzer's deal labels beside each row of another player's shop (work item
+2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s).
+Every seller and title here is invented, never a real player's."""
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from leafpeek.host import settings as declared
+from leafpeek.plugin import Area, Box, Text
+from leafpeek.plugin import Row as PanelRow
+from leafpeek.plugins.market_analyzer import main, prices
+from leafpeek.plugins.market_analyzer.main import DEFAULTS, deal_colour
+from leafpeek.plugins.market_analyzer.store import Store
+from test_market_analyzer import Game, listed, row, shop, sold
+
+DAY = prices.DAY
+NOW = 10_000_000.0
+
+
+# The percent (criterion 1, on `percent` alone)
+
+@pytest.mark.parametrize("each, expected", [(900, -10), (1000, 0), (1080, 8), (975, -3), (1025, 3), (1004, 0), (996, 0)])
+def test_the_percent_is_rounded_with_halves_away_from_zero(each, expected):
+    found = prices.percent(each, 1000)
+    assert found == expected and type(found) is int
+
+
+def test_a_percent_just_below_zero_is_a_plain_zero():
+    assert str(prices.percent(996, 1000)) == "0"
+
+
+# The market price looks back a set number of days and leaves the shop's own sales out (criteria 10 and 11)
+
+def _three_shops(store, when, each=1000):
+    for seller in ("Seller E", "Seller F", "Seller G"):
+        listed(store, seller, "Opal", each, when)
+
+
+def test_listings_five_days_old_count_at_seven_days_and_not_at_three():
+    store = Store(":memory:")
+    _three_shops(store, NOW - 5 * DAY)
+    assert prices.usual(store, "Opal", NOW, days=7) == prices.Usual(1000, "listed by 3 shops")
+    assert prices.usual(store, "Opal", NOW, days=3) is None
+    assert prices.usual(store, "Opal", NOW) == prices.Usual(1000, "listed by 3 shops")  # 7 days unless told
+
+
+def test_sales_over_twenty_days_count_at_thirty_days_and_not_at_seven():
+    store = Store(":memory:")
+    for n in range(10):
+        sold(store, "Seller X", "Opal", 700, NOW - (2 + 2 * n) * DAY)  # 2 to 20 days ago: 3 of them in the last week
+    assert prices.usual(store, "Opal", NOW, days=30) == prices.Usual(700, "sold, last 30 days")
+    assert prices.usual(store, "Opal", NOW, days=7) is None
+
+
+@pytest.mark.parametrize("days, windows", [(7, (1, 3, 7)), (2, (1, 2)), (30, (1, 3, 7, 30)), (1, (1,))])
+def test_the_windows_tried_end_with_the_lookback(days, windows):
+    for window in windows:
+        store = Store(":memory:")
+        before = ([0] + list(windows))[windows.index(window)]  # the window before this one
+        for n in range(10):  # all inside this window, none inside the one before
+            sold(store, "Seller X", "Opal", 700, NOW - (before + (window - before) / 2) * DAY - n)
+        assert prices.usual(store, "Opal", NOW, days=days).how == f"sold, last {window} day{'s' * (window > 1)}"
+    store = Store(":memory:")
+    for n in range(10):  # just past the lookback
+        sold(store, "Seller X", "Opal", 700, NOW - days * DAY - 100 - n)
+    assert prices.usual(store, "Opal", NOW, days=days) is None
+
+
+def test_the_shop_s_own_sales_are_left_out_of_its_market_price():
+    store = Store(":memory:")
+    for n in range(6):
+        sold(store, "Seller A", "Opal", 1000, NOW - 100 - n)
+    for seller in ("Seller C", "Seller C", "Seller D", "Seller D"):
+        sold(store, seller, "Opal", 1000, NOW - 200)
+    listed(store, "Seller E", "Opal", 1000, NOW - 100)
+    listed(store, "Seller F", "Opal", 1000, NOW - 100)
+    assert prices.usual(store, "Opal", NOW, leave_out="Seller A") is None  # 4 sales are too few, and 2 shops
+    assert prices.usual(store, "Opal", NOW, leave_out="Seller B") == prices.Usual(1000, "sold, last 1 day")  # Seller B has none
+
+
+def test_the_page_s_numbers_are_as_before():
+    """Criterion 16: 7 days, Python's round (12.5 gives 12), and no sales left out. Worked out by hand: the listings of 4
+    shops, 800, 800, 800 and 900, give a usual price of 800; 900 against 800 is 12.5%."""
+    store = Store(":memory:")
+    for seller in ("Seller A", "Seller B", "Seller C"):
+        listed(store, seller, "Opal", 800, NOW - 100)
+    listed(store, "Seller D", "Opal", 900, NOW - 50)
+    listed(store, "Seller H", "Opal", 100, NOW - 6 * DAY)  # an older visit's listing: newest of its shop, within 7 days
+    found = prices.item(store, "Opal", NOW)
+    assert (found["summary"]["usual"], found["summary"]["usual_how"]) == (800, "listed by 5 shops")
+    assert {(l["seller"], l["vs_usual"]) for l in found["listings"]} == {("Seller A", 0), ("Seller B", 0), ("Seller C", 0), ("Seller D", 12),
+                                                                          ("Seller H", -88)}
+    for n in range(10):
+        sold(store, "Seller D", "Opal", 640, NOW - 100 - n)  # its own sales count on the page: 10 of them give the price
+    found = prices.item(store, "Opal", NOW)
+    assert (found["summary"]["usual"], found["summary"]["usual_how"]) == (640, "sold, last 1 day")
+    assert {(l["seller"], l["vs_usual"]) for l in found["listings"]} == {("Seller A", 25), ("Seller B", 25), ("Seller C", 25), ("Seller D", 41),
+                                                                          ("Seller H", -84)}
+
+
+# The labels, their colour, the settings and the panel (plan step 4)
+
+def market(store, name="Opal", each=1000, when=NOW - 100, sellers=("Seller E", "Seller F", "Seller G")):
+    """A market price of `each` for `name`, from the listings of three other shops."""
+    for seller in sellers:
+        listed(store, seller, name, each, when)
+
+
+def placed(*rows):
+    """Rows one under another, as the shop window places them (40 pixels apart from y 156)."""
+    return [None if r is None else {**r, "place": [5, 156 + 40 * n, 199, 36]} for n, r in enumerate(rows)]
+
+
+def labels(drawn):
+    return [d for d in drawn if isinstance(d, Text)]
+
+
+def panel(drawn):
+    return [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+
+
+def game_with_opal(each=1000, **market_given):
+    game = Game(now=NOW)
+    market(game.store, each=each, **market_given)
+    return game
+
+
+def test_the_percent_beside_each_row():
+    """Criterion 1 through the label: a bundle of 10 is judged per item."""
+    game = game_with_opal()
+    rows = placed(row("Opal", 900), row("Opal", 1000), row("Opal", 1080), row("Opal", 9000, per_bundle=10), row("Opal", 996))
+    drawn = labels(game.show(shop(rows, "Seller D")))
+    assert [d.text for d in drawn] == ["-10%", "0%", "+8%", "-10%", "0%"]
+    assert drawn[-1].colour == "#000000"
+
+
+@pytest.mark.parametrize("p, good, bad, colour", [
+    (0, -10, 10, "#000000"), (-5, -10, 10, "#004500"), (-10, -10, 10, "#008a00"), (-40, -10, 10, "#008a00"), (3, -10, 10, "#3e0000"),
+    (10, -10, 10, "#d00000"), (200, -10, 10, "#d00000"), (-1, 0, 10, "#008a00"), (1, -10, 0, "#d00000"), (-1, -4, 10, "#002300"),
+    (0, 0, 10, "#000000"), (0, -10, 0, "#000000")])
+def test_the_colour_runs_from_black_to_full_green_or_red(p, good, bad, colour):
+    """Criterion 2; with -4, -1% is a half (34.5), rounded up."""
+    assert deal_colour(p, good, bad) == colour
+
+
+def test_the_label_sits_in_the_chat_box_level_with_its_row_on_a_white_backing():
+    """Criterion 3."""
+    game = game_with_opal()
+    game.area = Area(100, 50, 1024, 800, "", 2)
+    raw = {**row("Opal", 900), "place": [5, 196, 199, 36]}
+    drawn = labels(game.show(shop([raw], "Seller D")))
+    assert drawn == [Text(578, 466, "-10%", "#008a00", 20, background="#ffffff")]
+
+
+def test_a_label_that_would_leave_the_window_s_area_is_not_drawn_or_counted():
+    """Criterion 4: the area made one pixel narrower, then shorter, than a label needs."""
+    rows = placed(row("Opal", 2500), row("Opal", 1000))  # +150% and 0%
+    left, size = 100 + (5 + 199 + 35), 10
+    game = game_with_opal()
+    game.area = Area(100, 50, left + 5 * 0.6 * size - 1 - 100, 400, "", 1)  # one pixel short of +150%'s right edge
+    drawn = game.show(shop(rows, "Seller D"))
+    assert [d.text for d in labels(drawn)] == ["0%"]
+    assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+    game.area = Area(100, 50, 300, 50 + 196 + 18 - 0.6 * size + 1.2 * size - 1 - 50, "", 1)  # one pixel short of the lower row's bottom
+    drawn = game.show(shop(rows, "Seller D"))
+    assert [d.text for d in labels(drawn)] == ["+150%"]
+    assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 1 bad deal on screen"
+
+
+def test_no_outline_is_drawn_round_a_row():
+    """Criterion 5."""
+    game = game_with_opal()
+    drawn = game.show(shop(placed(row("Opal", 500), row("Opal", 1500)), "Seller D"))
+    assert labels(drawn) and not [d for d in drawn if isinstance(d, Box)]
+
+
+def test_rows_with_nothing_to_show_get_no_label_and_the_others_keep_theirs():
+    """Criterion 6: an unread row with nothing remembered, a row without a place, a sold row, an Equip row, and an item
+    with 9 sales and 2 other shops."""
+    game = game_with_opal()
+    for n in range(9):
+        sold(game.store, "Seller X", "Garnet", 1000, NOW - 100 - n)
+    market(game.store, "Garnet", sellers=("Seller E", "Seller F"))
+    market(game.store, "Zard")
+    rows = placed(row("Opal", 900), None, row("Opal", 900), row("Opal", 900, sold=True), row("Zard", 900, category="Equip"), row("Garnet", 900))
+    del rows[2]["place"]
+    drawn = labels(game.show(shop(rows, "Seller D")))
+    assert [(d.text, d.y) for d in drawn] == [("-10%", 50 + 156 + 18 - 6)]
+
+
+def test_the_player_s_own_shop_gets_no_labels():
+    """Criterion 7: a capital I in the seller's name reads as the lowercase l of the name the status bar offers."""
+    for seller in ("Herl A", "HerI A"):
+        game = game_with_opal()
+        drawn = game.show(shop(placed(row("Opal", 900)), seller), player="Herl A")
+        assert not labels(drawn) and panel(drawn)[-1] == "Your shop"
+    game = game_with_opal()
+    drawn = game.show(shop(placed(row("Opal", 900)), "Herl A"))  # no character name known
+    assert [d.text for d in labels(drawn)] == ["-10%"] and panel(drawn)[-1] == "Herl A's shop: 1 good deal, 0 bad deals on screen"
+
+
+def test_labels_can_be_turned_off_and_on_again():
+    """Criterion 8."""
+    game = game_with_opal()
+    value = shop(placed(row("Opal", 900)), "Seller D")
+    drawn = game.show(value, settings={"show_deals": False})
+    assert not labels(drawn) and panel(drawn)[-1] == "Seller D's shop"
+    drawn = game.show(value, settings={"show_deals": True})
+    assert [d.text for d in labels(drawn)] == ["-10%"]
+
+
+def test_the_module_reads_its_settings_at_each_drawing(monkeypatch):
+    """Criteria 8 and 10 through the module's hookup: a `settings` message, then the next drawing."""
+    game = game_with_opal(when=NOW - 5 * DAY)
+    monkeypatch.setattr(main, "analyzer", game.analyzer)
+    monkeypatch.setattr(main.plugin, "settings", main.plugin.settings)  # put back when the test ends
+    state = game.state(shop(placed(row("Opal", 900)), "Seller D"))
+
+    def drawn(settings):
+        main.plugin.receive({"type": "settings", "settings": settings})
+        message = main.plugin.drawing(state)
+        assert all(r["colour"] != "#ff5050" for r in message["panel"]), message["panel"]
+        return [s["text"] for s in message["shapes"]], [" ".join(p["text"] for p in r["parts"]) for r in message["panel"]][-1]
+
+    assert drawn({"show_deals": False}) == ([], "Seller D's shop")
+    assert drawn({"show_deals": True}) == (["-10%"], "Seller D's shop: 1 good deal, 0 bad deals on screen")
+    changes = game.store.changes
+    assert drawn({"lookback_days": 3}) == ([], "Seller D's shop: 0 good deals, 0 bad deals on screen")
+    assert drawn({"lookback_days": 7})[0] == ["-10%"]
+    assert game.store.changes == changes  # no write in between
+
+
+@pytest.mark.parametrize("good, bad, prices_shown, said", [
+    (-10, 10, (850, 900, 970, 1000, 1100, 1200, None), "2 good deals, 2 bad deals"),
+    (0, 10, (990, 1000, 1050), "1 good deal, 0 bad deals"),
+    (-10, 0, (950, 1000, 1010), "0 good deals, 1 bad deal")])
+def test_the_panel_counts_the_good_and_bad_deals_on_screen(good, bad, prices_shown, said):
+    """Criterion 9: 0% is never either, also when a threshold is 0. None is a row of an item with no market price."""
+    game = game_with_opal()
+    rows = placed(*(row("Opal", each) if each else row("Garnet", 500) for each in prices_shown))
+    drawn = game.show(shop(rows, "Seller D"), settings={"good_deal_percent": good, "bad_deal_percent": bad})
+    assert panel(drawn)[-1] == f"Seller D's shop: {said} on screen"
+
+
+def test_the_lookback_changes_the_label_without_a_write_and_not_the_page():
+    """Criterion 10, the plugin's part."""
+    game = game_with_opal(when=NOW - 5 * DAY)
+    value = shop(placed(row("Opal", 900)), "Seller D")
+    assert [d.text for d in labels(game.show(value, 0, settings={"lookback_days": 7}))] == ["-10%"]  # the visit is written here
+    page, changes = prices.item(game.store, "Opal", NOW), game.store.changes
+    assert labels(game.show(value, 0, settings={"lookback_days": 3})) == []
+    assert prices.item(game.store, "Opal", NOW) == page and game.store.changes == changes
+
+
+def test_thresholds_in_the_wrong_order_use_the_defaults_and_say_so_once(capsys):
+    """Criterion 14."""
+    game = game_with_opal()
+    value = shop(placed(row("Opal", 950)), "Seller D")
+    wrong, right = {"good_deal_percent": 0, "bad_deal_percent": 0}, {"good_deal_percent": -10, "bad_deal_percent": 10}
+    said = "good_deal_percent must be below bad_deal_percent; using -10 and 10"
+    for _ in range(3):
+        drawn = game.show(value, settings=wrong)
+        assert [(d.text, d.colour) for d in labels(drawn)] == [("-5%", "#004500")]
+        assert [r for r in drawn if isinstance(r, PanelRow)][1].parts == (said,)
+        assert [r for r in drawn if isinstance(r, PanelRow)][1].colour == "#ff5050"
+    logged = "good_deal_percent (0) must be below bad_deal_percent (0); using -10 and 10"
+    assert capsys.readouterr().out.count(logged) == 1
+    assert len(panel(game.show(value, settings=right))) == 2
+    game.show(value, settings=wrong)
+    assert capsys.readouterr().out.count(logged) == 1
+
+
+def test_the_declared_settings_load_and_their_defaults_are_the_plugin_s():
+    block = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
+    found, problems = declared.declarations(block, "market_analyzer")
+    assert problems == []
+    assert [s.name for s in found] == ["show_deals", "good_deal_percent", "bad_deal_percent", "lookback_days"]
+    assert {s.name: s.default for s in found} == DEFAULTS
+    assert [(s.minimum, s.maximum) for s in found] == [(None, None), (-100, 0), (0, 1000), (1, 30)]
+
+
+# Whose shop it is, and the row under the mouse (plan step 5)
+
+def test_a_covered_seller_is_the_open_visit_s_while_it_lasts():
+    """Criterion 12. The market price without the shop's own listing is 1500 (1000, 1000, 2000, 2000); with it, 1000."""
+    game = Game(now=NOW)
+    for seller, each in (("Seller E", 1000), ("Seller F", 1000), ("Seller G", 2000), ("Seller H", 2000)):
+        listed(game.store, seller, "Opal", each, NOW - 100)
+    rows = placed(row("Opal", 900))
+    drawn = game.show(shop(rows, "Seller D"))  # its listing of 900 is written here
+    assert [d.text for d in labels(drawn)] == ["-40%"]
+    drawn = game.show(shop(rows, None), 1.5)  # covered, 0.5 seconds later, the same title
+    assert [d.text for d in labels(drawn)] == ["-40%"]
+    assert panel(drawn)[-1] == "Seller D's shop: 1 good deal, 0 bad deals on screen"
+    drawn = game.show(shop(rows, None))  # 2 seconds after the seller was last read: the visit has ended
+    assert not labels(drawn) and panel(drawn)[-1] == "A player's shop (seller not read)"
+
+
+def test_a_covered_seller_with_no_visit_open_or_another_title_is_unknown():
+    game = game_with_opal()
+    rows = placed(row("Opal", 900))
+    drawn = game.show(shop(rows, None))  # the first picture
+    assert not labels(drawn) and panel(drawn)[-1] == "A player's shop (seller not read)"
+    assert [r.colour for r in drawn if isinstance(r, PanelRow)][-1] == "#c0c0c0"
+    game.show(shop(rows, "Seller D", title="Made-up wares"))
+    drawn = game.show(shop(rows, None, title="Other made-up wares"))
+    assert not labels(drawn) and panel(drawn)[-1] == "A player's shop (seller not read)"
+
+
+SIX = [row("Opal", each) for each in (900, 950, 1000, 1050, 1100, 1150)]  # all different, so no shift matches
+
+
+def _value(rows, seller="Seller D", top=False, bottom=False):
+    value = shop(placed(*rows), seller, top=top)
+    value["last_row_visible"] = bottom
+    return value
+
+
+def test_a_row_under_the_mouse_keeps_its_label_while_the_list_has_not_moved():
+    """Criterion 13."""
+    game = game_with_opal()
+    before = game.show(_value(SIX))
+    now = game.show(_value(SIX[:2] + [None] + SIX[3:]))
+    assert labels(now) == labels(before) and panel(now) == panel(before)
+
+
+@pytest.mark.parametrize("change", ["another row", "first_row_visible", "last_row_visible", "a place fewer"])
+def test_a_row_under_the_mouse_loses_its_label_once_the_list_may_have_moved(change):
+    game = game_with_opal()
+    game.show(_value(SIX))
+    covered = SIX[:2] + [None] + SIX[3:]
+    if change == "another row":
+        value = _value(covered[:4] + [row("Opal", 1200)] + covered[5:])
+    elif change == "first_row_visible":
+        value = _value(covered, top=True)
+    elif change == "last_row_visible":
+        value = _value(covered, bottom=True)
+    else:
+        value = _value(covered[:5])
+    drawn = labels(game.show(value))
+    assert 50 + 196 + 40 + 18 - 6 not in [d.y for d in drawn] and len(drawn) == (4 if change == "a place fewer" else 5)
+
+
+def test_the_mouse_moving_from_one_row_to_the_next_keeps_the_covered_row_s_label():
+    """Plan decision 3: a place remembered as covered and read now is no difference."""
+    game = game_with_opal()
+    before = game.show(_value(SIX))
+    game.show(_value(SIX[:1] + [None] + SIX[2:]))
+    now = game.show(_value(SIX[:2] + [None] + SIX[3:]))
+    assert labels(now) == labels(before)
+
+
+def test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label():
+    """Rows that repeat: [X, X, X, Y, Y, Y], then one wheel step down with the mouse on place 2, which now shows a Y. The
+    rows read match the memory both in place and shifted by one, so the list may have moved."""
+    game = game_with_opal()
+    x, y = row("Opal", 900), row("Opal", 1100)
+    game.show(_value([x, x, x, y, y, y]))
+    drawn = game.show(_value([x, x, None, y, y, y]))
+    assert [d.text for d in labels(drawn)] == ["-10%", "-10%", "+10%", "+10%", "+10%"]
+    assert 50 + 156 + 80 + 18 - 6 not in [d.y for d in labels(drawn)]
+    assert panel(drawn)[-1] == "Seller D's shop: 2 good deals, 3 bad deals on screen"
+
+
+def test_nothing_read_both_now_and_before_keeps_no_label():
+    game = game_with_opal()
+    game.show(_value(SIX[:3] + [None] * 3))
+    drawn = game.show(_value([None] * 3 + SIX[3:]))
+    assert [d.text for d in labels(drawn)] == ["+5%", "+10%", "+15%"]
+
+
+def test_a_shift_that_compares_no_rows_is_not_ruled_out():
+    game = game_with_opal()
+    game.show(_value(SIX))
+    drawn = game.show(_value(SIX[:1] + [None] * 5))
+    assert [d.text for d in labels(drawn)] == ["-10%"]
+
+
+def test_the_memory_of_rows_does_not_cross_shops():
+    game = game_with_opal()
+    game.show(_value(SIX, "Seller D"))
+    drawn = game.show(_value(SIX[:2] + [None] + SIX[3:], "Seller K"))
+    assert len(labels(drawn)) == 5
+
+
+def test_a_single_covered_place_keeps_no_label():
+    """Condition (a) on its own: with one place there is no other shift to rule out, but no row is read both now and
+    before, so nothing shows the list has not moved."""
+    game = game_with_opal()
+    game.show(_value(SIX[:1]))
+    assert labels(game.show(_value([None]))) == []
+
+
+def test_the_page_says_its_usual_price_is_from_the_last_7_days():
+    """Criterion 16's label, so that it is not taken for the market price beside a row, which can look back otherwise."""
+    page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+    assert '["Usual, last 7 days", money(s.usual)]' in page and '["Usual", money(s.usual)]' not in page

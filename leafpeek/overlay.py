@@ -53,7 +53,8 @@ class Line:
 
 @dataclass(frozen=True)
 class Text:
-    """Text on a dark background. x and y are its top-left corner, or its top-right corner with `right=True`."""
+    """Text on a backing: dark and see-through by default, or the colour `background`, drawn solid. x and y are its top-left
+    corner, or its top-right corner with `right=True`."""
 
     x: float
     y: float
@@ -61,9 +62,12 @@ class Text:
     colour: str = "#ffffff"
     size: float = 12
     right: bool = False
+    background: str | None = None  # last, so that no call giving the others in order changes
 
     def __post_init__(self) -> None:
         _check(self.colour, self.x, self.y, self.size)
+        if self.background is not None:
+            _check(self.background)
         if not isinstance(self.text, str):
             raise TypeError(f"the text must be text, not {self.text!r}")
 

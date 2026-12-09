@@ -1,1 +1,1 @@
-As a developer, I can draw boxes, lines, text and buttons on top of the game's window without getting in the way of playing.
+As a developer, I can draw boxes, lines, text and buttons on top of the game's window without getting in the way of playing. Text can have a solid backing of a colour I choose instead of the usual dark see-through one, from a plugin too.

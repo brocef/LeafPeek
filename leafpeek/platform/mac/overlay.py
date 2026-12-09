@@ -34,7 +34,7 @@ class OverlayView(AppKit.NSView):
         s = self.scale
         if isinstance(shape, Text):
             attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
-                          AppKit.NSBackgroundColorAttributeName: _colour("#000000", 0.65),
+                          AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour("#000000", 0.65),
                           AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
             text = AppKit.NSString.stringWithString_(shape.text)
             left = shape.x * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)

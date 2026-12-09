@@ -107,7 +107,7 @@ function drawFound() {
   const item = search.item, s = item.summary;
   found.append(el("h2", item.name + (item.id ? ` #${item.id}` : "")));
   const numbers = el("div", null, "numbers");
-  for (const [label, value] of [["Usual", money(s.usual)], ["Average listed", money(s.average_listed)], ["Average sold", money(s.average_sold)],
+  for (const [label, value] of [["Usual, last 7 days", money(s.usual)], ["Average listed", money(s.average_listed)], ["Average sold", money(s.average_sold)],
                                 ["Lowest now", money(s.lowest_listed)], ["Highest now", money(s.highest_listed)], ["Listed · sold", `${s.listings} · ${s.sold}`]]) {
     const box = el("div", label, "small"); box.append(el("b", value)); numbers.append(box);
   }

@@ -8,7 +8,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden |
-| Market Analyzer | what player shops offer and sell, and at what price; items cheaper than usual marked on the game; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
+| Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).
 
@@ -58,7 +58,7 @@ plugin.run()
 ```
 
 - **Rows** are the plugin's panel. The host decides where it goes, and the player can move it. No two buttons of a plugin may have the same text, and it can have 30.
-- **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels.
+- **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels. A `Text` can have a `background`, a colour drawn solid behind it, instead of the usual dark see-through one; a missing or `null` background is the dark one.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
 
 ## Settings
@@ -175,7 +175,8 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before. `data` is optional, and can be any JSON value:
 
 ```json
-{"type": "draw", "shapes": [{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "colour": "#00ff00"}],
+{"type": "draw", "shapes": [{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "colour": "#00ff00"},
+                            {"shape": "text", "x": 5, "y": 6, "text": "+8%", "colour": "#d00000", "size": 12, "right": false, "background": "#ffffff"}],
  "panel": [{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"button": "Reset", "id": "reset"}]}],
  "data": {"kills": 12}}
 ```
