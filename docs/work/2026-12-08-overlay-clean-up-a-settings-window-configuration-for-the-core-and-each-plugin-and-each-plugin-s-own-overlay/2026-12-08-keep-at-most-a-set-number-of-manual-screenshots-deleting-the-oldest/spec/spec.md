@@ -363,6 +363,26 @@ and `tests/test_status_bar_recordings.py` (found with `grep -rnE "recording_path
 tests`); implement checks each and marks only the tests that read the owner's files. The check that nothing was
 missed is criterion 15.
 
+### Test counts before this change
+
+Recorded on 2026-12-08 on the owner's computer, for criterion 15. Other parts of the epic were changing tests
+(`tests/test_host*.py`, `tests/test_settings.py`, `tests/test_market_analyzer.py` and others) in the working tree at the
+time, so the run used the committed version only: commit `b3b9061`, checked out in a separate git worktree and run with
+that worktree first on `PYTHONPATH`, as `.venv/bin/pytest -q -rs`, with `LEAFPEEK_LIVE` unset and the owner's data
+folder in place.
+
+- **1183 passed, 4 skipped**, none failed.
+- The four skipped, with their reasons:
+  - `tests/platform_contract/test_mac_capture.py:29`, `:42` and `:52`: "needs the game on this Mac and LEAFPEEK_LIVE=1";
+  - `tests/test_investigate.py:82`: "could not import 'PIL': No module named 'PIL'".
+- So no test that reads the owner's recordings was skipped: every recording they name was there.
+- Tests collected in the twelve files that read the owner's data folder (with parametrized cases counted one by one;
+  the `def test_` functions are given in brackets, counted with `grep` in `git show b3b9061:<file>`):
+  `test_browser_recordings.py` 15 (2), `test_debugger.py` 16 (8), `test_descriptions.py` 20 (7),
+  `test_events_command.py` 4 (4), `test_gains.py` 27 (17), `test_inventory.py` 24 (14), `test_learning.py` 16 (15),
+  `test_minimap.py` 71 (19), `test_player_shop.py` 64 (25), `test_shop_recording.py` 4 (4), `test_sizes_recording.py`
+  9 (1), `test_status_bar_recordings.py` 14 (7); 284 in all (123 functions).
+
 ### Documents
 
 - `docs/recordings.md`: in the Capture paragraph, that LeafPeek keeps at most `screenshots_kept` unsorted captures and
@@ -440,8 +460,13 @@ pictures; none opens the owner's folder except the guard test in 11.
     unsorted named capture and a missing named capture (with the others present) each make it fail, and that an
     empty recordings folder makes it skip.
 15. **Tests stay out of the owner's folder.** A test without the `owner_data` marker sees `data.data_folder()` inside
-    a temporary folder. On the owner's computer, `.venv/bin/pytest -rs` lists the same skipped tests after the change as
-    before it (none newly skipped because a marker is missing), plus none for the guard test.
+    a temporary folder. On the owner's computer, `.venv/bin/pytest -q -rs` is compared with the "before" numbers under
+    "Test counts before this change": the skipped tests and their reasons are exactly the four recorded there (the guard
+    test is not skipped, since the named captures exist); and the passed count is the recorded 1183, plus the tests
+    this part adds, plus the tests the other parts of the epic that land first add; no test is lost. Implement records
+    the numbers it saw, and how many tests each of those other parts added, so the sum can be checked. Each of the twelve
+    files named under "Tests never touch the owner's data folder" collects at least as many tests as recorded there, and
+    none of them is in the skip list.
 16. **The owner's folders after implement**: `leafpeek recording list` shows each of the 42 captures listed above with
     the category given there; applying both limits at their defaults to the owner's folders (the function
     `leafpeek run` calls at start, called directly, without the game) deletes no capture (`ls <data folder>/recordings
@@ -511,3 +536,34 @@ note in `clips.py:90` gets a comment that changing it stops older captures from 
 Kept as written: the debug-picture limit. Recorded as separate changes in Non-goals, not filed now: overview pictures
 left behind, a limit on automatic recordings, and captures mixed with other recordings in the folder "View
 screenshots" opens.
+
+## Changes after spec review 2
+
+The orchestrator's decisions of 2026-12-08 (comment "Spec review 2 … The orchestrator's decisions"); every finding was
+accepted:
+
+1. The two unsorted captures on disk that the repository does not name are described by date and time in words, not by
+   folder name ("The captures the repository names"), and the log example uses `capture-20261201-000001`, already on
+   the guard test's list. Checked again after the edit (2026-12-08): the repository-wide search (`grep -rhoE`, untracked
+   files included, `.git`, `.venv` and `__pycache__` left out) finds exactly 47 names, the 42 listed plus the five on
+   the guard test's list, and the 44 captures on disk are the 42 listed plus those two.
+2. A `.capture-….deleting` leftover at start is renamed back only when it holds any other file or has a category;
+   otherwise it is deleted, a partly emptied one included. A failed rename-back during a run leaves the dot folder whole
+   and is logged ("How a capture is deleted", "The log", criterion 10).
+3. The QA plan's steps 2 to 4 work out each limit from a count taken at that moment, and click enough times to see one
+   deletion per click, then 10 at once with the rest left, then the rest (the new QA plan comment of
+   2026-12-09T00:25:19Z, which replaces the one of 2026-12-08T20:50:40Z).
+4. The guard test is skipped when none of the named captures exists and, when at least one does, asserts all
+   ("The guard test", criterion 14, Risks).
+5. For tests marked `owner_data`, the `autouse` fixture swaps the limit's one changing function for one that raises an
+   error that is not an `OSError` ("Tests never touch the owner's data folder").
+6. Criterion 15 compares passed and skipped counts and the skip reasons with "before" numbers recorded in this spec
+   ("Test counts before this change").
+7. The QA plan's backup uses `mkdir` without `-p`, the restore counts the backup again just before deleting anything,
+   and its paths use the data folder rather than `~/LeafPeekData`; criterion 16 says `<data folder>`.
+
+Also, from the same comment: `docs/recordings.md` gains a sentence on captures copied in from another computer
+("Documents").
+
+Round limit (same comment): after these changes the spec goes to plan without a third review round; the plan's review
+and the code review check them.
