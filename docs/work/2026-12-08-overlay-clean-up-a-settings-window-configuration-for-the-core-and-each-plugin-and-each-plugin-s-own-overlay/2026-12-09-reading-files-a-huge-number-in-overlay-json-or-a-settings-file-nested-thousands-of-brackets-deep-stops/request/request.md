@@ -1,0 +1,3 @@
+Found by plan review 1 of the huge-whole-number item (2026-12-09).
+1. leafpeek/host/screen.py:105 calls float(x) on the places stored in overlay.json, and its except (line 106) does not catch OverflowError. A 401-digit place raises it (checked), and `_read` runs from the constructor (line 95), so the overlay does not start. Add OverflowError to that except, with a test.
+2. A settings file nested about 5,000 brackets deep makes yaml.safe_load raise RecursionError (checked), which `parse` in leafpeek/host/settings.py does not catch, so LeafPeek stops at start. No player would write this by accident; decide whether to catch RecursionError there and treat the file as one that cannot be read.
