@@ -85,6 +85,13 @@ def test_a_problem_names_the_file_the_setting_the_value_and_what_is_allowed():
     assert "put it in quotes" in settings.problem("f", setting("greeting"), False)
 
 
+def test_a_value_is_written_as_the_player_would_write_it():
+    assert settings.written("red") == '"red"'
+    assert settings.written(7) == "7"
+    assert settings.written(None) == "null"
+    assert not hasattr(settings, "shown")  # logs.shown(path) is the only function of that name
+
+
 def core():
     found, problems = settings.core_declarations()
     assert problems == []

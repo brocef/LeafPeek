@@ -38,7 +38,7 @@ HEADER = (
 NOT_DECLARED = "# Not a setting of this version; kept as it was:"
 
 
-def shown(value: Any) -> str:
+def written(value: Any) -> str:
     """A value as the player would write it, with text in double quotes."""
     return json.dumps(value, ensure_ascii=False, default=str)
 
@@ -89,7 +89,7 @@ class Setting:
 
     def comment(self) -> str:
         """The line above it in its file."""
-        default = "empty" if self.default == "" else shown(self.default)
+        default = "empty" if self.default == "" else written(self.default)
         later = "; applies when LeafPeek next starts" if self.restart else ""
         return f"# {self.description} ({self.allowed()}; default: {default}{later})"
 
@@ -97,7 +97,7 @@ class Setting:
 def problem(label: str, setting: Setting, value: Any) -> str:
     """Why a value is not used, as the player is told: `settings/core.yaml: capture_delay must be a whole number from 0 to 30,
     not 99; using 0`."""
-    text = f"{label}: {setting.name} must be {setting.allowed()}, not {shown(value)}; using {shown(setting.default)}"
+    text = f"{label}: {setting.name} must be {setting.allowed()}, not {written(value)}; using {written(setting.default)}"
     if setting.type == "text" and not isinstance(value, str):  # YAML read it as something else: `no`, `1e3`, a date
         text += " (put it in quotes to make it text)"
     return text
@@ -116,7 +116,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         raise ValueError(f"no setting has {', '.join(unknown)}")
     kind = entry.get("type")
     if kind not in TYPES:
-        raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {shown(kind)}")
+        raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {written(kind)}")
     if "default" not in entry:
         raise ValueError("it has no default")
     description = entry.get("description")
@@ -147,7 +147,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
     setting = Setting(name, kind, None, description.strip(), limits.get("minimum"), limits.get("maximum"), **marks)
     fits, default = setting.fit(entry["default"])
     if not fits:
-        raise ValueError(f"its default {shown(entry['default'])} is not {setting.allowed()}")
+        raise ValueError(f"its default {written(entry['default'])} is not {setting.allowed()}")
     return replace(setting, default=default)
 
 

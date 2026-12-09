@@ -40,7 +40,7 @@ word means two things already.
 
 **Which one.** `settings.shown` becomes `settings.written`. Reasons:
 
-- It has 5 uses, all inside `settings.py` (the definition at :41 and calls at :92, :100 twice, :119, :150); nothing
+- It has six uses, all inside `settings.py`: the definition at :41 and five calls (:92, :100 twice, :119, :150); nothing
   outside the module calls it (`grep -rnE "(declared|settings)\.shown\b" leafpeek tests` finds nothing; `host.py:21`
   imports the module as `declared`, `tests/test_settings.py:9` and `tests/test_market_deals.py:10` import it, and none
   of them calls `shown`).
