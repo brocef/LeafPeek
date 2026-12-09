@@ -48,16 +48,17 @@ numbers below are the spec's acceptance criteria.
      already uses `_places` for where groups were dragged.
    - `leafpeek/host/settings_window.py` (new): the window's layout and its own state (open or closed, chosen plugin,
      first row shown). `leafpeek/host/screen.py` keeps the toolbar, the panels, the capture timing, the notices, and
-     the saved places, and asks the window for its `Dialog`. `screen.py` is 224 lines today; the window would double
-     it.
+     the saved places, and asks the window for its `Dialog`. `screen.py` is 267 lines today (after the configuration item's
+     changes); the window would about double it.
 2. **`Target`** is a frozen dataclass in `leafpeek/desktop.py`: `kind` (`"show"` a file selected in the file browser,
    `"folder"`, `"edit"` a file, `"web"` an address), `where` (an absolute path as text, or the address), `missing` (the
    sentence to report when the file or folder does not exist; empty means `<shown path> does not exist`), and `make`
    (true for a folder LeafPeek may make first, the screenshots folder).
 3. **`Targets`** (in `leafpeek/host/targets.py`) has `local: bool` and one method,
    `where(what, owner) -> Target | str`, where `what` is `"configure"`, `"logs"`, `"screenshots"` or `"report"` and
-   `owner` is `"core"` or a plugin's name; a `str` answer is a sentence to show instead. `LocalTargets(settings_folder,
-   host)` and `RemoteTargets()`. `ISSUES = "https://github.com/brocef/LeafPeek/issues"` is defined there once.
+   `owner` is `"core"` or a plugin's name; a `str` answer is a sentence to show instead. `LocalTargets(host)` (the
+   settings folder is `host.settings_folder`, already absolute, `leafpeek/host/host.py:41`; no second path is passed)
+   and `RemoteTargets()`. `ISSUES = "https://github.com/brocef/LeafPeek/issues"` is defined there once.
    `RemoteTargets` answers Configure with `"The settings are on the computer that runs LeafPeek's core."` and Open
    logs with the text of `logs.where(owner)` (no host), so the logs sentence is written in one place.
 4. **`Screen`'s new arguments**, keyword-only so current callers keep working:
@@ -66,14 +67,19 @@ numbers below are the spec's acceptance criteria.
    recorder in tests (criterion 14). Whether Shut down reads `Shut down` or `Close overlay` comes from
    `targets.local`.
 5. **Notices from the helper.** `Screen` owns a `queue.SimpleQueue`; its `put` is the `report` function given to the
-   helper, from the main thread or the waiting thread. `Screen.shapes` empties it each time it draws; the newest text,
-   with the time it arrived, is shown for 10 seconds in the window's notice row while the window is open, otherwise in
-   the toolbar's notice line. A sentence answered by `Targets` goes through the same queue.
+   helper, from the main thread or the waiting thread. `Screen.shapes` empties it each time it draws, before its
+   early return for the hidden state; the newest text is shown for 10 seconds, counted from when `shapes` takes it
+   out of the queue (`report` is a bare `put(text)`, so no arrival time exists), in the window's notice row while the
+   window is open, otherwise in the toolbar's notice line. A sentence answered by `Targets` goes through the same queue.
 6. **The window's layout numbers**, all in pixels of the interface and multiplied by the view's `scale` (never by the
-   text size): width 300; rows 20 high; letters 11 high; 4 of padding; a separator 8 high. From the top: title bar,
+   text size): width 300; rows 20 high; letters 11 high; 4 of padding,
+   inside each row (text starts 4 from a row's left edge and the 20 already includes it, so no padding is added between
+   rows or at the window's edges); a separator 8 high. From the top: title bar,
    `Plugins`, 5 list rows, 3 problem rows, 2 plugin-button rows, separator, `LeafPeek`, text size, Capture (local
    only), View screenshots / Configure / Open logs (View screenshots local only), Report issue / Hide all drawings,
-   Shut down, notice: 388 locally. Text is cut to fit by counting letters at `LETTER` (0.62, `screen.py:23`) of the
+   Shut down, notice: 388 locally (12 rows to the separator, 240; the separator, 8; 7 rows after it, 140). Remotely
+   368: the Capture row is not drawn; View screenshots is not drawn either, but it shares its row with Configure and
+   Open logs, so that row stays. Text is cut to fit by counting letters at `LETTER` (0.62, `screen.py:23`) of the
    letter size, as `Screen._width` already does; nothing measures real fonts.
 7. **Where it first opens**: at the toolbar's left end, 22 below its top (the toolbar is 18 high). Its place is saved
    under the group `core` in the same `_places` dictionary as the other groups, by the same drag function as the
@@ -181,12 +187,16 @@ numbers below are the spec's acceptance criteria.
     button panels for the `Dialog`'s buttons. `show` splits the shapes: the `Dialog` (at most one; step 2 refuses
     more), ordinary buttons, and the rest. The `Dialog`'s panel gets its rectangle in screen points (as button panels
     are placed today), the drawing window's level, and is ordered by decision 8; its buttons are placed and ordered
-    above it. With no `Dialog`, its panel and its button panels are ordered out. `hide` and `close` include them.
+    above it. This ordering is done on **every** `show()`, after `_show_buttons`: that function puts every ordinary
+    button panel back directly above the drawing panel each frame (`mac/overlay.py:150-163`), so ordering the `Dialog`
+    once would be undone on the next frame. With no `Dialog`, its panel and its button panels are ordered out. `hide`
+    and `close` include them.
 - `tests/test_mac_overlay.py` (new; decision 9):
   - a `Dialog` with a title `Button`, a `Text` and two `Button`s, shown with three ordinary `Button`s whose places lie
     under it: the `Dialog`'s panel takes the mouse, has the `Dialog`'s rectangle on the screen, and its
     `orderedIndex()` is smaller (nearer the front) than every ordinary button panel's; each of its button panels is
-    nearer the front than it; the drawing panel still ignores the mouse;
+    nearer the front than it; the drawing panel still ignores the mouse; and the same order holds after `show` is
+    called a second time with the same shapes;
   - shown again with no `Dialog`: its panel and button panels are not visible; `hide` and `close` leave none visible;
   - `DialogView`: `acceptsFirstMouse_` is true, and `mouseDown_`, `mouseUp_` and `scrollWheel_` with `None` raise
     nothing and call nothing;
@@ -198,8 +208,8 @@ numbers below are the spec's acceptance criteria.
 ### 4. What each button opens: local and remote targets
 
 - `leafpeek/host/targets.py` (new; decision 3):
-  - `LocalTargets(settings_folder, host)`, `local = True`:
-    - `configure`: `Target("edit", <settings_folder>/core.yaml)` for `core`, `<settings_folder>/plugins/<name>.yaml`
+  - `LocalTargets(host)`, `local = True`, reading the settings folder from `host.settings_folder`:
+    - `configure`: `Target("edit", <host.settings_folder>/core.yaml)` for `core`, `<host.settings_folder>/plugins/<name>.yaml`
       for a plugin, with `missing` = `"<shown path> does not exist; LeafPeek writes it within a few seconds, or the
       log says why it cannot"`;
     - `logs`: `logs.where(owner, host)`: a file gives `Target("show", file)`, a folder `Target("folder", folder)`;
@@ -210,8 +220,8 @@ numbers below are the spec's acceptance criteria.
   - `RemoteTargets()`, `local = False`: `report` as above; `configure` the settings sentence; `logs` the text of
     `logs.where(owner)`; `screenshots` is never asked (the button is not drawn) and answers the logs-style sentence
     `"The captures are on the computer that runs LeafPeek's core."` if it is.
-- `tests/test_targets.py` (new): each answer above for `core` and a plugin, with a temporary settings folder and a
-  `Host` made in a temporary folder (for the logs paths); a remote answer is never a `Target` except for `report`, and
+- `tests/test_targets.py` (new): each answer above for `core` and a plugin, with a `Host` made in a temporary folder
+  (its `settings_folder` and logs paths); a remote answer is never a `Target` except for `report`, and
   no remote answer holds a path.
 - Done when: those tests pass. Nothing uses the module yet.
 
@@ -244,8 +254,8 @@ numbers below are the spec's acceptance criteria.
     function, since the shape has none);
   - criterion 9's drawing half (plugins without `shown` or `started`, `on` true → `on`, `Stop`, `Hide`; `on` false →
     `off`, `Start`);
-  - with Capture not drawn (remote), the Capture row and View screenshots are absent, and the window's height is the
-    remote height whatever the plugins.
+  - the window's height is 388 × scale locally and, with Capture not drawn (remote), 368 × scale: the Capture row and
+    View screenshots are absent, Configure and Open logs keep their row, and both heights hold whatever the plugins.
 - Done when: those tests pass. `Screen` does not use the window yet.
 
 ### 6. `Host.stop` handles the messages still queued (shared file: `leafpeek/host/host.py`)
@@ -269,6 +279,9 @@ numbers below are the spec's acceptance criteria.
   - the new arguments of decision 4, the queue of decision 5, and a `SettingsWindow`;
   - the toolbar: handle, `Settings` (toggles the window), `Hide`/`Show`; when hidden, the handle and `Settings` stay
     beside `Show`; the notice line as today plus the helper's notice while the window is closed;
+  - pressing `Settings` while everything is hidden shows everything again (the same as `Show`) and opens the window;
+  - `shapes` empties the report queue before its early return for the hidden state, so reports never pile up while
+    hidden;
   - the window drawn last (`found + [dialog]`) when open and not hidden, placed at its saved `core` place or decision
     7's, kept inside the picture with `_inside` on both axes (which puts the top-left corner at 0 when the picture is
     smaller);
@@ -308,14 +321,17 @@ numbers below are the spec's acceptance criteria.
   - a view with a plugin `shown: false` draws none of its shapes or panel (the configuration item's rule), and its
     row reads `on, hidden` with `Show`;
   - the notice rule (decision 5): a report put in the queue shows in the window's notice row while open, in the
-    toolbar notice when closed, and is gone after 10 seconds of the fake clock.
+    toolbar notice when closed, and is gone 10 seconds of the fake clock after the `shapes` call that took it; a report
+    put while hidden is taken out of the queue by that call (the queue is empty afterwards);
+  - Settings pressed while hidden: the next shapes include the plugins' drawings and panels again, the toolbar reads
+    `Hide`, and the `Dialog` is drawn.
 - Done when: the whole suite passes, including the configuration item's screen tests (adjusted where they pressed a
   toolbar button that has moved into the window).
 
 ### 8. `leafpeek run` and `leafpeek overlay` give the window its targets (shared files: `leafpeek/tools/run.py`, `leafpeek/tools/overlay.py`)
 
-- `leafpeek/tools/run.py`: `Screen(..., targets=LocalTargets(<the settings folder passed to Host>, host))`, using the
-  same path object the configuration item passes as `settings_folder`, not a second one built separately. The text
+- `leafpeek/tools/run.py`: `Screen(..., targets=LocalTargets(host))`; the settings folder comes from
+  `host.settings_folder`, so there is no second path to keep in step with the one given to `Host`. The text
   printed at start says "Settings, at the top of the game" rather than "Shut down at the top of the game".
 - `leafpeek/tools/overlay.py`: `Connected` makes its `Screen` with `targets=RemoteTargets()` (the default, written
   out for the reader).
@@ -327,8 +343,11 @@ numbers below are the spec's acceptance criteria.
 - `tests/test_host.py`, next to `test_an_overlay_that_is_connected_only_by_lines`: criterion 16 (a `Connected` with a
   `StringIO` as its output and `desktop._start` replaced by a recorder: pressing Report issue inside the window
   starts `["open", ISSUES]` with `stdin=DEVNULL` and output captured, and the buffer is empty; with the stand-in
-  process exiting 1, the failure is logged on the `leafpeek` logger at warning (`caplog`) and the buffer stays empty;
-  that the `leafpeek` logger reaches `overlay.log` in `leafpeek overlay` is the logs item's criterion 13 test). Also
+  process exiting 1, the failure is logged on the `leafpeek` logger at warning (`caplog`) and the buffer stays empty; and, with the
+  overlay's logging set up as `leafpeek overlay` sets it up (the logs item's step 11) in a temporary data folder, that
+  warning, sent from the helper's waiting thread, is in `<data folder>/logs/overlay.log` once the thread has finished
+  (wait for it with a timeout). The logs item's own test only checks that the file is written, so this checks the
+  path from the waiting thread to the file). Also
   criterion 12's remote half: `Close overlay` pressed twice ends `Connected.run` with a stand-in overlay, and nothing
   is written to the buffer.
 - Done when: those tests pass, the whole suite passes, and `check-rules` exits 0.
@@ -356,10 +375,11 @@ has the section). The documents below are those the spec's "Documents" section n
 
 ## Verification (what the tests cannot check)
 
-- The QA plan comment of 2026-12-08 (after spec review 1) on the owner's Mac with the game open. Its items cover the
-  spec's QA criteria: 19 (no click, drag or wheel turn inside the window reaches the game; clicks outside do; typing
-  goes to the game), 20 (above a plugin's panel, only the window's button acts), and 21 (Finder, the text editor and
-  the browser open the right things, also with a data folder path holding a space).
+- The QA plan comment "after plan review 1" (which replaces the one of 2026-12-08T20:52:41Z) on the owner's Mac with
+  the game open. Its items cover the spec's QA criteria: 19 (item 4: no click, drag or wheel turn inside the window
+  reaches the game; clicks outside do; typing goes to the game), 20 (item 5: above a plugin's panel, only the window's
+  button acts), and 21 (items 7, 8, 9 and 11: Finder, the text editor and the browser open the right things; item 15:
+  the same with `data_folder` set to a path holding a space).
 - How the window looks (fill, border, `detail` at the right, text fitting its rows) on the real screen at the game's
   sizes: step 3's tests only sample pixels; the look is checked at QA.
 - The Windows commands are tested with stand-ins only (spec, Risks); a Windows computer checks them with milestone 6.
@@ -383,5 +403,25 @@ remembers whether the window was open, or edits settings inside the window (Non-
   without a window server. If they prove flaky on a busy machine, the ordering checks are the ones to keep.
 - **Step 7 replaces six toolbar tests at once.** Step 5 has already tested the window's layout on its own, so step 7's
   failures are about wiring.
+- **A report while the game is on another desktop** (another macOS Space, so the overlay is not drawn but `Screen.shapes`
+  still runs) is taken out of the queue and its 10 seconds run out unseen. It is still in the log. Accepted.
+- **Unchecked: a mouse-down on a non-activating panel** might bring that panel in front of the others on its level for
+  up to one frame, until the next `show()` orders them again. Not checked yet; QA item 5 (a window button over a
+  plugin's panel) is where it would show.
 - **Shared files.** Steps 2 and 3 with the deal labels item, step 6 with the configuration and logs items, step 8 with
   both. The combined review of this item and the deal labels item is the orchestrator's, after both land.
+
+## Changes after plan review 1
+
+1. Criterion 21 now has a QA line: a new QA plan comment (replacing the one of 2026-12-08T20:52:41Z) adds item 15, a
+   data folder path with a space; the Verification section names the items that cover each QA criterion.
+2. `LocalTargets` takes the host only and reads `host.settings_folder` (decision 3, steps 4 and 8, and step 4's test).
+3. Decision 6 says the padding is inside each row (so the height stays 388) and gives the remote height, 368; step 5's
+   test checks both.
+4. Settings pressed while everything is hidden shows everything again and opens the window (step 7, with a test).
+5. The `Dialog` and its buttons are ordered on every `show()`, after `_show_buttons` (step 3, with a second-`show`
+   check); `Screen.shapes` empties the report queue before its early return when hidden (step 7), and the 10 seconds
+   start when the queue is emptied (decision 5). Two risks added: a report emptied unseen while the game is on another
+   desktop, and the unchecked question whether a mouse-down brings a panel in front for a frame.
+6. Criterion 16: step 8's test also checks that a warning sent from the helper's waiting thread reaches `overlay.log`.
+7. Decision 1: `screen.py` is 267 lines now, not 224.
