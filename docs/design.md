@@ -1199,7 +1199,7 @@ checks every value, notices a player's change to a file within about 3 seconds, 
 Capture delay are the core's settings, and so are `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
 recordings and debug pictures by itself. The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
-plugins. The settings window that shows them comes with the overlay clean-up's next part.
+plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its
 own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
 
@@ -1332,11 +1332,13 @@ belongs in an extension.
 ### 12.8 Drawing on top of the game
 
 `leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a dark see-through backing, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
-several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks and keys through, never becomes active,
+several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
 and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
 (`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).
-Each button is a small window of its own, so only clicks on a button do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its buttons and the plugins' panels.
+Each button is a small window of its own, so only clicks on a button or the settings window do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its toolbar and the plugins' panels. A button may have a `detail`, drawn at its right with its text at its left.
 Only Mac has one so far. On the game's own computer, all plugins share the host's overlay; for other computers see open question 10.
+
+The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click, drag and wheel turn inside it, so none reaches the game or a button beneath it; it never takes the keyboard. Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
 ## 13. Tools for program and extension authors
 

@@ -204,3 +204,27 @@ def test_what_tidy_deletes_is_one_line_in_core_log(leafpeek):
         host.stop()
     said = [line for line in (leafpeek / "logs" / "core.log").read_text().splitlines() if "captures" in line]
     assert len(said) == 1 and said[0].endswith(f"kept 3 captures; deleted the oldest: {name(1)}, {name(2)}")
+
+
+def test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener(leafpeek, monkeypatch):
+    """The settings window's step 8: `leafpeek run` gives its screen `LocalTargets(host)` and `desktop.open`, which is replaced here by a
+    recorder before `build`, so that nothing is really opened."""
+    from leafpeek import desktop
+    from leafpeek.host.targets import LocalTargets
+    from leafpeek.overlay import Button, Dialog
+
+    opened = []
+    monkeypatch.setattr(desktop, "open", lambda target, report: opened.append(target))
+    host, _, screen = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    assert isinstance(screen._targets, LocalTargets) and screen._targets._host is host
+
+    def buttons():
+        shapes = screen.shapes({**host.view(), "picture": (1366, 768)})
+        return [b for s in shapes for b in (s.contents if isinstance(s, Dialog) else (s,)) if isinstance(b, Button)]
+
+    next(b for b in buttons() if b.text == "Settings").press()
+    assert buttons()[-1].text == "Shut down"
+    [b for b in buttons() if b.text == "Configure"][-1].press()  # the core's, after the chosen plugin's
+    next(b for b in buttons() if b.text == "View screenshots").press()
+    assert opened == [desktop.Target("edit", str(host.settings_file("core")), opened[0].missing),
+                      desktop.Target("folder", str(host.folder / "recordings"), make=True)]

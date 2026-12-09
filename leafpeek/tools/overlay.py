@@ -16,6 +16,7 @@ from typing import Any, TextIO
 from leafpeek.frames import data
 from leafpeek.host import logs
 from leafpeek.host.screen import Screen
+from leafpeek.host.targets import RemoteTargets
 from leafpeek.overlay import Overlay, Shape
 from leafpeek.platform import Platform
 
@@ -29,7 +30,8 @@ class Connected:
         self._views, self._out = views, out
         self._view: dict[str, Any] | None = None
         self._ended = False
-        self._screen = Screen(self._send, data.leafpeek_folder() / "overlay.json")
+        # The core is elsewhere: the settings window's Configure and Open logs say so, and its last button closes only this overlay.
+        self._screen = Screen(self._send, data.leafpeek_folder() / "overlay.json", targets=RemoteTargets())
         self.overlay = Overlay(self._draw, platform=platform, picture=lambda: self._view["picture"] if self._view else None)
 
     def _send(self, message: Any) -> None:

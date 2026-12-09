@@ -148,7 +148,9 @@ other players' names and chat.
 
 ## The overlay for a host somewhere else
 
-`leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like. Its button for shutting down ends only this program.
+`leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
+
+Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the

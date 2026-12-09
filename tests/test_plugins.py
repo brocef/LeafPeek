@@ -394,3 +394,33 @@ def test_the_same_traceback_again_is_counted_not_printed(start, tmp_path):
     text = log_of(tmp_path, "repeats")
     assert text.count("Traceback (most recent call last):") == 1 and text.count("ValueError: the same mistake") == 1
     assert text.splitlines()[-2].endswith("| the same error again, 49 times")  # then LeafPeek's "ended (shut down)"
+
+
+DIALOG = {"shape": "dialog", "x": 0, "y": 0, "width": 10, "height": 10}
+
+
+def test_a_plugin_cannot_draw_a_dialog():
+    """Settings window criterion 18: `Drawing.of` refuses the settings window's shape like any other wrong one, and the
+    protocol's shapes are still the three."""
+    from leafpeek.plugin import SHAPES
+    with pytest.raises(host.Wrong):
+        host.Drawing.of({"shapes": [DIALOG], "panel": []})
+    assert set(SHAPES) == {"box", "line", "text"}
+
+
+def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, caplog):
+    """Criterion 18 through a running plugin: the drawing is refused whole, and the one before it stays."""
+    folder = tmp_path / "plugins" / "windowed"
+    folder.mkdir(parents=True)
+    (folder / "plugin.yaml").write_text("title: windowed\ncommand: [python, main.py]\n")
+    first = json.dumps({"type": "draw", "shapes": [{"shape": "text", "x": 1, "y": 2, "text": "before", "colour": "#ffffff", "size": 12, "right": False}], "panel": []})
+    then = json.dumps({"type": "draw", "shapes": [DIALOG, {"shape": "box", "x": 1, "y": 1, "width": 2, "height": 2, "colour": "#00ff00"}], "panel": []})
+    (folder / "main.py").write_text(f"import sys\nfor number, line in enumerate(sys.stdin):\n    print({first!r} if number == 0 else {then!r}, flush=True)\n")
+    plugins = host.Plugins([host.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe, logs=tmp_path / "logs" / "plugins")
+    try:
+        windowed = plugins.all[0]
+        until(plugins, lambda: windowed.drawing.shapes == (Text(1, 2, "before"),))
+        until(plugins, lambda: "the plugin windowed sent something wrong" in caplog.text)
+        assert windowed.drawing.shapes == (Text(1, 2, "before"),)  # the refused drawing replaced nothing
+    finally:
+        plugins.close()

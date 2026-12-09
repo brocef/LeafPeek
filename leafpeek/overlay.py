@@ -1,7 +1,7 @@
 """Drawing on top of the game's window (design section 12.8).
 
 A program gives `Overlay` a function that returns shapes, placed in pixels of the game's picture. The overlay follows the game's window. It lets every click and key
-through to the game, except clicks on its own buttons, and is not in LeafPeek's own pictures.
+through to the game, except clicks on its own buttons and inside a `Dialog`, never takes the keyboard, and is not in LeafPeek's own pictures.
 """
 
 from __future__ import annotations
@@ -76,7 +76,8 @@ class Text:
 class Button:
     """Calls `action` when it is clicked, on the program's main thread. The click does not reach the game, and the keyboard stays with the game.
 
-    With `drag`, it can be dragged: that is called with how far the mouse is from where it was pressed, in pixels of the game's picture, and whether it was let go."""
+    With `drag`, it can be dragged: that is called with how far the mouse is from where it was pressed, in pixels of the game's picture, and whether it was let go.
+    With `detail`, `text` is drawn at the button's left and `detail` at its right, instead of `text` in the middle."""
 
     x: float
     y: float
@@ -86,11 +87,12 @@ class Button:
     action: Callable[[], object]
     size: float = 12
     drag: Callable[[float, float, bool], object] | None = None
+    detail: str = ""  # after `drag`, so that no call giving the others in order changes
 
     def __post_init__(self) -> None:
         _check("#000000", self.x, self.y, self.width, self.height, self.size)
-        if not isinstance(self.text, str):
-            raise TypeError(f"the text must be text, not {self.text!r}")
+        if not isinstance(self.text, str) or not isinstance(self.detail, str):
+            raise TypeError(f"the text must be text, not {self.text!r} and {self.detail!r}")
 
     def press(self) -> None:
         self._safely(self.action)
@@ -106,7 +108,31 @@ class Button:
             log.exception("a button of the overlay failed")  # its text is not given: a plugin's button may show text read from the game
 
 
-Shape = Box | Line | Text | Button
+@dataclass(frozen=True)
+class Dialog:
+    """A small window of LeafPeek's own overlay (the settings window), not for plugins. Its `contents` are boxes, lines, texts and
+    buttons, placed in pixels of the game's picture like any other shape. The canvas draws it above every other shape, buttons
+    included: its background, then its boxes, lines and texts, then its buttons. Every click and drag inside its rectangle goes to
+    the overlay, never to the game or to a button beneath it; a click on its background does nothing. Like the rest of the overlay it
+    never takes the keyboard. Only one is drawn at a time."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    contents: tuple = ()
+
+    def __post_init__(self) -> None:
+        _check("#000000", self.x, self.y, self.width, self.height)
+        object.__setattr__(self, "contents", tuple(self.contents))
+        for shape in self.contents:
+            if isinstance(shape, Dialog):
+                raise ValueError("a Dialog cannot hold another Dialog")
+            if not isinstance(shape, (Box, Line, Text, Button)):
+                raise TypeError(f"{shape!r} is not a Box, Line, Text or Button")
+
+
+Shape = Box | Line | Text | Button | Dialog
 
 
 class Overlay:
@@ -152,7 +178,9 @@ class Overlay:
         try:
             shapes = list(self._draw())
             if wrong := [s for s in shapes if not isinstance(s, Shape)]:
-                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text or Button")
+                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button or Dialog")
+            if sum(isinstance(s, Dialog) for s in shapes) > 1:
+                raise ValueError("only one Dialog can be drawn at a time")
             self._error = ""
             return shapes
         except Exception as error:  # a mistake in the program's drawing must not end the overlay

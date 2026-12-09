@@ -425,3 +425,13 @@ remembers whether the window was open, or edits settings inside the window (Non-
    desktop, and the unchecked question whether a mouse-down brings a panel in front for a frame.
 6. Criterion 16: step 8's test also checks that a warning sent from the helper's waiting thread reaches `overlay.log`.
 7. Decision 1: `screen.py` is 267 lines now, not 224.
+
+## Changes during implement round 1
+
+1. Decision 6: the notice has three rows, wrapped by words, not one, because one row (42 letters) cuts the spec's own sentence
+   for a missing settings file to its first third. The window is 428 high locally and 408 remotely, not 388 and 368.
+2. Decision 9: the order of the Mac windows is read from `NSWindow.windowNumbersWithOptions_(0)` (this program's own windows,
+   front to back), because `orderedIndex()` answers "not found" for these panels.
+3. Decision 3: `LocalTargets` reads a settings file's path from the new `Host.settings_file(owner)` (this item's comment of
+   2026-12-09T01:41:28Z), and View screenshots opens `host.folder / "recordings"`, the same folder as
+   `data.recordings_folder()` in `leafpeek run`.

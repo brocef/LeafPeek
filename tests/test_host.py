@@ -17,9 +17,11 @@ import pytest
 import leafpeek
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.engine.inputs import PushInput
+from leafpeek.desktop import Target
 from leafpeek.host.plugins import Drawing, Part
 from leafpeek.host.screen import Screen, old_values
-from leafpeek.overlay import Box, Button, Text
+from leafpeek.host.targets import ISSUES, Targets
+from leafpeek.overlay import Box, Button, Dialog, Text
 from leafpeek.platform.base import CaptureReason, Size
 from leafpeek.tools.overlay import Connected
 from test_overlay import Remembering
@@ -30,13 +32,22 @@ def plugin(title, rows, shapes=()):
     return {"name": title, "title": title, "on": True, "problem": "", **Drawing(tuple(shapes), tuple((tuple(Part(*p) for p in row), "#ffffff") for row in rows)).to_json()}
 
 
-class Display(Screen):
-    """A screen with a view of its own, that remembers what it sent. Unless `follow` is false, its view takes the core's settings it
-    sends at once, as a host would at its next step."""
+class Here(Targets):
+    """Targets for a core in the same program, with made-up paths: nothing is opened, since the tests' opener only records."""
 
-    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, settings=None, follow=True):
-        self.sent, self.follow = [], follow
-        super().__init__(self._sending, file, capture)
+    local = True
+
+    def _where(self, what, owner):
+        return Target("folder", f"/made/up/{what}/{owner}")
+
+
+class Display(Screen):
+    """A screen with a view of its own, that remembers what it sent and what it asked to open. Unless `follow` is false, its view
+    takes the core's settings it sends at once, as a host would at its next step. It is local unless given other `targets`."""
+
+    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, settings=None, follow=True, targets=None):
+        self.sent, self.follow, self.opened = [], follow, []
+        super().__init__(self._sending, file, capture, targets=targets or Here(), opener=lambda target, report: self.opened.append(target))
         self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins,
                      "settings": {"text_size": 1.0, "capture_delay": 0, **(settings or {})}}
 
@@ -48,11 +59,25 @@ class Display(Screen):
     def now(self, notice="", picture=None):
         return self.shapes({**self.view, "picture": picture}, notice)
 
-    def press(self, text):
-        next(s for s in self.now() if isinstance(s, Button) and s.text == text).press()
+    def press(self, text, picture=None):
+        """A button of the overlay, or of the settings window, which is opened first if the button is not found without it."""
+        found = [s for s in flat(self.now(picture=picture)) if isinstance(s, Button) and s.text == text]
+        if not found and not self.window():
+            self.press("Settings", picture)
+            found = [s for s in flat(self.now(picture=picture)) if isinstance(s, Button) and s.text == text]
+        found[0].press()
+
+    def window(self, picture=None):
+        return next((s for s in self.now(picture=picture) if isinstance(s, Dialog)), None)
+
+
+def flat(shapes):
+    """The shapes, with the settings window's own in place of the window."""
+    return [inner for s in shapes for inner in (s.contents if isinstance(s, Dialog) else (s,))]
 
 
 def test_shutting_down_takes_two_clicks(monkeypatch):
+    """Settings window criterion 12, the screen's half: the button is in the window now."""
     screen, now = Display([]), [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
     screen.press("Shut down")
@@ -62,10 +87,10 @@ def test_shutting_down_takes_two_clicks(monkeypatch):
     assert not screen.shut_down
     now[0] += 1
     screen.press("Click again to shut down")
-    assert screen.shut_down
+    assert screen.shut_down and screen.sent == []
 
 
-def test_hide_text_size_and_turning_plugins_off():
+def test_the_text_size_is_changed_in_the_window_and_the_toolbar_does_not_move():
     screen = Display([plugin("One", [[("hello",)], [("Go", "go")]], [Box(1, 2, 3, 4)])])
 
     def places():
@@ -77,10 +102,10 @@ def test_hide_text_size_and_turning_plugins_off():
         assert 5 < next(s for s in screen.now() if isinstance(s, Text)).size < 40
     assert places() == toolbar and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "text_size", "value": 0.6}
     screen.press("Go")
-    screen.press("One: on")
+    screen.press("Stop")
     assert screen.sent[-2:] == [{"type": "click", "plugin": "One", "id": "go"}, {"type": "setting", "owner": "One", "name": "started", "value": False}]
     screen.press("Hide")
-    assert [s.text for s in screen.now()] == ["Show"]
+    assert [s.text for s in screen.now()] == ["⠿", "Settings", "Show"]
 
 
 @pytest.mark.parametrize("scale", [1, 2])
@@ -89,7 +114,7 @@ def test_panels_do_not_cover_one_another_or_the_status_bar_at_any_text_size(scal
                      scale=scale, status_bar=740 * scale)
     for _ in range(12):
         screen.press("+")
-        shown = [s for s in screen.now("a problem") if isinstance(s, Text) or s.text in ("Start", "End")]
+        shown = [s for s in screen.now("a problem") if isinstance(s, Text) or getattr(s, "text", "") in ("Start", "End")]
         assert len(shown) == 38
         boxes = [(s.x, s.y, s.x + (s.width if isinstance(s, Button) else len(s.text) * s.size * 0.6), s.y + (s.height if isinstance(s, Button) else s.size)) for s in shown]
         assert max(b[3] for b in boxes) < 740 * scale
@@ -200,7 +225,7 @@ def test_buttons_do_not_move_when_a_panel_beside_them_or_a_notice_changes():
 
 
 def find(screen, text, picture=(1366, 768)):
-    return next(s for s in screen.now(picture=picture) if not isinstance(s, Box) and s.text == text)
+    return next(s for s in flat(screen.now(picture=picture)) if getattr(s, "text", None) == text)
 
 
 def handle(screen, number, picture=(1366, 768)):
@@ -220,7 +245,7 @@ def test_each_group_is_dragged_by_its_handle_and_stays_there(tmp_path):
     handle(screen, 0).dragged(-200, 300, True)
     assert (find(screen, "Hide").x, find(screen, "Hide").y) == (before["Hide"][0] - 200, before["Hide"][1] + 300) and (find(screen, "Go").x, find(screen, "Go").y) == after["Go"]
     again = Display([one], tmp_path / "overlay.json")
-    assert again.now(picture=(1366, 768))[1].x == find(screen, "Hide").x and find(again, "Go").x == after["Go"][0]
+    assert again.now(picture=(1366, 768))[2].x == find(screen, "Hide").x and find(again, "Go").x == after["Go"][0]
     assert Box(1, 2, 3, 4) in screen.now()
 
 
@@ -347,45 +372,56 @@ def test_the_example_web_page(tmp_path):
         host.stop()
 
 
-def test_the_capture_button_comes_before_shut_down_and_only_when_pictures_are_at_hand():
+def test_capture_and_its_delay_are_in_the_window_only_where_pictures_are_at_hand():
+    """Settings window criterion 10: with a delay of 0 the picture is taken at once, and the window stays open."""
     asked = []
     screen = Display([plugin("One", [])])
-    assert "Capture" not in [s.text for s in screen.now() if isinstance(s, Button)]
+    screen.press("Settings")
+    assert not {"Capture", "View screenshots"} & {s.text for s in flat(screen.now()) if isinstance(s, Button)}
     screen = Display([plugin("One", [])], capture=lambda: asked.append(1))
-    texts = [s.text for s in screen.now() if isinstance(s, Button) and not s.drag]
-    assert texts[-6:] == ["One: on", "Capture", "▾", "0 s", "▴", "Shut down"]
+    screen.press("Settings")
+    texts = [s.text for s in screen.window().contents if isinstance(s, Button)]
+    assert texts[texts.index("Capture"):texts.index("Capture") + 5] == ["Capture", "▾", "0 s", "▴", "View screenshots"]
     screen.press("Capture")
-    assert asked == [1]
+    assert asked == [1] and screen.window()
 
 
-def test_a_delayed_capture_counts_down_on_the_overlay_and_can_be_cancelled(monkeypatch, tmp_path):
+def test_a_delayed_capture_closes_the_window_counts_down_in_the_toolbar_and_can_be_cancelled(monkeypatch, tmp_path):
     asked, now = [], [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
     screen = Display([plugin("One", [])], file=tmp_path / "overlay.json", capture=lambda: asked.append(now[0]))
     screen.press("▾")  # never below 0
+    assert screen.sent[-1]["value"] == 0
     for _ in range(3):
         screen.press("▴")
-    texts = lambda: [s.text for s in screen.now() if isinstance(s, (Button, Text))]
-    assert "3 s" in texts()
+    assert [m["value"] for m in screen.sent[-3:]] == [1, 2, 3] and all(m["name"] == "capture_delay" for m in screen.sent)
+    texts = lambda: [s.text for s in screen.now() if isinstance(s, (Button, Text))]  # noqa: E731 - the toolbar's own
+    assert "3 s" in [s.text for s in flat(screen.now()) if isinstance(s, Button)]
     screen.press("Capture")
-    assert asked == [] and "Capture in 3" in texts() and "Cancel capture" in texts()
+    assert asked == [] and screen.window() is None and "Capture in 3" in texts()
     now[0] += 1.5
     assert "Capture in 2" in texts() and asked == []
     now[0] += 1.6
     screen.now()  # the overlay draws often; the capture is taken on the first drawing after the delay
-    assert asked == [103.1] and "Capture" in texts() and not any(t.startswith("Capture in") for t in texts())
+    assert asked == [103.1] and not any(t.startswith("Capture in") for t in texts())
+    screen.press("Settings")
     screen.press("Capture")
+    screen.press("Settings")
     screen.press("Cancel capture")
     now[0] += 10
-    assert asked == [103.1] and "Capture" in texts()
+    assert asked == [103.1] and "Capture" in [s.text for s in flat(screen.now()) if isinstance(s, Button)]
     assert old_values(tmp_path / "overlay.json")["capture_delay"] == 3  # for the core's file, when it is first made
     screen.press("3 s")
     assert screen.delay == 0 and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "capture_delay", "value": 0}
+    for _ in range(40):
+        screen.press("▴")
+    assert screen.sent[-1]["value"] == 30
 
 
 def test_the_overlay_draws_with_the_view_s_text_size_and_delay_and_works_out_its_buttons_from_them():
     """Criterion 8, the overlay's half: a change made in core.yaml, or by another display, shows at the next drawing."""
     screen = Display([plugin("One", [[("hello",)]])], capture=lambda: None, follow=False)
+    screen.press("Settings")
     assert find(screen, "hello").size == 12
     screen.view["settings"] = {"text_size": 1.5, "capture_delay": 4}
     assert find(screen, "hello").size == pytest.approx(18) and find(screen, "4 s")
@@ -407,13 +443,18 @@ def test_two_quick_clicks_add_up_before_the_view_shows_the_first(monkeypatch):
     assert screen.sent[-1]["value"] == pytest.approx(1.15)
 
 
-def test_a_plugin_that_is_not_shown_draws_nothing_but_keeps_its_button():
-    """Criterion 13."""
+def test_a_plugin_that_is_not_shown_draws_nothing_but_keeps_its_row_in_the_window():
+    """Configuration criterion 13; in the settings window, its row reads `on, hidden` with Show."""
     hidden = {**plugin("One", [[("hello",)]], [Box(1, 2, 3, 4)]), "shown": False}
     screen = Display([hidden, plugin("Two", [[("there",)]])])
-    shapes = screen.now()
+    screen.press("Settings")
+    shapes = flat(screen.now())
     assert not any(isinstance(s, Box) or getattr(s, "text", "") == "hello" for s in shapes)
-    assert any(getattr(s, "text", "") == "there" for s in shapes) and any(getattr(s, "text", "") == "One: on" for s in shapes)
+    assert any(getattr(s, "text", "") == "there" for s in shapes)
+    row = next(s for s in shapes if isinstance(s, Button) and s.text == "▸ One")
+    assert row.detail == "on, hidden" and "Show" in [s.text for s in shapes if isinstance(s, Button)]
+    screen.press("Show")
+    assert screen.sent[-1] == {"type": "setting", "owner": "One", "name": "shown", "value": True}
 
 
 @pytest.mark.parametrize("text, found", [('{"text_size": 0.79, "capture_delay": 2, "places": {}}', {"text_size": 0.79, "capture_delay": 2}),
@@ -421,3 +462,29 @@ def test_a_plugin_that_is_not_shown_draws_nothing_but_keeps_its_button():
 def test_old_values_are_taken_from_overlay_json_only_where_valid(tmp_path, text, found):
     (tmp_path / "overlay.json").write_text(text)
     assert old_values(tmp_path / "overlay.json") == found
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_a_setting_sent_just_before_stopping_is_written(tmp_path, started):
+    """Settings window criterion 13: `stop` handles the display messages still queued before the plugins are asked to end."""
+    import yaml
+    host = leafpeek.Host(PushInput(), tmp_path)
+    if started:
+        host.start()
+    try:
+        host.send({"type": "setting", "owner": "debugger", "name": "shown", "value": False})
+        host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
+    finally:
+        host.stop()
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text())["shown"] is False
+    assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text())["text_size"] == 1.5
+
+
+def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled(tmp_path, monkeypatch, caplog):
+    import yaml
+    host = leafpeek.Host(PushInput(), tmp_path)
+    host.send({"type": "click", "plugin": "debugger", "id": "x"})
+    host.send({"type": "setting", "owner": "debugger", "name": "shown", "value": False})
+    monkeypatch.setattr(host._by_name["debugger"], "click", lambda id: 1 / 0)
+    host.stop()
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text())["shown"] is False and "ZeroDivisionError" in caplog.text

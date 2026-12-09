@@ -1,0 +1,1 @@
+The overlay's movable window, opened from the Settings button at the top of the game, that holds LeafPeek's own controls and each plugin's: configure, start or stop, show or hide, open the logs, report a problem, the text size, Capture, and shutting down. Clicks inside it never reach the game, and it never takes the keyboard.

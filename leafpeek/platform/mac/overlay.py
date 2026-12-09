@@ -8,7 +8,7 @@ import time
 import AppKit
 import objc
 
-from leafpeek.overlay import Box, Button, Line, Text
+from leafpeek.overlay import Box, Button, Dialog, Line, Text
 from leafpeek.platform.base import Canvas, GameWindow
 from leafpeek.platform.mac import windows
 
@@ -18,8 +18,28 @@ def _colour(text: str, alpha: float = 1.0):
     return AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(red, green, blue, alpha)
 
 
+def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
+    """Draws a box, line or text, at `s` screen units per pixel of the game's picture, moved by (dx, dy) in those pixels."""
+    if isinstance(shape, Text):
+        attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
+                      AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour("#000000", 0.65),
+                      AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
+        text = AppKit.NSString.stringWithString_(shape.text)
+        left = (shape.x + dx) * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
+        text.drawAtPoint_withAttributes_((left, (shape.y + dy) * s), attributes)
+        return
+    _colour(shape.colour).set()
+    path = AppKit.NSBezierPath.bezierPath()
+    if isinstance(shape, Box):
+        path.appendBezierPathWithRect_((((shape.x + dx) * s - 0.5, (shape.y + dy) * s - 0.5), (shape.width * s + 1, shape.height * s + 1)))
+    elif isinstance(shape, Line):
+        path.moveToPoint_(((shape.x1 + dx) * s, (shape.y1 + dy) * s))
+        path.lineToPoint_(((shape.x2 + dx) * s, (shape.y2 + dy) * s))
+    path.stroke()
+
+
 class OverlayView(AppKit.NSView):
-    shapes = ()
+    shapes = ()  # boxes, lines and texts: buttons and the dialog have windows of their own
     scale = 1.0  # screen units per pixel of the game's picture
 
     def isFlipped(self) -> bool:  # y counts down from the top, as in frames
@@ -27,27 +47,7 @@ class OverlayView(AppKit.NSView):
 
     def drawRect_(self, _) -> None:
         for shape in self.shapes:
-            self._draw(shape)
-
-    @objc.python_method
-    def _draw(self, shape) -> None:
-        s = self.scale
-        if isinstance(shape, Text):
-            attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
-                          AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour("#000000", 0.65),
-                          AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
-            text = AppKit.NSString.stringWithString_(shape.text)
-            left = shape.x * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
-            text.drawAtPoint_withAttributes_((left, shape.y * s), attributes)
-            return
-        _colour(shape.colour).set()
-        path = AppKit.NSBezierPath.bezierPath()
-        if isinstance(shape, Box):
-            path.appendBezierPathWithRect_(((shape.x * s - 0.5, shape.y * s - 0.5), (shape.width * s + 1, shape.height * s + 1)))
-        elif isinstance(shape, Line):
-            path.moveToPoint_((shape.x1 * s, shape.y1 * s))
-            path.lineToPoint_((shape.x2 * s, shape.y2 * s))
-        path.stroke()
+            _draw(shape, self.scale)
 
 
 class ButtonView(AppKit.NSView):
@@ -92,7 +92,52 @@ class ButtonView(AppKit.NSView):
                       AppKit.NSFontAttributeName: AppKit.NSFont.systemFontOfSize_weight_(self.button.size * self.scale, AppKit.NSFontWeightMedium)}
         text = AppKit.NSString.stringWithString_(self.button.text)
         size = text.sizeWithAttributes_(attributes)
-        text.drawAtPoint_withAttributes_(((area.size.width - size.width) / 2, (area.size.height - size.height) / 2), attributes)
+        if not self.button.detail:
+            text.drawAtPoint_withAttributes_(((area.size.width - size.width) / 2, (area.size.height - size.height) / 2), attributes)
+            return
+        margin = 4 * self.scale  # text at the left, detail at the right
+        text.drawAtPoint_withAttributes_((margin, (area.size.height - size.height) / 2), attributes)
+        detail = AppKit.NSString.stringWithString_(self.button.detail)
+        size = detail.sizeWithAttributes_(attributes)
+        detail.drawAtPoint_withAttributes_((area.size.width - margin - size.width, (area.size.height - size.height) / 2), attributes)
+
+
+class DialogView(AppKit.NSView):
+    """The settings window's background, boxes, lines and texts; its buttons have windows of their own above it. Its window takes
+    every click, drag and wheel turn inside it and drops them, so none reaches the game or a button beneath."""
+
+    dialog = None
+    scale = 1.0
+
+    def isFlipped(self) -> bool:
+        return True
+
+    def acceptsFirstMouse_(self, _) -> bool:
+        return True
+
+    def mouseDown_(self, _) -> None:
+        pass
+
+    def mouseDragged_(self, _) -> None:
+        pass
+
+    def mouseUp_(self, _) -> None:
+        pass
+
+    def scrollWheel_(self, _) -> None:
+        pass
+
+    def drawRect_(self, _) -> None:
+        area = self.bounds()
+        _colour("#202830", 0.92).set()
+        AppKit.NSRectFill(area)
+        _colour("#a0b0c0").set()
+        AppKit.NSFrameRect(area)
+        if self.dialog is None:
+            return
+        for shape in self.dialog.contents:
+            if not isinstance(shape, Button):
+                _draw(shape, self.scale, -self.dialog.x, -self.dialog.y)
 
 
 def _panel(view, clicks: bool):
@@ -122,6 +167,8 @@ class MacCanvas(Canvas):
         self._view = OverlayView.alloc().initWithFrame_(((0, 0), (1, 1)))
         self._panel = _panel(self._view, clicks=False)
         self._buttons: list = []  # a small window for each button, so that all other clicks go to the game
+        self._dialog = None  # the settings window's own window, made when first needed
+        self._dialog_buttons: list = []  # and one for each of its buttons, above it
 
     def show(self, window: GameWindow, shapes) -> None:
         info = windows.window_info(window.id)
@@ -133,7 +180,7 @@ class MacCanvas(Canvas):
         self._panel.setFrame_display_(((area.x, main_height - area.y - area.height), (area.width, area.height)), False)
         self._view.scale = area.width / window.drawing.width
         shapes = tuple(shapes)
-        self._view.shapes = tuple(s for s in shapes if not isinstance(s, Button))
+        self._view.shapes = tuple(s for s in shapes if not isinstance(s, (Button, Dialog)))
         self._view.setNeedsDisplay_(True)
         layer = int(info.get("kCGWindowLayer", 0))
         if windows.is_covered(info, windows.windows_above(window.id), os.getpid()):
@@ -145,25 +192,51 @@ class MacCanvas(Canvas):
             if self._panel.level() != level or not self._panel.isVisible():
                 self._panel.setLevel_(level)
                 self._panel.orderFrontRegardless()
-        self._show_buttons([s for s in shapes if isinstance(s, Button)], area, main_height)
+        buttons = [s for s in shapes if isinstance(s, Button)]
+        self._show_buttons(self._buttons, buttons, area, main_height, self._panel)
+        self._show_dialog(next((s for s in shapes if isinstance(s, Dialog)), None), self._buttons[0] if buttons else self._panel, area, main_height)
 
-    def _show_buttons(self, buttons: list[Button], area, main_height: float) -> None:
-        s = self._view.scale
-        while len(self._buttons) < len(buttons):
-            self._buttons.append(_panel(ButtonView.alloc().initWithFrame_(((0, 0), (1, 1))), clicks=True))
-        for panel, button in zip(self._buttons, buttons):
-            top = area.y + button.y * s
-            panel.setFrame_display_(((area.x + button.x * s, main_height - top - button.height * s), (button.width * s, button.height * s)), False)
+    def _place(self, panel, shape, area, main_height: float) -> None:
+        """Puts a shape's window on the screen, where the shape is in the game's picture."""
+        s, top = self._view.scale, area.y + shape.y * self._view.scale
+        panel.setFrame_display_(((area.x + shape.x * s, main_height - top - shape.height * s), (shape.width * s, shape.height * s)), False)
+
+    def _show_buttons(self, panels: list, buttons: list[Button], area, main_height: float, below) -> None:
+        """Each button's window directly above `below`'s, on its level; so the first button ends up highest."""
+        while len(panels) < len(buttons):
+            panels.append(_panel(ButtonView.alloc().initWithFrame_(((0, 0), (1, 1))), clicks=True))
+        for panel, button in zip(panels, buttons):
+            self._place(panel, button, area, main_height)
             view = panel.contentView()
-            view.button, view.scale = button, s
+            view.button, view.scale = button, self._view.scale
             view.setNeedsDisplay_(True)
             panel.setLevel_(self._panel.level())
-            panel.orderWindow_relativeTo_(AppKit.NSWindowAbove, self._panel.windowNumber())
-        for panel in self._buttons[len(buttons):]:
+            panel.orderWindow_relativeTo_(AppKit.NSWindowAbove, below.windowNumber())
+        for panel in panels[len(buttons):]:
             panel.orderOut_(None)
 
+    def _show_dialog(self, dialog: Dialog | None, highest, area, main_height: float) -> None:
+        """The dialog's window directly above the highest button's (`highest`), and its buttons above it. Done at every drawing, since
+        the other buttons are put back above the drawing each time. All on the drawing's level, so whatever covers the game covers it too."""
+        if dialog is None:
+            for panel in (*([self._dialog] if self._dialog is not None else []), *self._dialog_buttons):
+                panel.orderOut_(None)
+            return
+        if self._dialog is None:
+            self._dialog = _panel(DialogView.alloc().initWithFrame_(((0, 0), (1, 1))), clicks=True)
+        self._place(self._dialog, dialog, area, main_height)
+        view = self._dialog.contentView()
+        view.dialog, view.scale = dialog, self._view.scale
+        view.setNeedsDisplay_(True)
+        self._dialog.setLevel_(self._panel.level())
+        self._dialog.orderWindow_relativeTo_(AppKit.NSWindowAbove, highest.windowNumber())
+        self._show_buttons(self._dialog_buttons, [s for s in dialog.contents if isinstance(s, Button)], area, main_height, self._dialog)
+
+    def _all(self) -> tuple:
+        return (self._panel, *self._buttons, *([self._dialog] if self._dialog is not None else []), *self._dialog_buttons)
+
     def hide(self) -> None:
-        for panel in (self._panel, *self._buttons):
+        for panel in self._all():
             panel.orderOut_(None)
 
     def wait(self, seconds: float) -> None:
@@ -174,5 +247,5 @@ class MacCanvas(Canvas):
                 return
 
     def close(self) -> None:
-        for panel in (self._panel, *self._buttons):
+        for panel in self._all():
             panel.close()

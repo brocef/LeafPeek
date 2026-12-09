@@ -1,0 +1,9 @@
+tcw-version: 4.3.0
+name: Change LeafPeek and its plugins from a window on the game
+Status: Partial
+Gaps: 'Mac only (no overlay on Windows yet; the Windows commands for opening files
+  are tested with stand-ins). No settings are edited inside the window: Configure
+  opens the file.'
+Subject:
+- leafpeek.taxonomy/settings-window
+- leafpeek.taxonomy/setting

@@ -101,3 +101,43 @@ def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
         host.Drawing.of({"shapes": [{**text, "background": "white"}], "panel": []})
     with pytest.raises(host.Wrong):
         host.Drawing.of({"shapes": [{**text, "size": None}], "panel": []})  # nothing is still refused for every other part
+
+
+def test_a_dialog_holds_only_boxes_lines_texts_and_buttons():
+    """Settings window plan step 2, criterion 17."""
+    from leafpeek.overlay import Dialog, Line
+    inside = (Box(1, 1, 2, 2), Line(0, 0, 1, 1), Text(1, 1, "a"), Button(1, 1, 5, 5, "b", lambda: None))
+    assert Dialog(0, 0, 10, 10, list(inside)).contents == inside  # always a tuple
+    assert Dialog(0, 0, 10, 10).contents == ()
+    with pytest.raises(ValueError, match="a Dialog cannot hold another Dialog"):
+        Dialog(0, 0, 10, 10, (Dialog(1, 1, 2, 2),))
+    with pytest.raises(TypeError):
+        Dialog(0, 0, 10, 10, ("text",))
+    with pytest.raises(TypeError):
+        Dialog(0, None, 10, 10)
+
+
+def test_only_one_dialog_is_drawn_at_a_time(caplog):
+    from leafpeek.overlay import Dialog
+    overlay, canvas, _ = make(lambda: [Dialog(0, 0, 10, 10), Box(1, 1, 1, 1), Dialog(5, 5, 10, 10)])
+    overlay.step(0)
+    overlay.step(1)
+    (line,) = canvas.shown[1]
+    assert line.colour == "#ff5050" and "only one Dialog can be drawn at a time" in line.text
+    assert caplog.text.count("the overlay's shapes could not be made") == 1  # logged once over two steps
+    overlay, canvas, _ = make(lambda: [Dialog(0, 0, 10, 10), Box(1, 1, 1, 1)])
+    overlay.step(0)
+    assert canvas.shown[1] == [Dialog(0, 0, 10, 10), Box(1, 1, 1, 1)]
+
+
+def test_a_shape_of_another_kind_is_named_with_every_kind():
+    overlay, canvas, _ = make(lambda: [object()])
+    overlay.step(0)
+    assert "is not a Box, Line, Text, Button or Dialog" in canvas.shown[1][0].text
+
+
+def test_a_button_has_an_empty_detail_unless_given_one():
+    assert Button(1, 1, 10, 10, "x", lambda: None).detail == ""
+    assert Button(1, 1, 10, 10, "Debugger", lambda: None, detail="on").detail == "on"
+    with pytest.raises(TypeError):
+        Button(1, 1, 10, 10, "x", lambda: None, detail=5)

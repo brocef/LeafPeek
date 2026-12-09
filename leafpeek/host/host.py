@@ -87,6 +87,10 @@ class Host:
         why = chosen_data_folder(core["data_folder"], self.settings_folder.parent)[1]
         return [f"settings/core.yaml: {why}"] if why else []
 
+    def settings_file(self, owner: str) -> Path:
+        """The settings file of `owner`, "core" or a plugin's name, which "Configure" opens. KeyError for an owner it does not have."""
+        return self._files[owner].path
+
     @property
     def core_settings(self) -> Mapping[str, Any]:
         """The core's current values. Safe to read from any thread: a change gives a new mapping."""
@@ -116,11 +120,13 @@ class Host:
         return f"settings in {logs.shown(settings)}, data in {logs.shown(data)}"
 
     def stop(self) -> None:
-        """Plugins have 2 seconds to save."""
+        """Handles the display messages still queued, so that a setting clicked just before shutting down is kept. Then plugins have
+        2 seconds to save."""
         self._stopped.set()
         self._changed.set()
         if self._thread.is_alive():
             self._thread.join()
+        self._handle_messages()
         self._plugins.close()
         self.engine.stop()
         log.info("LeafPeek shut down")
@@ -179,16 +185,7 @@ class Host:
             self._changed.clear()
 
     def _step(self, now: float) -> None:
-        while not self._messages.empty():
-            message = self._messages.get()
-            if message["type"] == "click":
-                self._by_name[message["plugin"]].click(message["id"])
-            elif message["type"] == "turn":
-                self._change(message["plugin"], "started", message["on"])
-            elif message["type"] == "setting":
-                self._change(message["owner"], message["name"], message["value"])
-            else:
-                self._change(CORE, "text_size", min(max(message["size"], SIZES[0]), SIZES[1]))
+        self._handle_messages()
         for owner, file in self._files.items():
             changed, problems = file.check(now)
             self._report(problems)
@@ -209,6 +206,22 @@ class Host:
             log.info("the game's picture is %d×%d, at scale %d", picture[0], picture[1], self._scale)
         self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
                                  "text_size": self._values[CORE]["text_size"]})
+
+    def _handle_messages(self) -> None:
+        """What the displays sent, in order. One that fails is logged, and the rest are still handled."""
+        while not self._messages.empty():
+            message = self._messages.get()
+            try:
+                if message["type"] == "click":
+                    self._by_name[message["plugin"]].click(message["id"])
+                elif message["type"] == "turn":
+                    self._change(message["plugin"], "started", message["on"])
+                elif message["type"] == "setting":
+                    self._change(message["owner"], message["name"], message["value"])
+                else:
+                    self._change(CORE, "text_size", min(max(message["size"], SIZES[0]), SIZES[1]))
+            except Exception:  # nothing may end the host
+                log.exception("a message from a display could not be handled")
 
     def _change(self, owner: str, name: str, value: Any) -> None:
         """A change from a display, which is written to the owner's file."""

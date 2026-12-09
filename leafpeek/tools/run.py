@@ -14,6 +14,7 @@ from leafpeek.host import early, logs
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
 from leafpeek.host.screen import Screen, old_values
+from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
 
 
@@ -31,7 +32,8 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path) -> tuple[Hos
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
                 first_values=old_values(leafpeek / "overlay.json"))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
-    return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture)
+    return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
+                                                                                            targets=LocalTargets(host))
 
 
 def tidy(host: Host) -> None:
@@ -53,7 +55,7 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
     except (PermissionError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1
-    print(f"Running with {', '.join(p['title'] for p in host.view()['plugins'])}. Ctrl+C, or Shut down at the top of the game, stops it.")
+    print(f"Running with {', '.join(p['title'] for p in host.view()['plugins'])}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
     try:
         tidy(host)  # before the overlay's loop, which is what saves captures and debug pictures
         started(host)

@@ -294,7 +294,7 @@ def test_a_settings_block_that_is_not_a_list_of_names_leaves_out_only_the_settin
 def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
     """The Progression Tracker item's criterion 2: `shown: false` hides a plugin on the overlay only. It still gets every state and
     every click (which the web page sends), so a plugin such as the Progression Tracker, which saves while it draws, keeps working."""
-    from test_host import Display, until as wait  # the overlay's helper, and the host tests' 15 seconds
+    from test_host import Display, flat, until as wait  # the overlay's helper, and the host tests' 15 seconds
 
     host = running(make(tmp_path, "counter"))
 
@@ -303,6 +303,11 @@ def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
 
     def texts(view):
         return [s.text for s in Display(view["plugins"]).now(picture=(1366, 768)) if hasattr(s, "text")]
+
+    def row(view):  # the counter's row in the settings window
+        screen = Display(view["plugins"])
+        screen.press("Settings", (1366, 768))
+        return next(s for s in flat(screen.now(picture=(1366, 768))) if getattr(s, "text", "").removeprefix("▸ ") == "counter")
 
     def handles(view):  # the counter's alone, beside the toolbar's
         return [s for s in Display([p for p in view["plugins"] if p["name"] == "counter"]).now(picture=(1366, 768)) if getattr(s, "drag", None)]
@@ -318,7 +323,7 @@ def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
     drawn = rows(host, "counter")[0]
     assert drawn.startswith("states ") and drawn.endswith(" clicks 1") and counter["data"]["clicks"] == 1
     assert [s["text"] for s in counter["shapes"]] == ["counter on the game"]
-    assert not any(t.startswith("states ") or t in ("Count", "counter on the game") for t in texts(view)) and "counter: on" in texts(view)
+    assert not any(t.startswith("states ") or t in ("Count", "counter on the game") for t in texts(view)) and row(view).detail == "on, hidden"
     assert len(handles(view)) == 1  # the toolbar's
     host.send({"type": "setting", "owner": "counter", "name": "shown", "value": True})
     wait(lambda: entry(host, "counter")["shown"] is True)
