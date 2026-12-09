@@ -12,7 +12,7 @@ import math
 import os
 import re
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -182,27 +182,31 @@ def for_plugin(on: bool, declared: Iterable[Setting]) -> list[Setting]:
 
 
 def _short(value: Any, setting: Setting | None = None) -> Any:
-    """A number as the player would write it: 0.7934999999999999 becomes 0.7935, but 0.004 stays 0.004. Twelve significant
-    digits keep any number a player or a declaration would write. When the short form would fail the setting's own checks
-    (a minimum of 0.1 + 0.2, say), the number is written in full."""
+    """A number LeafPeek worked out, as the player would write it: 0.7934999999999999 becomes 0.7935, but 0.004 stays 0.004.
+    Twelve significant digits keep any number a player or a declaration would write. When the short form would fail the
+    setting's own checks (a minimum of 0.1 + 0.2, say), the number is written in full."""
     if not isinstance(value, float) or not math.isfinite(value) or value.is_integer():
         return value
     short = float(f"{value:.12g}")
     return short if setting is None or setting.fit(short)[0] else value
 
 
-def _line(name: Any, value: Any, setting: Setting | None = None) -> str:
-    value = _short(value, setting)
+def _line(name: Any, value: Any, setting: Setting | None = None, shorten: bool = False) -> str:
+    """One `name: value` line. The value is shortened only when `shorten` says so; otherwise it is written as it is."""
+    if shorten:
+        value = _short(value, setting)
     return yaml.safe_dump({name: value}, allow_unicode=True, default_flow_style=False, sort_keys=False, width=1_000_000).rstrip("\n")
 
 
-def render(title: str, settings: list[Setting], values: Mapping[str, Any], extras: Mapping[Any, Any]) -> str:
-    """The whole file: a comment above each setting, and names that are not declared kept at the end."""
+def render(title: str, settings: list[Setting], values: Mapping[str, Any], extras: Mapping[Any, Any], shorten: Collection[str] = ()) -> str:
+    """The whole file: a comment above each setting, and names that are not declared kept at the end. Only the numbers of the
+    settings named in `shorten` are shortened; every other value, and every name that is not declared, is written exactly as
+    it was read."""
     lines = [f"# Settings of {title}. LeafPeek made this file with the defaults.", *HEADER]
     for number, setting in enumerate(settings):
         if number == 0 or settings[number - 1].name in ADDED and setting.name not in ADDED:
             lines.append("")
-        lines += [setting.comment(), _line(setting.name, values[setting.name], setting)]
+        lines += [setting.comment(), _line(setting.name, values[setting.name], setting, setting.name in shorten)]
     if extras:
         lines += ["", NOT_DECLARED]
         for name, value in extras.items():
@@ -258,6 +262,7 @@ class File:
         self.values: dict[str, Any] = {s.name: s.default for s in self.settings}
         self._first = dict(first or {})
         self._extras: dict[Any, Any] = {}
+        self._worked_out: set[str] = set()  # settings whose value came from a display or a first value, so is shortened when written
         self._known: bytes | None = None  # what was last taken in or written; None while there is no file
         self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
@@ -273,6 +278,7 @@ class File:
             for name, value in self._first.items():
                 if name in self.by_name and (fitting := self.by_name[name].fit(value))[0]:
                     self.values[name] = fitting[1]
+                    self._worked_out.add(name)
             return self._save()
         self._known = data
         found, why = parse(data)
@@ -299,7 +305,7 @@ class File:
         before = dict(self.values)
         if data is None:  # deleted: back to the defaults, but a plugin stays started or not as the player chose
             self.values = {s.name: s.default for s in self.settings} | ({"started": before["started"]} if "started" in before else {})
-            self._extras, self._broken = {}, False
+            self._extras, self._broken, self._worked_out = {}, False, set()
             problems = self._save()
         else:
             self._known = data
@@ -314,8 +320,9 @@ class File:
     def set(self, name: str, value: Any) -> tuple[dict[str, Any], list[str]]:
         """A change from a display, of a value already checked. A change the player made in the file meanwhile is taken in first."""
         before = dict(self.values)
-        problems = self._refresh()
+        problems = self._refresh()  # taking in the player's edit empties `_worked_out`, so `name` is added after it
         self.values[name] = value
+        self._worked_out.add(name)
         return self._changes(before), problems + self._save()
 
     def _changes(self, before: Mapping[str, Any]) -> dict[str, Any]:
@@ -332,7 +339,7 @@ class File:
             values[setting.name] = value if fits else setting.default
             if not fits:
                 problems.append(problem(self.label, setting, found[setting.name]))
-        self.values, self._extras = values, {k: v for k, v in found.items() if k not in self.by_name}
+        self.values, self._extras, self._worked_out = values, {k: v for k, v in found.items() if k not in self.by_name}, set()
         return problems, missing
 
     def _read(self) -> tuple[bytes | None, str]:
@@ -379,7 +386,7 @@ class File:
         """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
         if self._broken:  # nothing the player wrote is thrown away: only _refresh may move it aside
             return []
-        data = render(self.title, self.settings, self.values, self._extras).encode("utf-8")
+        data = render(self.title, self.settings, self.values, self._extras, shorten=self._worked_out).encode("utf-8")
         temporary = self.path.with_name(f".{self.path.name}.tmp")
         error: OSError | None = None
         try:

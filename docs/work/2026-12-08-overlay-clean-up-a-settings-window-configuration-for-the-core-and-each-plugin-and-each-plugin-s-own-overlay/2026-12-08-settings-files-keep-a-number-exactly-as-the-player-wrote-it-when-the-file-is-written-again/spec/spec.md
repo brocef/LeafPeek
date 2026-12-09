@@ -50,6 +50,8 @@ reads back as the same number. Checked with the project's PyYAML: `0.12345678901
   as the float it was read as (`0.12345678901234568`). Keeping the characters would need a YAML library that keeps the
   text of each value, which LeafPeek does not use; the file's own header already says LeafPeek writes it again and does
   not keep the player's comments (`settings.py:33-37`).
+- A whole number above 2^53 typed into a `number` setting is kept as the float it becomes (9007199254740993 becomes
+  9007199254740992.0), which is the same number in the accepted meaning (added after plan review 1).
 - Text the player meant as a number but that YAML reads as text (`1e-3`, which PyYAML reads as the text "1e-3"
   because it has no dot). That is reported today as a value that does not fit (`settings.py:101-102`); unchanged.
 - Numbers inside a list or a mapping kept under "Not a setting of this version". `_short` never looked inside them

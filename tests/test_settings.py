@@ -335,9 +335,30 @@ def small_file(folder, declaration):
     return settings.File(folder / "small.yaml", "small.yaml", "Small", found, sleep=lambda seconds: None)
 
 
-@pytest.mark.parametrize("default", [0.004, 0.000125, 12345.678])
+def ratio_file(folder, first=None):
+    found, problems = settings.declarations({"ratio": {"type": "number", "default": 0.5, "minimum": 0, "maximum": 1, "description": "Ratio."},
+                                             "rows": {"type": "integer", "default": 3, "minimum": 1, "maximum": 30, "description": "Rows."}}, "tester")
+    assert problems == []
+    return settings.File(folder / "ratio.yaml", "ratio.yaml", "Ratio", found, first=first, sleep=lambda seconds: None)
+
+
+def test_a_setting_of_another_version_is_kept_exactly(tmp_path):
+    """A name that is not a setting of this version is written back exactly as it was read, digits included."""
+    file = ratio_file(tmp_path)
+    write(file, "rows: 3\nold_ratio: 0.123456789012349\n")
+    assert file.open() == []
+    lines = file.path.read_text(encoding="utf-8").splitlines()
+    assert lines[lines.index(settings.NOT_DECLARED) + 1] == "old_ratio: 0.123456789012349"
+    file.set("rows", 4)
+    lines = file.path.read_text(encoding="utf-8").splitlines()
+    assert lines[lines.index(settings.NOT_DECLARED) + 1] == "old_ratio: 0.123456789012349"
+    assert on_disk(file)["old_ratio"] == 0.123456789012349
+
+
+@pytest.mark.parametrize("default", [0.004, 0.000125, 12345.678, 0.7934999999999999])
 def test_a_number_is_written_with_its_meaning(tmp_path, default):
-    """Finding B: a small default is not rounded away, so the file made with the defaults reads back with no problems."""
+    """Finding B: a small default is not rounded away, so the file made with the defaults reads back with no problems. A
+    declared default is written as declared, digits included (0.7934999999999999 is not shortened)."""
     file = small_file(tmp_path, {"type": "number", "default": default, "minimum": 0, "description": "Small."})
     assert file.open() == []
     assert on_disk(file) == {"small": default}
@@ -346,17 +367,67 @@ def test_a_number_is_written_with_its_meaning(tmp_path, default):
 
 
 def test_a_number_with_a_long_tail_is_written_short():
+    """Only the settings named in `shorten` are shortened; any other number is written exactly."""
     every = settings.declarations({"scale": GOOD["scale"]}, "tester")[0]
-    assert "scale: 0.7935\n" in settings.render("Tester", every, {"scale": 0.7934999999999999}, {})
+    assert "scale: 0.7935\n" in settings.render("Tester", every, {"scale": 0.7934999999999999}, {}, shorten={"scale"})
+    assert "scale: 0.7934999999999999\n" in settings.render("Tester", every, {"scale": 0.7934999999999999}, {})
 
 
 def test_a_written_number_always_passes_its_own_setting_s_checks(tmp_path):
-    """Finding B: 0.1 + 0.2 is 0.30000000000000004; written short it would fall below its own minimum."""
+    """Finding B: 0.1 + 0.2 is 0.30000000000000004; written short it would fall below its own minimum. It goes through a
+    display's change, because only a number LeafPeek worked out is shortened, and a default is not."""
     lowest = 0.1 + 0.2
-    file = small_file(tmp_path, {"type": "number", "default": lowest, "minimum": lowest, "description": "Small."})
+    declaration = {"type": "number", "default": 0.5, "minimum": lowest, "description": "Small."}
+    file = small_file(tmp_path, declaration)
     assert file.open() == []
-    again = small_file(tmp_path, {"type": "number", "default": lowest, "minimum": lowest, "description": "Small."})
+    file.set("small", lowest)
+    assert on_disk(file) == {"small": lowest}
+    again = small_file(tmp_path, declaration)
     assert again.open() == [] and again.values == {"small": lowest}
+
+
+def test_a_number_the_player_typed_is_written_back_exactly(tmp_path):
+    file = ratio_file(tmp_path)
+    write(file, "ratio: 0.123456789012349\nrows: 3\n")
+    assert file.open() == []
+    file.set("rows", 4)
+    assert "ratio: 0.123456789012349\n" in file.path.read_text(encoding="utf-8")
+    assert on_disk(file)["ratio"] == 0.123456789012349
+
+
+def test_a_number_leafpeek_worked_out_is_written_short(tmp_path):
+    """A display's change, and a first value, are shortened in the file but kept in full in `values`."""
+    file = ratio_file(tmp_path)
+    assert file.open() == []
+    file.set("ratio", 0.7934999999999999)
+    assert "ratio: 0.7935\n" in file.path.read_text(encoding="utf-8")
+    assert file.values["ratio"] == 0.7934999999999999
+    folder = tmp_path / "first"
+    first = ratio_file(folder, first={"ratio": 0.7934999999999999})
+    assert first.open() == []
+    assert "ratio: 0.7935\n" in first.path.read_text(encoding="utf-8")
+
+
+def test_a_number_the_player_typed_over_a_display_s_change_is_kept_exactly(tmp_path):
+    file = ratio_file(tmp_path)
+    assert file.open() == []
+    file.set("ratio", 0.7934999999999999)
+    write(file, file.path.read_text(encoding="utf-8").replace("ratio: 0.7935", "ratio: 0.123456789012349"))
+    file.set("rows", 5)
+    assert "ratio: 0.123456789012349\n" in file.path.read_text(encoding="utf-8")
+    assert file.values["ratio"] == 0.123456789012349
+
+
+def test_a_deleted_file_is_written_again_with_the_defaults_in_full(tmp_path):
+    """After a deleted file goes back to the defaults, no setting counts as worked out any more."""
+    file = small_file(tmp_path, {"type": "number", "default": 0.7934999999999999, "minimum": 0, "description": "Small."})
+    assert file.open() == []
+    file.set("small", 0.5)
+    file.path.unlink()
+    assert file.check(10.0) == ({}, [])
+    changes, problems = file.check(20.0)
+    assert changes == {"small": 0.7934999999999999} and problems == []
+    assert "small: 0.7934999999999999\n" in file.path.read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a file without read permission")

@@ -83,7 +83,7 @@ none declared. Its standing rules were checked:
   describe how numbers are written. No change.
 - Capabilities ledger: no change (spec, "Capability changes"); `capabilities.yaml` is empty.
 - Taxonomy: no change.
-- `docs/plugins.md`, "Settings" (lines 64-73): after the paragraph's last sentence, which ends "is first kept beside it
+- `docs/plugins.md`, "Settings" (lines 66-73): after the paragraph's last sentence, which ends "is first kept beside it
   as `<name>.broken-<time>.yaml`." (line 73), add: "The values are kept as they were read, numbers included, and so are names that are not
   settings of this version; only a number LeafPeek worked out itself, such as the text size after a click, is written
   with at most 12 significant digits." (spec criterion 8). Done when the sentence is there and reads in the paragraph's
@@ -100,6 +100,24 @@ none declared. Its standing rules were checked:
 - The real overlay writing `settings/core.yaml` after a click (the QA plan's scenarios 1-3) needs the game and the
   owner; the tests check the same paths through `File` but not the overlay's buttons. Per the project's practice, that
   is left to the owner's QA at the end of the epic.
+
+## Changes after plan review 1
+
+The plan review (comment 2026-12-09T16:44:48Z) found no blocking defect; the orchestrator decided its open questions
+("exactly" means the same number; declared defaults are written as declared; a value from a display counts as worked
+out) and asked for four additions, all made in implement round 1:
+
+1. A test of goal 2: `test_a_number_is_written_with_its_meaning` (`tests/test_settings.py`) also runs with a default of
+   0.7934999999999999 (minimum 0), and expects it in full in the file.
+2. A test that the deleted-file branch of `check` empties `_worked_out`:
+   `test_a_deleted_file_is_written_again_with_the_defaults_in_full` sets a setting with default 0.7934999999999999 from a
+   display (to 0.5), deletes the file, runs `check` twice, and expects the default in full in the file.
+3. The line range of `docs/plugins.md`'s "Settings" paragraph in step 3 is corrected to 66-73 (it said 64-73).
+4. The spec's non-goals gain one sentence: a whole number above 2^53 typed into a `number` setting is kept as the float
+   it becomes (9007199254740993 becomes 9007199254740992.0), the same number in the accepted meaning.
+
+A crash on a whole number too large for a float (OverflowError in `Setting.fit` and `_declaration`) is older than this
+item and is filed separately; it is not fixed here.
 
 ## Traceability
 

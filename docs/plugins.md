@@ -70,7 +70,9 @@ takes the change in within about 3 seconds (once the file has stayed the same fo
 is replaced by its default for this run, and a file it cannot read keeps the values it had; either is written in the log and shown
 on the overlay for 10 seconds, and LeafPeek goes on. A deleted file is written again. LeafPeek writes a file again when a setting is
 changed from a display, so a player's own comments in it are not kept; a file that cannot be read is first kept beside it as
-`<name>.broken-<time>.yaml`.
+`<name>.broken-<time>.yaml`. The values are kept as they were read, numbers included, and so are names that are not settings of
+this version; only a number LeafPeek worked out itself, such as the text size after a click, is written with at most 12 significant
+digits.
 
 **Declaring.** Under `settings:` in `plugin.yaml`, each name has:
 
@@ -121,6 +123,8 @@ scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpe
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
 
+When a plugin ends, however it ends (turned off, crashed, hung, too slow, or LeafPeek shutting down), every program it started that is still in its process group is ended with it. They are ended at once, with no chance to save (on a Mac, with `SIGKILL`), as soon as the plugin's own program has ended, often well before its 2 seconds are up. So a plugin that starts a helper program must wait for that program to finish before it ends. A program that puts itself in a session of its own is not ended, and nothing it writes reaches the plugin's log.
+
 ## Logs
 
 Everything a plugin writes on standard error, `print` included (the plugin library sends `print` there, so that it cannot get between
@@ -133,7 +137,9 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
   protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
   within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
   so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off
-  after 5 crashes in 10 minutes`. The core's log says the same, naming the plugin and its log.
+  after 5 crashes in 10 minutes`. The core's log says the same, naming the plugin and its log. LeafPeek's line about how a run ended
+  is the last line of that run: nothing that run, or a program it started, writes afterwards is added (for a run turned off, nothing
+  it writes later than 1 second after it ended).
 - **A line is at most 2,000 letters**; the rest is cut, and the line ends with `… (cut)`. Bytes that are not UTF-8 become replacement
   marks. Plugins are started with `PYTHONUTF8=1`, so a Python plugin writes UTF-8 on Windows too. The home folder is written as `~`.
 - **A log is kept to a size**: when it would grow past `log_file_kb` kilobytes (1024 unless the core's settings say otherwise), it becomes
