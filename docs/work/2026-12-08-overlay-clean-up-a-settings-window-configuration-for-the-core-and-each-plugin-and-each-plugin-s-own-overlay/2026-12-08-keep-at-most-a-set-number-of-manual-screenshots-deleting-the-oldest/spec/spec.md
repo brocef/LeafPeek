@@ -23,7 +23,7 @@ Words used here:
   `saved with the overlay's Capture button` (`leafpeek/frames/clips.py:90`).
 - **Debug picture**: what `leafpeek run` saves when reading fails: `<data folder>/debug/<time>-<what failed>.png` and,
   beside it, the same name ending in `.json` (`leafpeek/frames/debug.py:17-39`, called from
-  `leafpeek/host/diagnostics.py:73-82`).
+  `leafpeek/host/diagnostics.py:74-85`).
 - **Sorted**: given a category, by `leafpeek recording describe` (written to the recording's `about.json`,
   `leafpeek/frames/cutting.py:66-72`) or by `leafpeek recording cut` (written in the part's header,
   `leafpeek/frames/cutting.py:45`). `docs/recordings.md` asks for captures to be sorted "like any recording".
@@ -141,13 +141,22 @@ Deleting a capture never damages a part cut from it: `cut` gives the part its ow
 
 ### What counts as one debug picture
 
-One debug picture is the files directly inside `<data folder>/debug` whose names, without `.png` or `.json`, are the
-same and match `YYYYMMDD-HHMMSS-ffffff-<what>` (made since microseconds were added, `debug.py:20`) or
-`YYYYMMDD-HHMMSS-<what>` (older ones on disk, such as `20261203-210514-item`), with a real date and time. Both files
-are one picture: they are counted once and deleted together. A `.png` without its `.json`, or the reverse (a write that
-failed half-way, `debug.py:22-26`), counts as one picture too. Files with other names or endings, and anything in a
-folder inside `debug`, are neither counted nor deleted: **moving a picture into a folder inside `debug`, or renaming
-it, is how the owner keeps it.** The picture just written passes its own path to the limit and is never deleted.
+One debug picture is the regular files (not symbolic links) directly inside `<data folder>/debug` whose names, without
+`.png` or `.json`, are the same, with a real date and time in the name, and **both files exist**, the `.png` and the
+`.json` (strengthened after plan review 1). The name has one of two shapes:
+
+- today's shape, `YYYYMMDD-HHMMSS-ffffff-<what>` (made since microseconds were added, `debug.py:20`); or
+- the older shape, `YYYYMMDD-HHMMSS-<what>` (older ones on disk, such as `20261203-210514-item`).
+
+Both files are one picture: they are counted once and deleted together. A `.png` of either shape without its `.json`, or
+the reverse (a write that failed half-way, `debug.py:22-26`, or a picture still being written), is **neither counted
+nor deleted**: a name alone is not enough evidence that LeafPeek made the file, since the data folder can be moved to a
+folder of the player's own (`data_folder` setting) that may already hold a `debug` folder. Such a lone file stays until
+it is deleted by hand. Checked on 2026-12-09 on the owner's computer (names listed only): `~/LeafPeekData/debug` holds
+150 files, 75 `.png` and 75 `.json` and nothing else; 146 have today's shape and 4 the older shape, and every one has
+its partner, so all 75 pictures count under this rule. Files with other names or endings, and anything in a folder
+inside `debug`, are neither counted nor deleted: **moving a picture into a folder inside `debug`, or renaming it, is how
+the owner keeps it.** The picture just written passes its own path to the limit and is never deleted.
 
 ### How "oldest" is decided
 
@@ -187,7 +196,7 @@ application**):
   (`leafpeek/tools/run.py:28-40`);
 - **after each capture is written** in full, on the capture's own thread (after `told = f"saved {name}"`,
   `clips.py:104`), for captures, passing the capture's name (rule 6); a capture that failed to write deletes nothing;
-- **after each debug picture is written** in full, on its own thread (`diagnostics.py:76-80`), for debug pictures,
+- **after each debug picture is written** in full, on its own thread (`diagnostics.py:78-85`), for debug pictures,
   passing the picture's path.
 
 **At most 10 per application** (decision 8): one start deletes at most 10 captures and 10 debug pictures, and one save
@@ -199,7 +208,7 @@ Changing either setting while LeafPeek runs deletes nothing at that moment: the 
 debug picture or start. This is what "applies at once" means for these two (configuration part, "What changes when").
 
 Within one process, applying a limit to one folder is done by one thread at a time (a lock), so two captures in the
-same second do not both delete. A capture whose name is taken but whose picture is still being written by another
+same second do not both delete. Two `leafpeek run`s on the same data folder at once are not prevented (see Risks). A capture whose name is taken but whose picture is still being written by another
 click (`clips.py:84-90`, written at `103`) has no frame entry yet, so it is skipped (rule 4).
 
 Only the data folder in use is touched. If the owner moves the data folder (`data_folder` setting), the old one is
@@ -232,7 +241,8 @@ is and logged. Leftovers do not count toward the 10. (Spec review 2, finding 2: 
 rule 4 because it was half-deleted would have been renamed back.)
 
 Debug pictures are single files: each is deleted directly, the `.png` first and then the `.json`, so a deletion that
-stops half-way leaves a lone `.json`, which counts as one picture and goes at a later application.
+stops half-way leaves only the small `.json`. That lone `.json` no longer has its partner, so it is not counted and is
+kept (a few hundred bytes) until deleted by hand.
 
 Files are deleted, not moved to the system's Trash (Non-goals).
 
@@ -247,7 +257,9 @@ the limit.
 ### The log
 
 Each application that deletes something writes one line through the `leafpeek` logger, which the logs part sends to
-`<data folder>/logs/core.log`, naming the folder, the number kept and each name deleted, for example
+`<data folder>/logs/core.log`, naming the kind (captures or debug pictures), the number kept and each name deleted,
+but never a path (the plan's decision 8: no log line here writes a path; the logs part's start line already says
+where the data folder is), for example
 `kept 1000 captures; deleted the oldest: capture-20261201-000001` (an example name already on the guard test's list).
 When the bound of 10 stops it short, the line says so (for example `… 10 deleted, 5 more over the limit are left for
 later`). An application that deletes nothing writes nothing. A capture that could not be renamed back (below) gets a
@@ -350,7 +362,9 @@ changes to the folders through one small function of its own (for example `_remo
 to its dot name, deletes a dot folder, or deletes a debug picture file); the fixture swaps that function (with
 `monkeypatch`) for one that raises an error which is **not** an `OSError`, so the limit's own handling of files that
 cannot be deleted ("Failure", which catches `OSError`) does not swallow it, and the test fails at once, naming the
-path. Unmarked tests keep the real function, since their data folder is a temporary one.
+path. Unmarked tests keep the real function, since their data folder is a temporary one. (The plan, after plan
+review 1, makes this stronger: a guard for the whole test session refuses any change outside the tests' temporary
+folders, for every test, with an error that is not even an `Exception`; see its step 2.)
 
 Paths worked out when a file is imported (for example `SMOKE = data.recording_path(…)`,
 `tests/test_events_command.py:57`) are fixed before any fixture runs, so they keep pointing at the owner's folder; but
@@ -427,8 +441,8 @@ pictures; none opens the owner's folder except the guard test in 11.
    `frames/000001.png` reads with `cv2.imread`) after the capture is deleted by the limit.
 6. **Debug pictures.** With `debug_pictures_kept` 2 and three pictures (each a `.png` and `.json`, one with the older
    name without microseconds, older than the rest), saving one more with `debug.save` and its thread leaves the newest
-   two pictures, both files of each; the deleted ones leave neither file. A lone `.png` without `.json` counts as one
-   picture and is deleted alone. `debug/keep/x.png`, `debug/notes.txt` and `debug/renamed.png` are never deleted.
+   two pictures, both files of each; the deleted ones leave neither file. A lone `.png` without its `.json`, and a lone
+   `.json` without its `.png`, of either name shape, are neither counted nor deleted. `debug/keep/x.png`, `debug/notes.txt` and `debug/renamed.png` are never deleted.
 7. **At start.** `leafpeek run`'s start (tested through the function it calls, without the game) applies both limits
    to what is already in the folders, before the first picture is taken.
 8. **At most 10 at a time.** With the limit 5 and 25 unsorted captures, one application deletes exactly the 10
@@ -496,6 +510,14 @@ pictures; none opens the owner's folder except the guard test in 11.
   state a size, since it depends on the screen.
 - **Other programs writing into `recordings` or `debug`** (for example the owner copying captures back from a backup
   with new file times): ordering by name keeps this right; a copy under a new name is kept, by rule 2.
+- **Two `leafpeek run`s on the same data folder at once are not prevented.** There is no lock between processes, only
+  one per kind within a process. Plan review 1 traced the races this allows (both choosing the same capture, one
+  renaming it while the other checks it, both handling the same leftover) and found none that deletes anything the
+  rules had not already chosen: a rename or delete that the other process already made fails with an `OSError`,
+  which is skipped and logged. Accepted as it is.
+- **A lone debug-picture file is kept for ever** (a `.png` whose `.json` was never written, or the `.json` left by a
+  deletion that stopped half-way): by the strengthened rule it is not counted. This only ever keeps more, never
+  deletes more; such a file can be deleted by hand.
 - **This depends on the configuration part** for reading the values **and on the logs part** for the log file. The item
   is blocked by both, and the plan orders this part after them.
 
@@ -584,3 +606,21 @@ Found while writing the plan (plan decisions 6 and 11), each checked against the
    the newest three by name remain.
 3. Criterion 8: the last clause now follows the rules: 10 deleted, then 10, leaving 5 at the limit; a capture after
    that counts 6 and deletes 1.
+
+## Changes after plan review 1
+
+The orchestrator's decisions on plan review 1 that change this spec (the plan's own changes are in its section of the
+same name):
+
+1. **Debug pictures count by name and partner** (finding N1): a `.png` or `.json` counts only when the other file of
+   the pair exists, for both name shapes (the orchestrator's decision after the review). A lone file is now kept, not deleted
+   ("What counts as one debug picture", "How a capture is deleted", criterion 6, Risks). Checked against the owner's
+   `~/LeafPeekData/debug` on 2026-12-09 (names listed only): all 150 files (75 pictures, 146 files of today's shape and
+   4 of the older shape, each with its partner) count under the new rule.
+2. **Two `leafpeek run`s at once** (finding N2): the Risks now say plainly that this is not prevented, and that the
+   races traced delete nothing not already chosen; the spec makes no claim that one process uses one data folder.
+3. **The log line names no path** (minor finding): "The log" said the line names the folder; it now names the kind,
+   the number kept and the names, as the plan's decision 8 says.
+4. Line numbers in `leafpeek/host/diagnostics.py` brought up to date (74-85 and 78-85), and a pointer added under
+   "Tests never touch the owner's data folder" to the plan's stronger guard (finding B1), so the two documents do not
+   disagree.
