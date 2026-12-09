@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Plugins: end a crashed plugin''s child processes, so nothing writes to its
   log after it has ended'
-stage: request
+stage: implement
 priority: low
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
