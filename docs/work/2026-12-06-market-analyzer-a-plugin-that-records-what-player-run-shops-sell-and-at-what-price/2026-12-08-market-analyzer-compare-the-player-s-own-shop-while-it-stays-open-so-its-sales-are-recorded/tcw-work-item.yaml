@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Market Analyzer: compare the player''s own shop while it stays open, so its
   sales are recorded'
-stage: implement
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

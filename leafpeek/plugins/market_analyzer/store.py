@@ -54,7 +54,8 @@ class Store:
         self._db.close()
 
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
-        """Writes a visit with its listings and sales, replacing what was written of it before."""
+        """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the
+        visit began, the first sight of the shop since the visit it is compared with."""
         with self._db:
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
@@ -70,7 +71,7 @@ class Store:
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
             self._db.executemany("insert into sales values (?, ?, ?, ?, ?, ?, ?)",
-                                 [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.seen) for s in sales])
+                                 [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started) for s in sales])
         self.changes += 1
 
     def previous(self, visit: Visit) -> Counter | None:

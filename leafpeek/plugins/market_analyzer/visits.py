@@ -1,10 +1,17 @@
 """Visits to player shops: one shop window from when it opens to when it closes, gathered from every picture of it, and
-the sales since the same shop's previous visit (the work item's spec has the rules and where they come from)."""
+the sales since the same shop's previous visit (the work item's spec has the rules and where they come from).
+
+The player's own shop stays open for long stretches, so its visit is cut into parts while it is open: each part is a
+visit record of its own, compared with the part before it. The visit keeps a top view, the rows of the list's first
+places as two pictures in a row showing the first row read them alike, place by place. A cut happens only when that
+view changes: a picture at the top shows a change, and the next such picture shows the same change, with every changed
+place read in both. No reading from a single picture enters the view or the rows a part is compared by (work item
+2026-12-08-market-analyzer-compare-the-player-s-own-shop-while-it-stays-open-so-its-sales-are-recorded)."""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -12,6 +19,7 @@ GONE = 2.0  # seconds without the shop window that end a visit
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
 JOIN = 60.0  # seconds within which the same shop seen again continues its visit
 LONGEST = 300.0  # but not a visit that began this long ago, so looking in again and again does not make one endless visit
+SAME, IN_PLACE, OTHERWISE = "same", "changed in place", "changed otherwise"  # a picture at the top of a list, against the last
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,71 @@ def rows_of(value: Mapping[str, Any]) -> list[Row]:
     return [row for raw in value.get("rows") or () if (row := row_of(raw)) is not None]
 
 
+Picture = list  # the rows of one picture place by place, each a Row or None where it is not read
+
+
+def change(before: Picture | None, now: Picture) -> str:
+    """How a picture showing the list's first row differs from an earlier one, over the places read in both: SAME, IN_PLACE
+    (every place the same item at the same price and bundle, and as many places, but a count or sold mark differs) or
+    OTHERWISE (another item, price or bundle at a place, or another number of places). Nothing before is the same."""
+    if before is None:
+        return SAME
+    if len(before) != len(now):
+        return OTHERWISE
+    found = SAME
+    for old, new in zip(before, now):
+        if old is None or new is None:
+            continue
+        if (old.name, old.price, old.per_bundle) != (new.name, new.price, new.per_bundle):
+            return OTHERWISE
+        if (old.count, old.sold) != (new.count, new.sold):
+            found = IN_PLACE
+    return found
+
+
+def _shows(row: Row) -> tuple:
+    return row.name, row.price, row.per_bundle, row.count, row.sold
+
+
+def news(top: Picture | None, now: Picture) -> bool:
+    """Whether a picture at the top reads anything the top view does not hold: a place showing other than the view, a
+    place the view has never taken, or another number of places. A place it does not read is no news."""
+    if top is None or len(top) != len(now):
+        return True
+    return any(new is not None and (old is None or _shows(old) != _shows(new)) for old, new in zip(top, now))
+
+
+def confirmed(top: Picture | None, held: Picture, now: Picture) -> Picture | None:
+    """The top view as two pictures in a row at the top, `held` and then `now`, leave it, or None when they do not agree.
+
+    A place read in both takes that reading, and the two must show the same there. A place read in only one keeps what
+    the view holds; but if the view holds a row there and that one picture shows otherwise, the change is not confirmed
+    (None), since a change must be read in both. So a change seen in one picture with another place covered, and another
+    change seen in the next with the first place covered, is not one change seen twice; and a place never read before
+    takes its first reading only when two pictures in a row show it. With no view, or another number of places than it,
+    no place is known: only places read in both are taken."""
+    if len(held) != len(now):
+        return None
+    known = top is not None and len(top) == len(now)
+    view: Picture = []
+    for i, (old, new) in enumerate(zip(held, now)):
+        before = top[i] if known else None
+        if old is not None and new is not None:
+            if _shows(old) != _shows(new):
+                return None
+            view.append(new)
+        elif before is not None and any(r is not None and _shows(r) != _shows(before) for r in (old, new)):
+            return None
+        else:
+            view.append(before)
+    return view
+
+
+def own_shop(visit: Visit) -> bool:
+    """The visits cut into parts while open: the player's own shop, once the character's name says so."""
+    return visit.own is True
+
+
 @dataclass
 class Visit:
     seller: str
@@ -75,6 +148,12 @@ class Visit:
     number: int | None = None  # its record in the store, once written
     written: float = float("-inf")
     player: str | None = None  # the character's name, as last known during the visit, with I and l as one letter
+    top: Picture | None = None  # the top view: the rows of the list's first places, each read alike in two pictures in a row
+    held: tuple[float, Picture] | None = None  # a picture at the top with news for the view, with its time, until confirmed
+    last: Counter = field(default_factory=Counter)  # the rows read in the visit's newest picture
+    steady: Counter = field(default_factory=Counter)  # as `rows`, but only rows read alike in two pictures in a row
+    parted: bool = False  # whether it is cut into parts while open, from the first picture that said so
+    compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
 
     @property
     def own(self) -> bool | None:
@@ -82,9 +161,10 @@ class Visit:
         read only after the visit began."""
         return own(self.seller, self.player)
 
-    def add(self, rows: Iterable[Row]) -> None:
+    def add(self, rows: Iterable[Row], into: Counter | None = None) -> None:
+        into = self.rows if into is None else into
         for row, times in Counter(rows).items():
-            self.rows[row] = max(self.rows[row], times)
+            into[row] = max(into[row], times)
 
 
 class Visits:
@@ -92,9 +172,12 @@ class Visits:
 
     A shop seen again within `JOIN` seconds of the end of its visit continues that visit, so a visit split in two (its
     window hidden for a moment, or another shop looked at in between) is not compared with its own first half; but only
-    while the visit began less than `LONGEST` seconds ago, or a shop looked into every minute would never be compared."""
+    while the visit began less than `LONGEST` seconds ago, or a shop looked into every minute would never be compared.
 
-    def __init__(self) -> None:
+    `parted` says which visits are cut into parts while open (by default the player's own shop)."""
+
+    def __init__(self, parted: Callable[[Visit], bool] = own_shop) -> None:
+        self.parted = parted
         self.open: Visit | None = None
         self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server
 
@@ -120,16 +203,60 @@ class Visits:
                 else:
                     self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
             visit = self.open
-            visit.add(rows_of(value))
             visit.seen, visit.title = now, value.get("title") or visit.title
             visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
             visit.player = context.get("character") or visit.player
+            picture: Picture = [row_of(raw) for raw in value.get("rows") or ()]
+            read = Counter(row for row in picture if row is not None)
+            twice = read & visit.last  # the rows this picture and the one before both show
+            if not self.parted(visit):
+                rows = read
+                visit.add(twice.elements(), visit.steady)
+            else:
+                if not visit.parted:  # from now on a row joins only once read alike in two pictures in a row, so the
+                    visit.parted, visit.rows = True, Counter(visit.steady)  # rows gathered before are kept only if they were
+                if value.get("first_row_visible") is True:
+                    visit, rows = self._at_top(visit, picture, now, out)
+                else:  # not at the top (scrolled, or the scroll bar not read)
+                    rows = twice
+            visit.last = read
+            visit.add(rows.elements())
             if now - visit.written >= WRITE_EVERY:
                 visit.written = now
                 out.append((visit, False))
         elif self.open is not None and now - self.open.seen >= GONE:
             self._end(out)
         return out
+
+    def _at_top(self, visit: Visit, picture: Picture, now: float, out: list[tuple[Visit, bool]]) -> tuple[Visit, Counter]:
+        """A picture of a visit cut into parts that shows the list's first row: the visit it belongs to and the rows to
+        gather, which are the top view's rows, never the picture's own. A picture with news for the view (`news`) is held
+        back until the next picture at the top agrees with it (`confirmed`). Then the view takes what both read; if that
+        changes a place the view held, the part is written as finished and the next part begins with the new view. A
+        picture with no news drops a held one (a misreading in one picture makes nothing); one with news that does not
+        confirm the held one is held in its place."""
+        view = None if visit.held is None else confirmed(visit.top, visit.held[1], picture)
+        if view is None:
+            visit.held = (now, picture) if news(visit.top, picture) else None
+            return visit, self._rows(visit.top if visit.held is None else None)
+        began, held = visit.held
+        visit.held = None
+        found = SAME if visit.top is None else change(visit.top, view)
+        if found == SAME:  # only places never read before are taken
+            visit.top = view
+            return visit, self._rows(view)
+        if found == OTHERWISE:  # the list itself changed: what the old view held at an unread place is not kept
+            view = [new if old is not None and new is not None else None for old, new in zip(held, picture)]
+        visit.seen = began  # the part lasted until the change was first seen
+        out.append((visit, True))
+        part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
+                     top=view, compared=found == IN_PLACE, parted=True)
+        self.open = part
+        return part, self._rows(view)
+
+    @staticmethod
+    def _rows(view: Picture | None) -> Counter:
+        return Counter(row for row in view or () if row is not None)
 
 
 def _stock(rows: Counter, name: str, each: float) -> int:
