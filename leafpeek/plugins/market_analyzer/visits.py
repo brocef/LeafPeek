@@ -15,6 +15,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from leafpeek.plugin import same_name
+
 GONE = 2.0  # seconds without the shop window that end a visit
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
 JOIN = 60.0  # seconds within which the same shop seen again continues its visit
@@ -59,10 +61,9 @@ def row_of(row: Mapping[str, Any] | None) -> Row | None:
 
 
 def own(seller: str | None, player: str | None) -> bool | None:
-    """Whether a shop is the player's own: its seller is the character's name. `player` is the name as the status bar offers
-    it (`character_name_folded`), with every capital I written as a lowercase l, since the two letters have the same pixels;
-    the seller is written the same way to compare them. None when either name is not known."""
-    return None if not seller or not player else seller.replace("I", "l") == player
+    """Whether a shop is the player's own: its seller is the character's name (`player`, as `character_name_folded` gives
+    it), compared by `leafpeek.plugin.same_name`. None when either name is not known."""
+    return same_name(seller, player)
 
 
 def rows_of(value: Mapping[str, Any]) -> list[Row]:

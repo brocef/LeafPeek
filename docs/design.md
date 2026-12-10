@@ -587,7 +587,8 @@ These ship with the framework and are added through the same extension interface
   level, HP (current/max), MP (current/max), character name and job. A name with a capital I or a lowercase l is not read
   as `character_name` (the two letters have the same pixels); `character_name_folded` gives every name with each I written
   as l, read for such names too, for plugins that compare the name with another written the same way (the Market
-  Analyzer's own shop). It makes no events.
+  Analyzer's own shop); the plugin library's `same_name` does that comparison, so every plugin uses one rule. It makes no
+  events.
 - **Minimap**: the map, as one value, `map`: the `Map` from the table of the game's maps (`leafpeek/tables/maps.json`, with its
   ID, name, street, region and whether it is a town), or a `MapTitle` with every ID when maps share the title, such as Hidden
   Street's "Coconut Harvest". The minimap is found by its "WORLD" button, and its state by the "–" and "+" beside it. Minimized,

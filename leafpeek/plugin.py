@@ -32,7 +32,7 @@ from typing import Any
 
 from leafpeek.overlay import Box, Line, Text
 
-__all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value"]
+__all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value", "same_name"]
 SHAPES = {"box": Box, "line": Line, "text": Text}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 NAMES = {kind: name for name, kind in SHAPES.items()}
@@ -95,6 +95,15 @@ class Row:
 
     def __init__(self, *parts: str | Button, colour: str = "#ffe060") -> None:
         self.parts, self.colour = parts, colour
+
+
+def same_name(name: str | None, folded: str | None) -> bool | None:
+    """Whether two names are the same once every capital I in each is written as a lowercase l, since the status bar's
+    font gives the two letters the same pixels. `folded` is usually `character_name_folded`; `name` another name read with
+    the letters told apart, such as a player shop's seller. None when either is missing or empty."""
+    if not name or not folded:
+        return None
+    return name.replace("I", "l") == folded.replace("I", "l")
 
 
 class Plugin:

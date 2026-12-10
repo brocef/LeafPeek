@@ -13,6 +13,7 @@ from leafpeek.engine.state import Event
 from leafpeek.engine.subscriptions import Subscriptions
 from leafpeek.host import plugins as host
 from leafpeek.overlay import Text
+from leafpeek.plugin import same_name
 
 FOLDER = Path(__file__).parent / "plugins"
 STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible": True}}, "areas": {}, "scale": 1, "text_size": 1.0}
@@ -649,3 +650,13 @@ def test_a_run_turned_off_is_silenced_once_its_output_had_its_time(start, tmp_pa
     time.sleep(0.5)
     assert alive(pid)  # still writing all the while
     assert log_of(tmp_path, "escapes") == text
+
+
+@pytest.mark.parametrize("name, folded, expected", [
+    ("Seller", "Seller", True), ("Seller", "Someone Else", False), ("SeIIer", "Seller", True),
+    ("Seller", "SeIIer", True), ("IvoIl", "lvoll", True), ("Ivy", "lvoll", False), ("Sel", "Seller", False),
+    (None, "Seller", None), ("", "Seller", None), ("Seller", None, None), ("Seller", "", None)])
+def test_two_names_are_the_same_once_every_capital_i_is_a_lowercase_l(name, folded, expected):
+    """The one rule both built-in plugins use to tell the player's own shop: a capital I and a lowercase l have the same
+    pixels in the status bar's font, so the names are compared with every capital I written as a lowercase l."""
+    assert same_name(name, folded) is expected

@@ -60,6 +60,7 @@ plugin.run()
 - **Rows** are the plugin's panel. The host decides where it goes, and the player can move it. No two buttons of a plugin may have the same text, and it can have 30.
 - **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels. A `Text` can have a `background`, a colour drawn solid behind it, instead of the usual dark see-through one; a missing or `null` background is the dark one.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
+- `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 
 ## Settings
 

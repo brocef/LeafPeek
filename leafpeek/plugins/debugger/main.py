@@ -8,7 +8,7 @@ from collections import deque
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text
+from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, same_name
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
@@ -73,9 +73,9 @@ PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "s
 def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None) -> Iterator[Box | Text | Row]:
     """Rows that cannot be read have a number and no outline. The player's own shop (its seller is `player`, the character's
     name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
-    colour. The seller is written the same way to compare them, as the Market Analyzer does."""
+    colour. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
     part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
-    mine = bool(value["seller"] and player and value["seller"].replace("I", "l") == player)
+    mine = same_name(value["seller"], player) is True
     colour = OWN if mine else GREEN
     yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)
     for number, row in enumerate(value["rows"], 1):
