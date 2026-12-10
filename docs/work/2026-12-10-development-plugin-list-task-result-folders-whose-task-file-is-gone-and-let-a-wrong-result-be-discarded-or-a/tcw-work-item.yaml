@@ -3,3 +3,5 @@ title: 'Development plugin: list task result folders whose task file is gone, an
   let a wrong result be discarded or a recording be too short to count'
 stage: request
 priority: low
+blocked-by:
+- leafpeek.work/2026-12-10-development-plugin-a-list-of-in-game-data-collection-tasks-with-buttons-that-record-or-capture-the-results
