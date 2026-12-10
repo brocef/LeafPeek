@@ -2,6 +2,7 @@
 
 import os
 import stat
+import time
 
 import pytest
 import yaml
@@ -334,6 +335,106 @@ def test_a_whole_number_too_long_to_write_while_running_keeps_the_values_it_had(
     assert file.check(clock()) == ({}, [f"settings/plugins/tester.yaml cannot be read: {UNWRITABLE}; keeping the values it had"])
     assert file.values["shown_rows"] == 3
 
+
+
+# Lists or mappings nested more than 100 deep, the file's own top mapping counted, or a list or mapping that holds itself:
+# PyYAML gives up on the first past about 490 levels, its writer past about 330, and `json.dumps` on the second at once.
+TOO_DEEP = "it has a value that cannot be read (lists or mappings nested more than 100 deep)"
+ITSELF = "it has a value that cannot be read (a list or mapping that holds itself)"
+DEFAULTS = {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
+
+
+def nested(n):
+    """`a:` holding `n` lists, one inside the other: `n + 1` deep with the file's own top mapping."""
+    return "a: " + "[" * n + "]" * n + "\n"
+
+
+def alias_chain(n):
+    """Each line shallow, but `a<n>` holds `a<n-1>`, which holds `a<n-2>`, and so on: `n + 2` deep."""
+    return "a0: &a0 []\n" + "".join(f"a{i}: &a{i} [*a{i - 1}]\n" for i in range(1, n + 1))
+
+
+@pytest.mark.parametrize("text", [nested(100), nested(5000), "a: " + "{b: " * 100 + "1" + "}" * 100 + "\n", alias_chain(150)],
+                         ids=["101 deep", "too deep for PyYAML", "mappings", "alias chain"])
+def test_a_file_nested_too_deep_cannot_be_read(tmp_path, text):
+    assert settings.parse(text.encode()) == (None, TOO_DEEP)
+    file = plugin_file(tmp_path)
+    write(file, text)
+    assert file.open() == [f"settings/plugins/tester.yaml cannot be read: {TOO_DEEP}; using the defaults"]
+    assert file.values == DEFAULTS
+    assert file.path.read_text() == text  # kept as the player wrote it
+    assert settings.read_values(file.path) == {}
+
+
+def test_repeated_aliases_too_deep_are_refused_quickly():
+    """Each line holds the one above twice, so written out in full the last would hold 2 ** 400 lists; walked once per list
+    that YAML made, it is 401."""
+    text = "l0: &l0 [x]\n" + "".join(f"l{i}: &l{i} [*l{i - 1}, *l{i - 1}]\n" for i in range(1, 401))
+    began = time.monotonic()
+    found, why = settings.parse(text.encode())
+    took = time.monotonic() - began
+    # compared one at a time: on a failure pytest would otherwise try to describe the whole value
+    assert found is None and why == TOO_DEEP and took < 2
+
+
+def test_a_file_100_deep_is_read_and_written_back(tmp_path):
+    """The other side of the limit: 99 lists under `a`, 100 deep with the top mapping, are read, and kept when the file is
+    written again with every setting."""
+    found, why = settings.parse(nested(99).encode())
+    assert why == "" and found["a"] == settings.parse(nested(99).encode())[0]["a"]
+    deepest, levels = found["a"], 1
+    while deepest:
+        deepest, levels = deepest[0], levels + 1
+    assert levels == 99
+    file = plugin_file(tmp_path)
+    write(file, nested(99))
+    assert file.open() == []
+    assert settings.parse(file.path.read_bytes())[0]["a"] == found["a"] and on_disk(file)["shown_rows"] == 7
+
+
+@pytest.mark.parametrize("text", ["a: &x [*x]\n", "a: &x {b: *x}\n", "scale: &x [*x]\n"], ids=["list", "mapping", "a setting's place"])
+def test_a_value_that_holds_itself_cannot_be_read(tmp_path, text):
+    assert settings.parse(text.encode()) == (None, ITSELF)
+    file = plugin_file(tmp_path)
+    write(file, text)
+    assert file.open() == [f"settings/plugins/tester.yaml cannot be read: {ITSELF}; using the defaults"]
+    assert file.values == DEFAULTS
+
+
+def test_a_file_nested_too_deep_while_running_keeps_the_values_it_had(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path)
+    file.open()
+    write(file, file.path.read_text() + nested(400))
+    clock.now += 1
+    assert file.check(clock()) == ({}, [])
+    clock.now += 1
+    assert file.check(clock()) == ({}, [f"settings/plugins/tester.yaml cannot be read: {TOO_DEEP}; keeping the values it had"])
+    file.set("shown_rows", 3)  # the refused file is kept beside it, and the file written again
+    assert len(list(file.path.parent.glob("tester.broken-*.yaml"))) == 1 and on_disk(file)["shown_rows"] == 3
+
+
+def _deep_list(levels):
+    value = []
+    for _ in range(levels - 1):
+        value = [value]
+    return value
+
+
+def _itself():
+    value = []
+    value.append(value)
+    return value
+
+
+@pytest.mark.parametrize("default, why", [
+    ("100 deep", "lists or mappings nested more than 100 deep"), ("60,000 deep", "lists or mappings nested more than 100 deep"),
+    ("holds itself", "a list or mapping that holds itself")])
+def test_a_declaration_nested_too_deep_or_holding_itself_is_left_out(default, why):
+    # Made here rather than in the list above, so that pytest never writes a 60,000-deep list into a test's name.
+    value = {"100 deep": lambda: _deep_list(100), "60,000 deep": lambda: _deep_list(60_000), "holds itself": _itself}[default]()
+    names, problems = declared({**GOOD, "scale": {**GOOD["scale"], "default": value}})
+    assert names == ["shown_rows", "enabled", "greeting"]
+    assert problems == [f"tester: the setting scale is left out: it holds {why}"]
 
 def test_a_damaged_file_at_start_gives_every_default_and_is_kept_and_copied_before_a_write(tmp_path):
     """Criterion 5, at start."""

@@ -293,7 +293,11 @@ def test_nothing_is_moved_before_the_first_picture(tmp_path):
     assert find(screen, "Go", None).x == find(screen, "Go").x == before
 
 
-@pytest.mark.parametrize("text", ["", "[]", '{"One": 5}', '{"text_size": 1, "places": {"1366x768": {"One": ["a", 1]}}}', '{"text_size": NaN, "places": {}}', '{"text_size": "big", "places": {}}'])
+@pytest.mark.parametrize("text", ["", "[]", '{"One": 5}', '{"text_size": 1, "places": {"1366x768": {"One": ["a", 1]}}}', '{"text_size": NaN, "places": {}}',
+                                  '{"text_size": "big", "places": {}}',
+                                  '{"places": {"1366x768": {"One": [1' + "0" * 400 + ', 1]}}}',  # too large for a float
+                                  '{"places": ' + "[" * 200_000 + "]" * 200_000 + "}"],  # nested too deep for Python's JSON reader
+                         ids=["empty", "list", "no places", "a place of text", "not a number", "size of text", "huge place", "too deep"])
 def test_a_damaged_file_of_places_is_ignored(tmp_path, text):
     (tmp_path / "overlay.json").write_text(text)
     assert find(Display([plugin("One", [[("hello",)]])], tmp_path / "overlay.json"), "hello")

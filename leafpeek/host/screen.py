@@ -41,7 +41,7 @@ def old_values(file: Path) -> dict[str, Any]:
     for the core's file when it is first made."""
     try:
         saved = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # RecursionError: nested too deep for Python's JSON reader
         return {}
     found: dict[str, Any] = {}
     if not isinstance(saved, dict):
@@ -103,7 +103,9 @@ class Screen:
         try:
             saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file else {"places": {}}
             return {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
-        except (OSError, ValueError, TypeError, AttributeError, KeyError):  # there is none, or it is damaged
+        # there is none, or it is damaged, or too large or too deep to read: a place too large for a float (OverflowError), or
+        # nesting too deep for Python's JSON reader (RecursionError)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
             return {}
 
     def _save(self) -> None:

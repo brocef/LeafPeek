@@ -27,7 +27,8 @@ in `/private/tmp/claude-501/s/838861347434/scratchpad/rd/`).
    raises it, and `_read` runs from the constructor (`:95`), so the overlay does not start (`leafpeek/tools/run.py:35`,
    and the remote overlay, `leafpeek/tools/overlay.py:34`). Checked: `Screen(send, file)` raises `OverflowError`.
 2. **`overlay.json`, nested too deep.** Python's JSON reader raises `RecursionError` for nesting deeper than about
-   58,000 (checked: 57,843 at the top of the stack; less deeper in it). Neither `Screen._read` (`:106`) nor
+   58,000 with Python 3.14, which the virtual environment has (checked: 57,843 at the top of the stack; less deeper in it);
+   with Python 3.11, which `pyproject.toml` also allows, about 1,000 (plan review 1). Neither `Screen._read` (`:106`) nor
    `old_values` (`screen.py:42-45`, catching `OSError, ValueError`) catches it. `old_values` runs from `build`
    (`run.py:33`) before the host exists, so `leafpeek run` stops. Checked with 200,000 `[`: both raise.
 3. **A settings file nested too deep for PyYAML to read (the request's item 2).** `parse` (`leafpeek/host/settings.py:267-290`)
@@ -207,7 +208,8 @@ and passes before and after. Every test writes only in `tmp_path`, or writes not
   files can be (`render` writes one line per setting); criterion 3 pins that 100 levels still read and write.
 - **The limit and Python's own must not be mixed up in the tests.** Criteria 1, 5 and 6 use depths between 101 and 489,
   which PyYAML reads, so they test the new walk; only `n = 5000` tests the `RecursionError` path. 200,000 brackets for
-  JSON is more than three times the deepest JSON read at the top of the stack, so it fails at any stack depth.
+  JSON is more than three times the deepest JSON read at the top of the stack with Python 3.14, and far more with 3.11, so it
+  fails at any stack depth with either.
 - **The new walk is slow on a value made of repeated aliases.** Only if it walks a finished container again;
   criterion 2 would then not finish in time.
 - **`RecursionError` caught too widely.** Each new `except` wraps only the reading of one file

@@ -46,7 +46,7 @@ class SeenItems:
             self._names, self._pictures = dict(kept["names"]), dict(kept["pictures"])
         except (FileNotFoundError, NotADirectoryError):
             pass
-        except (ValueError, KeyError, TypeError):  # kept for a person to look at
+        except (ValueError, KeyError, TypeError, RecursionError):  # kept for a person to look at; RecursionError: nested too deep to read
             log.exception("%s is damaged, so a new one is begun", folder / "seen.json")
             os.replace(folder / "seen.json", folder / "seen-damaged.json")
         for fingerprint in self._pictures:

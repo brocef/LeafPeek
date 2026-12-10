@@ -69,7 +69,8 @@ folder (`~/LeafPeekData`, or the folder `LEAFPEEK_DATA` names): `settings/core.y
 Above each setting is a comment saying what it does, what it takes and its default. The player changes a value and saves; LeafPeek
 takes the change in within about 3 seconds (once the file has stayed the same for two checks a second apart). A value it cannot use
 is replaced by its default for this run, and a file it cannot read (a YAML mistake, or a value YAML cannot build, such as the date
-`2024-02-30` or a whole number of more than 4300 digits, however it is written) keeps the values it had; either is written in the log and shown
+`2024-02-30` or a whole number of more than 4300 digits, however it is written, or lists nested more than 100 deep, or a
+list that holds itself) keeps the values it had; either is written in the log and shown
 on the overlay for 10 seconds, and LeafPeek goes on. A deleted file is written again. LeafPeek writes a file again when a setting is
 changed from a display, so a player's own comments in it are not kept; a file that cannot be read is first kept beside it as
 `<name>.broken-<time>.yaml`. The values are kept as they were read, numbers included, and so are names that are not settings of
@@ -88,8 +89,8 @@ digits.
 
 A name has lowercase letters, digits and `_`, starts with a letter, and has at most 40 letters. It cannot be a word YAML reads as
 true, false or nothing (`y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, `null`), nor `started` or `shown`. A declaration that
-breaks a rule is left out, with a line in the log naming the plugin, the setting and the rule (a declaration holding a whole
-number of more than 4300 digits anywhere is one); the plugin's other settings remain and
+breaks a rule is left out, with a line in the log naming the plugin, the setting and the rule (a declaration holding, anywhere,
+a whole number of more than 4300 digits, lists nested more than 100 deep or a list that holds itself is one); the plugin's other settings remain and
 it starts. A `settings:` that is not a list of names (a list of words, or a line of text) leaves out all of the plugin's own settings,
 with one line in the log, and the plugin still starts. (`restart: true`, "applies when LeafPeek next starts", is for the core's settings only.)
 

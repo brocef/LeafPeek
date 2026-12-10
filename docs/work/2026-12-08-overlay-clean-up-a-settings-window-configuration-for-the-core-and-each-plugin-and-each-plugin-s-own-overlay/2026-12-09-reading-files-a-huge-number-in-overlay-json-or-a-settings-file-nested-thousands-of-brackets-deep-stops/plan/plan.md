@@ -27,7 +27,8 @@ Tests:
 - `tests/test_host.py`, `test_a_damaged_file_of_places_is_ignored` (`:296-299`): add to its `parametrize` list the two
   texts of criterion 8. Build the deep one with an expression in the list (`'{"places": ' + "[" * 200_000 + "]" *
   200_000 + "}"`), and give the list `ids` or leave pytest's own; a 400,000-letter id is unreadable, so add
-  `ids=` for the whole list (`"empty"`, `"list"`, … , `"huge place"`, `"too deep"`).
+  `ids=` for the whole list: 8 entries, one for each of the 6 texts already there and the 2 new ones (`"empty"`,
+  `"list"`, … , `"huge place"`, `"too deep"`).
 - `tests/test_run.py`: `test_a_damaged_overlay_json_gives_no_first_values(tmp_path)`: write
   `"[" * 200_000 + "]" * 200_000` to `tmp_path / "overlay.json"`; `assert old_values(tmp_path / "overlay.json") == {}`
   (import `old_values` from `leafpeek.host.screen`).
@@ -140,3 +141,23 @@ Done when: the two sentences read as above.
   `settings/core.yaml` holds an undeclared name nested 100 deep, and records that the file was written; this is
   recorded in the implement round, not left as a test, since it measures the stack rather than a behaviour.
 - The QA plan (comment `20261210T145130Z`) has the owner start `leafpeek run` with each damaged file.
+
+## Changes after plan review 1
+
+From the review comment of 2026-12-10 (`20261210T145708Z`), made in implement round 1:
+
+1. The spec's figures for how deep Python's JSON reader goes (about 58,000; 200,000 brackets failing at any stack depth)
+   are for Python 3.14, the virtual environment's. `pyproject.toml` also allows 3.11, where the reader stops at about
+   1,000. The spec now names the version in Problem item 2 and in Risks; 200,000 brackets fail with either, so no test
+   changes.
+2. Step 1's `ids=` list has 8 entries, the 6 texts already there and the 2 new ones (step 1 above now says so).
+
+Found while implementing (implement round 1):
+
+3. Criterion 2's test compares `found` and `why` one at a time rather than the pair with `(None, TOO_DEEP)`. Compared as a
+   pair, pytest, on the failure before the change, tries to describe the whole mapping of repeated aliases and the test
+   never ends (seen: stopped after two minutes). The test now fails before the change with a short assertion.
+4. Criterion 4's third text (`"scale: &x [*x]\n"`) fails before the change at the test's first line (`parse` reads it, an
+   assertion), not with `open()`'s `ValueError`, which the test reaches only once `parse` is right. The `ValueError`
+   is seen instead in criterion 6's second case (`text_size: &x [*x]` in the core's file), which fails before the change
+   with `ValueError: Circular reference detected`.

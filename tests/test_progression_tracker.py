@@ -135,6 +135,12 @@ def test_a_crash_keeps_the_session_and_pauses_it(player, tmp_path):
     assert "EXP gained              100" in again.text() and "1 min 00 s" in again.text()
 
 
+
+def test_a_kept_session_nested_too_deep_is_ignored(tmp_path):
+    (tmp_path / "current.json").write_text("[" * 200_000 + "]" * 200_000)  # too deep for Python's JSON reader
+    player = Player(tmp_path)
+    assert "kept from before" not in player.tracker.notice and player.tracker.session is None
+
 def test_an_event_from_before_the_click_still_counts(player):
     player.press("Start session")
     player.after(10, exp=5)

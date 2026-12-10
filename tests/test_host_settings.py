@@ -176,6 +176,16 @@ def test_a_number_too_large_for_a_float_in_the_core_s_file_does_not_stop_the_hos
     assert f"settings/core.yaml: text_size must be a number from 0.6 to 2.5, not {BIG}; using 1.0" in host.view()["notice"]
 
 
+
+@pytest.mark.parametrize("text, why", [
+    ("extra: " + "[" * 400 + "]" * 400 + "\n", "lists or mappings nested more than 100 deep"),
+    ("text_size: &x [*x]\n", "a list or mapping that holds itself")], ids=["too deep", "holds itself"])
+def test_a_core_file_nested_too_deep_or_holding_itself_does_not_stop_the_host(tmp_path, text, why):
+    write(tmp_path, "core", text)
+    host = make(tmp_path, local=True)  # not started
+    assert f"settings/core.yaml cannot be read: it has a value that cannot be read ({why}); using the defaults" in host.view()["notice"]
+    assert host.view()["settings"]["text_size"] == 1.0
+
 def test_a_number_too_large_for_a_float_from_a_display_is_refused(tmp_path):
     host = make(tmp_path, "settings")  # not started: send checks a value before it queues anything
     with pytest.raises(ValueError):

@@ -25,6 +25,10 @@ TYPES = ("boolean", "integer", "number", "text")
 KEYS = {"type", "default", "description", "minimum", "maximum", "restart", "local"}
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 LONGEST_NAME, LONGEST_DESCRIPTION = 40, 200  # letters
+# The deepest a settings file's lists and mappings may be nested, its own top mapping counted: far deeper than any file a
+# player writes, and well under what PyYAML can write back (about 330), however deep in the stack it is written. A fixed
+# limit gives the same answer on every computer and in every thread, which the point where Python gives up does not.
+DEEPEST = 100
 YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}  # YAML reads these as true, false or nothing
 YAML_KEYS = {True: "on, yes or true", False: "off, no or false", None: "null"}  # what such a word arrives as
 ADDED = ("started", "shown")  # the core gives every plugin these two
@@ -81,6 +85,61 @@ def _too_long(value: Any) -> bool:
         elif isinstance(item, (tuple, frozenset)):  # cannot hold itself except through one of the three above
             waiting.extend(item)
     return False
+
+
+_CONTAINERS = (dict, list, set, tuple, frozenset)
+_END = object()  # the end of a container's children
+
+
+def _children(container: Any) -> Iterable[Any]:
+    """What a container holds: a dictionary's names and its values, each as it is (never a `(name, value)` pair)."""
+    return [*container.keys(), *container.values()] if isinstance(container, dict) else container
+
+
+def _shape(value: Any) -> str | None:
+    """Why the value cannot be kept, or None: it holds lists or mappings nested more than `DEEPEST` deep, or one that holds
+    itself (YAML can make both with aliases, from a short file). A container is 1 deeper than the deepest thing it holds,
+    and anything else is 0 deep, so an empty list is 1 deep.
+
+    The walk does not call itself, so that a value 60,000 deep does not stop Python: it keeps a stack of the containers on
+    the way down, each with what it has still to look at. Each container it has finished is remembered by its id, with its
+    depth, and is never walked again, so a value made of the same lists over and over (`l2: [*l1, *l1]`) is walked once per
+    list, not once per way through it. The container itself is kept with its depth, so that no other object can be given its
+    id during the walk; the containers on the way down are kept by the stack. Only containers found in the value are
+    remembered, never a list or pair made during the walk, whose id would soon be given to another. A container met again
+    while it is still on the way down holds itself."""
+    if not isinstance(value, _CONTAINERS):
+        return None
+    too_deep = f"lists or mappings nested more than {DEEPEST} deep"
+    finished: dict[int, tuple[Any, int]] = {}
+    walking = {id(value)}
+    stack: list[list[Any]] = [[value, iter(_children(value)), 0]]  # a container, what it holds, and the deepest of that so far
+    while stack:
+        frame = stack[-1]
+        child = next(frame[1], _END)
+        if child is _END:
+            stack.pop()
+            walking.discard(id(frame[0]))
+            depth = frame[2] + 1
+            finished[id(frame[0])] = (frame[0], depth)
+            if stack:
+                stack[-1][2] = max(stack[-1][2], depth)
+            continue
+        if not isinstance(child, _CONTAINERS):
+            continue
+        if id(child) in walking:
+            return "a list or mapping that holds itself"
+        if id(child) in finished:
+            depth = finished[id(child)][1]
+            if len(stack) + depth > DEEPEST:  # the containers on the way down, and this one's own depth below them
+                return too_deep
+            frame[2] = max(frame[2], depth)
+            continue
+        if len(stack) >= DEEPEST:  # this child would be one deeper than the limit
+            return too_deep
+        walking.add(id(child))
+        stack.append([child, iter(_children(child)), 0])
+    return None
 
 
 def _digits() -> str:
@@ -154,6 +213,8 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         raise ValueError("its declaration is not a list of names and values")
     if _too_long(dict(entry)):  # before anything below writes a part of it into a message, or a comment writes a limit
         raise ValueError(f"it holds {_digits()}")
+    if reason := _shape(dict(entry)):  # the same: `json.dumps` can write neither (the declaration itself counts as one level)
+        raise ValueError(f"it holds {reason}")
     if unknown := sorted(map(str, set(entry) - KEYS)):
         raise ValueError(f"no setting has {', '.join(unknown)}")
     kind = entry.get("type")
@@ -281,8 +342,13 @@ def parse(data: bytes) -> tuple[dict | None, str]:
     # plain words as the same number written another way, below, rather than Python's own.
     except ValueError as error:
         return None, f"it has a value that cannot be read ({_digits() if 'integer string conversion' in str(error) else error})"
+    # PyYAML reads by calling itself once or more for each level of nesting, so lists nested a few hundred deep stop it.
+    except RecursionError:
+        return None, f"it has a value that cannot be read (lists or mappings nested more than {DEEPEST} deep)"
     if _too_long(found):  # a whole number PyYAML read past Python's limit (hexadecimal, say): nothing could write it back
         return None, f"it has a value that cannot be read ({_digits()})"
+    if reason := _shape(found):  # read, but too deep for PyYAML to write back, or holding itself, which `json.dumps` cannot write
+        return None, f"it has a value that cannot be read ({reason})"
     if found is None:
         return {}, ""
     if not isinstance(found, dict):

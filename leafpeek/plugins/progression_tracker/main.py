@@ -136,7 +136,7 @@ class Tracker:
         try:
             self.session, self.ended = Session.of_json(json.loads((folder / "current.json").read_text(encoding="utf-8"))), False
             self.notice = "kept from before; click Resume to go on"
-        except (OSError, ValueError, KeyError, TypeError):  # there is none
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):  # there is none, or it is damaged (RecursionError: nested too deep to read)
             pass
 
     def start(self) -> None:

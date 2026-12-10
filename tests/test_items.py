@@ -78,6 +78,14 @@ def test_a_damaged_list_is_kept_and_a_new_one_begun(tmp_path):
     assert [w[0] for w in SeenItems(tmp_path).waiting()] == ["Other Thing"] and (tmp_path / "seen-damaged.json").exists()
 
 
+def test_a_list_nested_too_deep_is_kept_and_a_new_one_begun(tmp_path):
+    (tmp_path / "seen.json").write_text("[" * 200_000 + "]" * 200_000)  # too deep for Python's JSON reader
+    seen = SeenItems(tmp_path)
+    seen.add("Other Thing", "Etc", "shop")
+    seen.save()
+    assert [w[0] for w in SeenItems(tmp_path).waiting()] == ["Other Thing"] and (tmp_path / "seen-damaged.json").exists()
+
+
 def test_what_could_not_be_written_is_tried_again(tmp_path):
     (tmp_path / "items").write_text("in the way")
     seen = SeenItems(tmp_path / "items")

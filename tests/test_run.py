@@ -15,6 +15,7 @@ from leafpeek.frames import data, debug
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early
 from leafpeek.host.host import Host
+from leafpeek.host.screen import old_values
 from leafpeek.tools import run
 
 PLUGINS = Path(__file__).parent / "plugins"
@@ -228,3 +229,8 @@ def test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener(leafp
     next(b for b in buttons() if b.text == "View screenshots").press()
     assert opened == [desktop.Target("edit", str(host.settings_file("core")), opened[0].missing),
                       desktop.Target("folder", str(host.folder / "recordings"), make=True)]
+
+
+def test_a_damaged_overlay_json_gives_no_first_values(tmp_path):
+    (tmp_path / "overlay.json").write_text("[" * 200_000 + "]" * 200_000)  # nested too deep for Python's JSON reader
+    assert old_values(tmp_path / "overlay.json") == {}
