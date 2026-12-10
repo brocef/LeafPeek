@@ -1,5 +1,6 @@
 """The bridge between the host and its plugins, with real programs, some of which misbehave (tests/plugins)."""
 
+import errno
 import json
 import os
 import signal
@@ -718,6 +719,27 @@ def test_set_aside_takes_the_next_name_when_another_program_made_it_meanwhile(tm
     monkeypatch.setattr(library.os, "link", link)
     assert set_aside(path) == tmp_path / "a-damaged-2.json"
     assert (tmp_path / "a-damaged.json").read_text() == "other" and (tmp_path / "a-damaged-2.json").read_text() == "mine"
+
+
+def test_set_aside_reports_both_errors_when_a_move_cannot_be_undone(tmp_path, monkeypatch):
+    from leafpeek import plugin as library
+    path = tmp_path / "a.json"
+    path.write_text("one")
+    real = os.unlink
+
+    def unlink(target, *args, **kwargs):
+        if str(target).endswith("a-damaged.json"):
+            raise OSError(errno.EBUSY, "second refusal")
+        if str(target).endswith("a.json"):
+            raise PermissionError(errno.EACCES, "first refusal")
+        return real(target, *args, **kwargs)
+
+    monkeypatch.setattr(library.os, "unlink", unlink)
+    with pytest.raises(PermissionError) as raised:
+        set_aside(path)
+    assert raised.value.errno == errno.EACCES
+    assert "first refusal" in str(raised.value) and "second refusal" in str(raised.value)
+    assert path.read_text() == "one" and (tmp_path / "a-damaged.json").read_text() == "one"
 
 
 def doubling(n, name):

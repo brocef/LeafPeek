@@ -63,7 +63,8 @@ class Damaged(Exception):
 
 class Store:
     def __init__(self, path: Path | str) -> None:
-        """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened."""
+        """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
+        The file is closed before any error leaves."""
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         try:
             self._check()
@@ -76,17 +77,21 @@ class Store:
         except Damaged:
             self._db.close()
             raise
-        with self._db:
-            for table, columns in ADDED.items():
-                for name, kind in columns.items():
-                    if name not in _columns(self._db, table):
-                        try:
-                            self._db.execute(f"alter table {table} add column {name} {kind}")
-                        except sqlite3.OperationalError as error:  # another program opening the same database added it first
-                            if "duplicate column name" not in str(error):
-                                raise
-        with self._db:  # a visit left open by a crash has its sales already, so the next visit is compared with it
-            self._db.execute("update visits set finished = 1 where finished = 0")
+        try:
+            with self._db:
+                for table, columns in ADDED.items():
+                    for name, kind in columns.items():
+                        if name not in _columns(self._db, table):
+                            try:
+                                self._db.execute(f"alter table {table} add column {name} {kind}")
+                            except sqlite3.OperationalError as error:  # another program opening the same database added it first
+                                if "duplicate column name" not in str(error):
+                                    raise
+            with self._db:  # a visit left open by a crash has its sales already, so the next visit is compared with it
+                self._db.execute("update visits set finished = 1 where finished = 0")
+        except BaseException:
+            self._db.close()  # Store.opened then uses memory, and nothing else would close it
+            raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
 
     def _check(self) -> None:
@@ -103,9 +108,9 @@ class Store:
     @classmethod
     def opened(cls, path: Path) -> tuple[Store, str]:
         """The store to use, and what to tell the player ("" when all is well). A file that is not a database it can use is
-        moved aside with the files SQLite keeps beside it, and a new one is begun. One that cannot be opened for another
-        reason (another program holds it, it may not be read, a folder is in its place) is left as it is, and nothing is
-        recorded this run. A new database is begun only once every file of the old one has moved: begun beside the old one's
+        moved aside with the files SQLite keeps beside it, and a new one is begun; if it cannot be moved, it is left as it is
+        and nothing is recorded this run. One that cannot be opened for another reason (another program holds it, it may not
+        be read, a folder is in its place) is left as it is, and nothing is recorded this run. A new database is begun only once every file of the old one has moved: begun beside the old one's
         journal, it would have that journal played back into it."""
         path = Path(path)
         try:
@@ -117,7 +122,8 @@ class Store:
         try:
             kept = set_aside(path, COMPANIONS)
         except OSError as error:
-            return cls(":memory:"), f"{path.name} could not be opened ({error.strerror or error}); nothing is recorded until the Market Analyzer starts again"
+            return cls(":memory:"), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
+                                     "is, and nothing is recorded until the Market Analyzer starts again")
         try:
             return cls(path), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
         except (sqlite3.Error, OSError, Damaged) as error:

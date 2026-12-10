@@ -108,12 +108,18 @@ def same_name(name: str | None, folded: str | None) -> bool | None:
 
 
 def _move(source: Path, target: Path) -> None:
-    """Gives a file a new name without ever replacing a file: `os.link` fails when the new name is taken."""
+    """Gives a file a new name without ever replacing a file: `os.link` fails when the new name is taken. If the old name
+    cannot be removed, the new one is removed again; if that fails too, the error raised is the first one's kind, and its
+    text says the file is under both names."""
     os.link(source, target)
     try:
         os.unlink(source)
-    except OSError:
-        os.unlink(target)  # the file is still at `source`, so only the second name goes
+    except OSError as first:
+        try:
+            os.unlink(target)  # the file is still at `source`, so only the second name goes
+        except OSError as second:
+            raise OSError(first.errno, f"{first.strerror or first}; {target.name} could not be removed again "
+                                       f"({second.strerror or second}), so the file is also there") from first
         raise
 
 
@@ -126,7 +132,7 @@ def set_aside(path: Path, companions: Iterable[str] = ()) -> Path:
     companion cannot be moved, what was moved is moved back and the error is raised, its text saying where each file is
     if moving back failed too. It never deletes or replaces a file: each move makes the new name first (which fails when
     the name is taken, so another program making it meanwhile only means the next number is tried) and then takes the old
-    name away. Raises OSError when a move fails, including on a disk that cannot give a file two names (FAT, say)."""
+    name away. Raises OSError when a move fails, its text saying so when a file was left under two names, including on a disk that cannot give a file two names (FAT, say)."""
     path, endings = Path(path), tuple(companions)
     number = 1
     while True:

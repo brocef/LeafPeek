@@ -840,9 +840,30 @@ def test_a_damaged_database_whose_journal_cannot_be_moved_is_left_alone(tmp_path
     monkeypatch.setattr(library.os, "link", link)
     monkeypatch.setattr(stored, "set_aside", set_aside)
     store, notice = Store.opened(path)
-    assert "could not be opened" in notice and store.counts() == (0, 0)
+    assert "could not be moved aside" in notice and store.counts() == (0, 0)
     assert path.read_bytes() == before and (tmp_path / "scans.sqlite3-journal").read_text() == "journal"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3", "scans.sqlite3-journal"]
+
+
+def test_a_damaged_database_that_cannot_be_moved_aside_is_said_to_be_damaged(tmp_path, monkeypatch):
+    """As on a disk that cannot give a file two names (FAT, say), where macOS refuses os.link."""
+    import errno
+
+    from leafpeek import plugin as library
+    path = tmp_path / "scans.sqlite3"
+    damaged(path, "not a database")
+    before = path.read_bytes()
+
+    def link(source, target):
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+
+    monkeypatch.setattr(library.os, "link", link)
+    store, notice = Store.opened(path)
+    assert "is damaged and could not be moved aside" in notice and "Operation not supported" in notice
+    assert store.counts() == (0, 0)
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3"]
+    store.close()
 
 
 def test_a_good_database_is_opened_as_it_is(tmp_path):
@@ -853,6 +874,47 @@ def test_a_good_database_is_opened_as_it_is(tmp_path):
     store, notice = Store.opened(path)
     assert (store.counts(), notice) == ((1, 1), "")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3"]
+
+
+@pytest.mark.parametrize("how", ["adding a column", "read-only file"])
+def test_a_store_that_fails_after_opening_closes_its_file(tmp_path, monkeypatch, how):
+    import os
+
+    from leafpeek.plugins.market_analyzer import store as stored
+    path = tmp_path / "scans.sqlite3"
+    if how == "adding a column":  # an older database, without visits.own
+        db = sqlite3.connect(path)
+        db.executescript(stored.SCHEMA.replace(", own integer", ""))
+        db.commit()
+        db.close()
+
+        def columns(db, table):
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(stored, "_columns", columns)
+    else:
+        if os.geteuid() == 0:
+            pytest.skip("root may write to a read-only file")
+        store = Store(path)
+        with store._db:
+            store._db.execute("insert into visits (seller, started, seen, finished) values ('Seller A', 0, 0, 0)")
+        store.close()
+    real, made = sqlite3.connect, []
+
+    def connect(*args, **kwargs):
+        made.append(real(*args, **kwargs))
+        return made[-1]
+
+    monkeypatch.setattr(stored.sqlite3, "connect", connect)
+    try:
+        if how == "read-only file":
+            os.chmod(path, 0o444)
+        with pytest.raises(sqlite3.OperationalError):
+            Store(path)
+    finally:
+        os.chmod(path, 0o644)
+    with pytest.raises(sqlite3.ProgrammingError):
+        made[0].execute("select 1")
 
 
 def test_the_panel_says_when_the_database_was_set_aside():
