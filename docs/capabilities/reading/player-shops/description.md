@@ -6,11 +6,14 @@ title's white box goes on past the part read, so a title with ink in that part's
 between words in the font, is left unread too. A cover of exactly the background's colour cannot be seen, so the title is
 read only when its first letter begins where the game puts it, and the seller's name only when it is centred in its box
 exactly as the game centres it and holds no space; how many seller names were left unread by these two checks is logged
-at most once a minute, with no name; a count still waiting is written at the next
+at most once a minute, with no name, and the same line counts, apart, seller names whose ink matches no single text in
+the names font (a character the font lacks, say); a count still waiting is written at the next
 reading of a shop window a minute or more after the last line, so only a count made in the last minute before the last
 shop window LeafPeek reads can go unwritten. The window stays found while the pointer lights its buttons. From the window's
 scroll bar it also says whether the first row and the last row of the shop's whole list are among the visible ones, or
 that this is not known (when anything covers the bar), and where the bar's thumb is, in pixels down its track (0 at the
 top to 186 at the bottom), or that this is not known, so a plugin can see any scroll the thumb shows; an empty row below the last one also shows that the list's last
 row is visible, though not whether its first is. The Market Analyzer plugin takes this value as it is, and tells
-the player's own shop by its seller's name.
+the player's own shop by its seller's name. A capital I looks like a lowercase l; a seller's name in which one cannot
+be told from the other (a capital followed only by l's, such as "Vl") is read with l, and the same name always reads the
+same.

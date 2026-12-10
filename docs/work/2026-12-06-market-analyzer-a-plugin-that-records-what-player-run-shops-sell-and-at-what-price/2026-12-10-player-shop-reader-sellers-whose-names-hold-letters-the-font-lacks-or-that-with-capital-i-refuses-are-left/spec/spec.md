@@ -28,11 +28,12 @@ A seller that reads None opens no visit: `Visits.see` does anything only when `s
 (seller not read)" for it (`leafpeek/plugins/market_analyzer/main.py:184-186`).
 
 The `with_capital_i` refusal is needless for a seller. Its job is to choose between a capital I and a lowercase l for a
-name looked up in the item table. A seller is only compared with other sellers and with the character's name, and both
-comparisons already treat I and l as one letter or see the same reading each time: the own-shop rule uses `same_name`,
-which folds I into l (`leafpeek/plugin.py:101-107`), and the visit and store keys are the reader's own string
-(`visits.py:183, 197, 201`; `leafpeek/plugins/market_analyzer/store.py:159`), which is the same for the same pixels
-whatever the rule picks.
+name looked up in the item table. A seller is only compared with other sellers and with the character's name. The
+own-shop rule uses `same_name`, which folds I into l (`leafpeek/plugin.py:101-107`). Every other comparison is exact: the
+visit keys (`visits.py:183-201`), the store's lookup of a shop's last visit (`leafpeek/plugins/market_analyzer/store.py:159`,
+`seller = ?`) and the price rules (`leafpeek/plugins/market_analyzer/prices.py:46-62`). What keeps them safe is that the
+reading is fixed by the pixels: the same name always gives the same reading (corrected after plan review 1; see
+"Changes after plan review 1").
 
 ## Measurement (2026-12-10)
 
@@ -75,9 +76,11 @@ In `_only`, for centred text only (the seller), when `with_capital_i(raw)` is No
 own text, in which every letter that could be I or l is l. When `with_capital_i` gives a text, that text is returned, as
 now ("VlP" still reads "VIP"). The title and row names are not centred and keep returning None.
 
-Two players whose names differ only by I and l ("Vl" and "VI") cannot be told apart by any reading of the pixels; they
-already share one shop identity for every other name holding those letters, and the own-shop rule already treats them as
-one (its Gaps say so). This adds no new way to mix shops.
+Two players whose names differ only by I and l ("Vl" and "VI") have the same pixels, as capital I and l look the same,
+so no reading can tell them apart. The font's reading is fixed by the pixels, so the same name always reads the same, and
+two names share a reading only when the screen shows them the same. `with_capital_i` choosing one spelling already joins
+such names today, for every name it can decide ("VlP" and "VIP" both read "VIP"). So this adds no new way to mix two
+shops, although the store, the visits and the prices compare sellers exactly.
 
 ### Counting the names that match no text
 
@@ -127,6 +130,8 @@ Tests are in `tests/test_player_shop.py` and use its helper `_seller_window(text
 7. `docs/capabilities/reading/player-shops/description.md` and its Gaps, and the market-analyzer capability's Gaps, say
    what this spec's Capability changes table says; `player_shop.py`'s module docstring and `_Refusals` docstring describe
    the two counts and the seller's I-or-l reading.
+9. The same name that `with_capital_i` cannot decide, drawn in two separate windows, gives the same reading each time
+   (added after plan review 1).
 8. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate` pass. `git diff --stat` touches
    only `leafpeek/builtin/player_shop.py`, `tests/test_player_shop.py`, the two capability records and this item's
    folder.
@@ -139,3 +144,15 @@ Tests are in `tests/test_player_shop.py` and use its helper `_seller_window(text
   instead of nothing. A cover like that over any other name already gives a wrong name today; the centring and space
   checks make it unlikely, and it has not been seen.
 - The seller "Vl" is shown as "Vl" on the overlay and the web page even when the player's name is "VI".
+
+## Changes after plan review 1
+
+From the plan review comment of 2026-12-10T18:04 (orchestrator decisions):
+
+1. The spec said sellers are only compared with I and l folded into one letter. That was wrong: only the own-shop rule
+   (`same_name`) folds them. The store (`store.py:159`, `seller = ?`), `Visits.ended` (`visits.py:183-201`) and
+   `prices.py:46-62` compare sellers exactly. The Problem section and the Design's `with_capital_i` section now give the
+   real reason the change adds no new way to mix two shops: the font's reading is fixed by the pixels, and capital I and l
+   have the same pixels, so only names the screen cannot tell apart share a reading, which `with_capital_i` choosing one
+   spelling already does today.
+2. Acceptance criterion 9 is added: the same undecidable seller drawn twice gives the same reading (plan step 1's test).

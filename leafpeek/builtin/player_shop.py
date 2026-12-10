@@ -12,7 +12,10 @@ background, or ink at the end of their box (and, for the centred name, its start
 `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
 colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
 seller's name centred as the game centres it (see `SELLER`). A seller's name with a space is not read either: a cover of the
-box's blue over the middle of a name is read as spaces. Sellers refused only by these two checks are counted in the log.
+box's blue over the middle of a name is read as spaces. Sellers refused only by these two checks, and sellers whose ink matches
+no single text in the names font, are counted in the log, apart. A capital I looks like a lowercase l; a seller's name where
+`with_capital_i` cannot choose (a capital followed only by l's, such as "Vl") is kept as the font reads it, with l. The reading
+is fixed by the pixels, so the same name always reads the same, and only names the screen shows the same share a reading.
 
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
 means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
@@ -73,7 +76,9 @@ SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark 
 # (advances 30, 44, 52, 58 and 65; starts 27, 20, 16, 13 and 10), and the four with a half column all went down. A cover of the
 # box's own blue cannot be seen: over one end of the name it leaves the rest, no longer centred; over its middle, the parts are
 # read with spaces between them. So a name that is not centred so, or holds a space, is not read. The font's 14 symbols are
-# allowed, as nothing shows whether a character name can hold them.
+# allowed, as nothing shows whether a character name can hold them. A name where `with_capital_i` cannot choose between I and l
+# is read with l, as the font reads it: the Market Analyzer compares sellers exactly, and the same pixels always give the same
+# reading, so the shop is recorded under one name.
 # The seller box's blue darkens down the line, one colour a row, with some pixels one step off it (as blue, green, red)
 SELLER_BLUE = ((86, 57, 35), (85, 56, 34), (84, 55, 33), (83, 55, 32), (82, 54, 31), (81, 53, 30), (80, 51, 28), (79, 50, 27),
                (77, 49, 26), (77, 48, 25), (76, 47, 24))
@@ -85,33 +90,40 @@ PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
 
 
 log = logging.getLogger("leafpeek")
-LOG_EVERY = 60.0  # seconds: the count of refused sellers is logged at most this often
+LOG_EVERY = 60.0  # seconds: the counts of refused sellers are logged at most this often
 _now = time.monotonic
 
 
 class _Refusals:
-    """Sellers refused only because they were not centred as the game centres them, or held a space. A letter split that the
-    rule does not expect would leave every such shop unread; the count shows it in the log. No name is kept. A count made
-    within a minute of the last line waits, and is written at the next reading of a shop window a minute or more after it."""
+    """Sellers left unread, in two counts: `centring`, not centred as the game centres them or holding a space (a letter split
+    that the rule does not expect would leave every such shop unread), and `unmatched`, centred ink that is not exactly one text
+    of the names font (a character the font lacks, a white cover, or ink two texts fit). Either would leave shops unrecorded;
+    the counts show it in the log. No name is kept. A count made within a minute of the last line waits, and is written at the
+    next reading of a shop window a minute or more after it."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.count = 0  # since the last log line
+        self.centring = 0  # since the last log line
+        self.unmatched = 0
         self.logged: float | None = None
 
-    def add(self) -> None:
+    def add(self, unmatched: bool = False) -> None:
         with self.lock:
-            self.count += 1
+            if unmatched:
+                self.unmatched += 1
+            else:
+                self.centring += 1
         self.write_due()
 
     def write_due(self) -> None:
-        """Write the waiting count, if there is one and no line has been written in the last minute."""
+        """Write the waiting counts, if there are any and no line has been written in the last minute."""
         with self.lock:
             now = _now()
-            if not self.count or (self.logged is not None and now - self.logged < LOG_EVERY):
+            if not (self.centring or self.unmatched) or (self.logged is not None and now - self.logged < LOG_EVERY):
                 return
-            count, self.count, self.logged = self.count, 0, now
-        log.info("player shop: %d seller name(s) left unread as not centred as the game centres them, or holding a space", count)
+            centring, unmatched, self.centring, self.unmatched, self.logged = self.centring, self.unmatched, 0, 0, now
+        log.info("player shop: %d seller name(s) left unread (%d not centred as the game centres them or holding a space, "
+                 "%d matching no single text in the names font)", centring + unmatched, centring, unmatched)
 
 
 _refusals = _Refusals()
@@ -194,19 +206,23 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
     """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
     the area's last `end` columns (it may go on past them), or, with `start`, its first letter's space does not begin at that
     column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) must also
-    keep its first two columns empty, begin where the game centres it and hold no space (see `SELLER`)."""
+    keep its first two columns empty, begin where the game centres it and hold no space (see `SELLER`); when `with_capital_i`
+    cannot choose between I and l in it, it is returned as the font reads it, with l, where other text is None."""
     if not (ink | background).all() or ink[:, -end:].any() or (centred and ink[:, :2].any()):
         return None
     if not ink.any():
         return ""
     found = _text(ink)
+    if found is None and centred:
+        _refusals.add(unmatched=True)
     if found is None or (start is not None and found[1] != start):
         return None
     raw, begins = found
     if centred and (begins != (ink.shape[1] - font().advance(raw)) // 2 or " " in raw):
         _refusals.add()
         return None
-    return with_capital_i(raw)
+    decided = with_capital_i(raw)
+    return raw if centred and decided is None else decided
 
 
 def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], end: int = 2,

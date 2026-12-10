@@ -10,11 +10,14 @@ themselves ("Vl", "Keeer") are fine.
    for centred text, return `with_capital_i(raw)` when it is not None, otherwise `raw`; for other text keep returning
    `with_capital_i(raw)`. Update `_only`'s docstring, the `SELLER` comment (lines 71-76) and the module docstring
    (lines 10-15) to say the seller's name is kept as the font reads it, each letter that could be I or l as l, when
-   `with_capital_i` cannot decide, since sellers are only compared with I and l as one letter.
+   `with_capital_i` cannot decide: the reading is fixed by the pixels, so the same name always reads the same, and only names
+   whose pixels are the same share a reading (corrected after plan review 1; sellers are compared exactly).
    In `tests/test_player_shop.py` add:
    - `test_a_seller_with_capital_i_cannot_decide_is_read_as_the_font_reads_it`, parametrized over "Vl", "Ell", "Al9":
      `player_shop._seller(_seller_window(name)) == name`; and `player_shop._seller(_seller_window("VlP")) == "VIP"`
      (spec criteria 1, 2);
+   - `test_the_same_undecidable_seller_drawn_twice_reads_the_same`: "Vl" drawn in two separate windows gives the same
+     reading both times (spec criterion 9, added after plan review 1);
    - `test_a_title_or_row_name_with_capital_i_cannot_decide_stays_unread`: with
      `ink = font().draw("Vl", width=40, start=2)`, `player_shop._only(ink, ~ink) is None` (criterion 3).
 
@@ -57,7 +60,7 @@ themselves ("Vl", "Keeer") are fine.
   the same line counts, apart, seller names whose ink matches no single text in the names font; and that a seller's name
   in which a capital I cannot be told from l (such as "Vl") is read with l. Its `tcw-capability.yaml` Gaps: after "A
   capital I looks like a lowercase l, so words are taken to begin with a capital.", add "A seller's name where that
-  cannot decide (a capital followed only by l's) is read with l's; it is only compared with I and l as one letter." and
+  cannot decide (a capital followed only by l's) is read with l's; the same name always reads the same." and
   change "A name or title with a letter the shared font does not match there is left unread" to say that for the seller
   this is counted in the log (criterion 7).
 - `docs/capabilities/plugins/market-analyzer/tcw-capability.yaml` Gaps: add "A shop whose seller's name the reader

@@ -432,6 +432,27 @@ def test_a_seller_is_read_only_where_the_game_centres_it():
     assert player_shop._seller(_seller_window("Kee Rer")) is None
 
 
+@pytest.mark.parametrize("name", ["Vl", "Ell", "Al9"])
+def test_a_seller_with_capital_i_cannot_decide_is_read_as_the_font_reads_it(name):
+    """A capital followed only by l's could be "Vl" or "VI": `with_capital_i` cannot choose. The seller is read as the font
+    reads it, with l, so the shop is recorded. A name it can decide still gets its capital I."""
+    assert player_shop._seller(_seller_window(name)) == name
+    assert player_shop._seller(_seller_window("VlP")) == "VIP"
+
+
+def test_the_same_undecidable_seller_drawn_twice_reads_the_same():
+    """The reading is fixed by the pixels, so the same name gives the same seller each time, and the Market Analyzer, which
+    compares sellers exactly, keeps one shop for it."""
+    first, second = player_shop._seller(_seller_window("Vl")), player_shop._seller(_seller_window("Vl"))
+    assert first is not None and first == second
+
+
+def test_a_title_or_row_name_with_capital_i_cannot_decide_stays_unread():
+    """Only the seller is read with l; a title or a row's name, looked up or shown as the game's text, stays unread."""
+    ink = font().draw("Vl", width=40, start=2)
+    assert player_shop._only(ink, ~ink) is None
+
+
 def test_a_seller_reaching_either_end_of_its_box_is_not_read():
     """Criterion 7. A centred name whose ink is in the box's first or last two columns could go on past it: not read. One whose
     ink stops at column 2 or 82 is."""
@@ -515,6 +536,47 @@ def test_sellers_refused_by_the_centring_or_space_check_are_counted_and_logged_o
     assert player_shop._seller(off) is None
     logged = [r.getMessage() for r in caplog.records if r.name == "leafpeek"]
     assert len(logged) == 2 and "3 " in logged[1], logged  # the two not logged yet, and this one
+
+
+def _unmatched_window():
+    """A seller box of the box's blue with a white square in it, at rows 4-6 and columns 41-43: centred ink that is no text of
+    the names font."""
+    window = _seller_window("Keeer")
+    top, left, width = player_shop.SELLER
+    area = window[top:top + player_shop.LINE, left:left + width]
+    area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
+    area[4:7, 41:44] = 255
+    return window
+
+
+def test_a_seller_matching_no_text_is_counted_apart(monkeypatch):
+    """A name with a character the font lacks would leave its shop unrecorded; it is counted, apart from the centring and
+    space refusals, so that it shows in the log."""
+    clock = [1000.0]
+    monkeypatch.setattr(player_shop, "_now", lambda: clock[0])
+    refusals = player_shop._Refusals()
+    refusals.logged = clock[0]  # a line was just written, so this count waits
+    monkeypatch.setattr(player_shop, "_refusals", refusals)
+    assert player_shop._seller(_unmatched_window()) is None
+    assert (refusals.unmatched, refusals.centring) == (1, 0)
+
+
+def test_both_counts_are_logged_in_one_line(monkeypatch, caplog):
+    clock = [1000.0]
+    monkeypatch.setattr(player_shop, "_now", lambda: clock[0])
+    refusals = player_shop._Refusals()
+    refusals.logged = clock[0]
+    monkeypatch.setattr(player_shop, "_refusals", refusals)
+    caplog.set_level("INFO", logger="leafpeek")
+    assert player_shop._seller(_seller_window("Keeer", 1)) is None
+    assert player_shop._seller(_unmatched_window()) is None
+    clock[0] += 61
+    player_shop._refusals.write_due()
+    logged = [r.getMessage() for r in caplog.records if r.name == "leafpeek"]
+    assert len(logged) == 1, logged
+    assert "2 seller name(s) left unread (1 not centred" in logged[0]
+    assert "1 matching no single text in the names font" in logged[0]
+    assert "Keeer" not in logged[0]
 
 
 def test_a_waiting_refusal_count_is_written_at_the_next_reading_a_minute_later(monkeypatch, caplog):

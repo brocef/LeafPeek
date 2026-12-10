@@ -42,6 +42,8 @@ Gaps: 'The server and channel are kept as unknown until they are read. Equipment
   the shop''s seller and the character''s name in the status bar are read the same,
   with a capital I and a lowercase l taken as one letter (they look alike), so another
   character whose name differs from the player''s only by those letters would be marked
-  as the player''s own.'
+  as the player''s own. A shop whose seller''s name the reader cannot read (a character
+  the names font lacks, or covered) is not recorded; none was seen in 1,404 recorded
+  frames of shop windows, and the reader''s log counts the names it could not match.'
 Subject:
 - leafpeek.taxonomy/app
