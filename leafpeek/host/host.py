@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import queue
 import threading
@@ -35,17 +36,22 @@ class Host:
 
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
-                 log_file_kb: int | None = None, log_files_kept: int | None = None) -> None:
+                 log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
         are used instead of the core's defaults when its file is first made (the text size and delay `overlay.json` kept).
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
-        are in `folder / "logs"`."""
+        are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
+        searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
+        other plugin may (design section 12.5)."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
-        manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *(Path(p).expanduser().absolute() for p in plugins)])
+        manifests = bridge.find([Path(leafpeek.plugins.__file__).parent, *(Path(p).expanduser().absolute() for p in plugins),
+                                 *([development] if development is not None else [])])
+        if development is not None:
+            manifests = self._allow_development(manifests, development, collector is not None)
         self._told, self._told_until = "", 0.0
         self._log: logging.Handler | None = None
         self._detach: Any = None  # what takes the core's log off the `leafpeek` logger
@@ -56,7 +62,7 @@ class Host:
         self.logs = self.folder / "logs"
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser)
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
-                                       logs=self.logs / "plugins", sizes=self.log_sizes)
+                                       logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
         self._notice, self._scale = "", 1
@@ -65,6 +71,22 @@ class Host:
         self._changed, self._stopped = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek host", daemon=True)
         self._report(problems)
+
+    @staticmethod
+    def _allow_development(manifests: list[bridge.Manifest], development: Path, collecting: bool) -> list[bridge.Manifest]:
+        """Gives the plugins found in the development folder leave to collect, when there is a collector; says in the core's log when
+        that folder gave no plugin."""
+        if any(m.folder.parent == development for m in manifests):
+            return [dataclasses.replace(m, collects=True) if collecting and m.folder.parent == development else m for m in manifests]
+        own = sorted(p for p in development.iterdir() if (p / "plugin.yaml").exists()) if development.is_dir() else []
+        first = {m.name: m for m in manifests}
+        for path in own:
+            if path.name in first:
+                log.warning("development mode is on, but the plugin %s in %s was found first, so the one in %s is not used",
+                            path.name, first[path.name].folder, path)
+        if not own:
+            log.warning("development mode is on, but this copy of LeafPeek has no Development plugin")
+        return manifests
 
     def _open_settings(self, manifests: list[bridge.Manifest], first: Mapping[str, Any]) -> tuple[dict[str, declared.File], list[str]]:
         """Makes or reads the core's file and each plugin's. Settings marked `local` are left out unless the host is local."""

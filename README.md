@@ -45,6 +45,8 @@ Whole recorded frames show other players' names and chat, so recordings are kept
   `plugins/<name>.log` for each plugin, each kept to about 1 MB with 3 older parts beside it; `log_file_kb` and
   `log_files_kept` in `settings/core.yaml` change that). Look there first when something went wrong. It is the LeafPeek folder, unless `data_folder` in
   `settings/core.yaml` names another; a change applies the next time LeafPeek starts, and nothing already collected moves.
+- `tasks/` in the data folder holds what the Development plugin collected for each collection task, one folder per task
+  (docs/recordings.md, "Collection tasks"). It is only for LeafPeek's developers.
 
 `leafpeek run` saves some things by itself: a recording of each level-up, death and unreadable level while the core's
 `record_moments` setting is on, and debug pictures when reading fails while `debug_pictures` is on. Both are on unless you turn
@@ -136,4 +138,6 @@ Overlay(lambda: [Text(470, 8, "Hello")]).run()
 ## Development
 
 `.venv/bin/pytest` runs the tests; tests that need the running game are skipped unless `LEAFPEEK_LIVE=1` is
-set. Work is tracked with TCW; see `AGENTS.md`.
+set. Work is tracked with TCW; see `AGENTS.md`. `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run` adds the Development plugin,
+which lists the collection tasks in `tasks/` and records or captures for them (docs/recordings.md, "Collection tasks"); a
+packaged release does not have it.

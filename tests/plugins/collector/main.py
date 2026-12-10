@@ -1,0 +1,21 @@
+"""Asks the host to collect for the task `t` once, without the plugin kit, and writes down what it is told."""
+
+import json
+import sys
+from pathlib import Path
+
+hello = json.loads(sys.stdin.readline())
+folder = Path(hello["data_folder"])
+(folder / "hello.json").write_text(json.dumps(hello))
+asked = False
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] == "state" and not asked:
+        asked = True
+        print(json.dumps({"type": "collect", "task": "t", "kind": "capture"}), flush=True)
+        print(json.dumps({"type": "collect", "task": "t", "kind": "capture"}), flush=True)
+    elif message["type"] == "collected":
+        with open(folder / "collected.jsonl", "a") as file:
+            file.write(json.dumps(message) + "\n")
+    elif message["type"] == "goodbye":
+        break

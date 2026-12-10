@@ -1,0 +1,4 @@
+title: Development
+command: [python, main.py]
+events: []
+on: true

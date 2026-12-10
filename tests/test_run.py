@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import shutil
 from pathlib import Path
 
@@ -24,6 +25,7 @@ PLUGINS = Path(__file__).parent / "plugins"
 @pytest.fixture
 def leafpeek(tmp_path, monkeypatch):
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "leafpeek"))
+    monkeypatch.delenv("LEAFPEEK_DEVELOPMENT", raising=False)  # set by the developer's own shell, it would change what is built
     (tmp_path / "leafpeek").mkdir()
     yield tmp_path / "leafpeek"
     early.release(None)  # a test that failed half-way leaves nothing held for the next
@@ -234,3 +236,60 @@ def test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener(leafp
 def test_a_damaged_overlay_json_gives_no_first_values(tmp_path):
     (tmp_path / "overlay.json").write_text("[" * 200_000 + "]" * 200_000)  # nested too deep for Python's JSON reader
     assert old_values(tmp_path / "overlay.json") == {}
+
+
+# Development mode: LEAFPEEK_DEVELOPMENT=1 adds the Development plugin and a collector (design section 12.5).
+
+class _Spied(Host):
+    made = []
+
+    def __init__(self, *args, **kwargs):
+        _Spied.made.append(kwargs)
+        super().__init__(*args, **kwargs)
+
+
+@pytest.mark.parametrize("value", [None, "", "yes", "1"])
+def test_the_development_plugin_is_there_only_with_leafpeek_development_1(leafpeek, monkeypatch, value):
+    if value is not None:
+        monkeypatch.setenv("LEAFPEEK_DEVELOPMENT", value)
+    _Spied.made.clear()
+    monkeypatch.setattr(run, "Host", _Spied)
+    host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    (made,) = _Spied.made
+    if value == "1":
+        assert made["development"] == run.DEVELOPMENT and made["collector"] is not None
+    else:
+        assert made.get("development") is None and made.get("collector") is None
+    names = [p["name"] for p in host.view()["plugins"]]
+    assert names.count("development") == (1 if value == "1" else 0)
+
+
+def test_another_value_of_leafpeek_development_is_warned_about(leafpeek, monkeypatch, caplog):
+    monkeypatch.setenv("LEAFPEEK_DEVELOPMENT", "yes")
+    run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    assert "LEAFPEEK_DEVELOPMENT is 'yes'; only 1 turns development mode on" in [r.getMessage() for r in caplog.records]
+
+
+def test_development_mode_needs_the_repository_s_tasks_folder(leafpeek, monkeypatch, caplog, tmp_path):
+    monkeypatch.setenv("LEAFPEEK_DEVELOPMENT", "1")
+    monkeypatch.setattr(run, "TASKS", tmp_path / "no-repository" / "tasks")
+    _Spied.made.clear()
+    monkeypatch.setattr(run, "Host", _Spied)
+    run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
+    assert _Spied.made[0].get("collector") is None and _Spied.made[0].get("development") is None
+    assert any(r.getMessage().startswith("LEAFPEEK_DEVELOPMENT is 1, but there is no tasks folder at") for r in caplog.records)
+
+
+def test_development_results_go_to_the_tasks_folder_of_the_data_folder(leafpeek, monkeypatch, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    write_core(leafpeek, f"data_folder: '{elsewhere}'\n")
+    monkeypatch.setenv("LEAFPEEK_DEVELOPMENT", "1")
+    _Spied.made.clear()
+    monkeypatch.setattr(run, "Host", _Spied)
+    run.build(Clips(PushInput()), False, data.leafpeek_folder(), data.data_folder())
+    assert _Spied.made[0]["collector"].folder == elsewhere / "tasks"
+
+
+def test_a_shell_s_development_mode_does_not_reach_the_tests():
+    """tests/conftest.py removes LEAFPEEK_DEVELOPMENT for every test, so that a shell that exports it changes no test."""
+    assert "LEAFPEEK_DEVELOPMENT" not in os.environ

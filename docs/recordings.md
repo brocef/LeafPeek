@@ -2,7 +2,7 @@
 
 Recordings are large (about 300 MB a minute), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
 
-Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another (README, "Where recordings go").
+Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another (README, "Where recordings go").
 
 `leafpeek run` records by itself each level-up, death and level it cannot read while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
 
@@ -53,6 +53,64 @@ Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, 
 While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row, at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.
 They show other players' names, like recordings. Once the cause is known, offer them for deletion.
 LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.yaml` says otherwise): after each picture, and when `leafpeek run` starts, it deletes the oldest by the time in their names, both files of each, at most 10 at a time, and names each one it deletes in `logs/core.log`. To keep one, move both its files into a folder inside `debug/`.
+
+## Collection tasks
+
+When work needs the project owner to record or capture something in the game, it is asked for as a **collection task**: a file
+in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run`
+(only in a copy of the repository), and the Development plugin's panel on the game shows the tasks one at a time, with
+Previous and Next, its title with the kind and amount (`(Recording x1) Shop scrolling: 0 of 1`, green once collected), its
+instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
+delay). A recording runs from the moment Start Recording is pressed until Stop Recording or the task's longest time. It is
+refused while another recording is being saved, and with `--record` (cut the part you need from that recording instead); while
+it runs, a level-up or death starts no recording of its own. To reread the task files, turn the plugin off and on in the
+settings window.
+
+**Use a task or a guide?** A collection guide (`guides/`, `leafpeek collect`) is for labelled frames for templates and tests: it
+runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
+the owner, collected inside `leafpeek run` with the overlay and the readers live, as recordings or captures.
+
+1. **Adding a task.** When planning work that needs data from the owner, add `tasks/<id>.yaml` in the plan's commit, naming
+   the work item in `work`, and say in the item that it waits on the task. Write the instructions so that the owner can follow
+   them without asking. The id is the file's name: lowercase letters, digits and `-`, at most 60.
+
+   | Field | Required | Meaning |
+   |---|---|---|
+   | `title` | yes | the task's name, at most 60 letters; the panel shows "(Recording x1) " or "(Capture x5) " before it |
+   | `work` | yes | the full reference of the TCW item it is for, `leafpeek.work/...` |
+   | `kind` | yes | `recording` or `capture` |
+   | `amount` | no, default 1 | how many results finish it, 1 to 50 |
+   | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3 GB) |
+   | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
+   | `instructions` | yes | what to do in the game, in plain words, at most 1,000 letters |
+
+   Any other field, a value of the wrong kind or out of range, `seconds` on a capture or `delay` on a recording makes the file
+   wrong: the panel lists it in red with the reason, and the other tasks still work. `tests/test_tasks.py` checks that every task
+   file loads and names a work item that exists.
+
+2. **Using the results.** They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
+   are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
+   `tasks/<id>/.last`, written before each result is started, and the next is one more than the larger of that and the highest
+   result there. The screenshot limit never counts or deletes them. A recording that fails part way (a full disk, for example)
+   is kept with the pictures written before the failure, the panel counts it like any other once it holds a picture, and the
+   core's log names its folder ("the task recording ... failed part way; what was written before is kept in ..."): check any
+   result named there, and use it only if what it holds is enough. Turning the Development plugin off, or its crashing, ends a
+   task recording it started, which is then saved as usual. Every recording tool takes their path:
+   `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1`. Follow "After each recording" as for any recording:
+   cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), and note in the
+   work item which results and parts were used. The panel counts a result once it has at least one picture; taking more than
+   `amount` is allowed, and the agent picks which to use.
+
+3. **Finishing.** Delete `tasks/<id>.yaml` in the commit that uses the results. After the checks of step 5 of "After each
+   recording", delete the folder `tasks/<id>/` in the data folder, and say what was deleted (no need to ask the owner, as for
+   recordings).
+
+4. **What may enter the repository**: never a whole frame or a task result; only cropped panel areas with other players' names
+   blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10).
+
+How it works inside (design section 12.5): the plugin sends the host `collect` (`task`, `kind` `capture`, `record` with
+`seconds`, or `stop`), and the host answers `collected` (`task`, `kind`, `status` `started`, `saved`, `refused` or `failed`,
+`name`, `text`); its `hello` holds `tasks_folder`. The host honours these only for the Development plugin.
 
 ## Categories
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import logging
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +13,7 @@ from leafpeek.engine.inputs import LocalCapture
 from leafpeek.frames import data, keeping
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early, logs
+from leafpeek.host.collecting import TaskCollector
 from leafpeek.host.diagnostics import Watcher
 from leafpeek.host.host import Host
 from leafpeek.host.screen import Screen, old_values
@@ -24,13 +27,33 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 
 PAGE_PORT = 8770
+DEVELOPMENT = Path(__file__).resolve().parents[1] / "devtools"  # leafpeek/devtools: the Development plugin, left out of a packaged release
+TASKS = DEVELOPMENT.parents[1] / "tasks"  # the repository's collection tasks, beside the leafpeek package
+log = logging.getLogger("leafpeek")
+
+
+def _development(clips: Clips, folder: Path) -> dict[str, object]:
+    """What `Host` is given in development mode, which LEAFPEEK_DEVELOPMENT=1 turns on (design section 12.5): the Development
+    plugin's folder, and a collector whose results go to `folder / "tasks"`. Read once, at start."""
+    value = os.environ.get("LEAFPEEK_DEVELOPMENT", "")
+    if value == "":
+        return {}
+    if value != "1":
+        log.warning("LEAFPEEK_DEVELOPMENT is %r; only 1 turns development mode on", value)
+        return {}
+    if not TASKS.is_dir():  # not a copy of the repository: a packaged release, say
+        log.warning("LEAFPEEK_DEVELOPMENT is 1, but there is no tasks folder at %s, so development mode is off: it is only for a copy "
+                    "of LeafPeek's repository", logs.shown(TASKS))
+        return {}
+    log.info("development mode is on: the Development plugin can record and capture for the tasks in %s", logs.shown(TASKS))
+    return {"development": DEVELOPMENT, "collector": TaskCollector(clips, folder / "tasks")}
 
 
 def build(clips: Clips, record: bool, leafpeek: Path, folder: Path) -> tuple[Host, Watcher, Screen]:
     """The host, the watcher of what is saved by itself, and what the overlay shows. The settings, `overlay.json` and the player's own
     plugins are in the LeafPeek folder; everything collected is in the data folder `folder`."""
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
-                first_values=old_values(leafpeek / "overlay.json"))
+                first_values=old_values(leafpeek / "overlay.json"), **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host))

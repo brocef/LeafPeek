@@ -550,3 +550,53 @@ def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled
     monkeypatch.setattr(host._by_name["debugger"], "click", lambda id: 1 / 0)
     host.stop()
     assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text())["shown"] is False and "ZeroDivisionError" in caplog.text
+
+
+# The development folder (design section 12.5): only a plugin found there may collect, and only when the host has a collector.
+
+class _Collector:
+    def __init__(self, folder):
+        self.folder = folder
+
+    def ask(self, message, answer):
+        pass
+
+
+def _development(tmp_path):
+    import shutil
+
+    folder = tmp_path / "devtools"
+    shutil.copytree(Path(__file__).parent / "plugins" / "collector", folder / "collector")
+    return folder
+
+
+def test_only_plugins_in_the_development_folder_may_collect(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host = leafpeek.Host(PushInput(), tmp_path / "data", development=_development(tmp_path), collector=_Collector(tmp_path / "tasks"))
+    allowed = {name for name, plugin in host._by_name.items() if plugin.manifest.collects}
+    assert allowed == {"collector"} and len(host._by_name) > 1
+
+
+def test_without_a_collector_no_plugin_may_collect(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host = leafpeek.Host(PushInput(), tmp_path / "data", development=_development(tmp_path))
+    assert "collector" in host._by_name and not any(p.manifest.collects for p in host._by_name.values())
+
+
+def test_a_development_folder_without_a_plugin_says_so_in_the_log(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    (tmp_path / "devtools").mkdir()
+    leafpeek.Host(PushInput(), tmp_path / "data", development=tmp_path / "devtools", collector=_Collector(tmp_path / "tasks"))
+    assert "development mode is on, but this copy of LeafPeek has no Development plugin" in [r.getMessage() for r in caplog.records]
+
+
+def test_a_plugin_of_the_same_name_found_first_is_named_in_the_log(tmp_path, monkeypatch, caplog):
+    import shutil
+
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    shutil.copytree(Path(__file__).parent / "plugins" / "collector", tmp_path / "mine" / "collector")
+    host = leafpeek.Host(PushInput(), tmp_path / "data", [tmp_path / "mine"], development=_development(tmp_path), collector=_Collector(tmp_path / "tasks"))
+    assert not host._by_name["collector"].manifest.collects
+    said = [r.getMessage() for r in caplog.records if "development" in r.getMessage()]
+    assert said == [f"development mode is on, but the plugin collector in {tmp_path / 'mine' / 'collector'} was found first, so the one in "
+                    f"{tmp_path / 'devtools' / 'collector'} is not used"]

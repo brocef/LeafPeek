@@ -26,6 +26,8 @@ Run `tcw validate` before committing.
 - Never use the game's own JPEG screenshots to build templates or tests; they lose detail (design section 10).
 - Whole recorded frames show other players' names and chat. Keep them out of the repository; only cropped,
   blurred panel areas may be committed (design section 14.5).
+- When a change needs the owner to record or capture something in the game, add a collection task in `tasks/`
+  (docs/recordings.md, "Collection tasks") rather than asking in chat.
 
 ## Development
 

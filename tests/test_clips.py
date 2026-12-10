@@ -15,6 +15,7 @@ from leafpeek.platform.base import CaptureReason
 from leafpeek.frames import data, debug, recording
 from leafpeek.frames.clips import Clips
 from leafpeek.builtin.status_bar import EXTENSION
+from leafpeek.host import logs
 from leafpeek.host.diagnostics import Failures, Moments
 from test_status_bar import frame_with
 
@@ -628,3 +629,198 @@ def test_an_automatic_recording_keeps_the_folder_it_was_asked_in(clips, monkeypa
     assert callers and all(thread is threading.current_thread() for thread in callers), [t.name for t in callers]
     assert (tmp_path / "recordings" / name).is_dir()
     assert not (tmp_path / "two" / "recordings").exists()
+
+
+# Recording and capturing for a collection task (the Development plugin): results go where the caller says, with its notes.
+
+def _told():
+    said = []
+    return said, lambda status, text: said.append((status, text))
+
+
+def _task_path(name="t-1"):
+    return data.data_folder() / "tasks" / "t" / name
+
+
+def _frames(path):
+    return [e for e in recording.read_entries(path) if e["type"] == "frame"]
+
+
+def _notes(path):
+    return next(recording.read_entries(path))["notes"]
+
+
+def test_a_task_capture_is_saved_where_it_is_asked_with_its_notes(clips):
+    clips.run(2)
+    said, told = _told()
+    assert clips.capture_to(_task_path(), "task t", told) == ""
+    finish(clips)
+    assert len(_frames(_task_path())) == 1 and _notes(_task_path()) == "task t"
+    assert said == [("saved", "saved t-1")]
+    assert captures() == [] and clips.captured[0] == ""  # the overlay's Capture button is not told
+
+
+def test_a_task_capture_is_not_counted_by_the_screenshot_limit(clips):
+    old = _old_captures(1, 2)
+    clips.kept = lambda: 1
+    clips.run(1)
+    for n in (1, 2, 3):
+        clips.capture_to(_task_path(f"t-{n}"), "task t", lambda *_: None)
+    finish(clips)
+    assert sorted(p.name for p in _task_path().parent.iterdir()) == ["t-1", "t-2", "t-3"]
+    assert captures() == old  # no capture of the Capture button was taken, so the limit has not run and both stay
+
+
+def test_a_task_capture_with_no_picture_is_refused_and_writes_nothing(clips):
+    said, told = _told()
+    assert clips.capture_to(_task_path(), "task t", told) == "there is no picture of the game to save"
+    clips._kept.append(Observation(0.0, None, None, CaptureReason.WINDOW_GONE))  # only a failure is kept
+    assert clips.capture_to(_task_path(), "task t", told) == "there is no picture of the game to save"
+    finish(clips)
+    assert said == [] and not (data.data_folder() / "tasks").exists()
+
+
+def test_a_task_recording_starts_with_the_newest_picture_and_ends_when_stopped(clips):
+    clips.run(10)
+    newest = clips.latest.time
+    said, told = _told()
+    assert clips.record_to(_task_path(), "task t", 120, told) == ""
+    assert clips.saving == "t-1"
+    clips.run(5)
+    assert clips.stop_recording() is True
+    clips.run(1)
+    assert clips.saving == ""
+    clips._writer.join(5)
+    frames = _frames(_task_path())
+    assert frames[0]["t"] == 0 and len(frames) == 22  # the newest picture, the 20 of 5 seconds, and the one that ended it
+    assert next(recording.read_entries(_task_path()))["notes"] == "task t"
+    assert said == [("started", "recording t-1"), ("saved", "saved t-1: 22 pictures")]
+    assert clips.stop_recording() is False
+    assert newest == 9.75
+
+
+def test_a_task_recording_ends_by_itself_after_its_longest_with_no_further_requests(clips):
+    clips.run(1)
+    said, told = _told()
+    clips.record_to(_task_path(), "task t", 3, told)
+    clips.run(10)
+    clips._writer.join(5)
+    frames = _frames(_task_path())
+    assert frames[-1]["t"] == pytest.approx(3) and len(frames) == 13
+    assert [s for s, _ in said] == ["started", "saved"] and clips.saving == "" and clips._task is False
+
+
+def test_a_task_recording_is_refused_while_a_moment_is_saved(clips):
+    clips.run(1)
+    clips.save("level-up")
+    name = clips.saving
+    said, told = _told()
+    assert clips.record_to(_task_path(), "task t", 60, told) == f"another recording is being saved ({name}); try again when it ends"
+    assert said == [] and not (data.data_folder() / "tasks").exists()
+    clips.close()
+
+
+def test_a_task_recording_is_refused_while_everything_is_recorded(clips):
+    clips.run(1)
+    clips.save("run", until_closed=True)
+    said, told = _told()
+    assert clips.record_to(_task_path(), "task t", 60, told) == (
+        "LeafPeek is recording everything (--record); cut the part you need from that recording")
+    assert said == [] and not (data.data_folder() / "tasks").exists()
+    clips.close()
+
+
+def test_a_task_recording_is_refused_while_another_task_records(clips):
+    clips.run(1)
+    clips.record_to(_task_path(), "task t", 600, lambda *_: None)
+    said, told = _told()
+    assert clips.record_to(_task_path("t-2"), "task t", 60, told) == "another recording is being saved (t-1); try again when it ends"
+    assert said == [] and not _task_path("t-2").exists()
+    clips.close()
+
+
+def test_no_moment_is_recorded_while_a_task_recording_runs(clips):
+    clips.run(1)
+    clips.record_to(_task_path(), "task t", 3, lambda *_: None)
+    until = clips._until
+    clips.run(1)
+    clips.save("level-up")
+    clips.save("run", until_closed=True)
+    assert clips._until == until and clips.saving == "t-1"
+    clips.run(5)
+    clips.close()
+    assert not data.recordings_folder().exists() or not list(data.recordings_folder().iterdir())
+    assert _frames(_task_path())[-1]["t"] == pytest.approx(3)
+
+
+def test_a_task_recording_that_cannot_be_written_tells_the_task_and_not_the_overlay(clips, monkeypatch):
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", full)
+    clips.run(1)
+    said, told = _told()
+    clips.record_to(_task_path(), "task t", 60, told)
+    clips._writer.join(5)
+    assert said[0] == ("started", "recording t-1")  # told before it failed, though it failed at once
+    assert said[1][0] == "failed" and "the disk is full" in said[1][1] and len(said) == 2
+    assert clips.failed == "" and clips.saving == "" and clips._queue is None and clips._task is False
+
+
+def test_after_a_task_recording_fails_moments_are_recorded_again(clips, monkeypatch):
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(recording.RecordingWriter, "frame", full)
+        clips.run(1)
+        clips.record_to(_task_path(), "task t", 60, lambda *_: None)
+        clips._writer.join(5)
+    clips.save("level-up")
+    assert clips.saving.startswith("auto-level-up-")
+    clips.run(20)
+    clips.close()
+    assert list(saved()) == ["auto-level-up"]
+
+
+def test_a_task_recording_that_fails_part_way_keeps_its_pictures_and_names_its_folder_in_the_log(clips, monkeypatch, caplog):
+    real, written = recording.RecordingWriter.frame, []
+
+    def fills(self, *rest, **named):
+        if len(written) == 3:
+            raise OSError("the disk is full")
+        written.append(1)
+        return real(self, *rest, **named)
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", fills)
+    clips.run(1)
+    said, told = _told()
+    clips.record_to(_task_path(), "task t", 60, told)
+    clips.run(2)
+    clips._writer.join(5)
+    assert [s for s, _ in said] == ["started", "failed"]
+    assert len(_frames(_task_path())) == 3  # kept, as a moment recording's are
+    assert any(str(_task_path()) in r.getMessage() or logs.shown(_task_path()) in r.getMessage() for r in caplog.records
+               if "kept" in r.getMessage()), [r.getMessage() for r in caplog.records]
+
+
+def test_a_task_capture_s_thread_is_noted_under_the_lock(clips):
+    noted = []
+
+    class Noting(Clips):
+        @property
+        def _capturing(self):
+            return self.__dict__.get("_capturing_list", [])
+
+        @_capturing.setter
+        def _capturing(self, threads):
+            noted.append(self._lock.locked())
+            self.__dict__["_capturing_list"] = threads
+
+    clips.__class__ = Noting
+    clips.run(1)
+    noted.clear()
+    clips.capture_to(_task_path(), "task t", lambda *_: None)
+    clips.capture()
+    finish(clips)
+    assert noted == [True, True]

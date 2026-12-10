@@ -7,6 +7,7 @@ import signal
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -25,9 +26,12 @@ STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible
 def start(tmp_path):
     started = []
 
-    def start(*names, sizes=None):
+    def start(*names, sizes=None, collector=None, collects=()):
+        """`collects` names the plugins given leave to collect, as the host gives it to those in the development folder."""
         events = Subscriptions()
-        plugins = host.Plugins([host.Manifest.read(FOLDER / n) for n in names], tmp_path, events.subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes)
+        manifests = [host.Manifest.read(FOLDER / n) for n in names]
+        manifests = [replace(m, collects=True) if m.name in collects else m for m in manifests]
+        plugins = host.Plugins(manifests, tmp_path, events.subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes, collector=collector)
         started.append(plugins)
         return plugins, events
 
@@ -810,3 +814,87 @@ def test_a_manifest_with_a_number_or_true_or_false_for_text_is_read(tmp_path):
     found = host.Manifest.read(tmp_path / "numbers")
     assert (found.title, found.command) == ("5", (sys.executable, "5"))
     assert host.Manifest.read(FOLDER / "off").title == "False"
+
+
+# Collecting for a collection task: only the Development plugin may ask (design section 12.5).
+
+class FakeCollector:
+    def __init__(self, folder):
+        self.folder, self.asked = folder, []
+
+    ended = 0  # how often `end` was called: the plugin allowed to collect has ended
+
+    def end(self):
+        self.ended += 1
+
+    def ask(self, message, answer):
+        self.asked.append(dict(message))
+        answer({"type": "collected", "task": "t", "kind": "capture", "status": "saved", "name": "t-1", "text": "saved t-1"})
+
+
+def _lines(path):
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_only_the_development_plugin_may_ask_to_collect(start, tmp_path, caplog):
+    collector = FakeCollector(tmp_path / "tasks")
+    plugins, _ = start("collector", collector=collector)
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    for _ in range(20):  # time for both requests to be read
+        plugins.step(time.monotonic(), STATE)
+        time.sleep(0.02)
+    wait_for(lambda: any("may do" in r.getMessage() for r in caplog.records))
+    time.sleep(0.3)
+    assert collector.asked == [] and not (tmp_path / "collector" / "collected.jsonl").exists()
+    said = [r.getMessage() for r in caplog.records if "asked to collect" in r.getMessage()]
+    assert said == ["the plugin collector asked to collect pictures, which only the Development plugin may do"]
+
+
+def test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder(start, tmp_path):
+    collector = FakeCollector(tmp_path / "tasks")
+    plugins, _ = start("collector", collector=collector, collects={"collector"})
+    until(plugins, lambda: len(_lines(tmp_path / "collector" / "collected.jsonl")) == 2)
+    assert collector.asked == [{"type": "collect", "task": "t", "kind": "capture"}] * 2
+    assert _lines(tmp_path / "collector" / "collected.jsonl")[0]["name"] == "t-1"
+    assert json.loads((tmp_path / "collector" / "hello.json").read_text())["tasks_folder"] == str(tmp_path / "tasks")
+
+
+def test_a_plugin_not_allowed_to_collect_is_not_told_the_tasks_folder(start, tmp_path):
+    plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks"))
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    assert "tasks_folder" not in json.loads((tmp_path / "collector" / "hello.json").read_text())
+
+
+def test_a_plugin_allowed_to_collect_on_a_host_without_a_collector_is_not_told_the_tasks_folder(start, tmp_path, caplog):
+    plugins, _ = start("collector", collects={"collector"})
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    assert "tasks_folder" not in json.loads((tmp_path / "collector" / "hello.json").read_text())
+
+
+def test_a_yaml_cannot_give_a_plugin_leave_to_collect():
+    assert (FOLDER / "collector" / "plugin.yaml").read_text().count("collects: true") == 1
+    assert host.Manifest.read(FOLDER / "collector").collects is False
+
+
+def test_turning_the_development_plugin_off_ends_its_task_recording(start, tmp_path):
+    collector = FakeCollector(tmp_path / "tasks")
+    plugins, _ = start("collector", collector=collector, collects={"collector"})
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    plugins.all[0].turn(False)
+    assert collector.ended == 1
+
+
+def test_a_crash_of_the_development_plugin_ends_its_task_recording(start, tmp_path):
+    collector = FakeCollector(tmp_path / "tasks")
+    plugins, _ = start("collector", collector=collector, collects={"collector"})
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    plugins.all[0].crashed(time.monotonic(), "stopped")
+    assert collector.ended == 1
+
+
+def test_another_plugin_ending_ends_no_task_recording(start, tmp_path):
+    collector = FakeCollector(tmp_path / "tasks")
+    plugins, _ = start("collector", collector=collector)
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    plugins.all[0].turn(False)
+    assert collector.ended == 0

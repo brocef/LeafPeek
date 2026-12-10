@@ -1222,6 +1222,24 @@ plugins. The settings window on the overlay (12.8) opens them: its Configure ope
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its
 own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
 
+**The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
+with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
+repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside
+`leafpeek/plugins/`, and a packaged release leaves `leafpeek/devtools/` out (pyproject.toml), so a player cannot turn it on. It
+shows the collection tasks in the repository's `tasks/` folder, one at a time, and asks the host to record or capture for them
+(docs/recordings.md, "Collection tasks"). For that the protocol has two more messages, honoured **only for this plugin**: `collect`
+(plugin to host: `task`, `kind` `capture`, `record` with `seconds` from 1 to 600, or `stop`) and `collected` (host to plugin: `task`,
+`kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`), and its `hello` gains `tasks_folder`, the absolute path
+of `<data folder>/tasks`. The host gives leave to collect, through a field of the manifest that no `plugin.yaml` can set, only to a
+plugin found in `leafpeek/devtools/` while it has a collector (`leafpeek/host/collecting.py`); a `collect` from any other plugin is
+dropped, with one warning per run in the core's log. Only this plugin, because whole frames show other players' names and chat
+(14.5), a plugin that could save pictures at will could fill the disk, and frames for plugins come later. It sends `stop` when it
+starts, so that a task recording left by a run of it that crashed ends. The host also ends any task recording when a run of this
+plugin ends while LeafPeek runs, turned off or crashed (`Running._forget`), so that none goes on to its longest with no panel to
+stop it; it is then saved as usual. A task recording that fails part way keeps the pictures written before the failure, as a
+moment recording does, is counted by the panel once it holds a picture, and is named with its folder in the core's log.
+`leafpeek host-process` never looks for it.
+
 `leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
 It runs an engine (with local capture, or receiving a frame stream) and manages plugins while it runs:
 
@@ -1451,6 +1469,10 @@ Recordings live in a data folder outside the repository (`~/LeafPeekData`, or th
 captures without a category (1000 unless changed): after each capture, and when `leafpeek run` starts, the oldest by
 the time in its name is deleted, at most 10 at a time. A capture with a category, a renamed one, one holding anything
 besides its picture, and every other recording are never deleted (`leafpeek/frames/keeping.py`).
+What the Development plugin collects for a collection task (12.5) is a recording in this format in `tasks/<task>/` in the
+data folder, named `<task>-<n>` (`n` one more than the larger of the highest already there and the highest ever given, which is kept in
+`tasks/<task>/.last` before each result is started, so a number is never used again), with the
+notes `task <task>`; the screenshot limit never counts or deletes these.
 
 The replay source (section 5) feeds a recording through the whole pipeline. For a frame stored as crops, it
 builds a frame of the recorded size with the crops placed at their positions and everything else blank. A
@@ -1538,7 +1560,8 @@ LeafPeek/
       protocol.py          # the plugin protocol
       server.py            # WebSocket server for plugins and frame streams
     plugin.py              # the Python plugin kit (connect, on, subscribe, settings)
-    host/                  # leafpeek run: plugin and extension manager
+    host/                  # leafpeek run: plugin and extension manager (collecting.py: recording and capturing for collection tasks)
+    devtools/              # development aids, left out of a release: the Development plugin (12.5)
     builtin/               # the built-in extensions: status bar (later minimap, inventory, party list)
       status_bar.py  templates/  tables/
     helpers/               # level-ups, EXP progress, deaths, rates
@@ -1550,6 +1573,7 @@ LeafPeek/
     embed_server/          # a small embedding application receiving frame streams from several agents
   docker/                  # a container image for `leafpeek engine`
   guides/                  # collection guides for `leafpeek collect`
+  tasks/                   # collection tasks for the Development plugin, one file per task (docs/recordings.md)
   tests/
   docs/
 ```

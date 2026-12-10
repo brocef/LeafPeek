@@ -1,0 +1,13 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/shop-scrolling/ in the data folder, named shop-scrolling-1, shop-scrolling-2, ...
+title: Shop scrolling
+work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-10-market-analyzer-keep-a-covered-row-s-deal-label-while-the-scroll-bar-s-thumb-has-not-moved
+kind: recording        # recording or capture
+amount: 1              # how many results finish the task
+seconds: 240           # the longest one recording may last; it stops by itself then
+instructions: |
+  Open another player's shop with the longest list you can find (more than 14 rows; more than 192 if there is one).
+  Press Start Recording. With the pointer on the rows, turn the mouse wheel one step at a time down to the end of the
+  list, waiting about a second after each step. Then click the up arrow of the scroll bar one click at a time back to
+  the top, waiting about a second after each click, with the pointer off the scroll bar between clicks where you can.
+  Press Stop Recording.

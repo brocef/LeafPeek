@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/market-value-item/ in the data folder, named market-value-item-1, market-value-item-2, ...
+title: Market-value item
+work: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay/2026-12-08-market-analyzer-overlay-the-market-value-of-the-inventory-item-under-the-mouse-while-the-player-sets-up
+kind: capture          # recording or capture
+amount: 5              # how many results finish the task
+delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
+instructions: |
+  Start setting up your own shop, and stop before you open it: the shop's set-up window and your inventory both
+  showing. Press Capture, then within 5 seconds rest the pointer on an item in your inventory, and keep it still until
+  the picture is taken, with the item's description showing. Take five, each with the pointer on a different item; if
+  you can, make one of them an item already placed in the shop's list, and one an item that player shops often sell.

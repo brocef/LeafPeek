@@ -1,0 +1,3 @@
+title: collector
+command: [python, main.py]
+collects: true  # a plugin.yaml cannot give itself leave to collect: this is ignored

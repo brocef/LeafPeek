@@ -7,3 +7,4 @@ vocabulary:
 - leafpeek.taxonomy/frame/frame-stream
 - leafpeek.taxonomy/engine
 - leafpeek.taxonomy/frame/recording/session-file
+- leafpeek.taxonomy/frame/recording/collection-task

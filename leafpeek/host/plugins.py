@@ -59,6 +59,9 @@ class Manifest:
     events: tuple[str, ...] = ()
     on: bool = True
     settings: Any = field(default_factory=dict, compare=False)  # its `settings:` block as written, even when wrong; the host checks it
+    # Whether it may ask the host to record or capture for a collection task. Only the host sets it, for the Development plugin found
+    # in leafpeek/devtools/ (design section 12.5); `read` never does, so no plugin.yaml can claim it.
+    collects: bool = field(default=False, compare=False)
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -218,8 +221,11 @@ class _Process:
     Its standard error is read by a thread of its own too, line by line, into its log (`log`), even when the log cannot be written."""
 
     def __init__(self, manifest: Manifest, data_folder: Path, settings: Mapping[str, Any] | None = None, log_file: logging.Handler | None = None,
-                 started: Callable[[], object] = lambda: None) -> None:
-        """`started` is called once the program runs, before anything it wrote is read."""
+                 started: Callable[[], object] = lambda: None, tasks_folder: Path | None = None,
+                 on_collect: Callable[[dict[str, Any]], object] = lambda message: None) -> None:
+        """`started` is called once the program runs, before anything it wrote is read. `tasks_folder`, given only to a plugin allowed
+        to collect, is in its `hello`; each `collect` it sends is passed to `on_collect`, on this run's reading thread."""
+        self._on_collect = on_collect
         data_folder.mkdir(parents=True, exist_ok=True)
         self.drawing = Drawing()
         self._writing_since: float | None = None
@@ -238,7 +244,10 @@ class _Process:
                                          start_new_session=True, env={**os.environ, "PYTHONUTF8": "1"})
         try:
             started()
-            self.send({"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})})
+            hello = {"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})}
+            if tasks_folder is not None:
+                hello["tasks_folder"] = str(tasks_folder)
+            self.send(hello)
             for work in (self._write, self._read, self._read_errors):
                 threading.Thread(target=work, name=f"leafpeek plugin {manifest.name}", daemon=True).start()
         except BaseException:
@@ -314,6 +323,8 @@ class _Process:
                     message = json.loads(line)
                     if message["type"] == "draw":
                         self.drawing = Drawing.of(message)
+                    elif message["type"] == "collect" and isinstance(message, dict):
+                        self._on_collect(message)
                 except Exception as error:
                     if not told:  # what it sent is never quoted: it may be text read from the game
                         log.warning("the plugin %s sent something wrong: %s", self._name, error if isinstance(error, Wrong) else type(error).__name__)
@@ -400,9 +411,12 @@ class Running:
     (the host writes `started`); a crash, or turning it off after too many, writes nothing."""
 
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
-                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None) -> None:
+                 settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None) -> None:
         """`settings` gives its current settings, with `started` and `shown`. `log_file` is its log, shared by every run, so that
-        what each run writes and LeafPeek's own lines go through one lock."""
+        what each run writes and LeafPeek's own lines go through one lock. `collector` (leafpeek.host.collecting.TaskCollector) does
+        what a plugin allowed to collect asks; every other plugin's requests are dropped."""
+        self._collector = collector
+        self._refused = False  # the core's log has said that this plugin may not collect
         self._settings = settings
         self._log = log_file
         self._said: threading.Thread | None = None  # the last thread that writes LeafPeek's lines into its log; the next waits for it
@@ -499,10 +513,15 @@ class Running:
             self._process.send({"type": "click", "id": button})
 
     def _forget(self) -> _Process:
+        """Every run that ends while LeafPeek runs (turned off, or crashed) is forgotten here. A task recording ends with the
+        Development plugin's run, so that none goes on to its longest with no panel to stop it. (When LeafPeek stops, Clips ends
+        it as it closes.)"""
         process, self._process = self._process, None
         if self._events:
             self._events.end()
         self._events = None
+        if self.manifest.collects and self._collector is not None:
+            self._collector.end()
         return process
 
     def step(self, now: float, state: bytes) -> None:
@@ -517,7 +536,9 @@ class Running:
             if not self.on or now < self._start_at:
                 return
             try:
-                self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started)
+                allowed = self.manifest.collects and self._collector is not None
+                self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started,
+                                         self._collector.folder if allowed else None, self._collect)
                 self._events = self._subscribe(self.manifest.events)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host
@@ -531,6 +552,20 @@ class Running:
                 return
             self._process.send({"type": "event", "event": {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}})
         self._process.send_state(state)
+
+    def _collect(self, message: dict[str, Any]) -> None:
+        """A `collect` from a run of this plugin, on that run's reading thread. The answers go to the run that is current then; one
+        that has ended meanwhile gets nothing."""
+        if self.manifest.collects and self._collector is not None:
+            self._collector.ask(message, self._answer)
+        elif not self._refused:
+            self._refused = True
+            log.warning("the plugin %s asked to collect pictures, which only the Development plugin may do", self.manifest.name)
+
+    def _answer(self, reply: dict[str, Any]) -> None:
+        process = self._process  # another thread may end it meanwhile
+        if process is not None:
+            process.send(reply)
 
     def _started(self) -> None:
         log.info("the plugin %s started", self.manifest.name)
@@ -562,12 +597,13 @@ class Running:
 class Plugins:
     def __init__(self, manifests: Iterable[Manifest], data_folder: Path, subscribe: Callable[[Iterable[str]], Any],
                  settings: Callable[[str], Mapping[str, Any]] = lambda name: {}, *, logs: Path | None = None,
-                 sizes: tuple[int, int] | None = None) -> None:
-        """`subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
+                 sizes: tuple[int, int] | None = None, collector: Any = None) -> None:
+        """`collector` does what a plugin allowed to collect asks (Running). `subscribe` is the engine's. `settings` gives a plugin's current settings, by its name. `logs` is the folder of the plugins'
         logs, `<name>.log` each, of `sizes` (`log_file_kb` and `log_files_kept`); without it, what they write is read and dropped."""
         kb, kept = sizes or logs_of({})
         self.all = [Running(m, data_folder / m.name, subscribe, lambda name=m.name: settings(name),
-                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent) if logs is not None else None) for m in manifests]
+                            LogFile(logs / f"{m.name}.log", kb, kept, plain=True, group=logs.parent) if logs is not None else None,
+                            collector) for m in manifests]
         self._closed = False
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:

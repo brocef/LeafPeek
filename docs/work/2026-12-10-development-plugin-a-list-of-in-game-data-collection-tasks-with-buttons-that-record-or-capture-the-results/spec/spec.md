@@ -65,7 +65,8 @@ Every result `Clips` writes goes into `recordings/` (`data.recording_path(name)`
 ### Turning it on, and packaging
 
 `leafpeek run` reads `LEAFPEEK_DEVELOPMENT` once, in `build` (leafpeek/tools/run.py:29). Exactly `1` turns development
-mode on; unset or empty leaves it off silently; any other value leaves it off and writes one warning in the core's
+mode on, but only when the repository's `tasks/` folder is beside the package (otherwise the core's log says why, and it stays
+off); unset or empty leaves it off silently; any other value leaves it off and writes one warning in the core's
 log ("LEAFPEEK_DEVELOPMENT is 'x'; only 1 turns development mode on"). When on, `build` adds the folder
 `leafpeek/devtools/` to the host's plugin folders and gives the host a collector (below); the core's log says
 "development mode is on: the Development plugin can record and capture for the tasks in <repository>/tasks".
@@ -137,8 +138,10 @@ and `hello`'s `tasks_folder` in `receive`; the kit already ignores message types
 A small object built by `leafpeek run` from its `Clips` and `<data folder>/tasks` (new module
 `leafpeek/host/collecting.py`). For each request it checks the task id (lowercase letters, digits and `-`, starting
 with a letter or digit, at most 60 letters: no `/`, `.` or `..` can reach a path), makes `<data folder>/tasks/<task>/`,
-picks the next name `<task>-<n>`, where `n` is one more than the highest number already there (so the number of a
-deleted result is never used again), and asks `Clips`. The notes are `task <task>`. The answer (`collected`) goes back
+picks the next name `<task>-<n>`, where `n` is one more than the larger of the highest number already there and the
+highest number ever given, which it keeps in `tasks/<task>/.last` before the result is started (so the number of a
+deleted result is never used again, the highest's included), and asks `Clips`. A refusal by `Clips` puts `.last` back as
+it was and removes the folders made for it. The notes are `task <task>`. The answer (`collected`) goes back
 to the plugin that asked, to its current run; if it has ended meanwhile the answer is dropped. `seconds` outside 1 to
 600 (600 seconds is about 3 GB, at about 300 MB a minute, docs/recordings.md:3) is refused.
 
@@ -183,6 +186,7 @@ One task at a time, the first unfinished one at start:
      from `state.time`, and when it reaches 0 the plugin sends `collect`.
 5. The last `collected` text, for 10 seconds (for example `saved shop-scrolling-1`, or a refusal), red for `refused`
    and `failed`.
+   The count is read again on `saved` and on `failed`, since a recording that fails part way keeps its pictures.
 
 Button texts are all different, as the kit requires (docs/plugins.md, "Rows"), which is why tasks are shown one at a
 time rather than each with its own [Capture]. With no `tasks/` folder: `No tasks folder at <path>`; with no task
@@ -222,7 +226,8 @@ collector (leafpeek/host/process.py:200) and never adds `leafpeek/devtools/`.
 ## Acceptance criteria
 
 1. With `LEAFPEEK_DEVELOPMENT` unset, empty, or `yes`, `build(...)` gives a host whose `view()["plugins"]` has no
-   `development`; with `yes` the core's log has the warning naming the value. With `1` it has `development`.
+   `development`; with `yes` the core's log has the warning naming the value. With `1` it has `development`, and with `1` but
+   no repository `tasks/` folder it has none and the core's log says why.
 2. A wheel built from the repository (`python3 -m pip wheel . --no-deps --no-build-isolation -w <scratch>`, with the
    system Python, since `.venv` has no setuptools) holds no file under `leafpeek/devtools/`; `import leafpeek.devtools.development.tasks` works in the development `.venv`.
 3. A plugin found in an ordinary plugin folder that sends `collect` causes no file under `<data folder>/tasks`, gets no
@@ -268,3 +273,35 @@ collector (leafpeek/host/process.py:200) and never adds `leafpeek/devtools/`.
   `pyproject.toml` hides the plugin in development too. Criterion 2 checks the setup used here.
 - **The overlay's own panel in the pictures.** Captures are of the game window alone, as for the Capture button today,
   so the Development panel is not in them; this is the existing behaviour, not tested again here.
+
+## Changes after plan review 1
+
+Plan review 1 (comment 2026-12-10T21:56) asked for seven edits; they are made here and in the plan, and built:
+
+1. Clips clears its task flag wherever it clears the recording queue, the failure path of its writer included, so a failed task
+   recording never stops later moment recordings or the Watcher's `--record`.
+2. The Development plugin sends `stop` when it starts, so a task recording left from a run of it that crashed ends. `stop` names
+   no task (`task` may be empty): there is at most one task recording. A refused `stop` is not shown on the panel.
+3. A task recording's `started` is told before anything else: the writer thread tells it as its first act, so no `failed` can
+   come before it (see the plan's "Changes after plan review 1" for why the thread, not the caller, tells it).
+4. Previous and Next are hidden while a countdown or a recording runs.
+5. Packaging: the wheel check is required (Verification), and development mode turns on only when the repository's `tasks/`
+   folder exists beside the package (criterion 1).
+6. Tests: a task recording reaching its `seconds` with no further requests; the expected `capture-` count stated outright.
+7. Small fixes: `tasks/<id>/` is made only once Clips takes the request, so a refusal leaves no empty folder; docs/recordings.md
+   says a task id's numbers are never reused; when a plugin of the same name is found elsewhere first, the core's log names it
+   instead of saying there is no Development plugin; the plugin's use of the kit's private `_out` and `_send_drawing` is
+   accepted, since it is core code, and a comment says so.
+
+## Changes in implement round 2 (review round 1)
+
+1. A result's number is never reused: the collector keeps the highest number given in `tasks/<task>/.last`, written before the
+   result is started, and the next is one more than the larger of that and the highest present. This replaces round 1's "highest
+   present plus one", which gave a deleted highest result's number again. `.last` makes the task's folder before Clips takes the
+   request, so edit 7 of plan review 1 now reads: a refusal puts `.last` back and removes the folders it made, leaving nothing
+   behind.
+2. A task recording that fails part way keeps the pictures written so far (as a moment recording does); the panel recounts on
+   `failed` as well as `saved`, so it may count it; the core's log names the kept folder; docs/recordings.md tells the agent to
+   check any result named there.
+3. When a run of the Development plugin ends while LeafPeek runs (turned off, or crashed), the host stops any task recording
+   (`TaskCollector.end`, from `Running._forget`); it is saved as usual and its answer goes to the plugin's next run, if any.

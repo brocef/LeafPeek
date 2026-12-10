@@ -2,5 +2,5 @@ tcw-version: 4.3.0
 title: 'Development plugin: a list of in-game data collection tasks with buttons that
   record or capture, the results kept in one folder per task; present only when turned
   on by an environment variable'
-stage: implement
+stage: qa
 priority: medium

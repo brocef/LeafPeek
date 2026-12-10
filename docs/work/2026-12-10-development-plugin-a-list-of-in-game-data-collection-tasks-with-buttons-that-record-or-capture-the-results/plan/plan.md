@@ -323,3 +323,56 @@ pass (criterion 13).
 | 12 | 6 |
 | 13 | 9 |
 | 14 | 8 |
+
+## Changes after plan review 1
+
+Plan review 1 (comment 2026-12-10T21:56) asked for seven edits; all are built, and the spec has the same list. Where the steps
+above say otherwise, this section is what was built:
+
+1. **Step 1, the task flag.** `_finish` and the failure path of `_write` both clear `self._task` with the queue. Test
+   `test_after_a_task_recording_fails_moments_are_recorded_again`.
+2. **Step 5, `stop` at start.** `DevelopmentPlugin.receive` sends `{"type": "collect", "task": "", "kind": "stop"}` after `hello`
+   when it has a tasks folder. Step 2 changes with it: the collector checks `kind` first, and `stop` needs no task id. A `stop`
+   that was taken has no answer of its own (the recording's `saved` follows); a refused one is not shown on the panel. Tests
+   `test_stop_needs_no_task_and_ends_any_task_recording`, `test_the_stop_sent_at_start_is_answered_quietly`, and the end-to-end
+   test, which checks the first request is that `stop`.
+3. **Step 1, `started` first.** Instead of the caller telling `started` before starting the thread, the writer thread tells it
+   as its first act, before it writes anything. That gives the same order without calling out of Clips while holding its lock or
+   starting the thread after the lock is released (where `close` could try to join a thread not yet started). `record_to` also
+   makes the `RecordingWriter` at once, under the lock, as `capture_to` does, so the folder exists when it returns, a name
+   already taken is refused at once, and a capture to the same task cannot pick the same name meanwhile. Every call of `told`
+   goes through `_tell`, which logs an error from it rather than letting it stop a writer thread half-way.
+4. **Step 5, Previous and Next** are hidden while `Panel.busy` (a countdown or a recording). Tests
+   `test_start_recording_asks_and_the_panel_shows_the_time_and_stop`, `test_previous_and_next_are_hidden_during_a_countdown`.
+5. **Step 4 and Verification, packaging.** `run.TASKS = DEVELOPMENT.parents[1] / "tasks"`; with the variable `1` and no such
+   folder the core's log says "LEAFPEEK_DEVELOPMENT is 1, but there is no tasks folder at ..., so development mode is off" and
+   nothing else changes (test `test_development_mode_needs_the_repository_s_tasks_folder`). The wheel check was run. It was
+   built from a copy of the tracked and new files in the scratch folder, not from the repository, because building in place
+   rewrites the ignored `leafpeek.egg-info` and makes `build/`.
+6. **Step 1, tests.** `test_a_task_recording_ends_by_itself_after_its_longest_with_no_further_requests` (13 pictures, the last at
+   3 seconds, with no stop and no other request); `test_a_task_capture_is_not_counted_by_the_screenshot_limit` asserts that both
+   `capture-` recordings stay (the limit runs only after a Capture-button capture).
+7. **Small fixes.** The collector does not make `tasks/<id>/`; `RecordingWriter`, made by Clips only once it takes the request,
+   does (test `test_a_refused_request_makes_no_folder`). docs/recordings.md says a number is never used again. `Host` names a
+   same-named plugin found first (test `test_a_plugin_of_the_same_name_found_first_is_named_in_the_log`). `DevelopmentPlugin`'s
+   docstring says its use of `_out` and `_send_drawing` is accepted because it is part of LeafPeek.
+
+Also changed while building, beyond the review:
+
+- **Step 5, the `Panel`'s shape.** `Panel(folder, results)` loads and counts by itself; the buttons call its methods, which send
+  through `panel.send` and read the time from `panel.now` (set by `tick` with each state), rather than returning the message to
+  send, since a kit `Button`'s action takes no arguments. `answered(message, now)` needs no tasks folder: the panel has it.
+- **Step 3, a host without a collector** gives no plugin leave and sends no `tasks_folder`, even to one marked `collects`
+  (test `test_a_plugin_allowed_to_collect_on_a_host_without_a_collector_is_not_told_the_tasks_folder`).
+
+## Changes in implement round 2 (review round 1)
+
+- Step 2: `next_name` takes one more than the larger of `tasks/<task>/.last` (the highest number given) and the highest
+  present; `ask` writes `.last` before asking Clips, and puts it back on a refusal (`_keep`). `TaskCollector.end` stops a task
+  recording.
+- Step 1: `capture` and `capture_to` note their thread in `_capturing` under the lock, and `close` copies the list under it. A
+  task recording that fails part way logs a warning naming its kept folder.
+- Step 3: `Running._forget` calls the collector's `end` for a plugin allowed to collect.
+- Step 5: the panel recounts on `failed` as well as `saved`.
+- Tests: `tests/conftest.py` removes LEAFPEEK_DEVELOPMENT for every test (`_without_development_mode`; its name must sort after
+  `_nothing_refused`, since pytest orders these fixtures by name and `monkeypatch` must be set up after that check).

@@ -53,6 +53,14 @@ def _temporary_data_folder(request, tmp_path, monkeypatch):
         monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "data"))
 
 
+@pytest.fixture(autouse=True)
+def _without_development_mode(monkeypatch):
+    """No test runs in development mode because the shell that started pytest exports LEAFPEEK_DEVELOPMENT; a test that wants
+    it sets it itself. Its name sorts after `_nothing_refused`, which pytest's order of these fixtures follows: like
+    `_temporary_data_folder`, it must set up `monkeypatch` after that check, so that what a test replaces is put back before it."""
+    monkeypatch.delenv("LEAFPEEK_DEVELOPMENT", raising=False)
+
+
 class OwnerDataTouched(BaseException):
     """A change refused by the guard. Not an Exception, so that none of the code's own `except Exception` or `except OSError`
     handlers can swallow it."""
