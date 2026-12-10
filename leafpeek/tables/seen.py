@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -12,9 +13,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from leafpeek.plugin import set_aside
 from leafpeek.tables import items
 
 log = logging.getLogger("leafpeek")
+FINGERPRINT = re.compile("[0-9a-f]+")  # leafpeek/builtin/slots.py's fingerprint makes 16 of these; the length is not fixed here
 
 
 def _now() -> str:
@@ -31,6 +34,28 @@ def _in_table(name: str, category: str | None) -> bool:
     return items.known(name) if not name.endswith("...") else items.known(name, category)
 
 
+def _text(value: object, empty: bool = False) -> bool:
+    return isinstance(value, str) or empty and value is None
+
+
+def _check(kept: object) -> None:
+    """Raises ValueError unless the file holds only entries of the right kind, so that a wrong one is refused when the file
+    is read rather than failing later. Other names in an entry are allowed. A picture's key is used as a file name, so it
+    must be a fingerprint, never a path."""
+    if not isinstance(kept, dict) or not isinstance(kept.get("names"), dict) or not isinstance(kept.get("pictures"), dict):
+        raise ValueError("it is not a list of names and a list of pictures")
+    for name, entry in kept["names"].items():
+        if not isinstance(entry, dict) or not (_text(entry.get("category"), empty=True) and _text(entry.get("seen_in"))
+                                               and _text(entry.get("first_seen"))):
+            raise ValueError(f"the entry of the name {name[:100]!r} is not of the right kind")
+    for fingerprint, entry in kept["pictures"].items():
+        if not FINGERPRINT.fullmatch(fingerprint):
+            raise ValueError(f"the picture {fingerprint[:100]!r} is not named by a fingerprint")
+        if not isinstance(entry, dict) or not (_text(entry.get("name"), empty=True) and type(entry.get("shared")) is bool
+                                               and _text(entry.get("first_seen"))):
+            raise ValueError(f"the entry of the picture {fingerprint} is not of the right kind")
+
+
 class SeenItems:
     """Names, and pictures with or without a name."""
 
@@ -41,14 +66,22 @@ class SeenItems:
         self._art: dict[str, np.ndarray] = {}
         self._unsaved: set[str] = set()  # pictures
         self._changed = False
+        self._writes = True  # False when a damaged seen.json could not be moved aside, so it must not be written over
         try:
             kept = json.loads((folder / "seen.json").read_text(encoding="utf-8"))
+            _check(kept)
             self._names, self._pictures = dict(kept["names"]), dict(kept["pictures"])
         except (FileNotFoundError, NotADirectoryError):
             pass
         except (ValueError, KeyError, TypeError, RecursionError):  # kept for a person to look at; RecursionError: nested too deep to read
             log.exception("%s is damaged, so a new one is begun", folder / "seen.json")
-            os.replace(folder / "seen.json", folder / "seen-damaged.json")
+            try:
+                moved = set_aside(folder / "seen.json")
+            except OSError as error:
+                log.error("%s is damaged and could not be moved aside (%s); it is not written over", folder / "seen.json", error)
+                self._writes = False
+            else:
+                log.error("the damaged %s is kept as %s", folder / "seen.json", moved.name)
         for fingerprint in self._pictures:
             if (art := cv2.imread(str(folder / f"{fingerprint}.png"))) is not None:
                 self._art[fingerprint] = art
@@ -104,7 +137,7 @@ class SeenItems:
 
     def save(self) -> None:
         """Writes what is new. After an error, the next call tries again."""
-        if not self._changed:
+        if not self._changed or not self._writes:
             return
         self._folder.mkdir(parents=True, exist_ok=True)
         for fingerprint in list(self._unsaved):

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from leafpeek.helpers.rates import RateTracker
-from leafpeek.plugin import Button, Event, Plugin, Row, State
+from leafpeek.plugin import Button, Event, Plugin, Row, State, set_aside
 
 SAVE_EVERY = 10  # seconds
 LATE = 2  # seconds for which events from before the click on End may still arrive
@@ -105,19 +106,54 @@ class Session:
             self.exp_rate.add(event.time, self.exp - before)
 
     def to_json(self, now: float) -> dict:
-        return {"started": self.started, "seconds": round(self.length(now)), "exp": self.exp, "exp_lost": self.lost, "mesos": self.mesos,
+        # At least 0: the time away from the game is taken off with the event's own time, while Pause uses the time of the
+        # last drawing, which can be a moment earlier, so a healthy session can measure a little less than nothing.
+        return {"started": self.started, "seconds": max(0, round(self.length(now))), "exp": self.exp, "exp_lost": self.lost, "mesos": self.mesos,
                 "items": [{"name": name, "game_id": self.ids.get(name), "count": count} for name, count in self.items.most_common()]}
 
     @classmethod
     def of_json(cls, saved: dict) -> Session:
         """A session that was running or paused when the plugin stopped. It is paused, since nobody knows what happened in between."""
+        _check(saved)
         session = cls()
-        session.started, session.seconds, session.mesos = saved["started"], saved["seconds"], saved["mesos"]
+        session.started, session.seconds, session.mesos = saved["started"], max(0, saved["seconds"]), saved["mesos"]
         session.net, session.lost = saved["exp"] - saved["exp_lost"], saved["exp_lost"]
         session.items = Counter({i["name"]: i["count"] for i in saved["items"]})
         # Sessions saved before the game's IDs were used kept meowdb's numbers under "id"; those are left out.
         session.ids = {i["name"]: i["game_id"] for i in saved["items"] if i.get("game_id") is not None}
         return session
+
+
+def _whole(value: object) -> bool:
+    return type(value) is int  # not True or False, which Python counts as 1 and 0
+
+
+def _check(saved: object) -> None:
+    """Raises ValueError, naming the first wrong value, unless a kept session holds only values of the right kind, so that
+    one that cannot be used is refused when it is read rather than failing at a later drawing. A negative number of seconds
+    is allowed: sessions saved before `to_json` kept it at 0 could have one."""
+    if not isinstance(saved, dict):
+        raise ValueError("it is not a list of names and values")
+    if not isinstance(saved.get("started"), str):
+        raise ValueError("its started must be text")
+    seconds = saved.get("seconds")
+    try:
+        finite = type(seconds) in (int, float) and math.isfinite(float(seconds))
+    except OverflowError:  # a whole number too large for a float
+        finite = False
+    if not finite:
+        raise ValueError("its seconds must be a number")
+    for name in ("exp", "exp_lost", "mesos"):
+        if not _whole(saved.get(name)):
+            raise ValueError(f"its {name} must be a whole number")
+    items = saved.get("items")
+    if not isinstance(items, list):
+        raise ValueError("its items must be a list")
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not _whole(item.get("count")):
+            raise ValueError("each of its items must have a name and a whole number")
+        if item.get("game_id") is not None and not _whole(item["game_id"]):
+            raise ValueError("an item's game_id must be a whole number")
 
 
 class Tracker:
@@ -130,14 +166,25 @@ class Tracker:
         self._saved_at = 0.0
         self._write_at: float | None = None  # when an ended session is added to the file
         self.notice = ""
+        self._keeps = True  # False when a damaged current.json could not be moved aside, so it must not be written over
 
     def open(self, folder: Path) -> None:
         self.folder = folder
         try:
-            self.session, self.ended = Session.of_json(json.loads((folder / "current.json").read_text(encoding="utf-8"))), False
+            data = (folder / "current.json").read_bytes()
+        except OSError:  # there is none
+            return
+        try:
+            self.session, self.ended = Session.of_json(json.loads(data.decode("utf-8"))), False
             self.notice = "kept from before; click Resume to go on"
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):  # there is none, or it is damaged (RecursionError: nested too deep to read)
-            pass
+        except (ValueError, KeyError, TypeError, RecursionError):  # damaged (ValueError covers bytes that are not UTF-8; RecursionError: nested too deep to read)
+            try:
+                moved = set_aside(folder / "current.json")
+            except OSError as error:
+                self._keeps = False
+                self.notice = f"the kept session could not be read or moved aside ({error.strerror or error}); it is not written over this run"
+            else:
+                self.notice = f"the kept session could not be read; it is kept as {moved.name}"
 
     def start(self) -> None:
         self._write()
@@ -185,7 +232,8 @@ class Tracker:
                     file.truncate(before)
                     raise OSError("the disk is full")
             self._write_at, self.notice = None, ""
-            (self.folder / "current.json").unlink(missing_ok=True)
+            if self._keeps:
+                (self.folder / "current.json").unlink(missing_ok=True)
         except OSError as error:
             self._not_saved(error)
 
@@ -201,6 +249,8 @@ class Tracker:
     def _keep(self) -> None:
         """So that a crash does not lose the session."""
         self._saved_at = self.now
+        if not self._keeps:
+            return
         new = self.folder / "current.json.new"
         try:
             new.write_text(json.dumps(self.session.to_json(self.now), ensure_ascii=False), encoding="utf-8")

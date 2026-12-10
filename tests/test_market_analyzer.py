@@ -769,3 +769,96 @@ def test_rows_seen_once_before_the_character_s_name_was_known_are_dropped_once_i
     game.show(None, GONE + 1)
     game.show(None)
     assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
+
+
+def damaged(path, how):
+    """A scans.sqlite3 that cannot be read, in one of three ways."""
+    if how == "not a database":
+        path.write_text("These are not the bytes of a database, only words written where one was expected to be. " * 2)
+    elif how == "page overwritten":
+        store = Store(path)
+        with store._db:
+            store._db.executemany("insert into visits (seller, started, seen, finished) values (?, 0, 0, 1)", [("S" * 50,)] * 5000)
+        store.close()
+        data = bytearray(path.read_bytes())
+        data[4096 * 3:4096 * 6] = b"A" * (4096 * 3)
+        path.write_bytes(bytes(data))
+    else:  # columns missing: a table made by hand
+        db = sqlite3.connect(path)
+        db.execute("create table visits (id integer primary key)")
+        db.commit()
+        db.close()
+
+
+@pytest.mark.parametrize("how", ["not a database", "page overwritten", "columns missing"])
+def test_a_damaged_database_is_set_aside_and_a_new_one_begun(tmp_path, how):
+    path = tmp_path / "scans.sqlite3"
+    damaged(path, how)
+    before = path.read_bytes()
+    store, notice = Store.opened(path)
+    assert store.counts() == (0, 0)
+    assert "scans-damaged.sqlite3" in notice
+    assert (tmp_path / "scans-damaged.sqlite3").read_bytes() == before
+    Game(store).visit([row("Opal", 800, 5)])
+    assert store.counts() == (1, 1)
+    store.close()
+    assert Store(path).counts() == (1, 1)  # the new one is on the file
+
+
+def test_a_database_that_cannot_be_opened_is_left_alone(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    path.mkdir()
+    (path / "inside").write_text("kept")
+    store, notice = Store.opened(path)
+    assert "could not be opened" in notice and store.counts() == (0, 0)
+    assert path.is_dir() and (path / "inside").read_text() == "kept"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3"]
+
+
+def test_a_damaged_database_whose_journal_cannot_be_moved_is_left_alone(tmp_path, monkeypatch):
+    """A new database is never begun beside the old one's journal, which SQLite would take for its own and play back into
+    it. SQLite itself removes a journal that is not a real one when it opens the file, so the journal is put there just
+    before the move, as a real one would still be there."""
+    import os
+
+    from leafpeek import plugin as library
+    from leafpeek.plugins.market_analyzer import store as stored
+    path = tmp_path / "scans.sqlite3"
+    damaged(path, "not a database")
+    before = path.read_bytes()
+    real_link, real_set_aside = os.link, stored.set_aside
+
+    def link(source, target):
+        if str(source).endswith("-journal"):
+            raise PermissionError("not allowed")
+        real_link(source, target)
+
+    def set_aside(path, companions=()):
+        (tmp_path / "scans.sqlite3-journal").write_text("journal")
+        return real_set_aside(path, companions)
+
+    monkeypatch.setattr(library.os, "link", link)
+    monkeypatch.setattr(stored, "set_aside", set_aside)
+    store, notice = Store.opened(path)
+    assert "could not be opened" in notice and store.counts() == (0, 0)
+    assert path.read_bytes() == before and (tmp_path / "scans.sqlite3-journal").read_text() == "journal"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3", "scans.sqlite3-journal"]
+
+
+def test_a_good_database_is_opened_as_it_is(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    game = Game(Store(path))
+    game.visit([row("Opal", 800, 5)])
+    game.analyzer.close()
+    store, notice = Store.opened(path)
+    assert (store.counts(), notice) == ((1, 1), "")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3"]
+
+
+def test_the_panel_says_when_the_database_was_set_aside():
+    from leafpeek.plugin import Row as PanelRow
+    from leafpeek.plugins.market_analyzer.main import RED
+    game = Game()
+    game.analyzer.open(Store(":memory:"), "scans.sqlite3 could not be read")
+    drawn = [r for r in game.show(None) if isinstance(r, PanelRow)]
+    assert (drawn[1].parts, drawn[1].colour) == (("scans.sqlite3 could not be read",), RED)

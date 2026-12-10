@@ -173,7 +173,7 @@ def test_a_number_too_large_for_a_float_in_the_core_s_file_does_not_stop_the_hos
     write(tmp_path, "core", f"text_size: {BIG}\n")
     host = make(tmp_path, local=True)
     assert host.view()["settings"]["text_size"] == 1.0
-    assert f"settings/core.yaml: text_size must be a number from 0.6 to 2.5, not {BIG}; using 1.0" in host.view()["notice"]
+    assert f"settings/core.yaml: text_size must be a number from 0.6 to 2.5, not {str(BIG)[:100]}…; using 1.0" in host.view()["notice"]
 
 
 

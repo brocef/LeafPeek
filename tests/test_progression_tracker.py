@@ -230,7 +230,7 @@ def test_every_event_it_asks_for_reaches_the_session():
 
 
 def test_a_session_saved_with_meowdbs_numbers_keeps_its_counts_and_drops_the_numbers(tmp_path):
-    (tmp_path / "current.json").write_text(json.dumps({"started": 1.0, "seconds": 60, "exp": 100, "exp_lost": 0, "mesos": 5,
+    (tmp_path / "current.json").write_text(json.dumps({"started": "2026-01-01T10:00:00+00:00", "seconds": 60, "exp": 100, "exp_lost": 0, "mesos": 5,
                                                         "items": [{"name": "Charm of the Undead", "id": 367, "count": 2}]}))
     again = Player(tmp_path)
     assert "2 × Charm of the Undead" in again.text()
@@ -288,3 +288,81 @@ def test_the_tracker_keeps_counting_and_saving_on_the_host_s_messages(tmp_path):
     drawings = [json.loads(line) for line in out.getvalue().splitlines()]
     assert len(drawings) == 7  # five states and two clicks, each drawn
     assert all(d["type"] == "draw" and d["shapes"] == [] and d["panel"] for d in drawings)
+
+
+KEPT = {"started": "2026-12-10T10:00:00+00:00", "seconds": 60, "exp": 5, "exp_lost": 0, "mesos": 0,
+        "items": [{"name": "Snail Shell", "game_id": 4000019, "count": 2}]}
+ITEM = {"name": "Snail Shell", "game_id": 4000019, "count": 2}
+
+
+@pytest.mark.parametrize("change", [
+    {"seconds": 10**400}, {"seconds": float("inf")}, {"seconds": "5"}, {"exp": "5"}, {"exp": True}, {"mesos": 1.5},
+    {"started": 5}, {"items": "x"}, {"items": [ITEM | {"name": 5}]}, {"items": [ITEM | {"count": "2"}]},
+    {"items": [ITEM | {"game_id": "7"}]}])
+def test_a_kept_session_with_a_wrong_value_is_set_aside(tmp_path, change):
+    text = json.dumps(KEPT | change)  # writes infinity as Infinity, which Python's JSON reader takes, and 10**400 in full
+    (tmp_path / "current.json").write_text(text)
+    player = Player(tmp_path)
+    assert player.tracker.session is None
+    assert "current-damaged.json" in player.tracker.notice
+    assert (tmp_path / "current-damaged.json").read_text() == text and not (tmp_path / "current.json").exists()
+
+
+def test_a_kept_session_that_is_not_utf8_is_set_aside_and_not_written_over(tmp_path):
+    damaged = b'{"started": "\xff"}'  # \xff never appears in UTF-8
+    (tmp_path / "current.json").write_bytes(damaged)
+    player = Player(tmp_path)  # opening must not raise
+    assert player.tracker.session is None
+    assert "could not be read" in player.tracker.notice and "current-damaged.json" in player.tracker.notice
+    assert (tmp_path / "current-damaged.json").read_bytes() == damaged and not (tmp_path / "current.json").exists()
+    player.press("Start session")
+    player.after(20, exp=10)
+    player.press("Pause")  # saves the new session in current.json
+    assert json.loads((tmp_path / "current.json").read_text(encoding="utf-8"))["exp"] == 10
+    assert (tmp_path / "current-damaged.json").read_bytes() == damaged
+
+
+def test_a_second_damaged_kept_session_does_not_replace_the_first(tmp_path):
+    (tmp_path / "current-damaged.json").write_text("first")
+    (tmp_path / "current.json").write_text('{"mesos": "x"}')
+    Player(tmp_path)
+    assert (tmp_path / "current-damaged-2.json").read_text() == '{"mesos": "x"}'
+    assert (tmp_path / "current-damaged.json").read_text() == "first"
+
+
+def test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over(tmp_path, monkeypatch):
+    def refuse(path, companions=()):
+        raise OSError("no")
+
+    monkeypatch.setattr(main, "set_aside", refuse)
+    (tmp_path / "current.json").write_text('{"mesos": "x"}')
+    player = Player(tmp_path)
+    assert "not written over" in player.tracker.notice
+    player.press("Start session")
+    player.after(20, exp=10)
+    player.press("Pause")
+    player.press("End")
+    player.after(5)
+    player.rows()
+    assert (tmp_path / "current.json").read_text() == '{"mesos": "x"}'
+    assert saved(tmp_path)[0]["exp"] == 10  # the ended session is still added to the file of sessions
+
+
+def test_a_negative_length_is_saved_as_0_and_read_as_0(tmp_path):
+    """The time away from the game is taken off with the event's own time, while Pause uses the time of the last drawing,
+    which can be earlier, so a healthy session can measure a little less than nothing."""
+    session = main.Session()
+    session.resume(100.0, True)
+    session.add(Event("game_window_lost", 1, 100.1, 1, {}))
+    session.add(Event("game_window_found", 1, 103.0, 2, {}))
+    assert session.to_json(102.0)["seconds"] == 0
+    (tmp_path / "current.json").write_text(json.dumps(KEPT | {"seconds": -1}))
+    player = Player(tmp_path)
+    assert player.tracker.session is not None and player.tracker.session.seconds == 0
+
+
+def test_a_kept_session_from_before_game_ids_is_still_read(tmp_path):
+    (tmp_path / "current.json").write_text(json.dumps(KEPT | {"items": [{"name": "Snail Shell", "id": 7, "count": 2}]}))
+    player = Player(tmp_path)
+    assert player.tracker.session is not None and player.tracker.session.ids == {}
+    assert player.tracker.session.items == {"Snail Shell": 2}

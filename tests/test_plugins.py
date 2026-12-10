@@ -3,6 +3,7 @@
 import json
 import os
 import signal
+import sys
 import threading
 import time
 from pathlib import Path
@@ -13,7 +14,7 @@ from leafpeek.engine.state import Event
 from leafpeek.engine.subscriptions import Subscriptions
 from leafpeek.host import plugins as host
 from leafpeek.overlay import Text
-from leafpeek.plugin import same_name
+from leafpeek.plugin import same_name, set_aside
 
 FOLDER = Path(__file__).parent / "plugins"
 STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible": True}}, "areas": {}, "scale": 1, "text_size": 1.0}
@@ -660,3 +661,101 @@ def test_two_names_are_the_same_once_every_capital_i_is_a_lowercase_l(name, fold
     """The one rule both built-in plugins use to tell the player's own shop: a capital I and a lowercase l have the same
     pixels in the status bar's font, so the names are compared with every capital I written as a lowercase l."""
     assert same_name(name, folded) is expected
+
+
+def test_set_aside_moves_a_file_to_a_free_name_and_never_replaces_one(tmp_path):
+    path = tmp_path / "a.json"
+    path.write_text("one")
+    assert set_aside(path) == tmp_path / "a-damaged.json"
+    path.write_text("two")
+    assert set_aside(path) == tmp_path / "a-damaged-2.json"
+    assert (tmp_path / "a-damaged.json").read_text() == "one" and (tmp_path / "a-damaged-2.json").read_text() == "two"
+    assert not path.exists()
+
+
+def test_set_aside_moves_companions_to_the_same_new_name(tmp_path):
+    path = tmp_path / "s.db"
+    path.write_text("db")
+    (tmp_path / "s.db-journal").write_text("journal")
+    (tmp_path / "s-damaged.db-journal").write_text("old")  # so s-damaged is not free, although s-damaged.db is
+    assert set_aside(path, ("-journal", "-wal")) == tmp_path / "s-damaged-2.db"
+    assert (tmp_path / "s-damaged-2.db").read_text() == "db" and (tmp_path / "s-damaged-2.db-journal").read_text() == "journal"
+    assert (tmp_path / "s-damaged.db-journal").read_text() == "old"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["s-damaged-2.db", "s-damaged-2.db-journal", "s-damaged.db-journal"]
+
+
+def test_set_aside_moves_the_file_back_when_a_companion_cannot_be_moved(tmp_path, monkeypatch):
+    from leafpeek import plugin as library
+    path = tmp_path / "s.db"
+    path.write_text("db")
+    (tmp_path / "s.db-journal").write_text("journal")
+    real = os.link
+
+    def link(source, target):
+        if str(source).endswith("-journal"):
+            raise PermissionError("not allowed")
+        real(source, target)
+
+    monkeypatch.setattr(library.os, "link", link)
+    with pytest.raises(OSError):
+        set_aside(path, ("-journal",))
+    assert path.read_text() == "db" and (tmp_path / "s.db-journal").read_text() == "journal"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["s.db", "s.db-journal"]
+
+
+def test_set_aside_takes_the_next_name_when_another_program_made_it_meanwhile(tmp_path, monkeypatch):
+    from leafpeek import plugin as library
+    path = tmp_path / "a.json"
+    path.write_text("mine")
+    real, calls = os.link, []
+
+    def link(source, target):
+        if not calls:  # another program makes the name between the look and the move
+            (tmp_path / "a-damaged.json").write_text("other")
+        calls.append(target)
+        real(source, target)
+
+    monkeypatch.setattr(library.os, "link", link)
+    assert set_aside(path) == tmp_path / "a-damaged-2.json"
+    assert (tmp_path / "a-damaged.json").read_text() == "other" and (tmp_path / "a-damaged-2.json").read_text() == "mine"
+
+
+def doubling(n, name):
+    """YAML in which `name` is a list of 2**(n-1) letters made from n small lists."""
+    return "x0: &l0 [a]\n" + "".join(f"x{i}: &l{i} [*l{i-1}, *l{i-1}]\n" for i in range(1, n)) + f"{name}: *l{n-1}\n"
+
+
+@pytest.mark.parametrize("key", ["title", "command", "events"])
+def test_a_manifest_value_that_grows_when_written_is_refused_quickly(tmp_path, key):
+    others = {"title": "title: T\n", "command": "command: [python, main.py]\n", "events": "events: [x]\n"}
+    (tmp_path / "grows").mkdir()
+    (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, key) + "".join(v for k, v in others.items() if k != key))
+    start = time.monotonic()
+    with pytest.raises(ValueError):
+        host.Manifest.read(tmp_path / "grows")
+    assert time.monotonic() - start < 1
+
+
+def test_a_manifest_s_on_that_grows_when_written_gives_a_short_reason(tmp_path):
+    (tmp_path / "grows").mkdir()
+    (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, '"on"') + "title: T\ncommand: [python, main.py]\n")
+    with pytest.raises(ValueError) as error:
+        host.Manifest.read(tmp_path / "grows")
+    assert len(str(error.value)) < 300, len(str(error.value))
+
+
+@pytest.mark.parametrize("text", ["title: T\ncommand: [python, main.py]\nevents: abc", "title: [a]\ncommand: [python, main.py]",
+                                  "title: T\ncommand: python", "- title"])
+def test_a_manifest_value_of_the_wrong_kind_is_refused(tmp_path, text):
+    (tmp_path / "wrong").mkdir()
+    (tmp_path / "wrong" / "plugin.yaml").write_text(text)
+    with pytest.raises(ValueError):
+        host.Manifest.read(tmp_path / "wrong")
+
+
+def test_a_manifest_with_a_number_or_true_or_false_for_text_is_read(tmp_path):
+    (tmp_path / "numbers").mkdir()
+    (tmp_path / "numbers" / "plugin.yaml").write_text("title: 5\ncommand: [python, 5]\n")
+    found = host.Manifest.read(tmp_path / "numbers")
+    assert (found.title, found.command) == ("5", (sys.executable, "5"))
+    assert host.Manifest.read(FOLDER / "off").title == "False"

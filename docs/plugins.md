@@ -36,6 +36,9 @@ settings:                        # optional: what the player can change (below)
   kills_counted: {type: integer, default: 10, minimum: 1, maximum: 100, description: Kills whose EXP is added up.}
 ```
 
+`title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
+plugin out, with a line in the log saying why.
+
 `main.py`:
 
 ```python
@@ -61,6 +64,7 @@ plugin.run()
 - **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels. A `Text` can have a `background`, a colour drawn solid behind it, instead of the usual dark see-through one; a missing or `null` background is the dark one.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
+- `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## Settings
 
@@ -68,7 +72,7 @@ Each plugin, and the core, has a settings file that LeafPeek makes with the defa
 folder (`~/LeafPeekData`, or the folder `LEAFPEEK_DATA` names): `settings/core.yaml` and `settings/plugins/<plugin's folder name>.yaml`.
 Above each setting is a comment saying what it does, what it takes and its default. The player changes a value and saves; LeafPeek
 takes the change in within about 3 seconds (once the file has stayed the same for two checks a second apart). A value it cannot use
-is replaced by its default for this run, and a file it cannot read (a YAML mistake, or a value YAML cannot build, such as the date
+is replaced by its default for this run (the message quotes at most 100 letters of it), and a file it cannot read (a YAML mistake, or a value YAML cannot build, such as the date
 `2024-02-30` or a whole number of more than 4300 digits, however it is written, or lists nested more than 100 deep, or a
 list that holds itself) keeps the values it had; either is written in the log and shown
 on the overlay for 10 seconds, and LeafPeek goes on. A deleted file is written again. LeafPeek writes a file again when a setting is

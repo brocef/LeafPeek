@@ -25,6 +25,7 @@ TYPES = ("boolean", "integer", "number", "text")
 KEYS = {"type", "default", "description", "minimum", "maximum", "restart", "local"}
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 LONGEST_NAME, LONGEST_DESCRIPTION = 40, 200  # letters
+LONGEST_EXCERPT = 100  # letters of a value quoted in a message
 # The deepest a settings file's lists and mappings may be nested, its own top mapping counted: far deeper than any file a
 # player writes, and well under what PyYAML can write back (about 330), however deep in the stack it is written. A fixed
 # limit gives the same answer on every computer and in every thread, which the point where Python gives up does not.
@@ -46,6 +47,27 @@ NOT_DECLARED = "# Not a setting of this version; kept as it was:"
 def written(value: Any) -> str:
     """A value as the player would write it, with text in double quotes."""
     return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def excerpt(value: Any) -> str:
+    """The start of a value as `written` writes it, at most `LONGEST_EXCERPT` letters, with "…" added when there was more:
+    for a message that quotes a value read from a file. `str` and `json.dumps` write every copy of a shared list in full,
+    and YAML can share lists (`l2: [*l1, *l1]`), so 30 short lines can stand for a billion letters. The writer here hands
+    out its text a piece at a time and is stopped once there is enough, so the time taken does not depend on the value's
+    written size. A value it cannot write gives what was written before that, with "…": one that holds itself (ValueError),
+    a mapping named by something JSON cannot name an entry with, such as a date (TypeError), or one nested too deep."""
+    pieces, length, whole = [], 0, True
+    try:
+        for piece in json.JSONEncoder(ensure_ascii=False, default=str).iterencode(value):
+            pieces.append(piece)
+            length += len(piece)
+            if length > LONGEST_EXCERPT:
+                whole = False
+                break
+    except (ValueError, TypeError, RecursionError):
+        whole = False
+    text = "".join(pieces)
+    return text if whole else text[:LONGEST_EXCERPT] + "…"
 
 
 def _number(value: Any) -> str:
@@ -196,7 +218,7 @@ class Setting:
 def problem(label: str, setting: Setting, value: Any) -> str:
     """Why a value is not used, as the player is told: `settings/core.yaml: capture_delay must be a whole number from 0 to 30,
     not 99; using 0`."""
-    text = f"{label}: {setting.name} must be {setting.allowed()}, not {written(value)}; using {written(setting.default)}"
+    text = f"{label}: {setting.name} must be {setting.allowed()}, not {excerpt(value)}; using {excerpt(setting.default)}"
     if setting.type == "text" and not isinstance(value, str):  # YAML read it as something else: `no`, `1e3`, a date
         text += " (put it in quotes to make it text)"
     return text
@@ -219,7 +241,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
         raise ValueError(f"no setting has {', '.join(unknown)}")
     kind = entry.get("type")
     if kind not in TYPES:
-        raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {written(kind)}")
+        raise ValueError(f"its type must be one of {', '.join(TYPES)}, not {excerpt(kind)}")
     if "default" not in entry:
         raise ValueError("it has no default")
     description = entry.get("description")
@@ -252,7 +274,7 @@ def _declaration(name: Any, entry: Any, core: bool) -> Setting:
     setting = Setting(name, kind, None, description.strip(), limits.get("minimum"), limits.get("maximum"), **marks)
     fits, default = setting.fit(entry["default"])
     if not fits:
-        raise ValueError(f"its default {written(entry['default'])} is not {setting.allowed()}")
+        raise ValueError(f"its default {excerpt(entry['default'])} is not {setting.allowed()}")
     return replace(setting, default=default)
 
 
@@ -269,7 +291,7 @@ def declarations(block: Any, owner: str, core: bool = False) -> tuple[list[Setti
             continue
         try:
             found.append(_declaration(name, entry, core))
-        except ValueError as error:
+        except (ValueError, TypeError) as error:  # TypeError: parts Python cannot compare or write, such as dates as names
             problems.append(f"{owner}: the setting {YAML_KEYS.get(name, name) if not isinstance(name, str) else name} is left out: {error}")
     return found, problems
 
@@ -317,11 +339,17 @@ def render(title: str, settings: list[Setting], values: Mapping[str, Any], extra
         lines += [setting.comment(), _line(setting.name, values[setting.name], setting, setting.name in shorten)]
     if extras:
         lines += ["", NOT_DECLARED]
-        for name, value in extras.items():
-            try:
-                lines.append(_line(name, value))
-            except yaml.YAMLError:  # nothing that safe_load gave can fail, but a file must still be written
-                continue
+        # One call for all of them: each call numbers the anchors of lists shared within it from &id001 again, so names
+        # written one call each could be given the same anchor twice, and the file could not be read back.
+        try:
+            lines.append(yaml.safe_dump(dict(extras), allow_unicode=True, default_flow_style=False, sort_keys=False,
+                                        width=1_000_000).rstrip("\n"))
+        except yaml.YAMLError:  # nothing that safe_load gave can fail, but a file must still be written
+            for name, value in extras.items():
+                try:
+                    lines.append(_line(name, value))
+                except yaml.YAMLError:
+                    continue
     return "\n".join(lines) + "\n"
 
 

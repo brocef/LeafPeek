@@ -1,5 +1,6 @@
 """The table of items, and the list of those still to look up."""
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -84,6 +85,54 @@ def test_a_list_nested_too_deep_is_kept_and_a_new_one_begun(tmp_path):
     seen.add("Other Thing", "Etc", "shop")
     seen.save()
     assert [w[0] for w in SeenItems(tmp_path).waiting()] == ["Other Thing"] and (tmp_path / "seen-damaged.json").exists()
+
+
+NAMED = {"category": None, "seen_in": "shop", "first_seen": "x"}
+PICTURED = {"name": None, "shared": False, "first_seen": "x"}
+
+
+@pytest.mark.parametrize("kept", [
+    {"names": {"Odd Thing": {}}, "pictures": {}},
+    {"names": {"Odd Thing": NAMED | {"category": 5}}, "pictures": {}},
+    {"names": {}, "pictures": {"../x": PICTURED}},  # a picture's key is used as a file name
+    {"names": {}, "pictures": {"00ff00ff00ff00ff": PICTURED | {"shared": "no"}}},
+    {"names": [["Odd Thing", NAMED]], "pictures": {}}])  # a list of pairs, which dict() takes
+def test_a_list_with_a_value_of_the_wrong_kind_is_kept_and_a_new_one_begun(tmp_path, kept):
+    text = json.dumps(kept)
+    (tmp_path / "seen.json").write_text(text)
+    seen = SeenItems(tmp_path)
+    assert seen.waiting() == [] and seen.unnamed() == []
+    assert (tmp_path / "seen-damaged.json").read_text() == text
+
+
+def test_an_earlier_damaged_list_is_never_replaced(tmp_path):
+    (tmp_path / "seen-damaged.json").write_text("old")
+    (tmp_path / "seen.json").write_text('{"names": {"Half')
+    SeenItems(tmp_path)
+    assert (tmp_path / "seen-damaged.json").read_text() == "old"
+    assert (tmp_path / "seen-damaged-2.json").read_text() == '{"names": {"Half'
+
+
+def test_a_damaged_list_that_cannot_be_moved_aside_is_not_written_over(tmp_path, monkeypatch):
+    from leafpeek.tables import seen as module
+
+    def refuse(path, companions=()):
+        raise OSError("no")
+
+    monkeypatch.setattr(module, "set_aside", refuse)
+    (tmp_path / "seen.json").write_text('{"names": {"Half')
+    seen = SeenItems(tmp_path)
+    seen.add("Other Thing", "Etc", "shop")
+    seen.save()
+    assert (tmp_path / "seen.json").read_text() == '{"names": {"Half'
+
+
+def test_a_good_list_is_read(tmp_path):
+    (tmp_path / "seen.json").write_text(json.dumps({"names": {"Odd Thing": NAMED | {"note": "kept"}},
+                                                    "pictures": {"00ff00ff00ff00ff": PICTURED | {"name": "Odd Thing"}}}))
+    seen = SeenItems(tmp_path)
+    assert [w[0] for w in seen.waiting()] == ["Odd Thing"] and seen.named("00ff00ff00ff00ff") == "Odd Thing"
+    assert not (tmp_path / "seen-damaged.json").exists()
 
 
 def test_what_could_not_be_written_is_tried_again(tmp_path):

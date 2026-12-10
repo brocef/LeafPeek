@@ -116,18 +116,21 @@ and turns into "left out":
   empty list keeps today's "its command is empty".
 - `events`, when present, must be a `list` whose parts are each text or a number: otherwise "its events must be a list of
   names". (`events: abc` is now refused, where today it gives three one-letter events.)
-- `on`: the message writes the value with `settings.shown` (part B) in place of `!r`.
+- `on`: the message writes the value with `settings.excerpt` (part B) in place of `!r`.
 
-### B. A short, quick writing of a value: `settings.shown`
+### B. A short, quick writing of a value: `settings.excerpt`
 
 New in `settings.py`, beside `written`:
 
-- `LONGEST_SHOWN = 100` letters.
-- `shown(value) -> str`: the value as `written` writes it, cut to `LONGEST_SHOWN` letters with "…" added when it was
+- `LONGEST_EXCERPT = 100` letters.
+- `excerpt(value) -> str`: the value as `written` writes it, cut to `LONGEST_EXCERPT` letters with "…" added when it was
   longer. It writes through `json.JSONEncoder(ensure_ascii=False, default=str).iterencode(value)`, which hands out the
-  text a piece at a time, and stops taking pieces once it has more than `LONGEST_SHOWN` letters, so a list of a billion
+  text a piece at a time, and stops taking pieces once it has more than `LONGEST_EXCERPT` letters, so a list of a billion
   letters made from 30 lists costs no more than one of 100. If the writer raises `ValueError` (a value that holds itself:
-  "Circular reference detected") or `RecursionError`, what was written so far is used, with "…" added.
+  "Circular reference detected"), `TypeError` (a mapping whose names are not text, numbers, true, false or null, such as
+  dates: `shown_rows: {2026-01-01: 1}`, which today stops `File.open`) or `RecursionError`, what was written so far is
+  used, with "…" added. `declarations` also turns a `TypeError` from `_declaration` into a left-out setting, as it does a
+  `ValueError`.
 - Used by `problem` (the wrong value, and the default), and by `_declaration` for `type` and `default` (`:222`, `:255`),
   and by `Manifest.read` for `on`. `Setting.comment` keeps `written`: a default there has passed `fit`, so it is text, a
   number or true or false, written in the file as it is.
@@ -150,8 +153,9 @@ today, so that a file is still written. Aliases are kept, not turned off: turnin
 `Session.of_json` raises `ValueError` naming the first wrong value, before any value is used, unless:
 
 - `saved` is a mapping; `started` is text;
-- `seconds` is an `int` or `float` that is not `bool`, finite as a float (turning it into one raises no `OverflowError`
-  and gives no infinity or "not a number"), and at least 0;
+- `seconds` is an `int` or `float` that is not `bool`, and finite as a float (turning it into one raises no
+  `OverflowError` and gives no infinity or "not a number"). A negative number is read as 0: a healthy session can be
+  saved with one (below);
 - `exp`, `exp_lost` and `mesos` are each an `int` that is not `bool`;
 - `items` is a list; each item is a mapping with `name` text and `count` an `int` that is not `bool`, and `game_id`
   missing, `None` or an `int` that is not `bool`. An older item's `id` stays allowed and is left out, as today (`:118`).
@@ -162,6 +166,12 @@ notice says "the kept session could not be read; it is kept as current-damaged.j
 it fails (`OSError`), the notice says "the kept session could not be read or moved aside ({reason}); it is not written over
 this run", and the tracker writes and deletes no `current.json` for the rest of the run (`_keep` and the `unlink` in
 `_write` are skipped; ended sessions are still added to `sessions.jsonl`).
+
+A healthy session can be saved with a small negative `seconds` (checked after plan review 1): the time away from the game
+is taken off with the event's own time, while Pause uses the time of the last drawing, which can be earlier. Resumed at
+100, the game lost at 100.1 and found at 103, then paused with the last drawing at 102: `length` is -0.9 and `to_json`
+writes `"seconds": -1`. So `to_json` now writes `max(0, round(length))`, and `of_json` reads a negative number as 0 rather
+than refuse a session saved before this change.
 
 ### E. seen.json
 
@@ -185,8 +195,12 @@ the first stays `seen-damaged.json` (the name the existing tests check, `tests/t
 both built-in plugins and the core's `seen.py` use one rule): moves the file to the first free name of
 `{stem}-damaged{suffix}`, `{stem}-damaged-2{suffix}`, `{stem}-damaged-3{suffix}`, … beside it, a name being free when
 neither it nor it with any companion ending exists. Then each companion that exists (`path` with the ending added, such
-as `scans.sqlite3-journal`) is moved to the new name with the same ending. It returns the new path and raises `OSError`
-when a move fails. It never deletes or replaces a file.
+as `scans.sqlite3-journal`) is moved to the new name with the same ending. Each move is `os.link(source, target)`,
+which fails when the target exists, then `os.unlink(source)`; a `FileExistsError` on the file itself (another program
+made the name meanwhile) tries the next number. If a companion's move fails, what was already moved is moved back, and
+the `OSError` raised says where each file is when moving back also fails. It returns the new path and raises `OSError`
+when a move fails. It never deletes or replaces a file. It is listed in `leafpeek/plugin.py`'s `__all__`. (A file system
+without hard links, such as FAT, makes `os.link` fail: the file is then treated as one that could not be moved.)
 
 `Store`:
 
@@ -195,14 +209,18 @@ when a move fails. It never deletes or replaces a file.
   - before the schema, `pragma quick_check` must answer one row, `ok`; a `sqlite3.DatabaseError` whose
     `sqlite_errorname` is `SQLITE_NOTADB` or `SQLITE_CORRUPT`, from the check or from the schema, is also `Damaged`;
   - before the schema, each of the three tables that already exists has every column `SCHEMA` gives it, less the
-    `ADDED` ones (a table made by hand without them: `create table if not exists` leaves it as it is, and the schema's
+    `ADDED` ones, read with a helper of its own (not `_columns`, which a test of two programs upgrading one database
+    at once replaces) (a table made by hand without them: `create table if not exists` leaves it as it is, and the schema's
     index on `visits(seller, …)` then fails with an ordinary `SQLITE_ERROR`, so the check must come first).
 - `Store.opened(path) -> tuple[Store, str]`, the store to use and what to tell the player ("" when all is well):
   - `Damaged`: `set_aside(path, ("-journal", "-wal", "-shm"))`, then `Store(path)`; the notice is "scans.sqlite3 could
     not be read, so a new one was begun; the old one is kept as scans-damaged.sqlite3" (the names actually used).
   - any other `sqlite3.Error` or `OSError` (the file locked or not allowed, a folder in its place), or an `OSError` from
-    `set_aside`: `Store(":memory:")`, the file untouched, and the notice "scans.sqlite3 could not be opened ({reason});
-    nothing is recorded until the Market Analyzer starts again".
+    `set_aside`: `Store(":memory:")`, the file untouched (or, when moving back failed, where `set_aside`'s reason says),
+    and the notice "scans.sqlite3 could not be opened ({reason}); nothing is recorded until the Market Analyzer starts
+    again". A new database is never opened at `path` unless every file of the old one has moved, so it is never opened
+    beside an old journal that SQLite would take for its own and play back into it. If `Store(path)` fails after the move,
+    the store is `Store(":memory:")` and the notice names where the old one is kept and why no new one was begun.
 
 `main.py`: `on_start` uses `analyzer.open(*Store.opened(...))`; `Analyzer.open(store, notice="")` keeps the notice and
 prints it once to the plugin's log, as the wrong thresholds are (`main.py:156-158`); `rows` shows it as a red row right
@@ -221,19 +239,21 @@ Each is a test named in the plan, in `tmp_path` or in memory, failing before its
    raises `ValueError` and takes under 1 s; `on` given so raises `ValueError` whose text is under 300 letters.
 2. `Manifest.read` refuses `events: abc`, `title: [a]`, `command: python` and a plugin.yaml that is a list; it accepts
    `title: 5` (title `"5"`), `title: off` (title `"False"`) and `command: [python, 5]` (guard).
-3. `settings.shown("x" * 500)` is `'"' + "x" * 99 + "…"`; `shown(7)` is `"7"`; a list that holds itself gives text
-   ending in "…" without raising.
+3. `settings.excerpt("x" * 500)` is `'"' + "x" * 99 + "…"`; `excerpt(7)` is `"7"`; a list that holds itself and a mapping
+   whose name is a date each give text ending in "…" without raising; a settings file with `shown_rows: {2026-01-01: 1}`
+   opens with one problem, and a declaration whose default is that mapping is left out.
 4. A plugin settings file whose integer setting is given doubling aliases of 20 lists opens with one problem under 300
    letters; a declaration whose default is such a value is left out with a problem under 300 letters.
 5. The two huge-number tests expect `str(10**400)[:100] + "…"` in place of the whole number.
 6. A plugin settings file holding only `a: &x [1]`, `b: [*x, *x]`, `c: [*x, *x]` is written by `open()` (its settings are
    missing), and what is written parses without a reason, with `a`, `b`, `c` equal to what was read.
-7. A `current.json` with any one of these is refused: `seconds` `10**400`, `Infinity`, `-1` or `"5"`; `exp` `"5"` or
+7. A `current.json` with any one of these is refused: `seconds` `10**400`, `Infinity` or `"5"`; `exp` `"5"` or
    `true`; `mesos` `1.5`; `started` `5`; `items` `"x"`; an item with `name` `5`, `count` `"2"` or `game_id` `"7"`. The
    tracker then has no session, its notice names `current-damaged.json`, that file holds the original text, and
    `current.json` is gone.
 8. A second refused `current.json` becomes `current-damaged-2.json` and the first is unchanged; a kept session whose
-   items use the older `id` is still read (guard).
+   items use the older `id` is still read (guard); one with `seconds` `-1` is read with 0 seconds, and a session whose
+   length is -0.9 is saved with `"seconds": 0`.
 9. A `seen.json` with a name entry `{}`, a `category` of `5`, a picture key `../x`, a `shared` of `"no"`, or `names` a list
    of pairs (which `dict` accepts today) gives a `SeenItems` with nothing waiting, and `seen-damaged.json` holds the original text.
 10. With `seen-damaged.json` already there, a damaged `seen.json` becomes `seen-damaged-2.json` and the first is unchanged.
@@ -244,7 +264,9 @@ Each is a test named in the plan, in `tmp_path` or in memory, failing before its
     folder as it was; on a good database it gives that database and no notice (guard).
 13. An `Analyzer` opened with a notice shows it as a red row after the first row.
 14. `set_aside` with `companions` moves the file and an existing companion to the same new name, skips a name whose
-    companion name is taken, and never replaces a file.
+    companion name is taken, and never replaces a file; when a companion's move fails, the file is moved back and the
+    companion is where it was. `Store.opened` on a damaged database whose journal cannot be moved opens no file and leaves
+    the database and journal as they were.
 15. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` (exit 0) and `tcw validate` pass.
 
 ## Risks
@@ -260,3 +282,9 @@ Each is a test named in the plan, in `tmp_path` or in memory, failing before its
   recording tools' own files (`leafpeek/frames/session.py:83`, `leafpeek/tools/collect.py:167`, which writes with one
   `safe_dump`), left out as the huge-number item left them out, and the core's `settings.yaml`, which ships with
   LeafPeek. `leafpeek/builtin/*` was left out of the sweep (Non-goals).
+
+## Changes after plan review 1
+
+The six edits plan review 1 asked for (comment of 2026-12-10T15:47) are made in Design parts B, D and F and in criteria 3, 7, 8
+and 14; the plan lists each, with what was found for the sixth (a healthy session can be saved with a negative
+`seconds`).

@@ -21,6 +21,7 @@ The host starts the plugin as a program of its own. They exchange one JSON objec
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import traceback
@@ -32,7 +33,7 @@ from typing import Any
 
 from leafpeek.overlay import Box, Line, Text
 
-__all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value", "same_name"]
+__all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value", "same_name", "set_aside"]
 SHAPES = {"box": Box, "line": Line, "text": Text}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 NAMES = {kind: name for name, kind in SHAPES.items()}
@@ -104,6 +105,59 @@ def same_name(name: str | None, folded: str | None) -> bool | None:
     if not name or not folded:
         return None
     return name.replace("I", "l") == folded.replace("I", "l")
+
+
+def _move(source: Path, target: Path) -> None:
+    """Gives a file a new name without ever replacing a file: `os.link` fails when the new name is taken."""
+    os.link(source, target)
+    try:
+        os.unlink(source)
+    except OSError:
+        os.unlink(target)  # the file is still at `source`, so only the second name goes
+        raise
+
+
+def set_aside(path: Path, companions: Iterable[str] = ()) -> Path:
+    """Moves a damaged file of the plugin's own out of the way, to keep it for a person to look at: to `<name>-damaged<ending>`
+    beside it, or `<name>-damaged-2<ending>`, and so on, the first name that is free. Returns where it went.
+
+    `companions` are endings of files that belong with it, such as "-journal" for an SQLite database: each that exists is
+    moved to the new name with the same ending, and a name counts as free only when it is free with every ending. If a
+    companion cannot be moved, what was moved is moved back and the error is raised, its text saying where each file is
+    if moving back failed too. It never deletes or replaces a file: each move makes the new name first (which fails when
+    the name is taken, so another program making it meanwhile only means the next number is tried) and then takes the old
+    name away. Raises OSError when a move fails, including on a disk that cannot give a file two names (FAT, say)."""
+    path, endings = Path(path), tuple(companions)
+    number = 1
+    while True:
+        new = path.with_name(f"{path.stem}-damaged{'' if number == 1 else f'-{number}'}{path.suffix}")
+        number += 1
+        if new.exists() or any(Path(f"{new}{ending}").exists() for ending in endings):
+            continue
+        try:
+            _move(path, new)
+        except FileExistsError:
+            continue
+        break
+    moved = [(path, new)]
+    for ending in endings:
+        source, target = Path(f"{path}{ending}"), Path(f"{new}{ending}")
+        if not source.exists():
+            continue
+        try:
+            _move(source, target)
+        except OSError as error:
+            stuck = []
+            for back_to, there in reversed(moved):
+                try:
+                    _move(there, back_to)
+                except OSError as failed:
+                    stuck.append(f"{back_to.name} is now {there.name} and could not be moved back ({failed.strerror or failed})")
+            if stuck:
+                raise OSError(f"{source.name} could not be moved ({error.strerror or error}); " + "; ".join(stuck)) from error
+            raise
+        moved.append((source, target))
+    return new
 
 
 class Plugin:

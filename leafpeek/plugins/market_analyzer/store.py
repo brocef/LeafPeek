@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from leafpeek.plugin import set_aside
 from leafpeek.plugins.market_analyzer.visits import Row, Sale, Visit
 
 SCHEMA = """
@@ -29,14 +30,52 @@ LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.coun
     v.server, v.channel, v.map, v.seen, v.own from listings l join visits v on v.id = l.visit"""
 
 
+COMPANIONS = ("-journal", "-wal", "-shm")  # files SQLite keeps beside a database, which belong with it
+DAMAGED = {"SQLITE_NOTADB", "SQLITE_CORRUPT"}  # what SQLite says of a file that is not a database, or a broken one
+
+
 def _columns(db: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in db.execute(f"pragma table_info({table})")}
 
 
+def _present(db: sqlite3.Connection, table: str) -> set[str]:
+    """A table's columns, for the check that a database is whole. Its own function, not `_columns`, so that a test may
+    replace `_columns` to show the adding of a column without this check taking the database for a damaged one."""
+    return {row[1] for row in db.execute(f"pragma table_info({table})")}
+
+
+def _required() -> dict[str, set[str]]:
+    """Each table's columns as SCHEMA makes them, less those added later, which an older database lacks."""
+    db = sqlite3.connect(":memory:")
+    try:
+        db.executescript(SCHEMA)
+        return {table: _present(db, table) - set(ADDED.get(table, {})) for table in ("visits", "listings", "sales")}
+    finally:
+        db.close()
+
+
+REQUIRED = _required()
+
+
+class Damaged(Exception):
+    """The file is not a database the Market Analyzer can use. It is moved aside, never deleted."""
+
+
 class Store:
     def __init__(self, path: Path | str) -> None:
+        """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened."""
         self._db = sqlite3.connect(str(path), check_same_thread=False)
-        self._db.executescript(SCHEMA)
+        try:
+            self._check()
+            self._db.executescript(SCHEMA)
+        except sqlite3.DatabaseError as error:
+            self._db.close()  # so that the file can be moved (Windows)
+            if getattr(error, "sqlite_errorname", "") in DAMAGED:
+                raise Damaged(str(error)) from error
+            raise
+        except Damaged:
+            self._db.close()
+            raise
         with self._db:
             for table, columns in ADDED.items():
                 for name, kind in columns.items():
@@ -49,6 +88,41 @@ class Store:
         with self._db:  # a visit left open by a crash has its sales already, so the next visit is compared with it
             self._db.execute("update visits set finished = 1 where finished = 0")
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
+
+    def _check(self) -> None:
+        """Before the schema, which would fail on a table made without its columns with an error that does not say the
+        file is damaged. Reads every page of the file, so a few hundred megabytes would take about a second."""
+        found = self._db.execute("pragma quick_check").fetchall()
+        if found != [("ok",)]:
+            raise Damaged(f"SQLite finds it damaged ({str(found[0][0])[:100] if found else 'no answer'})")
+        tables = {name for (name,) in self._db.execute("select name from sqlite_master where type = 'table'")}
+        for table, columns in REQUIRED.items():
+            if table in tables and (missing := columns - _present(self._db, table)):
+                raise Damaged(f"its table {table} has no {', '.join(sorted(missing))}")
+
+    @classmethod
+    def opened(cls, path: Path) -> tuple[Store, str]:
+        """The store to use, and what to tell the player ("" when all is well). A file that is not a database it can use is
+        moved aside with the files SQLite keeps beside it, and a new one is begun. One that cannot be opened for another
+        reason (another program holds it, it may not be read, a folder is in its place) is left as it is, and nothing is
+        recorded this run. A new database is begun only once every file of the old one has moved: begun beside the old one's
+        journal, it would have that journal played back into it."""
+        path = Path(path)
+        try:
+            return cls(path), ""
+        except Damaged:
+            pass
+        except (sqlite3.Error, OSError) as error:
+            return cls(":memory:"), f"{path.name} could not be opened ({error}); nothing is recorded until the Market Analyzer starts again"
+        try:
+            kept = set_aside(path, COMPANIONS)
+        except OSError as error:
+            return cls(":memory:"), f"{path.name} could not be opened ({error.strerror or error}); nothing is recorded until the Market Analyzer starts again"
+        try:
+            return cls(path), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
+        except (sqlite3.Error, OSError, Damaged) as error:
+            return cls(":memory:"), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
+                                     "so nothing is recorded until the Market Analyzer starts again")
 
     def close(self) -> None:
         self._db.close()

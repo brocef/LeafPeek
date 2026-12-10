@@ -26,7 +26,7 @@ from leafpeek.engine.state import Event
 from leafpeek.host import logs
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
-from leafpeek.host.settings import ADDED
+from leafpeek.host.settings import ADDED, excerpt
 from leafpeek.engine.subscriptions import Subscription
 from leafpeek.overlay import Shape
 from leafpeek.plugin import SHAPES, Area, shape_message
@@ -62,18 +62,35 @@ class Manifest:
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
+        # Each value is checked for its kind before any is written out as text: YAML can make a list that holds the one
+        # before it twice (`l2: [*l1, *l1]`), and `str` writes every copy in full, so 30 short lines would take minutes.
         entries = yaml.safe_load((folder / "plugin.yaml").read_text(encoding="utf-8"))
+        if not isinstance(entries, Mapping):
+            raise ValueError("its plugin.yaml is not a list of names and values")
+        title = entries.get("title")
+        if not isinstance(title, (str, int, float)):  # a number, or true or false (`title: off`), is written as text
+            raise ValueError("its title must be text")
+        if not _words(entries.get("command")):
+            raise ValueError("its command must be a list of words")
         command = tuple(sys.executable if part == "python" else str(part) for part in entries["command"])
         if not command:
             raise ValueError("its command is empty")
+        events = entries.get("events", [])
+        if not _words(events):
+            raise ValueError("its events must be a list of names")
         # YAML 1.1 reads the key `on` as true, so `on: false` arrives as {True: False}; written in quotes it is the text "on".
         on = entries.get("on", entries.get(True, True))
         if not isinstance(on, bool):
-            raise ValueError(f"its `on` must be true or false, not {on!r}")
+            raise ValueError(f"its `on` must be true or false, not {excerpt(on)}")
         # Kept as written, whatever it is: the host leaves out what is wrong with it and says so, and the plugin still starts.
         block = entries.get("settings") or {}
-        return cls(folder.name, str(entries["title"]), command, folder, tuple(map(str, entries.get("events", ()))), on,
+        return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
                    dict(block) if isinstance(block, Mapping) else block)
+
+
+def _words(value: Any) -> bool:
+    """Whether the value is a list of words: text, or numbers (or true or false), which are written as text."""
+    return isinstance(value, list) and all(isinstance(part, (str, int, float)) for part in value)
 
 
 def find(folders: Iterable[Path]) -> list[Manifest]:

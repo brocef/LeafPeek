@@ -1,0 +1,7 @@
+tcw-version: 4.3.0
+title: 'Market Analyzer and set_aside: close the database after a failed start, keep
+  the first error when a move cannot be undone, and say a file is damaged on a disk
+  without hard links'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay

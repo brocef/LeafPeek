@@ -117,9 +117,13 @@ class Analyzer:
         self._usual: tuple[int, dict[tuple[str, str | None, int], prices.Usual | None]] = (-1, {})
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
+        self.notice = ""  # what happened to the database at start, shown on the panel
 
-    def open(self, store: Store) -> None:
-        self.store = store
+    def open(self, store: Store, notice: str = "") -> None:
+        """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
+        self.store, self.notice = store, notice
+        if notice:
+            print(notice)  # to the plugin's log
 
     def close(self) -> None:
         if self.store is not None:
@@ -168,6 +172,8 @@ class Analyzer:
         self.step(state)
         visits, listings = self.store.counts()
         yield Row(f"Market Analyzer: {visits} shop visits, {listings} listings kept")
+        if self.notice:
+            yield Row(self.notice, colour=RED)
         if wrong:
             yield Row("good_deal_percent must be below bad_deal_percent; using -10 and 10", colour=RED)
         shop = state.values.get("player_shop")
@@ -245,7 +251,7 @@ class Analyzer:
 
 
 plugin, analyzer = Plugin(), Analyzer()
-plugin.on_start(lambda: analyzer.open(Store(plugin.data_folder / "scans.sqlite3")))
+plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.sqlite3")))
 plugin.on_end(analyzer.close)
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
 plugin.data(analyzer.data)

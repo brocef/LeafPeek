@@ -3,6 +3,7 @@
 import os
 import stat
 import time
+from datetime import date
 
 import pytest
 import yaml
@@ -267,7 +268,7 @@ def test_a_bad_value_gives_that_setting_s_default_only(tmp_path):
     assert file.values["lookback_days"] == 7 and file.values["shown_rows"] == 3
 
 
-TOO_LARGE = f"settings/plugins/tester.yaml: scale must be a number of at least 0.5, not {BIG}; using 1.5"
+TOO_LARGE = f"settings/plugins/tester.yaml: scale must be a number of at least 0.5, not {str(BIG)[:100]}…; using 1.5"
 
 
 def test_a_number_too_large_for_a_float_in_a_file_gives_the_default(tmp_path):
@@ -705,3 +706,52 @@ def test_a_file_that_cannot_be_opened_or_kept_is_not_written_over(tmp_path, monk
         assert file.path.read_text() == "lookback_days: 3\n" and not list(file.path.parent.glob("tester.broken-*"))
     finally:
         file.path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+
+
+def doubling(n, name):
+    """YAML in which `name` is a list of 2**(n-1) letters made from n small lists."""
+    return "x0: &l0 [a]\n" + "".join(f"x{i}: &l{i} [*l{i-1}, *l{i-1}]\n" for i in range(1, n)) + f"{name}: *l{n-1}\n"
+
+
+def test_excerpt_cuts_a_long_value_and_never_fails():
+    assert settings.excerpt("x" * 500) == '"' + "x" * 99 + "…"
+    assert settings.excerpt(7) == "7" and settings.excerpt("red") == '"red"'
+    itself = []
+    itself.append(itself)
+    assert settings.excerpt(itself).endswith("…")
+    assert settings.excerpt({date(2026, 1, 1): 1}).endswith("…")  # JSON cannot name a mapping's entry with a date
+
+
+def test_a_value_that_grows_when_written_gives_a_short_problem(tmp_path):
+    """Each list holds the one before twice: 20 small lists make one of half a million letters, which was written in full."""
+    file = plugin_file(tmp_path)
+    write(file, doubling(20, "shown_rows"))
+    problems = file.open()
+    assert len(problems) == 1 and len(problems[0]) < 300, len(problems[0])
+    assert "shown_rows must be a whole number" in problems[0]
+    assert file.values["shown_rows"] == 7
+
+
+def test_a_declaration_whose_default_grows_when_written_gives_a_short_problem():
+    value = yaml.safe_load(doubling(20, "v"))["v"]
+    found, problems = settings.declarations({"big": {"type": "integer", "default": value, "description": "d"}}, "tester")
+    assert found == [] and len(problems) == 1 and len(problems[0]) < 300, len(problems[0])
+
+
+def test_a_mapping_named_by_dates_gives_a_problem_not_an_error(tmp_path):
+    file = plugin_file(tmp_path)
+    write(file, "shown_rows: {2026-01-01: 1}\n")
+    problems = file.open()
+    assert len(problems) == 1 and "shown_rows" in problems[0]
+    found, problems = settings.declarations({"d": {"type": "integer", "default": {date(2026, 1, 1): 1}, "description": "d"}}, "tester")
+    assert found == [] and len(problems) == 1
+
+
+def test_names_that_share_a_list_are_written_so_the_file_reads_back(tmp_path):
+    """Each name that is not a setting was written by a call of its own, and each call numbers its anchors from &id001 again."""
+    file = plugin_file(tmp_path)
+    write(file, "a: &x [1]\nb: [*x, *x]\nc: [*x, *x]\n")
+    file.open()  # every setting is missing, so the file is written
+    found, why = settings.parse(file.path.read_bytes())
+    assert why == ""
+    assert {k: found[k] for k in "abc"} == {"a": [1], "b": [[1], [1]], "c": [[1], [1]]}
