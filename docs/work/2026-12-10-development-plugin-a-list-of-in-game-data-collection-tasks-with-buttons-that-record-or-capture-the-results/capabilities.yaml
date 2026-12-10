@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/tools/development-tasks
+changed: []
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/frame/recording/collection-task
+  changed: []
+  removed: []
