@@ -64,3 +64,22 @@ def test_a_letter_that_reaches_left_of_its_own_start_is_drawn_and_read():
     font = Font.parse({"A": {"rows": ["#.#", "###"], "before": -1, "after": 1}, "b": {"rows": ["#", "#"], "before": 1, "after": 1}})
     assert font.texts(font.draw("Ab")) == ["Ab"]
     assert font.texts(font.draw("bA")) == ["bA"]
+
+
+def test_advance_is_how_far_draw_moves_the_pen(font):
+    assert font.advance("1") == 1 + 1 + 2
+    assert font.advance("0") == 0 + 3 + 1
+    assert font.advance("107") == 4 + 4 + 4
+    assert font.advance(" ") == 3  # this font has no space of its own
+    assert font.advance("1 0") == 4 + 3 + 4
+    spaced = Font.parse({
+        "1": {"rows": ["#", "#", "#"], "before": 1, "after": 2},
+        " ": {"rows": ["", "", ""], "before": 0, "after": 5},
+    })
+    assert spaced.advance(" ") == 5
+    assert spaced.advance("1 1") == 4 + 5 + 4
+    for a, b in (("1", "0"), ("10", " 7"), ("7 ", "1")):
+        for s in (0, 2):
+            whole = font.draw(a + b, width=40, start=s)
+            parts = font.draw(a, width=40, start=s) | font.draw(b, width=40, start=s + font.advance(a))
+            assert (whole == parts).all()

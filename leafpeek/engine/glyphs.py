@@ -49,13 +49,23 @@ class Font:
         pen = max(0, -letters[0][1].before) if start is None else start
         ink = np.zeros((letters[0][1].ink.shape[0], width or 400), bool)
         for c in text:
-            if c == " ":
-                pen += self.glyphs[" "].after if " " in self.glyphs else SPACE
-                continue
-            g = self.glyphs[c]
-            ink[:, pen + g.before:pen + g.before + g.ink.shape[1]] |= g.ink
-            pen += g.before + g.ink.shape[1] + g.after
+            if c != " ":
+                g = self.glyphs[c]
+                ink[:, pen + g.before:pen + g.before + g.ink.shape[1]] |= g.ink
+            pen += self.advance(c)
         return ink if width else ink[:, :max(pen, int(np.flatnonzero(ink.any(axis=0))[-1]) + 1)]
+
+    def advance(self, text: str) -> int:
+        """How far the pen moves for this text: for each character, its empty columns on the left, its ink and its empty
+        columns on the right; a space moves it by the font's own space's right, or by 3 columns when the font has none."""
+        total = 0
+        for c in text:
+            if c == " ":
+                total += self.glyphs[" "].after if " " in self.glyphs else SPACE
+            else:
+                g = self.glyphs[c]
+                total += g.before + g.ink.shape[1] + g.after
+        return total
 
     def texts(self, ink: np.ndarray, start: int | None = None, limit: int | None = None) -> list[str]:
         """Every text whose drawing is exactly this ink, for fonts whose letters can touch. Two letters can look identical,

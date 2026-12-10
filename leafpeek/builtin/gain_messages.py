@@ -109,10 +109,6 @@ def item_name(text: str, category: str) -> str | None:
     return found.pop() if found else with_capital_i(text)
 
 
-def _advance(text: str) -> int:
-    return sum(g.before + g.ink.shape[1] + g.after for g in (font().glyphs[c] for c in text))
-
-
 def _shadow(ink: np.ndarray) -> np.ndarray:
     moved = np.zeros_like(ink)
     moved[1:, 1:] = ink[:-1, :-1]
@@ -135,15 +131,15 @@ def _layouts() -> tuple[_Layout, ...]:
     found = []
     for kind, phrase in PHRASES.items():
         for digits in range(1, 8):
-            first = WIDTH - _advance(")") - digits * _advance("0")
-            ink = font().draw(phrase, width=WIDTH, start=first - _advance(phrase)) | font().draw(")", width=WIDTH, start=WIDTH - _advance(")"))
+            first = WIDTH - font().advance(")") - digits * font().advance("0")
+            ink = font().draw(phrase, width=WIDTH, start=first - font().advance(phrase)) | font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
             found.append(_Layout(kind, digits, ink, _shadow(ink), first))
     return tuple(found)
 
 
 @cache
 def _digits() -> dict[str, np.ndarray]:
-    return {c: font().draw(c, width=_advance(c), start=0) for c in "0123456789"}
+    return {c: font().draw(c, width=font().advance(c), start=0) for c in "0123456789"}
 
 
 def _in_range(pixels: np.ndarray, colour: np.ndarray, strength: float) -> np.ndarray:
@@ -166,7 +162,7 @@ def _phrase(line: np.ndarray) -> GainLine | None:
     if best is None or best[0] > 0.08:
         return None
     _, layout, colour, strength = best
-    ink, amount, wide = _in_range(line, colour, strength), "", _advance("0")
+    ink, amount, wide = _in_range(line, colour, strength), "", font().advance("0")
     for i in range(layout.digits):
         cell = ink[:, layout.first_digit + i * wide:layout.first_digit + (i + 1) * wide]
         costs = sorted((2 * int((d & ~cell).sum()) + int((cell & ~d).sum()), c) for c, d in _digits().items())
@@ -178,7 +174,7 @@ def _phrase(line: np.ndarray) -> GainLine | None:
 
 def _item(line: np.ndarray) -> GainLine | None:
     """An item line, read letter by letter. Every pixel of its ink must be explained."""
-    bracket = font().draw(")", width=WIDTH, start=WIDTH - _advance(")"))
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
     top = line[bracket][:, 1:].min() / 255
     for colour in COLOURS if top >= FAINTEST else ():
         for lower in (0.0, 0.03, 0.06, 0.11):  # the bracket may be on something bright
@@ -199,7 +195,7 @@ def _item(line: np.ndarray) -> GainLine | None:
 def _unread(line: np.ndarray) -> bool:
     """Whether a line that was not read ends in a fresh bracket, as every message LeafPeek reads does: a message of another kind, or one
     it could not read."""
-    bracket = font().draw(")", width=WIDTH, start=WIDTH - _advance(")"))
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
     top = line[bracket][:, 1:].min() / 255
     return top >= FRESH and any(_in_range(line, colour, top)[bracket].all() and not _in_range(line, colour, top)[_shadow(bracket)].any() for colour in COLOURS)
 

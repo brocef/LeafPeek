@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Font: one public advance(text) used by Font.draw, the player-shop reader and
   gain messages; and the seller refusal log writes its last count'
-stage: implement
+stage: qa
 priority: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

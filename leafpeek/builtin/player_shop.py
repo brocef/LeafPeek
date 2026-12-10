@@ -91,7 +91,8 @@ _now = time.monotonic
 
 class _Refusals:
     """Sellers refused only because they were not centred as the game centres them, or held a space. A letter split that the
-    rule does not expect would leave every such shop unread; the count shows it in the log. No name is kept."""
+    rule does not expect would leave every such shop unread; the count shows it in the log. No name is kept. A count made
+    within a minute of the last line waits, and is written at the next reading of a shop window a minute or more after it."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -101,8 +102,13 @@ class _Refusals:
     def add(self) -> None:
         with self.lock:
             self.count += 1
+        self.write_due()
+
+    def write_due(self) -> None:
+        """Write the waiting count, if there is one and no line has been written in the last minute."""
+        with self.lock:
             now = _now()
-            if self.logged is not None and now - self.logged < LOG_EVERY:
+            if not self.count or (self.logged is not None and now - self.logged < LOG_EVERY):
                 return
             count, self.count, self.logged = self.count, 0, now
         log.info("player shop: %d seller name(s) left unread as not centred as the game centres them, or holding a space", count)
@@ -174,12 +180,6 @@ class PlayerShopWindow(PanelDefinition):
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1])
 
 
-def _advance(text: str) -> int:
-    """How far the pen moves for this text in the names font: each character's empty columns on the left, its ink and its
-    empty columns on the right, summed (a space has no ink, and its 3 columns as its right)."""
-    return sum(g.before + g.ink.shape[1] + g.after for g in (font().glyphs[c] for c in text))
-
-
 def _text(ink: np.ndarray) -> tuple[str, int] | None:
     """The only text with this ink (as the font has it, before `with_capital_i`) and the column where its first letter's space
     begins, or None. There must be ink."""
@@ -203,7 +203,7 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
     if found is None or (start is not None and found[1] != start):
         return None
     raw, begins = found
-    if centred and (begins != (ink.shape[1] - _advance(raw)) // 2 or " " in raw):
+    if centred and (begins != (ink.shape[1] - font().advance(raw)) // 2 or " " in raw):
         _refusals.add()
         return None
     return with_capital_i(raw)
@@ -260,6 +260,7 @@ def read_window(window: np.ndarray) -> PlayerShop:
             break
         rows.append(found or None)
     title, seller = _title(window), _seller(window)
+    _refusals.write_due()
     at = _scrolled(window)
     first = None if at is None else at == 0
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows

@@ -9,7 +9,6 @@ import pytest
 
 from leafpeek.builtin import player_shop, status_bar
 from leafpeek.builtin.gain_messages import font
-from leafpeek.builtin.player_shop import _advance
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
 from leafpeek.plugins.market_analyzer.visits import rows_of
@@ -404,7 +403,7 @@ def _seller_window(text, right=0):
     top, left, width = player_shop.SELLER
     area = window[top:top + player_shop.LINE, left:left + width]
     area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
-    area[font().draw(text, width=width, start=(width - _advance(text)) // 2 + right)] = 255
+    area[font().draw(text, width=width, start=(width - font().advance(text)) // 2 + right)] = 255
     return window
 
 
@@ -416,7 +415,7 @@ def _names(advance):
             for eyes in range(4):
                 for ars in range(4):
                     name = capital + "e" * ees + "i" * eyes + "r" * ars + digit
-                    if _advance(name) == advance:
+                    if font().advance(name) == advance:
                         yield name
 
 
@@ -452,7 +451,7 @@ def test_a_seller_reaching_either_end_of_its_box_is_not_read():
             top, left, _ = player_shop.SELLER
             area = window[top:top + player_shop.LINE, left:left + width]
             area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
-            area[font().draw(name, width=width + 20, start=(width - _advance(name)) // 2)[:, :width]] = 255
+            area[font().draw(name, width=width + 20, start=(width - font().advance(name)) // 2)[:, :width]] = 255
             assert (player_shop._seller(window) == name) is read, name
 
 
@@ -516,6 +515,36 @@ def test_sellers_refused_by_the_centring_or_space_check_are_counted_and_logged_o
     assert player_shop._seller(off) is None
     logged = [r.getMessage() for r in caplog.records if r.name == "leafpeek"]
     assert len(logged) == 2 and "3 " in logged[1], logged  # the two not logged yet, and this one
+
+
+def test_a_waiting_refusal_count_is_written_at_the_next_reading_a_minute_later(monkeypatch, caplog):
+    """A count made within a minute of the last line is not lost when no other seller is refused: the next reading of a shop
+    window a minute or more after that line writes it, even when its seller is read."""
+    clock = [1000.0]
+    monkeypatch.setattr(player_shop, "_now", lambda: clock[0])
+    monkeypatch.setattr(player_shop, "_refusals", player_shop._Refusals())
+    caplog.set_level("INFO", logger="leafpeek")
+    off, read = _seller_window("Keeer", 1), _seller_window("Keeer")
+
+    def lines():
+        return [r.getMessage() for r in caplog.records if r.name == "leafpeek"]
+
+    refused = player_shop.read_window(off).seller is None
+    assert refused and len(lines()) == 1
+    clock[0] = 1030.0
+    refused = player_shop.read_window(off).seller is None
+    assert refused and len(lines()) == 1
+    clock[0] = 1050.0
+    seen = player_shop.read_window(read).seller == "Keeer"
+    assert seen and len(lines()) == 1
+    clock[0] = 1061.0
+    seen = player_shop.read_window(read).seller == "Keeer"
+    second = len(lines()) == 2 and "1 " in lines()[1]
+    assert seen and second
+    assert not any("Keeer" in line for line in lines())
+    clock[0] = 1200.0
+    seen = player_shop.read_window(read).seller == "Keeer"
+    assert seen and len(lines()) == 2
 
 
 def test_a_title_reaching_the_end_of_its_line_is_not_read():

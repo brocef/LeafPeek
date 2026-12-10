@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from leafpeek.builtin.gain_messages import EXTENSION, GainLine, GainLines, GainMessages, _advance, font
+from leafpeek.builtin.gain_messages import EXTENSION, GainLine, GainLines, GainMessages, font
 from leafpeek.engine.analysis import analyse
 from leafpeek.extend import PanelPlace
 from test_status_bar import frame_with
@@ -26,8 +26,8 @@ def write(picture, slot, text, colour=YELLOW, strength=1.0):
     wider than the area is drawn on a wider strip, ending where the area ends, and only the area's part is kept."""
     picture = picture.astype(float)
     top = AREA.height - 12 - 14 * slot
-    wide = max(AREA.width, _advance(text))
-    ink = font().draw(text, width=wide, start=wide - _advance(text))[:, wide - AREA.width:]
+    wide = max(AREA.width, font().advance(text))
+    ink = font().draw(text, width=wide, start=wide - font().advance(text))[:, wide - AREA.width:]
     shadow = np.zeros((12, AREA.width), bool)
     shadow[1:, 1:] = ink[:, :-1]
     shadow[:11] &= ~ink
@@ -169,13 +169,13 @@ def _long_lines():
     for ees in range(70):
         for eyes in range(7):
             text = "Orange Potion" + "e" * ees + "i" * eyes + " x1 earned. (Use)"
-            empty = ~font().draw(text, width=_advance(text), start=0).any(axis=0)
-            first = last = _advance("Orange")  # where the space's pen begins, a blank column
+            empty = ~font().draw(text, width=font().advance(text), start=0).any(axis=0)
+            first = last = font().advance("Orange")  # where the space's pen begins, a blank column
             while empty[first - 1]:
                 first -= 1
             while empty[last + 1]:
                 last += 1
-            edge = _advance(text) - AREA.width  # the area's left edge, in the drawing's columns
+            edge = font().advance(text) - AREA.width  # the area's left edge, in the drawing's columns
             if first <= edge <= last:
                 found.setdefault(edge - first, text)
     return found
@@ -193,6 +193,6 @@ def test_an_item_line_cut_off_at_a_word_space_by_the_area_s_edge_is_not_read():
 def test_an_item_line_is_read_only_with_8_empty_columns_before_it_in_the_area(first_ink, readable):
     """The line's first ink (a position is always a first-ink column here) at area column 8 or later leaves 8 empty columns
     before it inside the area: the line begins there. At 7, it could go on left of the area."""
-    text = next(text for text in _item_lines() if AREA.width - _advance(text) + font().glyphs["O"].before == first_ink)
+    text = next(text for text in _item_lines() if AREA.width - font().advance(text) + font().glyphs["O"].before == first_ink)
     line = read(write(background("dark"), 0, text, YELLOW, 0.97))[0]
     assert (line is not None and line.item == text[:-len(" x1 earned. (Use)")]) is readable
