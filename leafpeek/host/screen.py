@@ -20,6 +20,7 @@ from leafpeek.host.plugins import Drawing, Part
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
 from leafpeek.overlay import Button, Shape, Text
+from leafpeek.plugin import set_aside
 
 log = logging.getLogger("leafpeek")
 RED = "#ff5050"
@@ -92,6 +93,7 @@ class Screen:
         self._asked = -SURE  # when the button for it was clicked once
         self._picture: tuple[float | None, float | None] = (None, None)  # its width and height
         self._widest: dict[tuple, float] = {}
+        self._writes = True  # False when overlay.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._saved = self._read()
         self._settings: Mapping[str, Any] = {}  # the core's, from the last view
         self._sent: dict[str, tuple[Any, float]] = {}  # values sent that the view may not show yet, and when
@@ -99,18 +101,41 @@ class Screen:
         self._places: dict[str, tuple[float, float]] = {}  # of the groups that were dragged, in pixels of the game's interface, for this size of the picture
 
     def _read(self) -> dict[str, dict[str, tuple[float, float]]]:
-        """The places for each size of the picture."""
-        try:
-            saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file else {"places": {}}
-            return {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
-        # there is none, or it is damaged, or too large or too deep to read: a place too large for a float (OverflowError), or
-        # nesting too deep for Python's JSON reader (RecursionError)
-        except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
+        """The places for each size of the picture. Only a missing file means there are none yet. A file that cannot be opened
+        is left alone and not written this run, and a damaged one is set aside, so that the player's places are never written
+        over; either is logged and shown."""
+        if not self._file:
             return {}
+        try:
+            data = self._file.read_bytes()
+        except FileNotFoundError:  # there is none yet
+            return {}
+        except OSError as error:  # there, but it cannot be opened (no permission, say): what it holds is not known
+            self._writes = False
+            return self._tell(f"{self._file.name} could not be opened ({error.strerror or error}); the overlay's places are not saved this run")
+        try:
+            saved = json.loads(data.decode("utf-8"))
+            return {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
+        # damaged: not UTF-8 or not JSON, or not the shape this writes (no "places", a place that is not two numbers), a place too
+        # large for a float (OverflowError), or nesting too deep for Python's JSON reader (RecursionError)
+        except (ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
+            pass
+        try:
+            moved = set_aside(self._file)
+        except OSError as error:
+            self._writes = False
+            return self._tell(f"{self._file.name} could not be read or moved aside ({error.strerror or error}); the overlay's places are not saved this run")
+        return self._tell(f"{self._file.name} could not be read; it is kept as {moved.name} and a new one is begun")
+
+    def _tell(self, text: str) -> dict[str, dict[str, tuple[float, float]]]:
+        """Logs what happened to the file of places, and shows it on the overlay for a while; there are no places."""
+        log.warning("%s (in %s)", text, self._file.parent)
+        self._reports.put(text)
+        return {}
 
     def _save(self) -> None:
         """The places, and the text size and delay too, which an older LeafPeek on the same folder still reads from here."""
-        if self._file:
+        if self._file and self._writes:  # never over a file that could not be read and was not moved aside
             try:
                 self._file.parent.mkdir(parents=True, exist_ok=True)
                 self._file.write_text(json.dumps({"text_size": self.text_size, "capture_delay": self.delay,

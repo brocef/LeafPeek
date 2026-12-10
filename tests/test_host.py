@@ -232,6 +232,11 @@ def handle(screen, number, picture=(1366, 768)):
     return [s for s in screen.now(picture=picture) if isinstance(s, Button) and s.drag][number]
 
 
+def shown(screen, part):
+    """Whether some text of the first drawing contains `part`."""
+    return any(part in (getattr(s, "text", None) or "") for s in flat(screen.now(picture=(1366, 768))))
+
+
 def test_each_group_is_dragged_by_its_handle_and_stays_there(tmp_path):
     one = plugin("One", [[("Go", "go")], [("hello",)]], [Box(1, 2, 3, 4)])
     screen = Display([one], tmp_path / "overlay.json")
@@ -293,14 +298,67 @@ def test_nothing_is_moved_before_the_first_picture(tmp_path):
     assert find(screen, "Go", None).x == find(screen, "Go").x == before
 
 
-@pytest.mark.parametrize("text", ["", "[]", '{"One": 5}', '{"text_size": 1, "places": {"1366x768": {"One": ["a", 1]}}}', '{"text_size": NaN, "places": {}}',
-                                  '{"text_size": "big", "places": {}}',
-                                  '{"places": {"1366x768": {"One": [1' + "0" * 400 + ', 1]}}}',  # too large for a float
-                                  '{"places": ' + "[" * 200_000 + "]" * 200_000 + "}"],  # nested too deep for Python's JSON reader
+@pytest.mark.parametrize("text, damaged", [("", True), ("[]", True), ('{"One": 5}', True),
+                                           ('{"text_size": 1, "places": {"1366x768": {"One": ["a", 1]}}}', True),
+                                           ('{"text_size": NaN, "places": {}}', False), ('{"text_size": "big", "places": {}}', False),
+                                           ('{"places": {"1366x768": {"One": [1' + "0" * 400 + ', 1]}}}', True),  # too large for a float
+                                           ('{"places": ' + "[" * 200_000 + "]" * 200_000 + "}", True)],  # nested too deep for Python's JSON reader
                          ids=["empty", "list", "no places", "a place of text", "not a number", "size of text", "huge place", "too deep"])
-def test_a_damaged_file_of_places_is_ignored(tmp_path, text):
+def test_a_damaged_file_of_places_is_set_aside_and_a_new_one_begun(tmp_path, caplog, text, damaged):
+    """Criteria 1 and 5."""
     (tmp_path / "overlay.json").write_text(text)
-    assert find(Display([plugin("One", [[("hello",)]])], tmp_path / "overlay.json"), "hello")
+    screen = Display([plugin("One", [[("hello",)]])], tmp_path / "overlay.json")
+    assert find(screen, "hello")
+    if not damaged:  # readable places, whatever the text size: never moved
+        assert not list(tmp_path.glob("*-damaged*")) and not shown(screen, "could not")
+        return
+    assert (tmp_path / "overlay-damaged.json").read_text() == text
+    assert shown(screen, "overlay-damaged.json") and "kept as overlay-damaged.json" in caplog.text
+    handle(screen, 1).dragged(100, 50, True)
+    assert "1366x768" in json.loads((tmp_path / "overlay.json").read_text())["places"]
+    assert (tmp_path / "overlay-damaged.json").read_text() == text
+
+
+def test_a_second_damaged_file_of_places_does_not_replace_the_first(tmp_path):
+    """Criterion 2."""
+    (tmp_path / "overlay-damaged.json").write_text("first")
+    (tmp_path / "overlay.json").write_text("second")
+    Display([plugin("One", [])], tmp_path / "overlay.json")
+    assert (tmp_path / "overlay-damaged.json").read_text() == "first" and (tmp_path / "overlay-damaged-2.json").read_text() == "second"
+
+
+def test_a_file_of_places_that_cannot_be_opened_is_not_written_over(tmp_path, caplog):
+    """Criteria 3 and 5. Write-only, so that the old code's read fails and its write succeeds."""
+    kept = tmp_path / "overlay.json"
+    kept.write_text(json.dumps({"text_size": 1, "capture_delay": 0, "places": {"1366x768": {"One": [5, 5]}}}))
+    before = kept.read_bytes()
+    kept.chmod(0o200)
+    try:
+        try:
+            kept.read_bytes()
+        except PermissionError:
+            pass
+        else:
+            pytest.skip("this user can read a file with no read permission (root), so the error cannot be made")
+        screen = Display([plugin("One", [[("Go", "go")]])], kept)
+        assert shown(screen, "could not be opened") and "could not be opened" in caplog.text
+        handle(screen, 1).dragged(100, 50, True)
+        screen.press("+")
+    finally:
+        kept.chmod(0o600)
+    assert kept.read_bytes() == before and not list(tmp_path.glob("*-damaged*"))
+
+
+def test_a_damaged_file_of_places_that_cannot_be_moved_aside_is_not_written_over(tmp_path, caplog, monkeypatch):
+    """Criteria 4 and 5."""
+    def refuse(path):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr("leafpeek.host.screen.set_aside", refuse)
+    (tmp_path / "overlay.json").write_text("not json")
+    screen = Display([plugin("One", [[("Go", "go")]])], tmp_path / "overlay.json")
+    assert shown(screen, "could not be read or moved aside") and "could not be read or moved aside" in caplog.text
+    handle(screen, 1).dragged(100, 50, True)
+    assert (tmp_path / "overlay.json").read_text() == "not json"
 
 
 def test_a_plugin_can_bring_its_own_page(tmp_path):
