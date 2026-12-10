@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Readers: check where text should start, and leave word spaces at an area''s
   end unread, for player-shop and other text lines'
-stage: plan
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

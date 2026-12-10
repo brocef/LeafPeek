@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'Names font: check each letter''s left and right empty columns against other
+  players'' name tags in the recordings'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
