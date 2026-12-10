@@ -1014,6 +1014,17 @@ half way from the panel's colour to white, which gives the same letters on any p
 several pieces, such as the two strokes of an H, so its letters (`builtin/templates/minimap.json`) are learned with
 `leafpeek minimap-font` from recordings whose titles a person names, and matched from their first piece to their last. Single pictures saved with the overlay's Capture button serve as well as recordings. As of 2026-12-07 it has 58 letters, enough for 318 of the 359 titles (the rest need G, ' or Y); the minimized bar's letters cover 358 (all but the one with `*`).
 
+Other characters' and monsters' name tags are the names font (`builtin/templates/names.json`) in white on a box 16 rows
+high, with rounded corners, that darkens what is behind it to 3/8 of its brightness. The box is the text's advance plus 4
+columns wide, and the first letter's space begins 2 columns inside its left edge, so the last letter's space ends 2 columns
+inside its right edge. On 2026-12-10 this was checked across 6,741 recorded frames: 57 tags agreed and none disagreed. That
+fixed, for every character seen, its empty columns on the left as a first letter and on the right as a last letter, which
+the player shop's check that a seller's name is centred relies on (pairs read exactly in tags and shop lines carried the
+values from letter to letter). Q, U, j and 8 at either end of a text, and X at its end, were not seen and stay unchecked.
+The values are pinned in `tests/test_names_font.py`. To repeat the check on new recordings, take a disagreement as real
+only when two sightings agree on it and the pixels show the box's own edge, since dark background beside a box makes it
+look wider.
+
 ## 10. Templates
 
 - **Stored at game size (1×)** as small bitmap descriptions (which pixels are ink, in what colour, how wide each
