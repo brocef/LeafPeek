@@ -129,14 +129,14 @@ def _track(pixels):
     return pixels[y + top:y + top + height, x + left:x + left + width]
 
 
-@pytest.mark.parametrize("name, first, last", [
-    ("capture-20261208-123008", True, False), ("capture-20261208-123013", True, False),  # the thumb at the top
-    ("capture-20261208-123000", False, True), ("capture-20261208-123018", False, True),  # and at the bottom
+@pytest.mark.parametrize("name, first, last, position", [
+    ("capture-20261208-123008", True, False, 0), ("capture-20261208-123013", True, False, 0),  # the thumb at the top
+    ("capture-20261208-123000", False, True, 186), ("capture-20261208-123018", False, True, 186),  # and at the bottom
 ])
-def test_the_scroll_bar_says_which_end_of_the_list_is_shown(name, first, last):
+def test_the_scroll_bar_says_which_end_of_the_list_is_shown(name, first, last, position):
     shop = read(name)
-    assert (shop.first_row_visible, shop.last_row_visible) == (first, last)
-    assert type(shop.first_row_visible) is bool and type(shop.last_row_visible) is bool
+    assert (shop.first_row_visible, shop.last_row_visible, shop.scroll_position) == (first, last, position)
+    assert type(shop.first_row_visible) is bool and type(shop.last_row_visible) is bool and type(shop.scroll_position) is int
 
 
 @pytest.mark.parametrize("down", range(0, 211 - 28 + 1, 30))
@@ -148,7 +148,7 @@ def test_the_scroll_bar_under_the_pointer_is_not_read(down):
     mask = (pointer != without).any(axis=-1)  # only what differs from -123008 there: the pointer, not its background
     under[mask] = pointer[mask]
     shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
-    assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
+    assert (shop.first_row_visible, shop.last_row_visible, shop.scroll_position) == (None, None, None)
 
 
 def test_a_thumb_between_the_ends_shows_neither_end():
@@ -158,7 +158,7 @@ def test_a_thumb_between_the_ends_shows_neither_end():
     track[:] = empty
     track[93:93 + len(thumb)] = thumb
     shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
-    assert (shop.first_row_visible, shop.last_row_visible) == (False, False)
+    assert (shop.first_row_visible, shop.last_row_visible, shop.scroll_position) == (False, False, 93)
 
 
 def test_a_bar_with_no_thumb_is_not_read():
@@ -166,19 +166,103 @@ def test_a_bar_with_no_thumb_is_not_read():
     pixels = capture("capture-20261208-123008").copy()
     _track(pixels)[:] = player_shop._bar()[0]
     shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
-    assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
+    assert (shop.first_row_visible, shop.last_row_visible, shop.scroll_position) == (None, None, None)
 
 
 def test_plugins_receive_which_part_is_shown_and_the_same_rows():
     from leafpeek.host.plugins import plain
     value = plain(read("capture-20261208-123008"))
     assert value["first_row_visible"] is True and value["last_row_visible"] is False
+    assert value["scroll_position"] == 0
     assert [(r.name, r.count) for r in rows_of(value)][:2] == [("Moon Rock", 18), ("Black Crystal", 22)]
 
 
 def test_a_reading_built_without_the_scroll_bar_knows_neither_end():
+    from leafpeek.host.plugins import plain
     shop = player_shop.PlayerShop("a", "b", ())
-    assert (shop.first_row_visible, shop.last_row_visible) == (None, None)
+    assert (shop.first_row_visible, shop.last_row_visible, shop.scroll_position) == (None, None, None)
+    assert "scroll_position" in plain(shop) and plain(shop)["scroll_position"] is None
+
+
+# The thumb's position, from generated pictures (no file read but the repository's templates)
+
+def _bar_window(*thumbs):
+    """A grey window, the size the reader is given, with the empty track and a thumb at each position given."""
+    window = np.full((400, 512, 3), 120, np.uint8)
+    left, top, width, height = player_shop.TRACK
+    empty, thumb = player_shop._bar()
+    track = window[top:top + height, left:left + width]
+    track[:] = empty
+    for at in thumbs:
+        track[at:at + len(thumb)] = thumb
+    return window
+
+
+def test_the_thumb_s_lowest_place_is_named():
+    assert player_shop.SCROLL_END == player_shop.TRACK[3] - len(player_shop._bar()[1]) == 186
+
+
+@pytest.mark.parametrize("k", [0, 1, 92, 93, 185, 186])
+def test_every_place_of_the_thumb_is_passed_on(k):
+    """Criterion 1. The grey rows are not read, so six places are read and the bar alone says whether the end is shown."""
+    shop = player_shop.read_window(_bar_window(k))
+    assert shop.scroll_position == k and type(shop.scroll_position) is int
+    assert len(shop.rows) == 6 and (shop.first_row_visible, shop.last_row_visible) == (k == 0, k == 186)
+
+
+def _one_pixel_changed():
+    window = _bar_window(93)
+    left, top = player_shop.TRACK[:2]
+    window[top + 93 + 12, left + 10] = (0, 0, 255)
+    return window
+
+
+def _block_over():
+    window = _bar_window(93)
+    left, top, width = player_shop.TRACK[:3]
+    window[top + 100:top + 120, left:left + width] = (40, 200, 40)
+    return window
+
+
+@pytest.mark.parametrize("window", [_bar_window, lambda: _bar_window(0, 100), _one_pixel_changed, _block_over],
+                         ids=["no thumb", "two thumbs", "one pixel changed", "a block over the bar"])
+def test_a_bar_that_is_not_the_track_and_one_thumb_gives_no_position(window):
+    """Criterion 2."""
+    shop = player_shop.read_window(window())
+    assert shop.scroll_position is None and shop.first_row_visible is None
+
+
+def test_plugins_receive_the_position_or_none():
+    """Criterion 5: the key is there whether the bar is read or not."""
+    from leafpeek.host.plugins import plain
+    assert plain(player_shop.read_window(_bar_window(93)))["scroll_position"] == 93
+    value = plain(player_shop.read_window(_bar_window()))
+    assert "scroll_position" in value and value["scroll_position"] is None
+
+
+def _fitting(track):
+    """Every place of the thumb for which the track's lines that differ from the empty track and that thumb are one run of
+    fewer than 28 lines (the pointer is 28 high), with how many lines differ."""
+    empty, thumb = player_shop._bar()
+    found = {}
+    for at in range(len(track) - len(thumb) + 1):
+        expected = np.repeat(empty, len(track), axis=0)
+        expected[at:at + len(thumb)] = thumb
+        lines = np.flatnonzero((track != expected).any(axis=-1).any(axis=-1))
+        if len(lines) < 28 and (len(lines) == 0 or lines[-1] - lines[0] + 1 == len(lines)):
+            found[at] = len(lines)
+    return found
+
+
+@pytest.mark.parametrize("frame, at", [("000305.png", 93), ("000304.png", 186)])
+def test_a_thumb_between_the_ends_is_drawn_as_at_the_ends(frame, at):
+    """Criterion 4, a guard against going backwards (it passes before the change). m0-p2-dell-2-2026-12-03: a 14-row list
+    moved by clicks on its track, with the pointer over the track. Every line the pointer does not cover is the empty track
+    or the thumb at one place, and no other place fits. The bar is covered, so the reading gives no position."""
+    window = _window("m0-p2-dell-2-2026-12-03", frame)
+    left, top, width, height = player_shop.TRACK
+    assert _fitting(window[top:top + height, left:left + width]) == {at: 21}
+    assert player_shop.read_window(window).scroll_position is None
 
 
 def _emptied(pixels, from_row):

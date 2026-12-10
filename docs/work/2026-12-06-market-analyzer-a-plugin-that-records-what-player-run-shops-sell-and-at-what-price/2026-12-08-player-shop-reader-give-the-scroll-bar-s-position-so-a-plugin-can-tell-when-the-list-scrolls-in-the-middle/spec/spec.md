@@ -94,12 +94,19 @@ remembered label is drawn. Everything else in the rule stays, the shift test inc
 Cost: a label is withheld only when the position changes. The pointer can change it from a number to None by coming onto
 the bar; a pointer on a row reaches the bar only when its tip is within 23 pixels of the bar (the pointer is 23 wide),
 and then the track is covered, `first_row_visible` and `last_row_visible` both become None, and today's rule already
-withholds the label. So no label kept today is withheld, except after a move of the list.
+withholds the label (they were True or False before). While the pointer stays on the bar, the position is None before and
+after and the scroll values are None before and after, so None equals None in both rules and the shift test decides, as
+today (the same as "Risks", first point). So no label kept today is withheld, except after a move of the list.
+
+What the stricter rule gains, and when: the only scroll recorded (a click on the track, `m0-p2-dell-2-2026-12-03`
+frames 303-305) has the pointer on the bar, so the position is None before and after it and the new rule decides exactly
+as today's. The stricter rule helps only with scrolls made while the pointer is off the bar, such as the mouse wheel with
+the pointer resting on a row, and none of those has been recorded yet (QA scenario 2 tests one on the game).
 
 ### The Debugger
 
 `player_shop` in `leafpeek/plugins/debugger/main.py` builds its header's `part` (line 77) from the two values; when
-`scroll_position` is an integer it adds `, scroll bar at N of 186`, for example
+`scroll_position` is not None it adds `, scroll bar at N of 186`, for example
 `player shop: Shop by Seller, middle of the list shown, scroll bar at 93 of 186`. When it is None or absent the line is
 as today, so the fixture `all-on.json` and the tests at `tests/test_debugger.py:58-66` are unchanged.
 
@@ -118,22 +125,29 @@ as today, so the fixture `all-on.json` and the tests at `tests/test_debugger.py:
 4. **The thumb between the ends is drawn as at the ends** (skipped without the recording): in frame 305 of
    `m0-p2-dell-2-2026-12-03`, every line of the window's track that is neither the empty track nor the thumb at 93 is a line
    the pointer covers (fewer than 28 lines, all in one run), and every other line matches the thumb at 93 or the empty track.
-   Frame 304 likewise for 186, and `read_window` gives None for both (the pointer covers the bar).
+   Frame 304 likewise for 186, and `read_window` gives None for both (the pointer covers the bar). No other position of the
+   thumb fits either frame that way (on frame 300, with the thumb at 0, a thumb at 2 would also leave a short run, so the
+   test is made on 305 and 304 only).
 5. **Plugins receive it**: `plain(read_window(...))["scroll_position"]` is the integer, and `None` (not missing) when not
    read; `plain(PlayerShop("a", "b", ()))` has `"scroll_position": None`.
 6. **Deal labels after a move the thumb shows** (`tests/test_market_deals.py`): six all-different rows read with
    `scroll_position` 40, then the same rows with place 2 covered and `scroll_position` 100 (both scroll values False):
    place 2 has no label and 5 labels are drawn. With `scroll_position` 40 again, or None both times, or the key missing
    both times, place 2 keeps its label as today.
-7. **The jump the old rule let through**: remembered `[A, B, C, D, E, F]` at position 40; read `[A, B, None, D, E, F]`
-   at position 93 (a page further on that repeats the remembered rows, scroll values False both times): no label at
-   place 2. The same picture at position 40 keeps it (the case the old rule accepted).
+7. **The jump the old rule let through**: a 12-row list whose rows 7-12 repeat rows 1-6 place for place except row 9
+   (`[A, B, C, D, E, F, A, B, X, D, E, F]`). Remembered rows 1-6 at position 40; then a page further on, rows 7-12 with
+   the pointer on row 9 (read `[A, B, None, D, E, F]`) at position 93, scroll values False both times: no label at place
+   2, so C's label is not drawn beside X. The same picture at position 40 keeps C's label there (the wrong label the old
+   rule drew, which only the position can catch: the rows read match the memory in place and at no other shift).
 8. **None and a number differ**: remembered at 40, then read with the position None and both scroll values unchanged:
    no remembered label.
 9. **The Debugger**: a shop with `scroll_position` 93 and both values False shows
    `player shop: Shop by Seller, middle of the list shown, scroll bar at 93 of 186`; with 0 and (True, False),
    `..., start of the list shown, scroll bar at 0 of 186`; with None, the line as today. `test_with_everything_on_the_drawing_is_as_before`
    (`tests/test_debugger.py:171`) passes with the fixture unchanged.
+Tests that pass without this change are labelled in their docstring as guards against going backwards: criterion 4's
+shape check, criterion 6's cases that keep the label, and criterion 9's line for None.
+
 10. The whole suite passes; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` is clean.
 11. `reading/player-shops`'s description names the position, and its Gaps say: the wheel's and arrows' moves are not
     recorded; a thumb between the ends was seen once, under the pointer.

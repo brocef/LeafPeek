@@ -18,9 +18,16 @@ An empty row below the last one read shows that the list's end is visible, whate
 start: scrolled to its end, a list shows its last rows and then empty ones. No list short enough to need no scrolling has been
 recorded, so what the bar shows then is not known.
 
+The reading also passes on where the thumb is: how many pixels its top is below the track's top, 0 to `SCROLL_END` (186), or
+None when the bar is not read. Plugins can see any scroll the thumb shows from it, in the middle of a long list too. It maps to
+rows only for a known length. In m0-p2-dell-2-2026-12-03 a 14-row list (the owner's own shop) was moved by clicks on its track
+a page of six at a time, and its thumb stood at 0, 93 and 186 (frames 300, 305 and 304; in 305 and 304 the pointer covers
+part of the track, and every line it does not cover is the empty track or the thumb, as at the ends). How the mouse wheel and
+the arrow buttons move the list and the thumb has not been recorded.
+
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
-or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
+or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
 """
 
 from __future__ import annotations
@@ -56,6 +63,7 @@ SELLER_BLUE = ((86, 57, 35), (85, 56, 34), (84, 55, 33), (83, 55, 32), (82, 54, 
                (77, 49, 26), (77, 48, 25), (76, 47, 24))
 LINE = 11  # the font's rows
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
+SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
 PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
 
@@ -79,6 +87,9 @@ class PlayerShop:
     rows: tuple[PlayerShopRow | None, ...]  # the visible rows, top to bottom; None for one that cannot be read for certain
     first_row_visible: bool | None = None  # whether the list's first row is among the visible ones; None when not certain
     last_row_visible: bool | None = None  # the same for its last row
+    # How far the scroll bar's thumb is below the top of its track, in the window's pixels: 0 at the top, `SCROLL_END` at the
+    # bottom; None when the bar is not read
+    scroll_position: int | None = None
 
 
 @cache
@@ -181,12 +192,11 @@ def read_window(window: np.ndarray) -> PlayerShop:
     else:
         seller = None
     at = _scrolled(window)
-    end = TRACK[3] - len(_bar()[1])
     first = None if at is None else at == 0
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
     # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
-    last = True if len(rows) < ROWS else None if at is None else at == end
-    return PlayerShop(title, seller, tuple(rows), first, last)
+    last = True if len(rows) < ROWS else None if at is None else at == SCROLL_END
+    return PlayerShop(title, seller, tuple(rows), first, last, at)
 
 
 class PlayerShopReader(Reader):

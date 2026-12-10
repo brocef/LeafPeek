@@ -312,10 +312,18 @@ def test_a_covered_seller_with_no_visit_open_or_another_title_is_unknown():
 SIX = [row("Opal", each) for each in (900, 950, 1000, 1050, 1100, 1150)]  # all different, so no shift matches
 
 
-def _value(rows, seller="Seller D", top=False, bottom=False):
+LEFT_OUT = object()  # `_value`'s scroll position when the value has no "scroll_position" key, as from an older host
+
+
+def _value(rows, seller="Seller D", top=False, bottom=False, scroll=LEFT_OUT):
     value = shop(placed(*rows), seller, top=top)
     value["last_row_visible"] = bottom
+    if scroll is not LEFT_OUT:
+        value["scroll_position"] = scroll
     return value
+
+
+PLACE_2 = 50 + 156 + 80 + 18 - 6  # the y of the label beside place 2 (the third row)
 
 
 def test_a_row_under_the_mouse_keeps_its_label_while_the_list_has_not_moved():
@@ -326,12 +334,15 @@ def test_a_row_under_the_mouse_keeps_its_label_while_the_list_has_not_moved():
     assert labels(now) == labels(before) and panel(now) == panel(before)
 
 
-@pytest.mark.parametrize("change", ["another row", "first_row_visible", "last_row_visible", "a place fewer"])
+@pytest.mark.parametrize("change", ["another row", "first_row_visible", "last_row_visible", "a place fewer", "scroll_position"])
 def test_a_row_under_the_mouse_loses_its_label_once_the_list_may_have_moved(change):
+    """Criterion 6 for "scroll_position": the thumb moved from 40 to 100, both scroll values False both times."""
     game = game_with_opal()
-    game.show(_value(SIX))
+    game.show(_value(SIX, scroll=40) if change == "scroll_position" else _value(SIX))
     covered = SIX[:2] + [None] + SIX[3:]
-    if change == "another row":
+    if change == "scroll_position":
+        value = _value(covered, scroll=100)
+    elif change == "another row":
         value = _value(covered[:4] + [row("Opal", 1200)] + covered[5:])
     elif change == "first_row_visible":
         value = _value(covered, top=True)
@@ -341,6 +352,35 @@ def test_a_row_under_the_mouse_loses_its_label_once_the_list_may_have_moved(chan
         value = _value(covered[:5])
     drawn = labels(game.show(value))
     assert 50 + 196 + 40 + 18 - 6 not in [d.y for d in drawn] and len(drawn) == (4 if change == "a place fewer" else 5)
+
+
+@pytest.mark.parametrize("before, now", [(40, 40), (None, None), (LEFT_OUT, LEFT_OUT)], ids=["40", "None", "no key"])
+def test_a_row_under_the_mouse_keeps_its_label_while_the_scroll_position_is_the_same(before, now):
+    """Criterion 6, a guard against going backwards (these keep the label without the change too)."""
+    game = game_with_opal()
+    shown = game.show(_value(SIX, scroll=before))
+    drawn = game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=now))
+    assert labels(drawn) == labels(shown) and PLACE_2 in [d.y for d in labels(drawn)]
+
+
+@pytest.mark.parametrize("position, kept", [(93, False), (40, True)])
+def test_a_page_further_on_that_repeats_the_rows_is_caught_by_the_scroll_position(position, kept):
+    """Criterion 7. A 12-row list whose rows 7-12 repeat rows 1-6 place for place, except row 9 (1200, not 1000). Rows 1-6
+    are read at position 40; then a page further on, rows 7-12, with the pointer on row 9. The rows read match the memory in
+    place and at no other shift, so with the position unchanged (40, the old rule's case) row 3's "0%" is drawn beside row 9,
+    which is really +20%. At 93, the position shows the move and no label is drawn there."""
+    game = game_with_opal()
+    game.show(_value(SIX, scroll=40))
+    drawn = labels(game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=position)))
+    assert [d.text for d in drawn if d.y == PLACE_2] == (["0%"] if kept else []) and len(drawn) == (6 if kept else 5)
+
+
+def test_a_position_that_is_no_longer_known_is_a_change():
+    """Criterion 8: None and a number differ, with both scroll values unchanged."""
+    game = game_with_opal()
+    game.show(_value(SIX, scroll=40))
+    drawn = labels(game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=None)))
+    assert PLACE_2 not in [d.y for d in drawn] and len(drawn) == 5
 
 
 def test_the_mouse_moving_from_one_row_to_the_next_keeps_the_covered_row_s_label():

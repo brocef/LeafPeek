@@ -79,6 +79,7 @@ class Memory:
     seller: str
     first: Any  # `first_row_visible` and `last_row_visible`, None when not given
     last: Any
+    scroll: Any  # `scroll_position`, None when not given
     places: list[Place]
 
 
@@ -93,10 +94,14 @@ def _matches(memory: list[Place], picture: list[Place], shift: int) -> bool:
                if row is not None and 0 <= at + shift < len(memory) and memory[at + shift][0] is not None)
 
 
-def _unmoved(memory: Memory | None, seller: str, first: Any, last: Any, picture: list[Place]) -> bool:
-    """Whether the list has surely not moved since the memory was taken. The scroll values often do not show a scroll (both
-    False in the middle of a long list), so the rows read must also not match the memory at any other shift."""
-    if memory is None or (memory.seller, memory.first, memory.last, len(memory.places)) != (seller, first, last, len(picture)):
+def _unmoved(memory: Memory | None, seller: str, first: Any, last: Any, scroll: Any, picture: list[Place]) -> bool:
+    """Whether the list has surely not moved since the memory was taken. The scroll values and the scroll bar thumb's
+    position are compared (None is a value too: None and 93 differ), so any move the thumb shows counts, in the middle of a
+    long list as well. The scroll values often do not show a scroll (both False in the middle of a long list), and a scroll
+    that does not move the thumb has not been ruled out (the wheel and the arrows are not recorded), so the rows read must
+    also not match the memory at any other shift."""
+    if memory is None or ((memory.seller, memory.first, memory.last, memory.scroll, len(memory.places))
+                          != (seller, first, last, scroll, len(picture))):
         return False
     if not any(row is not None and memory.places[at][0] is not None for at, (row, _) in enumerate(picture)):
         return False
@@ -182,11 +187,12 @@ class Analyzer:
             return
         picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
         first, last = shop.value.get("first_row_visible"), shop.value.get("last_row_visible")
-        if _unmoved(memory, seller, first, last, picture):  # a covered place stands in for the row remembered there
+        scroll = shop.value.get("scroll_position")
+        if _unmoved(memory, seller, first, last, scroll, picture):  # a covered place stands in for the row remembered there
             judged = [now if now[0] is not None else then for now, then in zip(picture, memory.places)]
         else:
             judged = picture
-        self._memory = Memory(seller, first, last, judged)
+        self._memory = Memory(seller, first, last, scroll, judged)
         counts = [0, 0]
         for row, place in judged:
             if (found := self._label(row, place, seller, given["lookback_days"], good, bad, area, state)) is None:

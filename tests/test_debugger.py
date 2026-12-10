@@ -66,6 +66,19 @@ def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said):
     assert shown == [f"player shop: Shop by Seller, {said}", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered"]
 
 
+@pytest.mark.parametrize("first, last, position, said", [
+    (False, False, 93, "middle of the list shown, scroll bar at 93 of 186"),
+    (True, False, 0, "start of the list shown, scroll bar at 0 of 186"),  # 0 is a position, shown like any other
+    (False, False, None, "middle of the list shown"),  # a guard against going backwards: the line as before the change
+])
+def test_a_player_shop_says_where_its_scroll_bar_is_when_known(first, last, position, said):
+    """Criterion 9."""
+    shop = PlayerShop("Shop", "Seller", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)),), first, last, position)
+    shown = [r.parts[0] for r in items(State(1.0, {"player_shop": Value(plain(shop), 1.0, True)}, {"player_shop": Area(0, 0, 1024, 800, "", 2)}, 2))
+             if isinstance(r, Row)]
+    assert shown[0] == f"player shop: Shop by Seller, {said}"
+
+
 @pytest.mark.parametrize("seller, player, shown, mine", [
     ("Seller", "Seller", True, True), ("Seller", "Someone Else", True, False), ("Seller", None, True, False),
     ("SeIIer", "Seller", True, True),  # the status bar offers the name with every capital I written as l; the seller is compared so

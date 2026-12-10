@@ -75,6 +75,8 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None)
     name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
     colour. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
     part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
+    if (position := value.get("scroll_position")) is not None:  # the thumb's pixels down its track, 0 to 186
+        part += f", scroll bar at {position} of 186"
     mine = same_name(value["seller"], player) is True
     colour = OWN if mine else GREEN
     yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)

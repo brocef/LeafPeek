@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: 'Market Analyzer: keep a covered row''s deal label while the scroll bar''s
+  thumb has not moved'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-08-player-shop-reader-give-the-scroll-bar-s-position-so-a-plugin-can-tell-when-the-list-scrolls-in-the-middle

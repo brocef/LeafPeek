@@ -5,7 +5,11 @@ Subject:
 - leafpeek.taxonomy/panel-finding
 Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first and
   last rows are among them, but not which rows of the list they are or how long it
-  is. An empty row shows that the list''s end is visible; the start still comes from
+  is. The thumb''s position is given in pixels, which maps to rows only for a known
+  length. A 14-row list clicked on its track moved by pages of six, with the thumb
+  at 0, 93 and 186; how the mouse wheel and the arrow buttons move the list and the
+  thumb is not recorded. A thumb between the ends was seen once, under the pointer,
+  drawn as at the ends wherever it was not covered. An empty row shows that the list''s end is visible; the start still comes from
   the scroll bar alone, so with the bar covered it is not known. No list short enough
   to need no scrolling has been recorded: a shop with exactly six rows, if the game
   draws a thumb at the top there, would wrongly read its last row as not visible.

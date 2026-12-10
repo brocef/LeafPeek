@@ -40,7 +40,8 @@ here and leave its lines as they are.
   `scroll_position is None`, and `test_a_thumb_between_the_ends_shows_neither_end` with `== 93`.
 - Criterion 4: a new test on frames 305 and 304 of `m0-p2-dell-2-2026-12-03` (skipped when absent): locate the window,
   build the expected track for the thumb at 93 (and 186), and assert that the lines that differ form one run shorter than
-  28 lines, and that `read_window` gives `scroll_position is None`. Write no seller or title.
+  28 lines, that no other position fits that way, and that `read_window` gives `scroll_position is None`. Write no seller
+  or title. A guard against going backwards: it passes before the change.
 - Criterion 5: extend `test_plugins_receive_which_part_is_shown_and_the_same_rows` with `value["scroll_position"] == 0`,
   and `test_a_reading_built_without_the_scroll_bar_knows_neither_end` with `plain(shop)["scroll_position"] is None`.
 
@@ -62,7 +63,9 @@ Done when: those tests pass, and so does the whole suite (the Debugger's fixture
 - Criterion 6: add `"scroll_position"` to the parameters of
   `test_a_row_under_the_mouse_loses_its_label_once_the_list_may_have_moved` (before 40, after 100); a new test that the
   label is kept with 40 and 40, None and None, and the key missing both times.
-- Criterion 7: a new test with `SIX` at 40, then `SIX` with place 2 covered at 93: no label at place 2; and at 40: kept.
+- Criterion 7: a new test on the 12-row list whose rows 7-12 repeat `SIX` except place 2 (another price): `SIX` at 40,
+  then rows 7-12 with place 2 covered at 93: no label at place 2; and at 40: C's label kept there (the old rule's wrong
+  label).
 - Criterion 8: 40, then None with both scroll values the same: no remembered label.
 
 Done when: these tests and the whole suite pass, `test_market_deals.py`'s existing tests unchanged in what they assert.
@@ -70,7 +73,8 @@ Done when: these tests and the whole suite pass, `test_market_deals.py`'s existi
 ## Step 3. The Debugger shows the position
 
 `leafpeek/plugins/debugger/main.py`, in `player_shop`: after `part = PART_SHOWN.get(...)`, add
-`if isinstance(position := value.get("scroll_position"), int): part += f", scroll bar at {position} of 186"`. 186 is
+`if (position := value.get("scroll_position")) is not None: part += f", scroll bar at {position} of 186"` (`is not None`,
+not `isinstance(position, int)`: plan review 1, edit 6). 186 is
 written here, not imported: the Debugger imports only `leafpeek.plugin` (`debugger/main.py:11`) and reads values, not
 the readers' modules.
 
@@ -116,3 +120,20 @@ Done when: `tcw work show <new slug>` shows the request and the blocker.
 - How the wheel and the arrows move the list and the thumb: QA scenario 3 asks the owner for a recording; it decides the
   follow-up item, not this one.
 - That no label is ever wrong after a scroll on the game: QA scenario 2.
+
+## Changes after plan review 1
+
+Made at the start of implement round 1, from the comment of 2026-12-10T14:53:28Z:
+1. The spec's Cost paragraph says that while the pointer stays on the bar, None equals None in both rules and the shift
+   test decides, as in Risks.
+2. The spec says that the only recorded scroll (a click on the track) has the pointer on the bar, so the position is None
+   before and after, and the stricter rule helps only with scrolls made with the pointer off the bar (the wheel), not
+   recorded yet.
+3. Criterion 4 also asserts that no other position fits frames 305 and 304.
+4. Tests that pass without the change are labelled as guards against going backwards (criterion 4's shape check,
+   criterion 6's keeping cases, criterion 9's None line).
+5. Criterion 7 is built on a list whose next page repeats the remembered rows place for place except the covered one,
+   so it shows a wrong label only the position catches.
+6. The Debugger tests `position is not None`, not `isinstance(position, int)`.
+7. QA scenario 2 gains a step that tests the change: a wheel scroll onto rows that repeat, or several wheel steps at once,
+   with the pointer resting on a row.
