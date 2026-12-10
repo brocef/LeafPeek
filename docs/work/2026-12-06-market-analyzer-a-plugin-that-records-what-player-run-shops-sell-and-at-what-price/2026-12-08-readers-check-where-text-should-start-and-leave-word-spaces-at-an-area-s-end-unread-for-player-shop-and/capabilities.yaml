@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/player-shops
+  - leafpeek.capabilities/helpers/gain-messages
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

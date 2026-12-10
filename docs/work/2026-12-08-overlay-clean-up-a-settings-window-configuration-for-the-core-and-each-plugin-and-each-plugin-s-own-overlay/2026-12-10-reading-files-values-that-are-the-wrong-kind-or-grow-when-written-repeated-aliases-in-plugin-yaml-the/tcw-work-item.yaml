@@ -2,6 +2,6 @@ tcw-version: 4.3.0
 title: 'Reading files: values that are the wrong kind or grow when written (repeated
   aliases in plugin.yaml, the tracker''s kept session, seen.json, the Market Analyzer''s
   database)'
-stage: request
+stage: implement
 priority: low
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay

@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'Progression Tracker: a kept session that cannot be read (for example no permission)
+  is not replaced by the next save'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
