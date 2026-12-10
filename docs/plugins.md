@@ -157,6 +157,10 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 - **A repeated error is printed once.** The plugin library prints the traceback of an error in a handler or in `draw` once; the same
   traceback again only adds to a count, printed as `the same error again, N times` at most once a minute, before a different error, and
   when the plugin ends.
+- **An event's old name is pointed out.** `plugin.on("session_started")` or `plugin.on("session_ended")` writes
+  `plugin.on asks for session_started, which is now called stint_started` (or `session_ended` ... `stint_ended`); such a
+  function is never called, since LeafPeek sends only the new names. A `plugin.yaml` naming one gets the same warning in
+  the core's log.
 
 **What a log may keep.** LeafPeek's own log and the logs of the plugins that come with it follow this rule, and every plugin should:
 

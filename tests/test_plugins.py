@@ -284,6 +284,20 @@ def test_a_plugin_asking_for_an_old_event_name_is_told_the_new_one(tmp_path, cap
     assert len(warnings) == 1 and str(tmp_path / "old") in warnings[0] and "stint_started" in warnings[0]
 
 
+def test_plugin_on_given_an_old_event_name_says_the_new_one(capsys):
+    from leafpeek.plugin import Plugin
+    plugin, called = Plugin(), []
+    assert plugin.on("session_started")(called.append) == called.append
+    assert capsys.readouterr().err == "plugin.on asks for session_started, which is now called stint_started\n"
+    plugin.on("session_ended")(called.append)
+    assert capsys.readouterr().err == "plugin.on asks for session_ended, which is now called stint_ended\n"
+    plugin.on("stint_started")(called.append)
+    plugin.on("exp_received")(called.append)
+    assert capsys.readouterr().err == ""
+    plugin.receive({"type": "event", "event": {"kind": "session_started", "stint": 1, "time": 1.0, "sequence": 1, "data": {}}})
+    assert len(called) == 1  # still kept under the name it was given
+
+
 def test_a_plugin_reads_its_settings_and_is_told_when_they_change():
     from leafpeek.plugin import Plugin
     plugin, seen, told = Plugin(), [], []

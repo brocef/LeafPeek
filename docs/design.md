@@ -1205,8 +1205,9 @@ stint had just begun (its first values are `first`), and its totals say from whe
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate Python environments and frames for plugins come later.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
-embedding the engine that subscribes to one, get a warning in the core's log naming the new kind (decided 2026-12-10;
-the warning is removed at the 1.0 freeze, milestone 5).
+embedding the engine that subscribes to one, get a warning in the core's log naming the new kind, and a Python plugin
+whose `plugin.on` names one gets the same warning in its own log (decided 2026-12-10; the warnings are removed at the
+1.0 freeze, milestone 5).
 **Settings** exist (2026-12-08): the core and each plugin declare theirs (the core in `leafpeek/host/settings.yaml`, a plugin
 under `settings:` in its `plugin.yaml`, each with a type, default and description), and the host keeps one file for each, with the
 defaults when first made and a comment above each setting: `settings/core.yaml` and `settings/plugins/<name>.yaml` in the LeafPeek

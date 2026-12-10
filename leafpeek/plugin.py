@@ -31,6 +31,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from leafpeek.engine.subscriptions import RENAMED  # old event names, warned about until the 1.0 freeze
 from leafpeek.overlay import Box, Line, Text
 
 __all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value", "same_name", "set_aside"]
@@ -182,6 +183,8 @@ class Plugin:
         self._out = sys.stdout
 
     def on(self, kind: str) -> Callable:
+        if kind in RENAMED:  # the host never sends an event by its old name, so say so in the plugin's log
+            print(f"plugin.on asks for {kind}, which is now called {RENAMED[kind]}", file=sys.stderr, flush=True)
         return lambda function: self._functions.setdefault(kind, []).append(function) or function
 
     def on_start(self, function: Callable[[], object]) -> Callable:
