@@ -166,13 +166,17 @@ class Tracker:
         self._saved_at = 0.0
         self._write_at: float | None = None  # when an ended session is added to the file
         self.notice = ""
-        self._keeps = True  # False when a damaged current.json could not be moved aside, so it must not be written over
+        self._keeps = True  # False when current.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
 
     def open(self, folder: Path) -> None:
         self.folder = folder
         try:
             data = (folder / "current.json").read_bytes()
-        except OSError:  # there is none
+        except FileNotFoundError:  # there is none
+            return
+        except OSError as error:  # there, but it cannot be opened (no permission, say): what it holds is not known
+            self._keeps = False
+            self.notice = f"the kept session could not be opened ({error.strerror or error}); it is not written over this run"
             return
         try:
             self.session, self.ended = Session.of_json(json.loads(data.decode("utf-8"))), False
@@ -265,7 +269,7 @@ class Tracker:
         self._exp_visible = "exp" in state.values and state.values["exp"].visible
         session = self.session
         if session is None:
-            return [Row(Button("Start session", self.start))]
+            return [Row(Button("Start session", self.start)), *([Row(self.notice, colour=RED)] if self.notice else [])]
         running = session.running_since is not None
         if not self.ended and running and self.now - self._saved_at >= SAVE_EVERY:
             self._keep()

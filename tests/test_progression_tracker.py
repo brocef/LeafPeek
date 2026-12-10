@@ -348,6 +348,45 @@ def test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over(tmp_path,
     assert saved(tmp_path)[0]["exp"] == 10  # the ended session is still added to the file of sessions
 
 
+def test_a_kept_session_that_cannot_be_opened_is_not_written_over(tmp_path):
+    kept = tmp_path / "current.json"
+    kept.write_text(json.dumps(KEPT))
+    before = kept.read_bytes()
+    kept.chmod(0)
+    try:
+        kept.read_bytes()
+    except PermissionError:
+        pass
+    else:
+        kept.chmod(0o600)
+        pytest.skip("this user can read a file with no permissions (root), so the error cannot be made")
+    try:
+        player = Player(tmp_path)
+        assert player.tracker.session is None
+        assert "could not be opened" in player.tracker.notice and "not written over" in player.tracker.notice
+        player.press("Start session")
+        player.after(20, exp=10)
+        player.press("Pause")
+        player.press("End")
+        player.after(5)
+        player.rows()
+    finally:
+        kept.chmod(0o600)
+    assert kept.read_bytes() == before
+    assert not list(tmp_path.glob("current-damaged*"))
+    assert saved(tmp_path)[0]["exp"] == 10  # the ended session is still added to the file of sessions
+
+
+def test_the_panel_says_why_before_a_session_is_started(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    player = Player(empty)
+    assert player.tracker.notice == "" and player.text() == "Start session"
+    (tmp_path / "current.json").write_bytes(b'{"started": "\xff"}')  # \xff never appears in UTF-8
+    text = Player(tmp_path).text()
+    assert "Start session" in text and "current-damaged.json" in text
+
+
 def test_a_negative_length_is_saved_as_0_and_read_as_0(tmp_path):
     """The time away from the game is taken off with the event's own time, while Pause uses the time of the last drawing,
     which can be earlier, so a healthy session can measure a little less than nothing."""
