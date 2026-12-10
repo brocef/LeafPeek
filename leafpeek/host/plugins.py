@@ -27,7 +27,7 @@ from leafpeek.host import logs
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, excerpt
-from leafpeek.engine.subscriptions import Subscription
+from leafpeek.engine.subscriptions import RENAMED, Subscription
 from leafpeek.overlay import Shape
 from leafpeek.plugin import SHAPES, Area, shape_message
 
@@ -101,9 +101,13 @@ def find(folders: Iterable[Path]) -> list[Manifest]:
             log.error("the plugin in %s is not started: `%s` names the core's settings", path, CORE)
             continue
         try:
-            found.setdefault(path.name, Manifest.read(path))
+            manifest = Manifest.read(path)
         except Exception as error:
             log.error("the plugin in %s cannot be used: %s: %s", path, type(error).__name__, error)
+            continue
+        for kind in sorted(set(manifest.events) & RENAMED.keys()):
+            log.warning("the plugin in %s asks for %s, which is now called %s", path, kind, RENAMED[kind])
+        found.setdefault(path.name, manifest)
     return list(found.values())
 
 
@@ -525,7 +529,7 @@ class Running:
             if event.kind == "subscription_closed":
                 self.crashed(now, "is too slow for its events", "was too slow for its events")
                 return
-            self._process.send({"type": "event", "event": {k: plain(getattr(event, k)) for k in ("kind", "session", "time", "sequence", "data")}})
+            self._process.send({"type": "event", "event": {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}})
         self._process.send_state(state)
 
     def _started(self) -> None:

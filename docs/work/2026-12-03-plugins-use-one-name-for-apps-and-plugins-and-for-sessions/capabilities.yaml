@@ -1,10 +1,6 @@
 new: []
 changed:
   - leafpeek.capabilities/apps/connect
-  - leafpeek.capabilities/apps/displays
-  - leafpeek.capabilities/apps/embed
-  - leafpeek.capabilities/apps/frames
-  - leafpeek.capabilities/apps/overlay
   - leafpeek.capabilities/host/manage-apps
   - leafpeek.capabilities/host/isolation
   - leafpeek.capabilities/tools/test-kit
@@ -13,21 +9,8 @@ changed:
   - leafpeek.capabilities/tools/collect
 removed: []
 taxonomy:
-  new:
-    - leafpeek.taxonomy/plugin
-    - leafpeek.taxonomy/plugin/plugin-protocol
-    - leafpeek.taxonomy/plugin/manifest
-    - leafpeek.taxonomy/plugin-connection
-    - leafpeek.taxonomy/plugin-and-extension-management
-    - leafpeek.taxonomy/game-state/stint
-    - leafpeek.taxonomy/stint-tracking
+  new: []
   changed:
-    - leafpeek.taxonomy/frame/recording/session-file
-    - leafpeek.taxonomy/event
-    - leafpeek.taxonomy/game-state/gap
-    - leafpeek.taxonomy/host
-    - leafpeek.taxonomy/rules-check
-  removed:
     - leafpeek.taxonomy/app
     - leafpeek.taxonomy/app/app-protocol
     - leafpeek.taxonomy/app/manifest
@@ -35,3 +18,9 @@ taxonomy:
     - leafpeek.taxonomy/app-and-extension-management
     - leafpeek.taxonomy/game-state/session
     - leafpeek.taxonomy/session-tracking
+    - leafpeek.taxonomy/frame/recording/session-file
+    - leafpeek.taxonomy/event
+    - leafpeek.taxonomy/game-state/gap
+    - leafpeek.taxonomy/host
+    - leafpeek.taxonomy/rules-check
+  removed: []

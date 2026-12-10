@@ -26,10 +26,10 @@ class Deaths(Helper):
 
     def on_observation(self, events, state, emit) -> None:
         for e in events:
-            if e.kind == "session_started":
+            if e.kind == "stint_started":
                 self._start()
             elif e.kind == "value_changed" and e.data["first"] and e.data["new"].get("hp") == 0:
-                self._state = "dead"  # it died before the session started
+                self._state = "dead"  # it died before the stint started
         hp = state.get("hp")
         seen = hp.value if hp is not None and hp.visible else None
         self._hp_unseen = self._hp_unseen or seen is None

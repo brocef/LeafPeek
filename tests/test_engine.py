@@ -23,7 +23,7 @@ def record(path, *names):
 
 def events_of(path):
     engine = leafpeek.Engine(frames=leafpeek.Replay(path))
-    sub = engine.subscribe(["session_started", "value_changed"])
+    sub = engine.subscribe(["stint_started", "value_changed"])
     engine.start()
     assert engine.wait(5)
     engine.stop()
@@ -124,11 +124,11 @@ def test_a_recording_gives_its_failures_too(tmp_path):
         writer.frame(frame_with("level-41", at=0.5))
         writer.window_lost(frame_with("level-41").window, at=1.0)
     engine = leafpeek.Engine(frames=leafpeek.Replay(tmp_path / "rec"))
-    sub = engine.subscribe(["capture_paused", "capture_resumed", "session_ended"])
+    sub = engine.subscribe(["capture_paused", "capture_resumed", "stint_ended"])
     engine.start()
     engine.wait(5)
     engine.stop()
-    assert [e.kind for e in sub.poll()] == ["capture_paused", "capture_resumed", "session_ended"]
+    assert [e.kind for e in sub.poll()] == ["capture_paused", "capture_resumed", "stint_ended"]
 
 
 def test_pictures_that_keep_failing_are_explained_once():
@@ -159,13 +159,13 @@ def test_helpers_run_in_the_engine(tmp_path):
 def test_a_function_can_stop_the_engine(tmp_path):
     engine, after = leafpeek.Engine(frames=leafpeek.Replay(record(tmp_path / "rec", "level-41"))), []
 
-    @engine.on("session_started")
+    @engine.on("stint_started")
     def stop(event):
         engine.stop()
         after.append(event.kind)
 
     engine.start()
-    wait_until(lambda: after == ["session_started"])
+    wait_until(lambda: after == ["stint_started"])
 
 
 def test_stopping_while_a_picture_is_taken_changes_nothing():

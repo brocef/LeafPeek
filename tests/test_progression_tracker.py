@@ -265,7 +265,7 @@ def test_the_tracker_keeps_counting_and_saving_on_the_host_s_messages(tmp_path):
                         "areas": {}, "scale": 1, "text_size": 1.0})
 
     def event(kind, t, data, sequence):
-        plugin.receive({"type": "event", "event": {"kind": kind, "session": 1, "time": t, "sequence": sequence, "data": data}})
+        plugin.receive({"type": "event", "event": {"kind": kind, "stint": 1, "time": t, "sequence": sequence, "data": data}})
 
     def current():
         return json.loads((tmp_path / "current.json").read_text(encoding="utf-8"))

@@ -127,7 +127,7 @@ class Watcher:
         if unread is not None and unread.visible and unread.value:
             self._messages(now, {"gain_unread": ", ".join(map(str, unread.value))}, said=f"gain_unread: {len(unread.value)} lines could not be read")
         if self._record and not (self._clips.saving or self._clips.failed):
-            self._clips.save("session", until_closed=True)
+            self._clips.save("run", until_closed=True)
         for what in self._moments.of(new, areas, now):  # asked even when nothing is recorded, so that it knows what was seen
             if moments:
                 self._clips.save(what)

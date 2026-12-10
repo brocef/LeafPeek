@@ -4,7 +4,7 @@ import threading
 import time
 
 from leafpeek.engine.state import Event
-from leafpeek.engine.subscriptions import Subscriptions
+from leafpeek.engine.subscriptions import Subscription, Subscriptions
 
 
 def event(number, kind="value_changed", frequent=True, **new):
@@ -18,10 +18,16 @@ def wait_until(condition, seconds=2.0):
     assert condition()
 
 
+def test_a_subscription_to_an_old_event_name_is_told_the_new_one(caplog):
+    Subscription(["session_ended", "level_up"])
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1 and "session_ended" in warnings[0] and "stint_ended" in warnings[0]
+
+
 def test_each_subscription_gets_every_matching_event_in_order():
     subs = Subscriptions()
-    first, second, hp, other = (subs.subscribe(k) for k in (["value_changed"], ["value_changed"], ["value_changed:hp"], ["session_started"]))
-    sent = [event(1), event(2, mp=5), event(3, "session_started", False)]
+    first, second, hp, other = (subs.subscribe(k) for k in (["value_changed"], ["value_changed"], ["value_changed:hp"], ["stint_started"]))
+    sent = [event(1), event(2, mp=5), event(3, "stint_started", False)]
     subs.publish(sent)
     assert first.poll() == second.poll() == sent[:2]
     assert hp.poll() == sent[:1] and other.poll() == sent[2:]

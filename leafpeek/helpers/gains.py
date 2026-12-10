@@ -31,7 +31,7 @@ class Gains(Helper):
         self._time = -1.0
 
     def on_observation(self, events, state, emit) -> None:
-        if any(e.kind == "session_started" for e in events):
+        if any(e.kind == "stint_started" for e in events):
             self._start()
         now = state.get("gain_lines")
         if now is None or not now.visible:

@@ -1,28 +1,28 @@
-"""Session files and the `distinct` sampling rule."""
+"""Collection guides and the `distinct` sampling rule."""
 
 import numpy as np
 import pytest
 
-from leafpeek.frames import sampling, session
+from leafpeek.frames import guide, sampling
 
 
-def test_the_example_session_is_valid():
-    found = session.load("sessions/example.yaml")
+def test_the_example_guide_is_valid():
+    found = guide.load("guides/example.yaml")
     assert found.steps and all(step.sample in ("all", "distinct") for step in found.steps)
 
 
-def test_a_bad_session_gets_a_plain_message(tmp_path):
+def test_a_bad_guide_gets_a_plain_message(tmp_path):
     path = tmp_path / "bad.yaml"
     path.write_text("purpose: x\nset: building\nsteps:\n  - id: a\n    instructions: hi\n    settings: {ui_size: huge}\n")
-    with pytest.raises(session.SessionError, match="ui_size"):
-        session.load(path)
+    with pytest.raises(guide.GuideError, match="ui_size"):
+        guide.load(path)
 
 
-def test_a_session_needs_steps(tmp_path):
+def test_a_guide_needs_steps(tmp_path):
     path = tmp_path / "empty.yaml"
     path.write_text("purpose: x\nset: none\nsteps: []\n")
-    with pytest.raises(session.SessionError, match="at least one step"):
-        session.load(path)
+    with pytest.raises(guide.GuideError, match="at least one step"):
+        guide.load(path)
 
 
 def bottom(value, height=24):

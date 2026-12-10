@@ -1,6 +1,6 @@
 title: Debugger
 command: [python, main.py]
-events: [level_up, died, death_updated, revived, session_started, session_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item]
+events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item]
 settings:
   show_inventory: {type: boolean, default: true, description: "Outline each item in the inventory and list what it is."}
   show_shops: {type: boolean, default: true, description: "Outline each item in an NPC shop and list what it is and its price."}

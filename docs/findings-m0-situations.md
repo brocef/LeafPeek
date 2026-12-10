@@ -139,7 +139,7 @@ These are marked "not needed" because the design has no built-in potion reader. 
 Most important first. The order is a judgement: wrong values come before missing ones.
 
 1. **The cursor or a pop-up hides some digits and leaves a believable shorter number.** (framework) A wrong number is accepted at once. The box around it is intact, so the check in section 6.3 can pass, and mesos, HP and MP have no table to be checked against.
-2. **Percentage only: a misread badge level cannot be checked against the EXP number.** (framework) A level misread too high twice would be accepted, and the true level would then be refused for the rest of the session, because section 7.2 never accepts a lower level.
+2. **Percentage only: a misread badge level cannot be checked against the EXP number.** (framework) A level misread too high twice would be accepted, and the true level would then be refused for the rest of the stint, because section 7.2 never accepts a lower level.
 3. **EXP seems to fall by far more than any death costs.** (framework) Section 7.2 confirms a fall of any size once a second reading is also lower, so a repeated misread becomes a false death and a large false loss. Percentage-only bars are most exposed, as they have no table check.
 4. **There is no party list on screen when playing alone.** (framework) A missing panel keeps its last value (section 7.3), so after leaving a party the old size would stay for ever.
 5. **A storage or trade window shows a second mesos box.** (framework) The stored mesos, or a trade offer, would be reported as the player's own.
@@ -147,7 +147,7 @@ Most important first. The order is a judgement: wrong values come before missing
 7. **One single reading of the party size is wrong.** (framework) Section 7.2 accepts a new party size at once, so programs are told about changes that did not happen.
 8. **A wrong EXP value is repeated long enough to be accepted, and then the right one comes back.** (helper) The return to the right value counts as EXP gained (or lost), and the totals stay wrong for the session.
 9. **Percentage only: the percentage falls back to near zero, but the badge still reads as the old level.** (framework) A level-up would be confirmed as an EXP loss, and so announced as a death. Reading badge and bar from the same frame makes this rarer, but whether the game always updates both together is not known.
-10. **A reading started before a character switch finishes after it.** (framework) A slow reader's result for the old character could become the new session's first value, since no newer value exists there to outrank it.
+10. **A reading started before a character switch finishes after it.** (framework) A slow reader's result for the old character could become the new stint's first value, since no newer value exists there to outrank it.
 11. **Map names differ only in their last numeral ("Rocky Road I" and "Rocky Road II"), which text recognition often gets wrong.** (framework) The wrong name is also in the list of known maps, so the list check in section 6.4 cannot catch it.
 12. **At scales just above 1x (about 1.01 to 1.35), one-pixel lines are badly smeared.** (framework) Small templates match poorly or match the wrong thing at these scales, which full screen on a display 900 or 1024 tall would produce.
 13. **The bottom of the game window is below the edge of the screen.** (framework) The status bar is missing from the picture with no explanation; section 5.2 covers only a window entirely off screen, and section 16 only mentions this case.

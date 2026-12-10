@@ -9,18 +9,20 @@ counted separately).
 No capability is added or removed, and nothing anyone can do changes. Names and descriptions of these records change
 (listed in `capabilities.yaml`):
 
-- capabilities `apps/connect`, `apps/displays`, `apps/embed`, `apps/frames`, `apps/overlay`, `host/manage-apps`,
-  `host/isolation` and `tools/test-kit`: "app" becomes "plugin" in their names and descriptions (`host/settings` and
-  `plugins/market-analyzer` only have their taxonomy references rewritten by the rename);
+- capabilities `apps/connect`, `host/manage-apps`, `host/isolation` and `tools/test-kit`: "app" becomes "plugin" in
+  their names and descriptions (`apps/displays`, `apps/embed`, `apps/frames` and `apps/overlay` already use neither
+  word in their text) (`host/settings` and
+  `plugins/market-analyzer` name `leafpeek.taxonomy/app...` identifiers only, which stay);
 - `state/sessions` ("Follow sessions and characters") and `helpers/exp-progress`: the core's session becomes a stint;
 - `tools/collect` ("Collect data with guided sessions"): a session file becomes a collection guide.
 
 Their identifiers (folder paths) stay as they are, because completed work items name them (Design, decision 5).
 
-Taxonomy terms renamed (Design, decision 5): `app` to `plugin`, `app/app-protocol` to `plugin/plugin-protocol`,
-`app/manifest` to `plugin/manifest`, `app-connection` to `plugin-connection`, `app-and-extension-management` to
-`plugin-and-extension-management`, `game-state/session` to `game-state/stint`, `session-tracking` to
-`stint-tracking`. `frame/recording/session-file` keeps its identifier and is renamed "Collection guide".
+Taxonomy terms keep their identifiers too, for now (Design, decision 5); only their names and descriptions change:
+`app` is named "Plugin", `app/app-protocol` "Plugin protocol", `app/manifest` keeps "Manifest", `app-connection`
+"Plugin connection", `app-and-extension-management` "Plugin and extension management", `game-state/session` "Stint",
+`session-tracking` "Stint tracking", and `frame/recording/session-file` "Collection guide". The descriptions of
+`event`, `game-state/gap`, `host` and `rules-check` change their words.
 
 ## Problem
 
@@ -62,8 +64,9 @@ in `leafpeek/` uses "app" in this meaning. "App" in this meaning survives only i
    (`leafpeek/host/diagnostics.py:130`), giving folders `auto-session-<time>` (`leafpeek/frames/clips.py:72`).
    Local variables named `session` in the label window (`leafpeek/tools/label.py:68-273`, `tests/test_labels.py`,
    `tests/test_label_window.py`) hold a `Labelling`.
-5. Not ours: pytest's session (`tests/conftest.py:193`) and an operating-system process session
-   (`start_new_session`, `leafpeek/host/plugins.py:231-234`, `tests/plugins/escapes/main.py`).
+5. Not ours: pytest's session (`tests/conftest.py:193`), an operating-system process session
+   (`start_new_session`, `leafpeek/host/plugins.py:231-234`, `tests/plugins/escapes/main.py`), and a web sign-in
+   session (a browser's signed-in visit to a server), which the plugin-architecture item uses.
 
 | Where | Uses of `session`/`sessions` | Split |
 |---|---|---|
@@ -110,7 +113,11 @@ is never delivered, without any message (`leafpeek/engine/subscriptions.py:33`).
 - The `browser-app` command and its data folder `<data>/browser-app`: there "app" means an application (LeafPeek
   itself, fed from a browser), not a plugin; renaming it would move a folder that holds the player's tracker and market
   data (open question 3).
-- The Mac's applications, "web application", "embedding application", pytest's and the operating system's sessions.
+- The Mac's applications, "web application", "embedding application", pytest's and the operating system's sessions,
+  and web sign-in sessions (used by the plugin-architecture item).
+- The label window's local variables named `session` (`leafpeek/tools/label.py`, `tests/test_labels.py`,
+  `tests/test_label_window.py`). They hold a `Labelling`, not one of the meanings this item names, and renaming
+  `LabelWindow.__init__`'s parameter to `labelling` would hide the `labelling` module that `label.py` uses.
 - Keeping `Event.session` or the old event kinds working as aliases (decision 3).
 - Anything the plugin-architecture item (`2026-12-08-plugin-architecture-one-contract-...`, at spec) decides about
   where plugins run; this item only renames.
@@ -148,8 +155,11 @@ plugin outside this repository exists, and an alias would keep the old word aliv
 What would go wrong silently is a player's own `plugin.yaml` naming an old kind: it would receive nothing. So when the
 host reads a `plugin.yaml` whose `events:` names `session_started` or `session_ended`, the core's log gets one warning
 naming the plugin and the new name (in `find`, `leafpeek/host/plugins.py:96-107`, where wrong manifests are already
-reported). The plugin still starts. This warning is removed at the 1.0 freeze (milestone 5), which is noted in the
-design.
+reported). The plugin still starts. A program embedding the engine can make the same mistake with `engine.subscribe`
+or `engine.on`, so `Subscription.__init__` (`leafpeek/engine/subscriptions.py`) gives the same warning, naming the
+subscription's kinds and the new name. The table of old and new names (`RENAMED`) is kept once, in
+`leafpeek/engine/subscriptions.py`, and the host imports it. These warnings are removed at the 1.0 freeze (milestone
+5), which is noted in the design.
 
 **Decision 4: the other two meanings get their own words.** The collect tool's session file becomes a **collection
 guide**: the folder `sessions/` becomes `guides/`, `leafpeek/frames/session.py` becomes `leafpeek/frames/guide.py`
@@ -157,15 +167,16 @@ guide**: the folder `sessions/` becomes `guides/`, `leafpeek/frames/session.py` 
 repository holds these files. The whole-run recording of `leafpeek run --record` is saved as `run`
 (`auto-run-<time>`); existing `auto-session-*` recordings keep their names and stay readable, since nothing parses a
 recording's name. Docstrings that name the recording `auto-session-20261204-105026` keep that name, which is the real
-folder's. The label window's local variables named `session` become `labelling`.
+folder's. The label window's local variables named `session` keep their name (non-goals).
 
-**Decision 5: records.** Taxonomy terms are renamed with `tcw taxonomy rename` and `tcw taxonomy move`, which on a
-trial copy rewrote only taxonomy and capability records, no work item, and left `tcw validate` clean. The one
-exception is `frame/recording/session-file`: two milestone-0 items name it in their `capabilities.yaml`, so its
-identifier stays and only its name and description change. Capability identifiers all stay: `tcw capabilities move`
-and `rename` rewrite the identifier lines of the completed items that name them (22 lines), and moving the folders by
-hand leaves `tcw capabilities drift` reporting them. Their names and descriptions change. (Open question 1 asks whether
-the tool may rewrite those lines instead.)
+**Decision 5: records keep their identifiers, for now.** Every taxonomy and capability identifier (folder path and
+id) stays: `app/...`, `app-connection`, `app-and-extension-management`, `game-state/session`, `session-tracking`,
+`frame/recording/session-file`, `apps/*`, `host/manage-apps`, `state/sessions` and the rest. Only their names and
+descriptions change. Renaming them with `tcw taxonomy rename` or `tcw capabilities move` would rewrite the
+`capabilities.yaml` of other work items (completed milestone-0 items name `frame/recording/session-file`, and 22 lines
+name the capabilities), which this item does not do; and renaming some but not all would leave folders mixing "app"
+and "plugin". The identifiers are names for the records, not text a reader meets; renaming them can be its own item
+later. (Changed after plan review 1, which withdrew the earlier allowance for TCW's rename tool.)
 
 **Stored data.** With decision 2, nothing in the player's data folder changes name: `sessions.jsonl`, `current.json`,
 `plugin-data/`, `browser-app/`, settings files and keys, and recordings. So no step moves stored data and no child item
@@ -175,17 +186,20 @@ is needed.
 
 1. `grep -n -i -w -E 'apps?' docs/design.md`, for lines before the heading `## 19. Review history`, prints only lines
    that also contain `browser-app` or `desktop app`. `grep -i -w -E 'apps?' docs/recordings.md` prints nothing.
-2. `grep -r -i -w -E 'apps?' docs/taxonomy docs/capabilities` prints nothing, and `tcw taxonomy list` shows
-   `leafpeek.taxonomy/plugin`, `plugin/plugin-protocol`, `plugin/manifest`, `plugin-connection`,
-   `plugin-and-extension-management`, `game-state/stint`, `stint-tracking`, and no identifier with `app` or
-   `game-state/session` or `session-tracking`.
+2. `grep -r -i -w -E 'apps?' docs/taxonomy docs/capabilities | grep -v 'leafpeek\.taxonomy/app'` prints nothing (the
+   identifier lines that name `leafpeek.taxonomy/app...` stay, decision 5); `grep -r -i -E 'session' docs/taxonomy
+   docs/capabilities/state docs/capabilities/helpers docs/capabilities/tools | grep -v -E
+   'leafpeek\.taxonomy/(game-state/session|session-tracking|frame/recording/session-file)'` prints nothing; and
+   `tcw taxonomy list --json` shows the names Plugin, Plugin protocol, Plugin connection, Plugin and extension management,
+   Stint, Stint tracking and Collection guide, with their identifiers unchanged.
 3. Design section 3 defines **Plugin**, **Session** (what the player starts and ends, with the Progression Tracker as
    the example), **Stint** and **Collection guide**, and no longer defines **App**. `grep -n -E
    'session_(started|ended)|session identifier|session file|sessions/' docs/design.md`, before section 19, prints
    nothing.
 4. `grep -r -n -E 'session_(started|ended)' leafpeek examples tests --include=*.py --include=*.yaml` prints only the
-   warning's table in `leafpeek/host/plugins.py` and the test of criterion 7.
-5. An event a plugin receives carries its stint: `test_a_plugin_is_told_the_stint_of_each_event` in
+   warnings' table `RENAMED` in `leafpeek/engine/subscriptions.py` and the tests of criterion 7.
+5. `docs/plugins.md` defines a stint in one line beside the `event` message's keys. An event a plugin receives
+   carries its stint: `test_a_plugin_is_told_the_stint_of_each_event` in
    `tests/test_plugins.py`, with a new test plugin `tests/plugins/stints/` that draws `event.stint` of the last event
    it got, publishes an event with stint 3 and sees "3" drawn. It fails before the change (the kit's `Event` has no
    `stint`). The `event` message's keys are `kind`, `stint`, `time`, `sequence`, `data` (`leafpeek/host/plugins.py`,
@@ -195,7 +209,9 @@ is needed.
    `tests/test_events_command.py` sees `leafpeek events` print "stint 1 started" and "stint 1 ended: window_gone".
 7. `test_a_plugin_asking_for_an_old_event_name_is_told_the_new_one` in `tests/test_plugins.py`: a `plugin.yaml` with
    `events: [session_started]` is still found, and the core's log has one warning naming the plugin and
-   `stint_started`. It fails before the change (no warning).
+   `stint_started`. It fails before the change (no warning). And
+   `test_a_subscription_to_an_old_event_name_is_told_the_new_one` in `tests/test_subscriptions.py`: `Subscription(["session_ended"])`
+   logs one warning naming `session_ended` and `stint_ended`; it also fails before the change.
 8. The Progression Tracker is unchanged: its button reads "Start session", it writes `sessions.jsonl` and
    `current.json` with the same keys, and `tests/test_progression_tracker.py`, `tests/test_host.py` and
    `tests/test_host_process.py` pass with no "session" line changed except `test_progression_tracker.py:268`, which
@@ -203,9 +219,33 @@ is needed.
 9. `leafpeek collect guides/example.yaml` loads the guide (`tests/test_guides.py`, renamed from `test_sessions.py`, and
    `tests/test_session_and_sampling.py` renamed `tests/test_guide_and_sampling.py`); `sessions/` and
    `leafpeek/frames/session.py` no longer exist.
-10. `leafpeek run --record` saves `auto-run-<time>` (`tests/test_clips.py`, which fails before the change).
+10. `leafpeek run --record` saves `auto-run-<time>`: in `tests/test_clips.py` the parameter at :339 that runs the
+    diagnostics with `--record` expects `{"run"}` and fails before the change (the tests at :76-81 and :114 call
+    `clips.save` with the name themselves, so they only change their words).
 11. `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits 0 and `tcw validate` is clean after
     every step; `git status --short docs/work` shows only this item's folder.
+
+## Changes after plan review 1
+
+Plan review 1 (comment 2026-12-10T18:35) asked for nine edits; all are made here and in the plan:
+
+1. The label window's rename is dropped (non-goals, decision 4; plan step 5).
+2. Taxonomy and capability identifiers are all kept; only names and descriptions change (capability changes, decision
+   5, criterion 2; `capabilities.yaml` lists the taxonomy terms as changed, none new or removed).
+3. Criterion 10 names the test that fails before the change: `tests/test_clips.py:339`, not :81.
+4. The plan's "done when" searches drop `-w`, use `-i`, cover `tools/events.py`, `host/plugins.py` and
+   `builtin/status_bar.py`, and leave out known exceptions by file.
+5. `tests/test_subscriptions.py:23` is among the lines plan step 3 changes.
+6. `Subscription.__init__` gives the old-name warning too (decision 3, criterion 7), with its own test.
+7. `docs/plugins.md` defines "stint" in one line beside the `event` message's keys (criterion 5).
+8. The plan's design line numbers are corrected.
+9. Web sign-in sessions are listed among the borrowed meanings that are out of scope (problem, non-goals).
+
+## Changes during implement
+
+Found while building (implement round 1):
+
+1. Criterion 2 says `tcw taxonomy list --json`: without `--json` the command prints only identifiers, not names.
 
 ## Risks
 

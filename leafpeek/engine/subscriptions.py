@@ -16,11 +16,16 @@ from leafpeek.engine.state import Event
 MOST_FREQUENT = 1_000  # frequent events that can wait
 MOST = 10_000  # events of any kind that can wait
 log = logging.getLogger("leafpeek")
+# Event kinds renamed on 2026-12-10, when the core's session became a stint. Asking for an old name gets a warning in the
+# log, not silence; the warnings are removed at the 1.0 freeze (design 12.5).
+RENAMED = {"session_started": "stint_started", "session_ended": "stint_ended"}
 
 
 class Subscription:
     def __init__(self, kinds: Iterable[str]) -> None:
         self.kinds = frozenset([kinds] if isinstance(kinds, str) else kinds)
+        for kind in sorted(self.kinds & RENAMED.keys()):
+            log.warning("a subscription asks for %s, which is now called %s", kind, RENAMED[kind])
         self._frequent: deque[Event] = deque()
         self._others: deque[Event] = deque()
         self._dropped: Counter[str] = Counter()
@@ -43,7 +48,7 @@ class Subscription:
             if len(self._frequent) + len(self._others) > MOST:
                 reason = f"more than {MOST} events were waiting"
                 log.warning("a subscription to %s was closed: %s", ", ".join(sorted(self.kinds)), reason)
-                self._closing = Event("subscription_closed", event.session, event.time, event.sequence, {"reason": reason})
+                self._closing = Event("subscription_closed", event.stint, event.time, event.sequence, {"reason": reason})
                 self._frequent.clear()
                 self._others.clear()
                 self._dropped.clear()
@@ -58,7 +63,7 @@ class Subscription:
             self._others.clear()
             if self._dropped:
                 last = self._last_dropped
-                events.insert(0, Event("events_dropped", last.session, last.time, last.sequence, {"kinds": dict(self._dropped)}))
+                events.insert(0, Event("events_dropped", last.stint, last.time, last.sequence, {"kinds": dict(self._dropped)}))
                 self._dropped.clear()
             if self._closing is not None:
                 events.append(self._closing)

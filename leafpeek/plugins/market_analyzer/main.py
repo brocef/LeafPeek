@@ -47,7 +47,7 @@ def _known(state: State, name: str) -> Any:
 
 def _player(state: State) -> str | None:
     """The character's name as last read, with I and l as one letter. It is taken while the status bar is hidden too, as the
-    Debugger takes it: the name changes only with the character, and the core forgets it then (a new session begins)."""
+    Debugger takes it: the name changes only with the character, and the core forgets it then (a new stint begins)."""
     found = state.values.get("character_name_folded")
     return found.value if found is not None else None
 

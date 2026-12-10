@@ -5,7 +5,7 @@ import sys
 import leafpeek
 from leafpeek.helpers import RateTracker
 
-KINDS = ["exp_progress", "level_up", "died", "session_started", "problem"]
+KINDS = ["exp_progress", "level_up", "died", "stint_started", "problem"]
 
 
 class Tracker:
@@ -19,7 +19,7 @@ class Tracker:
         self.problem = ""
 
     def handle(self, event):
-        if event.kind == "session_started":
+        if event.kind == "stint_started":
             self.start()
         elif event.kind == "exp_progress":
             self.gained, self.lost = event.data["gained"], event.data["lost"]

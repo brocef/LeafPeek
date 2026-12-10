@@ -73,12 +73,12 @@ def test_stopping_early_keeps_what_there_is(clips):
 
 def test_everything_can_be_recorded_until_the_end(clips):
     clips.run(2)
-    clips.save("session", until_closed=True)
+    clips.save("run", until_closed=True)
     clips.run(20)
     clips.save("level-up")
     clips.run(40)
     clips.close()
-    assert list(saved()) == ["auto-session"] and len(saved()["auto-session"]) == 248
+    assert list(saved()) == ["auto-run"] and len(saved()["auto-run"]) == 248
 
 
 def areas_of(pixels):
@@ -111,7 +111,7 @@ def test_a_recording_that_cannot_be_written_ends_and_says_so(clips, monkeypatch)
 
     monkeypatch.setattr(recording.RecordingWriter, "frame", full)
     clips.run(1)
-    clips.save("session", until_closed=True)
+    clips.save("run", until_closed=True)
     clips._writer.join(5)
     assert not clips.saving and "the disk is full" in clips.failed and clips._queue is None
 
@@ -336,7 +336,7 @@ def test_the_message_area_is_saved_for_an_unknown_item_always_and_for_unread_lin
     ({}, False, {"level-up", "picture", "message area"}),  # an older host's settings: as before
     ({"record_moments": True, "debug_pictures": True}, False, {"level-up", "picture", "message area"}),
     ({"record_moments": False, "debug_pictures": False}, False, set()),
-    ({"record_moments": False, "debug_pictures": False}, True, {"session"}),  # --record records whatever the setting says
+    ({"record_moments": False, "debug_pictures": False}, True, {"run"}),  # --record records whatever the setting says
     ({"record_moments": True, "debug_pictures": False}, False, {"level-up"}),
 ])
 def test_what_is_saved_by_itself_follows_the_core_s_settings(clips, monkeypatch, settings, record, saved_kinds):

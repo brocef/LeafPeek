@@ -1,1 +1,1 @@
-Starting and ending sessions, recording gaps, and checking character identity.
+Starting and ending stints, recording gaps, and checking character identity.

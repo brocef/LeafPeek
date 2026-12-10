@@ -269,6 +269,21 @@ def test_a_plugin_in_a_folder_named_core_is_not_started(tmp_path, caplog):
     assert "`core` names the core's settings" in caplog.text and str(tmp_path / "core") in caplog.text
 
 
+def test_a_plugin_is_told_the_stint_of_each_event(start):
+    plugins, events = start("stints")
+    until(plugins, lambda: plugins.all[0].drawing.shapes == (Text(1, 2, "none"),))  # started, and so subscribed
+    events.publish([Event("level_up", 3, 1.0, 1, {"old": 41, "new": 42, "across_gap": False})])
+    until(plugins, lambda: plugins.all[0].drawing.shapes == (Text(1, 2, "3"),))
+
+
+def test_a_plugin_asking_for_an_old_event_name_is_told_the_new_one(tmp_path, caplog):
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "plugin.yaml").write_text("title: Old\ncommand: [python, main.py]\nevents: [session_started]")
+    assert [m.name for m in host.find([tmp_path])] == ["old"]
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1 and str(tmp_path / "old") in warnings[0] and "stint_started" in warnings[0]
+
+
 def test_a_plugin_reads_its_settings_and_is_told_when_they_change():
     from leafpeek.plugin import Plugin
     plugin, seen, told = Plugin(), [], []

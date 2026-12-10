@@ -1,5 +1,5 @@
-# An example session for `leafpeek collect`, and a template for new ones.
-# Run it with: leafpeek collect sessions/example.yaml
+# An example collection guide for `leafpeek collect`, and a template for new ones.
+# Run it with: leafpeek collect guides/example.yaml
 purpose: >
   Check that guided collection works end to end: two short steps at the 1366 × 768 window size.
 set: none                # building, checking or none; `--set` on the command line overrides it

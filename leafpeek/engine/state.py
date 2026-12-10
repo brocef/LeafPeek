@@ -1,4 +1,4 @@
-"""The running state of the game: accepted values, gaps, sessions and events (design sections 7.1 to 7.5).
+"""The running state of the game: accepted values, gaps, stints and events (design sections 7.1 to 7.5).
 
 `GameState` is given one observation at a time, either a frame's readings or the reason there was no picture, and returns the events.
 It has no clock, thread or picture of its own.
@@ -23,7 +23,7 @@ UNDECIDED = 3  # observations after which a held change is thrown away
 @dataclass(frozen=True)
 class Event:
     kind: str
-    session: int
+    stint: int
     time: float
     sequence: int
     data: Mapping[str, Any]
@@ -97,7 +97,7 @@ class _Check:
 class _Events:
     """One observation's events, put in the order of design section 7.5."""
 
-    session: list = field(default_factory=list)
+    stint: list = field(default_factory=list)
     other: list = field(default_factory=list)
     values: list = field(default_factory=list)
 
@@ -119,7 +119,7 @@ class GameState:
         # The values that share a panel with the identifying one: when none of them is read, the panel is away.
         panel = next((r.panel for e in extensions for r in e.readers if self._identity in r.produces), None)
         self._panel = {n for e in extensions for r in e.readers if r.panel == panel for n in r.produces}
-        self._sequence = self._session = 0
+        self._sequence = self._stint = 0
         self._window: GameWindow | None = None
         self._paused: tuple[float, str] | None = None
         self._panel_seen: float | None = None
@@ -177,23 +177,23 @@ class GameState:
     def make(self, kind: str, time: float, frequent: bool, data: Mapping[str, Any]) -> Event:
         """An event of another part of the engine, with the next number."""
         self._sequence += 1
-        return Event(kind, self._session, time, self._sequence, MappingProxyType(dict(data)), frequent)
+        return Event(kind, self._stint, time, self._sequence, MappingProxyType(dict(data)), frequent)
 
     def report(self, time: float, text: str) -> list[Event]:
         """A problem outside the game, as an event."""
         return [self.make("problem", time, False, {"text": text})]
 
-    # Sessions
+    # Stints
 
     def _start(self, out: _Events, time: float, window: GameWindow) -> None:
-        self._session += 1
+        self._stint += 1
         for unit in self._units:
             unit.forget()
         self._check = self._panel_seen = None
-        out.session.append(self._event("session_started", time, size=(window.drawing.width, window.drawing.height)))
+        out.stint.append(self._event("stint_started", time, size=(window.drawing.width, window.drawing.height)))
 
     def _end(self, out: _Events, time: float, reason: str) -> None:
-        out.session.append(self._event("session_ended", time, reason=reason, character_name=self._name()))
+        out.stint.append(self._event("stint_ended", time, reason=reason, character_name=self._name()))
 
     def _lose_window(self, out: _Events, time: float, reason: str) -> None:
         self._end(out, time, reason)
@@ -296,12 +296,12 @@ class GameState:
 
     def _event(self, kind: str, time: float, frequent: bool = False, **data: Any) -> Callable[[int], Event]:
         """An event that still needs its number, which depends on the order."""
-        session = self._session
-        return lambda sequence: Event(kind, session, time, sequence, MappingProxyType(data), frequent)
+        stint = self._stint
+        return lambda sequence: Event(kind, stint, time, sequence, MappingProxyType(data), frequent)
 
     def _number(self, out: _Events) -> list[Event]:
         events = []
-        for make in (*out.session, *out.other, *out.values):
+        for make in (*out.stint, *out.other, *out.values):
             self._sequence += 1
             events.append(make(self._sequence))
         return events

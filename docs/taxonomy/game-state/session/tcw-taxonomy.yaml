@@ -1,5 +1,5 @@
 tcw-version: 4.1.2
-name: Session
+name: Stint
 kind: Vocabulary
 relatesTo: []
 parent: leafpeek.taxonomy/game-state

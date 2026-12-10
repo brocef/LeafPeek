@@ -24,8 +24,8 @@ def describe(event: Event) -> str:
         changed = [f"{n} {v}" if d["first"] else f"{n} {old[n]} → {v}" for n, v in d["new"].items() if d["first"] or old[n] != v]
         return ", ".join(changed) + (" (after a gap)" if d["across_gap"] else "")
     return {
-        "session_started": lambda: f"session {event.session} started",
-        "session_ended": lambda: f"session {event.session} ended: {d['reason']}",
+        "stint_started": lambda: f"stint {event.stint} started",
+        "stint_ended": lambda: f"stint {event.stint} ended: {d['reason']}",
         "game_window_found": lambda: f"game window found, {d['size'][0]} × {d['size'][1]}",
         "game_window_lost": lambda: "game window lost",
         "capture_paused": lambda: f"pictures stopped: {d['reason']}",

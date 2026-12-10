@@ -1,1 +1,1 @@
-Apps connecting to an engine through the app protocol and the Python app kit.
+Plugins connecting to the core through the plugin protocol and the Python plugin kit.

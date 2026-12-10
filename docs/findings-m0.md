@@ -8,7 +8,7 @@ percentage-only EXP bar (question 6) and the macOS permission prompts (question 
 name's font (question 7).
 
 The recordings were made with `leafpeek record` while the project owner changed the game's settings, instead of with the three
-guided sessions that were planned.
+guided collections that were planned.
 
 ## 1. Does ScreenCaptureKit capture the window repeatedly, with the right reasons?
 

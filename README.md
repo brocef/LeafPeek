@@ -60,8 +60,8 @@ them off in `settings/core.yaml`. `leafpeek run --record` records everything wha
   with its timing. `--save NAME` keeps that picture as a recording.
 - `leafpeek record NAME`: records the game window losslessly until Ctrl+C (`--duration`, `--rate`, `--note`).
   Type a line and press Return while recording to store it as a note.
-- `leafpeek collect SESSION_FILE`: guided data collection from a session file such as
-  `sessions/example.yaml`, step by step, producing one recording with sampled, pre-labelled frames.
+- `leafpeek collect GUIDE`: guided data collection from a collection guide such as
+  `guides/example.yaml`, step by step, producing one recording with sampled, pre-labelled frames.
 - `leafpeek recording info NAME`: a summary of a recording.
 - `leafpeek recording list`, `moments`, `cut` and `describe` (see `docs/recordings.md`): list recordings by category, make a recording of the part worth keeping, and say what each is for. A part stays whole when the
   recording it came from is deleted, and takes no extra space until then.

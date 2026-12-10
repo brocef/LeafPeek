@@ -1,14 +1,14 @@
-"""`leafpeek collect`: guided data collection from a session file (milestone 0 spec, "leafpeek collect").
+"""`leafpeek collect`: guided data collection from a collection guide (milestone 0 spec, "leafpeek collect").
 
 For each step it shows the instructions, waits until the game window has the expected size, asks the player to
 confirm the in-game settings it cannot see, then records for the step's duration with a countdown. While a step
-records, Return ends it early, `r` then Return redoes it and `s` then Return skips it. One session is one
+records, Return ends it early, `r` then Return redoes it and `s` then Return skips it. One guide gives one
 recording, written in the same format as `leafpeek record`.
 
 Frames are sampled as they arrive (only the kept names are remembered, not the pictures), and the samples of a
 step attempt are used only if that attempt is not discarded. After the last step, or Ctrl+C, it writes
 `samples.jsonl`, pre-fills each sampled frame's label with the step's declared display settings, lists the
-recording in the data folder's `collection.yaml` under the session's set, and prints a summary.
+recording in the data folder's `collection.yaml` under the guide's set, and prints a summary.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import yaml
 
 from leafpeek.frames import data, labels, sampling
 from leafpeek.frames.recording import RecordingWriter
-from leafpeek.frames.session import Session, SessionError, Step, load
+from leafpeek.frames.guide import Guide, GuideError, Step, load
 from leafpeek.platform import Platform, UnsupportedPlatform
 from leafpeek.platform.base import Frame
 from leafpeek.tools.capture_loop import CaptureLoop
@@ -97,11 +97,11 @@ def _settings_text(step: Step) -> str:
     return f"UI Size {step.settings['ui_size'].capitalize()}, filter {'on' if f else 'off' if f is False else 'either'}"
 
 
-def _run_step(platform: Platform, writer: RecordingWriter, session: Session, step: Step, number: int,
+def _run_step(platform: Platform, writer: RecordingWriter, guide: Guide, step: Step, number: int,
               outcome: Outcome, io: _Interaction) -> None:
     attempt = 0
     while True:
-        io.say(f"\n=== step {number} of {len(session.steps)}: {step.id} ===")
+        io.say(f"\n=== step {number} of {len(guide.steps)}: {step.id} ===")
         io.say(step.instructions)
         size = f"{step.window[0]} × {step.window[1]}" if step.window else "any size"
         io.say(f"window: {size}{', full screen' if step.full_screen else ''}; settings: {_settings_text(step)}; "
@@ -114,7 +114,7 @@ def _run_step(platform: Platform, writer: RecordingWriter, session: Session, ste
             io.say(f"skipped {step.id}")
             return
         attempt += 1
-        sampler = sampling.make(step.sample, session.threshold)
+        sampler = sampling.make(step.sample, guide.threshold)
         kept: list[str] = []
 
         def on_frame(frame: Frame, name: str) -> None:
@@ -175,35 +175,35 @@ def _list_in_collection(name: str, chosen_set: str) -> None:
     path.write_text(yaml.safe_dump(listed, sort_keys=True), encoding="utf-8")
 
 
-def collect(platform: Platform, session_path: Path, name: str | None = None, set_override: str | None = None,
+def collect(platform: Platform, guide_path: Path, name: str | None = None, set_override: str | None = None,
             typed: queue.Queue | None = None, clock: Callable[[], float] = time.monotonic,
             sleep: Callable[[float], None] = time.sleep, out: TextIO = sys.stdout) -> int:
     try:
-        session = load(session_path)
-    except SessionError as error:
+        guide = load(guide_path)
+    except GuideError as error:
         print(f"error: {error}", file=out)
         return 1
-    chosen_set = set_override or session.set
-    name = name or f"{Path(session_path).stem}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    chosen_set = set_override or guide.set
+    name = name or f"{Path(guide_path).stem}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     path = data.recording_path(name)
     try:
-        writer = RecordingWriter(path, notes=f"session {Path(session_path).name}: {session.purpose}",
+        writer = RecordingWriter(path, notes=f"guide {Path(guide_path).name}: {guide.purpose}",
                                  clock=clock)
     except FileExistsError as error:
         print(f"error: {error}", file=out)
         return 1
     io = _Interaction(typed if typed is not None else queue.Queue(), clock, sleep, out)
     outcome = Outcome()
-    io.say(f"session: {session.purpose}\nrecording to {path} (set: {chosen_set})")
+    io.say(f"guide: {guide.purpose}\nrecording to {path} (set: {chosen_set})")
     try:
-        for number, step in enumerate(session.steps, start=1):
-            _run_step(platform, writer, session, step, number, outcome, io)
+        for number, step in enumerate(guide.steps, start=1):
+            _run_step(platform, writer, guide, step, number, outcome, io)
     except KeyboardInterrupt:
         io.say(f"\nstopped during {outcome.interrupted or 'a step'}; finished steps are kept.")
     finally:
         writer.close()
 
-    by_step = {s.id: s for s in session.steps}
+    by_step = {s.id: s for s in guide.steps}
     with open(path / "samples.jsonl", "w", encoding="utf-8") as file:
         for step_id, frames in outcome.samples.items():
             for frame in frames:
@@ -215,7 +215,7 @@ def collect(platform: Platform, session_path: Path, name: str | None = None, set
     io.say(f"\nsummary for {name}")
     io.say(f"frames: {writer.frame_count}")
     io.say(f"capture failures: {outcome.failures}")
-    for step in session.steps:
+    for step in guide.steps:
         if step.id in outcome.samples:
             io.say(f"  {step.id}: {len(outcome.samples[step.id])} samples")
     if outcome.skipped:
@@ -228,10 +228,10 @@ def collect(platform: Platform, session_path: Path, name: str | None = None, set
 
 
 def _add_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("session", help="a session file, such as sessions/example.yaml")
-    parser.add_argument("--name", help="the recording's name (default: the session's name and the time)")
+    parser.add_argument("guide", help="a collection guide, such as guides/example.yaml")
+    parser.add_argument("--name", help="the recording's name (default: the guide's name and the time)")
     parser.add_argument("--set", dest="set_override", choices=("building", "checking", "none"),
-                        help="the collection set, instead of the session file's")
+                        help="the collection set, instead of the guide's")
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -249,9 +249,9 @@ def _run(args: argparse.Namespace) -> int:
     typed: queue.Queue = queue.Queue()
     threading.Thread(target=read_typed_lines, args=(typed,), daemon=True).start()
     try:
-        return collect(found, Path(args.session), args.name, args.set_override, typed)
+        return collect(found, Path(args.guide), args.name, args.set_override, typed)
     finally:
         found.frames.close()
 
 
-COMMAND = ("collect", "run a guided data-collection session file", _add_arguments, _run)
+COMMAND = ("collect", "collect data guided by a collection guide", _add_arguments, _run)

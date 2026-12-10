@@ -1,1 +1,1 @@
-A program in its own process that connects to an engine through the app protocol; what other tools call a plugin.
+A program in its own process that connects to the core through the plugin protocol.

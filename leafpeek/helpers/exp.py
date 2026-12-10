@@ -29,7 +29,7 @@ class ExpProgress(Helper):
         self._gained = self._lost = 0
 
     def on_observation(self, events, state, emit) -> None:
-        if any(e.kind == "session_started" for e in events):
+        if any(e.kind == "stint_started" for e in events):
             self._gained = self._lost = 0
         for e in _changes(events):
             amount, estimated = self._amount(e.data["old"], e.data["new"])

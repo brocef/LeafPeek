@@ -181,7 +181,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 |---|---|
 | `hello` | `protocol` (1), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
-| `event` | `event`: `kind`, `session`, `time`, `sequence`, `data` |
+| `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
 | `state` | `time`, `values`, `areas`, `scale`, `text_size` |
 | `click` | `id` of a button |
 | `goodbye` | nothing; save and end within 2 seconds |

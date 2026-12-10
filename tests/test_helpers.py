@@ -58,7 +58,7 @@ def test_an_amount_that_cannot_be_worked_out_is_unknown(start, after):
     assert (e.data["amount"], e.data["reason"], e.data["gained"]) == (None, "table_missing", 0)
 
 
-def test_totals_start_again_with_a_new_session():
+def test_totals_start_again_with_a_new_stint():
     p = Played("exp_progress")
     p.see()
     p.see(exp=1100, exp_percent=55.0)

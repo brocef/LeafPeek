@@ -1,5 +1,5 @@
 tcw-version: 4.1.2
-name: App and extension management
+name: Plugin and extension management
 kind: Feature
 relatesTo: []
 vocabulary:

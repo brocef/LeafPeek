@@ -1,6 +1,6 @@
 # LeafPeek — Design
 
-Status: draft, revised after review round 3 and extended for remote frames, analyzers and apps (see section 19)
+Status: draft, revised after review round 3 and extended for remote frames, analyzers and plugins (see section 19)
 Date: 2026-12-01
 
 ## 1. What this is
@@ -17,7 +17,7 @@ shared work that every such tool would otherwise solve again:
 2. working out how the game is drawing its interface (size and drawing method);
 3. finding the interface panels inside those pictures (status bar, minimap, party list and so on);
 4. reading values out of those panels without guessing;
-5. checking those values, keeping one current picture of the game's state, and following sessions;
+5. checking those values, keeping one current picture of the game's state, and following stints;
 6. announcing changes as events, to any number of programs at once.
 
 It is built to be **extended and experimented with**:
@@ -50,10 +50,10 @@ behind a hosted web service.
 | Frame input (section 5) | finds the game window and takes pictures (platform layer, per operating system), or receives pictures sent from elsewhere | capture: on the game's computer; receiving: wherever the engine runs |
 | Capture agent (section 5.5) | a small program that takes pictures on the game's computer and sends them to an engine | on the game's computer |
 | Engine: screen analysis (section 6) | display mode, panels, readers, same-frame checks — or another analyzer | anywhere: same computer, another machine, a container |
-| Engine: state and events (section 7) | accepted values, sessions, generic events, delivery | with the engine |
+| Engine: state and events (section 7) | accepted values, stints, generic events, delivery | with the engine |
 | Helper library (section 8) | EXP progress, level-ups, deaths, rates | with the engine |
-| Programs (section 12) | the tools people actually use: **apps** connecting to an engine, or **applications that embed** an engine | anywhere that can reach the engine |
-| Host (section 12.5) | an ordinary program that runs an engine and installs, starts and stops apps while it runs | usually the user's computer |
+| Programs (section 12) | the tools people actually use: **plugins** connecting to an engine, or **applications that embed** an engine | anywhere that can reach the engine |
+| Host (section 12.5) | an ordinary program that runs an engine and installs, starts and stops plugins while it runs | usually the user's computer |
 
 Each part uses only the public interface of the parts below it. In particular, the helper library is written
 using only the public extension interface, so anything it does, a third-party developer can also do.
@@ -67,17 +67,17 @@ reason to exist is **reuse and extension**: one well-tested reading layer that m
 on and add to.
 
 LeafPeek is written from scratch and uses the reference project only as a source of knowledge about the game
-(section 16). No code is copied from it. The design of the host and apps takes ideas from RuneLite (section
+(section 16). No code is copied from it. The design of the host and plugins takes ideas from RuneLite (section
 16.2).
 
 ### 1.3 Interface stability
 
-The public interfaces (section 12: embedding the engine, the app protocol and its Python kit, the event formats,
+The public interfaces (section 12: embedding the engine, the plugin protocol and its Python kit, the event formats,
 the extension interface, the analyzer interface and the frame stream) are labelled **unstable, version 0.x**
 until they have been used for these different jobs (milestones 2 to 5):
 
 1. the EXP tracker example;
-2. an app that does not use EXP at all;
+2. a plugin that does not use EXP at all;
 3. an extension, in its own package outside LeafPeek, that adds a new reader;
 4. a second analyzer that reads the screen a different way than the built-in one;
 5. an engine running in a container, fed by a capture agent on another computer.
@@ -110,7 +110,7 @@ never sending); writing its own settings, logs and recordings; running AI models
 own machine; and talking to other programs through its own interfaces (sections 5.5 and 12).
 
 **Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
-between LeafPeek's own parts (capture agent, engine, apps) over a network, but **only to addresses that the
+between LeafPeek's own parts (capture agent, engine, plugins) over a network, but **only to addresses that the
 user or the hosting application has configured**. The framework never chooses a destination itself and contacts no internet
 service on its own. The LeafPeek server is a separate program that an operator runs on purpose: it talks to its sign-in
 provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
@@ -120,7 +120,7 @@ layer. By default everything listens only on the same computer
 
 **Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
 (start, stop, which areas to send, how often); it has no command that could send input to the game or read
-anything but pictures and the window list. Apps and extensions receive values, events and, when they ask,
+anything but pictures and the window list. Plugins and extensions receive values, events and, when they ask,
 pictures; never a window handle or any path back to the game's computer.
 
 **How the rules are checked:**
@@ -156,10 +156,11 @@ pictures; never a window handle or any path back to the game's computer.
   `None`. A reader never guesses.
 - **Observation**: all readings from one frame after they have been checked against each other (section 6.6).
 - **Game state**: the framework's current best knowledge of every value, built from observations.
-- **Session**: one continuous stretch of one character being played in one game window (section 7.4).
-- **Gap**: a stretch of time inside a session when values could not be seen, because capture failed or an area
+- **Session**: a stretch of play the player starts and ends, such as the Progression Tracker's (`docs/plugins.md`).
+- **Stint**: one continuous stretch of one character in one game window (section 7.4).
+- **Gap**: a stretch of time inside a stint when values could not be seen, because capture failed or an area
   was covered.
-- **Event**: a message saying something happened, such as `value_changed` or `session_started`.
+- **Event**: a message saying something happened, such as `value_changed` or `stint_started`.
 - **Template**: a stored, game-size description of a known piece of the interface, such as a digit, a letter or
   an anchor, used to recognise it in a frame.
 - **Font set**: the set of templates for text that the operating system draws (section 9).
@@ -173,13 +174,15 @@ pictures; never a window handle or any path back to the game's computer.
   engine as a frame stream.
 - **Extension**: a package that adds panel definitions, readers, value definitions, group checks, templates,
   helpers or analyzers to an engine (section 12.6). The framework's own readers are added the same way.
-- **App**: a program that runs as its own process and connects to an engine through the app protocol (section
-  12.3). Apps are what other tools call plugins.
+- **Plugin**: a program that runs as its own process and connects to the core through the plugin protocol (section
+  12.3). The host starts the plugins on its own computer (`docs/plugins.md`); a plugin on another computer will
+  connect over the network.
 - **Embedding application**: a Python program that runs an engine inside itself (section 12.2), such as a web
   application.
-- **Program**: anything built on LeafPeek: an app or an embedding application.
-- **Host**: a program that runs an engine and manages apps (section 12.5).
+- **Program**: anything built on LeafPeek: a plugin or an embedding application.
+- **Host**: a program that runs an engine and manages plugins (section 12.5).
 - **Platform layer**: the code that differs between operating systems, hidden behind interfaces.
+- **Collection guide**: a YAML file that guides `leafpeek collect` through the steps of a recording (section 13).
 
 ## 4. Overview
 
@@ -191,16 +194,16 @@ pictures; never a window handle or any path back to the game's computer.
  │ WindowFinder  FrameSource    │─ in-process ───►│  frame input ─► analyzer(s) ─► group checks             │
  │ Permissions   Hotkeys        │  or as a frame  │   (local,       (built-in template     │                  │
  │      capture agent ──────────│─ stream ───────►│    stream,       matching; others       ▼                  │
- └──────────────────────────────┘                 │    replay)       optional)    game state, sessions       │
+ └──────────────────────────────┘                 │    replay)       optional)    game state, stints         │
                                                   │                                         │                  │
                                                   │  extensions (own worker processes) ─► helpers ─► events  │
                                                   └───────────────────────────────┬──────────────────────────┘
-                                                                                  │ app protocol / in-process
+                                                                                  │ plugin protocol / in-process
                            ┌──────────────────────────────┬───────────────────────┼──────────────────────┐
                            ▼                              ▼                       ▼                      ▼
-                     apps, each its own process     an embedding application   the host: runs an     tools: doctor,
+                     plugins, each its own process  an embedding application   the host: runs an     tools: doctor,
                      (any language; Python kit)     (e.g. a web application)   engine, starts and    recorder, labeller,
-                                                                               stops apps            compare, test kit
+                                                                               stops plugins         compare, test kit
 ```
 
 The engine is plain Python, numpy and OpenCV and runs the same on every operating system, including inside a
@@ -273,13 +276,13 @@ half-changed frame, so their readers need a rule of their own, which is not desi
 
 | Reason | Meaning | Effect (section 7.4) |
 |---|---|---|
-| `window_gone` | the window no longer exists | the session ends |
-| `minimized` | the window is minimized | a gap; the session continues |
-| `off_screen` | the window is entirely off every screen | a gap; the session continues |
-| `permission_missing` | the user has not allowed screen capture | a gap; the session continues; a `problem` event says what to allow |
-| `timed_out` | no picture arrived in time | a gap; the session continues |
-| `failed` | any other failure, with the operating system's message | a gap; the session continues |
-| `stream_lost` | a frame stream's connection dropped or stopped sending (section 5.5); recorded by the engine, not the agent | a gap; the session continues |
+| `window_gone` | the window no longer exists | the stint ends |
+| `minimized` | the window is minimized | a gap; the stint continues |
+| `off_screen` | the window is entirely off every screen | a gap; the stint continues |
+| `permission_missing` | the user has not allowed screen capture | a gap; the stint continues; a `problem` event says what to allow |
+| `timed_out` | no picture arrived in time | a gap; the stint continues |
+| `failed` | any other failure, with the operating system's message | a gap; the stint continues |
+| `stream_lost` | a frame stream's connection dropped or stopped sending (section 5.5); recorded by the engine, not the agent | a gap; the stint continues |
 
 When a source cannot see through other windows (`sees_through_other_windows` is false), anything on top of the
 game is in the picture. The core then relies on each reader checking its own area (section 6.3), and the doctor
@@ -367,10 +370,10 @@ observations assume at least 1 per second; below that, an engine still runs but 
 events may be late or missed. Milestone 4 measures how low hosted services can usefully go.
 
 **A dropped stream.** If a frame stream's connection drops, or nothing arrives for 3 seconds, the engine records
-the capture reason `stream_lost` (section 5.2): a gap, with the session kept. The usual rules then apply,
+the capture reason `stream_lost` (section 5.2): a gap, with the stint kept. The usual rules then apply,
 including the identity check after 10 seconds (section 7.4).
 
-**Security of the connection.** By default the engine accepts frame streams and app connections only from the
+**Security of the connection.** By default the engine accepts frame streams and plugin connections only from the
 same computer. Accepting them from other addresses must be turned on explicitly, and then requires a shared
 secret (a token given to both sides) and can use encrypted connections (TLS, the encryption used by web sites).
 Anything beyond that, such as user accounts, deciding which player may send to which engine, and keeping or
@@ -691,7 +694,7 @@ places), which an analyzer may use or ignore. An analyzer that reads one area ca
 
 ## 7. State and event layer
 
-**What exists now** (milestone 2 part 1, `leafpeek/engine/state.py`): accepting changes, gaps, sessions, the identity check and
+**What exists now** (milestone 2 part 1, `leafpeek/engine/state.py`): accepting changes, gaps, stints, the identity check and
 numbered events, inside one process, and subscriptions (7.6) without reconnecting. The `estimated` mark, a record of when each gap started and ended (7.3), and the
 display-mode, panel and extension events come later.
 
@@ -746,7 +749,7 @@ The built-in rules (EXP keeps rising during play, so "the same EXP again" cannot
 | EXP falls, same level | yes | a later reading at the same level is **still below the old accepted EXP** | a later reading at or above the old accepted EXP (the fall was a misread) |
 | EXP rises by more than 15% of the level in one step, same level | yes | a later reading at the same level is at or above the held EXP | a later reading below the held EXP |
 | level rises | yes | a later reading shows the held level, with EXP at or above the held EXP | a later reading shows the old level |
-| level falls | **never accepted within a session**: levels never go down in the game. A lower level is thrown away as a misread, and it is also an identity signal (7.4), since it may be a different character | — | — |
+| level falls | **never accepted within a stint**: levels never go down in the game. A lower level is thrown away as a misread, and it is also an identity signal (7.4), since it may be a different character | — | — |
 | `character_name` changes | yes | the same new name is read again | the old name is read again |
 | everything else built-in | no | — | — |
 
@@ -768,77 +771,77 @@ A **gap** is recorded for a value whenever its area is not seen for a while, eit
 of each gap. Change events that cross a gap carry `across_gap = True`, so a program knows things may have
 happened that could not be seen.
 
-**The first value in a session.** A value has no accepted value until the first observation in the session that
+**The first value in a stint.** A value has no accepted value until the first observation in the stint that
 contains it. That first accepted value is announced as `value_changed` with `old = None` and `first = True`. It
 is never treated as a change from anything, so the helper library never turns it into an EXP gain, a level-up
-or a death. If the status bar is covered when a session starts, nothing about it is known or announced until it
+or a death. If the status bar is covered when a stint starts, nothing about it is known or announced until it
 is uncovered.
 
 `state.snapshot()` returns an unchangeable copy of everything, safe to use from any thread.
 
-### 7.4 Characters and sessions
+### 7.4 Characters and stints
 
-A **session** is one continuous stretch of one character in one game window.
+A **stint** is one continuous stretch of one character in one game window.
 
-**A session starts** when a game window is found. The character name is not needed to start it: it is filled in
-when it is first read, and that first reading never ends the session.
+**A stint starts** when a game window is found. The character name is not needed to start it: it is filled in
+when it is first read, and that first reading never ends the stint.
 
-**A session ends**, and a new one starts, only when:
+**A stint ends**, and a new one starts, only when:
 
 - the window is gone (`window_gone`), or a window with a different operating-system identifier becomes the game
   window (for example after restarting the game);
 - the character changes: a different character name is confirmed (section 7.2).
 
-**Capture failures do not end a session.** `minimized`, `off_screen`, `timed_out`, `failed` and
-`permission_missing` start a gap instead (section 7.3). The session, and every accepted value, carries on when
+**Capture failures do not end a stint.** `minimized`, `off_screen`, `timed_out`, `failed` and
+`permission_missing` start a gap instead (section 7.3). The stint, and every accepted value, carries on when
 pictures return.
 
 **Guarding against a character switch.** Switching characters can show the new character's level and EXP before
-the name is read clearly. To stop the new character's values being accepted into the old session:
+the name is read clearly. To stop the new character's values being accepted into the old stint:
 
 - the game state enters **identity check** when any of these happens:
-  - a character name is read that differs from the session's name;
+  - a character name is read that differs from the stint's name;
   - a group check reports an identity signal (the status bar's: a lower level is read);
   - capture has failed continuously for more than 10 seconds (a capture gap, section 5.2);
   - the status bar has been absent for more than 10 seconds (the character-select screen hides it).
 
   A name area that is merely covered or unreadable while the status bar is present does not start an identity
-  check by itself. Nor does any of these causes when the same frame shows the session's name.
+  check by itself. Nor does any of these causes when the same frame shows the stint's name.
 - during identity check, every value, built-in or from an extension, is held and nothing is announced;
 - it ends in one of these ways:
-  - **the name is read**: the same name confirms the old session, and held values are then judged by the normal
-    rules (a lower level is thrown away as a misread). A different, confirmed name ends the session and starts
-    a new one, and the held values become the new session's first values (`first = True`);
+  - **the name is read**: the same name confirms the old stint, and held values are then judged by the normal
+    rules (a lower level is thrown away as a misread). A different, confirmed name ends the stint and starts
+    a new one, and the held values become the new stint's first values (`first = True`);
   - **the name is not read within 30 seconds of the status bar being visible again** (for example when no font
     set can read it, as may happen under Whisky): the group checks' `continuity` rules decide. For the status
-    bar, the same level and EXP at or above the old value means the same character, and the session continues.
-    Anything else, or no answer, ends the session and starts a new one with the character unknown. Either way a
+    bar, the same level and EXP at or above the old value means the same character, and the stint continues.
+    Anything else, or no answer, ends the stint and starts a new one with the character unknown. Either way a
     `problem` event says the name could not be read.
 
-The session's name is filled in by the first name reading of the session without any identity check. If the
-name is never readable, sessions still work, but a character switch is detected only through the continuity
+The stint's name is filled in by the first name reading of the stint without any identity check. If the
+name is never readable, stints still work, but a character switch is detected only through the continuity
 rules.
 
-**The game state never compares values across a session boundary.** Every value and event carries its session
+**The game state never compares values across a stint boundary.** Every value and event carries its stint
 identifier.
 
 ### 7.5 Events
 
-Every event carries: its kind, the session identifier, the time of the frame it came from, and a **sequence
+Every event carries: its kind, the stint identifier, the time of the frame it came from, and a **sequence
 number** that increases by one with each event.
 
 **Framework events:**
 
 | Event | Carries |
 |---|---|
-| `session_started`, `session_ended` | why the session ended; character name if known; window size |
+| `stint_started`, `stint_ended` | why the stint ended; character name if known; window size |
 | `game_window_found`, `game_window_lost` | window size |
 | `new_item` | an item that the tables do not have, the first time it is seen |
 | `capture_paused`, `capture_resumed` | the capture-failure reason; the length of the gap |
 | `display_mode_changed` | old and new scale and drawing method |
 | `panel_shown`, `panel_hidden` | panel name |
 | `identity_check_started`, `identity_check_ended` | outcome: same character or different character |
-| `problem` | a plain explanation: missing permission, a lossy frame format, an extension or app that was turned off, and so on |
+| `problem` | a plain explanation: missing permission, a lossy frame format, an extension or plugin that was turned off, and so on |
 | `value_added`, `value_removed` | a value that appeared or disappeared because an extension was added or removed while running (12.6) |
 | `helper_restarted` | a helper's process was restarted; its totals count again from now (12.6) |
 | `events_dropped`, `subscription_closed` | see section 7.6 |
@@ -856,7 +859,7 @@ from value events. Extensions may produce their own events, named with their pre
 
 **Order of events from one observation**, always:
 
-1. session events;
+1. stint events;
 2. capture, display-mode, panel and identity-check events;
 3. `value_changed` events, in the order values were registered (built-in values first: the level-and-EXP group,
    then HP, MP, the rest);
@@ -868,8 +871,8 @@ Events are delivered in sequence-number order.
 
 ### 7.6 Subscriptions and delivery
 
-Every app connection (section 12.3), and every call to `on()` or `subscribe()` in an embedding application
-(section 12.2) or in the app kit, creates its own **subscription**, with its own queue and its own copy of every
+Every plugin connection (section 12.3), and every call to `on()` or `subscribe()` in an embedding application
+(section 12.2) or in the plugin kit, creates its own **subscription**, with its own queue and its own copy of every
 matching event. The rules below are the same for all of them. Subscriptions never share or steal events from each other, so a program can use both
 callbacks and polling, for different or even the same events, without anything going missing.
 
@@ -895,10 +898,10 @@ callbacks and polling, for different or even the same events, without anything g
   and nothing is ever dropped silently.
 
 **Reconnecting.** Every time an engine starts, it gets a new random **run identifier**, which `hello` reports and
-every `resume` must include. Sequence numbers belong to one run. An app resuming with a different run identifier
+every `resume` must include. Sequence numbers belong to one run. A plugin resuming with a different run identifier
 (the engine was restarted) receives `events_dropped` with the reason `engine_restarted` and a fresh snapshot.
 Each engine keeps its most recent events (the last 10,000, or the last 10 minutes, whichever is
-less). An app that loses its connection reconnects with the last sequence number it received and gets every
+less). A plugin that loses its connection reconnects with the last sequence number it received and gets every
 event after it, so a short network drop loses nothing. If the events it missed are no longer kept, it receives
 `events_dropped` and a fresh state snapshot instead.
 
@@ -932,7 +935,7 @@ as readers (section 12.6).
 ### 8.1 Level-ups
 
 `level_up` (old and new level) is produced when the level-and-EXP group's accepted level rises. Never for
-`first = True` values, never across a session boundary.
+`first = True` values, never across a stint boundary.
 
 ### 8.2 EXP progress
 
@@ -946,7 +949,7 @@ Produces `exp_progress` for each accepted change of the level-and-EXP group:
 - `estimated` when either end was worked out from a percentage (section 6.6), or when the EXP table does not cover the old level. Its total is then worked out
   from the last EXP and percentage before the level-up, which is exact to about 0.01% when the bar is nearly full.
 
-The helper also keeps running totals for the session: **net progress**, **gained** (the sum of the positive
+The helper also keeps running totals for the stint: **net progress**, **gained** (the sum of the positive
 steps) and **lost** (the sum of the negative steps). A program chooses which to show. The EXP tracker example
 shows EXP per hour from **gained** and notes losses separately, as the reference project does. Gross EXP (every
 single gain before death losses) cannot be seen from the status bar; a later design may get it from the "You
@@ -954,7 +957,7 @@ received EXP (+N)" chat lines (section 18).
 
 ### 8.3 Deaths
 
-The death helper (which requires `ExpProgress`) follows each session through three states: **alive**,
+The death helper (which requires `ExpProgress`) follows each stint through three states: **alive**,
 **possibly dead** and **dead**. It works only from accepted values and the current HP. A character whose first HP reading is 0 starts **dead** without
 anything being announced, and returns to alive without `revived`.
 
@@ -1096,25 +1099,25 @@ own tables the same way.
 
 | Way | What it is | Language | Can it stop other programs? | Added while running? |
 |---|---|---|---|---|
-| **App** (12.3) | its own process, connected to an engine through the app protocol | any; a Python kit is provided | no: it is a separate process | yes |
+| **Plugin** (12.3) | its own process, connected to an engine through the plugin protocol | any; a Python kit is provided | no: it is a separate process | yes |
 | **Embedding application** (12.2) | a Python program that runs engines inside itself, such as a web application | Python | it owns the engines it runs | — |
 | **Extension** (12.6) | adds panels, readers, values, group checks, helpers or analyzers to an engine | Python | no: third-party extensions run in their own worker processes | yes |
 
-Most tools should be apps. Embedding is for applications that manage engines themselves, such as a hosted web
+Most tools should be plugins. Embedding is for applications that manage engines themselves, such as a hosted web
 service. Extensions are only for teaching the engine to read or work out something new.
 
 ### 12.2 Embedding the engine
 
 **What exists now** (milestone 2 part 2, `leafpeek/engine/`): `Engine` with `LocalCapture` and `Replay`, `start()`, `stop()`, `on()`, `subscribe()` and
 `state.snapshot()`. An event's details are in `event.data`, for example `event.data["new"]["level"]`. `wait()` waits for the end of a recording.
-`PushInput` takes pictures as PNG or arrays. `serve_apps`, frame streams, engine names and `leafpeek.start()` come later.
+`PushInput` takes pictures as PNG or arrays. `serve_plugins`, frame streams, engine names and `leafpeek.start()` come later.
 
 ```python
 import leafpeek
 
 engine = leafpeek.Engine(
     frames=leafpeek.LocalCapture(),            # or StreamInput(listen=...), Replay(path), PushInput()
-    serve_apps=None,                             # or an address, to let apps connect to this engine (12.3)
+    serve_plugins=None,                          # or an address, to let plugins connect to this engine (12.3)
 )
 engine.start()                                   # runs in the background and returns at once
 
@@ -1135,19 +1138,19 @@ engine.stop()
   and subscriptions all belong to an engine. A web application serving many players runs one engine per game
   window it is sent, in one process or spread over many, as it chooses.
 - **Engine names.** Each engine has a name. One LeafPeek server can serve several engines: a frame stream
-  connects to `/engines/<name>/frames` and an app to `/engines/<name>/apps`. The embedding application decides
+  connects to `/engines/<name>/frames` and a plugin to `/engines/<name>/plugins`. The embedding application decides
   which names exist; it may create an engine when a stream for a new name arrives, after its own checks.
 - **Pushing frames.** With `PushInput()`, the application calls `engine.submit(entry)` with frame-stream entries
   (section 5.5) it received in its own way.
 - `leafpeek.start()` remains as a shortcut for the common case: one engine with local capture.
 
-### 12.3 Apps and the app protocol
+### 12.3 Plugins and the plugin protocol
 
-An app is any program that connects to an engine. The **app protocol** is JSON messages over a WebSocket
-connection, so apps can be written in any language. The Python kit wraps it in the same calls as embedding:
+A plugin is any program that connects to an engine. The **plugin protocol** is JSON messages over a WebSocket
+connection, so plugins can be written in any language. The Python kit wraps it in the same calls as embedding:
 
 ```python
-from leafpeek.app import connect
+from leafpeek.plugin import connect
 
 peek = connect()                                # the host passes the address and token; or connect("ws://...")
 
@@ -1160,47 +1163,50 @@ peek.run_forever()                              # or peek.subscribe(...).poll() 
 
 The protocol's messages:
 
-- **hello**: the protocol version, the app's name and version, and the token when one is required;
+- **hello**: the protocol version, the plugin's name and version, and the token when one is required;
 - **subscribe / unsubscribe**: event kinds, as in section 7.6;
 - **events**: delivered in sequence-number order, under the limits of section 7.6;
 - **resume**: reconnect from a sequence number (section 7.6);
 - **snapshot**: the current state;
 - **frames** (only if the engine allows it): read-only pictures at a stated rate (section 12.7);
-- **settings**: the app's own settings, as given by the host (section 12.5), and a message when they change. Built
+- **settings**: the plugin's own settings, as given by the host (section 12.5), and a message when they change. Built
   for plugins (2026-12-08): `hello` carries them, and a `settings` message carries them all again after the player
   changed one (`docs/plugins.md`);
 - **goodbye**: either side closing, with a reason.
 
-The protocol offers nothing that acts on the game or on the engine's analysis. An app can only listen and ask.
+The protocol offers nothing that acts on the game or on the engine's analysis. A plugin can only listen and ask.
 
-**Apps with windows** (such as an overlay) run wherever their window should appear. With a remote engine, the
-overlay app runs on the game's computer and connects to the engine across the network, just as the capture agent
+**Plugins with windows** (such as an overlay) run wherever their window should appear. With a remote engine, the
+overlay plugin runs on the game's computer and connects to the engine across the network, just as the capture agent
 does.
 
 ### 12.4 Using helpers
 
-Helpers run in the engine (section 8). An app asks for the helpers it needs when it connects, and their events
+Helpers run in the engine (section 8). A plugin asks for the helpers it needs when it connects, and their events
 are then delivered like any other:
 
 ```python
 peek = connect(helpers=["exp_progress", "deaths"])
 peek.on("died", lambda e: print("Lost", e.exp_lost))
 
-from leafpeek.helpers import RateTracker       # rates are worked out in the app itself
+from leafpeek.helpers import RateTracker       # rates are worked out in the plugin itself
 per_hour = RateTracker(window_minutes=10)
 peek.on("exp_progress", lambda e: per_hour.add(e.time, max(e.amount, 0)))
 ```
 
-Once any app or the engine's settings ask for a helper, it **stays on until the engine stops**, even if every app
+Once any plugin or the engine's settings ask for a helper, it **stays on until the engine stops**, even if every plugin
 disconnects, so a short connection drop never loses helper events or resets totals. Only the engine's settings
-can turn a helper off. Turning one on part-way through a session starts it from the current state, as if the
-session had just begun (its first values are `first`), and its totals say from when they count.
+can turn a helper off. Turning one on part-way through a stint starts it from the current state, as if the
+stint had just begun (its first values are `first`), and its totals say from when they count.
 
 ### 12.5 The host
 
-**What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` adds an overlay. A **plugin** is an app that the host starts. It is a folder with a
-`plugin.yaml`, and exchanges the app protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for apps on other computers,
-installing, separate Python environments and frames for apps come later.
+**What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` adds an overlay. The host starts the plugins in its plugin folders. Each is a folder with a
+`plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
+installing, separate Python environments and frames for plugins come later.
+A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
+embedding the engine that subscribes to one, get a warning in the core's log naming the new kind (decided 2026-12-10;
+the warning is removed at the 1.0 freeze, milestone 5).
 **Settings** exist (2026-12-08): the core and each plugin declare theirs (the core in `leafpeek/host/settings.yaml`, a plugin
 under `settings:` in its `plugin.yaml`, each with a type, default and description), and the host keeps one file for each, with the
 defaults when first made and a comment above each setting: `settings/core.yaml` and `settings/plugins/<name>.yaml` in the LeafPeek
@@ -1216,26 +1222,26 @@ The plugins that come with LeafPeek are the Debugger, the Progression Tracker an
 own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
 
 `leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
-It runs an engine (with local capture, or receiving a frame stream) and manages apps while it runs:
+It runs an engine (with local capture, or receiving a frame stream) and manages plugins while it runs:
 
-- **install** an app from a folder or a Python package the user names, each into its own Python virtual
+- **install** a plugin from a folder or a Python package the user names, each into its own Python virtual
   environment (section 12.6), **remove** it, and **list** them;
-- **start, stop and restart** apps at any time, without restarting the engine or other apps;
-- **restart** an app that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
+- **start, stop and restart** plugins at any time, without restarting the engine or other plugins;
+- **restart** a plugin that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
   minutes, with a `problem` event (built for plugins: when a plugin ends, however it ends, the programs it started in its
   process group end with it; on Windows, milestone 6, a job object will do the same);
-- keep **each app's log** separately (built: the core's log is `logs/core.log` in the host's folder and each plugin's is
+- keep **each plugin's log** separately (built: the core's log is `logs/core.log` in the host's folder and each plugin's is
   `logs/plugins/<name>.log`, every line with its time, each kept to `log_file_kb` with `log_files_kept` older parts, and none
   keeps other players' names or chat; docs/plugins.md, "Logs");
-- show **each app's settings**, built from the settings the app declares in its manifest (the files and the
+- show **each plugin's settings**, built from the settings the plugin declares in its manifest (the files and the
   messages exist; the window that shows them is planned);
 - the same for **extensions** (section 12.6).
 
-Each app has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
-wants frames, and its settings (each with a name, type, default and description). The host starts the app's
-command with the engine's address and a token for that app.
+Each plugin has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
+wants frames, and its settings (each with a name, type, default and description). The host starts the plugin's
+command with the engine's address and a token for that plugin.
 
-Where apps come from, and whether they are trusted, is not LeafPeek's business: the host installs what the
+Where plugins come from, and whether they are trusted, is not LeafPeek's business: the host installs what the
 user names. A web application that embeds engines (12.2) does not need the host at all.
 
 **The parts and where they run** (decided 2026-12-03). The core, the plugins and the displays are separate parts that exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional. So a server can
@@ -1307,19 +1313,19 @@ large is copied; `locate` and analyzers get the whole frame) and waits for the a
   every helper has answered or reached its time limit, so a late helper never splits an observation's block.
   Helpers that require one another are called one after another, and the time limit applies to each call.
 - **Restarting.** A worker that crashes or stops answering is **stopped and restarted** (a process, unlike a
-  thread, can always be stopped). A restarted helper starts from the current state as if the session had just
+  thread, can always be stopped). A restarted helper starts from the current state as if the stint had just
   begun: its first values are `first`, so the death helper starts **dead** without announcing anything if HP is
   0 and can never announce the same death twice. Its totals restart, and a `helper_restarted` event says so.
   After 5 failures in 10 minutes the extension is turned off. A `problem` event says which, and the engine, the
-  other extensions and every app carry on.
+  other extensions and every plugin carry on.
 - **Adding an extension while running.** Its values appear with a `value_added` event; their first readings are
-  `first`, exactly as at the start of a session. Re-adding an extension that was removed is the same as adding
+  `first`, exactly as at the start of a stint. Re-adding an extension that was removed is the same as adding
   it.
 - **Removing an extension while running.** Any change of its values being held is thrown away, its values
   disappear with `value_removed`, and helpers that require it are turned off, with a `problem` event. Programs'
   subscriptions to its values stay but receive nothing. Its process is stopped, so nothing is left behind in the
   engine.
-- **Separate Python environments.** The host installs each third-party extension, and each app, into its own
+- **Separate Python environments.** The host installs each third-party extension, and each plugin, into its own
   Python virtual environment (a separate set of installed packages), so installing one can never change the
   numpy or OpenCV version another depends on. Pictures pass between processes as plain memory buffers, which
   does not depend on matching package versions.
@@ -1331,14 +1337,14 @@ What an extension can and cannot do:
 
 - It receives pictures of its own areas (read-only), the display mode, the font sets and the template tools; an
   analyzer receives whole frames.
-- Its values go through the same acceptance rules, sessions, gaps and events as built-in ones.
+- Its values go through the same acceptance rules, stints, gaps and events as built-in ones.
 - It never receives the window handle or any way to act on the game (section 2).
 
 ### 12.7 Whole frames for programs
 
-An app or embedding application that does its own picture analysis can ask for whole frames at a stated rate
-(never faster than the engine receives them), as read-only copies. Frames sent to apps over the network are
-lossless and large, so an engine sends them only to apps whose manifest asks for them and only if its settings
+A plugin or embedding application that does its own picture analysis can ask for whole frames at a stated rate
+(never faster than the engine receives them), as read-only copies. Frames sent to plugins over the network are
+lossless and large, so an engine sends them only to plugins whose manifest asks for them and only if its settings
 allow it. This is offered for experiments and recording; anything that should be shared with other programs
 belongs in an extension.
 
@@ -1355,10 +1361,10 @@ The host's toolbar at the top of the game holds only a handle, a Settings button
 
 ## 13. Tools for program and extension authors
 
-- `leafpeek run`: the host (section 12.5), with `apps` and `extensions` subcommands to install, list, start,
+- `leafpeek run`: the host (section 12.5), with `plugins` and `extensions` subcommands to install, list, start,
   stop and remove them.
 - `leafpeek engine`: an engine with no host, for servers and containers: it receives a frame stream and serves
-  apps.
+  plugins.
 - `leafpeek capture-agent`: the capture agent (section 5.5).
 - `leafpeek doctor`: checks permissions, finds the window, takes one frame (or connects to a running engine),
   prints the drawing size, display mode and font set it detected, then runs every reader and analyzer that is
@@ -1369,11 +1375,11 @@ The host's toolbar at the top of the game holds only a handle, a Settings button
 - `leafpeek events [recording]`: prints what changes in the running game or a recording, as it happens.
 - `leafpeek record`: saves a recording (section 14.2) for bug reports and tests, from local capture or from a
   frame stream. Off by default.
-- `leafpeek collect <session file>`: guided data collection. A **session file** (YAML, kept in `sessions/`)
+- `leafpeek collect <guide>`: guided data collection. A **collection guide** (YAML, kept in `guides/`)
   lists steps, each with instructions, the expected window size, the in-game settings the player confirms,
   a duration, a capture rate and a sampling rule. For each step the tool shows the instructions, waits until
   the window has the expected size, asks the player to confirm the settings, then records with a countdown;
-  the player can end a step early, redo it or skip it. One session makes one recording in the format of
+  the player can end a step early, redo it or skip it. One guide makes one recording in the format of
   section 14.2. Afterwards it samples distinct frames, pre-fills their labels with the step's display settings
   and lists the recording in the data folder's `collection.yaml` under the building or checking set.
 - `leafpeek label`: a window (Tk) for viewing recorded frames and writing down or checking their correct
@@ -1388,7 +1394,7 @@ The host's toolbar at the top of the game holds only a handle, a Settings button
 - `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code.
 - `leafpeek.testing`: the same test kit the framework uses for itself: run a reader or analyzer over labelled
   frames and report wrong values and read rates per display mode; replay a recording through the whole engine
-  and compare the events with a labelled list; a fake engine that replays events to an app, so app authors can
+  and compare the events with a labelled list; a fake engine that replays events to a plugin, so plugin authors can
   test without the game.
 - Every reader and analyzer counts its successes and its `None` results by reason. Every pass's timing is
   recorded.
@@ -1455,14 +1461,14 @@ run by developers who have the recordings, and skipped elsewhere. Everything els
 
 Recorded, labelled stretches of play replayed through the whole pipeline. Two kinds of checks:
 
-- **Rare events** (session, window, capture, display-mode, panel and identity-check events, and the helper
+- **Rare events** (stint, window, capture, display-mode, panel and identity-check events, and the helper
   events `level_up`, `exp_progress` across level-ups, `died`, `revived`): every labelled event must appear,
   within 1.5 seconds of its labelled time, and no others.
 - **Frequent events** (`value_changed` for frequent values): checked exactly only on short labelled sequences
   of up to 2 minutes. On longer recordings only the final accepted values and the helpers' totals are checked.
 
-Sequences cover at least: ordinary EXP gains, a level-up, two deaths in one session, the status bar covered at
-start-up and later uncovered, the status bar covered and uncovered mid-session, the window minimized and
+Sequences cover at least: ordinary EXP gains, a level-up, two deaths in one stint, the status bar covered at
+start-up and later uncovered, the status bar covered and uncovered mid-stint, the window minimized and
 restored, capture failing and recovering, the game restarting, a character switch, and percentage-only EXP
 display.
 
@@ -1470,16 +1476,16 @@ display.
 
 - **Platform contract tests** (section 5.4) run only on the matching operating system.
 - **Rules test** (section 2) runs everywhere.
-- **State tests** for acceptance rules, groups, gaps, sessions, identity check, the helpers and event delivery
+- **State tests** for acceptance rules, groups, gaps, stints, identity check, the helpers and event delivery
   (including subscription limits) use made-up observations and need no frames.
 - **Extension tests**: an example extension in `tests/` that adds a panel, reader and value, loaded both in a
   worker process and inside the engine (section 12.6), proving the interface works from outside the framework
   package.
-- **Isolation tests**: with two apps and two extensions running, one app that crashes, one that never reads its
-  events, one extension that crashes and one that never answers must leave the engine and the other app and
-  extension working normally, with the right `problem` and `subscription_closed` events. Apps and extensions
+- **Isolation tests**: with two plugins and two extensions running, one plugin that crashes, one that never reads its
+  events, one extension that crashes and one that never answers must leave the engine and the other plugin and
+  extension working normally, with the right `problem` and `subscription_closed` events. Plugins and extensions
   are also added and removed while the engine runs.
-- **Protocol tests**: an app in another language receives the events of a sequence test in order, and resumes
+- **Protocol tests**: a plugin in another language receives the events of a sequence test in order, and resumes
   correctly after its connection is cut.
 - **Remote tests**: the sequence tests run with frames sent by a capture agent over a network connection to an
   engine in a Linux container, with whole frames and with areas only, and must give the same events as running
@@ -1508,12 +1514,12 @@ LeafPeek/
       recording.py         # recording format: writing and reading
       replay.py            # replay source for recordings
       data.py              # the data folder, outside the repository
-      session.py  sampling.py  labels.py  labelling.py   # session files, sampling, labels, the label form
+      guide.py  sampling.py  labels.py  labelling.py     # collection guides, sampling, labels, the label form
       agent.py             # capture agent
     tools/                 # the command-line tools: record, collect, label, doctor, recording info, check-rules
     engine/
       analysis.py          # everything that can be read from one frame
-      state.py             # accepted values, gaps, sessions and events
+      state.py             # accepted values, gaps, stints and events
       inputs.py            # pictures from the running game or a recording
       subscriptions.py     # how programs receive events
       loop.py              # engine loop and slow-work collection
@@ -1525,29 +1531,29 @@ LeafPeek/
       workers.py           # worker processes for extensions
     state/
       values.py            # value definitions and acceptance
-      sessions.py          # sessions, gaps, identity check
+      stints.py            # stints, gaps, identity check
       events.py            # event types, ordering, subscriptions, delivery and the recent-events buffer
     serve/
-      protocol.py          # the app protocol
-      server.py            # WebSocket server for apps and frame streams
-    app/                   # the Python app kit (connect, on, subscribe, settings)
-    host/                  # leafpeek run: app and extension manager
+      protocol.py          # the plugin protocol
+      server.py            # WebSocket server for plugins and frame streams
+    plugin.py              # the Python plugin kit (connect, on, subscribe, settings)
+    host/                  # leafpeek run: plugin and extension manager
     builtin/               # the built-in extensions: status bar (later minimap, inventory, party list)
       status_bar.py  templates/  tables/
     helpers/               # level-ups, EXP progress, deaths, rates
-    testing/               # test kit for app and extension authors
+    testing/               # test kit for plugin and extension authors
     cli.py                 # run, engine, capture-agent, doctor, record, label, compare, build-*, check-rules
   examples/
-    exp_tracker/           # app: EXP per hour with a small Tk overlay
-    map_log/               # app that uses no EXP
+    exp_tracker/           # plugin: EXP per hour with a small Tk overlay
+    map_log/               # plugin that uses no EXP
     embed_server/          # a small embedding application receiving frame streams from several agents
   docker/                  # a container image for `leafpeek engine`
-  sessions/                # session files for `leafpeek collect`
+  guides/                  # collection guides for `leafpeek collect`
   tests/
   docs/
 ```
 
-Dependencies: Python 3.11 or newer, numpy, OpenCV (headless build), PyYAML (session files and
+Dependencies: Python 3.11 or newer, numpy, OpenCV (headless build), PyYAML (collection guides and
 `collection.yaml`), a WebSocket library, and PyObjC (Mac capture
 only, with the ScreenCaptureKit and Quartz frameworks). Tesseract is optional. The label window and the
 example overlay need a Python that includes Tk (section 13). An engine in a container needs no
@@ -1596,15 +1602,15 @@ repository):
 Lessons taken: the approach of sections 6.2 to 6.4 is the one both successful tools converged on; a Free Market
 shop panel is a good candidate for an extension, using the item table of section 11.
 
-### 16.2 RuneLite as a model for the host and apps
+### 16.2 RuneLite as a model for the host and plugins
 
 [RuneLite](https://github.com/runelite) is a widely used open-source client for Old School RuneScape with
 community plugins. It is not the same situation: RuneLite is the game client itself and reads the game's state
 directly, which LeafPeek must never do. But its plugin system is the best-known example of what LeafPeek's
-host and apps should feel like. Ideas taken:
+host and plugins should feel like. Ideas taken:
 
 - **One program players run** that hosts everything (our host, section 12.5).
-- **Plugins turned on and off while the program runs**, each with clear start-up and shut-down steps (our apps
+- **Plugins turned on and off while the program runs**, each with clear start-up and shut-down steps (our plugins
   and extensions, started and stopped by the host).
 - **One central stream of events** that plugins subscribe to (our events, section 7.5).
 - **Settings screens generated from what each plugin declares**, so plugin authors write no settings interface
@@ -1614,7 +1620,7 @@ host and apps should feel like. Ideas taken:
   the user names. A catalogue could be built on top later by anyone.
 
 Differences on purpose: RuneLite plugins all share one Java process and are protected by review, not isolation.
-LeafPeek runs each app and each third-party extension in its own process, so one cannot stop another
+LeafPeek runs each plugin and each third-party extension in its own process, so one cannot stop another
 (sections 12.3 and 12.6).
 
 ## 17. Milestones
@@ -1667,7 +1673,7 @@ in `tests/` loads inside the engine and passes its own frame tests through the t
 
 ### Milestone 2 — State, events, helpers, embedding, and the first example
 
-Value acceptance, groups, gaps, sessions, identity check, events, subscriptions (with the limits of section 7.6),
+Value acceptance, groups, gaps, stints, identity check, events, subscriptions (with the limits of section 7.6),
 the helpers (level-ups, EXP progress, deaths, rates), the embedding interface (section 12.2, including several
 engines in one process), and the EXP tracker example, embedded, with a Tk overlay.
 
@@ -1675,14 +1681,14 @@ engines in one process), and the EXP tracker example, embedded, with a Tk overla
 recordings in one process give the same events as each does alone, and one recorded and labelled hour of real
 play passes the rare-event checks with correct final values and totals.
 
-### Milestone 3 — Apps and the host
+### Milestone 3 — Plugins and the host
 
-The app protocol and its Python kit, the recent-events buffer and resuming, the host with its app and extension
-manager, worker processes for extensions, and adding and removing both while running. The EXP tracker becomes an
-app, and a second app that uses no EXP (a map-visit log, from `map` and session events) is added. The
+The plugin protocol and its Python kit, the recent-events buffer and resuming, the host with its plugin and extension
+manager, worker processes for extensions, and adding and removing both while running. The EXP tracker becomes a
+plugin, and a second plugin that uses no EXP (a map-visit log, from `map` and stint events) is added. The
 built-in map name, mesos and party size readers.
 
-**Done when** the isolation tests and protocol tests in section 14.4 pass, both apps can be installed, started
+**Done when** the isolation tests and protocol tests in section 14.4 pass, both plugins can be installed, started
 and stopped while the host runs, frame tests pass for the new readers, and sequence tests cover map changes.
 
 ### Milestone 4 — Frames from elsewhere
@@ -1701,7 +1707,7 @@ interface (for example, reading which buff icons are showing), and a second anal
 values a different way (for example, a general text-recognition library), compared with the built-in one using
 `leafpeek compare`. An AI-model analyzer is welcome as an experiment but not required. Then the public
 interfaces are reviewed against what all five uses in section 1.3 needed and, if they were served well, frozen
-as version 1.0.
+as version 1.0, and the warning for old stint event names (section 12.5) is removed.
 
 **Done when** the outside extension passes its own tests using only the public test kit, the comparison report
 for the second analyzer is written down, and the interface review is written down.
@@ -1732,7 +1738,7 @@ piece of work.
    turning chat reading on explicitly, what the event feed may pass on, and the "You received EXP (+N)" lines
    as a source of gross EXP.
 6. **Whisky.** Which fonts does it substitute? Needs a Whisky user's frames.
-7. **Trusting apps and extensions.** Separate processes stop one program from breaking another, but each still
+7. **Trusting plugins and extensions.** Separate processes stop one program from breaking another, but each still
    runs with the user's full access to their computer, like any program they install. LeafPeek leaves
    distribution and review to others (section 16.2). Should the documentation at least explain how to run an
    engine in a container to limit what extensions can reach?
@@ -1740,9 +1746,9 @@ piece of work.
    11). Asked by the owner (2026-12-06).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
    are noticeably late or missed? Milestone 4 measures this.
-10. **Overlays across machines.** An overlay app on the game's computer works with a remote engine (section
-    12.3); should the host offer a ready-made overlay that apps can draw into, as RuneLite does, instead of each
-    app drawing its own window?
+10. **Overlays across machines.** An overlay plugin on the game's computer works with a remote engine (section
+    12.3); should the host offer a ready-made overlay that plugins can draw into, as RuneLite does, instead of each
+    plugin drawing its own window?
 11. **Resource use with many engines.** A hosted service running many engines, each with several extension
     processes, may run short of processor time, and readers inside one engine process compete for Python's
     global lock (only one thread runs Python code at a time), which could cause `timed_out` readings under load.
@@ -1753,7 +1759,7 @@ piece of work.
     - the cursor or a pop-up hides some digits of mesos, HP or MP and leaves a believable shorter number, which is
       accepted at once (sections 6.3 and 7.2);
     - with a percentage-only EXP bar, a level misread too high twice is accepted, and the true level is then refused
-      for the rest of the session (7.2, 7.4);
+      for the rest of the stint (7.2, 7.4);
     - a repeated misread of a lower EXP is accepted however large the fall, and can be announced as a death, although a
       death costs at most about 10% of the level's EXP (7.2, 8.3);
     - playing alone shows no party list, so the last party size would stay for ever (7.3).

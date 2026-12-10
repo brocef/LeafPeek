@@ -109,7 +109,7 @@ def test_everything_the_core_reads_is_shown():
 def test_the_last_events_are_listed():
     last.clear()
     for i in range(9):
-        plugin.receive({"type": "event", "event": {"kind": "level_up", "session": 1, "time": float(i), "sequence": i, "data": {"old": 41, "new": 42, "across_gap": False}}})
+        plugin.receive({"type": "event", "event": {"kind": "level_up", "stint": 1, "time": float(i), "sequence": i, "data": {"old": 41, "new": 42, "across_gap": False}}})
     rows = [r.parts[0] for r in noticed(last, 10.0)]
     last.clear()
     assert len(rows) == 5 and rows[0] == "   2 s ago  level_up  old 41, new 42"
@@ -178,7 +178,7 @@ def drawn(state, **off):
 
 
 def level_up(time=0.5):
-    plugin.receive({"type": "event", "event": {"kind": "level_up", "session": 1, "time": time, "sequence": 1, "data": {"old": 41, "new": 42, "across_gap": False}}})
+    plugin.receive({"type": "event", "event": {"kind": "level_up", "stint": 1, "time": time, "sequence": 1, "data": {"old": 41, "new": 42, "across_gap": False}}})
 
 
 def test_with_everything_on_the_drawing_is_as_before(fresh):

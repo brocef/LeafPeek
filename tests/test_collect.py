@@ -10,7 +10,7 @@ from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.frames import data, labels, recording
 from leafpeek.tools import collect
 
-SESSION = """
+GUIDE = """
 purpose: test
 set: building
 steps:
@@ -41,10 +41,10 @@ class Stuck(Exception):
 
 
 def run(tmp_path, keys_at, resize_at=5.0, set_override=None, interrupt_at=None, name="c1", script=()):
-    """Runs the session; `keys_at` is a list of (seconds after start, line typed). Keys typed before a step's
+    """Runs the guide; `keys_at` is a list of (seconds after start, line typed). Keys typed before a step's
     confirmation prompt are thrown away, so each must be scheduled after the window wait it follows has ended."""
-    path = tmp_path / "session.yaml"
-    path.write_text(SESSION)
+    path = tmp_path / "guide.yaml"
+    path.write_text(GUIDE)
     clock = FakeClock()
     start = clock.now
     game = FakeGame(script=script, clock=clock, seed_of=lambda grab: grab // 4)  # four identical pictures at a time
@@ -69,11 +69,12 @@ def run(tmp_path, keys_at, resize_at=5.0, set_override=None, interrupt_at=None, 
     return code, data.recording_path(name), out.getvalue(), start
 
 
-def test_a_full_session(tmp_path, data_folder):
+def test_a_full_guide(tmp_path, data_folder):
     # Return to confirm step 1 (after the resize), then r during it to redo, Return to confirm again, let it run;
     # Return to confirm step 2 and let it run.
     code, path, out, start = run(tmp_path, [(6, ""), (7, "r"), (8, ""), (13, "")])
     assert code == 0
+    assert "guide: test\n" in out
     entries = list(recording.read_entries(path))
     steps = [e for e in entries if e["type"] == "step"]
     ends = [e for e in entries if e["type"] == "step_end"]
@@ -106,7 +107,7 @@ def test_a_full_session(tmp_path, data_folder):
     assert set(found) == {s["frame"] for s in samples}
     assert found[first_samples[0]]["display"] == {"ui_size": "ideal", "filter": True}
 
-    # The recording is listed in the session's set.
+    # The recording is listed in the guide's set.
     listed = yaml.safe_load((data_folder / "collection.yaml").read_text())
     assert listed["building"] == ["c1"]
     assert "samples" in out and "redone: first" in out

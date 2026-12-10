@@ -31,11 +31,11 @@ def test_events_of_a_recording(tmp_path):
     assert events.events_of_recording(tmp_path / "rec", out) == 0
     text = out.getvalue()
     lines = text.splitlines()
-    assert "session 1 started" in lines[0]
+    assert "stint 1 started" in lines[0]
     assert sum("hp 919 → 1381" in line for line in lines) == 1
     assert sum("level 40 → 41" in line for line in lines) == 1
     assert "pictures stopped: minimized" in text and "pictures are back after 0.5 s" in text
-    assert "session 1 ended: window_gone" in text
+    assert "stint 1 ended: window_gone" in text
     assert text.count("ended") == 1
 
 
@@ -45,7 +45,7 @@ def test_events_of_the_running_game():
     pictures = iter([frame_with("level-40")])
     game.grab = lambda window, timeout: CaptureResult.of(next(pictures, frame_with("level-41")))
     assert events.events_of_game(fake_platform(game), out, duration=2, clock=clock, sleep=clock.sleep) == 0
-    assert "session 1 started" in out.getvalue() and "level 40 → 41" in out.getvalue()
+    assert "stint 1 started" in out.getvalue() and "level 40 → 41" in out.getvalue()
 
 
 def test_events_waits_for_the_game():

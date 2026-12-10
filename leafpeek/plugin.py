@@ -51,7 +51,7 @@ def shape_message(shape: Box | Line | Text) -> dict[str, Any]:
 @dataclass(frozen=True)
 class Event:
     kind: str
-    session: int
+    stint: int
     time: float
     sequence: int
     data: Mapping[str, Any]

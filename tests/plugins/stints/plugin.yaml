@@ -1,0 +1,3 @@
+title: Stints
+command: [python, main.py]
+events: [level_up]

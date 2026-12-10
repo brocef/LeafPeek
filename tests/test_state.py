@@ -1,4 +1,4 @@
-"""The running state: accepting changes, visibility, gaps, sessions and the identity check, with made-up readings."""
+"""The running state: accepting changes, visibility, gaps, stints and the identity check, with made-up readings."""
 
 from dataclasses import replace
 
@@ -55,7 +55,7 @@ def changes(events):
 
 def test_the_first_values_have_no_old_value():
     events = Player().see()
-    assert kinds(events)[:2] == ["session_started", "game_window_found"]
+    assert kinds(events)[:2] == ["stint_started", "game_window_found"]
     values = [e for e in events if e.kind == "value_changed"]
     assert all(e.data["first"] and e.data["old"] is None for e in values)
     assert [tuple(e.data["new"]) for e in values] == [("level", "exp", "exp_percent", "exp_format"), ("hp", "hp_max"), ("mp", "mp_max"),
@@ -173,7 +173,7 @@ def test_a_covered_value_keeps_its_last_value_and_the_next_change_crosses_a_gap(
     assert not event.data["across_gap"]
 
 
-def test_failed_captures_pause_the_session_and_do_not_end_it():
+def test_failed_captures_pause_the_stint_and_do_not_end_it():
     p = Player()
     p.see()
     paused, = p.fail()
@@ -181,17 +181,17 @@ def test_failed_captures_pause_the_session_and_do_not_end_it():
     assert p.fail() == []
     assert not p.state.snapshot()["hp"].visible
     assert kinds(p.see()) == ["capture_resumed"]
-    assert {e.session for e in p.events} == {1}
+    assert {e.stint for e in p.events} == {1}
 
 
-def test_a_lost_or_different_window_ends_the_session():
+def test_a_lost_or_different_window_ends_the_stint():
     p = Player()
     p.see()
-    assert kinds(p.fail(CaptureReason.WINDOW_GONE)) == ["session_ended", "game_window_lost"]
+    assert kinds(p.fail(CaptureReason.WINDOW_GONE)) == ["stint_ended", "game_window_lost"]
     assert p.fail(CaptureReason.WINDOW_GONE) == []
-    assert kinds(p.see())[:2] == ["session_started", "game_window_found"]
+    assert kinds(p.see())[:2] == ["stint_started", "game_window_found"]
     events = p.see(window=OTHER_WINDOW, exp=5, exp_percent=0.1)
-    assert kinds(events)[:4] == ["session_ended", "session_started", "game_window_lost", "game_window_found"]
+    assert kinds(events)[:4] == ["stint_ended", "stint_started", "game_window_lost", "game_window_found"]
     assert all(e.data["first"] for e in events if e.kind == "value_changed")
 
 
@@ -215,7 +215,7 @@ def test_after_ten_seconds_away_nothing_is_announced_until_the_name_is_read(away
     events = p.see(character_name="Snow")
     assert kinds(events)[0] == "identity_check_ended" and events[0].data["outcome"] == "same_character"
     assert changes(events)[0][1]["exp"] == 1100
-    assert {e.session for e in p.events} == {1}
+    assert {e.stint for e in p.events} == {1}
 
 
 def test_a_lower_level_without_a_name_starts_an_identity_check():
@@ -224,12 +224,12 @@ def test_a_lower_level_without_a_name_starts_an_identity_check():
     assert kinds(p.see(character_name=None, level=14)) == ["identity_check_started"]
 
 
-def test_a_different_name_read_twice_starts_a_new_session():
+def test_a_different_name_read_twice_starts_a_new_stint():
     p = Player()
     p.see()
     assert kinds(p.see(character_name="Frost", level=14, exp=7, exp_percent=1.0)) == ["identity_check_started"]
     events = p.see()
-    assert kinds(events)[:3] == ["session_ended", "session_started", "identity_check_ended"]
+    assert kinds(events)[:3] == ["stint_ended", "stint_started", "identity_check_ended"]
     assert events[2].data["outcome"] == "different_character"
     assert all(e.data["first"] for e in events if e.kind == "value_changed")
     assert p.state.snapshot()["level"].value == 14
@@ -240,7 +240,7 @@ def test_a_name_misread_once_changes_nothing():
     p.see()
     p.see(character_name="Frost")
     assert kinds(p.see(character_name="Snow")) == ["identity_check_ended"]
-    assert {e.session for e in p.events} == {1}
+    assert {e.stint for e in p.events} == {1}
 
 
 @pytest.mark.parametrize("back, same", [(dict(exp=1100, exp_percent=55.0), True), (dict(exp=5, exp_percent=0.1), False), (dict(level=14), False)])
@@ -255,18 +255,18 @@ def test_without_a_name_the_level_and_exp_decide_after_thirty_seconds(back, same
     while not events:
         events = p.see()
     assert "problem" in kinds(events)
-    assert (events[-1].session == 1) is same
-    assert ("session_ended" in kinds(events)) is not same
+    assert (events[-1].stint == 1) is same
+    assert ("stint_ended" in kinds(events)) is not same
 
 
-def test_the_first_name_of_a_session_needs_no_check():
+def test_the_first_name_of_a_stint_needs_no_check():
     p = Player(character_name=None)
     p.see()
     event, = p.see(character_name="Snow")
     assert event.data["new"] == {"character_name": "Snow"} and event.data["first"]
 
 
-def test_no_change_compares_two_sessions_and_events_are_numbered_without_gaps():
+def test_no_change_compares_two_stints_and_events_are_numbered_without_gaps():
     p = Player()
     p.see()
     p.see(hp=90)
@@ -276,7 +276,7 @@ def test_no_change_compares_two_sessions_and_events_are_numbered_without_gaps():
     assert [e.sequence for e in p.events] == list(range(1, len(p.events) + 1))
     seen = {}
     for e in (e for e in p.events if e.kind == "value_changed"):
-        key = (e.session, tuple(e.data["new"]))
+        key = (e.stint, tuple(e.data["new"]))
         assert e.data["old"] == seen.get(key)
         seen[key] = e.data["new"]
 
@@ -315,7 +315,7 @@ def test_the_wait_for_the_name_counts_only_time_with_a_visible_status_bar():
     for _ in range(160):
         assert p.hide() == []
     assert p.see() == []
-    assert {e.session for e in p.events} == {1}
+    assert {e.stint for e in p.events} == {1}
 
 
 def test_a_thrown_away_reading_does_not_end_a_gap():
@@ -413,7 +413,7 @@ def test_short_interruptions_do_not_restart_the_wait_for_the_name():
     assert "identity_check_ended" in kinds(events)
 
 
-def test_one_unreadable_frame_at_the_end_of_the_wait_does_not_end_the_session():
+def test_one_unreadable_frame_at_the_end_of_the_wait_does_not_end_the_stint():
     p = Player()
     p.see()
     away_by_panel(p)
@@ -421,7 +421,7 @@ def test_one_unreadable_frame_at_the_end_of_the_wait_does_not_end_the_session():
     for _ in range(119):
         assert p.see() == []
     assert "identity_check_ended" in kinds(p.see(exp=None))
-    assert {e.session for e in p.events} == {1}
+    assert {e.stint for e in p.events} == {1}
 
 
 def test_a_different_name_at_the_end_of_the_wait_keeps_the_characters_apart():
@@ -446,14 +446,14 @@ def test_a_rule_with_an_answer_that_is_not_true_or_false_does_not_stop_the_other
     assert changes(p.see(job="Rogue", hp=90))[0][1]["hp"] == 90
 
 
-def test_one_misread_name_before_the_name_is_covered_does_not_end_the_session():
+def test_one_misread_name_before_the_name_is_covered_does_not_end_the_stint():
     p = Player()
     p.see()
     p.see(character_name="Snov")
     p.values["character_name"] = None
     while "identity_check_ended" not in kinds(p.events) and p.time < 60:
         p.see()
-    assert {e.session for e in p.events} == {1}
+    assert {e.stint for e in p.events} == {1}
 
 
 @pytest.mark.parametrize("level", [60, 14])

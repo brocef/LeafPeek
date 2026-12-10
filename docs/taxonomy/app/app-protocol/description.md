@@ -1,1 +1,1 @@
-JSON messages over WebSocket between apps and an engine: hello, subscribe, events, resume, snapshot, frames, settings.
+JSON messages between plugins and the core: hello, subscribe, events, resume, snapshot, frames, settings.

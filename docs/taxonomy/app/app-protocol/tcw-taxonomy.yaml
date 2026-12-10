@@ -1,5 +1,5 @@
 tcw-version: 4.1.2
-name: App protocol
+name: Plugin protocol
 kind: Vocabulary
 relatesTo: []
 parent: leafpeek.taxonomy/app
