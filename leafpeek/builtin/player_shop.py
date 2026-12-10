@@ -9,7 +9,10 @@ sold row is greyed and shows no stock. Its text is not smoothed, on one colour, 
 mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`). The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
 background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
-`TITLE_END` columns, as its white goes on past the part read), leaves them unread (None).
+`TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
+colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
+seller's name centred as the game centres it (see `SELLER`). A seller's name with a space is not read either: a cover of the
+box's blue over the middle of a name is read as spaces. Sellers refused only by these two checks are counted in the log.
 
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
 means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
@@ -32,7 +35,10 @@ or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None
 
 from __future__ import annotations
 
+import logging
 import re
+import threading
+import time
 from dataclasses import dataclass, field
 from functools import cache
 
@@ -57,7 +63,17 @@ TITLE = (10, 17, 493)  # its top, left and width: black text on white, right of 
 # go on there unseen. A word space leaves at most 7 empty columns between two letters (3 after a "1", 3 for the space, 1 before
 # the next letter), so a line with no ink in its last 8 columns cannot be a title cut off at a word space.
 TITLE_END = 8
+# Every title seen (1,382 frames of the owner's captures and recordings) has its first ink in line column 3 (window column
+# 20), its first letter keeping one empty column on its left, so that letter's space begins at line column 2. A title that
+# begins anywhere else has had its beginning covered, perhaps by something white, which cannot be told from the title's white.
+TITLE_PEN = 2
 SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark blue (the box inside its white edge)
+# The game centres the seller's name by its advance in the font (each letter's empty columns on the left, its ink and its empty
+# columns on the right, summed): the first letter's space begins at (85 - advance) // 2. All five sellers seen fit exactly
+# (advances 30, 44, 52, 58 and 65; starts 27, 20, 16, 13 and 10), and the four with a half column all went down. A cover of the
+# box's own blue cannot be seen: over one end of the name it leaves the rest, no longer centred; over its middle, the parts are
+# read with spaces between them. So a name that is not centred so, or holds a space, is not read. The font's 14 symbols are
+# allowed, as nothing shows whether a character name can hold them.
 # The seller box's blue darkens down the line, one colour a row, with some pixels one step off it (as blue, green, red)
 SELLER_BLUE = ((86, 57, 35), (85, 56, 34), (84, 55, 33), (83, 55, 32), (82, 54, 31), (81, 53, 30), (80, 51, 28), (79, 50, 27),
                (77, 49, 26), (77, 48, 25), (76, 47, 24))
@@ -66,6 +82,33 @@ TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, h
 SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
 PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
+
+
+log = logging.getLogger("leafpeek")
+LOG_EVERY = 60.0  # seconds: the count of refused sellers is logged at most this often
+_now = time.monotonic
+
+
+class _Refusals:
+    """Sellers refused only because they were not centred as the game centres them, or held a space. A letter split that the
+    rule does not expect would leave every such shop unread; the count shows it in the log. No name is kept."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.count = 0  # since the last log line
+        self.logged: float | None = None
+
+    def add(self) -> None:
+        with self.lock:
+            self.count += 1
+            now = _now()
+            if self.logged is not None and now - self.logged < LOG_EVERY:
+                return
+            count, self.count, self.logged = self.count, 0, now
+        log.info("player shop: %d seller name(s) left unread as not centred as the game centres them, or holding a space", count)
+
+
+_refusals = _Refusals()
 
 
 @dataclass(frozen=True)
@@ -131,26 +174,46 @@ class PlayerShopWindow(PanelDefinition):
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1])
 
 
-def _text(ink: np.ndarray) -> str | None:
-    """The only text with this ink, "" when there is none, or None."""
-    if not ink.any():
-        return ""
-    texts = font().texts(ink[:, int(np.argmax(ink.any(axis=0))):], limit=2)
-    return with_capital_i(texts[0]) if len(texts) == 1 else None
+def _advance(text: str) -> int:
+    """How far the pen moves for this text in the names font: each character's empty columns on the left, its ink and its
+    empty columns on the right, summed (a space has no ink, and its 3 columns as its right)."""
+    return sum(g.before + g.ink.shape[1] + g.after for g in (font().glyphs[c] for c in text))
 
 
-def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2) -> str | None:
+def _text(ink: np.ndarray) -> tuple[str, int] | None:
+    """The only text with this ink (as the font has it, before `with_capital_i`) and the column where its first letter's space
+    begins, or None. There must be ink."""
+    first = int(np.argmax(ink.any(axis=0)))
+    texts = font().texts(ink[:, first:], limit=2)
+    if len(texts) != 1:
+        return None
+    return texts[0], first - font().glyphs[texts[0][0]].before  # a reading never begins with a space
+
+
+def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2, start: int | None = None) -> str | None:
     """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
-    the area's last `end` columns (it may go on past them), or, for centred text, its first two."""
+    the area's last `end` columns (it may go on past them), or, with `start`, its first letter's space does not begin at that
+    column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) must also
+    keep its first two columns empty, begin where the game centres it and hold no space (see `SELLER`)."""
     if not (ink | background).all() or ink[:, -end:].any() or (centred and ink[:, :2].any()):
         return None
-    return _text(ink)
+    if not ink.any():
+        return ""
+    found = _text(ink)
+    if found is None or (start is not None and found[1] != start):
+        return None
+    raw, begins = found
+    if centred and (begins != (ink.shape[1] - _advance(raw)) // 2 or " " in raw):
+        _refusals.add()
+        return None
+    return with_capital_i(raw)
 
 
-def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], end: int = 2) -> str | None:
-    """The text of a line, "" when it has none, or None when anything but its ink and background is there, or it has ink in its
-    last `end` columns."""
-    return _only((area == ink_colour).all(axis=-1), (area == background).all(axis=-1), end=end)
+def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], end: int = 2,
+          start: int | None = None) -> str | None:
+    """The text of a line, "" when it has none, or None when anything but its ink and background is there, it has ink in its
+    last `end` columns, or, with `start`, its first letter's space does not begin at that column."""
+    return _only((area == ink_colour).all(axis=-1), (area == background).all(axis=-1), end=end, start=start)
 
 
 def _row(window: np.ndarray, row: int) -> PlayerShopRow | str | None:
@@ -175,6 +238,20 @@ def _row(window: np.ndarray, row: int) -> PlayerShopRow | str | None:
                          int(found[2].replace(",", "")), sold, (left, first + row * PITCH, width, height))
 
 
+def _title(window: np.ndarray) -> str | None:
+    top, left, width = TITLE
+    return _line(window[top:top + LINE, left:left + width], (0, 0, 0), (255, 255, 255), end=TITLE_END, start=TITLE_PEN) or None
+
+
+def _seller(window: np.ndarray) -> str | None:
+    top, left, width = SELLER
+    area = window[top:top + LINE, left:left + width].astype(int)
+    if area.shape[:2] != (LINE, width):  # cut off by the screen's edge
+        return None
+    blue = (np.abs(area - np.array(SELLER_BLUE)[:, None]) <= 1).all(axis=-1)  # each row's blue, or one step off it
+    return _only((area == 255).all(axis=-1), blue, centred=True) or None
+
+
 def read_window(window: np.ndarray) -> PlayerShop:
     rows: list[PlayerShopRow | None] = []
     for row in range(ROWS):
@@ -182,15 +259,7 @@ def read_window(window: np.ndarray) -> PlayerShop:
         if found == "":
             break
         rows.append(found or None)
-    top, left, width = TITLE
-    title = _line(window[top:top + LINE, left:left + width], (0, 0, 0), (255, 255, 255), end=TITLE_END) or None
-    top, left, width = SELLER
-    area = window[top:top + LINE, left:left + width].astype(int)
-    if area.shape[:2] == (LINE, width):  # not cut off by the screen's edge
-        blue = (np.abs(area - np.array(SELLER_BLUE)[:, None]) <= 1).all(axis=-1)  # each row's blue, or one step off it
-        seller = _only((area == 255).all(axis=-1), blue, centred=True) or None
-    else:
-        seller = None
+    title, seller = _title(window), _seller(window)
     at = _scrolled(window)
     first = None if at is None else at == 0
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows

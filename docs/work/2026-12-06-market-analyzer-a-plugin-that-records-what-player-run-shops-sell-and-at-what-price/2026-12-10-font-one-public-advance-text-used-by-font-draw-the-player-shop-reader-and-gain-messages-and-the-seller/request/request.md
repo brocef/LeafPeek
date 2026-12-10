@@ -1,0 +1,3 @@
+Found by review round 1 of the readers text-start item (2026-12-10).
+1. The width of a text in the font is summed in three places: `player_shop._advance` (player_shop.py:177-180), `gain_messages._advance` (gain_messages.py:112-113) and inside `Font.draw` (engine/glyphs.py:57). Add `Font.advance(text)`, use it in `draw` and both readers and their tests, and remove the copies. Readings must not change (compare by sha256 over the recordings, as the text-start item did).
+2. The player-shop reader logs refused sellers at most once a minute, but counts made after the last line are written only if another refusal comes a minute later, so the last batch can be lost. Write any count still waiting when the reader stops, or at the next reading after a minute, with a test.

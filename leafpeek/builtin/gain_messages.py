@@ -186,6 +186,8 @@ def _item(line: np.ndarray) -> GainLine | None:
             if not ink[bracket].all():
                 continue
             start = _first_column(ink)
+            if start is None:  # its beginning may be left of the area
+                continue
             texts = font().texts(ink[:, start:], limit=2)
             if len(texts) == 1:
                 if (found := ITEM.fullmatch(texts[0])) and (name := item_name(found[1], found[3])):
@@ -202,14 +204,16 @@ def _unread(line: np.ndarray) -> bool:
     return top >= FRESH and any(_in_range(line, colour, top)[bracket].all() and not _in_range(line, colour, top)[_shadow(bracket)].any() for colour in COLOURS)
 
 
-def _first_column(ink: np.ndarray) -> int:
-    """Where the text starts: after the last 8 empty columns in a row."""
+def _first_column(ink: np.ndarray) -> int | None:
+    """Where the text starts: after the last 8 empty columns in a row. None when the area's left edge comes first: the line may
+    go on left of the area, and if it is cut there inside a word space (at most 7 empty columns), its last words would be read
+    as the whole message. Every item line seen has its first ink at area column 93 or later."""
     filled = ink.any(axis=0)
     column, empty = WIDTH - 1, 0
     while column >= 0 and empty < 8:
         empty = 0 if filled[column] else empty + 1
         column -= 1
-    return column + 1
+    return column + 1 if empty == 8 else None
 
 
 class GainLines(Reader):

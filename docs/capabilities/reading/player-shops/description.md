@@ -3,7 +3,10 @@ seller's name, and for each visible row the item (whole name and game ID, also w
 one item begins so), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A row,
 the title or the seller's name that anything covers is left unread, as is one whose text reaches the end of its box; the
 title's white box goes on past the part read, so a title with ink in that part's last 8 columns, wider than any space
-between words, is left unread too. The window stays found while the pointer lights its buttons. From the window's
+between words in the font, is left unread too. A cover of exactly the background's colour cannot be seen, so the title is
+read only when its first letter begins where the game puts it, and the seller's name only when it is centred in its box
+exactly as the game centres it and holds no space; how many seller names were left unread by these two checks is logged
+at most once a minute, with no name. The window stays found while the pointer lights its buttons. From the window's
 scroll bar it also says whether the first row and the last row of the shop's whole list are among the visible ones, or
 that this is not known (when anything covers the bar), and where the bar's thumb is, in pixels down its track (0 at the
 top to 186 at the bottom), or that this is not known, so a plugin can see any scroll the thumb shows; an empty row below the last one also shows that the list's last

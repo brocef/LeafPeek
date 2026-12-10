@@ -7,6 +7,9 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   without a single ID. A name the item table does not have is taken as a misreading:
   it is told as item_not_in_table and not counted. A name the table has both with an
   I and with an l in the same place would not be read (none does today). About one item message in ten is
-  missed, when something bright or moving is behind the name.'
+  missed, when something bright or moving is behind the name. An item message whose
+  first ink is within 8 columns of the message area''s left edge is not read, as its
+  first words could be cut off there at a word space; in every one seen the first
+  ink is at column 93 or later.'
 Subject:
 - leafpeek.taxonomy/helper-library

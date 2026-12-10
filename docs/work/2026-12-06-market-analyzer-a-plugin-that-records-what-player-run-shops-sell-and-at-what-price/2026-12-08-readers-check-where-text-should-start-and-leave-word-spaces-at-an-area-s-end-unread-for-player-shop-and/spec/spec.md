@@ -4,7 +4,7 @@
 
 - Changed: `reading/player-shops`. The shop's title is read only when its first letter begins where the game puts it
   (column 19 of the window); the seller's name only when it is exactly centred in its box, as the game centres it, and
-  is letters and digits only, as character names are. A cover in the background's own colour over the title's beginning,
+  holds no space (a cover over the middle of a name is read as spaces). A cover in the background's own colour over the title's beginning,
   or over either end or the middle of the seller's name, then leaves them unread instead of giving part of them. The
   record's description says so; its Gaps keep what is still not caught.
 - Changed: `helpers/gain-messages`. An item message whose beginning is not inside the area read (no 8 empty columns
@@ -25,7 +25,10 @@ exactly the background's colour cannot be seen this way:
   2,115 per capture (own-shop frame 1, `capture-20261208-123000`, `-123008`, `-132223`).
 
 ### Where the text starts (measured, every frame with the window in the six `capture-20261208-*` captures,
-`m0-p2-1366-sharp-2026-12-03`, `m0-p2-dell-2-2026-12-03` and `own-shop-open`; numbers only)
+`m0-p2-1366-sharp-2026-12-03` and `m0-p2-dell-2-2026-12-03`; numbers only. `own-shop-open`'s 32 frames show no window.
+Plan review 1 measured the same over the four other recordings that show the window, `m0-p2-dell-2026-12-03`,
+`m0-p2-settings-2026-12-03`, `m0-p2-sizes-2026-12-03` and `m1-p1-live-2026-12-03`: 1,393 frames with the window, every
+one reading a seller)
 
 - **The title** begins at the same place in every frame: its first ink is in column 3 of the line read (`TITLE` =
   (10, 17, 493), line 55, so window column 20), and every title read starts with a letter that keeps one empty column
@@ -37,12 +40,14 @@ exactly the background's colour cannot be seen this way:
   down is needed: half-columns (27.5, 20.5, 16.5, 13.5) all went down. Leaving out the last letter's `after` does not fit
   (`-123008`: its last letter has `after` 2, and the start would be 21, not 20).
 - All five sellers are letters and digits only. The status bar already reads character names with letters and digits
-  only (`leafpeek/builtin/status_bar.py` line 135).
+  only (`leafpeek/builtin/status_bar.py` line 135). The names font also has 14 symbols (`( ) + . , ' - : & % ! / < >`),
+  and nothing shows whether a character name can hold them, so the seller's rule is only that it holds no space (see
+  "Changes after plan review 1").
 - In the names font (`gain_messages.font()`), every letter advances at least 2 columns, a space 3, and no letter keeps
   more than 1 empty column on its left.
 
 A prototype of both checks (in the scratchpad, not kept) gave **no** wrong reading in any of the covers above: every one
-gave None or the true reading. Without the letters-and-digits rule, blue over the middle of a name still gave 23 to 51
+gave None or the true reading. Without the letters-and-digits rule (narrowed to "no space" after plan review 1), blue over the middle of a name still gave 23 to 51
 wrong sellers per capture, read with spaces where letters were.
 
 ### Word spaces at an area's end: the sweep
@@ -78,8 +83,8 @@ Repository-wide: every reader under `leafpeek/builtin/` that reads words (`playe
   longer than the area, cut there inside a word space, would be read as its last words (the item name's end). The
   area's left continues (it is the game's picture). Item lines read in seven recordings (`gameplay-2026-12-03`,
   `gains-2560`, `gains-bright`, `gains-bright-2`, `auto-session-20261204-105026`, `party-exp-missed`,
-  `m1-p1-live-2026-12-03`, sampled) start at column 93 or later of 0-299, so no line read today starts within 8 columns
-  of the edge. Whether the game ever shows an item line 293 columns or wider is not known; the fix does not need it.
+  `m1-p1-live-2026-12-03`, sampled) have their first ink at column 93 or later of 0-299, so no line read today has its first
+  ink within 8 columns of the edge. Whether the game ever shows an item line 293 columns or wider is not known; the fix does not need it.
 - **Item descriptions** (`descriptions.py`). A name ends at a run of more than 12 empty columns (`GAP`, line 29,
   checked at line 122), wider than a space in the bold font, and must be in the item table. Its area may be cut by the
   screen's edge (`cut=True`); the name is not checked against that edge. Whether the game ever draws a description cut
@@ -96,7 +101,8 @@ prints the values in a failing expression: line 54 (`assert shop.seller`, prints
 
 1. The title is read only when its first letter's space begins at line column 2 (`TITLE_PEN` = 2, window column 19).
 2. The seller is read only when its first letter's space begins at `(85 - advance) // 2`, with the advance of its
-   reading in the names font, and the reading is letters and digits only.
+   reading in the names font, and the reading holds no space. A seller refused only by one of these two checks is
+   counted, and the count is logged at most once a minute, with no name.
 3. An item gain message is read only when 8 empty columns before its first letter lie inside the area.
 4. Every reading that works today on the owner's recordings stays the same, and nothing read as None today is read.
 5. No assert in `tests/test_player_shop.py` shows a title or seller from a capture or recording when it fails.
@@ -124,7 +130,8 @@ prints the values in a failing expression: line 54 (`assert shop.seller`, prints
   `after`, 3).
 - `_only(ink, background, centred=False, end=2, start=None)`: as now, then None when `start` is given and the reading's
   start differs from it; for centred text, None unless the start equals `(ink.shape[1] - _advance(raw)) // 2` and
-  `raw.isalnum()`. It returns `with_capital_i(raw)` as `_text` does today, and "" for no ink.
+  `" " not in raw`. A seller refused by only these checks adds one to a count, logged on the `leafpeek` logger at most
+  once a minute (the count only, never a name), so a wrong letter split shows in the log. It returns `with_capital_i(raw)` as `_text` does today, and "" for no ink.
 - `read_window` reads the title and seller through two new functions, `_title(window)` and `_seller(window)`, with the
   code now at lines 185-193, so tests can read them alone. The title passes `start=TITLE_PEN`.
 - Rows keep `_line` with no start (unchanged).
@@ -136,14 +143,15 @@ not read). Its docstring says why.
 
 ## Acceptance criteria
 
-1. On every frame with the window in the six `capture-20261208-*` captures, `m0-p2-1366-sharp-2026-12-03` and
-   `m0-p2-dell-2-2026-12-03`, `read_window` gives the same title, seller, rows, scroll position and row-visibility values
-   before and after the change, compared in a script by value (hashes or equality), with no name written anywhere.
+1. On every frame with the window in the six `capture-20261208-*` captures, `m0-p2-1366-sharp-2026-12-03`,
+   `m0-p2-dell-2-2026-12-03`, `m0-p2-dell-2026-12-03`, `m0-p2-settings-2026-12-03`, `m0-p2-sizes-2026-12-03` and
+   `m1-p1-live-2026-12-03`, `read_window` gives the same title, seller, rows, scroll position and row-visibility values
+   before and after the change, compared in a script by value (`hashlib.sha256` of the `repr`, or equality), with no name written anywhere.
 2. On every frame of the seven gain recordings named in the sweep, `gain_lines` and `gain_unread` are the same before and
    after, compared the same way.
-3. The seller's blue pasted over any stretch of 1 to 30 columns of the seller's box, at every start column, on own-shop
-   frame 1, `capture-20261208-123000`, `-123008` and `-132223`, gives the true seller or None, never another; with the
-   old code the same test finds wrong readings (run once against `git stash`ed code and reported).
+3. The seller's blue pasted over any stretch of 1 to 30 columns of the seller's box, at every start column, on `OWN_SHOP`
+   (`m0-p2-1366-sharp-2026-12-03` frame 1), `capture-20261208-123000`, `-123008` and `-132223`, gives the true seller or None, never another; with the
+   old code the same test finds wrong readings (run once against the old code, written from `git show HEAD:` to a scratchpad file and imported, and reported).
 4. White over the title line's first 1 to 199 columns, on the same four captures, gives the true title or None; with the
    old code, wrong readings are found.
 5. A drawn seller (names font, white on `SELLER_BLUE`, letters and digits) centred as the game does reads as drawn,
@@ -157,11 +165,12 @@ not read). Its docstring says why.
    1 or 83 give None; ones reaching 2 or 82 read.
 8. An item line drawn longer than the gain area (on a wider picture, cut to the area), with the area's left edge on each
    blank column of a word space in it, is not read (`gain_lines` has None at its place); the same line short enough to
-   start at area column 8 or later reads as before. With the old code the long line is read.
+   have its first ink at area column 8 or later reads as before, and at column 7 is not read.
+   With the old code the long line is read.
 9. Every `assert` in `tests/test_player_shop.py` is on a yes/no variable, a number, or a comparison none of whose sides is
    a title, seller or `PlayerShop` read from a capture or recording (checked by reading the file).
 10. `docs/capabilities/reading/player-shops/description.md` mentions the title's start check, the seller's centring and
-    letters-and-digits rule, and says the 8 columns are wider than any word space "in the font"; its `tcw-capability.yaml`
+    no-space rule, and says the 8 columns are wider than any word space "in the font"; its `tcw-capability.yaml`
     Gaps keep the white-over-last-words case, add the space-before-a-character-the-font-lacks case, and drop nothing still
     true. `docs/capabilities/helpers/gain-messages/tcw-capability.yaml` Gaps say an item line starting within 8 columns of
     the area's left edge is not read. `docs/design.md` section 8.4 says the same in a sentence.
@@ -174,9 +183,29 @@ not read). Its docstring says why.
   (strict, not wrong); the tests on captures would not show it.
 - The title's start was measured on titles beginning with a letter that keeps one empty column on its left. A first
   letter with another `before` is handled by the formula, but none was seen.
-- A character name with anything but letters and digits would be left unread; the game's names are letters and digits
-  (the status bar already reads them so).
-- An item message 293 columns or wider is no longer read; none seen comes nearer than 93 columns to the edge.
+- A character name with a space would be left unread; none is known. A name with one of the font's symbols is read, and
+  a cover could in principle turn part of a name into a symbol; the blue-cover sweep (criterion 3) shows whether it does
+  on the captures.
+- An item message 293 columns or wider is no longer read; in every one seen the first ink is at column 93 or later.
 - The tests changed here (moving the real seller and title) test the end rules with drawn text instead; if the drawn
   text differs from the game's, the end rules' tests could pass while the game's text behaves otherwise. The real
   captures still cover the covers and the start rules.
+
+## Changes after plan review 1
+
+From the plan review comment of 2026-12-10T15:52 (orchestrator decisions):
+
+1. Hashes are `hashlib.sha256(repr(x).encode()).hexdigest()`, not `hash()`, which Python randomises in each process.
+2. The old code is never reached with `git stash` (other agents' work is in the tree): `git show HEAD:` writes
+   `player_shop.py` and `gain_messages.py` to the scratchpad, and the comparisons import those.
+3. The letters-and-digits rule is narrowed to "a seller holds no space" (the names font has 14 symbols, and nothing shows
+   whether a name can hold them). The blue-cover sweep is re-run with the narrower rule and its counts recorded in the
+   implement round.
+4. A seller refused only by the centring or the no-space check is counted, with no name kept, and `player_shop` logs the
+   count at most once a minute.
+5. Criterion 1 adds `m0-p2-dell-2026-12-03`, `m0-p2-settings-2026-12-03`, `m0-p2-sizes-2026-12-03` and
+   `m1-p1-live-2026-12-03`; `own-shop-open` shows no window; criterion 3's own-shop frame is `OWN_SHOP`.
+6. Tests on real sellers compare a hash or a yes/no value, so a failure never prints a name.
+7. Step 6 only: the gain-messages change and its tests use `gain_messages._advance` (line 112) rather than a second
+   function doing the same, and every gain-message line position is the column of the line's first ink (criterion 8).
+   `player_shop` keeps its own `_advance`, as the Design says; it does not import the private one.

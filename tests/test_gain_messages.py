@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from leafpeek.builtin.gain_messages import EXTENSION, GainLine, GainLines, GainMessages, font
+from leafpeek.builtin.gain_messages import EXTENSION, GainLine, GainLines, GainMessages, _advance, font
 from leafpeek.engine.analysis import analyse
 from leafpeek.extend import PanelPlace
 from test_status_bar import frame_with
@@ -22,11 +22,12 @@ def background(kind, seed=1):
 
 
 def write(picture, slot, text, colour=YELLOW, strength=1.0):
-    """Draws a line as the game does: blended ink with a black shadow one pixel down and right. Slot 0 is the newest line."""
+    """Draws a line as the game does: blended ink with a black shadow one pixel down and right. Slot 0 is the newest line. A line
+    wider than the area is drawn on a wider strip, ending where the area ends, and only the area's part is kept."""
     picture = picture.astype(float)
     top = AREA.height - 12 - 14 * slot
-    end = sum(3 if c == " " else font().glyphs[c].before + font().glyphs[c].ink.shape[1] + font().glyphs[c].after for c in text)
-    ink = font().draw(text, width=AREA.width, start=AREA.width - end)
+    wide = max(AREA.width, _advance(text))
+    ink = font().draw(text, width=wide, start=wide - _advance(text))[:, wide - AREA.width:]
     shadow = np.zeros((12, AREA.width), bool)
     shadow[1:, 1:] = ink[:, :-1]
     shadow[:11] &= ~ink
@@ -149,3 +150,49 @@ def test_a_name_the_table_has_with_either_letter_is_not_read(monkeypatch):
 def test_a_name_not_in_the_table_keeps_the_usual_guess_so_it_is_told_as_unknown():
     from leafpeek.builtin.gain_messages import item_name
     assert item_name("Blue lnky Shirt", "Equip") == "Blue Inky Shirt"
+
+
+LONG_END = " Potion x1 earned. (Use)"
+
+
+def _item_lines():
+    """Item lines of every advance the search reaches, with their name's first word made longer by e's and i's."""
+    for ees in range(70):
+        for eyes in range(7):
+            yield "Orange" + "e" * ees + "i" * eyes + LONG_END
+
+
+def _long_lines():
+    """Item lines wider than the area, each with the area's left edge on one blank column of the space after "Orange", the line
+    ending where the area ends: {blank offset: text}. The words after the space are made longer to bring it to the edge."""
+    found = {}
+    for ees in range(70):
+        for eyes in range(7):
+            text = "Orange Potion" + "e" * ees + "i" * eyes + " x1 earned. (Use)"
+            empty = ~font().draw(text, width=_advance(text), start=0).any(axis=0)
+            first = last = _advance("Orange")  # where the space's pen begins, a blank column
+            while empty[first - 1]:
+                first -= 1
+            while empty[last + 1]:
+                last += 1
+            edge = _advance(text) - AREA.width  # the area's left edge, in the drawing's columns
+            if first <= edge <= last:
+                found.setdefault(edge - first, text)
+    return found
+
+
+def test_an_item_line_cut_off_at_a_word_space_by_the_area_s_edge_is_not_read():
+    """Criterion 8. Before, the words right of the space were read as the whole name ("Potion")."""
+    found = _long_lines()
+    assert sorted(found) == [0, 1, 2, 3, 4], sorted(found)  # every blank column was found, so the test cannot pass by finding none
+    for offset, text in found.items():
+        assert read(write(background("dark"), 0, text, YELLOW, 0.97))[0] is None, offset
+
+
+@pytest.mark.parametrize("first_ink, readable", [(7, False), (8, True), (60, True)])
+def test_an_item_line_is_read_only_with_8_empty_columns_before_it_in_the_area(first_ink, readable):
+    """The line's first ink (a position is always a first-ink column here) at area column 8 or later leaves 8 empty columns
+    before it inside the area: the line begins there. At 7, it could go on left of the area."""
+    text = next(text for text in _item_lines() if AREA.width - _advance(text) + font().glyphs["O"].before == first_ink)
+    line = read(write(background("dark"), 0, text, YELLOW, 0.97))[0]
+    assert (line is not None and line.item == text[:-len(" x1 earned. (Use)")]) is readable
