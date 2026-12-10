@@ -21,6 +21,8 @@ from typing import Any
 
 import yaml
 
+from leafpeek.plugin import _move  # the host's own use of the move set_aside makes; not offered to plugins
+
 TYPES = ("boolean", "integer", "number", "text")
 KEYS = {"type", "default", "description", "minimum", "maximum", "restart", "local"}
 NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -501,7 +503,8 @@ class File:
     def _refresh(self) -> list[str]:
         """Before a write: takes in the player's edit, or keeps a file that cannot be read as a copy beside it. A file that is
         there but cannot be opened (no permission to read it, say) counts as damaged too: what it holds is not known, so it is
-        never written over."""
+        never written over. The copy is made by giving the file a new name first, so a file already at that name is never
+        replaced, even one made at the same moment."""
         self._seen = _NOTHING
         data, error = self._read()
         if error:
@@ -518,15 +521,19 @@ class File:
         if not self._broken:
             return []
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        copy = self.path.with_name(f"{self.path.stem}.broken-{stamp}.yaml")
         number = 1
-        while copy.exists():
+        while True:
+            copy = self.path.with_name(f"{self.path.stem}.broken-{stamp}{'' if number == 1 else f'-{number}'}.yaml")
             number += 1
-            copy = self.path.with_name(f"{self.path.stem}.broken-{stamp}-{number}.yaml")
-        try:
-            self.path.rename(copy)
-        except OSError as error:
-            return [f"{self.label} cannot be read, and could not be kept as {copy.name} ({error}); it was not written"]
+            if copy.exists():
+                continue
+            try:
+                _move(self.path, copy)  # never replaces a file: a name another program makes meanwhile means the next number
+            except FileExistsError:
+                continue
+            except OSError as error:
+                return [f"{self.label} cannot be read, and could not be kept as {copy.name} ({error}); it was not written"]
+            break
         self._broken = False
         return []
 

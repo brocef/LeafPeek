@@ -1,9 +1,12 @@
 """Settings: declarations, values, and one owner's file (leafpeek/host/settings.py)."""
 
+import errno
 import os
+import re
 import stat
 import time
 from datetime import date
+from pathlib import Path
 
 import pytest
 import yaml
@@ -689,16 +692,17 @@ def test_a_file_that_cannot_be_opened_counts_as_damaged_and_is_kept_as_a_copy(tm
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a file without read permission")
 def test_a_file_that_cannot_be_opened_or_kept_is_not_written_over(tmp_path, monkeypatch):
+    from leafpeek import plugin as library
     file = plugin_file(tmp_path)
     write(file, "lookback_days: 3\n")
     file.path.chmod(0)
     try:
         file.open()
 
-        def refuse(self, target):
+        def refuse(source, target):
             raise PermissionError("not allowed")
 
-        monkeypatch.setattr(type(file.path), "rename", refuse)
+        monkeypatch.setattr(library.os, "link", refuse)
         changed, problems = file.set("lookback_days", 4)
         assert changed == {"lookback_days": 4} and len(problems) == 1 and "it was not written" in problems[0]
         monkeypatch.undo()
@@ -706,6 +710,47 @@ def test_a_file_that_cannot_be_opened_or_kept_is_not_written_over(tmp_path, monk
         assert file.path.read_text() == "lookback_days: 3\n" and not list(file.path.parent.glob("tester.broken-*"))
     finally:
         file.path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+
+
+def test_a_broken_file_is_kept_under_the_next_name_when_one_appears_before_the_move(tmp_path, monkeypatch):
+    file = plugin_file(tmp_path)
+    write(file, "lookback_days: 3\nstarted: [\n")
+    file.open()
+    real, made = Path.exists, []
+
+    def exists(self, *args, **kwargs):
+        there = real(self, *args, **kwargs)
+        if not there and ".broken-" in self.name and not made:  # another program makes the name just after it was found free
+            self.write_text("other", encoding="utf-8")
+            made.append(self)
+        return there
+
+    monkeypatch.setattr(Path, "exists", exists)
+    changed, problems = file.set("lookback_days", 4)
+    monkeypatch.undo()
+    kept = made[0].with_name(f"{made[0].stem}-2.yaml")
+    assert changed == {"lookback_days": 4} and problems == []
+    assert made[0].read_text() == "other" and kept.read_text() == "lookback_days: 3\nstarted: [\n"
+    assert on_disk(file)["lookback_days"] == 4
+
+
+def test_a_broken_file_on_a_disk_without_hard_links_is_left_where_it_is_and_not_written_over(tmp_path, monkeypatch):
+    from leafpeek import plugin as library
+    file = plugin_file(tmp_path)
+    write(file, "lookback_days: 3\nstarted: [\n")
+    file.open()
+
+    def link(source, target):  # FAT and exFAT cannot give a file two names
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(library.os, "link", link)
+    changed, problems = file.set("lookback_days", 4)
+    monkeypatch.undo()
+    assert changed == {"lookback_days": 4} and len(problems) == 1
+    assert re.fullmatch(r"settings/plugins/tester\.yaml cannot be read, and could not be kept as "
+                        r"tester\.broken-\d{8}-\d{6}\.yaml \(.*Operation not permitted\); it was not written", problems[0])
+    assert file.path.read_text() == "lookback_days: 3\nstarted: [\n"
+    assert not list(file.path.parent.glob("tester.broken-*"))
 
 
 def doubling(n, name):

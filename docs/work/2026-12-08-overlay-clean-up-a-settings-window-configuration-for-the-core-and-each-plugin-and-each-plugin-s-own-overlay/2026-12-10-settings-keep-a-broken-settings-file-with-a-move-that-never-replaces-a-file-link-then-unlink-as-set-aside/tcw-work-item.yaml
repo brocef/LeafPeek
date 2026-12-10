@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Settings: keep a broken settings file with a move that never replaces a file
   (link then unlink), as set_aside does'
-stage: implement
+stage: qa
 priority: low
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
