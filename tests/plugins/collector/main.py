@@ -12,8 +12,8 @@ for line in sys.stdin:
     message = json.loads(line)
     if message["type"] == "state" and not asked:
         asked = True
-        print(json.dumps({"type": "collect", "task": "t", "kind": "capture"}), flush=True)
-        print(json.dumps({"type": "collect", "task": "t", "kind": "capture"}), flush=True)
+        print(json.dumps({"type": "collect", "task": "t", "kind": "capture", "amount": 1}), flush=True)
+        print(json.dumps({"type": "collect", "task": "t", "kind": "capture", "amount": 1}), flush=True)
     elif message["type"] == "collected":
         with open(folder / "collected.jsonl", "a") as file:
             file.write(json.dumps(message) + "\n")

@@ -41,6 +41,8 @@ pass unchanged.
 `collect` gains `"amount": self.task.amount`. `Panel.stop` (:201) and main.py:38 do not change.
 
 `tests/plugins/collector/main.py`: both `collect` messages gain `"amount": 1`.
+`tests/test_plugins.py`: `test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder` compares those exact
+messages, so its expectation gains `"amount": 1` (missed by the plan; added in implement round 1).
 
 Tests:
 
@@ -111,6 +113,10 @@ Tests, in tests/test_collecting.py (a helper `events(tmp_path)` returns the pars
   `refused` result under the real lock; 100 lines, each `json.loads` cleanly).
 - `test_a_text_longer_than_three_hundred_letters_is_cut` (`_note` with a 1,000-letter text: the line's `text` is 300
   letters ending in `…`).
+
+Two existing tests asserted that a refusal leaves no `tasks/` folder at all (`test_a_refused_request_makes_no_folder`,
+`test_seconds_outside_one_to_six_hundred_are_refused`); since the refusal's line now makes `tasks/events.jsonl`, they assert
+instead that `tasks/` holds only that file (missed by the plan; changed in implement round 1).
 
 Each fails before the change, since no file is written. Done when: they pass, with every existing test in
 tests/test_collecting.py, tests/test_plugins.py, tests/test_host.py, tests/test_run.py and tests/test_development.py.

@@ -1228,9 +1228,13 @@ repository, whose `tasks/` folder beside the package it needs; it lives in `leaf
 `leafpeek/plugins/`, and a packaged release leaves `leafpeek/devtools/` out (pyproject.toml), so a player cannot turn it on. It
 shows the collection tasks in the repository's `tasks/` folder, one at a time, and asks the host to record or capture for them
 (docs/recordings.md, "Collection tasks"). For that the protocol has two more messages, honoured **only for this plugin**: `collect`
-(plugin to host: `task`, `kind` `capture`, `record` with `seconds` from 1 to 600, or `stop`) and `collected` (host to plugin: `task`,
+(plugin to host: `task`, `kind` `capture`, `record` with `seconds` from 1 to 600, or `stop`; with `capture` and `record`, `amount`,
+the task file's, from 1 to 50, without which the request is refused) and `collected` (host to plugin: `task`,
 `kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`), and its `hello` gains `tasks_folder`, the absolute path
-of `<data folder>/tasks`. The host gives leave to collect, through a field of the manifest that no `plugin.yaml` can set, only to a
+of `<data folder>/tasks`. The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
+of a `capture` or `record` (saved, failed or refused), and one when a task's count of results first reaches its amount, so that
+agents can watch it (decided 2026-12-11; docs/recordings.md, "Watching for results"); a failure to write it is warned about once
+and never stops a recording. The host gives leave to collect, through a field of the manifest that no `plugin.yaml` can set, only to a
 plugin found in `leafpeek/devtools/` while it has a collector (`leafpeek/host/collecting.py`); a `collect` from any other plugin is
 dropped, with one warning per run in the core's log. Only this plugin, because whole frames show other players' names and chat
 (14.5), a plugin that could save pictures at will could fill the disk, and frames for plugins come later. It sends `stop` when it
@@ -1472,7 +1476,8 @@ besides its picture, and every other recording are never deleted (`leafpeek/fram
 What the Development plugin collects for a collection task (12.5) is a recording in this format in `tasks/<task>/` in the
 data folder, named `<task>-<n>` (`n` one more than the larger of the highest already there and the highest ever given, which is kept in
 `tasks/<task>/.last` before each result is started, so a number is never used again), with the
-notes `task <task>`; the screenshot limit never counts or deletes these.
+notes `task <task>`; the screenshot limit never counts or deletes these. Beside the task folders, `tasks/events.jsonl` (12.5)
+is only ever appended to.
 
 The replay source (section 5) feeds a recording through the whole pipeline. For a frame stored as crops, it
 builds a frame of the recorded size with the crops placed at their positions and everything else blank. A

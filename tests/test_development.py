@@ -117,6 +117,12 @@ def test_the_task_s_id_is_the_collector_s(tmp_path):
     assert tasks.TASK is TASK
 
 
+def test_the_panel_counts_and_limits_as_the_collector_does():
+    from leafpeek.host import collecting
+
+    assert tasks.count is collecting.count and tasks.MOST_AMOUNT is collecting.MOST_AMOUNT
+
+
 # Progress
 
 def test_progress_counts_only_finished_results_of_that_task(tmp_path):
@@ -181,7 +187,7 @@ def test_capture_with_a_delay_counts_down_and_then_asks_once(tmp_path):
     assert "Capture in 3" in texts(rows) [-1] and buttons(rows) == ["Cancel"]
     panel.tick(105.0)
     panel.tick(105.5)
-    assert sent == [{"type": "collect", "task": "b", "kind": "capture"}]
+    assert sent == [{"type": "collect", "task": "b", "kind": "capture", "amount": 5}]
     assert buttons(panel.rows(105.5)) == ["Capture"]
 
 
@@ -190,7 +196,7 @@ def test_capture_without_a_delay_asks_at_once(tmp_path):
     panel = panel_of(tmp_path, ("b.yaml", CAPTURE.replace("delay: 5\n", "")))
     panel.send, panel.now = sent.append, 3.0
     press(panel.rows(3.0), "Capture").action()
-    assert sent == [{"type": "collect", "task": "b", "kind": "capture"}]
+    assert sent == [{"type": "collect", "task": "b", "kind": "capture", "amount": 5}]
 
 
 def test_cancel_during_the_countdown_asks_nothing(tmp_path):
@@ -209,7 +215,7 @@ def test_start_recording_asks_and_the_panel_shows_the_time_and_stop(tmp_path):
     panel = panel_of(tmp_path, ("a.yaml", RECORDING + "seconds: 240\n"), ("b.yaml", CAPTURE))
     panel.send, panel.now = sent.append, 10.0
     press(panel.rows(10.0), "Start Recording").action()
-    assert sent == [{"type": "collect", "task": "a", "kind": "record", "seconds": 240}]
+    assert sent == [{"type": "collect", "task": "a", "kind": "record", "seconds": 240, "amount": 1}]
     assert buttons(panel.rows(10.0)) == ["Stop Recording"]  # Previous and Next are hidden while it records
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "started", "name": "a-1", "text": "recording a-1"}, 10.5)
     rows = panel.rows(52.5)

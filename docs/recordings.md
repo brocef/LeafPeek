@@ -108,9 +108,41 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
 4. **What may enter the repository**: never a whole frame or a task result; only cropped panel areas with other players' names
    blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10).
 
+5. **Watching for results.** LeafPeek adds one line of JSON to `tasks/events.jsonl` in the data folder for each result of a
+   capture or recording (saved, failed or refused), and one more when a task's count of results first reaches its `amount`. An
+   agent waiting on a task watches that file instead of asking the owner or polling the results folder.
+
+   - **Watching.** While a task waits for the owner, run in the background `tail -n 0 -F ~/LeafPeekData/tasks/events.jsonl`
+     (with the data folder as at the top of this file: `LEAFPEEK_DATA`, or the core's `data_folder`), as a watch that wakes the
+     agent on each new line (in Claude Code, the Monitor tool). `-F` keeps following when the file does not exist yet. A tool
+     that wakes only when a command ends uses a loop that ends once the file has more lines than were already handled, and then
+     prints the new ones, started again after each wake with the new number of lines handled `N`:
+     `F=~/LeafPeekData/tasks/events.jsonl; N=<lines handled>; until [ "$(cat "$F" 2>/dev/null | wc -l)" -gt "$N" ]; do sleep 5; done; tail -n +$((N + 1)) "$F"`.
+     (`tail -F | head -n 1` is not used: it does not end until a second line arrives.) A watch started late reads the lines it
+     missed with `tail -n +1` and skips those already handled.
+   - **The lines.** A result line holds `time` (local time with its offset), `event` `result`, `task`, `kind` (`capture` or
+     `record`), `status` (`saved`, `failed` or `refused`), `name` (the result's name, `""` when refused), `folder` (the result's
+     absolute path when that folder exists afterwards, otherwise `""`), `text` (what the panel was told, at most 300 letters),
+     `count` (the task's results after this one, counted as the panel counts) and `amount` (the task's, as the panel sent it;
+     `null` when the request was refused for it). A complete line holds `time`, `event` `complete`, `task`, `folder` (the task's
+     results folder), `count` and `amount`. No line holds a player's name or a picture.
+   - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:
+     - `result` `saved`: check the result (`.venv/bin/leafpeek recording moments <folder>`), follow "After each recording" for
+       it, and note in the work item (`tcw work comment`) the result's name and what it shows.
+     - `result` `failed` with a `folder`: a recording that failed part way; check what it holds as above, and note whether it
+       is usable. Without a `folder`: nothing was kept; note it if it repeats.
+     - `result` `refused`: nothing was made, and the owner saw the reason on the panel. Note it in the work item only if it
+       shows the task file is wrong (for example its `amount`).
+     - `complete`: the task has all its results. Go on with the work item that waits on it, and finish the task as in step 3.
+   - LeafPeek never trims or rewrites the file, only appends to it. Leave it as it is, so that watchers' line counts stay right.
+     The first `complete` for a task is written once: a restart of LeafPeek does not write it again, since the count is read
+     from the results on disk.
+
 How it works inside (design section 12.5): the plugin sends the host `collect` (`task`, `kind` `capture`, `record` with
-`seconds`, or `stop`), and the host answers `collected` (`task`, `kind`, `status` `started`, `saved`, `refused` or `failed`,
-`name`, `text`); its `hello` holds `tasks_folder`. The host honours these only for the Development plugin.
+`seconds`, or `stop`; `amount`, 1 to 50, the task file's, with `capture` and `record`), and the host answers `collected` (`task`,
+`kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`); its `hello` holds `tasks_folder`. The host honours
+these only for the Development plugin. The host's collector also adds each result, and each task reaching its amount, to
+`tasks/events.jsonl` before it answers.
 
 ## Categories
 

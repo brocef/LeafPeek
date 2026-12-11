@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import math
-import re
 import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -13,8 +12,7 @@ from typing import Any
 
 import yaml
 
-from leafpeek.frames.recording import read_entries
-from leafpeek.host.collecting import TASK, LONGEST
+from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count
 from leafpeek.plugin import Button, Row
 
 GREEN, RED, USUAL = "#60d060", "#ff5050", "#ffe060"
@@ -82,7 +80,7 @@ def load(path: Path) -> Task:
         raise wrong("seconds is only for a recording")
     if kind == "recording" and "delay" in entries:
         raise wrong("delay is only for a capture")
-    amount = _whole(entries, "amount", 1, 1, 50, wrong)
+    amount = _whole(entries, "amount", 1, 1, MOST_AMOUNT, wrong)
     seconds = _whole(entries, "seconds", 120, 1, LONGEST, wrong) if kind == "recording" else 0
     delay = _whole(entries, "delay", 0, 0, 30, wrong) if kind == "capture" else 0
     return Task(path.stem, title, work, kind, amount, seconds, delay, _words(entries, "instructions", 1000, wrong))
@@ -97,28 +95,6 @@ def load_all(folder: Path) -> tuple[list[Task], list[str]]:
         except TaskError as error:
             problems.append(str(error))
     return loaded, problems
-
-
-def count(results: Path | None, task: str) -> int:
-    """How many results of the task are in `results / task`: recordings named `<task>-<n>` with the notes `task <task>` and at
-    least one picture. A folder that cannot be read is not counted."""
-    if results is None:
-        return 0
-    name = re.compile(re.escape(task) + r"-[0-9]+")
-    try:
-        folders = [p for p in (results / task).iterdir() if name.fullmatch(p.name)]
-    except OSError:
-        return 0
-    found = 0
-    for folder in folders:
-        try:
-            entries = read_entries(folder)
-            header = next(entries)
-            if header.get("type") == "header" and header.get("notes") == f"task {task}" and any(e.get("type") == "frame" for e in entries):
-                found += 1
-        except Exception:  # not a recording, or a damaged one
-            continue
-    return found
 
 
 def wrap(text: str, width: int = 70, most: int = 15) -> list[str]:
@@ -194,7 +170,7 @@ class Panel:
     def start(self) -> None:
         if self.recording is None and self.task.kind == "recording":
             self.recording, self.since = self.task.id, None
-            self.send({"type": "collect", "task": self.task.id, "kind": "record", "seconds": self.task.seconds})
+            self.send({"type": "collect", "task": self.task.id, "kind": "record", "seconds": self.task.seconds, "amount": self.task.amount})
 
     def stop(self) -> None:
         if self.recording is not None:
@@ -206,7 +182,7 @@ class Panel:
         if self.task.delay:
             self.due = self.now + self.task.delay  # the countdown is the plugin's own, on the clock of state.time
         else:
-            self.send({"type": "collect", "task": self.task.id, "kind": "capture"})
+            self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
 
     def cancel(self) -> None:
         self.due = None
@@ -216,7 +192,7 @@ class Panel:
         self.now = now
         if self.due is not None and now >= self.due:
             self.due = None
-            self.send({"type": "collect", "task": self.task.id, "kind": "capture"})
+            self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
 
     def answered(self, message: Mapping[str, Any], now: float) -> None:
         """A `collected` from the host."""

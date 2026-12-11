@@ -854,7 +854,7 @@ def test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder(start
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector, collects={"collector"})
     until(plugins, lambda: len(_lines(tmp_path / "collector" / "collected.jsonl")) == 2)
-    assert collector.asked == [{"type": "collect", "task": "t", "kind": "capture"}] * 2
+    assert collector.asked == [{"type": "collect", "task": "t", "kind": "capture", "amount": 1}] * 2
     assert _lines(tmp_path / "collector" / "collected.jsonl")[0]["name"] == "t-1"
     assert json.loads((tmp_path / "collector" / "hello.json").read_text())["tasks_folder"] == str(tmp_path / "tasks")
 

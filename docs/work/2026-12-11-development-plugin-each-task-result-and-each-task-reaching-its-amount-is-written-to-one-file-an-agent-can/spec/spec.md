@@ -183,8 +183,9 @@ plugin, so writing the line there covers every result. Every place `collect` is 
 `Panel.stop`, `Panel.capture`, `Panel.tick` (tasks.py:197, :201, :209, :219) and main.py:38; the three for `record` and
 `capture` (:197, :209, :219) gain `amount`. Tests that build `collect` messages: tests/test_collecting.py's `ask` helper and
 tests/test_development.py:184, :193, :212, and the test plugin `tests/plugins/collector/main.py`, which sends captures
-without `amount` (to fake collectors only, so its tests pass either way; it gains `"amount": 1` so that it shows a valid
-request). The only real collector is built in `leafpeek/tools/run.py:49`, which needs no change.
+without `amount` (to fake collectors only; it gains `"amount": 1` so that it shows a valid request, and
+`tests/test_plugins.py`'s `test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder`, which compares the exact
+messages, gains it too: corrected in implement round 1). The only real collector is built in `leafpeek/tools/run.py:49`, which needs no change.
 
 ## Acceptance criteria
 
