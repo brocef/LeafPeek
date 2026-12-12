@@ -47,6 +47,11 @@ class Clips(FrameInput):
         self.captured = ("", -math.inf)  # what the last capture did, and the monotonic clock reading when it was asked for
         self._task = False  # the recording being written is a collection task's (record_to), which a moment neither starts nor lengthens
 
+    @property
+    def pictures_from(self) -> str | None:
+        """Its source's: these are the same pictures."""
+        return self._source.pictures_from
+
     def open(self) -> None:
         self._source.open()
 

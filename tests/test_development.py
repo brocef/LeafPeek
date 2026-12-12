@@ -72,6 +72,7 @@ WRONG = [
     ("title", RECORDING.replace("title: Shop scrolling", "title: " + "x" * 61)),
     ("instructions", RECORDING.replace("instructions: Scroll the list.", "instructions: " + "x" * 1001)),
     ("work", RECORDING.replace(f"work: {WORK}", "work: some item")),
+    *(("platform", RECORDING + f"platform: {value}\n") for value in ("linux", "Mac", "''", "true", "1")),
 ]
 
 
@@ -80,6 +81,19 @@ def test_a_wrong_task_file_is_reported_with_its_file_and_field(tmp_path, field, 
     with pytest.raises(TaskError) as raised:
         load(write(tmp_path / "tasks", "x.yaml", text))
     assert str(raised.value).startswith(f"tasks/x.yaml: {field} ")
+
+
+@pytest.mark.parametrize("value", ["linux", "Mac", "''", "true", "1"])
+def test_a_wrong_platform_names_the_three_it_may_be(tmp_path, value):
+    with pytest.raises(TaskError) as raised:
+        load(write(tmp_path / "tasks", "x.yaml", RECORDING + f"platform: {value}\n"))
+    assert str(raised.value) == "tasks/x.yaml: platform must be mac, windows or any"
+
+
+@pytest.mark.parametrize(("line", "platform"), [("platform: mac\n", "mac"), ("platform: windows\n", "windows"),
+                                                ("platform: any\n", "any"), ("", "any")])
+def test_a_task_s_platform_is_read_and_any_by_default(tmp_path, line, platform):
+    assert load(write(tmp_path / "tasks", "x.yaml", RECORDING + line)).platform == platform
 
 
 def test_a_task_file_that_is_not_a_list_of_names_and_values_is_reported(tmp_path):
@@ -109,6 +123,9 @@ def test_a_task_file_whose_name_is_not_a_plain_id_is_refused(tmp_path, name):
 def test_the_heading_names_the_kind_and_amount(tmp_path):
     assert load(write(tmp_path, "shop-scrolling.yaml", RECORDING)).heading == "(Recording x1) Shop scrolling"
     assert load(write(tmp_path, "market-value-item.yaml", CAPTURE)).heading == "(Capture x5) Market-value item"
+    assert load(write(tmp_path, "market-value-item.yaml", CAPTURE + "platform: mac\n")).heading == "(Capture x5, Mac only) Market-value item"
+    assert load(write(tmp_path, "shop-scrolling.yaml", RECORDING + "platform: windows\n")).heading == "(Recording x1, Windows only) Shop scrolling"
+    assert load(write(tmp_path, "shop-scrolling.yaml", RECORDING + "platform: any\n")).heading == "(Recording x1) Shop scrolling"
 
 
 def test_the_task_s_id_is_the_collector_s(tmp_path):
@@ -158,6 +175,91 @@ def test_the_panel_starts_on_the_first_unfinished_task_and_moves_between_tasks(t
     assert texts(rows)[0].startswith("Development: task 1 of 2") and texts(rows)[1] == "(Recording x1) Shop scrolling: 1 of 1"
     press(rows, "Previous").action()
     assert texts(panel.rows(0.0))[0].startswith("Development: task 2 of 2")
+
+
+# Which computer's pictures: a (Mac), b (Windows), c (any)
+
+MAC, WINDOWS, ANY = (CAPTURE.replace("Market-value item", name) + line for name, line in
+                     (("Task a", "platform: mac\n"), ("Task b", "platform: windows\n"), ("Task c", "")))
+NOT_KNOWN = "Where the pictures come from is not known: check which computer each task is for."
+
+
+def three(tmp_path):
+    folder = tmp_path / "tasks"
+    for name, text in (("a.yaml", MAC), ("b.yaml", WINDOWS), ("c.yaml", ANY)):
+        write(folder, name, text)
+    return folder
+
+
+@pytest.mark.parametrize(("source", "shown", "not_shown"), [("windows", ["Task b", "Task c"], "Not shown: 1 task for Mac"),
+                                                            ("mac", ["Task a", "Task c"], "Not shown: 1 task for Windows")])
+def test_only_the_tasks_that_fit_are_shown_with_a_count_of_the_others(tmp_path, source, shown, not_shown):
+    panel = Panel(three(tmp_path), tmp_path / "results", pictures_from=source)
+    seen = []
+    for _ in range(3):
+        rows = panel.rows(0.0)
+        assert texts(rows)[:2] == ["Development: task %d of 2 Previous Next" % (panel.index + 1), not_shown]
+        assert NOT_KNOWN not in texts(rows)
+        seen.append(texts(rows)[2].split(") ")[1].split(":")[0])
+        press(rows, "Next").action()
+    assert seen == [*shown, shown[0]]
+
+
+def test_with_no_task_that_fits_the_panel_says_so_and_offers_no_button(tmp_path):
+    folder = tmp_path / "tasks"
+    write(folder, "a.yaml", MAC)
+    write(folder, "b.yaml", MAC.replace("Task a", "Task b"))
+    write(folder, "z.yaml", RECORDING + "platform: linux\n")
+    rows = Panel(folder, tmp_path / "results", pictures_from="windows").rows(0.0)
+    assert texts(rows) == ["No collection tasks for pictures from Windows.", "Not shown: 2 tasks for Mac",
+                           "tasks/z.yaml: platform must be mac, windows or any"]
+    assert rows[2].colour == tasks.RED and buttons(rows) == []
+    rows = Panel(folder, tmp_path / "results", pictures_from="mac").rows(0.0)
+    assert texts(rows)[0] == "Development: task 1 of 2 Previous Next" and "Not shown" not in " ".join(texts(rows))
+
+
+def test_when_the_source_is_not_known_every_task_is_shown_with_a_warning(tmp_path):
+    rows = Panel(three(tmp_path), tmp_path / "results").rows(0.0)
+    assert texts(rows)[:3] == ["Development: task 1 of 3 Previous Next", NOT_KNOWN, "(Capture x5, Mac only) Task a: 0 of 5"]
+    rows = panel_of(tmp_path / "plain", ("a.yaml", RECORDING), ("b.yaml", CAPTURE)).rows(0.0)
+    assert texts(rows) == ["Development: task 1 of 2 Previous Next", "(Recording x1) Shop scrolling: 0 of 1", "Scroll the list.",
+                           "Start Recording"]
+
+
+@pytest.mark.parametrize("source", ["linux", "", 5])
+def test_a_panel_given_a_computer_other_than_mac_or_windows_treats_it_as_not_known(tmp_path, source):
+    panel = Panel(three(tmp_path), tmp_path / "results", pictures_from=source)
+    assert panel.pictures_from is None and panel.hidden == {}
+    assert texts(panel.rows(0.0)) == texts(Panel(three(tmp_path), tmp_path / "results").rows(0.0))
+    folder = tmp_path / "mac-only"
+    write(folder, "a.yaml", MAC)
+    rows = Panel(folder, tmp_path / "results", pictures_from=source).rows(0.0)
+    assert texts(rows)[:3] == ["Development: task 1 of 1", NOT_KNOWN, "(Capture x5, Mac only) Task a: 0 of 5"]
+
+
+def test_the_panel_starts_on_the_first_unfinished_task_that_fits(tmp_path):
+    folder = tmp_path / "tasks"
+    write(folder, "a.yaml", MAC)
+    write(folder, "c.yaml", ANY)
+    panel = Panel(folder, tmp_path / "results", pictures_from="windows")
+    assert panel.task.id == "c" and [t.id for t in panel.tasks] == ["c"] and panel.hidden == {"mac": 1}
+
+
+@pytest.mark.parametrize(("hello", "expected"), [({"pictures_from": "windows"}, "windows"), ({"pictures_from": "mac"}, "mac"),
+                                                 ({"pictures_from": "linux"}, None), ({"pictures_from": 5}, None),
+                                                 ({"pictures_from": None}, None), ({}, None)])
+def test_pictures_from_is_mac_or_windows_or_not_known(hello, expected):
+    assert tasks.pictures_from({"type": "hello", **hello}) == expected
+
+
+def test_the_panel_made_from_a_hello_shows_only_the_tasks_that_fit(tmp_path):
+    folder, results = three(tmp_path), tmp_path / "results"
+    panel = Panel.from_hello(folder, {"type": "hello", "tasks_folder": str(results), "pictures_from": "windows"})
+    assert panel.results == results and texts(panel.rows(0.0))[:2] == ["Development: task 1 of 2 Previous Next",
+                                                                        "Not shown: 1 task for Mac"]
+    panel = Panel.from_hello(folder, {"type": "hello"})
+    assert panel.results is None and texts(panel.rows(0.0))[:2] == ["Development: task 1 of 3 Previous Next", NOT_KNOWN]
+    assert Panel.from_hello(folder, {"type": "hello", "tasks_folder": 5}).results is None
 
 
 def test_previous_and_next_are_shown_only_with_more_than_one_task(tmp_path):

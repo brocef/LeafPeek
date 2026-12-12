@@ -337,6 +337,10 @@ An engine does not care where its frames come from. Its **frame input** is one o
   receives pictures from the player's browser through the browser's screen-sharing feature;
 - **replay** of a recording (section 14.2).
 
+Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
+says this computer, a frame stream will say what its capture agent reports, and replay and pushed frames say it is not known.
+The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
+
 **The frame stream** uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
 found or lost, each with its time from the capturing computer's clock. So anything that can be recorded can be
 streamed, and anything streamed can be recorded and replayed. It is carried over a WebSocket connection, an
@@ -1226,12 +1230,13 @@ own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08,
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
 repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside
 `leafpeek/plugins/`, and a packaged release leaves `leafpeek/devtools/` out (pyproject.toml), so a player cannot turn it on. It
-shows the collection tasks in the repository's `tasks/` folder, one at a time, and asks the host to record or capture for them
+shows the collection tasks in the repository's `tasks/` folder that fit where the game's pictures come from, one at a time, and asks the host to record or capture for them
 (docs/recordings.md, "Collection tasks"). For that the protocol has two more messages, honoured **only for this plugin**: `collect`
 (plugin to host: `task`, `kind` `capture`, `record` with `seconds` from 1 to 600, or `stop`; with `capture` and `record`, `amount`,
 the task file's, from 1 to 50, without which the request is refused) and `collected` (host to plugin: `task`,
 `kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`), and its `hello` gains `tasks_folder`, the absolute path
-of `<data folder>/tasks`. The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
+of `<data folder>/tasks`, and, when its frame input can tell, `pictures_from` (`mac` or `windows`: the computer the game's
+pictures come from, so the plugin shows only the tasks for it, and counts the others; decided 2026-12-12). The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
 of a `capture` or `record` (saved, failed or refused), and one when a task's count of results first reaches its amount, so that
 agents can watch it (decided 2026-12-11; docs/recordings.md, "Watching for results"); a failure to write it is warned about once
 and never stops a recording. The host gives leave to collect, through a field of the manifest that no `plugin.yaml` can set, only to a

@@ -17,8 +17,12 @@ from leafpeek.plugin import Button, Row
 
 GREEN, RED, USUAL = "#60d060", "#ff5050", "#ffe060"
 SHOWN = 10.0  # seconds for which the last answer is shown
-FIELDS = {"title", "work", "kind", "amount", "seconds", "delay", "instructions"}
+FIELDS = {"title", "work", "kind", "platform", "amount", "seconds", "delay", "instructions"}
 KINDS = ("recording", "capture")
+PLATFORMS = ("mac", "windows", "any")  # which computer's pictures a task is for
+ONLY = {"mac": "Mac only", "windows": "Windows only"}  # in the heading of a task for one computer
+COMPUTER = {"mac": "Mac", "windows": "Windows"}  # in "Not shown: 1 task for Mac"
+FROM = {"mac": "a Mac", "windows": "Windows"}  # in "No collection tasks for pictures from a Mac."
 
 
 @dataclass(frozen=True)
@@ -31,10 +35,12 @@ class Task:
     seconds: int  # the longest one recording lasts; 0 for a capture
     delay: int  # seconds counted down before each picture; 0 for a recording
     instructions: str
+    platform: str = "any"  # mac, windows or any: which computer's pictures it is for
 
     @property
     def heading(self) -> str:
-        return f"({'Recording' if self.kind == 'recording' else 'Capture'} x{self.amount}) {self.title}"
+        only = f", {ONLY[self.platform]}" if self.platform in ONLY else ""
+        return f"({'Recording' if self.kind == 'recording' else 'Capture'} x{self.amount}{only}) {self.title}"
 
 
 class TaskError(ValueError):
@@ -80,10 +86,14 @@ def load(path: Path) -> Task:
         raise wrong("seconds is only for a recording")
     if kind == "recording" and "delay" in entries:
         raise wrong("delay is only for a capture")
+    platform = entries.get("platform", "any")
+    if platform not in PLATFORMS:  # True, 1, "Mac" and "" are none of the three
+        raise wrong("platform must be mac, windows or any")
     amount = _whole(entries, "amount", 1, 1, MOST_AMOUNT, wrong)
     seconds = _whole(entries, "seconds", 120, 1, LONGEST, wrong) if kind == "recording" else 0
     delay = _whole(entries, "delay", 0, 0, 30, wrong) if kind == "capture" else 0
-    return Task(path.stem, title, work, kind, amount, seconds, delay, _words(entries, "instructions", 1000, wrong))
+    return Task(path.stem, title, work, kind, amount, seconds, delay, _words(entries, "instructions", 1000, wrong),
+                platform)
 
 
 def load_all(folder: Path) -> tuple[list[Task], list[str]]:
@@ -95,6 +105,12 @@ def load_all(folder: Path) -> tuple[list[Task], list[str]]:
         except TaskError as error:
             problems.append(str(error))
     return loaded, problems
+
+
+def pictures_from(message: Mapping[str, Any]) -> str | None:
+    """The computer the game's pictures come from, as a `hello` gives it: "mac" or "windows", or None when not known."""
+    value = message.get("pictures_from")
+    return value if value in ("mac", "windows") else None
 
 
 def wrap(text: str, width: int = 70, most: int = 15) -> list[str]:
@@ -109,12 +125,22 @@ def _clock(seconds: float) -> str:
 
 class Panel:
     """The Development plugin's panel: one task at a time. `send` passes a `collect` message to the host; `now` is the time of the
-    newest state, on the clock of `state.time`, which the buttons use."""
+    newest state, on the clock of `state.time`, which the buttons use. `pictures_from` is the computer the game's pictures come
+    from, "mac" or "windows": only the tasks that fit it are listed, and the others are counted. When it is None (not known),
+    or any other value, every task is listed."""
 
-    def __init__(self, folder: Path, results: Path | None) -> None:
-        self.folder, self.results = folder, results
+    def __init__(self, folder: Path, results: Path | None, pictures_from: str | None = None) -> None:
+        if pictures_from not in ("mac", "windows"):
+            pictures_from = None  # any other value is treated as not known
+        self.folder, self.results, self.pictures_from = folder, results, pictures_from
         self.missing = not folder.is_dir()
-        self.tasks, self.problems = ([], []) if self.missing else load_all(folder)
+        self.every, self.problems = ([], []) if self.missing else load_all(folder)
+        fits = lambda task: pictures_from is None or task.platform in ("any", pictures_from)  # noqa: E731
+        self.tasks = [task for task in self.every if fits(task)]  # the ones listed: Previous and Next move among them
+        self.hidden: dict[str, int] = {}  # how many tasks are not listed, by the computer they are for
+        for task in self.every:
+            if not fits(task):
+                self.hidden[task.platform] = self.hidden.get(task.platform, 0) + 1
         self.counts = {t.id: count(results, t.id) for t in self.tasks}
         self.index = next((n for n, t in enumerate(self.tasks) if self.counts[t.id] < t.amount), 0)
         self.send: Callable[[dict[str, Any]], object] = lambda message: None
@@ -123,6 +149,12 @@ class Panel:
         self.recording: str | None = None  # the task being recorded, from Start Recording until its answer
         self.since: float | None = None  # when it started, once the host said so
         self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
+
+    @classmethod
+    def from_hello(cls, folder: Path, message: Mapping[str, Any]) -> Panel:
+        """The panel for a `hello` from the host: its `tasks_folder` (none: this plugin may not collect) and its `pictures_from`."""
+        results = message.get("tasks_folder")
+        return cls(folder, Path(results) if isinstance(results, str) else None, pictures_from(message))
 
     @property
     def task(self) -> Task:
@@ -137,11 +169,17 @@ class Panel:
         if self.missing:
             return [Row(f"No tasks folder at {self.folder}")]
         problems = [Row(text, colour=RED) for text in self.problems]
+        not_shown = [Row(f"Not shown: {self.hidden[p]} task{'' if self.hidden[p] == 1 else 's'} for {COMPUTER[p]}")
+                     for p in ("mac", "windows") if self.hidden.get(p)]
+        if not self.tasks and not_shown:
+            return [Row(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *problems]
         if not self.tasks:
             return [Row("No collection tasks."), *problems]
+        unknown = [Row("Where the pictures come from is not known: check which computer each task is for.")] \
+            if self.pictures_from is None and any(t.platform != "any" for t in self.tasks) else []
         task, done = self.task, self.counts.get(self.task.id, 0)
         moving = [Button("Previous", self.previous), Button("Next", self.next)] if len(self.tasks) > 1 and not self.busy else []
-        rows = [Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *problems,
+        rows = [Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *unknown, *problems,
                 Row(f"{task.heading}: {done} of {task.amount}", colour=GREEN if done >= task.amount else USUAL),
                 *(Row(line) for line in wrap(task.instructions))]
         if self.results is None:

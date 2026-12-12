@@ -819,8 +819,8 @@ def test_a_manifest_with_a_number_or_true_or_false_for_text_is_read(tmp_path):
 # Collecting for a collection task: only the Development plugin may ask (design section 12.5).
 
 class FakeCollector:
-    def __init__(self, folder):
-        self.folder, self.asked = folder, []
+    def __init__(self, folder, pictures_from=None):
+        self.folder, self.asked, self.pictures_from = folder, [], pictures_from
 
     ended = 0  # how often `end` was called: the plugin allowed to collect has ended
 
@@ -857,18 +857,27 @@ def test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder(start
     assert collector.asked == [{"type": "collect", "task": "t", "kind": "capture", "amount": 1}] * 2
     assert _lines(tmp_path / "collector" / "collected.jsonl")[0]["name"] == "t-1"
     assert json.loads((tmp_path / "collector" / "hello.json").read_text())["tasks_folder"] == str(tmp_path / "tasks")
+    assert "pictures_from" not in json.loads((tmp_path / "collector" / "hello.json").read_text())  # the collector's is None
+
+
+def test_a_plugin_allowed_to_collect_is_told_where_the_pictures_come_from(start, tmp_path):
+    plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks", "windows"), collects={"collector"})
+    until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
+    assert json.loads((tmp_path / "collector" / "hello.json").read_text())["pictures_from"] == "windows"
 
 
 def test_a_plugin_not_allowed_to_collect_is_not_told_the_tasks_folder(start, tmp_path):
-    plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks"))
+    plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks", "windows"))
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
-    assert "tasks_folder" not in json.loads((tmp_path / "collector" / "hello.json").read_text())
+    hello = json.loads((tmp_path / "collector" / "hello.json").read_text())
+    assert "tasks_folder" not in hello and "pictures_from" not in hello
 
 
 def test_a_plugin_allowed_to_collect_on_a_host_without_a_collector_is_not_told_the_tasks_folder(start, tmp_path, caplog):
     plugins, _ = start("collector", collects={"collector"})
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
-    assert "tasks_folder" not in json.loads((tmp_path / "collector" / "hello.json").read_text())
+    hello = json.loads((tmp_path / "collector" / "hello.json").read_text())
+    assert "tasks_folder" not in hello and "pictures_from" not in hello
 
 
 def test_a_yaml_cannot_give_a_plugin_leave_to_collect():

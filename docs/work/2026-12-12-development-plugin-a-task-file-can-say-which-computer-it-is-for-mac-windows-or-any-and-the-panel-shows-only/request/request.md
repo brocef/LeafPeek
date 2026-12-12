@@ -8,9 +8,12 @@ not collected on the other by mistake.
 ## Why
 
 Windows support (milestone 6) is now being built with a second Claude session on the owner's Windows PC, where the game also
-runs. The game's system-drawn text uses a different font set under CrossOver on the Mac than on real Windows (design section
-9), so a task planned for pictures of one cannot simply be collected on the other. Task files are already tracked by Git and
-shared between both computers; nothing in them yet says which computer a task is for.
+runs. Task files are already tracked by Git and shared between both computers, but each computer's results, and its
+`tasks/events.jsonl`, are in its own data folder and are seen only by that computer's session: a task planned by the Mac
+session and collected on Windows would never reach the session waiting for it. The game's system-drawn text may also differ
+between CrossOver on the Mac and real Windows (Wine against Windows smoothing and hinting; design section 9). Both look like
+real Arial so far, but they have not yet been compared picture for picture. Nothing in a task file yet says which computer it
+is for.
 
 ## Points the spec must settle
 

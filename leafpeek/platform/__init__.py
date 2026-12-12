@@ -21,6 +21,12 @@ class Platform:
     overlay: Callable[[], Canvas] | None = None
 
 
+def here(system: str | None = None) -> str | None:
+    """The computer this is running on, as a collection task's `platform` names it: "mac" or "windows", or None for any other
+    operating system. `system` is what `platform.system()` says; a test gives it."""
+    return {"Darwin": "mac", "Windows": "windows"}.get(system or _platform.system())
+
+
 def current(system: str | None = None) -> Platform:
     """The implementation for the operating system this is running on."""
     system = system or _platform.system()

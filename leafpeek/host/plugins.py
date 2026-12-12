@@ -222,9 +222,10 @@ class _Process:
 
     def __init__(self, manifest: Manifest, data_folder: Path, settings: Mapping[str, Any] | None = None, log_file: logging.Handler | None = None,
                  started: Callable[[], object] = lambda: None, tasks_folder: Path | None = None,
-                 on_collect: Callable[[dict[str, Any]], object] = lambda message: None) -> None:
+                 on_collect: Callable[[dict[str, Any]], object] = lambda message: None, pictures_from: str | None = None) -> None:
         """`started` is called once the program runs, before anything it wrote is read. `tasks_folder`, given only to a plugin allowed
-        to collect, is in its `hello`; each `collect` it sends is passed to `on_collect`, on this run's reading thread."""
+        to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
+        pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread."""
         self._on_collect = on_collect
         data_folder.mkdir(parents=True, exist_ok=True)
         self.drawing = Drawing()
@@ -247,6 +248,8 @@ class _Process:
             hello = {"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})}
             if tasks_folder is not None:
                 hello["tasks_folder"] = str(tasks_folder)
+                if pictures_from in ("mac", "windows"):  # left out when not known
+                    hello["pictures_from"] = pictures_from
             self.send(hello)
             for work in (self._write, self._read, self._read_errors):
                 threading.Thread(target=work, name=f"leafpeek plugin {manifest.name}", daemon=True).start()
@@ -538,7 +541,8 @@ class Running:
             try:
                 allowed = self.manifest.collects and self._collector is not None
                 self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started,
-                                         self._collector.folder if allowed else None, self._collect)
+                                         self._collector.folder if allowed else None, self._collect,
+                                         pictures_from=getattr(self._collector, "pictures_from", None) if allowed else None)
                 self._events = self._subscribe(self.manifest.events)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host

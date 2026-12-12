@@ -824,3 +824,23 @@ def test_a_task_capture_s_thread_is_noted_under_the_lock(clips):
     clips.capture()
     finish(clips)
     assert noted == [True, True]
+
+
+def test_the_pictures_come_from_the_computer_of_the_input(tmp_path, monkeypatch):
+    import leafpeek.platform
+    from leafpeek.engine.inputs import PushInput
+    from leafpeek.host.collecting import TaskCollector
+
+    assert Clips(PushInput()).pictures_from is None
+
+    class FromWindows(PushInput):
+        pictures_from = "windows"
+
+    clips = Clips(FromWindows())
+    assert clips.pictures_from == "windows"
+    assert TaskCollector(clips, tmp_path / "tasks").pictures_from == "windows"
+    assert TaskCollector(Clips(PushInput()), tmp_path / "tasks").pictures_from is None
+    monkeypatch.setattr(leafpeek.platform._platform, "system", lambda: "Windows")
+    assert LocalCapture().pictures_from == "windows"  # no capture is opened
+    monkeypatch.setattr(leafpeek.platform._platform, "system", lambda: "Darwin")
+    assert Clips(LocalCapture()).pictures_from == "mac"

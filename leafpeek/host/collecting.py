@@ -63,6 +63,11 @@ class TaskCollector:
         self._counted: dict[str, int] = {}  # each task's count of results when last seen, to write "complete" only once
         self._unwritten = False  # a line could not be written, and none has been since: so the warning is given once
 
+    @property
+    def pictures_from(self) -> str | None:
+        """The computer its pictures come from, "mac" or "windows", or None when not known: what its Clips' input says."""
+        return getattr(self._clips, "pictures_from", None)
+
     def _line(self, fields: dict[str, Any]) -> None:
         """Appends one line to the events file. Called under `_lock`. Never raises: a failure is logged once, and the recording or
         capture goes on. The file is opened only to append, one whole line per write, and closed at once, so each line is on

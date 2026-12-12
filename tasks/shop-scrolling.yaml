@@ -3,6 +3,7 @@
 title: Shop scrolling
 work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-10-market-analyzer-keep-a-covered-row-s-deal-label-while-the-scroll-bar-s-thumb-has-not-moved
 kind: recording        # recording or capture
+platform: mac          # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 240           # the longest one recording may last; it stops by itself then
 instructions: |

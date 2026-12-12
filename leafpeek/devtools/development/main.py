@@ -29,8 +29,7 @@ class DevelopmentPlugin(Plugin):
     def receive(self, message: Mapping[str, Any]) -> None:
         kind = message["type"]
         if kind == "hello":
-            folder = message.get("tasks_folder")
-            self.panel = Panel(REPOSITORY / "tasks", Path(folder) if isinstance(folder, str) else None)  # read again at each start
+            self.panel = Panel.from_hello(REPOSITORY / "tasks", message)  # read again at each start
             self.panel.send = self.collect
             super().receive(message)
             if self.panel.results is not None:

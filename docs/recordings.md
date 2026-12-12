@@ -59,12 +59,16 @@ LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.
 When work needs the project owner to record or capture something in the game, it is asked for as a **collection task**: a file
 in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run`
 (only in a copy of the repository), and the Development plugin's panel on the game shows the tasks one at a time, with
-Previous and Next, its title with the kind and amount (`(Recording x1) Shop scrolling: 0 of 1`, green once collected), its
+Previous and Next, its title with the kind and amount, and "Mac only" or "Windows only" for a task for one computer
+(`(Recording x1, Mac only) Shop scrolling: 0 of 1`, green once collected), its
 instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
 delay). A recording runs from the moment Start Recording is pressed until Stop Recording or the task's longest time. It is
 refused while another recording is being saved, and with `--record` (cut the part you need from that recording instead); while
 it runs, a level-up or death starts no recording of its own. To reread the task files, turn the plugin off and on in the
-settings window.
+settings window. The panel lists only the tasks that fit where the game's pictures come from (the computer LeafPeek captures
+the game on); a task for the other computer is not listed, and a row such as `Not shown: 1 task for Windows` counts them.
+When LeafPeek cannot tell where the pictures come from, every task is listed, and if any of them is for one computer, a row
+says that where the pictures come from is not known.
 
 **Use a task or a guide?** A collection guide (`guides/`, `leafpeek collect`) is for labelled frames for templates and tests: it
 runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
@@ -72,21 +76,24 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
 
 1. **Adding a task.** When planning work that needs data from the owner, add `tasks/<id>.yaml` in the plan's commit, naming
    the work item in `work`, and say in the item that it waits on the task. Write the instructions so that the owner can follow
-   them without asking. The id is the file's name: lowercase letters, digits and `-`, at most 60.
+   them without asking. The id is the file's name: lowercase letters, digits and `-`, at most 60. Set `platform` when the
+   task's pictures must come from one computer: anything that reads system-drawn text (design section 9), and anything whose
+   results the session on that computer is waiting for, since each computer's results and `tasks/events.jsonl` stay on it.
 
    | Field | Required | Meaning |
    |---|---|---|
-   | `title` | yes | the task's name, at most 60 letters; the panel shows "(Recording x1) " or "(Capture x5) " before it |
+   | `title` | yes | the task's name, at most 60 letters; the panel shows "(Recording x1) " or "(Capture x5) " before it, with ", Mac only" or ", Windows only" inside the brackets for a task for one computer |
    | `work` | yes | the full reference of the TCW item it is for, `leafpeek.work/...` |
    | `kind` | yes | `recording` or `capture` |
+   | `platform` | no, default `any` | which computer's pictures the task is for: `mac`, `windows` or `any`; the panel shows a task only when it fits where the game's pictures come from |
    | `amount` | no, default 1 | how many results finish it, 1 to 50 |
    | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3 GB) |
    | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
    | `instructions` | yes | what to do in the game, in plain words, at most 1,000 letters |
 
-   Any other field, a value of the wrong kind or out of range, `seconds` on a capture or `delay` on a recording makes the file
-   wrong: the panel lists it in red with the reason, and the other tasks still work. `tests/test_tasks.py` checks that every task
-   file loads and names a work item that exists.
+   Any other field, a value of the wrong kind or out of range, a `platform` other than `mac`, `windows` or `any`, `seconds` on
+   a capture or `delay` on a recording makes the file wrong: the panel lists it in red with the reason, and the other tasks
+   still work. `tests/test_tasks.py` checks that every task file loads and names a work item that exists.
 
 2. **Using the results.** They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
    are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
@@ -140,7 +147,8 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
 
 How it works inside (design section 12.5): the plugin sends the host `collect` (`task`, `kind` `capture`, `record` with
 `seconds`, or `stop`; `amount`, 1 to 50, the task file's, with `capture` and `record`), and the host answers `collected` (`task`,
-`kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`); its `hello` holds `tasks_folder`. The host honours
+`kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`); its `hello` holds `tasks_folder` and, when the
+host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. The host honours
 these only for the Development plugin. The host's collector also adds each result, and each task reaching its amount, to
 `tasks/events.jsonl` before it answers.
 

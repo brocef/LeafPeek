@@ -41,7 +41,11 @@ Done when: those pass, and `test_a_task_file_loads_with_its_defaults` (:51-53) p
   `self.index` (:118-119) are worked out over `self.tasks` only, so the panel starts on the first unfinished task among those
   shown. `answered` (:226-) already updates `self.counts` only for tasks in it, so a hidden task is never counted there.
 - A function `pictures_from(message: Mapping) -> str | None` at module level: `message.get("pictures_from")` when it is
-  `"mac"` or `"windows"`, else `None`. Used by main.py in step 4, and testable without a process.
+  `"mac"` or `"windows"`, else `None`.
+- A class method `Panel.from_hello(folder: Path, message: Mapping) -> Panel`: the panel main.py builds from each `hello`,
+  with `results` from `tasks_folder` (a `Path` when it is text, else `None`, as main.py does today) and
+  `pictures_from(message)`. Moving this out of main.py lets a test check the wiring without starting a process (plan
+  review 1, edit 3).
 - `rows` (:136-160):
   - names for the rows: `COMPUTER = {"mac": "Mac", "windows": "Windows"}`; `FROM = {"mac": "a Mac", "windows": "Windows"}`.
   - `not_shown`: one row per platform in `self.hidden`, in the order mac, windows: `Not shown: 1 task for Mac` /
@@ -73,6 +77,10 @@ windows`, `c.yaml` with none, each a capture):
   `pictures_from="windows"`: the panel's task is `c` (criterion 6).
 - `test_pictures_from_is_mac_or_windows_or_not_known`: `pictures_from({"pictures_from": "windows"}) == "windows"`, the same
   for `"mac"`; `"linux"`, `5`, `None` and a missing field give `None` (criterion 9).
+- `test_the_panel_made_from_a_hello_shows_only_the_tasks_that_fit`: `Panel.from_hello(folder, {"type": "hello",
+  "tasks_folder": str(results), "pictures_from": "windows"})` over the three files shows "task 1 of 2" and the `Not shown`
+  row, and its `results` is that folder; with no `tasks_folder` its `results` is `None`; with no `pictures_from` it shows
+  all three (criterion 9). It fails first, since `from_hello` does not exist yet.
 
 The existing `test_no_button_text_is_used_twice_in_any_state_of_the_panel` (:282) and the other panel tests are unchanged:
 their task files have no `platform`, so nothing is hidden and no new row appears.
@@ -91,14 +99,18 @@ This touches the core, so it comes after the panel exists and its tests are writ
   frames). `LocalCapture` (:64) gains a property `pictures_from` returning `here()` (import `here` from `leafpeek.platform`,
   which the module already imports from, :18).
 - `leafpeek/frames/clips.py`: `Clips` (:32) gains a property `pictures_from` returning `self._source.pictures_from`.
-- `leafpeek/host/collecting.py`: `TaskCollector` (:56) gains a property `pictures_from` returning `self._clips.pictures_from`.
+- `leafpeek/host/collecting.py`: `TaskCollector` (:56) gains a property `pictures_from` returning
+  `getattr(self._clips, "pictures_from", None)`, so a `Clips`-like object without the attribute reads as not known.
 - `leafpeek/host/plugins.py`:
-  - `_Process.__init__` (:222-224) gains `pictures_from: str | None = None` after `tasks_folder`, documented with it; in the
+  - `_Process.__init__` (:222-224) gains `pictures_from: str | None = None` as its last argument (after `on_collect`, which
+    `Running` passes by position, so nothing shifts), documented with `tasks_folder`; in the
     `hello` (:247-249), `if pictures_from in ("mac", "windows"): hello["pictures_from"] = pictures_from`, inside the same
     `if tasks_folder is not None:` block, so only a plugin allowed to collect is told.
-  - `Running` (:539-541): pass `self._collector.pictures_from if allowed else None` as that argument.
-- `tests/test_plugins.py` `FakeCollector` (:821-823) and `tests/test_development.py` `FakeCollector` (:314-316) gain
-  `pictures_from=None` as a constructor argument kept on the object, since `Running` now reads it.
+  - `Running` (:539-541): pass `getattr(self._collector, "pictures_from", None) if allowed else None` as that argument, by
+    name. `getattr` keeps any collector without the attribute working (plan review 1, edit 5).
+- `tests/test_plugins.py` `FakeCollector` (:821-823) gains `pictures_from=None` as a constructor argument kept on the object,
+  for the new test. `tests/test_development.py` `FakeCollector` (:314-316) and `tests/test_host.py` `_Collector` (:557-559)
+  need no change, since `Running` reads the value with `getattr`; they are listed here because `Running` now reads it.
 
 Tests:
 
@@ -115,14 +127,14 @@ Tests:
   (criterion 8).
 
 Done when: those pass with every test in tests/test_plugins.py, tests/test_collecting.py, tests/test_clips.py,
-tests/test_run.py, tests/test_engine.py and tests/test_development.py.
+tests/test_run.py, tests/test_engine.py, tests/test_host.py and tests/test_development.py.
 
 ## Step 4: the plugin passes it to the panel
 
-`leafpeek/devtools/development/main.py:33`: `Panel(REPOSITORY / "tasks", <results as today>, pictures_from(message))`, with
-`pictures_from` imported from `tasks`. The panel made in `__init__` (:23), before any `hello`, stays without it (`None`).
+`leafpeek/devtools/development/main.py:33`: `Panel.from_hello(REPOSITORY / "tasks", message)`. The panel made in `__init__`
+(:23), before any `hello`, stays without it (`None`).
 
-Test: criterion 9 is covered by step 2's test of `pictures_from`, which is the whole of what main.py does with the field;
+Test: criterion 9 is covered by step 2's test of `Panel.from_hello`, which is the whole of what main.py does with the hello;
 `test_the_development_plugin_runs_draws_its_panel_and_ends_a_leftover_recording` (:322) keeps running the real plugin
 process against the repository's task files, with its `FakeCollector` giving `None`, and still finds "Development" or
 "No collection tasks" in the panel. A test that the real process hides a task would depend on what is in the repository's
@@ -135,10 +147,9 @@ Done when: tests/test_development.py passes.
 `tasks/market-value-item.yaml` and `tasks/shop-scrolling.yaml`: after the `kind:` line, add
 `platform: mac           # mac, windows or any` (aligned with the other comments).
 
-Test: tests/test_tasks.py (unchanged) loads both. Add to it
-`test_the_tasks_planned_on_the_mac_say_so`, which loads `market-value-item.yaml` and `shop-scrolling.yaml` when each exists
-(they are deleted when finished, recordings.md step 3, so the test skips a missing one with `pytest.skip`) and checks
-`platform == "mac"` (criterion 10).
+Test: tests/test_tasks.py (unchanged) loads both. No test checks their `platform`: the task files are data that is deleted
+when each task is finished, and a test on them would only repeat the files (plan review 1, edit 7). Criterion 10 is checked
+by reading the two files in review.
 
 Done when: tests/test_tasks.py passes.
 
@@ -158,12 +169,17 @@ capabilities up to date" (step 6; the taxonomy does not change). So:
   - the opening paragraph (:59-67): the panel shows the tasks that fit where the game's pictures come from (a task for the
     other computer is not shown; a row counts those), and a task for one computer has "Mac only" or "Windows only" in its
     title.
-  - the field table (:77-85) gains, after `kind`, the `platform` row exactly as in the spec (Decision 3).
+  - the opening paragraph's example heading gains a task for one computer, such as `(Capture x5, Mac only) Market-value item`
+    (plan review 1, edit 4).
+  - the field table (:77-85) gains, after `kind`, the `platform` row exactly as in the spec (Decision 3), and its `title`
+    row says the panel adds ", Mac only" or ", Windows only" inside the brackets for a task for one computer (edit 4).
   - the paragraph under it (:87-89) names "a `platform` other than `mac`, `windows` or `any`" among what makes a file wrong.
   - step 1, "Adding a task": one sentence: set `platform` when the task's pictures must come from one computer, such as
     anything that reads system-drawn text (design section 9).
   - "How it works inside" (:141-146): the `hello` holds `tasks_folder` and, when the host can tell, `pictures_from` (`mac` or
     `windows`).
+- `docs/design.md` 12.5: the sentence that the Development plugin "shows the collection tasks" gains "that fit where the
+  game's pictures come from" (edit 4).
 - `docs/design.md` 12.5 (:1233): "its `hello` gains `tasks_folder`, …" gains "and, when its frame input can tell,
   `pictures_from` (`mac` or `windows`: the computer the game's pictures come from, so the plugin shows only the tasks for it;
   decided 2026-12-12)". Section 5.5: one sentence after the list of frame inputs: each input says, when it can, which

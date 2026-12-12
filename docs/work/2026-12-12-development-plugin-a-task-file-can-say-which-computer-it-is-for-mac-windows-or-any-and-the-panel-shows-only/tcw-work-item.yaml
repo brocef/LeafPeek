@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Development plugin: a task file can say which computer it is for (mac, windows
   or any) and the panel shows only the tasks that fit'
-stage: plan
+stage: qa
 priority: high
 effort: low

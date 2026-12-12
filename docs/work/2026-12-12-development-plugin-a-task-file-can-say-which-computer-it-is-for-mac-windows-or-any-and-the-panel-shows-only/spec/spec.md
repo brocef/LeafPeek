@@ -15,10 +15,14 @@ Task files (`tasks/<id>.yaml`) are tracked by Git and so reach both the Mac and 
 `title`, `work`, `kind`, `amount`, `seconds`, `delay` and `instructions` (leafpeek/devtools/development/tasks.py:20) and refuses
 any other (tasks.py:69-71), and the panel shows every task that loads (tasks.py:114-119, :136-146).
 
-That matters because the game's system-drawn text (names, chat, tooltips) has a different **font set** (the shapes of the
-letters the operating system draws) under CrossOver on the Mac than on real Windows (docs/design.md section 9). A task planned
-for pictures of one, such as `market-value-item` (an item's description, which is system-drawn text), gives results of no use
-when collected on the other, and the owner cannot tell from the panel.
+That matters for two reasons. The one that holds today: each computer's results, and its `tasks/events.jsonl`, are in its own
+data folder and are seen only by that computer's Claude session, so a task planned by the Mac session but collected on Windows
+never reaches the session waiting for it, and the owner cannot tell from the panel which computer a task is for. The second
+may hold: the game's system-drawn text (names, chat, tooltips) may have a different **font set** (the shapes of the letters the
+operating system draws) under CrossOver on the Mac than on real Windows, from Wine's smoothing and hinting against Windows'
+(docs/design.md section 9). Both look like real Arial so far (design 9; the Windows survey on milestone 6), but they have not
+been compared picture for picture, so a task that reads system-drawn text, such as `market-value-item` (an item's
+description), is safest collected where it was planned.
 
 ### What LeafPeek knows today about where the pictures come from
 
@@ -27,8 +31,10 @@ when collected on the other, and the owner cannot tell from the panel.
   running the host. There is no frame-stream input or capture agent in the code yet: design 5.5 describes them, but no
   module implements them (`grep -rn "capture.agent\|websocket" leafpeek` finds nothing).
 - The other frame inputs are `Replay` (leafpeek/engine/inputs.py:101), `PushInput` (inputs.py:130) and the browser's
-  `SharedInput` (leafpeek/tools/browser_share.py:161). None of them is used by `leafpeek run`, and none knows which computer
-  its pictures came from (`FrameInput`, inputs.py:52-61, has no such field).
+  `SharedInput` (leafpeek/tools/browser_share.py:161). None of them is used by `leafpeek run`. `PushInput` and `SharedInput`
+  cannot know which computer their pictures came from. `Replay` could: the recording's header holds `platform`
+  (leafpeek/frames/recording.py:63). But `FrameInput` (inputs.py:52-61) has no such field, and since `leafpeek run` never
+  replays, `Replay` stays "not known" in this change (Non-goals).
 - The Development plugin is a separate process that the host starts on its own computer (leafpeek/host/plugins.py:243-244).
   All it is told is the `hello` message: `protocol`, `data_folder`, `settings`, and `tasks_folder` (plugins.py:247-249). It
   is told nothing about the frame input.
@@ -66,7 +72,8 @@ when collected on the other, and the owner cannot tell from the panel.
 **Rule.** A task fits when its `platform` is `any`, or equals the computer the pictures come from. That computer is a
 property of the **frame input**, not of the computer the plugin runs on.
 
-**Reason.** The font set is a property of the computer the game runs on and is captured on. Today that is always the host's
+**Reason.** Where a result is useful, and any difference in the font set, follow the computer the game runs on and is
+captured on. Today that is always the host's
 computer (run.py:74), but design 5.5 allows a capture agent on Windows to feed an engine on a Mac; the plugin's own
 `platform.system()` would then say "mac" for Windows pictures. Only the frame input can know, so it is asked.
 
@@ -82,8 +89,9 @@ computer (run.py:74), but design 5.5 allows a capture agent on Windows to feed a
 - `Running` passes `self._collector.pictures_from` to `_Process` beside the tasks folder (plugins.py:539-541), only when the
   plugin is allowed to collect; `_Process` adds `"pictures_from": "mac"` or `"windows"` to the `hello` only when it is one of
   those (plugins.py:248-249). It is left out when not known, just as `tasks_folder` is left out when not given.
-- The plugin (leafpeek/devtools/development/main.py:31-34) reads `pictures_from` from the `hello`, taking any value other than
-  `"mac"` or `"windows"` (or none) as not known, and gives it to `Panel`.
+- The plugin (leafpeek/devtools/development/main.py:31-34) builds its panel from each `hello` with `Panel.from_hello`
+  (tasks.py), which reads `tasks_folder` and `pictures_from`, taking any value other than `"mac"` or `"windows"` (or none) as
+  not known.
 
 **When it cannot be told** (replay, pushed or browser-shared frames, an operating system other than macOS or Windows, or a
 host from before this change that sends no `pictures_from`): every task is shown, each for one computer with its computer in
@@ -164,9 +172,9 @@ which inherit `None` except `LocalCapture` and `Clips`.
    whose `pictures_from` is `"windows"` gives `"windows"`; `TaskCollector(clips, folder).pictures_from` is its `Clips`' value.
 8. The `hello` a plugin allowed to collect receives holds `pictures_from` `"windows"` when its collector's is `"windows"`; it has
    no `pictures_from` when the collector's is `None`, and none for a plugin not allowed to collect.
-9. `tasks.pictures_from(hello)`, which the Development plugin uses to build its panel from each `hello` (main.py), gives
-   `"windows"` for a `hello` with `pictures_from` `"windows"`, `"mac"` for `"mac"`, and `None` for `"linux"`, `5`, `None` or
-   no field.
+9. `tasks.pictures_from(hello)` gives `"windows"` for a `hello` with `pictures_from` `"windows"`, `"mac"` for `"mac"`, and
+   `None` for `"linux"`, `5`, `None` or no field; `Panel.from_hello(folder, hello)`, which the Development plugin uses to build
+   its panel from each `hello` (main.py), hides a task that does not fit when the `hello` says where the pictures come from.
 10. `tasks/market-value-item.yaml` and `tasks/shop-scrolling.yaml` hold `platform: mac` and load with it.
 11. docs/recordings.md's field table has the `platform` row and its "How it works inside" names `pictures_from`; design 12.5
     names `pictures_from` in the `hello`; the capability description has the new sentence.
@@ -174,9 +182,20 @@ which inherit `None` except `LocalCapture` and `Clips`.
 
 ## Risks
 
+- **The font sets may turn out the same.** CrossOver on this Mac shows real Arial (design 9) and the Windows survey found
+  Arial too; they may differ only in smoothing and hinting, or not at all. The field is still worth having, because each
+  computer's results and events file are seen only by its own session; if the fonts match, a task can simply say `any`.
 - **The computer is not the font set.** A Mac capturing the game running in Parallels (real Windows, real Arial, design 9)
   would say `mac`. Accepted: the owner runs the game in CrossOver on the Mac and natively on Windows. When font-set detection
   exists, a later item can let tasks name a font set instead.
+- **A frame stream's source is known late.** The `hello` is sent once, when the plugin starts, but a frame-stream input would
+  learn where its pictures come from only when its capture agent connects, perhaps later, and from a different computer each
+  time. This change cannot tell a running plugin that the source changed. That is for the frame-stream item to settle (for
+  example with a new message to the plugin), not this one.
+- **Under a frame stream, where the pictures come from and where the results land differ.** A capture agent on Windows
+  feeding an engine on the Mac would show Windows tasks on the Mac, and their results would land in the Mac's data folder and
+  events file, seen by the Mac session. Which of the two a task's `platform` should follow then is for the frame-stream item
+  to settle; today they are always the same computer.
 - **A plugin process from before this change**, started by a new host, ignores `pictures_from` and shows every task, as
   today; a new plugin under an old host gets no `pictures_from` and shows every task with the "not known" row when any task is
   for one computer. Neither can hide a task wrongly.

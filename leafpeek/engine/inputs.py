@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import data, recording, replay
-from leafpeek.platform import Platform
+from leafpeek.platform import Platform, here
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 
 RATE = 4  # pictures per second
@@ -50,6 +50,10 @@ class Stopped(Protocol):
 
 
 class FrameInput(ABC):
+    # The computer the pictures come from, "mac" or "windows", or None when this input cannot tell (replayed or pushed
+    # pictures). The Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks").
+    pictures_from: str | None = None
+
     def open(self) -> None:
         """Called once, before the first observation. Raises an error that explains what is missing."""
 
@@ -68,6 +72,10 @@ class LocalCapture(FrameInput):
         self._platform, self._interval, self._clock = platform, 1 / rate, clock
         self._window: GameWindow | None = None
         self._due: float | None = None
+
+    @property
+    def pictures_from(self) -> str | None:
+        return here()  # the game is captured on this computer
 
     def open(self) -> None:
         if self._platform is None:
