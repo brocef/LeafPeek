@@ -578,3 +578,19 @@ and the owner's requests go through task files, not chat; the recording itself s
     `.../tools/development-tasks` (step 8 has run);
   - the Vocabulary term `leafpeek.taxonomy/overlay`;
   - the check of `leafpeek.taxonomy/platform-layer`.
+
+lp-mac made the records (98535f1): the four capabilities are set as the spec says, `leafpeek.taxonomy/overlay` is added, and
+`leafpeek.taxonomy/platform-layer` already read the spec's sentence. `tcw validate` is clean on the Mac.
+
+## Step 10: final checks on Windows
+
+At 37e1b76, with lp-mac's 98535f1 pulled afterwards (records only):
+- **The whole suite**, in a hidden console of its own (TMPDIR unset, TEMP and TMP the user's own): 2029 passed, 244 skipped, in
+  4 minutes 21 seconds. OpenCV printed a warning about an incomplete PNG, most likely from a test that gives it a broken file on
+  purpose; the run passed.
+- **Step 6's live tests**, with the guard (no window of the game's class open), test_win_overlay with part 1's
+  test_win_own_window: 22 passed. Step 7's test is among them; step 8's checks are above.
+- **check-rules** exits 0.
+
+The checks over the open game (steps 7 and 8) and the `win-overlay-keeps-keyboard` task are left to the owner's QA. The item
+stays at implement.
