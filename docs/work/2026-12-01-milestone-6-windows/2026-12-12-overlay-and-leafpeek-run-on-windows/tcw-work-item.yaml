@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: Overlay and leafpeek run on Windows
-stage: request
+stage: plan
 priority: high
 parent: leafpeek.work/2026-12-01-milestone-6-windows
 blocked-by:

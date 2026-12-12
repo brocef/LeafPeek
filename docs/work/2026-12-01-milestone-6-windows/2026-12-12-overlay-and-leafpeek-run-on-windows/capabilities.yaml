@@ -1,0 +1,13 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/tools/settings-window
+  - leafpeek.capabilities/tools/development-tasks
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/overlay
+  changed:
+    - leafpeek.taxonomy/platform-layer
+  removed: []
