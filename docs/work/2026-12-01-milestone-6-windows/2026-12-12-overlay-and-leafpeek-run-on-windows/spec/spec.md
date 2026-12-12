@@ -299,24 +299,27 @@ covers it". The Mac does this with a covered check and two placements (mac/overl
   controls directly above drawing. A click on the game cannot put it above a topmost window, so nothing flickers.
 - **Covered**: both windows not topmost, placed directly above the game and below whatever covers it. With `R` the first window
   above the game that is not ours (walking upwards from the game with `GetWindow(..., GW_HWNDPREV)`, skipping our own),
-  `SetWindowPos(controls, R, ...)` (which places our window directly beneath `R`) and `SetWindowPos(drawing, controls, ...)`, each
-  with `SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER`. Nothing moves when our windows already lie directly above
-  the game in that order.
+  `SetWindowPos(controls, R, ...)` (which places our window directly beneath `R`, and makes a topmost one of ours ordinary:
+  measured, implement round 3) and `SetWindowPos(drawing, controls, ...)`, each with `SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE |
+  SWP_NOOWNERZORDER`. Nothing moves when our windows already lie directly above the game in that order, and controls is topmost
+  or not as the placement wants.
 - **Covered, and `R` is topmost** (the taskbar over the edge of a game in a window, or an always-on-top program; review 1,
   finding 8): placing our window beneath a topmost `R` makes ours topmost too, so as built (review 1, fix 1, measured in
   implement round 2) controls is placed beneath `R` and then given `HWND_NOTOPMOST`, which puts a topmost window at the top of
   the windows that are not: directly above the game, even once a click raised the game there, and still beneath `R`; drawing
   goes after controls. `HWND_NOTOPMOST` alone does nothing to a window that is already not topmost, and `HWND_TOP` did not move
-  a window of a program not in the foreground. Whether `R` is topmost
-  is read from `WS_EX_TOPMOST` in the `GWL_EXSTYLE` value the walk already reads. Which of the three placements applies is a pure
+  a window of a program not in the foreground. Whether `R` is topmost is read from `WS_EX_TOPMOST` in the `GWL_EXSTYLE` value
+  the walk already reads, for hidden windows too. A game that is itself topmost has only topmost windows above it; then ours go
+  beneath `R` and stay topmost (review 2, fix 3), since not topmost would put them beneath the game. Which of the three placements applies is a pure
   function over the walk's records, tested anywhere.
 - **The covered check** (the survey's point 3, made pure): walking `GW_HWNDPREV` upwards from the game, the game is covered when
   any window that is not ours is visible (`IsWindowVisible`), not minimized, not cloaked, does not let clicks through (no
   `WS_EX_TRANSPARENT` in `GetWindowLongPtrW(GWL_EXSTYLE)`: other click-through overlays, such as Discord's and Steam's, cover
   nothing), and overlaps the game's drawing area by at least 8 pixels each way (the Mac's 8 points, mac/windows.py:131). Its
   rectangle is `DWMWA_EXTENDED_FRAME_BOUNDS`, the visible window, as part 1 uses for the game. The walk takes at most 1,000 steps
-  and treats a handle that has gone during the walk as the end of the list: `GetWindow`'s documentation warns that a loop can run
-  forever or meet a destroyed window. Each window is read through records (handle, visible, minimized, cloaked, click-through,
+  and stops at a handle that has gone during the walk (`GetWindow` gives 0 for it, as at the top, and `IsWindow` tells them
+  apart) or one met twice: `GetWindow`'s documentation warns that a loop can run forever or meet a destroyed window. A walk
+  stopped by any of these did not reach the top, and the placement before it is kept (logged once). Each window is read through records (handle, visible, minimized, cloaked, click-through,
   topmost, rectangle), and the decision is a pure function over them, tested with made-up records anywhere.
 
 When the game is covered and the player clicks it, the game rises above our windows (now not topmost) until the next drawing, at
@@ -594,8 +597,10 @@ the line is not added and the implement record says why.
    `MK_LBUTTON` end a drag with `done`; the drag floor is on from the press until the drag ends.
 4. Pure tests of the covered check with made-up records: a visible, opaque window above the game overlapping it by 8 pixels
    each way covers it; 7 pixels, a click-through window, a cloaked one, a minimized one, an invisible one or one of ours do not;
-   the walk stops at 1,000 steps and at a window that has gone; the reference `R` is the first window above the game that is not
-   ours, and is never the game; when `R` is topmost the placement is `HWND_NOTOPMOST` alone, with no window named.
+   the walk stops at 1,000 steps, at a window met twice and at a window that has gone (`IsWindow`), and none of these counts as
+   reaching the top; the reference `R` is the first window above the game that is not ours, and is never the game; when `R` is
+   topmost and the game is not, the placement is `NotTopmost(R)`: beneath `R`, then `HWND_NOTOPMOST`; over a topmost game it is
+   `Beneath(R)`, topmost too.
 5. A test with a fake user32 shows every call that changes a window receives only the canvas's own handles; `_act` raises for
    any other handle, for the game's handle in any argument, and for an "insert after" that is not ours, `HWND_TOPMOST`,
    `HWND_NOTOPMOST` or this drawing's reference; the game's handle appears only in question calls (`GetWindow`,

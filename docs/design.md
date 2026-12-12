@@ -428,8 +428,9 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     topmost (an always-on-top program, or the taskbar), ours are placed beneath it, which makes them topmost, and then made not
     topmost, which puts them at the top of the windows that are not: above the game even once a click raised it there, and
     still beneath the topmost window. (`HWND_NOTOPMOST` does nothing to a window already not topmost, and `HWND_TOP`, measured,
-    did not move a window of a program not in the foreground.) Whether a window is topmost is read for hidden ones too. A walk
-    up the windows that does not reach the top (1000 windows, or one met twice) keeps the placement before it, and a placement
+    did not move a window of a program not in the foreground.) Whether a window is topmost is read for hidden ones too. Over a
+    game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
+    the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
     ever asked about.
   - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with

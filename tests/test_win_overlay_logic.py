@@ -18,7 +18,7 @@ from leafpeek.platform.win.windows import Seen
 GAME, COVER, OTHER = 7000, 7100, 7200
 AREA = Rect(100, 50, 400, 300)
 CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindowIndirect", "DestroyWindow", "SetCapture"}
-QUESTIONS = {"GetWindow", "GetWindowLongPtrW", "IsIconic", "IsWindowVisible", "DwmGetWindowAttribute", "look"}
+QUESTIONS = {"GetWindow", "GetWindowLongPtrW", "IsIconic", "IsWindow", "IsWindowVisible", "DwmGetWindowAttribute", "look"}
 
 
 class WindowClass(ctypes.Structure):
@@ -195,6 +195,10 @@ class FakeUser:
         self.calls.append(("GetWindow", handle_of(handle)))
         return self.above.get(handle_of(handle), 0)
 
+    def IsWindow(self, handle):
+        self.calls.append(("IsWindow", handle_of(handle)))
+        return self.records.get(handle_of(handle), {}).get("exists", True)
+
     def IsWindowVisible(self, handle):
         self.calls.append(("IsWindowVisible", handle_of(handle)))
         return self.records.get(handle_of(handle), {}).get("visible", True)
@@ -278,8 +282,8 @@ def test_not_covered_both_are_topmost_controls_above_drawing_and_shown_without_a
 def test_covered_they_lie_beneath_the_window_above_the_game_and_never_name_the_game(made):
     made.system.user.chain(COVER)
     made.show(GAME_WINDOW, [])
-    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER),
-                                (made.drawing_window, made.controls_window)]
+    # a topmost window of ours placed beneath an ordinary one becomes ordinary: nothing is needed first (implement round 3)
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
     assert all(GAME not in c[1:] for c in made.calls.named(*CHANGING))
 
 
@@ -289,8 +293,23 @@ def test_covered_by_a_topmost_window_they_go_beneath_it_then_to_the_top_of_the_w
     made.show(GAME_WINDOW, [])
     # Beneath the topmost cover they became topmost; not topmost then puts them at the top of the windows that are not, which
     # brings them back above a game that was clicked (not topmost alone does nothing to a window already not topmost).
-    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER),
-                                (made.controls_window, HWND_NOTOPMOST), (made.drawing_window, made.controls_window)]
+    assert placements(made) == [(made.controls_window, COVER), (made.controls_window, HWND_NOTOPMOST),
+                                (made.drawing_window, made.controls_window)]
+
+
+def test_over_a_topmost_game_they_lie_beneath_the_topmost_cover_and_are_never_made_not_topmost(made):
+    made.system.user.chain(COVER)
+    made.system.user.records[COVER] = {"style": overlay.WS_EX_TOPMOST}
+    made.system.user.records[GAME] = {"style": overlay.WS_EX_TOPMOST}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
+
+
+def test_directly_above_the_game_but_topmost_when_they_should_not_be_they_are_placed_again(made):
+    made.system.user.chain(made.drawing_window, made.controls_window, COVER)
+    made.system.user.records[made.controls_window] = {"style": overlay.WS_EX_TOPMOST}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
 
 
 def test_beneath_a_topmost_cover_and_already_directly_above_the_game_nothing_moves(made):
@@ -304,8 +323,8 @@ def test_a_hidden_topmost_window_first_above_the_game_is_read_as_topmost(made):
     made.system.user.chain(OTHER, COVER)
     made.system.user.records[OTHER] = {"visible": False, "style": overlay.WS_EX_TOPMOST}
     made.show(GAME_WINDOW, [])
-    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, OTHER),
-                                (made.controls_window, HWND_NOTOPMOST), (made.drawing_window, made.controls_window)]
+    assert placements(made) == [(made.controls_window, OTHER), (made.controls_window, HWND_NOTOPMOST),
+                                (made.drawing_window, made.controls_window)]
 
 
 def test_a_walk_cut_short_keeps_the_placement_before_it(made):
@@ -317,6 +336,18 @@ def test_a_walk_cut_short_keeps_the_placement_before_it(made):
     made.system.user.above = {GAME + i: GAME + i + 1 for i in range(2000)}  # longer than the walk's limit
     made.show(GAME_WINDOW, [])
     assert placements(made) == []
+    made.system.user.above = {GAME: COVER}
+    made.system.user.records[COVER] = {"exists": False}  # gone during the walk: GetWindow gives 0, as at the top
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
+
+
+def test_a_walk_cut_short_is_logged_once(made, caplog):
+    made.system.user.above = {GAME: COVER, COVER: OTHER, OTHER: COVER}
+    with caplog.at_level(logging.INFO, "leafpeek"):
+        for _ in range(3):
+            made.show(GAME_WINDOW, [])
+    assert caplog.text.count("could not all be read") == 1
 
 
 def test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_again_next_time(made, caplog):
@@ -324,13 +355,12 @@ def test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_aga
     made.system.own.refused_after.add(COVER)
     with caplog.at_level(logging.DEBUG, "leafpeek"):
         made.show(GAME_WINDOW, [])
-    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER)]
+    assert placements(made) == [(made.controls_window, COVER)]
     assert "placed again at the next drawing" in caplog.text
     made.calls.clear()
     made.system.own.refused_after.clear()
     made.show(GAME_WINDOW, [])
-    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER),
-                                (made.drawing_window, made.controls_window)]
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
 
 
 def test_a_click_through_or_small_window_above_does_not_cover_the_game(made):

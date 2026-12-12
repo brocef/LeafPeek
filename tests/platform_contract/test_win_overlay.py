@@ -212,6 +212,24 @@ def test_covered_by_another_window_of_the_stand_in_s_program_they_lie_between_an
     assert topmost(canvas._drawing.handle) and topmost(canvas._controls.handle)
 
 
+def test_covered_by_an_ordinary_window_they_return_from_beneath_the_stand_in_to_directly_above_it(standin, canvas):
+    """The usual case with the real game (review 2, fix 4): the window above it is an ordinary one (another program's, or its
+    own hidden IME window). Ours, put at the bottom, which changes only our own windows and leaves the order a click on the game
+    leaves, are placed directly above the stand-in again at the next drawing: placing beneath an ordinary window lifts them,
+    from a program that is not in the foreground."""
+    screen = standin.window.screen
+    assert standin.ask(f"cover {screen.x} {screen.y} {screen.width // 2} {screen.height}") == "ok"
+    drawn(canvas, standin)
+    ours = [canvas._drawing.handle, canvas._controls.handle]
+    assert above(standin.main, 2) == ours and not topmost(ours[0]) and not topmost(ours[1])
+    user32 = _user32()
+    for handle in ours:  # our own windows only
+        assert user32.SetWindowPos(handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+    assert ours[1] not in above(standin.main, 1000)
+    drawn(canvas, standin)
+    assert above(standin.main, 2) == ours and not topmost(ours[0]) and not topmost(ours[1])
+
+
 def test_beneath_a_topmost_window_they_lie_above_the_stand_in_and_return_there_from_beneath_it(standin, canvas, monkeypatch):
     """Another program's always-on-top window over part of the game (review 1, fix 1). Ours lie directly above the stand-in, not
     topmost, beneath the topmost window.
@@ -232,7 +250,7 @@ def test_beneath_a_topmost_window_they_lie_above_the_stand_in_and_return_there_f
     assert above(standin.main, 2) == ours and not topmost(ours[0]) and not topmost(ours[1])
     assert top and topmost(top) and top in above(ours[1], 1000)  # the topmost window covers ours too
 
-    monkeypatch.setattr(stacking, "placement", lambda is_covered, ref: stacking.NotTopmost(top))
+    monkeypatch.setattr(stacking, "placement", lambda *given: stacking.NotTopmost(top))
     user32 = _user32()
     for handle in ours:  # our own windows only
         assert user32.SetWindowPos(handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)

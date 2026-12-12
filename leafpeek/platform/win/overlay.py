@@ -272,6 +272,7 @@ class WinCanvas(Canvas):
         self._own: set[int] = set()
         self._game: int | None = None  # the game's handle while a drawing runs, refused in every call that changes a window
         self._reference: int | None = None  # the window above the game found in this drawing: the one allowed "insert after"
+        self._told_walk = False  # a walk cut short was logged: said once per canvas
         self._drag = mouse.Drag()
         self._raised: BaseException | None = None  # Ctrl+C or another exit that arrived inside the window procedure
         self._shapes: tuple = ()
@@ -450,33 +451,37 @@ class WinCanvas(Canvas):
         return stacking.Above(handle, visible=True, minimized=bool(user.IsIconic(handle)), cloaked=bool(cloaked.value),
                               click_through=bool(style & WS_EX_TRANSPARENT), topmost=bool(style & WS_EX_TOPMOST), rect=rect)
 
+    def _topmost(self, handle: int) -> bool:
+        return bool((self._sys.user.GetWindowLongPtrW(handle, GWL_EXSTYLE) or 0) & WS_EX_TOPMOST)
+
     def _stack(self, game: int, area: Rect) -> None:
         user = self._sys.user
-        above, complete = stacking.walk(game, lambda handle: _number(user.GetWindow(handle, GW_HWNDPREV)) or 0)
-        if not complete:
-            return  # what lies beyond is unknown: the placement before it is kept, and the next drawing walks again
+        above, complete = stacking.walk(game, lambda handle: _number(user.GetWindow(handle, GW_HWNDPREV)) or 0,
+                                        lambda handle: bool(user.IsWindow(handle)))
+        if not complete:  # what lies beyond is unknown: the placement before it is kept, and the next drawing walks again
+            if not self._told_walk:
+                self._told_walk = True
+                log.info("the windows above the game could not all be read (a window gone meanwhile, or more than %d); the "
+                         "overlay stays where it was until they can (said once)", stacking.LONGEST)
+            return
         records = [self._read(handle) for handle in above if handle not in self._own]
-        placed = stacking.placement(stacking.covered(area, records, self._own), stacking.reference(records, self._own, game))
+        placed = stacking.placement(stacking.covered(area, records, self._own), stacking.reference(records, self._own, game),
+                                    self._topmost(game))
         drawing_window, controls_window = self._drawing.handle, self._controls.handle
         if isinstance(placed, stacking.Topmost):
             self._act("place", drawing_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)
             self._act("place", controls_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)  # the last placed lies highest
             return
-        if stacking.in_place(above, drawing_window, controls_window):
+        if stacking.in_place(above, drawing_window, controls_window, self._topmost(controls_window), placed):
             return
-        if isinstance(placed, stacking.NotTopmost) and placed.handle is None:
-            # Nothing named to place them beneath: topmost, then not topmost, which puts a topmost window at the top of the
-            # windows that are not.
-            self._act("place", controls_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)
-        else:
-            # Not topmost first, or "beneath R" alone would leave a topmost window of ours topmost.
-            self._act("place", controls_window, HWND_NOTOPMOST, 0, 0, 0, 0, PLACE)
-            self._reference = placed.handle
-            if not self._act("place", controls_window, placed.handle, 0, 0, 0, 0, PLACE):  # directly beneath R
-                # R may have gone since the walk. Nothing more is moved: the next drawing finds ours out of place and places
-                # them again.
-                log.debug("the overlay could not be placed (error %s); placed again at the next drawing", self._sys.last_error())
-                return
+        # Directly beneath R, and topmost or not as R is: a topmost window of ours placed beneath an ordinary one becomes
+        # ordinary (measured, implement round 3), so nothing is needed first.
+        self._reference = placed.handle
+        if not self._act("place", controls_window, placed.handle, 0, 0, 0, 0, PLACE):
+            # R may have gone since the walk. Nothing more is moved: the next drawing finds ours out of place and places them
+            # again.
+            log.debug("the overlay could not be placed (error %s); placed again at the next drawing", self._sys.last_error())
+            return
         if isinstance(placed, stacking.NotTopmost):
             # R is topmost, so beneath it ours became topmost too. Not topmost puts them at the top of the windows that are
             # not, still beneath R: above the game even once a click raised it there. (HWND_NOTOPMOST does nothing to a
@@ -484,7 +489,6 @@ class WinCanvas(Canvas):
             # is not in the foreground: so neither alone brings ours back above a game that rose above them.)
             self._act("place", controls_window, HWND_NOTOPMOST, 0, 0, 0, 0, PLACE)
         self._act("place", drawing_window, controls_window, 0, 0, 0, 0, PLACE)
-
     # The mouse (spec decision 2)
 
     def _procedure(self, window, message, wparam, lparam):
