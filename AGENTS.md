@@ -33,7 +33,10 @@ Run `tcw validate` before committing.
 ## Development
 
 - Use the virtual environment in `.venv/` (set up as the README says; it must be a Python that includes Tk,
-  for the label window). Run `.venv/bin/pytest` after every change.
+  for the label window). Run `.venv/bin/pytest` after every change (on Windows, `.venv\Scripts\pytest`).
+- On Windows the tests choose their temporary folder themselves (`C:\Temp\leafpeek-tests`, outside the home folder), so no
+  setting is needed. No test sends a console control event (Ctrl+C or Ctrl+Break) or uses `os.kill`; a test that must know
+  whether a program it started still runs uses `tests/system_help.alive`.
 - Tests that need the running game, and the project owner at the Mac, are skipped unless `LEAFPEEK_LIVE=1`
   is set (for example `LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract`). Only run them when the
   project owner says the game is open.

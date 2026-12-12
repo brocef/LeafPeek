@@ -322,6 +322,36 @@ Every skip reason on Windows (the same in all three runs):
 
 The Mac half of this step (`.venv/bin/pytest`, check-rules, `tcw validate`) is lp-mac's.
 
+## Step 11: Documentation Sync and the records
+
+Written by hand. lp-mac runs `tcw validate`.
+
+- `docs/design.md`:
+  - Section 5: the `Processes`/`Child` and `StopRequests` interfaces, chosen inside the platform layer with no capture
+    package. "Process group", "job object" and "console control event" are defined, with the POSIX and Windows
+    implementations of each. `system_name()` and `system_details()` are the one way to describe the system.
+  - Section 12.5: what is built on Windows is the job object, which also ends the plugin's programs if LeafPeek is ended. A
+    program leaves only on purpose (its own session, or breakaway), and plugins never get console control events.
+  - Section 14.4:
+    - the whole suite runs on Windows, and there the tests choose `C:\Temp\leafpeek-tests` themselves;
+    - the boundary test's rules: system calls, console events in tests, encoding, pictures, and the start rule, with
+      desktop.py's one exception.
+- `docs/displays.md`:
+  - host-process: on Windows, Ctrl+Break to a host started in a new process group does what SIGTERM does, and a program
+    without a console closes the input instead;
+  - browser-share's readers: Ctrl+Break on Windows.
+- `docs/plugins.md`: the job object, `TerminateJobObject`, ending when LeafPeek itself is ended, and leaving only with
+  `CREATE_BREAKAWAY_FROM_JOB` (step 1 found breakaway allowed).
+- `README.md`: the "Development" sentence of step 6 checked; nothing else.
+- `AGENTS.md` ("Development"; CLAUDE.md is a link to it):
+  - `.venv\Scripts\pytest` on Windows;
+  - the tests choose their temporary folder there;
+  - no test sends a console control event or uses `os.kill` (`tests/system_help.alive` instead).
+- Records:
+  - `host/manage-apps` and `host/process` descriptions with the wording of the spec's "Capability changes"; status
+    unchanged.
+  - `taxonomy/platform-layer`: part 3 had not set it yet, so it now reads the spec's sentence exactly.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

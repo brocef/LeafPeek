@@ -109,7 +109,7 @@ It opens no port. It talks only through its standard input and output, in messag
 | `G` | out | `{"id": …, "plugin": …, "html": …}`, or `{"id": …, "plugin": …, "problem": …}` |
 | `E` | out | `{"problem": …}`: something sent in was refused; the process goes on, unless it ends with 2 just after |
 
-When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. A message over 64 MB, or of an unknown kind, ends it with 2, and so does nobody reading its output any more. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
+When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does nobody reading its output any more. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
 
 ## Sharing the game once, for readers that come and go
 
@@ -123,7 +123,7 @@ leafpeek browser-app                          # LeafPeek and its plugins, readin
 ```
 
 The share (port 8772, `--port`) only serves its page and holds the latest picture in memory; it reads nothing, so changing
-LeafPeek never needs it restarted, and the readers can be stopped (Ctrl+C, or SIGTERM) and started again at any time. If the
+LeafPeek never needs it restarted, and the readers can be stopped (Ctrl+C, or SIGTERM; on Windows, Ctrl+Break) and started again at any time. If the
 share itself is started again, its page keeps the game shared and goes on sending. When the game's window does not change, the
 browser sends no new picture, so the page sends the last one again each second; the check's summary says how many of those it
 read. Pictures older than 5 seconds are never given out.
