@@ -625,3 +625,38 @@ def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog)
         assert "the host's own thread was still busy 0.5 seconds after it was asked to stop; stopping anyway" in caplog.text
     finally:
         release.set()
+
+
+def test_a_step_released_after_the_plugins_were_closed_starts_and_ends_nothing(tmp_path, monkeypatch, caplog):
+    """Review round 2: a step held past STOP_WAIT goes on after `close` has ended the plugins. It must leave them as they are:
+    no plugin started again, none said to have crashed, none ended a second time."""
+    from leafpeek.host import host as hosting
+
+    monkeypatch.setattr(hosting, "STOP_WAIT", 0.5)
+    caplog.set_level("INFO", "leafpeek")
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    real = host._step
+    held, release, done = threading.Event(), threading.Event(), threading.Event()
+
+    def step(now):
+        started = [p for p in host._plugins.all if p.on]
+        if started and all(p._process for p in started) and not held.is_set():  # every plugin running: hold this step
+            held.set()
+            release.wait(30)
+            real(time.monotonic())
+            done.set()
+            return
+        real(now)
+
+    monkeypatch.setattr(host, "_step", step)
+    host.start()
+    try:
+        assert held.wait(20)
+        host.stop()  # waits 0.5 s for the held step, then ends the plugins
+        before = {p.manifest.name: p._process for p in host._plugins.all}
+        caplog.clear()
+    finally:
+        release.set()
+    assert done.wait(10)
+    assert {p.manifest.name: p._process for p in host._plugins.all} == before
+    assert not [r.getMessage() for r in caplog.records if any(w in r.getMessage() for w in ("crashed", "started", "failed"))]

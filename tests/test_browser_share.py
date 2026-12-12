@@ -85,7 +85,7 @@ def until(condition, seconds=10.0):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if condition():
-            return
+            return True
         time.sleep(0.05)
     raise AssertionError("not in time")
 
@@ -288,7 +288,7 @@ def test_the_share_stops_cleanly_when_asked_to_stop(tmp_path):
             except OSError:
                 return False
 
-        until(answers, 20)  # it answers only once its stop handler is in place
+        assert until(answers, 20)  # it answers only once its stop handler is in place
         share.ask_to_stop()
         assert share.wait(10) == 0
     finally:

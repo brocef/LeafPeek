@@ -377,8 +377,10 @@ class _Process:
         every program still in its group (its process group; on Windows, its job object) is ended, before the program is reaped,
         for at most ENDED_WAIT seconds: a program the system could not end is left, with a warning, and the host goes on. One
         run's `running` and `end` are only ever called from one thread at a time (the host's step; the thread `Running.turn` starts
-        after `_forget`; or `Plugins.close` after the host's thread has stopped; or `__init__`, when it fails to finish starting the
-        run, before anything else has it), so nothing reaps it between the two."""
+        after `_forget`; or `Plugins.close`, once the host's thread has stopped or the host has stopped waiting for it, after
+        STOP_WAIT: a step still going on then returns at once from `Plugins.step` and `Running.step`, which check `closed`, so it
+        neither starts nor ends a run; or `__init__`, when it fails to finish starting the run, before anything else has it), so
+        nothing reaps it between the two."""
         with self._changed:
             self._ending = True  # a goodbye already waiting is still written first
             self._changed.notify()
@@ -414,6 +416,7 @@ class Running:
         self._events: Subscription | None = None
         self._folder = data_folder
         self._process: _Process | None = None
+        self.closed = False  # set by Plugins.close: from then on `step` touches nothing
         self._crashes: deque[float] = deque()
         self._start_at = self._started_at = 0.0
 
@@ -514,7 +517,7 @@ class Running:
         return process
 
     def step(self, now: float, state: bytes) -> None:
-        if not self.on:
+        if self.closed or not self.on:  # closed: the host stopped waiting for a step still going on (host.STOP_WAIT)
             return
         if self._process and (self._process.stuck or not self._process.running):
             if self._process.stuck:
@@ -598,11 +601,17 @@ class Plugins:
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""
+        if self._closed:  # a step the host stopped waiting for (host.STOP_WAIT), going on after `close`: it touches nothing
+            return
         message = json.dumps({"type": "state", **plain(state)}).encode() + b"\n"
         for plugin in self.all:
+            if self._closed:
+                return
             try:
                 plugin.step(now, message)
             except Exception as error:
+                if plugin.closed:
+                    return
                 log.exception("the plugin %s failed", plugin.manifest.name)
                 plugin.crashed(now, f"failed: {error}")
 
@@ -611,6 +620,8 @@ class Plugins:
         if self._closed:
             return
         self._closed = True
+        for plugin in self.all:  # first, so that a step still going on starts and ends nothing from here on
+            plugin.closed = True
         running = [(p, p._process) for p in self.all if p._process]
         for _, process in running:
             process.ask_to_end()

@@ -429,6 +429,35 @@ Each fix is listed with its test. "Fails before" means the test fails with the f
 Windows after these fixes, the whole suite twice as in step 10: 1903 passed and 231 skipped both times (the skip reasons as in step
 10), and check-rules exits 0. Each run wrote in a `run-*` folder of its own under `C:\Temp\leafpeek-tests`.
 
+## Finishing two fixes, after review round 2
+
+1. **Fix 5 everywhere:** the test program in `test_a_stoppable_program_asked_to_stop_runs_its_handler` (test_processes.py)
+   now appends to a list in its stop handler, as LeafPeek's own programs do.
+2. **Fix 16 without two threads on the plugins:**
+   - `Plugins.close` first sets `closed` on every plugin.
+   - `Plugins.step` returns at once when it is closed, before each plugin and after a plugin's failure, and `Running.step`
+     does the same. So a step the host stopped waiting for, going on after `close`, starts no run, ends none and calls no
+     run crashed.
+   - `_Process.end`'s docstring says so.
+   - `test_a_step_released_after_the_plugins_were_closed_starts_and_ends_nothing` (test_host.py): a step held past
+     `STOP_WAIT` and released after `close` leaves every plugin's run as it was, and nothing is logged as crashed, failed
+     or started. Without the change, every plugin's run is forgotten as crashed.
+3. **test_browser_share.py:** `assert until(answers, 20)`. That file's `until` now returns `True`; it still raises when
+   time runs out.
+4. **base.py `Child.end_all`:** the docstring names the Windows case for `False` (Windows refused `TerminateJobObject`;
+   the job is still closed).
+
+Windows, the whole suite twice: 1904 passed, 230 skipped and 1 failed both times; check-rules exits 0. One skip fewer because the
+game was open, so `test_win_windows`'s check of the game's window ran. The failure is
+`test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size`.
+- It fails the same way with this round's plugins.py change taken out, and it passed in every earlier run of this code
+  (94bc7e5, both runs).
+- The plugin writes 20 MB to standard error before it reads its input. The host turns it off as stuck when reading that takes
+  more than 10 s, because the plugin's input pipe fills meanwhile.
+- With the stuck limit raised, reading it took 12.7 s during these runs. Writing the log alone takes 3.6 s for 20,000 lines.
+- The machine was busier than in earlier runs: the game was open, and four shells left by the tools were each using a whole
+  processor.
+- So the test runs close to its limit on this computer. It is not a fault of this change.
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

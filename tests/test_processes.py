@@ -111,13 +111,13 @@ def test_end_all_after_something_else_reaped_the_program_says_so(tmp_path):
 def test_a_stoppable_program_asked_to_stop_runs_its_handler(tmp_path):
     ready, saved = tmp_path / "ready.txt", tmp_path / "saved.txt"
     command = program(tmp_path, "stoppable", f"""
-        import sys, threading
+        import sys, time
         from leafpeek import platform
-        stop = threading.Event()
-        platform.stop_requests().handle(stop.set)
+        asked = []  # a stop request's handler takes no lock (StopRequests.handle)
+        platform.stop_requests().handle(lambda: asked.append(True))
         open(r"{ready}", "w", encoding="utf-8").write("ready")
-        while not stop.wait(0.1):
-            pass
+        while not asked:
+            time.sleep(0.1)
         open(r"{saved}", "w", encoding="utf-8").write("saved")
         sys.exit(130)
     """)

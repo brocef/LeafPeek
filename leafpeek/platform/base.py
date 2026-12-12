@@ -193,7 +193,9 @@ class Child(ABC):
     @abstractmethod
     def end_all(self) -> bool:
         """Ends every program still in its group, itself too if it still runs. Safe to repeat. False only when the group could
-        not be ended (on POSIX, when something other than LeafPeek reaped the program, so its group's number may be another's)."""
+        not be ended: on POSIX, when something other than LeafPeek reaped the program, so its group's number may be another's; on
+        Windows, when Windows refused to end the job (TerminateJobObject failed; the job is still closed, which ends its programs
+        once nothing else holds it)."""
 
     @abstractmethod
     def ask_to_stop(self) -> None:
