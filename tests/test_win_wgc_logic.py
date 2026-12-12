@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from leafpeek.platform.base import Size
-from leafpeek.platform.win.capture import Replaced
+from leafpeek.platform.win.session import Replaced
 from leafpeek.platform.win.wgc import Held, Newest
 
 

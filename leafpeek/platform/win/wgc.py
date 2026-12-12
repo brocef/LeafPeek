@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek.platform.base import Size
-from leafpeek.platform.win.capture import Replaced
+from leafpeek.platform.win.session import Replaced
 
 BUFFERS = 2  # the frame pool's buffers: the newest picture held, and one for Windows to fill
 SESSION_TYPE = "Windows.Graphics.Capture.GraphicsCaptureSession"
