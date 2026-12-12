@@ -70,8 +70,15 @@ REFUSED: list[str] = []  # every change the guard refused in this session, for t
 _reported = [0]  # how many of them a test has already failed for
 
 
-def _inside(path: str, base: str) -> bool:
-    return os.path.commonpath([path, base]) == base
+def _inside(path: str, base: str, paths=os.path) -> bool:
+    r"""Whether `path` is `base` or inside it. Letter case is compared as the system does (on Windows `C:\Users` and
+    `c:\users` are one folder), and paths that cannot share a folder (on different drives, or one written `\\?\C:\...`)
+    are not inside one another. `paths` is `os.path`; a test gives `ntpath`."""
+    path, base = paths.normcase(path), paths.normcase(base)
+    try:
+        return paths.commonpath([path, base]) == base
+    except ValueError:
+        return False
 
 
 # What the write guard protects, as real paths (symbolic links resolved), worked out once in pytest_configure.

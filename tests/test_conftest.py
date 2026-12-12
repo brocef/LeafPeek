@@ -2,6 +2,7 @@
 refuse any change the limit's code would make outside the tests' temporary folders, and any write in the owner's folders or in
 the home folder outside the repository; and a thread that is refused, or does not end, fails its test or the whole run."""
 
+import ntpath
 import os
 import shutil
 import sqlite3
@@ -319,3 +320,11 @@ def test_it(at_the_end):
 """)
     assert result.ret == 0, result.stdout.str()
     assert result.parseoutcomes() == {"passed": 1}, result.stdout.str()
+
+
+def test_the_guard_compares_windows_paths_ignoring_letter_case_and_without_error_across_drives():
+    assert conftest._inside(r"C:\Users\Owner\LeafPeekData\x", r"c:\users\owner\leafpeekdata", paths=ntpath)
+    assert conftest._inside(r"C:\Users\Owner\LeafPeekData", r"C:\Users\Owner\LeafPeekData", paths=ntpath)
+    assert not conftest._inside(r"D:\data", r"C:\Users\Owner", paths=ntpath)
+    assert not conftest._inside(r"\\?\C:\Temp\x", r"C:\Users\Owner", paths=ntpath)
+    assert not conftest._inside(r"C:\Users\Owner2", r"C:\Users\Owner", paths=ntpath)
