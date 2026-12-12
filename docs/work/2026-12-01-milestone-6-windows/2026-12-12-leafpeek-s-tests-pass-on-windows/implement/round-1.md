@@ -317,7 +317,8 @@ Every skip reason on Windows (the same in all three runs):
 - `leafpeek.cli.main` writes UTF-8: `test_output_that_is_not_ascii_is_written_as_utf_8_whatever_the_system_s_encoding`.
 - tools/moments.py and tools/build_templates.py raise `OSError` on a failed picture write. `pictures.write` raising is
   covered by `test_a_write_that_cannot_be_done_raises_os_error`, and test_build_templates.py's builds write through it. No
-  test makes either command's write fail.
+  test makes either command's write fail. This is deliberate (agreed with lp-mac): both commands only let `pictures.write`'s
+  error through, and that error is tested.
 - The recording header's `platform` and `os` come from the platform layer: test_recording.py's header test.
 
 The Mac half of this step (`.venv/bin/pytest`, check-rules, `tcw validate`) is lp-mac's.
