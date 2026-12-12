@@ -10,6 +10,15 @@ leafpeek/host/plugins.py:404, and `start_new_session` at :244). This part makes 
 need the owner's recordings or the live game skipped as on any computer that lacks them, and fixes the code those tests show
 does not work on Windows.
 
+This part also owns tests/conftest.py on Windows, and fixes the bugs outside the platform layer that building part 1 (the
+Windows platform layer) finds, so part 1 stays about the platform layer (parent request, "Added 2026-12-12").
+
+Known already: tests/conftest.py refuses to start on Windows, because Python's default temporary folder there
+(`%LOCALAPPDATA%\Temp`) is inside the home folder, and the guard refuses to run with the temporary folder inside the home
+folder. The Windows session found this; the workaround until this part settles it is to point `TMPDIR`, `TEMP` and `TMP` at a
+folder outside the home folder, for example `C:\Temp\leafpeek-tests`. This part decides whether that stays a documented
+setting or the guard chooses such a folder itself, without loosening the guard.
+
 ## Product changes
 
 None for players directly; the engine and tools already run on any system in principle. Contributors can run the tests on

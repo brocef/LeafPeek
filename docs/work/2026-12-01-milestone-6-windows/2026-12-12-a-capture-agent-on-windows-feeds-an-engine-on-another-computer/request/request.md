@@ -24,3 +24,10 @@ Design section 2: the agent sends only to an address the user configured, and ac
 ## References
 
 - docs/design.md 5.5 and 14.4 ("Remote tests").
+
+## Added 2026-12-12
+
+The capture agent must report which computer its pictures come from (`leafpeek.platform.here()` on the agent's computer:
+`"windows"` here), and the engine's frame-stream input sets its `FrameInput.pictures_from` from that report. That field and
+`here()` come from leafpeek.work/2026-12-12-development-plugin-a-task-file-can-say-which-computer-it-is-for-mac-windows-or-any-and-the-panel-shows-only;
+no second way of saying it is added.

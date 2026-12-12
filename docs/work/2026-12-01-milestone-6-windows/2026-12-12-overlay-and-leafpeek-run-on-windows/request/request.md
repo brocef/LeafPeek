@@ -15,6 +15,9 @@ without taking focus.
 - Changed: on Windows, `leafpeek run` starts, runs plugins, and draws their shapes, buttons and the settings window over the
   game, as on a Mac.
 - Changed: the Development plugin's tasks can be collected on Windows.
+- Changed: docs/recordings.md says how to watch `tasks/events.jsonl` on Windows ("Watching for results": Git Bash's `tail -F`
+  as written, or PowerShell's `Get-Content -Wait -Tail 0`). This paragraph moved here from part 1 (the platform layer), because
+  nothing can be collected on Windows until this part lands (parent request, "Added 2026-12-12").
 
 ## Out of scope
 

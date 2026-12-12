@@ -1661,6 +1661,7 @@ LeafPeek runs each plugin and each third-party extension in its own process, so 
 ## 17. Milestones
 
 Each milestone's "done when" must be met in full before the next starts.
+One exception: on 2026-12-12 the owner put Windows (milestone 6) ahead of milestones 4 and 5, so its work starts now.
 
 ### Milestone 0 — Investigation and recording tools
 
@@ -1753,6 +1754,9 @@ Windows platform layer and Windows font set.
 
 **Done when** the platform contract tests and the frame tests pass on Windows, and a capture agent on Windows
 feeds an engine on another computer.
+
+It was started ahead of milestones 4 and 5 at the owner's request (2026-12-12), but it cannot be closed until the capture
+agent and frame stream of milestone 4 exist, because its "done when" needs a capture agent on Windows.
 
 Chat reading is not scheduled. It needs its own design first (section 18).
 

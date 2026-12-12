@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/tools/check-rules
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

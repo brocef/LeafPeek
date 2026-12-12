@@ -28,7 +28,7 @@ each is its own part of the milestone. Hotkeys (deferred on Mac too).
 - The rules of design section 2: never open the game's process or ask anything about it but its windows; never send it input.
 - The Mac's tests must keep passing; Windows modules must import safely on a Mac or not be imported there.
 - Steps that need the owner at the Windows PC (minimizing the game, changing display scaling, windowed mode, the launcher) are
-  named in the plan.
+  in the QA plan; the build itself needs no owner (plan review 1, 2026-12-12).
 
 ## References
 
