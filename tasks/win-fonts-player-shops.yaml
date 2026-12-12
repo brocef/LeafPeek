@@ -1,0 +1,13 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-fonts-player-shops/ in the data folder, named win-fonts-player-shops-1, win-fonts-player-shops-2, ...
+title: "Fonts: other players' shops"
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-find-out-whether-windows-needs-its-own-font-set-from-pictures-taken-on-windows
+kind: capture
+platform: windows
+amount: 4
+delay: 3
+instructions: |
+  Open another player's shop, then move the pointer off the shop window (onto the scene, not over any row) before the
+  picture is taken. Press Capture; the panel counts down 3 seconds. Do this for 4 different shops, choosing shops with many
+  rows and long item names, ideally ones with "Very", "Axe", "Yellow", "Maple", "Zombie", "Mixed" or "Sword" in them, and
+  at least one sold row.

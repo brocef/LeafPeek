@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-fonts-gain-messages/ in the data folder, named win-fonts-gain-messages-1, win-fonts-gain-messages-2, ...
+title: "Fonts: EXP, meso and item gains"
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-find-out-whether-windows-needs-its-own-font-set-from-pictures-taken-on-windows
+kind: recording
+platform: windows
+amount: 1
+seconds: 180
+instructions: |
+  Go where you can fight monsters that drop mesos and items. Press Start Recording. Fight for about 2 minutes, picking up
+  the mesos and items they drop, so the lines "You received EXP", "You have gained mesos" and the item lines show at the
+  bottom right. If you are in a party, stay in it so "Bonus EXP for PARTY" shows too. Press Stop Recording.
