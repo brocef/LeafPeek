@@ -96,3 +96,9 @@ def test_every_system_function_has_its_result_and_argument_types_declared():
                  "MonitorFromRect"):
         function = getattr(user32, name)
         assert function.argtypes, name
+    from leafpeek.platform.win import _jobs
+
+    kernel32 = _jobs.kernel32()
+    for name in ("CreateJobObjectW", "SetInformationJobObject", "AssignProcessToJobObject", "TerminateJobObject", "CloseHandle"):
+        function = getattr(kernel32, name)
+        assert function.restype is not None and function.argtypes, name

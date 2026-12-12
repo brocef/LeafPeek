@@ -245,6 +245,9 @@ a stop message on standard input.** Reasons:
 
 Its limit: the sender must share the child's console. Every sender today does (the tests, and a person or script in a console);
 a program with no console that starts LeafPeek can still stop `host-process` by closing its input. Docs/displays.md says so.
+Windows PowerShell 5.1 itself does not end on Ctrl+Break: it stops the running program's pipeline and enters its debugger, showing
+a `[DBG]:` prompt, where typing `q` gives the window back (plan step 1, comment 2026-12-12T18:55); the program is still
+sent `SIGBREAK` and stops as it should.
 
 **Decision: no "wake the main thread" in the interface.** It was needed only because host-process's main thread blocks reading
 standard input (decision 4 removes that). `browser-app` and `browser-share` already wait with `stop.wait(0.5)` and `stop.wait(1.0)`
@@ -508,6 +511,16 @@ the text `HANDLE`. `before` is the set of plugin names for which it is true. The
 arrives late (the market analyzer on Windows) may join the set after; that no longer matters. This is sturdier than waiting for
 every plugin's first panel, which would tie the test to every plugin's timing. Only tests/test_debugger.py counts handles, so no
 other test changes.
+
+### 10. Captures named by the repository belong to one computer
+
+Found during the build (plan step 1): `tests/test_capture_names.py` skips when none of the captures the repository names is in
+the data folder, and otherwise reports every missing one. The Windows PC now holds one capture of its own, so the test there
+reports every Mac capture as missing. **Decision: each capture the repository names belongs to the computer it was made on.**
+Captures are made on the Mac unless listed in `WINDOWS_CAPTURES`, a list in tests/test_capture_names.py (empty to begin with:
+no test or item names a Windows capture yet). The test checks only the names belonging to `platform.here()`'s computer, and
+skips with a reason when none of those is in the data folder. Where a capture is present, its recording header's `platform`
+must agree with the list, so a wrong entry is caught. Built in plan step 6.
 
 ### Sweep
 
