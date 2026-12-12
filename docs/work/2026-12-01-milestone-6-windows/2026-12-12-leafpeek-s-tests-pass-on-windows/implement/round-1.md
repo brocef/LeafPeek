@@ -320,6 +320,14 @@ Every skip reason on Windows (the same in all three runs):
   test makes either command's write fail. This is deliberate (agreed with lp-mac): both commands only let `pictures.write`'s
   error through, and that error is tested.
 - The recording header's `platform` and `os` come from the platform layer: test_recording.py's header test.
+- Both HTTP servers (the plugins' page and browser-share) print nothing for a reader that goes away mid-answer
+  (`ConnectionError`): `test_a_reader_that_drops_its_connection_mid_answer_prints_nothing`. Added in review round 1.
+- browser-share and browser-app ignore further stop requests once they are stopping (`stops.ignore()` in `finally`), and
+  browser-share stops through `StopRequests`: `test_the_share_stops_cleanly_when_asked_to_stop`. Added in review round 1.
+- Standard output and error keep their error handlers when set to UTF-8, so standard error still prints text it cannot encode:
+  `test_each_stream_keeps_its_error_handler_when_it_is_set_to_utf_8`. Added in review round 1.
+- `Host.stop` waits at most `STOP_WAIT` (5 s) for the host's own thread: `test_stop_waits_for_a_stuck_step_only_so_long`.
+  Added in review round 1.
 
 The Mac half of this step (`.venv/bin/pytest`, check-rules, `tcw validate`) is lp-mac's.
 
@@ -352,6 +360,74 @@ Written by hand. lp-mac runs `tcw validate`.
   - `host/manage-apps` and `host/process` descriptions with the wording of the spec's "Capability changes"; status
     unchanged.
   - `taxonomy/platform-layer`: part 3 had not set it yet, so it now reads the spec's sentence exactly.
+
+## Fixes from review round 1
+
+Each fix is listed with its test. "Fails before" means the test fails with the fix taken out (run on Windows).
+
+1. **Wording:** AGENTS.md and design §5 and §14.4 now say what the rule enforces. No test uses `CTRL_C_EVENT`,
+   `send_signal`, or `os.kill` outside system_help, and a test stops a program it started with `stoppable=True`
+   through `Child.ask_to_stop`.
+2. **Standard error's error handler** (cli.py): `reconfigure(encoding="utf-8", errors=stream.errors)`.
+   `test_each_stream_keeps_its_error_handler_when_it_is_set_to_utf_8`: fails before.
+3. **browser-share's stop:** `test_the_share_stops_cleanly_when_asked_to_stop` (`BROWSER` names a program that opens
+   nothing). browser-share now puts its stop handler in place before its server answers, so a reader that sees the share can
+   always stop it.
+4. **One temporary folder per run** (conftest.py): each run on Windows writes in `C:\Temp\leafpeek-tests\run-*`
+   (`tempfile.mkdtemp`). `_clear_old_runs` deletes only what was last changed more than `OLD_RUN` (6 hours) ago.
+   Tests: `test_only_what_runs_left_long_ago_is_cleared`, `test_this_run_has_a_temporary_folder_of_its_own_on_windows`.
+5. **Stop handlers take no lock:**
+   - host-process's `stop_asked` only sets `signalled`, which `run`'s loop reads at each step.
+   - browser-app and browser-share add to a list their loop reads.
+   - base.py's `StopRequests.handle` docstring says a handler must take no lock.
+   - `test_a_stop_request_takes_no_lock` (a thread holds the Event's lock; `stop_asked` must still return): fails before.
+6. **Linear nesting check:** one pass over the only bytes that matter (backslash, quote, brackets), found with a
+   one-character-class regex. It tracks whether it is inside a string, which byte an escape covers, and the depth.
+   - `test_a_long_unclosed_string_of_escaped_quotes_is_checked_in_linear_time`: 200,000 pairs within 2 s; fails before.
+   - `test_a_closed_string_is_left_by_its_quote_even_after_an_escaped_backslash` guards the escape handling.
+7. **Job clean-up** (win/processes.py):
+   - After a failed assignment, every clean-up step suppresses its own error, the job is closed in a `finally`, and the
+     first error is raised.
+   - `_jobs.terminate` raises when `TerminateJobObject` fails. `end_all` then logs the error, still closes the job,
+     and returns `False`.
+   - plugins.py's warning for `False` now names both causes and keeps its beginning.
+   - Tests, Windows only, both failing before: `test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job`
+     and `test_a_job_windows_refuses_to_end_is_reported_and_still_closed`.
+8. **Nesting limit documented:** docs/displays.md says an `M` or `G` message nested more than 100 deep is refused with
+   `E`, and the process goes on.
+9. **info.py:59:** single quotes inside the f-string, so it parses on 3.11.
+10. **Step 8's file closing:**
+    - `test_a_close_whose_flush_fails_still_closes_the_file` (`os.fsync` raises; the file is closed and the folder can
+      be removed);
+    - `test_a_header_that_cannot_be_written_closes_the_file` (`_write` raises in `__init__`).
+    The fixes themselves were committed in step 8, so both pass with this round's changes taken out.
+11. **The keep-alive test** (`test_it_ends_with_2_when_nobody_reads_its_output`): it reads on a thread of its own, waited for
+    with a 30-second limit, so a view that never comes again fails the test rather than hang it.
+12. **One QuietServer:** `leafpeek/host/quiet_server.py`, which imports neither the host nor the share; web_page.py and
+    browser_share.py use it.
+13. **The picture rule:**
+    - It exempts only `leafpeek/frames/pictures.py`, by its whole path.
+    - It resolves names through the imports as `sites_in` does, so `import cv2 as cv` and `from cv2 import imwrite` (also
+      with `as`) are found, and so is the import line itself.
+    - Its own test covers each form, and a name that only looks like OpenCV's.
+14. **Documentation wording:**
+    - design §5: only a child that is not stoppable starts with no console window.
+    - plugins.md: "(on Windows, one started with `CREATE_BREAKAWAY_FROM_JOB`)".
+    - the host/process capability and displays.md: "when its output is closed".
+15. **Records:**
+    - Spec decision 4 now says the handling-timeout test checks the warning and the exit code. `host.stop()` is
+      `_run`'s, and the request-to-stop tests cover it.
+    - Step 10's list of deliberate Mac changes now also lists: the quiet servers, browser-share's stop and ignoring repeat
+      stops, standard error's error handler, and `Host.stop`'s limit.
+16. **Host.stop's join:**
+    - It is limited to `STOP_WAIT` (5 s).
+    - When the limit runs out, a warning is logged ("the host's own thread was still busy 5 seconds after it was asked to
+      stop; stopping anyway"). The queued display messages are left to the stuck thread rather than handled from two
+      threads at once, and the plugins and the engine are still stopped.
+    - `test_stop_waits_for_a_stuck_step_only_so_long`: fails before.
+
+Windows after these fixes, the whole suite twice as in step 10: 1903 passed and 231 skipped both times (the skip reasons as in step
+10), and check-rules exits 0. Each run wrote in a `run-*` folder of its own under `C:\Temp\leafpeek-tests`.
 
 ## Failures found during the build
 

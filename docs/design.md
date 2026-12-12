@@ -264,11 +264,12 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   session, so its group holds it and everything it starts; `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
   child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
 - A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
-  made to end every process in it when it is closed (so they also end if LeafPeek itself is ended), and started with no console
-  window; `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`.
+  made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
+  stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`.
 - A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
-  Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one, and never by the tests (section 14.4).
+  Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
+  program it started with `stoppable=True` (section 14.4).
 
 `leafpeek.platform.system_name()` and `system_details()` are the one way to describe the system: a recording's header, for
 example, takes `platform` and `os` from them.
@@ -1595,8 +1596,9 @@ display.
 - **Rules test** (section 2) runs everywhere.
 - **The whole suite runs on Windows** as on the Mac (`.venv\Scripts\pytest`). On Windows the tests choose
   `C:\Temp\leafpeek-tests` as their temporary folder themselves, since Windows' own is inside the home folder.
-- **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer; no test sends a
-  console control event; every text read and write names UTF-8; every picture file in leafpeek/ is read and written by
+- **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer; no test uses
+  `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py` (a test stops a program it started with
+  `stoppable=True` through `Child.ask_to_stop`); every text read and write names UTF-8; every picture file in leafpeek/ is read and written by
   `leafpeek/frames/pictures.py`; programs are started only through `Processes` (one exception, the opener in `desktop.py`, is listed in the test).
 - **State tests** for acceptance rules, groups, gaps, stints, identity check, the helpers and event delivery
   (including subscription limits) use made-up observations and need no frames.

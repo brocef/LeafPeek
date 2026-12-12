@@ -8,7 +8,7 @@ they and the host write goes to `<data folder>/browser-app`, so the records of `
 from __future__ import annotations
 
 import argparse
-import threading
+import time
 from pathlib import Path
 
 from leafpeek import platform
@@ -31,16 +31,16 @@ def host_for(data_folder: Path, leafpeek_folder: Path, share: str) -> Host:
 
 def _run(args: argparse.Namespace) -> int:
     host = host_for(data.data_folder(), data.leafpeek_folder(), args.share)
-    stop = threading.Event()
+    asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
     stops = platform.stop_requests()
-    stops.handle(stop.set)  # every way the system asks it to stop lets the plugins save, as host-process does
+    stops.handle(lambda: asked.append(True))  # every way the system asks it to stop lets the plugins save, as host-process does
     host.start()
     server = None
     try:
         server = serve(host, args.port)
         print(f"Reading the game from leafpeek browser-share at {args.share}. Ctrl+C stops; start it again at any time.", flush=True)
-        while not stop.wait(0.5):
-            pass
+        while not asked:
+            time.sleep(0.5)
     finally:
         if server is not None:
             server.shutdown()

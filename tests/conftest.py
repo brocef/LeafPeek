@@ -200,6 +200,7 @@ def _audit(event: str, args: tuple) -> None:
 
 _installed = [False]
 WINDOWS_TEMPORARY = ("Temp", "leafpeek-tests")  # under the system drive: where the tests write on Windows by default
+OLD_RUN = 6 * 3600  # seconds after which what a run left in that folder is deleted: no run lasts nearly so long
 
 
 def _temporary_folder(home: str, temporary: str, system_drive: str, nt: bool, paths=os.path) -> str | None:
@@ -214,20 +215,21 @@ def _temporary_folder(home: str, temporary: str, system_drive: str, nt: bool, pa
     return None
 
 
-def _clear_earlier_runs(folder: str) -> None:
-    """Deletes what earlier runs left in the temporary folder conftest chose itself, except pytest's own `pytest-of-<user>`
-    folders (pytest keeps its last three runs there), so that files left by programs the tests started do not pile up. Called
-    only for that folder, never for one the person set."""
+def _clear_old_runs(folder: str, now: float, older_than: float = OLD_RUN) -> None:
+    """Deletes what runs left in the temporary folder conftest chose itself, when it was last changed more than `older_than`
+    seconds before `now`, so that files left by programs the tests started do not pile up. Each run writes in a folder of its
+    own inside it (`run-*`), so a run going on at the same time, whose folder is new, is never touched. Called only for that
+    folder, never for one the person set."""
     for entry in os.scandir(folder):
-        if entry.name.startswith("pytest-of-"):
-            continue
-        if entry.is_dir(follow_symlinks=False):
-            shutil.rmtree(entry.path, ignore_errors=True)
-        else:
-            try:
+        try:
+            if now - entry.stat(follow_symlinks=False).st_mtime <= older_than:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path, ignore_errors=True)
+            else:
                 os.remove(entry.path)
-            except OSError:  # still open in another program: left for a later run
-                pass
+        except OSError:  # gone already, or still open in another program: left for a later run
+            pass
 
 
 @pytest.hookimpl(trylast=True)  # after pytest's own plugins, so that its base temporary folder is known
@@ -244,7 +246,8 @@ def pytest_configure(config):
     if chosen is not None and chosen != temporary:
         try:
             os.makedirs(chosen, exist_ok=True)
-            _clear_earlier_runs(chosen)
+            _clear_old_runs(chosen, time.time())
+            chosen = tempfile.mkdtemp(prefix="run-", dir=chosen)  # this run's own: two runs at once never share files
         except OSError:
             chosen = None
         else:

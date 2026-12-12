@@ -11,18 +11,18 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import sys
 import threading
 import time
 import webbrowser
 from collections.abc import Callable
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from leafpeek import platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
+from leafpeek.host.quiet_server import QuietServer
 
 PAGE = Path(__file__).with_name("browser_share.html")
 PORT = 8772
@@ -31,15 +31,6 @@ WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
 ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page may tell about a picture; "again": sent again unchanged
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
-
-
-class QuietServer(ThreadingHTTPServer):
-    """A reader that goes away mid-answer (a broken pipe, or on Windows a reset connection) is ordinary: nothing is printed for it."""
-
-    def handle_error(self, request, client_address):  # noqa: ANN001 - as the standard library names them
-        if isinstance(sys.exc_info()[1], ConnectionError):
-            return
-        super().handle_error(request, client_address)
 
 
 class Share:
@@ -216,18 +207,19 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
+    stops = platform.stop_requests()
+    stops.handle(lambda: asked.append(True))  # before the share answers, so a reader that sees it can also stop it
     share = Share(args.port)
     share.start()
     url = f"http://{share.address}/"
     print(f"Open {url} in the browser, if it did not open by itself, press the button there and choose the game's window.")
     print("Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing.")
     webbrowser.open(url)
-    stop = threading.Event()
-    stops = platform.stop_requests()
-    stops.handle(stop.set)
     told, arriving, counted = 0, False, time.monotonic()
     try:
-        while not stop.wait(1.0):
+        while not asked:
+            time.sleep(1.0)
             now, seen = time.monotonic(), share.after(0, 0)
             fresh = seen is not None
             if fresh != arriving:

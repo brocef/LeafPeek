@@ -46,10 +46,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     platform.prepare_process()  # first, before any window is made (on Windows: physical pixels; elsewhere nothing)
     for stream in (sys.stdout, sys.stderr):
         # LeafPeek writes UTF-8 on every system (spec decision 7): a Windows console's or pipe's own encoding (cp1252) cannot
-        # write every name, and a program reading LeafPeek's output reads UTF-8. A stream without `reconfigure` (none, under
+        # write every name, and a program reading LeafPeek's output reads UTF-8. Each keeps its error handler (standard error's
+        # backslashreplace prints what cannot be written rather than fail). A stream without `reconfigure` (none, under
         # pythonw; or one a caller put there) is left as it is.
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)  # standard error keeps its backslashreplace
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "run", None):

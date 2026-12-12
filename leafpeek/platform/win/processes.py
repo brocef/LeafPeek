@@ -17,12 +17,16 @@ Nothing here opens or asks about any other process.
 
 from __future__ import annotations
 
+import contextlib
+import logging
 import signal
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
 from leafpeek.platform.base import Child, Processes, StopRequests
+
+log = logging.getLogger(__name__)
 
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_NO_WINDOW = 0x08000000
@@ -56,15 +60,20 @@ class WinChild(Child):
             return None
 
     def end_all(self) -> bool:
-        """Ends everything in its job and closes the job. After the first call there is nothing left to end."""
+        """Ends everything in its job and closes the job. After the first call there is nothing left to end. False when Windows
+        refused to end the job; closing it, which is still done, ends its programs once nothing else holds the job."""
         from leafpeek.platform.win import _jobs
 
         job, self._job = self._job, None
-        if job is not None:
-            try:
-                _jobs.terminate(job)
-            finally:
-                _jobs.close(job)
+        if job is None:
+            return True
+        try:
+            _jobs.terminate(job)
+        except OSError as error:
+            log.warning("the programs of process %d could not be ended at once: %s", self.pid, error)
+            return False
+        finally:
+            _jobs.close(job)
         return True
 
     def ask_to_stop(self) -> None:
@@ -90,15 +99,17 @@ class WinProcesses(Processes):
         try:
             _jobs.assign(job, int(program._handle))  # the handle subprocess keeps for the program it started
         except BaseException:
-            program.kill()
-            try:
-                program.wait(5)
-            except subprocess.TimeoutExpired:
-                pass
-            for pipe in (program.stdin, program.stdout, program.stderr):
-                if pipe is not None:
-                    pipe.close()
-            _jobs.close(job)
+            try:  # nothing the clean-up meets may hide the first error or keep the job open
+                with contextlib.suppress(Exception):
+                    program.kill()
+                with contextlib.suppress(Exception):
+                    program.wait(5)
+                for pipe in (program.stdin, program.stdout, program.stderr):
+                    if pipe is not None:
+                        with contextlib.suppress(Exception):
+                            pipe.close()
+            finally:
+                _jobs.close(job)
             raise
         return WinChild(program, job, stoppable)
 

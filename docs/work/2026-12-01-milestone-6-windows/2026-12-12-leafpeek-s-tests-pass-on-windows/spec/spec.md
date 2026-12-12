@@ -362,7 +362,8 @@ Details that keep it correct:
   handled to finish; messages read after "stopping" are dropped. If one is still being handled after 5 seconds (a plugin page
   that cannot be read, say), `run` logs a warning ("a message was still being handled after 5 seconds; stopping anyway") and
   returns; `_run` then calls `host.stop()`, and any error the reader thread meets after "stopping" is dropped. A test makes
-  `handle` block (a stand-in) and checks the warning, the exit code and that `host.stop()` ran.
+  `handle` block (a stand-in) and checks the warning and the exit code. (`host.stop()` is `_run`'s, after `run` returns; the
+  request-to-stop tests, which find the plugins' saved files, cover it. Corrected in review round 1.)
 - **Closing the output cannot block.** Today `out` is a buffered writer (process.py:192) and `out.close()` (:212) waits for its
   lock, which a views write stuck on a full pipe holds for ever. `out` becomes unbuffered (`buffering=0`, with `closefd=False`
   over the duplicated descriptor, so Python's shutdown never closes it either), and `_write` writes each message whole in a loop

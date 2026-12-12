@@ -428,16 +428,38 @@ PICTURE_CALLS = {"imread", "imwrite", "imreadmulti", "imwritemulti", "imcount"}
 
 
 def picture_calls_in(source: str) -> list[int]:
-    return sorted(node.lineno for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.Attribute) and node.attr in PICTURE_CALLS and isinstance(node.value, ast.Name) and node.value.id == "cv2")
+    """The lines that read or write a picture file with OpenCV, however cv2 was imported (`import cv2 as cv`, `from cv2 import
+    imwrite`): names are resolved through the imports as `sites_in` resolves them."""
+    finder = _Finder()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "cv2" and any(a.name in PICTURE_CALLS for a in node.names):
+            found.add(node.lineno)
+        elif isinstance(node, ast.Attribute | ast.Name):
+            name = finder._dotted(node)
+            if name and name.split(".")[0] == "cv2" and name.split(".")[-1] in PICTURE_CALLS:
+                found.add(node.lineno)
+    return sorted(found)
+
+
+PICTURES_MODULE = "leafpeek/frames/pictures.py"  # the one file that may, named by its whole path
 
 
 def test_only_pictures_py_reads_or_writes_picture_files_with_opencv():
-    found = {path.relative_to(LEAFPEEK.parent).as_posix(): lines for path in sorted(LEAFPEEK.rglob("*.py"))
-             if path.name != "pictures.py" and (lines := picture_calls_in(path.read_text(encoding="utf-8")))}
+    found = {relative: lines for path in sorted(LEAFPEEK.rglob("*.py"))
+             if (relative := path.relative_to(LEAFPEEK.parent).as_posix()) != PICTURES_MODULE
+             and (lines := picture_calls_in(path.read_text(encoding="utf-8")))}
     assert found == {}, "use leafpeek.frames.pictures.read and write"
 
 
-def test_the_picture_rule_finds_opencv_s_file_calls_and_nothing_else():
-    assert picture_calls_in("cv2.imread(p)\nx = cv2.imwrite\n") == [1, 2]
-    assert picture_calls_in("cv2.imdecode(data, 1)\ncv2.imencode('.png', p)\npictures.read(p)\n") == []
+def test_the_picture_rule_finds_opencv_s_file_calls_however_imported_and_nothing_else():
+    assert picture_calls_in("import cv2\ncv2.imread(p)\nx = cv2.imwrite\n") == [2, 3]
+    assert picture_calls_in("import cv2 as cv\ncv.imwrite(p, x)\n") == [2]
+    assert picture_calls_in("from cv2 import imwrite\nimwrite(p, x)\n") == [1, 2]
+    assert picture_calls_in("from cv2 import imread as load\nload(p)\n") == [1, 2]
+    assert picture_calls_in("import cv2\ncv2.imdecode(data, 1)\ncv2.imencode('.png', p)\npictures.read(p)\n") == []
+    assert picture_calls_in("imread = None\nimread(p)\n") == []  # not OpenCV's

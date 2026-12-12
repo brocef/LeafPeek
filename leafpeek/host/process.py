@@ -73,21 +73,31 @@ def _finite(text: str) -> float:
 
 
 DEEPEST = 100  # the deepest nesting of lists and objects accepted in a message; LeafPeek's own messages go three or four deep
-_NESTING = re.compile(rb'"(?:[^"\\]|\\.)*"|[\[\]{}]')  # a string (skipped whole), or a bracket that opens or closes a level
+_MARKS = re.compile(rb'[\\"\[\]{}]')  # the only bytes that matter for nesting: a single class, so finding them is linear
 
 
 def _nested_too_deeply(content: bytes) -> bool:
     """Whether brackets outside strings go deeper than DEEPEST. Checked before json.loads, whose C parser recurses once a level:
     on a thread with a small stack (512 KB on macOS, where messages are read on a thread of their own) it could run out of stack
     before Python's recursion limit stops it, and end the process."""
-    depth = 0
-    for found in _NESTING.finditer(content):
-        token = found.group()
-        if token in (b"[", b"{"):
+    depth, in_string, escaped = 0, False, -1  # `escaped`: the position of a byte a backslash in a string has escaped
+    for found in _MARKS.finditer(content):
+        at = found.start()
+        if at == escaped:
+            continue
+        mark = content[at]
+        if in_string:
+            if mark == 0x5C:  # a backslash: the next byte is part of the string, whatever it is
+                escaped = at + 1
+            elif mark == 0x22:  # a quote ends the string
+                in_string = False
+        elif mark == 0x22:
+            in_string = True
+        elif mark in (0x5B, 0x7B):  # [ {
             depth += 1
             if depth > DEEPEST:
                 return True
-        elif token in (b"]", b"}"):
+        elif mark in (0x5D, 0x7D):  # ] }
             depth -= 1
     return False
 
@@ -181,9 +191,9 @@ class Process:
                 last, written = view, now
 
     def stop_asked(self) -> None:
-        """For every way the system asks this program to stop. Runs on the main thread, between its short waits."""
+        """For every way the system asks this program to stop. It runs as a signal handler, on the main thread in the middle of
+        `run`'s wait, so it takes no lock: it only sets a flag, which `run` reads at each step."""
         self.signalled = True
-        self._ended.set()
 
     def read(self, source: BinaryIO) -> None:
         """Reads and handles messages until the input closes or breaks, or the host stops. On a thread of its own."""
@@ -213,7 +223,7 @@ class Process:
         views.start()
         reader.start()
         try:
-            while not self._ended.wait(STEP):
+            while not self.signalled and not self._ended.wait(STEP):
                 pass
         finally:
             self._stopping.set()

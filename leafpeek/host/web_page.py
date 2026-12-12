@@ -2,11 +2,11 @@
 `examples/web_page.py`."""
 
 import json
-import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 from leafpeek.host.host import Host
+from leafpeek.host.quiet_server import QuietServer
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>LeafPeek</title>
 <style>
@@ -60,15 +60,6 @@ async function update() {
 }
 update();
 </script>"""
-
-
-class QuietServer(ThreadingHTTPServer):
-    """A reader that goes away mid-answer (a broken pipe, or on Windows a reset connection) is ordinary: nothing is printed for it."""
-
-    def handle_error(self, request, client_address):  # noqa: ANN001 - as the standard library names them
-        if isinstance(sys.exc_info()[1], ConnectionError):
-            return
-        super().handle_error(request, client_address)
 
 
 def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:

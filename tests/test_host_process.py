@@ -132,14 +132,23 @@ def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
     """Even while its view does not change and its input stays open: the view is written again every KEEP_ALIVE seconds."""
     program = start(tmp_path)
     try:
-        last, until = None, time.monotonic() + 30
-        while time.monotonic() < until:  # until the same view comes twice in a row: it no longer changes
-            kind, content = read_message(program.stdout)
-            if kind == b"V" and content == last:
-                break
-            last = content if kind == b"V" else last
-        else:
-            raise AssertionError("the view kept changing for 30 s")
+        repeated = []
+
+        def watch():  # until the same view comes twice in a row: it no longer changes
+            last = None
+            while (one := read_message(program.stdout)) is not None:
+                kind, content = one
+                if kind == b"V" and content == last:
+                    repeated.append(True)
+                    return
+                last = content if kind == b"V" else last
+
+        # On a thread of its own, waited for with a limit (review round 1, fix 11): a view that never comes again fails the
+        # test rather than hold it up; ending the program in `finally` ends the thread's read.
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        watcher.join(30)
+        assert repeated, "the same view did not come twice within 30 s"
         program.stdout.close()
         assert program.wait(10) == 2  # while its input is still open
     finally:
@@ -339,3 +348,31 @@ def test_nesting_is_counted_outside_strings_and_refused_only_past_the_limit():
         hosted.parse(b"[" + deepest + b"]")
     with pytest.raises(ValueError, match="nested too deeply"):
         hosted.parse(b'{"a":' * 101 + b"1" + b"}" * 101)
+
+
+def test_a_closed_string_is_left_by_its_quote_even_after_an_escaped_backslash():
+    """The string ends at the quote after `\\`, so the brackets after it count."""
+    deep = b'["\\\\",' + b"[" * host_process.DEEPEST + b"]" * host_process.DEEPEST + b"]"
+    with pytest.raises(ValueError, match="nested too deeply"):
+        host_process.parse(deep)
+    assert host_process.parse(b'["\\\\", [1]]') == ["\\", [1]]
+
+
+def test_a_long_unclosed_string_of_escaped_quotes_is_checked_in_linear_time():
+    """Review round 1, fix 6: the check runs before json.loads on every message, so it may never take long."""
+    started = time.monotonic()
+    with pytest.raises(ValueError):
+        host_process.parse(b'["' + b'\\"' * 200_000)
+    assert time.monotonic() - started < 2
+
+
+def test_a_stop_request_takes_no_lock():
+    """Review round 1, fix 5: `stop_asked` runs as a signal handler, possibly while the main thread holds the lock of the Event it
+    waits on. Here a thread holds that lock: `stop_asked` must still return."""
+    process = host_process.Process(_StillHost(), PushInput(), _Collected())
+    with process._ended._cond:
+        asking = threading.Thread(target=process.stop_asked, daemon=True)
+        asking.start()
+        asking.join(2)
+        assert not asking.is_alive()
+    assert process.signalled

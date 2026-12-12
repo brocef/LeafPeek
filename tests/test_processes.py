@@ -206,3 +206,40 @@ def test_a_child_has_the_pipes_it_was_started_with_and_they_are_binary(tmp_path)
         child.stdout.close()
         child.end_all()
         child.wait(5)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the job object")
+def test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job(tmp_path, monkeypatch):
+    """Review round 1, fix 7: an error in the clean-up (here `kill`) neither hides the first error nor leaves the job open."""
+    from leafpeek.platform.win import _jobs
+
+    closed, close = [], _jobs.close
+
+    def failed(*_):
+        raise OSError("first")
+
+    def kill(self):
+        raise OSError("second")
+
+    monkeypatch.setattr(_jobs, "assign", failed)
+    monkeypatch.setattr(_jobs, "close", lambda job: (closed.append(job), close(job)))
+    monkeypatch.setattr(subprocess.Popen, "kill", kill)
+    with pytest.raises(OSError, match="first"):
+        platform.processes().start(program(tmp_path, "quick", "pass"))
+    assert len(closed) == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the job object")
+def test_a_job_windows_refuses_to_end_is_reported_and_still_closed(tmp_path, monkeypatch, caplog):
+    from leafpeek.platform.win import _jobs
+
+    child = platform.processes().start(program(tmp_path, "sleeper", "import time; time.sleep(60)"))
+    terminate = _jobs.terminate
+    monkeypatch.setattr(_jobs, "terminate", lambda job: terminate(0))  # a handle Windows refuses
+    try:
+        assert child.end_all() is False
+        assert "could not be ended at once" in caplog.text
+        assert child.wait(10) is not None  # closing the job ended it (kill on close)
+    finally:
+        child.end_all()
+        child.wait(5)

@@ -8,6 +8,7 @@ import posixpath
 import shutil
 import sqlite3
 import tempfile
+import time
 from pathlib import Path
 
 import cv2
@@ -360,13 +361,22 @@ def test_elsewhere_a_temporary_folder_inside_the_home_folder_is_still_refused():
     assert conftest._temporary_folder("/Users/owner", "/Users/owner/tmp", "", nt=False, paths=posixpath) is None
 
 
-def test_what_earlier_runs_left_is_cleared_except_pytest_s_own_folder(tmp_path):
-    (tmp_path / "pytest-of-owner" / "pytest-1").mkdir(parents=True)
-    (tmp_path / "left by a program").mkdir()
-    (tmp_path / "left by a program" / "x.txt").write_text("x", encoding="utf-8")
-    (tmp_path / "left.txt").write_text("x", encoding="utf-8")
-    conftest._clear_earlier_runs(str(tmp_path))
-    assert [p.name for p in tmp_path.iterdir()] == ["pytest-of-owner"] and (tmp_path / "pytest-of-owner" / "pytest-1").is_dir()
+def test_only_what_runs_left_long_ago_is_cleared(tmp_path):
+    """Review round 1, fix 4: a run going on at the same time keeps its files."""
+    now = time.time()
+    for name in ("run-old", "run-now"):
+        (tmp_path / name / "pytest-of-owner").mkdir(parents=True)
+    (tmp_path / "old.txt").write_text("x", encoding="utf-8")
+    for name in ("run-old", "old.txt"):
+        os.utime(tmp_path / name, (now - conftest.OLD_RUN - 60, now - conftest.OLD_RUN - 60))
+    conftest._clear_old_runs(str(tmp_path), now)
+    assert [p.name for p in tmp_path.iterdir()] == ["run-now"] and (tmp_path / "run-now" / "pytest-of-owner").is_dir()
+
+
+def test_this_run_has_a_temporary_folder_of_its_own_on_windows():
+    if os.name != "nt" or not tempfile.gettempdir().startswith(os.path.join(os.environ.get("SystemDrive", "C:") + "\\", *conftest.WINDOWS_TEMPORARY)):
+        pytest.skip("only where conftest chose the folder itself")
+    assert os.path.basename(tempfile.gettempdir()).startswith("run-") and os.environ["TMPDIR"] == tempfile.gettempdir()
 
 
 def test_this_run_s_temporary_folder_is_outside_the_home_folder():

@@ -83,7 +83,9 @@ def assign(job: int, process_handle: int) -> None:
 
 
 def terminate(job: int) -> None:
-    kernel32().TerminateJobObject(job, 1)
+    """Ends every process in the job. Raises OSError when Windows refuses."""
+    if not kernel32().TerminateJobObject(job, 1):
+        raise failed("TerminateJobObject")
 
 
 def close(job: int) -> None:

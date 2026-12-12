@@ -1,6 +1,8 @@
 """The recording format (spec "Recording format"; design section 14.2)."""
 
+import builtins
 import json
+import shutil
 from pathlib import Path
 
 import cv2
@@ -111,3 +113,36 @@ def test_every_line_is_written_before_the_writer_closes(tmp_path):
     lines = (path / "recording.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[-1])["text"] == "first"
     writer.close()
+
+
+def test_a_close_whose_flush_fails_still_closes_the_file(tmp_path, monkeypatch):
+    """Review round 1, fix 10: so that the clean-up after the error can remove the folder (Windows cannot delete an open file)."""
+    writer = recording.RecordingWriter(tmp_path / "r", notes="test")
+
+    def fsync(descriptor):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.os, "fsync", fsync)
+    with pytest.raises(OSError):
+        writer.close()
+    assert writer._file.closed
+    shutil.rmtree(tmp_path / "r")
+    assert not (tmp_path / "r").exists()
+
+
+def test_a_header_that_cannot_be_written_closes_the_file(tmp_path, monkeypatch):
+    opened = []
+
+    def spying(*args, **kwargs):
+        opened.append(builtins.open(*args, **kwargs))
+        return opened[-1]
+
+    def write(self, entry):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording, "open", spying, raising=False)
+    monkeypatch.setattr(recording.RecordingWriter, "_write", write)
+    with pytest.raises(OSError):
+        recording.RecordingWriter(tmp_path / "r", notes="test")
+    assert len(opened) == 1 and opened[0].closed
+    shutil.rmtree(tmp_path / "r")

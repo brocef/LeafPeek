@@ -386,7 +386,8 @@ class _Process:
             time.sleep(min(0.02, until - now))
         forced = self.running
         if not self._program.end_all():
-            log.warning("the plugin %s had already been collected by something else, so the programs it started were not ended", self._name)
+            log.warning("the plugin %s had already been collected by something else, or the system refused to end its programs, so the "
+                        "programs it started may not have been ended", self._name)
         if self._program.wait(ENDED_WAIT) is None and not self._unended:
             self._unended = True
             log.warning("the plugin %s could not be ended: it was still running %g seconds after it was ended; LeafPeek goes on without it",

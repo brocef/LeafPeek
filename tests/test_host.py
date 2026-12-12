@@ -600,3 +600,28 @@ def test_a_plugin_of_the_same_name_found_first_is_named_in_the_log(tmp_path, mon
     said = [r.getMessage() for r in caplog.records if "development" in r.getMessage()]
     assert said == [f"development mode is on, but the plugin collector in {tmp_path / 'mine' / 'collector'} was found first, so the one in "
                     f"{tmp_path / 'devtools' / 'collector'} is not used"]
+
+
+def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog):
+    """Review round 1, fix 16: a step that never ends holds up stopping by at most STOP_WAIT seconds, with a warning."""
+    from leafpeek.host import host as hosting
+
+    monkeypatch.setattr(hosting, "STOP_WAIT", 0.5)
+    caplog.set_level("WARNING", "leafpeek")
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    stuck, release = threading.Event(), threading.Event()
+
+    def step(now):
+        stuck.set()
+        release.wait(30)
+
+    monkeypatch.setattr(host, "_step", step)
+    host.start()
+    try:
+        assert stuck.wait(10)
+        started = time.monotonic()
+        host.stop()
+        assert time.monotonic() - started < 4  # 0.5 s, then the plugins' 2 seconds to save at most
+        assert "the host's own thread was still busy 0.5 seconds after it was asked to stop; stopping anyway" in caplog.text
+    finally:
+        release.set()

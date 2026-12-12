@@ -269,3 +269,28 @@ def test_a_reader_that_drops_its_connection_mid_answer_prints_nothing(share, cap
     post(share, picture(2))  # the share now answers the reader that went
     time.sleep(1)
     assert "Traceback" not in capsys.readouterr().err
+
+
+def test_the_share_stops_cleanly_when_asked_to_stop(tmp_path):
+    """Review round 1, fix 3: browser-share's own stop, through StopRequests. BROWSER names a program that opens nothing."""
+    port = free_port()
+    browser = "cmd /c rem %s" if os.name == "nt" else "true %s"
+    share = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-share", "--port", str(port)],
+                                       env={**os.environ, "BROWSER": browser, "LEAFPEEK_DATA": str(tmp_path)},
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stoppable=True)
+    try:
+        def answers():
+            try:
+                connection = http.client.HTTPConnection(f"127.0.0.1:{port}", timeout=2)
+                connection.request("GET", "/")
+                connection.getresponse().read()
+                return True
+            except OSError:
+                return False
+
+        until(answers, 20)  # it answers only once its stop handler is in place
+        share.ask_to_stop()
+        assert share.wait(10) == 0
+    finally:
+        share.end_all()
+        share.wait(10)

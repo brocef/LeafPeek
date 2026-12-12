@@ -218,7 +218,9 @@ class StopRequests(ABC):
     @abstractmethod
     def handle(self, handler: Callable[[], None]) -> None:
         """From now on each request calls `handler`. Only on the main thread, where Python runs such handlers, between its
-        operations: a main thread that blocks in a system call for long does not run them until it returns."""
+        operations: a main thread that blocks in a system call for long does not run them until it returns. `handler` runs in
+        the middle of whatever the main thread was doing, so it must take no lock, not even an Event's (`Event.set` takes
+        the lock `Event.wait` may hold at that moment): it sets a plain flag, which the waiting loop reads at each step."""
 
     @abstractmethod
     def ignore(self) -> None:
