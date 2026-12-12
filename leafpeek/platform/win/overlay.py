@@ -98,6 +98,7 @@ class System:
     route: Any = None  # the one window procedure of the class, kept so that it is not collected while Windows holds it
     users: int = 0  # canvases using the class; it is unregistered when the last closes
     registered: bool = False  # the class is registered; stays so, with `route`, if Windows refused to unregister it
+    last_error: Callable[[], int] = lambda: 0  # the calling thread's last Windows error: ctypes.get_last_error, only on Windows
 
 
 _windows_system: System | None = None
@@ -110,7 +111,8 @@ def windows_system() -> System:
 
         _windows_system = System(own=_own_windows.own_windows(), gdi=_own_windows.gdi32(), kernel=_own_windows.kernel32(),
                                  user=_system.user32(), dwm=_system.dwmapi(), look=windows.look, physical=dpi.physical_pixels,
-                                 procedure_type=_own_windows.window_procedure(), structures=_own_windows.structures())
+                                 procedure_type=_own_windows.window_procedure(), structures=_own_windows.structures(),
+                                 last_error=ctypes.get_last_error)
     return _windows_system
 
 
@@ -298,7 +300,7 @@ class WinCanvas(Canvas):
             kind = window_class(cbSize=ctypes.sizeof(window_class), lpfnWndProc=route, hInstance=self._instance,
                                 hCursor=system.own.LoadCursorW(None, ctypes.c_void_p(IDC_ARROW)), lpszClassName=CLASS)
             if not system.own.RegisterClassExW(ctypes.byref(kind)):
-                raise OSError(f"Windows refused the overlay's window class (error {ctypes.get_last_error()})")
+                raise OSError(f"Windows refused the overlay's window class (error {self._sys.last_error()})")
             system.route, system.registered = route, True
         system.users += 1
         self._registered = True
@@ -307,7 +309,7 @@ class WinCanvas(Canvas):
         handle = _number(self._act("create", None, WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | extra, CLASS,
                                    "LeafPeek overlay", WS_POPUP, 0, 0, 1, 1, None, None, self._instance, None))
         if not handle:
-            raise OSError(f"Windows refused the overlay's window (error {ctypes.get_last_error()})")
+            raise OSError(f"Windows refused the overlay's window (error {self._sys.last_error()})")
         self._own.add(handle)
         self._sys.canvases[handle] = self
         return handle
@@ -417,7 +419,7 @@ class WinCanvas(Canvas):
                                        pblend=ctypes.pointer(blend), dwFlags=ULW_ALPHA,
                                        prcDirty=ctypes.pointer(changed) if changed is not None else None)
         if not self._act("update", layer.handle, ctypes.byref(info)):
-            raise OSError(f"Windows refused the overlay's picture (error {ctypes.get_last_error()})")
+            raise OSError(f"Windows refused the overlay's picture (error {self._sys.last_error()})")
 
     def _redraw_controls(self) -> None:
         """At once, outside a drawing: the drag floor goes on at a press and off when the drag ends."""
@@ -473,7 +475,7 @@ class WinCanvas(Canvas):
             if not self._act("place", controls_window, placed.handle, 0, 0, 0, 0, PLACE):  # directly beneath R
                 # R may have gone since the walk. Nothing more is moved: the next drawing finds ours out of place and places
                 # them again.
-                log.debug("the overlay could not be placed (error %s); placed again at the next drawing", ctypes.get_last_error())
+                log.debug("the overlay could not be placed (error %s); placed again at the next drawing", self._sys.last_error())
                 return
         if isinstance(placed, stacking.NotTopmost):
             # R is topmost, so beneath it ours became topmost too. Not topmost puts them at the top of the windows that are
@@ -587,7 +589,7 @@ class WinCanvas(Canvas):
                 continue
             if layer.handle in self._own:
                 if not self._act("destroy", layer.handle):
-                    log.warning("Windows refused to close an overlay window (error %s)", ctypes.get_last_error())
+                    log.warning("Windows refused to close an overlay window (error %s)", self._sys.last_error())
                 self._sys.canvases.pop(layer.handle, None)
             if layer.surface is not None:
                 layer.surface.close()
@@ -603,4 +605,4 @@ class WinCanvas(Canvas):
                 if self._sys.own.UnregisterClassW(CLASS, self._instance):
                     self._sys.route, self._sys.registered = None, False
                 else:  # a window of the class may still call its procedure: both are kept, and used by the next canvas
-                    log.warning("Windows refused to unregister the overlay's window class (error %s)", ctypes.get_last_error())
+                    log.warning("Windows refused to unregister the overlay's window class (error %s)", self._sys.last_error())

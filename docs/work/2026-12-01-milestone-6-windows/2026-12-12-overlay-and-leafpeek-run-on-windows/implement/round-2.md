@@ -134,3 +134,10 @@ listed as review/round-1.md numbers it.
 - **check-rules**: exits 0.
 - **For lp-mac to run on the Mac**: test_settings_window_tools (fix 14 could not run here), test_processes (the second stop
   request and the control case on POSIX), test_cli_openblas, and `tcw validate`.
+
+**After the Mac's run of 5c47839**: two logic tests failed there with `AttributeError: module 'ctypes' has no attribute
+'get_last_error'`, which exists only on Windows. The canvas now reads the last error through `System.last_error`
+(`ctypes.get_last_error` in `windows_system()`, 0 in the fakes). test_win_overlay_logic.py has an autouse fixture that takes
+ctypes' Windows-only names away, so the logic tests run on Windows as they would on a Mac. With one `ctypes.get_last_error`
+put back, it failed here as on the Mac. Logic, stacking, act-only, drawing, platform-base and overlay tests: 107 passed; live
+overlay tests: 14 passed; check-rules 0.

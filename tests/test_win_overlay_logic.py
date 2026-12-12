@@ -228,6 +228,13 @@ class Kernel:
         return 0
 
 
+@pytest.fixture(autouse=True)
+def as_on_a_mac(monkeypatch):
+    """Windows-only parts of ctypes taken away, so that a call to one fails here as it would on a Mac: these tests run anywhere."""
+    for name in ("get_last_error", "set_last_error", "WinDLL", "windll", "WinError", "FormatError"):
+        monkeypatch.delattr(ctypes, name, raising=False)
+
+
 @pytest.fixture
 def made():
     calls, holder = Calls(), []
