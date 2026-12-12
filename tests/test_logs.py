@@ -3,12 +3,12 @@
 import io
 import logging
 import re
-import stat
 from pathlib import Path
 
 import pytest
 
 from leafpeek.host import logs
+from system_help import unwritable
 
 TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
 
@@ -127,8 +127,7 @@ def test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises(tmp_pat
     """Criterion 10, for one log."""
     folder = tmp_path / "logs"
     folder.mkdir()
-    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    try:
+    with unwritable(folder):
         handler = logs.LogFile(folder / "plugins" / "one.log", 10, 2, group=folder)
         other = logs.LogFile(folder / "core.log", 10, 2)
         for _ in range(5):
@@ -136,8 +135,6 @@ def test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises(tmp_pat
             other.handle(record("dropped too"))
         handler.close()
         other.close()
-    finally:
-        folder.chmod(stat.S_IRWXU)
     assert capsys.readouterr().err.count("cannot be written") == 1  # the two logs are in one logs folder
     assert list(folder.iterdir()) == []
 
@@ -145,14 +142,11 @@ def test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises(tmp_pat
 def test_a_log_whose_folder_becomes_writable_is_written_again_a_minute_later(tmp_path, told):
     folder = tmp_path / "logs"
     folder.mkdir()
-    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
     now = [100.0]
     handler = logs.LogFile(folder / "core.log", 10, 2)
     handler.clock = lambda: now[0]
-    try:
+    with unwritable(folder):
         handler.handle(record("dropped"))
-    finally:
-        folder.chmod(stat.S_IRWXU)
     handler.handle(record("too soon"))
     now[0] += logs.RETRY
     handler.handle(record("written"))
@@ -455,49 +449,43 @@ def test_an_overlay_without_a_core_writes_overlay_log_in_its_data_folder(tmp_pat
 import os  # noqa: E402
 import subprocess  # noqa: E402
 
+# The test makes the logs folder unwritable before each program starts, and puts it back after (system_help.unwritable).
 AS_RUN = """
-import os, stat, sys
+import sys
 from pathlib import Path
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import early, logs
 from leafpeek.host.host import Host
 folder = Path(sys.argv[1])
-(folder / "logs").mkdir(parents=True)
-os.chmod(folder / "logs", stat.S_IRUSR | stat.S_IXUSR)
-try:
-    early.hold()  # as `leafpeek run` does
-    logs.catch_uncaught()
-    host = Host(PushInput(), folder, local=True)
-    host.start()
-    host.stop()
-finally:
-    os.chmod(folder / "logs", stat.S_IRWXU)
+early.hold()  # as `leafpeek run` does
+logs.catch_uncaught()
+host = Host(PushInput(), folder, local=True)
+host.start()
+host.stop()
 """
 
 NO_HANDLER = """
-import logging, os, stat, sys
+import logging, sys
 from pathlib import Path
 from leafpeek.host import logs
 folder = Path(sys.argv[1]) / "logs"
-folder.mkdir(parents=True)
-os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)
-try:
-    assert not logging.getLogger("leafpeek").hasHandlers()
-    handler = logs.LogFile(folder / "core.log", 10, 2)
-    for _ in range(3):
-        handler.handle(logging.LogRecord("leafpeek", logging.INFO, "", 0, "dropped", None, None))
-    handler.close()
-finally:
-    os.chmod(folder, stat.S_IRWXU)
+assert not logging.getLogger("leafpeek").hasHandlers()
+handler = logs.LogFile(folder / "core.log", 10, 2)
+for _ in range(3):
+    handler.handle(logging.LogRecord("leafpeek", logging.INFO, "", 0, "dropped", None, None))
+handler.close()
 """
 
 
 @pytest.mark.parametrize("program", [AS_RUN, NO_HANDLER], ids=["as leafpeek run starts the host", "with no handler at all"])
 def test_a_logs_folder_that_cannot_be_written_is_said_once_on_standard_error_in_a_program_of_its_own(tmp_path, program):
-    environment = {**os.environ, "HOME": str(tmp_path / "home"), "LEAFPEEK_DATA": str(tmp_path / "data")}
+    home = str(tmp_path / "home")  # HOME for POSIX, USERPROFILE for Windows
+    environment = {**os.environ, "HOME": home, "USERPROFILE": home, "LEAFPEEK_DATA": str(tmp_path / "data")}
     environment["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(leafpeek.__file__).parent.parent), environment.get("PYTHONPATH")]))
-    ended = subprocess.run([sys.executable, "-c", program, str(tmp_path / "player")], capture_output=True, text=True, env=environment,
-                           timeout=60)
+    (tmp_path / "player" / "logs").mkdir(parents=True)
+    with unwritable(tmp_path / "player" / "logs"):
+        ended = subprocess.run([sys.executable, "-c", program, str(tmp_path / "player")], capture_output=True, text=True,
+                               env=environment, timeout=60)
     assert ended.returncode == 0, ended.stderr
     assert ended.stderr.count("cannot be written") == 1, ended.stderr
 

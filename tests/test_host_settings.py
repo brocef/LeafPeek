@@ -1,9 +1,7 @@
 """The host with settings files: made at start, followed while running, and changed from displays (the configuration item's spec)."""
 
 import json
-import os
 import shutil
-import stat
 import time
 from pathlib import Path
 
@@ -322,13 +320,13 @@ def test_a_message_for_a_damaged_file_keeps_it_as_a_copy(tmp_path, running):
     until(lambda: on_disk(tmp_path, "settings")["lookback_days"] == 4)
 
 
-@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a read-only folder")
 def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path, running, caplog):
     """Criterion 18."""
+    from system_help import unwritable
+
     folder = tmp_path / "read-only"
     folder.mkdir()
-    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    try:
+    with unwritable(folder):  # skipped for root, who may write anyway
         host = running(make(tmp_path, settings_folder=folder))
         assert "could not be saved" in caplog.text and "could not be saved" in host.view()["notice"]
         until(lambda: all(p["on"] for p in host.view()["plugins"]) and entry(host, "progression_tracker")["panel"])
@@ -336,8 +334,6 @@ def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path,
         host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
         until(lambda: host.view()["settings"]["text_size"] == 1.5)
         assert "settings/core.yaml could not be saved" in caplog.text
-    finally:
-        folder.chmod(stat.S_IRWXU)
 
 
 @pytest.mark.parametrize("block", ["[rows, scale]", "just some text"])

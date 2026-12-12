@@ -538,19 +538,17 @@ def test_its_own_write_is_not_taken_for_the_player_s(tmp_path):
         assert file.check(clock()) == ({}, [])
 
 
-@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a read-only folder")
 def test_a_folder_that_cannot_be_written_keeps_the_values_for_the_run(tmp_path):
     """Criterion 18, at the level of one file."""
+    from system_help import unwritable
+
     (tmp_path / "settings").mkdir()
-    (tmp_path / "settings").chmod(stat.S_IRUSR | stat.S_IXUSR)
-    try:
+    with unwritable(tmp_path / "settings"):  # skipped for root, who may write anyway
         file = plugin_file(tmp_path)
         problems = file.open()
         assert len(problems) == 1 and "could not be saved" in problems[0] and file.values["lookback_days"] == 7
         changed, problems = file.set("lookback_days", 4)
         assert changed == {"lookback_days": 4} and "could not be saved" in problems[0] and file.values["lookback_days"] == 4
-    finally:
-        (tmp_path / "settings").chmod(stat.S_IRWXU)
 
 
 def test_a_replacement_that_keeps_failing_is_tried_three_times_and_reported(tmp_path):

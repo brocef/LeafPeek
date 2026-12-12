@@ -24,19 +24,19 @@ def core_yaml(folder, text):
     (folder / "settings" / "core.yaml").write_text(text)
 
 
-def test_the_data_folder_can_be_moved_by_the_core_s_setting(tmp_path, monkeypatch):
-    """Criterion 15, the function half."""
+def test_the_data_folder_can_be_moved_by_the_core_s_setting(tmp_path, monkeypatch, fake_home):
+    """Criterion 15, the function half. "~/x" below makes its folder, which must not be in the real home folder (fake_home)."""
     first, second, elsewhere = tmp_path / "first", tmp_path / "second", tmp_path / "elsewhere"
     monkeypatch.setenv("LEAFPEEK_DATA", str(first))
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # "~/x" below makes its folder, which must not be in the real home folder
+    (tmp_path / "a file").write_text("", encoding="utf-8")  # no folder can be made under an ordinary file, on any system
     core_yaml(first, f"data_folder: '{elsewhere}'\n")
     assert data.data_folder() == elsewhere and data.recordings_folder() == elsewhere / "recordings" and data.leafpeek_folder() == first
     monkeypatch.setenv("LEAFPEEK_DATA", str(second))  # a fresh answer, not the one kept for the first folder
     assert data.data_folder() == second
-    for value in ("relative/folder", "/dev/null/cannot/be/made", 3):
+    for value in ("relative/folder", str(tmp_path / "a file" / "cannot" / "be" / "made"), 3):
         assert data.chosen_data_folder(value, second)[0] == second and data.chosen_data_folder(value, second)[1]
     assert data.chosen_data_folder("", second) == (second, "")
-    assert data.chosen_data_folder("~/x", second)[0] == Path.home() / "x" == tmp_path / "home" / "x"  # never the real home folder
+    assert data.chosen_data_folder("~/x", second)[0] == Path.home() / "x" == fake_home / "x"  # never the real home folder
 
 
 @pytest.mark.parametrize("text", ["", "data_folder: ''\n", "data_folder: [\n", "data_folder: relative\n", "data_folder: 5\n"])

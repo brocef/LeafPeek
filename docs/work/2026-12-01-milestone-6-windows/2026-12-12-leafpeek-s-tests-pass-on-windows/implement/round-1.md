@@ -157,6 +157,41 @@ Accepted by the Mac session (2026-12-12), recorded here as decisions:
 Windows: test_recording.py, test_os_boundary.py, test_clips.py and test_keeping.py give 118 passed; the 3 failures and 1 error
 are J, G and H, which steps 6 and 8 fix.
 
+## Step 6: the guard and the test helpers
+
+- `tests/conftest.py`:
+  - `_temporary_folder(home, temporary, system_drive, nt)`: Python's own folder when it is outside the home folder; on Windows,
+    when it is inside, `<system drive>\Temp\leafpeek-tests`; elsewhere `None` (today's refusal).
+  - `pytest_configure` uses it before pytest first asks for its base folder. When it chose another folder, it makes it, clears
+    what earlier runs left there except `pytest-of-*` (`_clear_earlier_runs`), and sets `tempfile.tempdir` and `TMPDIR`,
+    `TEMP` and `TMP`. If the folder cannot be made, the run stops with today's message. A folder the person set outside home
+    is used as it is and never cleared.
+  - New fixture `fake_home` (`HOME` and `USERPROFILE`).
+  - The `\\?\` spellings: plan step 1 found that the guard already sees through them, so `_plain` is unchanged. A Windows test
+    shows writes through `\\?\Volume{...}\` and `\\?\GLOBALROOT\Device\...` spellings of a protected folder refused.
+- `tests/system_help.py`: `unwritable(path)`. On POSIX it uses `chmod` and is skipped for root. On Windows it adds
+  `icacls /deny *<SID>:(WD,AD)` with no inheritance, removed after with `/remove:d`.
+- `tests/test_conftest.py`: the choosing function with made-up Windows and Mac paths; clearing (a left file and folder go,
+  `pytest-of-owner` stays); this run's folder is outside home; `fake_home`; the `\\?\` refusals (Windows only). The inner-run
+  test of a temporary folder inside home is skipped on Windows ("on Windows conftest chooses a folder outside the home folder
+  instead").
+- `tests/test_system_help.py`: `unwritable` on a folder (no new file or folder; reading, listing and rewriting work; put
+  back) and on a file (reading works; writing and appending fail; put back).
+- Callers (E, J): test_logs.py's four tests use `unwritable`. For its two programs of their own, the test makes the logs folder
+  before the program starts and makes it unwritable around the run, so the programs no longer `chmod`; the programs also get
+  both `HOME` and `USERPROFILE`. test_market_analyzer.py (the `os.geteuid` check goes), test_settings.py and
+  test_host_settings.py (the `os.name == "nt"` skips go, so both now run on Windows) also use `unwritable`.
+  test_recording.py uses `fake_home`, and its folder that cannot be made is now one under an ordinary file.
+- Spec decision 10 (`tests/test_capture_names.py`): `WINDOWS_CAPTURES` (empty), and `check(names, recordings, here,
+  windows)` checks only this computer's names. A present capture whose header's `platform` disagrees is reported. Two new
+  tests: only this computer's captures are checked; a capture listed for the wrong computer is caught.
+- README.md "Development": the Windows temporary-folder instructions are replaced by one sentence.
+
+Windows, in a console of its own with Windows' default `TEMP` and no `TMPDIR`: test_conftest, test_system_help, test_logs,
+test_market_analyzer, test_recording, test_settings, test_host_settings and test_capture_names give 314 passed, 4 skipped and 2
+failed. The 2 failures are test_logs' D and F tests (steps 8 and 7). The skips are test_settings' two unreadable-file tests (a
+non-goal), the inner-run test above, and test_capture_names (no capture of this computer is named). E and J are fixed.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

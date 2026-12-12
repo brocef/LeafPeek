@@ -285,6 +285,7 @@ def test_with_a_quick_thread():
     assert result.ret == 0, result.stdout.str()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="on Windows conftest chooses a folder outside the home folder instead")
 def test_a_temporary_folder_inside_the_home_folder_ends_the_run(pytester, monkeypatch):
     inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder
     inside.mkdir()
@@ -340,3 +341,55 @@ def test_the_guard_sees_through_a_windows_path_written_with_its_long_path_prefix
     assert conftest._inside(r"//?/C:/Users/Owner/LeafPeekData/x", r"C:\Users\Owner\LeafPeekData", paths=ntpath)
     assert not conftest._inside(r"\\?\D:\Users\Owner\LeafPeekData\x", r"C:\Users\Owner\LeafPeekData", paths=ntpath)
     assert conftest._plain(r"\\?\C:\x", paths=posixpath) == r"\\?\C:\x"  # on Mac, a backslash is part of a name
+
+
+# The temporary folder (spec decision 5, A; acceptance criterion 9).
+
+def test_on_windows_a_temporary_folder_inside_the_home_folder_is_replaced_by_one_outside_it():
+    chosen = conftest._temporary_folder(r"C:\Users\Owner", r"C:\Users\Owner\AppData\Local\Temp", "C:", nt=True, paths=ntpath)
+    assert chosen == r"C:\Temp\leafpeek-tests" and not conftest._inside(chosen, r"C:\Users\Owner", paths=ntpath)
+    assert conftest._temporary_folder(r"D:\Users\Owner", r"D:\Users\Owner\Temp", "D:", nt=True, paths=ntpath) == r"D:\Temp\leafpeek-tests"
+
+
+def test_a_temporary_folder_outside_the_home_folder_is_kept_on_every_system():
+    assert conftest._temporary_folder(r"C:\Users\Owner", r"E:\scratch", "C:", nt=True, paths=ntpath) == r"E:\scratch"
+    assert conftest._temporary_folder("/Users/owner", "/private/var/folders/x/T", "", nt=False, paths=posixpath) == "/private/var/folders/x/T"
+
+
+def test_elsewhere_a_temporary_folder_inside_the_home_folder_is_still_refused():
+    assert conftest._temporary_folder("/Users/owner", "/Users/owner/tmp", "", nt=False, paths=posixpath) is None
+
+
+def test_what_earlier_runs_left_is_cleared_except_pytest_s_own_folder(tmp_path):
+    (tmp_path / "pytest-of-owner" / "pytest-1").mkdir(parents=True)
+    (tmp_path / "left by a program").mkdir()
+    (tmp_path / "left by a program" / "x.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "left.txt").write_text("x", encoding="utf-8")
+    conftest._clear_earlier_runs(str(tmp_path))
+    assert [p.name for p in tmp_path.iterdir()] == ["pytest-of-owner"] and (tmp_path / "pytest-of-owner" / "pytest-1").is_dir()
+
+
+def test_this_run_s_temporary_folder_is_outside_the_home_folder():
+    assert not conftest._inside(os.path.realpath(tempfile.gettempdir()), conftest.HOME)
+
+
+def test_fake_home_is_the_home_folder_on_every_system(fake_home):
+    assert Path.home() == fake_home and Path("~/x").expanduser() == fake_home / "x"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' \\\\?\\Volume and \\\\?\\GLOBALROOT spellings of a path")
+def test_a_write_through_a_volume_or_globalroot_spelling_of_a_protected_folder_is_refused(protected):
+    r"""Acceptance criterion 8: os.path.realpath turns both spellings into \\?\C:\..., which _plain reads (plan step 1)."""
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    drive, rest = str(protected)[:2], str(protected)[3:]
+    volume, device = ctypes.create_unicode_buffer(100), ctypes.create_unicode_buffer(300)
+    assert kernel32.GetVolumeNameForVolumeMountPointW(drive + "\\", volume, 100)
+    assert kernel32.QueryDosDeviceW(drive, device, 300)
+    for spelling in (volume.value + rest, "\\\\?\\GLOBALROOT" + device.value + "\\" + rest):
+        target = spelling + "\\x.txt"
+        assert conftest.refused(target), target
+        with pytest.raises(conftest.OwnerDataTouched):
+            open(target, "w", encoding="utf-8")
+    assert not (protected / "x.txt").exists()

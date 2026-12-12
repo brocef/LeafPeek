@@ -878,9 +878,10 @@ def test_a_good_database_is_opened_as_it_is(tmp_path):
 
 @pytest.mark.parametrize("how", ["adding a column", "read-only file"])
 def test_a_store_that_fails_after_opening_closes_its_file(tmp_path, monkeypatch, how):
-    import os
+    import contextlib
 
     from leafpeek.plugins.market_analyzer import store as stored
+    from system_help import unwritable
     path = tmp_path / "scans.sqlite3"
     if how == "adding a column":  # an older database, without visits.own
         db = sqlite3.connect(path)
@@ -893,8 +894,6 @@ def test_a_store_that_fails_after_opening_closes_its_file(tmp_path, monkeypatch,
 
         monkeypatch.setattr(stored, "_columns", columns)
     else:
-        if os.geteuid() == 0:
-            pytest.skip("root may write to a read-only file")
         store = Store(path)
         with store._db:
             store._db.execute("insert into visits (seller, started, seen, finished) values ('Seller A', 0, 0, 0)")
@@ -906,13 +905,9 @@ def test_a_store_that_fails_after_opening_closes_its_file(tmp_path, monkeypatch,
         return made[-1]
 
     monkeypatch.setattr(stored.sqlite3, "connect", connect)
-    try:
-        if how == "read-only file":
-            os.chmod(path, 0o444)
+    with unwritable(path) if how == "read-only file" else contextlib.nullcontext():  # skipped for root, who may write anyway
         with pytest.raises(sqlite3.OperationalError):
             Store(path)
-    finally:
-        os.chmod(path, 0o644)
     with pytest.raises(sqlite3.ProgrammingError):
         made[0].execute("select 1")
 

@@ -152,12 +152,10 @@ Overlay(lambda: [Text(470, 8, "Hello")]).run()
 ## Development
 
 `.venv/bin/pytest` runs the tests; tests that need the running game are skipped unless `LEAFPEEK_LIVE=1` is
-set. On Windows, until the tests' own Windows work is done, the temporary folder must be outside the home folder (the tests
-refuse to write inside it), and some tests still fail or hang there:
+set. The tests never write in the home folder outside the repository; on Windows, where the system's temporary folder is inside
+it, they write in `C:\Temp\leafpeek-tests` instead, which they make and clear themselves:
 
 ```powershell
-New-Item -ItemType Directory -Force C:\Temp\leafpeek-tests | Out-Null
-$env:TMPDIR = "C:\Temp\leafpeek-tests"; $env:TEMP = "C:\Temp\leafpeek-tests"; $env:TMP = "C:\Temp\leafpeek-tests"
 .venv\Scripts\pytest
 $env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contract
 ```
