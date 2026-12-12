@@ -134,12 +134,14 @@ pictures; never a window handle or any path back to the game's computer.
   input meant for the game, is. This test is an early warning, not proof: a name built at run time would slip past it.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
   these rules before it is merged.
-- **The Windows overlay changes only its own windows.** The functions that make or change a window (`SetWindowPos`,
-  `ShowWindow`, `UpdateLayeredWindowIndirect`, `DestroyWindow`, `SetCapture` and the rest) are declared only in
-  `platform/win/_own_windows.py`, apart from `_system.py`, whose functions only ask. Those that change a window are called only
-  through one method, `WinCanvas._act`. It refuses any window the canvas did not make, the game's window in any argument, and
-  any "insert after" other than one of its own windows, topmost, not topmost, or the window found just above the game. A test
-  reads the code's syntax trees and fails if any of these functions is named outside `_act`. Another test, on Windows, runs the
+- **The Windows overlay changes only its own windows.** The functions that make or change a window are declared only in
+  `platform/win/_own_windows.py`, apart from `_system.py`, whose functions only ask. Six are called only through one method,
+  `WinCanvas._act`: `CreateWindowExW`, `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindowIndirect`, `DestroyWindow` and
+  `SetCapture`. It refuses any window the canvas did not make, the game's window (the last one a drawing was given, kept after
+  it) in any argument, a parent window for a new one, and any "insert after" other than one of its own windows, topmost, not
+  topmost, or the window found just above the game. The others act only on the calling thread's own capture and message queue:
+  `ReleaseCapture`, `PeekMessageW`, `TranslateMessage`, `DispatchMessageW` and `PostQuitMessage`. A test reads the code's syntax
+  trees and fails if any of the six, or `UpdateLayeredWindow`, is named outside `_act`. Another test, on Windows, runs the
   overlay beside a stand-in program of LeafPeek's own in another process. It fails if the stand-in receives any message with
   the overlay that it does not also receive without it, or any message about its position, stacking, activation, focus,
   capture, mouse, keys or painting (section 12.8).
@@ -282,7 +284,9 @@ class StopRequests(ABC):    # every way the system asks this program to stop
 - A **detached** program (`detached=True`) is one LeafPeek starts for the player, such as the editor or file browser the
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows, and
-  out of any job LeafPeek itself is in where that job allows it. Its `end_all` and `ask_to_stop` raise. `command` may be one
+  out of any job LeafPeek itself is in where that job allows it. Where it does not (the program that started LeafPeek chose
+  such a job), the program stays in that job and ends with it, if that job ends its programs; the log says so with a
+  warning. Its `end_all` and `ask_to_stop` raise. `command` may be one
   string, the command line as written, only on Windows (Explorer's `/select,"<path>"`).
 
 Opening a place for the player is an interface of its own, `Opener` (`leafpeek.platform.opener()`): `open(kind, where, start)`
@@ -419,8 +423,15 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     outside its windows. Two full-size updates at 2560 × 1440 take about 0.6 ms.
   - Each window keeps its picture and draws again only the part whose shapes changed, handing Windows that part (`prcDirty`).
   - Neither window is ever activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), and the game keeps the keyboard.
-  - **Stacking**: topmost when nothing covers the game. When another window covers the game, the two lie directly beneath
-    that window, so that what covers the game covers them too. The game's window is only ever asked about.
+  - **Stacking**: topmost when nothing covers the game. When another window covers it, the two lie directly above the game,
+    beneath the first window above it that is not ours, so that what covers the game covers them too. When that window is
+    topmost (an always-on-top program, or the taskbar), ours are placed beneath it, which makes them topmost, and then made not
+    topmost, which puts them at the top of the windows that are not: above the game even once a click raised it there, and
+    still beneath the topmost window. (`HWND_NOTOPMOST` does nothing to a window already not topmost, and `HWND_TOP`, measured,
+    did not move a window of a program not in the foreground.) Whether a window is topmost is read for hidden ones too. A walk
+    up the windows that does not reach the top (1000 windows, or one met twice) keeps the placement before it, and a placement
+    Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
+    ever asked about.
   - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with
     greyscale smoothing (Consolas for texts, Segoe UI for buttons).
   - **Tk windows** (the label window) are not rescaled between monitors.
@@ -1383,8 +1394,9 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
 - the same for **extensions** (section 12.6).
 
 `leafpeek run` stops gracefully, as with its Shut down button, when Ctrl+C is pressed in its console or another program asks
-it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). Once stopping, further
-requests are ignored. For `leafpeek run` and `leafpeek record`, NumPy's OpenBLAS starts one thread unless
+it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
+puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
+be ended from its console. Once stopped, requests are ignored. For `leafpeek run` and `leafpeek record`, NumPy's OpenBLAS starts one thread unless
 `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory committed in the core.
 
 Each plugin has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
@@ -1509,7 +1521,7 @@ Mac and Windows have one: on the Mac, each button is a small window of its own; 
 holds every button and the settings window, and takes the mouse only where they are drawn (section 5.3a). On the game's own
 computer, all plugins share the host's overlay; for other computers see open question 10.
 
-The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click, drag and wheel turn inside it, so none reaches the game or a button beneath it; it never takes the keyboard. Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
+The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it; it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
 ## 13. Tools for program and extension authors
 

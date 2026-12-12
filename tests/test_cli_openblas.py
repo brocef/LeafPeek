@@ -42,3 +42,34 @@ def test_other_commands_leave_it_alone(arguments):
 def test_a_value_already_set_is_kept():
     assert limited(["run"], already="4") == "4"
     assert limited(["info"], already="2") == "2"
+
+
+THROUGH_MAIN = """
+import json, os, sys
+seen = []
+
+
+class Watch:  # notes the setting at the moment NumPy is first imported, which is when OpenBLAS reads it
+    def find_spec(self, name, path=None, target=None):
+        if name == "numpy" and not seen:
+            seen.append(os.environ.get("OPENBLAS_NUM_THREADS"))
+        return None
+
+
+sys.meta_path.insert(0, Watch())
+import leafpeek.cli
+try:
+    leafpeek.cli.main(json.loads(sys.argv[1]))
+except SystemExit:
+    pass
+print(json.dumps(seen))
+"""
+
+
+@pytest.mark.parametrize("arguments, expected", [(["run", "--help"], "1"), (["record", "--help"], "1"), (["info", "--help"], None)])
+def test_through_main_numpy_is_first_imported_after_the_setting(arguments, expected):
+    environment = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
+    done = subprocess.run([sys.executable, "-c", THROUGH_MAIN, json.dumps(arguments)], capture_output=True, timeout=120,
+                          env=environment, check=True)
+    seen = json.loads(done.stdout.decode().strip().splitlines()[-1])
+    assert seen == [expected], "NumPy must be imported (so the case means something), and only after main() set the limit"

@@ -30,18 +30,20 @@ def test_a_click_through_cloaked_minimized_invisible_unread_or_own_window_does_n
     assert stacking.covered(GAME_AREA, [window(visible=False), window(501)], OWN)  # any one is enough
 
 
-def test_the_walk_ends_at_the_top_at_a_window_that_went_and_after_1000_steps():
+def test_the_walk_reaches_the_top_or_a_window_that_went():
     chain = {GAME: 1, 1: 2, 2: 7, 7: 0}
-    assert stacking.walk(GAME, lambda h: chain.get(h, 0)) == [1, 2, 7]
-    assert stacking.walk(GAME, lambda h: 0) == []
-    assert stacking.walk(GAME, lambda h: h + 1 if h < 103 else 0) == [101, 102, 103]  # 103 went: GetWindow gives 0
-    assert len(stacking.walk(GAME, lambda h: h + 1)) == 1000
-    assert len(stacking.walk(GAME, lambda h: h + 1, limit=5)) == 5
+    assert stacking.walk(GAME, lambda h: chain.get(h, 0)) == ([1, 2, 7], True)
+    assert stacking.walk(GAME, lambda h: 0) == ([], True)
+    assert stacking.walk(GAME, lambda h: h + 1 if h < 103 else 0) == ([101, 102, 103], True)  # 103 went: GetWindow gives 0
 
 
-def test_the_walk_stops_at_a_window_met_twice():
-    assert stacking.walk(GAME, {GAME: 1, 1: 2, 2: 1}.get) == [1, 2]
-    assert stacking.walk(GAME, {GAME: 1, 1: GAME}.get) == [1]
+def test_a_walk_cut_short_by_its_limit_or_a_window_met_twice_did_not_reach_the_top():
+    found, complete = stacking.walk(GAME, lambda h: h + 1)
+    assert len(found) == 1000 and not complete
+    found, complete = stacking.walk(GAME, lambda h: h + 1, limit=5)
+    assert len(found) == 5 and not complete
+    assert stacking.walk(GAME, {GAME: 1, 1: 2, 2: 1}.get) == ([1, 2], False)
+    assert stacking.walk(GAME, {GAME: 1, 1: GAME}.get) == ([1], False)
 
 
 def test_the_reference_is_the_first_window_above_that_is_not_ours_and_never_the_game():
@@ -56,10 +58,9 @@ def test_not_covered_is_topmost_and_covered_is_beneath_the_reference():
     assert stacking.placement(True, Above(300)) == Beneath(300)
 
 
-def test_covered_with_a_topmost_reference_is_not_topmost_alone_naming_no_window():
-    placed = stacking.placement(True, Above(300, topmost=True))
-    assert placed == NotTopmost() and not hasattr(placed, "handle")
-    assert stacking.placement(True, None) == NotTopmost()
+def test_covered_with_a_topmost_reference_is_beneath_it_then_not_topmost():
+    assert stacking.placement(True, Above(300, topmost=True)) == NotTopmost(300)
+    assert stacking.placement(True, None) == NotTopmost(None)
 
 
 def test_the_reference_is_never_the_game_in_any_placement():

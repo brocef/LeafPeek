@@ -107,7 +107,8 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    core's log names its folder ("the task recording ... failed part way; what was written before is kept in ..."): check any
    result named there, and use it only if what it holds is enough. Turning the Development plugin off, or its crashing, ends a
    task recording it started, which is then saved as usual. Every recording tool takes their path:
-   `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1`. Follow "After each recording" as for any recording:
+   `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1` (on Windows, in PowerShell,
+   `.venv\Scripts\leafpeek recording moments "$env:USERPROFILE\LeafPeekData\tasks\<id>\<id>-1"`). Follow "After each recording" as for any recording:
    cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), and note in the
    work item which results and parts were used. The panel counts a result once it has at least one picture; taking more than
    `amount` is allowed, and the agent picks which to use.

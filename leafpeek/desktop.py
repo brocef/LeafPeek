@@ -54,7 +54,9 @@ class CouldNotStart(Exception):
 
 def _start(command: Sequence[str] | str) -> Any:
     """Starts a program with no shell, its standard input empty and its output kept from the overlay's own. It is the player's:
-    detached, so ending LeafPeek never closes it (an editor with unsaved changes)."""
+    detached, so ending LeafPeek never closes it (an editor with unsaved changes). On Windows, if the job LeafPeek itself
+    was started in does not let programs leave it, the program stays in that job and ends with it, if that job ends its
+    programs (a warning in the log says so)."""
     try:
         return platform.processes().start(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                           detached=True)

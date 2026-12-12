@@ -1,12 +1,13 @@
 """A stand-in for the game for the overlay's live checks on Windows (part 3, plan step 1). Run as its own program, so it lives in
 another process, as the game does:
 
-    python tests/platform_contract/standin_window.py
+    python tests/platform_contract/standin_window.py [--owned]
 
 It makes a 1000 x 700 window of class `LeafPeekStandIn`, its inside one colour, and on request a second "cover" window of class
 `LeafPeekStandInCover` of the same program (spec decision 3: the window above the game may be another window of the game's own
-program). Both window procedures record every message they receive, with the time and which window got it, so a test can show
-that the overlay sends neither window anything.
+program), owned by the main window with `--owned`, as a game's own dialog may be. A third, "top", of class
+`LeafPeekStandInTop`, is topmost, as another program's always-on-top window. Every window procedure records every message it
+receives, with the time and which window got it, so a test can show that the overlay sends none of them anything.
 
 Two threads. The window thread makes the windows and runs their message loop, so a message another program sends is taken as
 soon as it arrives. The reader thread reads one command a line on standard input, hands it to the window thread with a `WM_APP`
@@ -29,6 +30,8 @@ The first line it writes is `{"main": <handle>, "pid": <its process number>}`. C
                                                                                         be over it there (nothing moves)
     cover <x> <y> <w> <h>  shows the cover over that rectangle, above the main window -> ok
     uncover             hides the cover                                              -> ok
+    top <x> <y> <w> <h> shows the topmost window over that rectangle                 -> ok
+    untop               hides it                                                     -> ok
     capture             SetCapture on its main window                                -> ok
     captured            whether its main window still holds the capture              -> yes or no
     blink               changes the colour of a square in its middle, so that a       -> ok
@@ -56,8 +59,9 @@ WM_DESTROY, WM_PAINT, WM_QUIT, WM_APP = 0x0002, 0x000F, 0x0012, 0x8000
 PM_REMOVE = 0x0001
 SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE = 0, 4, 7
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x0001, 0x0002, 0x0004, 0x0010, 0x0040
-HWND_TOP = 0
+HWND_TOP, HWND_TOPMOST = 0, -1
 WS_OVERLAPPEDWINDOW, WS_POPUP = 0x00CF0000, 0x80000000
+WS_EX_TOPMOST, WS_EX_NOACTIVATE = 0x8, 0x08000000
 SM_CXSCREEN, SM_CYSCREEN = 0, 1
 DWMWA_CLOAK = 13
 CS_HREDRAW, CS_VREDRAW = 0x0002, 0x0001
@@ -123,7 +127,7 @@ def _declare():
 
 
 class StandIn:
-    def __init__(self) -> None:
+    def __init__(self, owned: bool = False) -> None:
         self.started = time.monotonic()
         self.logging = False
         self.own = False  # set while a command is carried out: what arrives then is the stand-in's own doing
@@ -135,7 +139,7 @@ class StandIn:
         self.brushes = {colour: gdi32.CreateSolidBrush(colour) for colour in (BACKGROUND, COVER, *BLINK)}
         self.procedure = WNDPROC(self._procedure)  # kept, so that it is not collected while Windows holds it
         instance = kernel32.GetModuleHandleW(None)
-        for name in ("LeafPeekStandIn", "LeafPeekStandInCover"):
+        for name in ("LeafPeekStandIn", "LeafPeekStandInCover", "LeafPeekStandInTop"):
             kind = WNDCLASSEXW(cbSize=ctypes.sizeof(WNDCLASSEXW), style=CS_HREDRAW | CS_VREDRAW, lpfnWndProc=self.procedure,
                                hInstance=instance, lpszClassName=name)
             if not user32.RegisterClassExW(ctypes.byref(kind)):
@@ -147,13 +151,17 @@ class StandIn:
         self.main = user32.CreateWindowExW(0, "LeafPeekStandIn", "LeafPeek stand-in", WS_OVERLAPPEDWINDOW, x, y, *self.outer,
                                            None, None, instance, None)
         self.cover = user32.CreateWindowExW(0, "LeafPeekStandInCover", "LeafPeek stand-in cover", WS_POPUP, 0, 0, 10, 10,
-                                            None, None, instance, None)
-        if not self.main or not self.cover:
+                                            self.main if owned else None, None, instance, None)
+        self.top = user32.CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, "LeafPeekStandInTop", "LeafPeek stand-in top", WS_POPUP,
+                                          0, 0, 10, 10, None, None, instance, None)
+        self.names = {self.main: "main", self.cover: "cover", self.top: "top"}
+        if not self.main or not self.cover or not self.top:
             raise ctypes.WinError(ctypes.get_last_error())
         user32.ShowWindow(self.main, SW_SHOWNOACTIVATE)
         # At the top of the windows that are not topmost, so that no other program's window covers it unless a test asks.
         user32.SetWindowPos(self.main, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
         user32.UpdateWindow(self.main)
+
 
     # Where it may be
 
@@ -183,7 +191,7 @@ class StandIn:
     def _procedure(self, window, message, wparam, lparam):
         try:
             if self.logging and not self.own and message != WM_APP:
-                self.seen.append((round(time.monotonic() - self.started, 4), "main" if window == self.main else "cover", message))
+                self.seen.append((round(time.monotonic() - self.started, 4), self.names.get(window, "other"), message))
             if message == WM_APP and window == self.main:
                 self._carry_out()
                 return 0
@@ -254,6 +262,13 @@ class StandIn:
             user32.ShowWindow(self.cover, SW_SHOWNOACTIVATE)
         elif word == "uncover":
             user32.ShowWindow(self.cover, SW_HIDE)
+        elif word == "top":
+            x, y, width, height = numbers
+            user32.SetWindowPos(self.top, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE)
+            user32.ShowWindow(self.top, SW_SHOWNOACTIVATE)
+        elif word == "untop":
+            user32.ShowWindow(self.top, SW_HIDE)
+
         elif word == "capture":
             user32.SetCapture(self.main)
         elif word == "captured":
@@ -262,8 +277,10 @@ class StandIn:
             self.blinked += 1
             user32.InvalidateRect(self.main, None, False)
             user32.UpdateWindow(self.main)
+
         elif word == "quit":
             user32.ReleaseCapture()
+            user32.DestroyWindow(self.top)
             user32.DestroyWindow(self.cover)
             user32.DestroyWindow(self.main)
             return "bye"
@@ -301,8 +318,9 @@ class StandIn:
 
 def main() -> None:
     _declare()
+
     user32.SetProcessDpiAwarenessContext(wintypes.HANDLE(-4))  # per-monitor v2: every size and place in physical pixels
-    StandIn().run()
+    StandIn(owned="--owned" in sys.argv[1:]).run()
 
 
 if __name__ == "__main__":

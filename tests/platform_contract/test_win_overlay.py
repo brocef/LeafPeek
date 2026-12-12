@@ -32,6 +32,8 @@ pytestmark = [
 STANDIN = Path(__file__).with_name("standin_window.py")
 GW_HWNDNEXT, GW_HWNDPREV = 2, 3
 GWL_EXSTYLE, WS_EX_TOPMOST = -20, 0x8
+HWND_BOTTOM = 1
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
 
 # Messages that must never reach either stand-in window while the canvas runs beside it (spec decision 3).
 FAILING = {
@@ -56,6 +58,8 @@ def _user32():
     lib.IsWindowVisible.argtypes = [wintypes.HWND]
     lib.GetForegroundWindow.restype = wintypes.HWND
     lib.WindowFromPoint.argtypes, lib.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+    lib.FindWindowW.argtypes, lib.FindWindowW.restype = [wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
+    lib.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
     return lib
 
 
@@ -83,9 +87,9 @@ class StandIn:
     """The stand-in program, asked one command at a time. Its answers are read on a thread of their own, so a stuck stand-in
     fails the test instead of holding it."""
 
-    def __init__(self):
-        self.process = subprocess.Popen([sys.executable, str(STANDIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                        encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
+    def __init__(self, owned=False):
+        self.process = subprocess.Popen([sys.executable, str(STANDIN), *(["--owned"] if owned else [])], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW)
         self.lines = queue.Queue()
         self.reader = threading.Thread(target=self._read, name="stand-in answers", daemon=True)
         self.reader.start()
@@ -208,8 +212,43 @@ def test_covered_by_another_window_of_the_stand_in_s_program_they_lie_between_an
     assert topmost(canvas._drawing.handle) and topmost(canvas._controls.handle)
 
 
+def test_beneath_a_topmost_window_they_lie_above_the_stand_in_and_return_there_from_beneath_it(standin, canvas, monkeypatch):
+    """Another program's always-on-top window over part of the game (review 1, fix 1). Ours lie directly above the stand-in, not
+    topmost, beneath the topmost window.
+
+    Then the case the fix is for: the first window above the game is topmost, and the game has risen above ours, as a click on
+    it does (activating it). A test may not activate anything, and other programs' windows lie above the stand-in, so the
+    placement is fixed to that case (`stacking.NotTopmost`) and ours are put at the bottom, where the game's rising leaves them.
+    At the next drawing they are above the stand-in again, not topmost, still beneath the topmost window. `HWND_NOTOPMOST` alone
+    would leave them at the bottom, since it does nothing to a window that is already not topmost; so would `HWND_TOP`, which
+    did not move a window of this program, not in the foreground (implement round 2)."""
+    from leafpeek.platform.win import stacking
+
+    screen = standin.window.screen
+    assert standin.ask(f"top {screen.x + 50} {screen.y + 50} 300 200") == "ok"
+    drawn(canvas, standin)
+    ours = [canvas._drawing.handle, canvas._controls.handle]
+    top = _user32().FindWindowW("LeafPeekStandInTop", None)
+    assert above(standin.main, 2) == ours and not topmost(ours[0]) and not topmost(ours[1])
+    assert top and topmost(top) and top in above(ours[1], 1000)  # the topmost window covers ours too
+
+    monkeypatch.setattr(stacking, "placement", lambda is_covered, ref: stacking.NotTopmost(top))
+    user32 = _user32()
+    for handle in ours:  # our own windows only
+        assert user32.SetWindowPos(handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+    assert ours[1] not in above(standin.main, 1000)  # the stand-in lies above both of ours
+    drawn(canvas, standin)
+    found = above(standin.main, 1000)
+    assert ours[0] in found and ours[1] in found and found.index(ours[0]) < found.index(ours[1])
+    assert not topmost(ours[0]) and not topmost(ours[1]) and top in above(ours[1], 1000)
+    monkeypatch.undo()
+    assert standin.ask("untop") == "ok"
+    drawn(canvas, standin)
+    assert topmost(ours[0]) and topmost(ours[1])
+
 def _covered_and_uncovered(standin, each_step):
-    """What the stand-in's windows receive over 20 steps, its cover shown and hidden between them: (window, message) pairs."""
+    """What the stand-in's windows receive over 20 steps, its cover and its topmost window shown and hidden between them:
+    (window, message) pairs."""
     screen = standin.window.screen
     assert standin.ask("start-log") == "ok"
     for step in range(20):
@@ -217,17 +256,32 @@ def _covered_and_uncovered(standin, each_step):
             assert standin.ask(f"cover {screen.x + 100} {screen.y + 100} 400 300") == "ok"
         if step % 5 == 3:
             assert standin.ask("uncover") == "ok"
+        if step == 10:
+            assert standin.ask(f"top {screen.x + 600} {screen.y + 100} 200 200") == "ok"
+
+        if step == 16:
+            assert standin.ask("untop") == "ok"
         each_step(step)
     return standin.log()
 
 
-def test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_receive_without_it(standin, capsys):
+@pytest.mark.parametrize("owned", [False, True], ids=["cover-of-its-own", "cover-owned-by-the-main-window"])
+def test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_receive_without_it(owned, capsys):
     """The rules check of spec decision 3, beside a program in another process. The same steps run first with no canvas at all,
     then with one drawing at each step: any message number the stand-in's windows receive only with the canvas fails, and so
     does any message of a failing kind at all, wherever it appears. What both runs share (Windows' own, for a newly shown
-    window) is printed for the rules review."""
+    window) is printed for the rules review. A second time with the cover owned by the stand-in's main window, as a game's
+    own dialog may be (review 1, fix 12)."""
     from leafpeek.platform.win.overlay import WinCanvas
 
+    standin = StandIn(owned=owned)
+    try:
+        _no_new_message(standin, WinCanvas, capsys)
+    finally:
+        standin.stop()
+
+
+def _no_new_message(standin, WinCanvas, capsys):
     without = _covered_and_uncovered(standin, lambda step: time.sleep(0.1))
     canvas = WinCanvas()
     standin.pump = canvas.wait

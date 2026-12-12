@@ -6,10 +6,12 @@ see-through (alpha 0) everywhere else, so Windows' hit test sends a click there 
 are made with `WS_EX_NOACTIVATE`, shown with `SW_SHOWNOACTIVATE`, placed with `SWP_NOACTIVATE`, and a click answers
 `MA_NOACTIVATE`, so the game keeps the keyboard. Windows' own capture of the game's window does not include them.
 
-The game's window is only ever asked about (its state, and the windows above it). Every call that changes a window goes through
-`WinCanvas._act`, which refuses a window this canvas did not make, the game's handle in any argument, and an "insert after"
-other than its own windows, topmost, not topmost, or the window found above the game in the same drawing
-(tests/test_win_act_only.py keeps it the only way). Nothing is ever sent to the game.
+The game's window is only ever asked about (its state, and the windows above it). Every call that makes or changes a window
+goes through `WinCanvas._act`, which refuses a window this canvas did not make, the game's handle (the last one seen) in any
+argument, a parent other than none, and an "insert after" other than its own windows, topmost, not topmost, or the window found
+above the game in the same drawing (tests/test_win_act_only.py keeps it the only way). `ReleaseCapture`,
+`PeekMessageW`, `DispatchMessageW` and `PostQuitMessage` act only on this thread's own capture and message queue. Nothing is
+ever sent to the game.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_NOOWNERZORDER = 0x0001, 0x0002, 0x0010, 0x0200
 PLACE = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+STEP = 0.05  # the longest single wait for a message, so that Python runs a stop request's handler soon (base.StopRequests)
 GW_HWNDPREV = 3
 GWL_EXSTYLE = -20
 ULW_ALPHA = 2
@@ -94,6 +97,7 @@ class System:
     canvases: dict[int, WinCanvas] = field(default_factory=dict)  # the canvas each of our windows belongs to
     route: Any = None  # the one window procedure of the class, kept so that it is not collected while Windows holds it
     users: int = 0  # canvases using the class; it is unregistered when the last closes
+    registered: bool = False  # the class is registered; stays so, with `route`, if Windows refused to unregister it
 
 
 _windows_system: System | None = None
@@ -126,11 +130,19 @@ class Surface:
             if self.dc:
                 gdi.DeleteDC(self.dc)
             raise OSError(f"Windows refused a bitmap of {width} x {height}")
-        self._old = gdi.SelectObject(self.dc, self.bitmap)
-        self.pixels = np.ctypeslib.as_array(ctypes.cast(bits.value, ctypes.POINTER(ctypes.c_ubyte)), shape=(height, width, 4))
+        self._old = None
+        try:
+            self._old = gdi.SelectObject(self.dc, self.bitmap)
+            if not self._old:
+                raise OSError("Windows refused to select the overlay's bitmap")
+            self.pixels = np.ctypeslib.as_array(ctypes.cast(bits.value, ctypes.POINTER(ctypes.c_ubyte)), shape=(height, width, 4))
+        except BaseException:
+            self.close()
+            raise
 
     def close(self) -> None:
-        self._gdi.SelectObject(self.dc, self._old)
+        if self._old:
+            self._gdi.SelectObject(self.dc, self._old)
         self._gdi.DeleteObject(self.bitmap)
         self._gdi.DeleteDC(self.dc)
         self.pixels = None
@@ -219,16 +231,37 @@ class _Layer:
         self.surface: Surface | None = None
         self.shown: Any = None  # what its picture was drawn from; None: draw it all again
         self.drawn: tuple = ()  # the shapes it was drawn from, to find what changed
+        self.rects: list = []  # the rectangle each of them was painted in (drawing.compare)
 
 
 def _route(system: System) -> Callable[[int, int, int, int], int]:
+    """The class's window procedure. Nothing raised may cross back through Windows: an error is logged, and Ctrl+C or an exit
+    is kept for the canvas's wait() to raise again."""
+
     def route(window, message, wparam, lparam):
-        canvas = system.canvases.get(_number(window) or 0)
-        if canvas is None:
-            return system.own.DefWindowProcW(window, message, wparam, lparam)
-        return canvas._procedure(window, message, wparam, lparam)
+        canvas = None
+        try:
+            canvas = system.canvases.get(_number(window) or 0)
+            if canvas is None:
+                return system.own.DefWindowProcW(window, message, wparam, lparam)
+            return canvas._procedure(window, message, wparam, lparam)
+        except Exception:
+            _quietly(log.exception, "the overlay's window procedure failed")
+            return 0
+        except BaseException as error:
+            if canvas is not None:
+                canvas._raised = error
+            return 0
 
     return route
+
+
+def _quietly(write: Callable[..., None], *arguments: Any) -> None:
+    """Logs, but lets no error of the logging itself escape: called where an error would cross back through Windows."""
+    try:
+        write(*arguments)
+    except Exception:
+        pass
 
 
 class WinCanvas(Canvas):
@@ -259,39 +292,45 @@ class WinCanvas(Canvas):
 
     def _register(self) -> None:
         system = self._sys
-        if system.users == 0:
-            system.route = system.procedure_type(_route(system))
+        if not system.registered:
+            route = system.procedure_type(_route(system))
             window_class = system.structures[0]
-            kind = window_class(cbSize=ctypes.sizeof(window_class), lpfnWndProc=system.route, hInstance=self._instance,
+            kind = window_class(cbSize=ctypes.sizeof(window_class), lpfnWndProc=route, hInstance=self._instance,
                                 hCursor=system.own.LoadCursorW(None, ctypes.c_void_p(IDC_ARROW)), lpszClassName=CLASS)
             if not system.own.RegisterClassExW(ctypes.byref(kind)):
                 raise OSError(f"Windows refused the overlay's window class (error {ctypes.get_last_error()})")
+            system.route, system.registered = route, True
         system.users += 1
         self._registered = True
 
     def _make(self, extra: int) -> int:
-        handle = _number(self._sys.own.CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | extra, CLASS,
-                                                       "LeafPeek overlay", WS_POPUP, 0, 0, 1, 1, None, None, self._instance, None))
+        handle = _number(self._act("create", None, WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | extra, CLASS,
+                                   "LeafPeek overlay", WS_POPUP, 0, 0, 1, 1, None, None, self._instance, None))
         if not handle:
             raise OSError(f"Windows refused the overlay's window (error {ctypes.get_last_error()})")
         self._own.add(handle)
         self._sys.canvases[handle] = self
         return handle
 
-    def _act(self, verb: str, target: int, *arguments: Any) -> Any:
-        """The one way a window is changed: "place" (SetWindowPos), "show" (ShowWindow), "update" (UpdateLayeredWindowIndirect),
-        "destroy" (DestroyWindow) or "capture" (SetCapture). Raises ValueError for a window this canvas did not make, for the
-        game's handle in any argument, and, for "place", for an "insert after" that is not one of ours, topmost, not topmost,
-        or the window found above the game in this drawing."""
+    def _act(self, verb: str, target: int | None, *arguments: Any) -> Any:
+        """The one way a window is made or changed: "create" (CreateWindowExW, with no target: the arguments after it), "place"
+        (SetWindowPos), "show" (ShowWindow), "update" (UpdateLayeredWindowIndirect), "destroy" (DestroyWindow) or "capture"
+        (SetCapture). Raises ValueError for a window this canvas did not make, for the game's handle (the last one a drawing
+        was given, kept after it) in any argument, for "create", for a parent window, and, for "place", for an "insert after"
+        that is not one of ours, topmost, not topmost, or the window found above the game in this drawing."""
         own = self._sys.own
-        calls = {"place": own.SetWindowPos, "show": own.ShowWindow, "update": own.UpdateLayeredWindowIndirect,
-                 "destroy": own.DestroyWindow, "capture": own.SetCapture}
+        calls = {"create": own.CreateWindowExW, "place": own.SetWindowPos, "show": own.ShowWindow,
+                 "update": own.UpdateLayeredWindowIndirect, "destroy": own.DestroyWindow, "capture": own.SetCapture}
         if verb not in calls:
             raise ValueError(f"no such change: {verb!r}")
-        if _number(target) not in self._own:
-            raise ValueError("the overlay changes only its own windows")
         if self._game is not None and any(_number(a) == self._game for a in (target, *arguments)):
             raise ValueError("the game's window is never given to a call that changes a window")
+        if verb == "create":
+            if target is not None or arguments[8] is not None:
+                raise ValueError("the overlay makes only windows of its own, with no parent")
+            return calls[verb](*arguments)
+        if _number(target) not in self._own:
+            raise ValueError("the overlay changes only its own windows")
         if verb == "place":
             after = _number(arguments[0])
             if after not in self._own and after not in (HWND_TOPMOST, HWND_NOTOPMOST) and (after is None or after != self._reference):
@@ -323,7 +362,7 @@ class WinCanvas(Canvas):
                     self._act("show", self._controls.handle, SW_SHOWNOACTIVATE)
                     self._visible = True
             finally:
-                self._game = self._reference = None
+                self._reference = None  # the game's handle is kept: refused at every later call too
 
     def _controls_picture(self, shapes, size, scale, measure, coverage, into=None, area=None):
         return drawing.controls(shapes, size, scale, measure, coverage, DRAG_FLOOR if self._drag.active else 0, into, area)
@@ -348,8 +387,10 @@ class WinCanvas(Canvas):
             last = None
         if last is None or last[2:] != key[2:]:
             dirty: drawing.Clip | None = (0, 0, width, height)
+            rects = drawing.rects(shapes, self._scale, self.text.measure)
         else:
-            dirty = drawing.changed(layer.drawn, shapes, self._scale, self.text.measure, lambda a, b: _look(a) == _look(b))
+            dirty, rects = drawing.compare(layer.drawn, layer.rects, shapes, self._scale, self.text.measure,
+                                           lambda a, b: _look(a) == _look(b))
         if dirty is not None:
             dirty = (max(0, dirty[0]), max(0, dirty[1]), min(width, dirty[2]), min(height, dirty[3]))
             if dirty[0] >= dirty[2] or dirty[1] >= dirty[3]:
@@ -359,7 +400,7 @@ class WinCanvas(Canvas):
         moved = last is None or last[1] != place
         if dirty is not None or moved:
             self._update(layer, place, None if moved else dirty)
-        layer.shown, layer.drawn = key, shapes
+        layer.shown, layer.drawn, layer.rects = key, shapes, rects
 
     def _update(self, layer: _Layer, place: tuple[int, int, int, int], dirty: drawing.Clip | None) -> None:
         """Hands Windows the bitmap at `place`: all of it, or with `dirty` only that part (`prcDirty`)."""
@@ -390,13 +431,14 @@ class WinCanvas(Canvas):
     # Stacking (spec decision 3)
 
     def _read(self, handle: int) -> stacking.Above:
-        """A window above the game, from questions only. Its other properties are read only when it is visible."""
+        """A window above the game, from questions only. Whether it is topmost is read for every window, since a hidden one can be
+        the window ours are placed beneath (`stacking.reference`); the rest only when it is visible."""
         from ctypes import wintypes
 
         user, dwm = self._sys.user, self._sys.dwm
-        if not user.IsWindowVisible(handle):
-            return stacking.Above(handle, visible=False)
         style = user.GetWindowLongPtrW(handle, GWL_EXSTYLE) or 0
+        if not user.IsWindowVisible(handle):
+            return stacking.Above(handle, visible=False, topmost=bool(style & WS_EX_TOPMOST))
         cloaked = wintypes.DWORD(0)
         if dwm.DwmGetWindowAttribute(handle, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) != 0:  # DWMWA_CLOAKED
             cloaked.value = 0
@@ -408,21 +450,38 @@ class WinCanvas(Canvas):
 
     def _stack(self, game: int, area: Rect) -> None:
         user = self._sys.user
-        above = stacking.walk(game, lambda handle: _number(user.GetWindow(handle, GW_HWNDPREV)) or 0)
+        above, complete = stacking.walk(game, lambda handle: _number(user.GetWindow(handle, GW_HWNDPREV)) or 0)
+        if not complete:
+            return  # what lies beyond is unknown: the placement before it is kept, and the next drawing walks again
         records = [self._read(handle) for handle in above if handle not in self._own]
         placed = stacking.placement(stacking.covered(area, records, self._own), stacking.reference(records, self._own, game))
         drawing_window, controls_window = self._drawing.handle, self._controls.handle
         if isinstance(placed, stacking.Topmost):
             self._act("place", drawing_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)
             self._act("place", controls_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)  # the last placed lies highest
-        elif isinstance(placed, stacking.NotTopmost):
+            return
+        if stacking.in_place(above, drawing_window, controls_window):
+            return
+        if isinstance(placed, stacking.NotTopmost) and placed.handle is None:
+            # Nothing named to place them beneath: topmost, then not topmost, which puts a topmost window at the top of the
+            # windows that are not.
+            self._act("place", controls_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)
+        else:
+            # Not topmost first, or "beneath R" alone would leave a topmost window of ours topmost.
             self._act("place", controls_window, HWND_NOTOPMOST, 0, 0, 0, 0, PLACE)
-            self._act("place", drawing_window, controls_window, 0, 0, 0, 0, PLACE)
-        elif not stacking.in_place(above, drawing_window, controls_window):
             self._reference = placed.handle
+            if not self._act("place", controls_window, placed.handle, 0, 0, 0, 0, PLACE):  # directly beneath R
+                # R may have gone since the walk. Nothing more is moved: the next drawing finds ours out of place and places
+                # them again.
+                log.debug("the overlay could not be placed (error %s); placed again at the next drawing", ctypes.get_last_error())
+                return
+        if isinstance(placed, stacking.NotTopmost):
+            # R is topmost, so beneath it ours became topmost too. Not topmost puts them at the top of the windows that are
+            # not, still beneath R: above the game even once a click raised it there. (HWND_NOTOPMOST does nothing to a
+            # window that is already not topmost, and HWND_TOP, measured on Windows 11, does not move one of a program that
+            # is not in the foreground: so neither alone brings ours back above a game that rose above them.)
             self._act("place", controls_window, HWND_NOTOPMOST, 0, 0, 0, 0, PLACE)
-            self._act("place", controls_window, placed.handle, 0, 0, 0, 0, PLACE)  # directly beneath the window above the game
-            self._act("place", drawing_window, controls_window, 0, 0, 0, 0, PLACE)
+        self._act("place", drawing_window, controls_window, 0, 0, 0, 0, PLACE)
 
     # The mouse (spec decision 2)
 
@@ -438,8 +497,8 @@ class WinCanvas(Canvas):
                     self._mouse(what, int(lparam or 0))
                     return 0
             return self._sys.own.DefWindowProcW(window, message, wparam, lparam)
-        except Exception:
-            log.exception("the overlay's window procedure failed")  # a button's text is not given: it may be read from the game
+        except Exception:  # a button's text is not given: it may be read from the game
+            _quietly(log.exception, "the overlay's window procedure failed")
             return 0
         except BaseException as error:  # Ctrl+C or an exit: raised again by wait(), since nothing may cross back through Windows
             self._raised = error
@@ -488,7 +547,9 @@ class WinCanvas(Canvas):
 
     def wait(self, seconds: float) -> None:
         """Hands Windows' messages for our windows to their window procedure until the time is up; returns early once a drag
-        move has been handled and SMOOTH seconds have passed, so a dragged toolbar follows the mouse."""
+        move has been handled and SMOOTH seconds have passed, so a dragged toolbar follows the mouse. Each wait in Windows lasts
+        at most STEP, so that Python runs a stop request's handler soon, and messages arriving without end cannot hold it past
+        the time."""
         from ctypes import wintypes
 
         own = self._sys.own
@@ -496,8 +557,8 @@ class WinCanvas(Canvas):
         end = start + seconds
         message = wintypes.MSG()
         while (left := end - time.monotonic()) > 0:
-            own.MsgWaitForMultipleObjects(0, None, False, max(0, int(left * 1000)), QS_ALLINPUT)
-            while own.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):
+            own.MsgWaitForMultipleObjects(0, None, False, max(0, int(min(left, STEP) * 1000)), QS_ALLINPUT)
+            while time.monotonic() < end and own.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):
                 if message.message == WM_QUIT:  # not ours to take: put back for whoever runs the thread's own loop
                     own.PostQuitMessage(int(message.wParam))
                     return
@@ -525,7 +586,8 @@ class WinCanvas(Canvas):
             if layer is None:
                 continue
             if layer.handle in self._own:
-                self._act("destroy", layer.handle)
+                if not self._act("destroy", layer.handle):
+                    log.warning("Windows refused to close an overlay window (error %s)", ctypes.get_last_error())
                 self._sys.canvases.pop(layer.handle, None)
             if layer.surface is not None:
                 layer.surface.close()
@@ -538,5 +600,7 @@ class WinCanvas(Canvas):
             self._registered = False
             self._sys.users -= 1
             if self._sys.users == 0:
-                self._sys.own.UnregisterClassW(CLASS, self._instance)
-                self._sys.route = None
+                if self._sys.own.UnregisterClassW(CLASS, self._instance):
+                    self._sys.route, self._sys.registered = None, False
+                else:  # a window of the class may still call its procedure: both are kept, and used by the next canvas
+                    log.warning("Windows refused to unregister the overlay's window class (error %s)", ctypes.get_last_error())

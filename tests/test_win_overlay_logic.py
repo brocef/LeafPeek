@@ -41,6 +41,7 @@ class FakeOwn:
     def __init__(self, calls, system_ref):
         self.calls, self._system = calls, system_ref
         self.next_handle, self.queue, self.pointer, self.quit_put_back = 1001, [], (0, 0), None
+        self.refused_after, self.unregister, self.waits = set(), 1, []  # SetWindowPos fails after these; UnregisterClassW's answer
 
     def _record(self, name, *arguments):
         self.calls.append((name, *arguments))
@@ -51,7 +52,7 @@ class FakeOwn:
 
     def UnregisterClassW(self, name, instance):
         self._record("UnregisterClassW", name)
-        return 1
+        return self.unregister
 
     def LoadCursorW(self, instance, name):
         return 0
@@ -67,7 +68,7 @@ class FakeOwn:
 
     def SetWindowPos(self, window, after, x, y, width, height, flags):
         self._record("SetWindowPos", handle_of(window), handle_of(after), flags)
-        return 1
+        return 0 if handle_of(after) in self.refused_after else 1
 
     def ShowWindow(self, window, how):
         self._record("ShowWindow", handle_of(window), how)
@@ -98,6 +99,7 @@ class FakeOwn:
         return (x & 0xFFFF) | ((y & 0xFFFF) << 16)
 
     def MsgWaitForMultipleObjects(self, count, handles, wait_all, milliseconds, mask):
+        self.waits.append(milliseconds)
         return 0
 
     def PeekMessageW(self, message_ref, window, low, high, remove):
@@ -274,11 +276,54 @@ def test_covered_they_lie_beneath_the_window_above_the_game_and_never_name_the_g
     assert all(GAME not in c[1:] for c in made.calls.named(*CHANGING))
 
 
-def test_covered_by_a_topmost_window_they_are_only_made_not_topmost(made):
+def test_covered_by_a_topmost_window_they_go_beneath_it_then_to_the_top_of_the_windows_that_are_not(made):
     made.system.user.chain(COVER)
     made.system.user.records[COVER] = {"style": overlay.WS_EX_TOPMOST}
     made.show(GAME_WINDOW, [])
-    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.drawing_window, made.controls_window)]
+    # Beneath the topmost cover they became topmost; not topmost then puts them at the top of the windows that are not, which
+    # brings them back above a game that was clicked (not topmost alone does nothing to a window already not topmost).
+    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER),
+                                (made.controls_window, HWND_NOTOPMOST), (made.drawing_window, made.controls_window)]
+
+
+def test_beneath_a_topmost_cover_and_already_directly_above_the_game_nothing_moves(made):
+    made.system.user.chain(made.drawing_window, made.controls_window, COVER)
+    made.system.user.records[COVER] = {"style": overlay.WS_EX_TOPMOST}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
+
+
+def test_a_hidden_topmost_window_first_above_the_game_is_read_as_topmost(made):
+    made.system.user.chain(OTHER, COVER)
+    made.system.user.records[OTHER] = {"visible": False, "style": overlay.WS_EX_TOPMOST}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, OTHER),
+                                (made.controls_window, HWND_NOTOPMOST), (made.drawing_window, made.controls_window)]
+
+
+def test_a_walk_cut_short_keeps_the_placement_before_it(made):
+    made.show(GAME_WINDOW, [])
+    made.calls.clear()
+    made.system.user.above = {GAME: COVER, COVER: OTHER, OTHER: COVER}  # a window met twice: the top was not reached
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
+    made.system.user.above = {GAME + i: GAME + i + 1 for i in range(2000)}  # longer than the walk's limit
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
+
+
+def test_a_reference_gone_before_it_is_used_moves_nothing_more_and_is_placed_again_next_time(made, caplog):
+    made.system.user.chain(COVER)
+    made.system.own.refused_after.add(COVER)
+    with caplog.at_level(logging.DEBUG, "leafpeek"):
+        made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER)]
+    assert "placed again at the next drawing" in caplog.text
+    made.calls.clear()
+    made.system.own.refused_after.clear()
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER),
+                                (made.drawing_window, made.controls_window)]
 
 
 def test_a_click_through_or_small_window_above_does_not_cover_the_game(made):
@@ -336,6 +381,23 @@ def test_act_refuses_a_window_not_ours_the_game_anywhere_and_an_insert_after_out
     made._reference = COVER
     made._act("place", made.controls_window, COVER, 0, 0, 0, 0, 0)  # the window above the game, in the same drawing
     made._act("place", made.drawing_window, made.controls_window, 0, 0, 0, 0, 0)
+
+
+def test_the_game_s_handle_stays_refused_after_the_drawing_that_gave_it(made):
+    made.show(GAME_WINDOW, [])
+    with pytest.raises(ValueError, match="game"):
+        made._act("place", made.controls_window, GAME, 0, 0, 0, 0, 0)
+    with pytest.raises(ValueError, match="game"):
+        made._act("update", made.controls_window, GAME)
+
+
+def test_windows_are_made_only_through_act_with_no_parent(made):
+    assert [c[0] for c in made.calls][:3] == ["RegisterClassExW", "CreateWindowExW", "CreateWindowExW"]
+    with pytest.raises(ValueError, match="no parent"):
+        made._act("create", None, 0, overlay.CLASS, "", 0, 0, 0, 1, 1, OTHER, None, 0, None)
+    with pytest.raises(ValueError, match="no parent"):
+        made._act("create", OTHER, 0, overlay.CLASS, "", 0, 0, 0, 1, 1, None, None, 0, None)
+    assert len(made.calls.named("CreateWindowExW")) == 2
 
 
 def test_unchanged_shapes_are_not_handed_to_windows_again_even_with_new_actions(made):
@@ -441,6 +503,44 @@ def test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns(ma
     made.wait(0.01)  # raised once only
 
 
+def test_wait_waits_in_windows_at_most_50_ms_at_a_time(made):
+    made.wait(0.2)
+    assert made.system.own.waits and max(made.system.own.waits) <= 50
+
+
+def test_messages_arriving_without_end_do_not_hold_wait_past_its_time(made, monkeypatch):
+    import time
+
+    def endless(message_ref, *given):
+        message_ref._obj.hWnd, message_ref._obj.message = made.controls_window, 0x0084
+        return 1
+
+    monkeypatch.setattr(made.system.own, "PeekMessageW", endless)
+    start = time.monotonic()
+    made.wait(0.1)
+    assert time.monotonic() - start < 1.0
+
+
+def test_no_error_crosses_back_through_windows_from_the_window_procedure(made, monkeypatch):
+    class Broken(dict):
+        def get(self, *given):
+            raise RuntimeError("broken")
+
+    route = overlay._route(made.system)
+    monkeypatch.setattr(made.system, "canvases", Broken())
+    assert route(made.controls_window, 0x0084, 0, 0) == 0
+
+    def failing_log(*given, **named):
+        raise RuntimeError("the log itself failed")
+
+    monkeypatch.setattr(overlay.log, "exception", failing_log)
+    assert route(made.controls_window, 0x0084, 0, 0) == 0
+    monkeypatch.setattr(made.system, "canvases", {made.controls_window: made})
+    monkeypatch.setattr(mouse, "hit", lambda *given: (_ for _ in ()).throw(RuntimeError("broken")))
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "b", lambda: None)])
+    assert made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20)) == 0
+
+
 def test_wait_puts_back_a_quit_it_did_not_ask_for(made):
     made.system.own.queue.append((0, overlay.WM_QUIT, 3, 0))
     made.wait(1.0)
@@ -468,3 +568,26 @@ def test_close_twice_destroys_both_windows_once_and_frees_everything(made):
     made.show(GAME_WINDOW, [])  # nothing once closed
     made.hide()
     assert len(made.calls.named("DestroyWindow")) == 2
+
+
+def test_a_bitmap_that_cannot_be_selected_is_freed(made, monkeypatch):
+    gdi = made.system.gdi
+    before = set(gdi.live)
+    monkeypatch.setattr(gdi, "SelectObject", lambda dc, thing: 0)
+    with pytest.raises(OSError):
+        overlay.Surface(gdi, made.system.structures, 10, 10)
+    assert gdi.live == before
+
+
+def test_a_class_windows_refused_to_unregister_keeps_its_procedure_and_is_used_again(made):
+    system = made.system
+    system.own.unregister = 0
+    made.close()
+    assert system.registered and system.route is not None
+    again = WinCanvas(system)
+    try:
+        assert len(made.calls.named("RegisterClassExW")) == 1
+    finally:
+        system.own.unregister = 1
+        again.close()
+    assert not system.registered and system.route is None

@@ -2,9 +2,12 @@
 it is tested on any computer.
 
 The contract (design 12.8): the overlay stays above the game when it is clicked, and lies below any other program's window that
-covers it. So when nothing covers the game both windows are topmost, and when something does they lie directly above the game,
-beneath the first window above it that is not ours (`R`). The game's window is only ever read, never named to a call that changes
-a window: the canvas walks the windows above it upwards and reads each one's properties.
+covers it. So when nothing covers the game both windows are topmost, and when something does they lie directly above the game:
+beneath the first window above it that is not ours (`R`), or, when `R` is topmost, beneath it at the top of the windows that are
+not. The
+game's window is only ever read, never named to a call that changes a window: the canvas walks the windows above it upwards and
+reads each one's properties. A walk that did not reach the top (its limit, or a window met twice) changes nothing: the
+placement before it is kept.
 """
 
 from __future__ import annotations
@@ -39,8 +42,12 @@ class Topmost:
 
 @dataclass(frozen=True)
 class NotTopmost:
-    """Something topmost covers the game, with only our windows between them: both not topmost, which puts them at the top of
-    the windows that are not, directly above the game. No other window is named."""
+    """Something covers the game, and the first window above it that is not ours (`handle`) is topmost, or there is none
+    (None). Beneath a topmost window ours would become topmost too, so they are placed beneath it and then made not topmost,
+    which puts them at the top of the windows that are not: directly above the game, which lies highest of those once it is
+    clicked, and still beneath `handle`."""
+
+    handle: int | None = None
 
 
 @dataclass(frozen=True)
@@ -53,19 +60,22 @@ class Beneath:
 Placement = Topmost | NotTopmost | Beneath
 
 
-def walk(start: int, step: Callable[[int], int], limit: int = LONGEST) -> list[int]:
-    """The windows above `start`, nearest first: `step` gives the window above one (GetWindow's GW_HWNDPREV), 0 at the top or
-    when the window has gone meanwhile. At most `limit` of them; a window met twice ends it too."""
+def walk(start: int, step: Callable[[int], int], limit: int = LONGEST) -> tuple[list[int], bool]:
+    """The windows above `start`, nearest first, and whether the walk reached the top: `step` gives the window above one
+    (GetWindow's GW_HWNDPREV), 0 at the top or when the window has gone meanwhile. At most `limit` of them; a window met twice
+    ends it too. Ended either way, it did not reach the top, and what it found says nothing about the windows beyond."""
     found: list[int] = []
     seen = {start}
     handle = start
     while len(found) < limit:
         handle = step(handle)
-        if not handle or handle in seen:
-            break
+        if not handle:
+            return found, True
+        if handle in seen:
+            return found, False
         seen.add(handle)
         found.append(handle)
-    return found
+    return found, False
 
 
 def _overlaps(area: Rect, other: Rect) -> bool:
@@ -94,7 +104,7 @@ def placement(is_covered: bool, ref: Above | None) -> Placement:
     if not is_covered:
         return Topmost()
     if ref is None or ref.topmost:
-        return NotTopmost()  # beneath a topmost window ours would become topmost too
+        return NotTopmost(ref.handle if ref is not None else None)
     return Beneath(ref.handle)
 
 

@@ -24,7 +24,7 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
-from leafpeek.platform.base import Child, Detached, Processes, StopRequests
+from leafpeek.platform.base import Child, Detached, Processes, StopRequests, handle_once
 
 log = logging.getLogger(__name__)
 
@@ -121,7 +121,8 @@ class WinProcesses(Processes):
     def _detached(command, cwd, env, stdin, stdout, stderr, stoppable) -> Child:
         """No job, a console process group of its own (so no Ctrl+C or Ctrl+Break from LeafPeek's console), its own windows, and
         out of any job LeafPeek itself is in. If that job does not let it leave, Windows refuses with "access denied" and nothing
-        has started: it is started once more inside that job, which the program that started LeafPeek chose."""
+        has started: it is started once more inside that job, which the program that started LeafPeek chose, and then it ends
+        with that job, if that job ends its programs (a warning in the log says so)."""
         if stoppable:
             raise ValueError("a detached program cannot be stoppable")
         arguments = dict(cwd=cwd, env=None if env is None else dict(env), stdin=stdin, stdout=stdout, stderr=stderr)
@@ -130,7 +131,8 @@ class WinProcesses(Processes):
         except OSError as error:
             if getattr(error, "winerror", None) != ACCESS_DENIED:
                 raise
-            log.info("starting %s outside LeafPeek's job was refused, so it runs as long as that job lets it", _name(command))
+            log.warning("starting %s outside the job LeafPeek runs in was refused, so it ends with that job, if that job ends "
+                        "its programs", _name(command))
             program = subprocess.Popen(_line(command), creationflags=CREATE_NEW_PROCESS_GROUP, **arguments)
         return DetachedWinChild(program, None, False)
 
@@ -150,8 +152,7 @@ def _name(command: Sequence[str] | str) -> str:
 
 class WinStopRequests(StopRequests):
     def handle(self, handler: Callable[[], None]) -> None:
-        for number in (signal.SIGINT, signal.SIGBREAK):  # Ctrl+C; Ctrl+Break, also as sent by another program
-            signal.signal(number, lambda *_: handler())
+        handle_once((signal.SIGINT, signal.SIGBREAK), handler)  # Ctrl+C; Ctrl+Break, also as sent by another program
 
     def ignore(self) -> None:
         for number in (signal.SIGINT, signal.SIGBREAK):

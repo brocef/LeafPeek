@@ -8,6 +8,7 @@ counted from the top-left corner of the game's drawing area. Everything above th
 from __future__ import annotations
 
 import enum
+import signal
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -267,8 +268,25 @@ class StopRequests(ABC):
         """From now on each request calls `handler`. Only on the main thread, where Python runs such handlers, between its
         operations: a main thread that blocks in a system call for long does not run them until it returns. `handler` runs in
         the middle of whatever the main thread was doing, so it must take no lock, not even an Event's (`Event.set` takes
-        the lock `Event.wait` may hold at that moment): it sets a plain flag, which the waiting loop reads at each step."""
+        the lock `Event.wait` may hold at that moment): it sets a plain flag, which the waiting loop reads at each step.
+
+        Only the first request calls `handler`: it also puts back the system's default handling, so a second request ends
+        the program at once, as it would have without `handle` (a program that hangs while stopping can still be ended from
+        its console)."""
 
     @abstractmethod
     def ignore(self) -> None:
         """From now on they are ignored."""
+
+
+def handle_once(numbers: Sequence[int], handler: Callable[[], None]) -> None:
+    """For `StopRequests.handle`: the first of these signals puts back the system's default for all of them, then calls
+    `handler`."""
+
+    def first(*_: object) -> None:
+        for number in numbers:
+            signal.signal(number, signal.SIG_DFL)
+        handler()
+
+    for number in numbers:
+        signal.signal(number, first)

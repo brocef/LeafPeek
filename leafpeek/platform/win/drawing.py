@@ -211,23 +211,43 @@ def bounds(shape: Any, scale: float, measure: Measure) -> Clip | None:
     return None
 
 
-def changed(old: Sequence[Any], new: Sequence[Any], scale: float, measure: Measure,
-            same: Callable[[Any, Any], bool]) -> Clip | None:
+def compare(old: Sequence[Any], kept: Sequence[Clip | None], new: Sequence[Any], scale: float, measure: Measure,
+            same: Callable[[Any, Any], bool]) -> tuple[Clip | None, list[Clip | None]]:
     """The smallest rectangle holding every shape that differs between two drawings of one window, old and new, compared place
     by place in the list (`same` says whether two shapes look alike); None if none differs. Outside it, each pixel has the same
-    shapes over it in the same order in both drawings, so it is unchanged; inside it, the picture must be drawn again."""
+    shapes over it in the same order in both drawings, so it is unchanged; inside it, the picture must be drawn again.
+
+    An old shape's area is `kept`, the rectangle it was painted in (`bounds` when it was drawn), never measured again: a text
+    measured again could come out another size. Also returns each new shape's rectangle, to be kept in turn: an unchanged
+    shape keeps its old one, so only changed shapes are measured."""
     found: list[Clip] = []
+    rects: list[Clip | None] = []
     for index in range(max(len(old), len(new))):
         before, after = old[index] if index < len(old) else None, new[index] if index < len(new) else None
+        was = kept[index] if index < len(kept) else None
         if before is not None and after is not None and same(before, after):
+            rects.append(was)
             continue
-        for shape in (before, after):
-            rect = bounds(shape, scale, measure) if shape is not None else None
+        now = bounds(after, scale, measure) if after is not None else None
+        if after is not None:
+            rects.append(now)
+        for rect in (was if before is not None else None, now):
             if rect is not None and rect[0] < rect[2] and rect[1] < rect[3]:
                 found.append(rect)
     if not found:
-        return None
-    return min(r[0] for r in found), min(r[1] for r in found), max(r[2] for r in found), max(r[3] for r in found)
+        return None, rects
+    return (min(r[0] for r in found), min(r[1] for r in found), max(r[2] for r in found), max(r[3] for r in found)), rects
+
+
+def rects(shapes: Sequence[Any], scale: float, measure: Measure) -> list[Clip | None]:
+    """Each shape's rectangle as painted now (`bounds`), to be kept for the next `compare`."""
+    return [bounds(shape, scale, measure) for shape in shapes]
+
+
+def changed(old: Sequence[Any], new: Sequence[Any], scale: float, measure: Measure,
+            same: Callable[[Any, Any], bool]) -> Clip | None:
+    """`compare` with the old shapes' rectangles measured now."""
+    return compare(old, rects(old, scale, measure), new, scale, measure, same)[0]
 
 
 def painted(buttons: Sequence[Button]) -> list[Button]:

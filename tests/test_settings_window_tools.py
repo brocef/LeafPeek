@@ -41,7 +41,8 @@ def last_button(shapes):
 
 
 class Started:
-    """Stands in for `subprocess.Popen`: records what was started and how, and exits with `code` after printing `output`."""
+    """Stands in for `subprocess.Popen`, as the platform layer's `processes().start` calls it: records what was started and how,
+    and exits with `code` after printing `output`."""
 
     def __init__(self, code=0, output=b""):
         self.calls, self.code, self.output = [], code, output
@@ -50,8 +51,20 @@ class Started:
         self.calls.append((command, given))
         outer = self
 
+        class Output:
+            def read(self, *size):
+                return outer.output
+
+            def close(self):
+                pass
+
         class Process:
-            returncode = None
+            pid, returncode, stdin, stderr = 4321, None, None, None
+            stdout = Output()
+
+            def wait(self, timeout=None):
+                self.returncode = outer.code
+                return outer.code
 
             def communicate(self, timeout=None):
                 self.returncode = outer.code
@@ -152,7 +165,9 @@ def test_report_issue_on_a_remote_overlay_writes_nothing_to_its_message_stream(t
         connected.run()
     finally:
         done.set()
-    assert started.calls == [(["open", ISSUES], {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT})]
+    # started for the player (detached): on a Mac, in a session of its own
+    assert started.calls == [(["open", ISSUES], {"cwd": None, "env": None, "stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
+                                                 "stderr": subprocess.STDOUT, "start_new_session": True})]
     assert out.getvalue() == ""
     assert any(r.levelname == "WARNING" and "LSOpenURLsWithRole() failed" in r.getMessage() for r in caplog.records)
     assert "LSOpenURLsWithRole() failed" in (data.data_folder() / "logs" / "overlay.log").read_text(encoding="utf-8")

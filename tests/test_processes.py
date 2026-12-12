@@ -245,26 +245,70 @@ def test_a_job_windows_refuses_to_end_is_reported_and_still_closed(tmp_path, mon
         child.wait(5)
 
 
+def test_a_second_stop_request_ends_the_program_at_once(tmp_path):
+    """The first request calls the handler; a program that then hangs while stopping is still ended by a second one, as it
+    would be without a handler (StopRequests.handle)."""
+    ready, first = tmp_path / "ready.txt", tmp_path / "first.txt"
+    command = program(tmp_path, "hangs", f"""
+        import sys, time
+        from leafpeek import platform
+        asked = []
+        platform.stop_requests().handle(lambda: asked.append(True))
+        open(r"{ready}", "w", encoding="utf-8").write("ready")
+        while not asked:
+            time.sleep(0.05)
+        open(r"{first}", "w", encoding="utf-8").write("first")
+        end = time.monotonic() + 60
+        while time.monotonic() < end:  # hangs while stopping
+            time.sleep(0.05)
+        sys.exit(0)
+    """)
+    child = platform.processes().start(command, stoppable=True)
+    try:
+        assert until(ready.exists, 15)
+        child.ask_to_stop()
+        assert until(first.exists, 10)
+        assert child.running()
+        child.ask_to_stop()
+        code = child.wait(10)
+        assert code is not None and code != 0  # ended by the system's default handling, not by the program
+    finally:
+        child.end_all()
+        child.wait(5)
+
+
 # Programs started for the player: `detached` (part 3, spec decision 5; acceptance criterion 15)
 
 
 def test_a_detached_program_outlives_the_group_of_the_program_that_started_it(tmp_path):
     """An editor opened from a plugin's settings window must outlive the plugin, and LeafPeek: its parent here is in a group of
-    LeafPeek's (on Windows, a job that ends everything in it), and ending that group leaves the detached program running."""
-    number = tmp_path / "editor.txt"
+    LeafPeek's (on Windows, a job that ends everything in it), and ending that group leaves the detached program running, while
+    a program the parent started in the ordinary way ends with it."""
+    numbers, release = tmp_path / "numbers.txt", tmp_path / "release.txt"
+    waits = f"import os, time\nend = time.monotonic() + 60\nwhile not os.path.exists(r'{release}') and time.monotonic() < end: time.sleep(0.05)"
     command = program(tmp_path, "opener", f"""
-        import sys, time
+        import subprocess, sys, time
         from leafpeek import platform
-        editor = platform.processes().start([sys.executable, "-c", "import time; time.sleep(4)"], detached=True)
-        open(r"{number}", "w", encoding="utf-8").write(str(editor.pid))
+        editor = platform.processes().start([sys.executable, "-c", {waits!r}], detached=True)
+        plain = subprocess.Popen([sys.executable, "-c", {waits!r}])  # in the parent's group, as any program it starts
+        open(r"{numbers}", "w", encoding="utf-8").write(f"{{editor.pid}} {{plain.pid}}")
         time.sleep(60)
     """)
     child = platform.processes().start(command)
-    editor = read_number(number)
-    child.end_all()
-    assert child.wait(5) is not None
-    assert alive(editor)
-    assert until(lambda: not alive(editor), 15)  # it ends by itself, so nothing is left behind
+    try:
+        end = time.monotonic() + 15
+        while not (numbers.exists() and len(numbers.read_text(encoding="utf-8").split()) == 2) and time.monotonic() < end:
+            time.sleep(0.05)
+        editor, plain = map(int, numbers.read_text(encoding="utf-8").split())
+        child.end_all()
+        assert child.wait(5) is not None
+        assert until(lambda: not alive(plain), 10)  # the control: an ordinary program ends with the group
+        assert alive(editor)
+    finally:
+        release.write_text("done", encoding="utf-8")  # the editor ends by itself, so nothing is left behind
+        child.end_all()
+        child.wait(5)
+    assert until(lambda: not alive(editor), 15)
 
 
 def test_leafpeek_never_ends_or_asks_to_stop_a_detached_program(tmp_path):
@@ -309,7 +353,7 @@ class Refusal(OSError):
         self.winerror = winerror
 
 
-def test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_inside_it(monkeypatch):
+def test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_inside_it(monkeypatch, caplog):
     """Windows refuses CREATE_BREAKAWAY_FROM_JOB with error 5 when the job LeafPeek runs in does not let programs leave it. Faked
     here, so it runs on any computer."""
     from leafpeek.platform.win import processes as win
@@ -324,7 +368,9 @@ def test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_
             self.pid, self.stdin, self.stdout, self.stderr, self.returncode = 1, None, None, None, None
 
     monkeypatch.setattr(win.subprocess, "Popen", Popen)
-    child = win.WinProcesses().start(["editor", "file"], detached=True)
+    with caplog.at_level(logging.WARNING, "leafpeek"):
+        child = win.WinProcesses().start(["editor", "file"], detached=True)
+    assert "ends with that job" in caplog.text  # the player's program may end with LeafPeek after all: a warning says so
     assert seen == [win.CREATE_NEW_PROCESS_GROUP | win.CREATE_BREAKAWAY_FROM_JOB, win.CREATE_NEW_PROCESS_GROUP]
     assert not seen[1] & win.CREATE_NO_WINDOW  # the player's program shows its own windows
     with pytest.raises(ValueError):

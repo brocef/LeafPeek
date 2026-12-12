@@ -13,7 +13,7 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
-from leafpeek.platform.base import Detached, Child, Processes, StopRequests
+from leafpeek.platform.base import Child, Detached, Processes, StopRequests, handle_once
 
 
 class PosixChild(Child):
@@ -84,8 +84,7 @@ class DetachedPosixChild(Detached, PosixChild):
 
 class PosixStopRequests(StopRequests):
     def handle(self, handler: Callable[[], None]) -> None:
-        for number in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(number, lambda *_: handler())
+        handle_once((signal.SIGINT, signal.SIGTERM), handler)
 
     def ignore(self) -> None:
         for number in (signal.SIGINT, signal.SIGTERM):

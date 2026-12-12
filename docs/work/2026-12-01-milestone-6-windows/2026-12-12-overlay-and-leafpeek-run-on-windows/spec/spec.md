@@ -257,7 +257,7 @@ the keyboard.
   in pixels of the game's picture (screen pixels ÷ scale). The position is the screen position at the time of the message
   (`GetMessagePos`), not one relative to the window, because a dragged handle moves the window's contents under the pointer (as
   the Mac, mac/overlay.py:78-81). A `WM_MOUSEMOVE` whose key flags lack `MK_LBUTTON` (the left button is no longer down, so its
-  release went elsewhere) ends the drag as if let go at that position.
+  release went elsewhere) ends the drag as if let go at the last position heard while it was held.
 - `WM_LBUTTONUP`: `dragged(dx, dy, True)`, then release the mouse (`ReleaseCapture`).
 - `WM_CAPTURECHANGED` while a button is held (the capture was lost, for example to Alt+Tab): the drag ends as if let go, at the
   last position. `hide()` and `close()` during a drag end it the same way.
@@ -303,9 +303,11 @@ covers it". The Mac does this with a covered check and two placements (mac/overl
   with `SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER`. Nothing moves when our windows already lie directly above
   the game in that order.
 - **Covered, and `R` is topmost** (the taskbar over the edge of a game in a window, or an always-on-top program; review 1,
-  finding 8): placing our window beneath a topmost `R` would make ours topmost too. Since every window between the game and the
-  topmost band is then ours, the game is the highest window that is not topmost, so `SetWindowPos(controls, HWND_NOTOPMOST, ...)`
-  alone puts our windows at the top of that band, directly above the game, and `R` is not named at all. Whether `R` is topmost
+  finding 8): placing our window beneath a topmost `R` makes ours topmost too, so as built (review 1, fix 1, measured in
+  implement round 2) controls is placed beneath `R` and then given `HWND_NOTOPMOST`, which puts a topmost window at the top of
+  the windows that are not: directly above the game, even once a click raised the game there, and still beneath `R`; drawing
+  goes after controls. `HWND_NOTOPMOST` alone does nothing to a window that is already not topmost, and `HWND_TOP` did not move
+  a window of a program not in the foreground. Whether `R` is topmost
   is read from `WS_EX_TOPMOST` in the `GWL_EXSTYLE` value the walk already reads. Which of the three placements applies is a pure
   function over the walk's records, tested anywhere.
 - **The covered check** (the survey's point 3, made pure): walking `GW_HWNDPREV` upwards from the game, the game is covered when
@@ -545,9 +547,10 @@ and on Windows another program has no Ctrl+C to send, which the build needs (pla
 would any program that starts LeafPeek.
 
 **Decision: `play()` in leafpeek/tools/run.py asks part 2's `stop_requests().handle(...)` to set a flag, and the overlay's
-`until` also checks it**: `until=lambda: stop.is_set() or watcher.step() or screen.shut_down`. After the loop ends, `host.stop()`
-runs as today, and `stop_requests().ignore()` follows it so a second request during the shutdown does not cut it short (part 2
-does the same in host-process). On Windows the requests are Ctrl+C and Ctrl+Break, the latter also sent by another program as
+`until` also checks it**: as built, the flag is a plain list (`StopRequests.handle` allows a handler no lock, and `Event.set`
+takes one), so `until=lambda: bool(asked) or watcher.step() or screen.shut_down`. After the loop ends, `host.stop()` runs as
+today, and `stop_requests().ignore()` follows it. The first request also puts back the system's default handling (review 1,
+fix 10), so a second request ends a `leafpeek run` that hangs while stopping, as Ctrl+C did before this change. On Windows the requests are Ctrl+C and Ctrl+Break, the latter also sent by another program as
 `CTRL_BREAK_EVENT` to a `leafpeek run` started with `CREATE_NEW_PROCESS_GROUP`; on a Mac Ctrl+C and `SIGTERM`. The flag is
 checked at every step of the overlay's loop, at most 0.1 s apart. The exit code is 0, as for Shut down.
 

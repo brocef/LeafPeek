@@ -162,9 +162,10 @@ orchestrator decides (see "A failure that touches the rules" above). The script 
     (the first window above the game that is not ours, or `None`), and `walk(start, step, limit=1000)` that follows a `step`
     function upwards until it gives 0, a window that is gone, or the limit.
   - `placement(covered, reference) -> Topmost | NotTopmost | Beneath(handle)`: not covered gives `Topmost`; covered with a
-    topmost reference gives `NotTopmost` (no window named; review 1, finding 8); otherwise `Beneath(reference)`.
-  - `order(own_above_game: list[int], drawing, controls) -> bool`: whether our two windows already lie directly above the game
-    in the right order, so nothing needs moving.
+    topmost reference gives `NotTopmost(reference)` (built: placed beneath it, then not topmost; review 1, fix 1); otherwise
+    `Beneath(reference)`.
+  - `in_place(own_above_game: list[int], drawing, controls) -> bool` (planned as `order`): whether our two windows already lie
+    directly above the game in the right order, so nothing needs moving.
 - `tests/test_win_controls.py` and `tests/test_win_stacking.py` (run everywhere): acceptance criteria 3 and 4.
 
 If step 1 chose the fallback (one window per button), `controls.py` also has `windows_for(shapes) -> list[Rect]`, giving each
@@ -177,7 +178,7 @@ button's and the dialog's rectangle on the screen in the order they are stacked,
 - `leafpeek/platform/win/_own_windows.py` (new; review 1, finding 9): its docstring says every function here makes or changes a
   window, or draws into memory, and is called only with windows the canvas made, through `WinCanvas._act`. `own_windows()`
   (user32: `RegisterClassExW`, `UnregisterClassW`, `CreateWindowExW`, `DestroyWindow`, `DefWindowProcW`, `ShowWindow`,
-  `SetWindowPos`, `UpdateLayeredWindow`, `SetCapture`, `ReleaseCapture`, `GetMessagePos`, `MsgWaitForMultipleObjects`,
+  `SetWindowPos`, `UpdateLayeredWindowIndirect` (built in place of `UpdateLayeredWindow`), `SetCapture`, `ReleaseCapture`, `GetMessagePos`, `MsgWaitForMultipleObjects`,
   `PeekMessageW`, `TranslateMessage`, `DispatchMessageW`, `LoadCursorW`, `GetDC`, `ReleaseDC`), `gdi32()` (`CreateCompatibleDC`,
   `DeleteDC`, `CreateDIBSection`, `SelectObject`, `DeleteObject`, `CreateFontW`, `SetTextColor`, `SetBkMode`, `TextOutW`,
   `GetTextExtentPoint32W`), `kernel32()` (`GetModuleHandleW`), the window procedure's callback type (built on first use, like
@@ -188,19 +189,20 @@ button's and the dialog's rectangle on the screen in the order they are stacked,
 - `leafpeek/platform/win/overlay.py`: `WinCanvas(system=None)` (`system` gives the groups, so tests pass fakes):
   - `__init__`, inside `dpi.physical_pixels()`: registers one window class (arrow cursor) and makes the drawing and controls
     windows (spec decision 1's styles), hidden, adding each handle to `self._own`.
-  - `_act(name, *arguments)`: the one way `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindow`, `DestroyWindow` and `SetCapture`
-    are called. It raises `ValueError` when the target is not in `self._own`; when any argument is the current game's handle
+  - `_act(name, *arguments)`: the one way `CreateWindowExW` (review 1, fix 5), `SetWindowPos`, `ShowWindow`,
+    `UpdateLayeredWindowIndirect`, `DestroyWindow` and `SetCapture` are called. It raises `ValueError` when the target is not in `self._own`; when any argument is the current game's handle
     (`window.id`); and, for `SetWindowPos`, when "insert after" is not in `self._own`, not `HWND_TOPMOST` or `HWND_NOTOPMOST`,
     and not the reference found in this same `show()` call.
   - `show(window, shapes)`: inside `dpi.physical_pixels()`, `windows.reason(windows.look(window.id), window.owner)`; a reason →
     `hide()`; otherwise, still inside it: redraw each window whose input changed (`drawing.picture` / `drawing.controls`, with
-    the drag floor while `Drag.active`, then `UpdateLayeredWindow` with `ULW_ALPHA`, at `window.screen`'s position and size);
+    the drag floor while `Drag.active`, then `UpdateLayeredWindowIndirect` with `ULW_ALPHA`, at `window.screen`'s position and
+    size, with only the changed part as `prcDirty`);
     stack (below); show both with `SW_SHOWNOACTIVATE` if hidden.
   - Stacking: read `Above` records with `stacking.walk` from the game (`GetWindow(GW_HWNDPREV)`, `IsWindowVisible`, `IsIconic`,
     `DwmGetWindowAttribute(DWMWA_CLOAKED)`, `GetWindowLongPtrW(GWL_EXSTYLE)` for click-through and topmost,
     `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`); then `stacking.placement`: `Topmost` → both `HWND_TOPMOST`, controls
-    above drawing; `NotTopmost` → `HWND_NOTOPMOST` for controls, drawing after controls; `Beneath(R)` → unless `stacking.order`
-    says they are in place, `HWND_NOTOPMOST`, then controls after `R`, drawing after controls. All with `SWP_NOACTIVATE |
+    above drawing; otherwise, unless `stacking.in_place` says they are in place: `HWND_NOTOPMOST`, then controls after `R`; for
+    `NotTopmost(R)` then `HWND_NOTOPMOST` again (as built, review 1, fix 1); drawing after controls. All with `SWP_NOACTIVATE |
     SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER`. If the orchestrator chose decision 3's fallback: covered → `hide()`.
   - The window procedure: `WM_MOUSEACTIVATE` → `MA_NOACTIVATE`; mouse messages → `controls.action(...)`: "press" →
     `controls.hit`, `Drag.press`, redraw the controls bitmap with the drag floor, and `SetCapture(controls)`; "move" →
@@ -226,15 +228,17 @@ button's and the dialog's rectangle on the screen in the order they are stacked,
 - `tests/test_win_overlay_logic.py` (runs everywhere, with fake `own_windows`, `gdi32`, `user32` and `dwmapi` that record each
   call and its handles, and `windows.look` replaced): acceptance criterion 5; `show` with a game that `reason` says is minimized
   hides both windows; not covered gives two `HWND_TOPMOST` placements; covered gives `HWND_NOTOPMOST` and placements after the
-  reference, never naming the game in `SetWindowPos`; covered with a topmost reference gives `HWND_NOTOPMOST` alone; `_act`
+  reference, never naming the game in `SetWindowPos`; covered with a topmost reference gives a placement after it and
+  `HWND_NOTOPMOST` again; `_act`
   refuses a handle not ours, the game's handle in any argument, and an "insert after" outside its list; unchanged shapes do not
-  call `UpdateLayeredWindow` again; the window procedure (called directly) answers `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`,
+  call `UpdateLayeredWindowIndirect` again; the window procedure (called directly) answers `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`,
   presses and drags a button with made-up `WM_LBUTTONDOWN`, `WM_MOUSEMOVE` and `WM_LBUTTONUP` (the fake `GetMessagePos` giving
   the positions), puts the drag floor on at the press and off at the release, ends a drag on a `WM_MOUSEMOVE` without
   `MK_LBUTTON`, drops `WM_MOUSEWHEEL`, survives a button whose `press` raises, and, given a press that raises
   `KeyboardInterrupt`, makes `wait()` raise it after the fake `DispatchMessageW` returns; `close()` twice is safe.
-- `tests/test_win_act_only.py` (runs everywhere): reads `overlay.py`'s syntax tree and fails if `SetWindowPos`, `ShowWindow`,
-  `UpdateLayeredWindow`, `DestroyWindow` or `SetCapture` is named anywhere but inside `WinCanvas._act`, and reads every file under
+- `tests/test_win_act_only.py` (runs everywhere): reads `overlay.py`'s syntax tree and fails if `CreateWindowExW`,
+  `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindowIndirect`, `UpdateLayeredWindow`, `DestroyWindow` or `SetCapture` is named
+  anywhere but inside `WinCanvas._act`, and reads every file under
   `leafpeek/` and fails if any of them is declared outside `_own_windows.py`.
 - `tests/test_win_text.py` (Windows only, skipped elsewhere; no `LEAFPEEK_LIVE`, since it makes no window and needs no game):
   acceptance criterion 14, with the real `GdiText`.
@@ -326,9 +330,9 @@ Starts only when part 2 is merged into `main` and `main` is merged into `windows
   acceptance criterion 15 in `tests/test_processes.py` and `tests/test_desktop.py` (where the test of
   `subprocess.Popen`'s arguments, test_desktop.py:77-88, becomes one of `processes().start`'s). `tests/test_os_boundary.py`:
   the start rule's allowed site desktop.py:48 goes, so the rule allows nothing; the made-up cases stay.
-- **`leafpeek run` stops when asked** (spec decision 9; review 1, finding 4): `play()` in `leafpeek/tools/run.py` makes a
-  `threading.Event`, calls `platform.stop_requests().handle(stop.set)` before the overlay's loop, adds `stop.is_set()` to
-  `until`, and calls `stop_requests().ignore()` after `host.stop()`. A test of `play()` with a fake `stop_requests()`
+- **`leafpeek run` stops when asked** (spec decision 9; review 1, finding 4): `play()` in `leafpeek/tools/run.py` keeps a flag
+  (built as a plain list, not a `threading.Event`: a stop handler may take no lock), calls
+  `platform.stop_requests().handle(...)` to set it before the overlay's loop, adds it to `until`, and calls `stop_requests().ignore()` after `host.stop()`. A test of `play()` with a fake `stop_requests()`
   (acceptance criterion 12). docs/design.md 12.5 gains the sentence of spec decision 9 (step 9).
 - **OpenBLAS in the core** (spec decision 10; review 1, finding 6): `leafpeek/cli.py` gains `limit_threads(argv)`: if the first
   argument that does not start with `-` is `run` or `record`, `os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")`. `main` calls

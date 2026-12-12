@@ -8,7 +8,9 @@ from pathlib import Path
 LEAFPEEK = Path(__file__).resolve().parents[1] / "leafpeek"
 OVERLAY = LEAFPEEK / "platform" / "win" / "overlay.py"
 DECLARED_IN = LEAFPEEK / "platform" / "win" / "_own_windows.py"
-CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindowIndirect", "DestroyWindow", "SetCapture"}
+CHANGING = {"CreateWindowExW", "SetWindowPos", "ShowWindow", "UpdateLayeredWindowIndirect", "DestroyWindow", "SetCapture",
+            "UpdateLayeredWindow"}
+UNUSED = {"UpdateLayeredWindow"}  # the overlay uses the Indirect form; the plain one may never appear outside _act either
 
 
 def mentions(tree: ast.AST) -> list[tuple[str, int]]:
@@ -30,7 +32,7 @@ def act(tree: ast.AST) -> ast.FunctionDef:
 def test_the_overlay_names_a_window_changing_function_only_inside_act():
     tree = ast.parse(OVERLAY.read_text(encoding="utf-8"))
     inside = mentions(act(tree))
-    assert {name for name, _ in inside} == CHANGING  # _act itself names each one
+    assert {name for name, _ in inside} == CHANGING - UNUSED  # _act itself names each one it uses
     outside = sorted(set(mentions(tree)) - set(inside))
     assert not outside, f"call these only through WinCanvas._act: {outside}"
 

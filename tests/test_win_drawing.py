@@ -200,6 +200,27 @@ def test_the_area_drawn_again_is_exactly_the_union_of_the_old_and_new_shapes_tha
     assert drawing.bounds(Text(300, 40, "xy", size=10, right=True), 1.0, measure) == (284, 40, 300, 50)
 
 
+def test_an_old_shape_s_area_is_the_rectangle_it_was_painted_in_never_measured_again():
+    text, box = Text(200, 50, "abc", size=12), Box(10, 10, 30, 20)
+    kept = drawing.rects([text, box], 1.0, measure)
+    assert kept == [(200, 50, 224, 62), (10, 10, 41, 31)]
+
+    def wider(words, font, size):  # the same text now measures wider, as a font that changed meanwhile could
+        return 20 * len(words), size
+
+    # the text is taken away: its old area is the kept one, not a new measure (200..260)
+    assert drawing.compare([text, box], kept, [box], 1.0, wider, same)[0] == (10, 10, 224, 62)
+    # unchanged shapes keep their rectangles and are not measured; a changed one gets its new rectangle
+    calls = []
+
+    def counted(words, font, size):
+        calls.append(words)
+        return measure(words, font, size)
+
+    area, now = drawing.compare([text, box], kept, [text, Box(10, 10, 31, 20)], 1.0, counted, same)
+    assert calls == [] and now == [(200, 50, 224, 62), (10, 10, 42, 31)] and area == (10, 10, 42, 31)
+
+
 def _drawings(rng):
     """A random list of drawings of both windows' shapes: each drawing changes, adds, takes away or moves a few shapes."""
     def shape(kind):
