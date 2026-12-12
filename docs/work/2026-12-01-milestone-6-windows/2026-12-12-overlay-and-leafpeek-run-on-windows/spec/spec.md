@@ -147,8 +147,12 @@ mac/overlay.py:181) and an offset. It needs no Windows call, so it runs and is t
 - **Button** (for decision 2's window): background `#202830` at 0.85, a 1-pixel border `#a0b0c0`, white text centred, or with a
   `detail` the text at the left and the detail at the right, 4 × scale pixels in (the Mac's colours and margins,
   mac/overlay.py:83-103).
-- **Dialog**: background `#202830` at 0.92 with a `#a0b0c0` border, then its boxes, lines and texts placed relative to its
-  corner, then its buttons (mac/overlay.py:130-140 and the contract's order, base.py:143-145).
+- **Dialog**: background `#202830` at 0.92 with a `#a0b0c0` border, then its boxes, lines and texts, then its buttons, all
+  where they are in the game's picture (as every shape; `Dialog`'s docstring) and cut to its rectangle (mac/overlay.py:130-140,
+  whose view subtracts the dialog's corner only because the view lies at that corner, and the contract's order,
+  base.py:143-145).
+- **Overlapping buttons**: the first in the list lies on top, as on the Mac (`MacCanvas._show_buttons` puts each button's
+  window directly above the drawing, so the first ends highest), the dialog's buttons too.
 
 **Text from GDI, alpha from coverage (survey point 2).** GDI draws text but writes no alpha, so text is drawn white on black
 with greyscale smoothing (`ANTIALIASED_QUALITY`; not ClearType, whose coloured fringes look wrong on a see-through window) into
@@ -224,8 +228,9 @@ Reasons, against the survey's "each button its own small window" (point 4) and t
   Mac does this for the drawing panel, each button window and the dialog's windows (mac/overlay.py:204-235). With one controls
   window, the order is fixed (controls above drawing) and only one pair moves.
 - **The dialog's "above every button" rule becomes painting order.** The pure module paints buttons, then the dialog, then the
-  dialog's buttons, and the hit test searches the same list from the top: the dialog's buttons, then the dialog's rectangle
-  (which takes the click and does nothing), then the other buttons. Both are pure functions over the shapes, tested anywhere.
+  dialog's buttons, each group from the last to the first, so the first lies on top as on the Mac. The hit test searches the
+  same list from the top: the dialog's buttons from the first, then the dialog's rectangle (which takes the click and does
+  nothing), then the other buttons from the first. Both are pure functions over the shapes, tested anywhere.
 - The cost is one more full-size bitmap (14.7 MB at 2560 × 1440) and redrawing it when a button changes; the survey's timing
   (0.3 ms for a full-size update) makes that small.
 
@@ -569,8 +574,8 @@ the line is not added and the implement record says why.
    leafpeek.platform.win.drawing, leafpeek.platform.win.desktop, leafpeek.platform.win._own_windows"` succeeds.
 2. Pure tests, on any computer, show: a box is a 1-pixel outline in its colour; a line covers its ends; a text has its backing
    at 0.65 black, or its `background` solid, under its letters, at its top-left or, with `right`, top-right; a button with a
-   detail has the text left and detail right; a dialog is painted above a button that overlaps it, its contents moved to its
-   corner; every output pixel is premultiplied (no colour channel above its alpha); a fake coverage of 255 gives the text's colour
+   detail has the text left and detail right; of two overlapping buttons the first lies on top, as on the Mac; a dialog is
+   painted above a button that overlaps it, its contents where they are in the game's picture and cut to its rectangle; every output pixel is premultiplied (no colour channel above its alpha); a fake coverage of 255 gives the text's colour
    at full alpha and 0 gives the backing; nothing outside the shapes has alpha above 0; with the drag floor, every pixel has at
    least the floor's alpha and the shapes are unchanged.
 3. Pure tests show the hit test: a point on a dialog's button gives that button even over another button; a point on the

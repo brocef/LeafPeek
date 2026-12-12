@@ -132,8 +132,9 @@ orchestrator decides (see "A failure that touches the rules" above). The script 
   - `picture(shapes, size, scale, measure, coverage) -> np.ndarray`: a premultiplied blue-green-red-alpha `uint8` array of
     `(height, width, 4)`, drawing boxes, lines and texts in order (spec decision 1), skipping `Button` and `Dialog`.
   - `controls(shapes, size, scale, measure, coverage, floor=0) -> np.ndarray`: the same for the controls window: every `Button`
-    outside a dialog in order, then the one `Dialog` (background, border, its boxes, lines and texts moved to its corner, then
-    its buttons). With `floor` above 0 (the drag floor of step 1, during a drag), every pixel whose alpha is below it is set to
+    outside a dialog, painted from the last to the first so that the first lies on top as on the Mac, then the one `Dialog`
+    (background, border, its boxes, lines and texts where they are in the game's picture, then its buttons in the same order,
+    all cut to its rectangle). With `floor` above 0 (the drag floor of step 1, during a drag), every pixel whose alpha is below it is set to
     black at that alpha.
   - Helpers: `_blend(target, mask, colour, alpha)` (premultiplied "over"), `_outline`, `_line` (one pixel, every pixel between
     the ends in the longer direction), `_text` (backing, then the coverage blended in the text's colour); everything clipped to
@@ -146,8 +147,8 @@ orchestrator decides (see "A failure that touches the rules" above). The script 
 ## Step 4: hit testing, drags and stacking, as pure functions (Mac or Windows)
 
 - `leafpeek/platform/win/controls.py` (no ctypes):
-  - `hit(shapes, x, y, scale) -> Button | Dialog | None`, searching from the top: the dialog's buttons, the dialog's rectangle,
-    then the other buttons in reverse order (the last drawn is on top).
+  - `hit(shapes, x, y, scale) -> Button | Dialog | None`, searching from the top: the dialog's buttons from the first, the
+    dialog's rectangle, then the other buttons from the first (the first lies on top, as on the Mac; `drawing.TOP_FIRST`).
   - `Drag`, a small state object: `press(button, screen_x, screen_y)` calls `button.press()`; `move(x, y, scale)` calls
     `button.dragged(dx, dy, False)` with the movement in the game's pixels; `release(x, y, scale)` and `end()` (a lost capture,
     `hide()`, `close()`) call `dragged(..., True)` once, at the last position; `active` says whether a drag is under way (and so

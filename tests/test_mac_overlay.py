@@ -154,6 +154,18 @@ def test_the_dialog_s_window_takes_the_mouse_and_lies_above_every_other_button(c
     assert [p.contentView().button.text for p in canvas._dialog_buttons] == ["LeafPeek settings", "Stop", "Hide"]
 
 
+def test_of_overlapping_buttons_the_first_lies_on_top(canvas):
+    """The order Windows' canvas paints in (part 3, leafpeek.platform.win.drawing.TOP_FIRST): the first button in the list
+    lies nearest the front, the dialog's buttons too."""
+    overlapping = [Button(110 + 10 * i, 110, 30, 20, f"b{i}", lambda: None) for i in range(3)]
+    canvas.show(canvas.game, overlapping)
+    fronts = [_front(p) for p in canvas._buttons[:3]]
+    assert fronts == sorted(fronts), fronts
+    canvas.show(canvas.game, _settings())
+    fronts = [_front(p) for p in canvas._dialog_buttons[:3]]
+    assert fronts == sorted(fronts), fronts
+
+
 def test_without_a_dialog_its_windows_are_put_away_and_hide_and_close_leave_none(canvas):
     canvas.show(canvas.game, _settings())
     canvas.show(canvas.game, _settings(with_dialog=False))
