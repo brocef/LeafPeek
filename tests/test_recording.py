@@ -9,6 +9,7 @@ import pytest
 
 from conftest import make_frame, make_window
 from leafpeek.frames import data, recording
+from leafpeek import platform
 from leafpeek.platform.base import CaptureReason
 
 
@@ -64,7 +65,8 @@ def test_entries_come_back_in_order_with_their_fields(tmp_path):
         "header", "window_found", "frame", "note", "capture_failure", "frame", "window_lost",
     ]
     header = entries[0]
-    assert header["format"] == 1 and header["clock"] == "monotonic" and header["platform"] and header["notes"] == "test"
+    assert header["format"] == 1 and header["clock"] == "monotonic" and header["notes"] == "test"
+    assert header["platform"] == platform.system_name() and header["os"] == platform.system_details()  # asked of the platform layer
     times = [e["t"] for e in entries[1:]]
     assert times == sorted(times) and times[0] >= 0
     frame = entries[2]

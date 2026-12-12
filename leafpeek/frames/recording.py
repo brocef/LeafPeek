@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import platform as _platform
 import time
 from collections.abc import Callable, Iterator
 from datetime import datetime
@@ -19,6 +18,7 @@ from typing import Any
 import cv2
 
 import leafpeek
+from leafpeek import platform
 from leafpeek.platform.base import CaptureReason, Frame, GameWindow
 
 FORMAT = 1
@@ -60,8 +60,8 @@ class RecordingWriter:
             "created": datetime.now().astimezone().isoformat(timespec="seconds"),
             "clock": "monotonic",
             "leafpeek": leafpeek.__version__,
-            "platform": {"Darwin": "mac", "Windows": "windows"}.get(_platform.system(), _platform.system().lower()),
-            "os": _platform.platform(),
+            "platform": platform.system_name(),
+            "os": platform.system_details(),
             "notes": notes,
         })
 

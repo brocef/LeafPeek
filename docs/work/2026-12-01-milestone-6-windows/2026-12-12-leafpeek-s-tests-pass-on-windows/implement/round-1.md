@@ -131,6 +131,32 @@ the baseline: the four tests of I and M now pass; nothing that passed before fai
 - host-process reads its input on its own thread, writes its view at least every 2 s, and bounds its stop: test_host_process.py;
 - browser-share ignores stop requests once stopped: test_browser_share.py.
 
+### Decisions on steps 2 to 4
+
+Accepted by the Mac session (2026-12-12), recorded here as decisions:
+
+1. `WinChild.running()` waits on the process handle `Popen` holds with no time (`_winapi.WaitForSingleObject(handle, 0)`) rather
+   than calling `Popen.poll()`, so that on both systems `returncode` is set only by `wait`.
+2. `test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs` runs on Windows too; only its `killpg` spy is
+   POSIX-only.
+3. N's `os.devnull` in test_plugins.py moved from step 6 to step 3.
+4. `QuietServer` is copied into browser_share.py and web_page.py rather than shared, because host/web_page.py imports `Host`
+   and browser-share should not.
+5. browser-share ignores further stop requests once it has stopped (`stop_requests().ignore()`, as browser-app and host-process do).
+6. After step 4, `ALLOWED` holds desktop.py's three entries, host/logs.py's two and frames/recording.py's one.
+
+## Step 5: recording.py asks the platform layer
+
+- `leafpeek/frames/recording.py`: the header's `platform` is `platform.system_name()` and its `os` is
+  `platform.system_details()`; `import platform as _platform` goes. On Windows the `os` text is now "Windows-11 (AMD64)"
+  rather than `platform.platform()`'s longer text (spec decision 1, a deliberate change on every system).
+- `tests/test_os_boundary.py`: the frames/recording.py entry leaves `ALLOWED`, which now holds only desktop.py's three and
+  host/logs.py's two entries (part 3's).
+- `tests/test_recording.py`: the header's `platform` and `os` are `system_name()` and `system_details()`.
+
+Windows: test_recording.py, test_os_boundary.py, test_clips.py and test_keeping.py give 118 passed; the 3 failures and 1 error
+are J, G and H, which steps 6 and 8 fix.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

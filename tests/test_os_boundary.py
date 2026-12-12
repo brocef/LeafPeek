@@ -148,7 +148,6 @@ ALLOWED = {
     ("desktop.py", "os.startfile"): 1,  # opening a file or folder: part 3
     ("desktop.py", "probe of os"): 1,
     ("desktop.py", "sys.platform"): 1,
-    ("frames/recording.py", "platform module"): 2,  # the header's platform and system, to become platform.here(): part 2
     ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
     ("host/logs.py", "sys.platform"): 1,
 }
