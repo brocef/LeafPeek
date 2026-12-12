@@ -33,6 +33,20 @@ uv python install 3.14 --no-bin
 On Mac, capture needs **Screen Recording** permission for the terminal application you run `leafpeek` from
 (System Settings → Privacy & Security → Screen Recording). `leafpeek doctor` says whether it is allowed.
 
+### Setup on Windows
+
+Windows 10 version 2004 or newer is needed; capture uses Windows.Graphics.Capture through the `windows` extra (PyWinRT).
+The commands below are for Windows PowerShell, Windows' own shell. uv can be installed with `winget install astral-sh.uv`.
+
+```powershell
+uv python install 3.14
+uv venv --python 3.14 --seed .venv
+.venv\Scripts\python -m pip install -e ".[windows,dev]"
+```
+
+Commands are then run as `.venv\Scripts\leafpeek`, for example `.venv\Scripts\leafpeek doctor`. Windows asks no
+permission for capture. The game is found by its window alone, and is pictured even when other windows cover it.
+
 ## Where recordings go
 
 Whole recorded frames show other players' names and chat, so recordings are kept outside the repository. Never commit them.
@@ -138,6 +152,15 @@ Overlay(lambda: [Text(470, 8, "Hello")]).run()
 ## Development
 
 `.venv/bin/pytest` runs the tests; tests that need the running game are skipped unless `LEAFPEEK_LIVE=1` is
-set. Work is tracked with TCW; see `AGENTS.md`. `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run` adds the Development plugin,
+set. On Windows, until the tests' own Windows work is done, the temporary folder must be outside the home folder (the tests
+refuse to write inside it), and some tests still fail or hang there:
+
+```powershell
+New-Item -ItemType Directory -Force C:\Temp\leafpeek-tests | Out-Null
+$env:TMPDIR = "C:\Temp\leafpeek-tests"; $env:TEMP = "C:\Temp\leafpeek-tests"; $env:TMP = "C:\Temp\leafpeek-tests"
+.venv\Scripts\pytest
+$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contract
+```
+ Work is tracked with TCW; see `AGENTS.md`. `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run` adds the Development plugin,
 which lists the collection tasks in `tasks/` and records or captures for them (docs/recordings.md, "Collection tasks"); a
 packaged release does not have it.

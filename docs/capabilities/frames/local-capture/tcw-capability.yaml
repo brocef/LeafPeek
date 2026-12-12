@@ -1,5 +1,7 @@
 tcw-version: 4.1.2
 name: Capture the game window locally
 Status: Supported
+Gaps: On Windows, a game window that Windows hides (cloaks), for example on another virtual desktop, gives off_screen;
+  on Windows 10 before build 20348 Windows may draw its yellow capture border around the game; hotkeys are not supported.
 Subject:
 - leafpeek.taxonomy/local-capture

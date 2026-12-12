@@ -126,9 +126,12 @@ pictures; never a window handle or any path back to the game's computer.
 **How the rules are checked:**
 
 - A test scans the framework's own source and fails if it finds the names of forbidden system functions:
-  process-memory functions, and input-sending functions such as `CGEventPost` and `CGEventPostToPid` on Mac
-  and `SendInput` on Windows. Functions used only to *listen* for hotkeys are not on the list. This test is an
-  early warning, not proof: a name built at run time would slip past it.
+  process-memory functions, functions that ask about another process or its network connections (such as
+  `GetWindowThreadProcessId` and `GetExtendedTcpTable` on Windows), and functions that send input or messages, such as
+  `CGEventPost` and `CGEventPostToPid` on Mac and `SendInput`, `PostMessage` and `PrintWindow` on Windows. Windows functions
+  that take text have two forms ending in `A` or `W` (`PostMessageW`), and each name is found in both. Functions used only
+  to *listen* for hotkeys are not on the list: on Windows that is `RegisterHotKey`, while `SetWindowsHookEx`, which watches
+  input meant for the game, is. This test is an early warning, not proof: a name built at run time would slip past it.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
   these rules before it is merged.
 - **Extensions and programs** are other people's code and *could* break these rules on their own. The framework
@@ -243,7 +246,7 @@ pipeline can run without the game.
 Two kinds of position are used, and every value says which it is:
 
 - **Screen position**: where the window is on the desktop, in the operating system's own units (points on Mac,
-  which can be negative on a second monitor). Used only to find and follow the window.
+  physical pixels on Windows; either can be negative on a second monitor). Used only to find and follow the window.
 - **Frame position**: a pixel inside a frame, counted from the top-left corner of the game's drawing area
   (window title bar and border excluded). Everything above the platform layer uses frame positions.
 
@@ -257,7 +260,9 @@ block of 2 × 2. Frames with that second enlargement would match no template. Th
 have no high-resolution-mode entry, so CrossOver's default (off) applies and the game draws at point size. Milestone 0
 confirmed this, and found that asking macOS for a picture at point size is not enough: the blocks can start half a
 point off, so macOS mixes neighbouring game pixels and the frame is blurred. The platform layer must therefore capture
-at the real-pixel size and keep one pixel of each block (section 5.3).
+at the real-pixel size and keep one pixel of each block (section 5.3). On Windows, display scaling (100%, 125%, 150%...)
+enlarges only programs that have not told Windows they handle it; the game does, so its window's inside is its drawing
+size in physical pixels, which LeafPeek measures as a per-monitor-aware program and pictures at that size (section 5.3a).
 
 **In full screen the frame is the whole screen, not the game's resolution** (milestone 0, question 4). The game's picture,
 drawn for the resolution chosen in its options, is stretched to fill the screen, keeping its shape, with black bars at the
@@ -311,6 +316,43 @@ tool warns the user. Readers never assume the picture is clean.
   running from source that is the terminal application, not LeafPeek. `Permissions.missing()` says so in plain
   words and names the exact System Settings page. How recent macOS versions repeat the permission reminder is not recorded yet.
 - **Hotkeys**: deferred. Not needed for the first milestones.
+
+### 5.3a Windows implementation
+
+`leafpeek/platform/win/` (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
+facts below were measured on Windows 11 build 26300 on 2026-12-12).
+
+- **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not
+  minimized, with a drawing area of at least 800 × 600; the largest wins. The game's title is "MapleStory", but titles are not
+  used to match (as on Mac). Nothing asks which process owns a window: the class name stands in for the Mac's owning
+  application, and `GameWindow.owner` holds it. The title is read with `InternalGetWindowText`, which sends the window no
+  message. The drawing area is the window's inside (`GetClientRect`, placed with `ClientToScreen`). A handle whose class has
+  changed is gone, since Windows reuses handles; while minimized the window keeps its last geometry. In full screen the game
+  is a borderless window covering the monitor (style `WS_POPUP`), not exclusive full screen.
+- **Reasons without a picture**, checked in this order before and after each wait: no window or another class, `window_gone`;
+  minimized, `minimized`; cloaked by Windows (`DWMWA_CLOAKED`, for example on another virtual desktop), `off_screen` "hidden by
+  Windows"; on no monitor (`MonitorFromRect`), `off_screen`.
+- **Display scaling**: `leafpeek.platform.prepare_process()`, called first by `leafpeek.cli.main()` and nowhere else, makes
+  LeafPeek's own commands per-monitor-v2 aware; the finder and frame source also make each of their calls so on the calling
+  thread and put its setting back, so a program embedding LeafPeek keeps its own setting and still gets physical pixels.
+  `backing_scale()` is 1. The game is per-monitor aware, so its inside measures its true drawing size.
+- **Taking pictures**: Windows.Graphics.Capture, through PyWinRT (the `windows` extra, every package pinned for the review of
+  section 2) and LeafPeek's own small wrapper (`wgc.py`), not a ready-made capture package: so every system call LeafPeek makes
+  is named in its own Python, which the rules check scans. One session per window, started on the first grab, with the mouse
+  pointer and the yellow capture border left out; it holds only the newest picture, on the graphics card, and makes its frame
+  pool again when the window's size changes. A grab copies the picture into ordinary memory
+  (`SoftwareBitmap.create_copy_from_surface_async`, about 21 ms at 2560 × 1440), cuts out the drawing area (the inside's
+  position minus the frame's, `DWMWA_EXTENDED_FRAME_BOUNDS`) and keeps no view of Windows' memory. A picture whose size is not
+  the frame's is never resized: the grab waits for one of the right size, and otherwise fails naming both sizes. It sees
+  through covering windows.
+- **Which picture**: Windows sends a picture only when the window's contents change (none at all for a still window; the game
+  draws about 60 times a second even without focus). So a grab returns the newest picture whatever its age, provided it came
+  after the window last changed size or position (in practice: after the grab that last saw the old geometry), and a session
+  silent for 10 seconds is started again once, since a new session always sends a first picture.
+- **Permissions**: none to ask. `missing()` reports only a Windows older than Windows 10 version 2004. If Windows' privacy
+  setting refuses capture ("access denied"), grabs give `permission_missing` until a session starts again.
+- **Closing**: `close()` wakes a waiting grab and waits at most 0.8 seconds for the session to stop on its own thread.
+- **Not yet**: the overlay (`overlay=None`), and hotkeys.
 
 ### 5.4 What a new platform has to provide
 
@@ -1507,7 +1549,11 @@ display.
 
 ### 14.4 Other tests
 
-- **Platform contract tests** (section 5.4) run only on the matching operating system.
+- **Platform contract tests** (section 5.4) are one file for every platform (`tests/platform_contract/test_contract.py`), run
+  with the game open and `LEAFPEEK_LIVE=1` on whichever system `platform.current()` supports. On Windows,
+  `tests/platform_contract/test_win_own_window.py` also checks the geometry rules (title bar cut off, resize, another
+  monitor, off screen, cloaked, minimized, closed) on a window the tests make themselves, with no game needed. The pure
+  Windows logic (`tests/test_win_*.py`) is tested on every computer with made-up window records and fake capture sessions.
 - **Rules test** (section 2) runs everywhere.
 - **State tests** for acceptance rules, groups, gaps, stints, identity check, the helpers and event delivery
   (including subscription limits) use made-up observations and need no frames.

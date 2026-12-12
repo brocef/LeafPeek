@@ -12,6 +12,10 @@ LeafPeek keeps at most `screenshots_kept` captures without a category (1000 unle
 
 Run the commands from the repository, as `.venv/bin/leafpeek …`. In examples, `NAME` is a recording's name.
 
+On Windows, `.venv/bin/leafpeek` is `.venv\Scripts\leafpeek`, and `~` is the user's own folder (`%USERPROFILE%`, for example
+`C:\Users\<name>`), so the data folder is `%USERPROFILE%\LeafPeekData` unless `LEAFPEEK_DATA` names another. Recordings made on
+Windows stay on that computer, like any other, and are sorted there.
+
 ## After each recording
 
 1. **See what is in it.**

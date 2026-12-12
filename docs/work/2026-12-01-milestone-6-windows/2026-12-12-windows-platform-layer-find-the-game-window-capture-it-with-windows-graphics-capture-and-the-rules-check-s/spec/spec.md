@@ -104,9 +104,9 @@ There is no ready fallback: `windows-capture` is not used without a new reviewed
 What the wrapper does (`leafpeek/platform/win/wgc.py`):
 
 - Makes a Direct3D 11 device (Direct3D is Windows' graphics card interface; WGC delivers pictures into the card's memory and
-  needs a device to do so) and wraps it as the Windows Runtime `IDirect3DDevice`. The plan's first step checks which way works
-  from Python: PyWinRT's own interop module if it has one, otherwise `D3D11CreateDevice` and
-  `CreateDirect3D11DeviceFromDXGIDevice` from `d3d11.dll` through ctypes.
+  needs a device to do so) wrapped as the Windows Runtime `IDirect3DDevice`, with PyWinRT's own
+  `winrt.windows.graphics.directx.direct3d11.interop.create_direct3d11_device()` (plan step 1 found it; no ctypes call into
+  `d3d11.dll` is needed).
 - Creates a free-threaded frame pool of two buffers at the window's current size, and a session with cursor capture off
   (`IsCursorCaptureEnabled` false) and, where Windows has the setting, the yellow border off (`IsBorderRequired` false), and
   starts it (review 12). `IsCursorCaptureEnabled` exists from Windows 10 version 2004, which becomes the minimum (decision 4);
@@ -118,13 +118,17 @@ What the wrapper does (`leafpeek/platform/win/wgc.py`):
 - **Size changes (review 1).** When a picture's `ContentSize` differs from the size the frame pool was made with, the wrapper
   calls `Direct3D11CaptureFramePool.Recreate` with the new size and drops that picture, so the next picture fills a buffer of the
   right size. Until it arrives there is no usable picture (the grab waits, decision 1's rule below).
-- **Copying a picture to ordinary memory (review 12).** `grab()` copies the newest picture into a "staging" texture (a copy on
-  the graphics card that the processor can read) or through `SoftwareBitmap.CreateCopyFromSurfaceAsync`, whichever plan step 1
-  finds under 30 ms at 2560 × 1440. Either way the memory is Windows', not LeafPeek's, and its rows may be longer than the
-  picture's width × 4 bytes: the row length in bytes is the mapping's `RowPitch` (or the bitmap plane's stride). The copy reads
-  each row using that length, drops the alpha channel, cuts out the drawing area (decision 3), and writes a new contiguous
-  blue-green-red NumPy array that LeafPeek owns, all before the mapping is released (`Unmap`, or closing the buffer reference).
-  The `Frame` never points into Windows' memory. The WGC picture itself is closed once copied into the staging texture.
+- **Copying a picture to ordinary memory (review 12).** `grab()` copies the newest picture through
+  `SoftwareBitmap.CreateCopyFromSurfaceAsync` (plan step 1: 20.6 ms median, 24.5 ms slowest at 2560 × 1440, so no staging
+  texture is needed), waiting for it with the operation's `completed` callback and a time limit rather than an asyncio loop.
+  The memory is Windows', not LeafPeek's, and its rows may be longer than the picture's width × 4 bytes: the row length in
+  bytes is the bitmap plane's stride (equal to width × 4 in every picture seen, but honoured anyway). The copy reads each row
+  using that length, drops the alpha channel, cuts out the drawing area (decision 3), and writes a new contiguous
+  blue-green-red NumPy array that LeafPeek owns, all before the buffer reference is closed; PyWinRT refuses to close it while
+  a view of it is held, so no view may outlive the copy. The `Frame` never points into Windows' memory.
+- **A picture replaced while it is read.** A newer picture may arrive while a grab reads the newest one. The held picture is
+  then closed only when the read ends; if it was closed before the read began, the grab takes the newer one
+  (`capture.Replaced`).
 - **COM apartment.** Plan step 1 records which COM apartment (Windows' threading mode for these objects) PyWinRT puts the
   calling thread in, and the wrapper is written so that `grab()` and `close()` work from the threads LeafPeek calls them on.
 
@@ -142,7 +146,12 @@ WGC sends anything for a window whose contents do not change, are measured in pl
   stopped, a session with no picture for 10 seconds is stopped and started again once; its first picture (WGC always sends one
   when a session starts) is then current.
 
-Plan step 1 records which applies, and the plan's later steps build that one.
+Plan step 1 records which applies, and the plan's later steps build that one. **Step 1 chose the second rule** (comment of
+2026-12-12T16:41): a still window gets no pictures at all once the first has come, while the game draws about every 16 ms even
+without focus. A size or position change is noticed only at a grab, so "after the window last changed" is taken as "after the
+grab that last saw the old geometry": a picture between that grab and the change is still used, since its contents do not
+depend on the window's position, and a picture from before a size change has the old size, which decision 3 refuses. A
+session restarted for silence may be restarted again only after it has sent a picture.
 
 **After a wait (review 11).** When `grab()` has waited for a picture and none came within its timeout, it checks the window's
 state again (decision 2's table) before answering: a window closed or minimized during the wait gives `window_gone` or
@@ -296,8 +305,8 @@ covers dependencies (decision 6).
 ### 6. Package and imports
 
 - `leafpeek/platform/win/` (named `win`, not `windows`, so it is never confused with the `windows.py` window-finding modules):
-  `__init__.py` (`platform()`), `_system.py` (ctypes declarations of the user32, dwmapi and d3d11 functions used, built only when
-  first called), `windows.py` (finder and pure choice logic), `wgc.py` (the session), `capture.py` (`WinFrameSource`, pure
+  `__init__.py` (`platform()`), `_system.py` (ctypes declarations of the user32 and dwmapi functions used, built only when
+  first called; the device comes from PyWinRT, so there are no d3d11 declarations), `windows.py` (finder and pure choice logic), `wgc.py` (the session), `capture.py` (`WinFrameSource`, pure
   cropping and picture-age logic), `permissions.py`, `dpi.py`.
 - **Safe on a Mac**: no module imports `winrt` or touches `ctypes.windll` / `ctypes.WinDLL` at import time; they do so inside
   functions that only Windows calls. So the pure functions import and are tested on the Mac. The Windows-only tests are
@@ -346,8 +355,8 @@ owner's other QA (review 14).
 
 ### 8. Documents
 
-- **README**: a "Setup on Windows" section: uv (`uv python install <version>`, the version plan step 1 finds PyWinRT wheels
-  for), `.venv\Scripts\python -m pip install -e ".[windows,dev]"`, commands as `.venv\Scripts\leafpeek`, no permission prompt,
+- **README**: a "Setup on Windows" section: uv (`uv python install 3.14`; plan step 1 found PyWinRT wheels for 3.12, 3.13
+  and 3.14), `.venv\Scripts\python -m pip install -e ".[windows,dev]"`, commands as `.venv\Scripts\leafpeek`, no permission prompt,
   and, until part .../2026-12-12-leafpeek-s-tests-pass-on-windows settles it, that the tests need `TMPDIR`, `TEMP` and `TMP`
   pointing outside the home folder, for example `C:\Temp\leafpeek-tests`. Commands are written for Windows PowerShell 5.1, the
   PC's default shell (review 13): `$env:TEMP = "C:\Temp\leafpeek-tests"`, `$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest ...`.
@@ -359,6 +368,21 @@ owner's other QA (review 14).
 - **tests/conftest.py**: `_inside` compares `os.path.normcase` of both paths, so letter case cannot hide a protected folder on
   Windows, and returns `False` when `os.path.commonpath` raises `ValueError` (paths on different drives cannot be inside one
   another; review 13). This changes nothing on the Mac, where `normcase` returns the path unchanged and there are no drives.
+
+### 9. System-specific code only in leafpeek/platform (added at the owner's request, during implementation)
+
+The owner asked (2026-12-12) that operating-system-specific logic sit behind abstraction layers. In this part:
+
+- Inside `leafpeek/platform/win/`, system calls are kept in their own modules (`_system.py` for ctypes, `wgc.py` for PyWinRT)
+  and the logic in plain functions over plain records; the capture session's interface is its own module (`session.py`), so
+  the frame source depends only on it and the Windows.Graphics.Capture session implements it.
+- `tests/test_os_boundary.py` fails when code under `leafpeek/` outside `leafpeek/platform/` uses `sys.platform`,
+  `platform.system()`, `os.killpg`, POSIX signals (`signal.SIG*`, `signal.pthread_kill`), `start_new_session` or `ctypes`, and
+  also when a site on its allow-list goes away, so the list stays exact. The list holds today's sites (desktop.py,
+  frames/recording.py, host/logs.py, host/plugins.py, host/process.py, tools/browser_app.py, tools/browser_share.py); parts
+  .../2026-12-12-leafpeek-s-tests-pass-on-windows and .../2026-12-12-overlay-and-leafpeek-run-on-windows move them behind
+  interfaces in `leafpeek/platform/` (child processes, graceful stop, opening a file, describing the system, and
+  `platform.here()` in recording.py) and empty it.
 
 ### Which computer the pictures come from
 
@@ -412,6 +436,8 @@ header. leafpeek/host/logs.py:64 already handles non-Mac systems.
 7. No file under `leafpeek/` names a function on the forbidden list in any form (criterion 1's scan), and nothing in the
    platform layer asks which process owns a window.
 8. The README, docs/recordings.md, design 5.1, 5.3a and section 2 say what decision 8 lists.
+9. `tests/test_os_boundary.py` passes, finds a new system-specific site outside `leafpeek/platform/` (shown on made-up files),
+   and fails when an allowed site goes away (decision 9).
 
 ## Risks
 

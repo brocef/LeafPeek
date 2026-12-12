@@ -83,7 +83,7 @@ Windows code, so every later step is scanned against the full list.
 - `leafpeek/platform/win/__init__.py`: `platform()` returning
   `Platform(windows=WinWindowFinder(), frames=WinFrameSource(), permissions=WinPermissions(), overlay=None)` (imports inside the
   function, as `leafpeek/platform/mac/__init__.py` does). It does **not** call `prepare_process()` (review 4).
-- `leafpeek/platform/win/_system.py`: one function per system library (`user32()`, `dwmapi()`, `d3d11()`) that builds and caches
+- `leafpeek/platform/win/_system.py`: one function per system library (`user32()`, `dwmapi()`; step 1 found the device in PyWinRT, so no `d3d11()`) that builds and caches
   the ctypes declarations (argument and result types) of the functions spec decisions 2 to 4 use, on first call. No module-level
   `ctypes.windll` or `ctypes.WinDLL`.
 - `leafpeek/platform/win/dpi.py`: `set_process_awareness(setter=None)` and a context manager `physical_pixels()` that sets the
