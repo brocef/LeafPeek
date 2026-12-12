@@ -24,7 +24,7 @@ def make_capture(recordings, called, notes=keeping.CAPTURE_NOTE, frame=True, cat
         if frame:
             writer.frame(make_frame(width=4, height=3, at=0.0))
     if category:
-        (writer.path / "about.json").write_text(json.dumps({"category": category}))
+        (writer.path / "about.json").write_text(json.dumps({"category": category}), encoding="utf-8")
     return writer.path
 
 
@@ -37,7 +37,7 @@ def make_picture(debug, stem, png=True, js=True):
     if png:
         (debug / f"{stem}.png").write_bytes(b"png")
     if js:
-        (debug / f"{stem}.json").write_text("{}")
+        (debug / f"{stem}.json").write_text("{}", encoding="utf-8")
 
 
 def names_in(folder):
@@ -92,7 +92,7 @@ def test_nothing_but_an_unsorted_capture_holding_only_its_picture_is_ever_delete
     keep = []
     keep.append(make_capture(recordings, name(1), category="map-change"))
     extra = make_capture(recordings, name(2))
-    (extra / "labels.json").write_text("{}")
+    (extra / "labels.json").write_text("{}", encoding="utf-8")
     keep.append(extra)
     source = make_capture(tmp_path, "long", notes="a recording")
     cutting.cut(source, recordings / name(3), 0, 1, "shop", keeping.CAPTURE_NOTE)
@@ -105,13 +105,13 @@ def test_nothing_but_an_unsorted_capture_holding_only_its_picture_is_ever_delete
     (missing / "recording.jsonl").unlink()
     keep.append(missing)
     broken = make_capture(recordings, name(6))
-    (broken / "recording.jsonl").write_text("not json\n")
+    (broken / "recording.jsonl").write_text("not json\n", encoding="utf-8")
     keep.append(broken)
     keep.append(make_capture(recordings, name(7), notes="saved by itself: level-up"))
     keep.append(make_capture(recordings, name(8), frame=False))  # being written: a header and no frame yet
     written = make_capture(recordings, name(10))  # its picture written, its frame entry not yet
-    header = (written / "recording.jsonl").read_text().splitlines()[0]
-    (written / "recording.jsonl").write_text(header + "\n")
+    header = (written / "recording.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    (written / "recording.jsonl").write_text(header + "\n", encoding="utf-8")
     keep.append(written)
     (recordings / "kept").mkdir()
     keep.append(make_capture(recordings / "kept", name(9)))
@@ -134,7 +134,7 @@ def test_sorted_captures_are_not_counted(recordings):
 
 def test_a_capture_with_an_empty_category_is_counted(recordings):
     make_capture(recordings, name(1), category="")
-    (recordings / name(1) / "about.json").write_text('{"category": ""}')  # an about.json is one more file: kept anyway
+    (recordings / name(1) / "about.json").write_text('{"category": ""}', encoding="utf-8")  # an about.json is one more file: kept anyway
     make_capture(recordings, name(2))
     make_capture(recordings, name(3))
     assert keeping.counted_captures(recordings) == [name(2), name(3)]
@@ -244,11 +244,11 @@ def test_lone_files_and_other_files_are_never_counted_or_deleted(debug):
     (debug / "keep").mkdir()
     make_picture(debug / "keep", picture_stem(5))
     (debug / "keep" / "x.png").write_bytes(b"x")
-    (debug / "notes.txt").write_text("x")
+    (debug / "notes.txt").write_text("x", encoding="utf-8")
     (debug / "renamed.png").write_bytes(b"x")
-    (debug / f"{picture_stem(6)}.txt").write_text("x")
+    (debug / f"{picture_stem(6)}.txt").write_text("x", encoding="utf-8")
     (debug / f"{picture_stem(7)}.png").symlink_to(debug / "renamed.png")
-    (debug / f"{picture_stem(7)}.json").write_text("{}")
+    (debug / f"{picture_stem(7)}.json").write_text("{}", encoding="utf-8")
     before = sorted(str(p.relative_to(debug)) for p in debug.rglob("*"))
     assert keeping.counted_pictures(debug) == []
     assert keeping.debug_pictures(debug, 1) == []
@@ -296,7 +296,7 @@ def test_a_capture_sorted_while_it_is_deleted_is_renamed_back(recordings, monkey
     def change(action, folder, called, new_name=None):
         replaced(action, folder, called, new_name)
         if action == "rename" and new_name.startswith("."):
-            (folder / new_name / "about.json").write_text('{"category": "shop"}')  # `describe`, at that moment
+            (folder / new_name / "about.json").write_text('{"category": "shop"}', encoding="utf-8")  # `describe`, at that moment
 
     monkeypatch.setattr(keeping, "_change", change)
     assert keeping.captures(recordings, 1) == []
@@ -315,7 +315,7 @@ def test_a_sorted_capture_whose_rename_back_fails_is_left_whole(recordings, monk
             raise FileExistsError("the name was taken meanwhile")
         replaced(action, folder, called, new_name)
         if action == "rename":
-            (folder / new_name / "about.json").write_text('{"category": "shop"}')
+            (folder / new_name / "about.json").write_text('{"category": "shop"}', encoding="utf-8")
 
     monkeypatch.setattr(keeping, "_change", change)
     assert keeping.captures(recordings, 1) == []
@@ -329,7 +329,7 @@ def test_a_sorted_capture_whose_rename_back_fails_is_left_whole(recordings, monk
 def _leftover(recordings, n, extra=None, without=None, category=""):
     made = make_capture(recordings, name(n))
     if extra:
-        (made / extra).write_text(json.dumps({"category": category}) if extra == "about.json" else "x")
+        (made / extra).write_text(json.dumps({"category": category}) if extra == "about.json" else "x", encoding="utf-8")
     if without:
         (made / without).unlink()
     dot = recordings / f".{name(n)}.deleting"

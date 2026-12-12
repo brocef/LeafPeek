@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.frames import recording, replay
@@ -47,11 +48,11 @@ def overview(path: Path, target: Path, count: int = 16) -> None:
     frames = [e for e in recording.read_entries(path) if e["type"] == "frame"]
     if not frames:
         raise recording.RecordingError(f"{path.name} has no frames")
-    pictures = []
+    small_ones = []
     for i in np.linspace(0, len(frames) - 1, count).astype(int):
         small = cv2.resize(replay.load_pixels(path, frames[i]), (WIDTH, WIDTH * 9 // 16), interpolation=cv2.INTER_AREA)
         cv2.putText(small, f"{frames[i]['t']:.0f} s", (6, small.shape[0] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-        pictures.append(small)
-    pictures += [np.zeros_like(pictures[0])] * (-count % ACROSS)
+        small_ones.append(small)
+    small_ones += [np.zeros_like(small_ones[0])] * (-count % ACROSS)
     target.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(target), np.vstack([np.hstack(pictures[i:i + ACROSS]) for i in range(0, len(pictures), ACROSS)]))
+    pictures.write(target, np.vstack([np.hstack(small_ones[i:i + ACROSS]) for i in range(0, len(small_ones), ACROSS)]))

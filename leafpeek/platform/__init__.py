@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import functools
+import os
 import platform as _platform
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from leafpeek.platform.base import Canvas, FrameSource, Permissions, WindowFinder
+from leafpeek.platform.base import Canvas, FrameSource, Permissions, Processes, StopRequests, WindowFinder
 
 
 class UnsupportedPlatform(RuntimeError):
@@ -58,3 +60,42 @@ def prepare_process(system: str | None = None, setter: Callable[[], bool] | None
         from leafpeek.platform.win import dpi
 
         dpi.set_process_awareness(setter)
+
+
+@functools.cache
+def processes() -> Processes:
+    """Starting programs, each with everything it starts (design section 5). Needs no capture package, so host-process can start
+    plugins on a computer without the game, a Linux server included."""
+    if os.name == "nt":
+        from leafpeek.platform.win.processes import WinProcesses
+
+        return WinProcesses()
+    from leafpeek.platform.posix import PosixProcesses
+
+    return PosixProcesses()
+
+
+@functools.cache
+def stop_requests() -> StopRequests:
+    """Every way this system asks this program to stop (design section 5)."""
+    if os.name == "nt":
+        from leafpeek.platform.win.processes import WinStopRequests
+
+        return WinStopRequests()
+    from leafpeek.platform.posix import PosixStopRequests
+
+    return PosixStopRequests()
+
+
+def system_name(system: str | None = None) -> str:
+    """The system's short name: `here()` ("mac" or "windows"), or the system's own name in lower case ("linux")."""
+    system = system or _platform.system()
+    return here(system) or system.lower()
+
+
+def system_details(system: str | None = None) -> str:
+    """The system's name, version and processor as a person reads them: "macOS 26.1 (arm64)" on a Mac, "Windows-11 (AMD64)" on
+    Windows. The one way LeafPeek describes the system, in its log and in recordings."""
+    if (system or _platform.system()) == "Darwin":
+        return f"macOS {_platform.mac_ver()[0]} ({_platform.machine()})"
+    return f"{_platform.platform(terse=True)} ({_platform.machine()})"

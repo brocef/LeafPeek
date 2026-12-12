@@ -12,6 +12,7 @@ from functools import cache
 import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 
@@ -37,7 +38,7 @@ JOBS = ("Beginner", "Swordman", "Fighter", "Page", "Spearman", "Crusader", "Whit
 
 @cache
 def _label(name: str) -> np.ndarray:
-    return cv2.imread(str(TEMPLATES / f"{name}.png"))
+    return pictures.read(str(TEMPLATES / f"{name}.png"))
 
 
 def expected_place(shape: tuple[int, ...]) -> tuple[int, int]:

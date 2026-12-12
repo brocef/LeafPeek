@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import enum
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import IO, Any
 
 import numpy as np
 
@@ -159,3 +159,71 @@ class Canvas(ABC):
 
     @abstractmethod
     def close(self) -> None: ...
+
+
+# Programs LeafPeek starts, and stopping LeafPeek (design section 5). These need no capture package: host-process starts plugins
+# on a computer with no game at all.
+
+
+class Child(ABC):
+    """A program LeafPeek started, with every program it starts (its process group on POSIX, its job object on Windows).
+
+    Every caller ends it in the same order on every system: `end_all()`, then `wait(...)`. A caller that waits for it to end by
+    itself first asks `running()`, which never reaps it (collects its exit code)."""
+
+    pid: int
+    stdin: IO[bytes] | None  # the pipes asked for, always binary; a caller that wants text wraps them itself
+    stdout: IO[bytes] | None
+    stderr: IO[bytes] | None
+
+    @property
+    @abstractmethod
+    def returncode(self) -> int | None:
+        """Its exit code, once `wait` has reaped it."""
+
+    @abstractmethod
+    def running(self) -> bool:
+        """Whether the program itself still runs. Never reaps it."""
+
+    @abstractmethod
+    def wait(self, timeout: float) -> int | None:
+        """Reaps it and gives its exit code, or None if it still runs after `timeout` seconds. There is no default: nothing in
+        LeafPeek waits for a program without a limit."""
+
+    @abstractmethod
+    def end_all(self) -> bool:
+        """Ends every program still in its group, itself too if it still runs. Safe to repeat. False only when the group could
+        not be ended: on POSIX, when something other than LeafPeek reaped the program, so its group's number may be another's; on
+        Windows, when Windows refused to end the job (TerminateJobObject failed; the job is still closed, which ends its programs
+        once nothing else holds it)."""
+
+    @abstractmethod
+    def ask_to_stop(self) -> None:
+        """The system's polite request to stop (SIGTERM on POSIX, Ctrl+Break on Windows). Only for a child started with
+        `stoppable=True`; on any other it raises ValueError, on every system."""
+
+
+class Processes(ABC):
+    @abstractmethod
+    def start(self, command: Sequence[str], *, cwd: str | None = None, env: Mapping[str, str] | None = None,
+              stdin: int | IO | None = None, stdout: int | IO | None = None, stderr: int | IO | None = None,
+              stoppable: bool = False) -> Child:
+        """Starts a program in a group of its own, which ends with `end_all()`. The pipes are as `subprocess.Popen` takes them,
+        and binary. `stoppable`: it can be sent `ask_to_stop()`; on Windows it then shares LeafPeek's console, so that it can be
+        sent Ctrl+Break, while a program that is not stoppable never gets the console's Ctrl+C or Ctrl+Break. Raises OSError when
+        the program cannot be started or put in its group."""
+
+
+class StopRequests(ABC):
+    """Every way this system asks this program to stop: SIGINT and SIGTERM on POSIX; Ctrl+C and Ctrl+Break on Windows."""
+
+    @abstractmethod
+    def handle(self, handler: Callable[[], None]) -> None:
+        """From now on each request calls `handler`. Only on the main thread, where Python runs such handlers, between its
+        operations: a main thread that blocks in a system call for long does not run them until it returns. `handler` runs in
+        the middle of whatever the main thread was doing, so it must take no lock, not even an Event's (`Event.set` takes
+        the lock `Event.wait` may hold at that moment): it sets a plain flag, which the waiting loop reads at each step."""
+
+    @abstractmethod
+    def ignore(self) -> None:
+        """From now on they are ignored."""

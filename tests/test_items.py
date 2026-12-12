@@ -72,7 +72,7 @@ def test_an_item_is_recorded_once_whatever_its_category(tmp_path):
 
 
 def test_a_damaged_list_is_kept_and_a_new_one_begun(tmp_path):
-    (tmp_path / "seen.json").write_text('{"names": {"Half')
+    (tmp_path / "seen.json").write_text('{"names": {"Half', encoding="utf-8")
     seen = SeenItems(tmp_path)
     seen.add("Other Thing", "Etc", "shop")
     seen.save()
@@ -80,7 +80,7 @@ def test_a_damaged_list_is_kept_and_a_new_one_begun(tmp_path):
 
 
 def test_a_list_nested_too_deep_is_kept_and_a_new_one_begun(tmp_path):
-    (tmp_path / "seen.json").write_text("[" * 200_000 + "]" * 200_000)  # too deep for Python's JSON reader
+    (tmp_path / "seen.json").write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")  # too deep for Python's JSON reader
     seen = SeenItems(tmp_path)
     seen.add("Other Thing", "Etc", "shop")
     seen.save()
@@ -99,18 +99,18 @@ PICTURED = {"name": None, "shared": False, "first_seen": "x"}
     {"names": [["Odd Thing", NAMED]], "pictures": {}}])  # a list of pairs, which dict() takes
 def test_a_list_with_a_value_of_the_wrong_kind_is_kept_and_a_new_one_begun(tmp_path, kept):
     text = json.dumps(kept)
-    (tmp_path / "seen.json").write_text(text)
+    (tmp_path / "seen.json").write_text(text, encoding="utf-8")
     seen = SeenItems(tmp_path)
     assert seen.waiting() == [] and seen.unnamed() == []
-    assert (tmp_path / "seen-damaged.json").read_text() == text
+    assert (tmp_path / "seen-damaged.json").read_text(encoding="utf-8") == text
 
 
 def test_an_earlier_damaged_list_is_never_replaced(tmp_path):
-    (tmp_path / "seen-damaged.json").write_text("old")
-    (tmp_path / "seen.json").write_text('{"names": {"Half')
+    (tmp_path / "seen-damaged.json").write_text("old", encoding="utf-8")
+    (tmp_path / "seen.json").write_text('{"names": {"Half', encoding="utf-8")
     SeenItems(tmp_path)
-    assert (tmp_path / "seen-damaged.json").read_text() == "old"
-    assert (tmp_path / "seen-damaged-2.json").read_text() == '{"names": {"Half'
+    assert (tmp_path / "seen-damaged.json").read_text(encoding="utf-8") == "old"
+    assert (tmp_path / "seen-damaged-2.json").read_text(encoding="utf-8") == '{"names": {"Half'
 
 
 def test_a_damaged_list_that_cannot_be_moved_aside_is_not_written_over(tmp_path, monkeypatch):
@@ -120,23 +120,23 @@ def test_a_damaged_list_that_cannot_be_moved_aside_is_not_written_over(tmp_path,
         raise OSError("no")
 
     monkeypatch.setattr(module, "set_aside", refuse)
-    (tmp_path / "seen.json").write_text('{"names": {"Half')
+    (tmp_path / "seen.json").write_text('{"names": {"Half', encoding="utf-8")
     seen = SeenItems(tmp_path)
     seen.add("Other Thing", "Etc", "shop")
     seen.save()
-    assert (tmp_path / "seen.json").read_text() == '{"names": {"Half'
+    assert (tmp_path / "seen.json").read_text(encoding="utf-8") == '{"names": {"Half'
 
 
 def test_a_good_list_is_read(tmp_path):
     (tmp_path / "seen.json").write_text(json.dumps({"names": {"Odd Thing": NAMED | {"note": "kept"}},
-                                                    "pictures": {"00ff00ff00ff00ff": PICTURED | {"name": "Odd Thing"}}}))
+                                                    "pictures": {"00ff00ff00ff00ff": PICTURED | {"name": "Odd Thing"}}}), encoding="utf-8")
     seen = SeenItems(tmp_path)
     assert [w[0] for w in seen.waiting()] == ["Odd Thing"] and seen.named("00ff00ff00ff00ff") == "Odd Thing"
     assert not (tmp_path / "seen-damaged.json").exists()
 
 
 def test_what_could_not_be_written_is_tried_again(tmp_path):
-    (tmp_path / "items").write_text("in the way")
+    (tmp_path / "items").write_text("in the way", encoding="utf-8")
     seen = SeenItems(tmp_path / "items")
     seen.add("Other Thing", "Etc", "shop")
     with pytest.raises(OSError):

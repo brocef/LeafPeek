@@ -38,8 +38,8 @@ def test_locally_open_logs_shows_the_log_or_its_folder_until_it_exists(host, tmp
     assert targets.where("logs", "core") == Target("folder", str(tmp_path / "data" / "logs"))
     assert targets.where("logs", "debugger") == Target("folder", str(tmp_path / "data" / "logs"))  # the logs part's answer: the logs folder
     (tmp_path / "data" / "logs" / "plugins").mkdir(parents=True)
-    (tmp_path / "data" / "logs" / "core.log").write_text("")
-    (tmp_path / "data" / "logs" / "plugins" / "debugger.log").write_text("")
+    (tmp_path / "data" / "logs" / "core.log").write_text("", encoding="utf-8")
+    (tmp_path / "data" / "logs" / "plugins" / "debugger.log").write_text("", encoding="utf-8")
     assert targets.where("logs", "core") == Target("show", str(tmp_path / "data" / "logs" / "core.log"))
     assert targets.where("logs", "debugger") == Target("show", str(tmp_path / "data" / "logs" / "plugins" / "debugger.log"))
 

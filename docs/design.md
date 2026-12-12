@@ -241,6 +241,39 @@ class Hotkeys(ABC):                        # optional; a platform may report it 
 A replay source (section 14.2) implements `WindowFinder` and `FrameSource` from a recording, so the whole
 pipeline can run without the game.
 
+Two more interfaces cover LeafPeek's own programs, not the game. They are chosen inside the platform layer by the system
+(`leafpeek.platform.processes()` and `stop_requests()`), and need no capture package:
+
+```python
+class Processes(ABC):
+    def start(self, command, *, cwd, env, stdin, stdout, stderr, stoppable=False) -> Child: ...
+
+class Child(ABC):           # a started program and everything it starts
+    pid: int; stdin; stdout; stderr; returncode: int | None
+    def running(self) -> bool: ...
+    def wait(self, timeout: float) -> int | None: ...   # never without a limit
+    def end_all(self) -> bool: ...    # ends the program and every program it started, at once, with no chance to save
+    def ask_to_stop(self) -> None: ... # only for a child started with stoppable=True
+
+class StopRequests(ABC):    # every way the system asks this program to stop
+    def handle(self, callback) -> None: ...
+    def ignore(self) -> None: ...
+```
+
+- A **process group** (POSIX) is a set of programs that can be sent one signal together. On POSIX a child starts in a new
+  session, so its group holds it and everything it starts; `end_all` sends the group `SIGKILL`, and `ask_to_stop` sends the
+  child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
+- A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
+  made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
+  stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`.
+- A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
+  group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
+  Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
+  program it started with `stoppable=True` (section 14.4).
+
+`leafpeek.platform.system_name()` and `system_details()` are the one way to describe the system: a recording's header, for
+example, takes `platform` and `os` from them.
+
 ### 5.1 Coordinates and sizes
 
 Two kinds of position are used, and every value says which it is:
@@ -1304,7 +1337,8 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
 - **start, stop and restart** plugins at any time, without restarting the engine or other plugins;
 - **restart** a plugin that crashes, waiting longer after each crash, and stop trying after 5 crashes in 10
   minutes, with a `problem` event (built for plugins: when a plugin ends, however it ends, the programs it started in its
-  process group end with it; on Windows, milestone 6, a job object will do the same);
+  process group end with it; on Windows, in its job object, which also ends them if LeafPeek itself is ended; a program leaves
+  either only on purpose, in a session of its own or with breakaway; plugins never get console control events, section 5);
 - keep **each plugin's log** separately (built: the core's log is `logs/core.log` in the host's folder and each plugin's is
   `logs/plugins/<name>.log`, every line with its time, each kept to `log_file_kb` with `log_files_kept` older parts, and none
   keeps other players' names or chat; docs/plugins.md, "Logs");
@@ -1560,6 +1594,12 @@ display.
   monitor, off screen, cloaked, minimized, closed) on a window the tests make themselves, with no game needed. The pure
   Windows logic (`tests/test_win_*.py`) is tested on every computer with made-up window records and fake capture sessions.
 - **Rules test** (section 2) runs everywhere.
+- **The whole suite runs on Windows** as on the Mac (`.venv\Scripts\pytest`). On Windows the tests choose
+  `C:\Temp\leafpeek-tests` as their temporary folder themselves, since Windows' own is inside the home folder.
+- **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer; no test uses
+  `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py` (a test stops a program it started with
+  `stoppable=True` through `Child.ask_to_stop`); every text read and write names UTF-8; every picture file in leafpeek/ is read and written by
+  `leafpeek/frames/pictures.py`; programs are started only through `Processes` (one exception, the opener in `desktop.py`, is listed in the test).
 - **State tests** for acceptance rules, groups, gaps, stints, identity check, the helpers and event delivery
   (including subscription limits) use made-up observations and need no frames.
 - **Extension tests**: an example extension in `tests/` that adds a panel, reader and value, loaded both in a

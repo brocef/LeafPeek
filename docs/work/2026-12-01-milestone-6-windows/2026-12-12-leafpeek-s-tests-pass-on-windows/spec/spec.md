@@ -245,6 +245,9 @@ a stop message on standard input.** Reasons:
 
 Its limit: the sender must share the child's console. Every sender today does (the tests, and a person or script in a console);
 a program with no console that starts LeafPeek can still stop `host-process` by closing its input. Docs/displays.md says so.
+Windows PowerShell 5.1 itself does not end on Ctrl+Break: it stops the running program's pipeline and enters its debugger, showing
+a `[DBG]:` prompt, where typing `q` gives the window back (plan step 1, comment 2026-12-12T18:55); the program is still
+sent `SIGBREAK` and stops as it should.
 
 **Decision: no "wake the main thread" in the interface.** It was needed only because host-process's main thread blocks reading
 standard input (decision 4 removes that). `browser-app` and `browser-share` already wait with `stop.wait(0.5)` and `stop.wait(1.0)`
@@ -359,7 +362,8 @@ Details that keep it correct:
   handled to finish; messages read after "stopping" are dropped. If one is still being handled after 5 seconds (a plugin page
   that cannot be read, say), `run` logs a warning ("a message was still being handled after 5 seconds; stopping anyway") and
   returns; `_run` then calls `host.stop()`, and any error the reader thread meets after "stopping" is dropped. A test makes
-  `handle` block (a stand-in) and checks the warning, the exit code and that `host.stop()` ran.
+  `handle` block (a stand-in) and checks the warning and the exit code. (`host.stop()` is `_run`'s, after `run` returns; the
+  request-to-stop tests, which find the plugins' saved files, cover it. Corrected in review round 1.)
 - **Closing the output cannot block.** Today `out` is a buffered writer (process.py:192) and `out.close()` (:212) waits for its
   lock, which a views write stuck on a full pipe holds for ever. `out` becomes unbuffered (`buffering=0`, with `closefd=False`
   over the duplicated descriptor, so Python's shutdown never closes it either), and `_write` writes each message whole in a loop
@@ -444,10 +448,11 @@ to the same form; no code in leafpeek/ changes.
   - a call of a method named `read_text` or `write_text` without `encoding=`;
   - a call of the built-in `open` (the bare name) whose mode (second positional argument, or `mode=`) is missing or a string
     constant without `b`, without `encoding=`;
-  - a call of a method named `open` (`path.open(...)`) without `encoding=`, when it has no positional argument and no `mode=`, or
-    its first positional argument or `mode=` is a string constant made only of the letters `r`, `w`, `x`, `a`, `t` and `+`. So
-    `path.open()` and `path.open("w")` are found, and `path.open("rb")`, `webbrowser.open("http://...")`, `Image.open(path)` and
-    `tarfile.open(name)` are not;
+  - a call of a method named `open` (`path.open(...)`) without `encoding=`, when its first positional argument or `mode=` is a
+    string constant made only of the letters `r`, `w`, `x`, `a`, `t` and `+`. So `path.open("w")` is found, and
+    `path.open("rb")`, `webbrowser.open("http://...")`, `Image.open(path)` and `tarfile.open(name)` are not. A method `open` with no
+    argument is not found either (amended during the build, plan step 7): in this repository every such call is LeafPeek's own
+    (a settings file's, a frame input's), which takes no encoding;
   - a call with `text=True` or `universal_newlines=True` without `encoding=`;
   - in tests/ only, the string `"PYTHONIOENCODING"` anywhere.
 
@@ -503,11 +508,22 @@ differ by system).
 **Decision: the test compares which plugins have a handle, before and after, not how many handles there are.** A handle button
 carries no owner, so a plugin's handles are worked out by giving `Display` that plugin's view on its own:
 `has_handle(view, name)` is true when `Display([p for p in view["plugins"] if p["name"] == name]).now()` contains a `Button` with
-the text `HANDLE`. `before` is the set of plugin names for which it is true. The test then asserts that `"debugger"` is in
+the text `HANDLE`, beyond the toolbar's own handle, which `Display([]).now()` already draws (amended during the build: the toolbar's handle made every plugin seem to have one). `before` is the set of plugin names for which it is true. The test then asserts that `"debugger"` is in
 `before` and not in the set after, and that every other plugin in `before` is still in the set after. A plugin whose first panel
 arrives late (the market analyzer on Windows) may join the set after; that no longer matters. This is sturdier than waiting for
 every plugin's first panel, which would tie the test to every plugin's timing. Only tests/test_debugger.py counts handles, so no
 other test changes.
+
+### 10. Captures named by the repository belong to one computer
+
+Found during the build (plan step 1): `tests/test_capture_names.py` skips when none of the captures the repository names is in
+the data folder, and otherwise reports every missing one. The Windows PC now holds one capture of its own, so the test there
+reports every Mac capture as missing. **Decision: each capture the repository names belongs to the computer it was made on.**
+Captures are made on the Mac unless listed in `WINDOWS_CAPTURES`, a list in tests/test_capture_names.py. It begins with
+`capture-20261212-133543`, the Windows PC's shop capture, which part 4's comment names (amended during the build: the list was
+first to begin empty). The test checks only the names belonging to `platform.here()`'s computer, and
+skips with a reason when none of those is in the data folder. Where a capture is present, its recording header's `platform`
+must agree with the list, so a wrong entry is caught. Built in plan step 6.
 
 ### Sweep
 

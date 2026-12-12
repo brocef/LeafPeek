@@ -6,9 +6,9 @@ import re
 from dataclasses import dataclass, field, replace
 from functools import cache
 
-import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.builtin import slots
 from leafpeek.builtin.shop import digits
 from leafpeek.engine.colours import snapped
@@ -48,7 +48,7 @@ class Inventory:
 
 @cache
 def _title() -> Finder:
-    return Finder(cv2.imread(str(TEMPLATES / "inventory.png")))
+    return Finder(pictures.read(str(TEMPLATES / "inventory.png")))
 
 
 class InventoryWindow(PanelDefinition):

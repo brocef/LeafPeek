@@ -4,7 +4,7 @@ plugin, seen = Plugin(), []
 plugin.on("exp_received")(lambda e: seen.append(e.data["amount"]))
 @plugin.on_end
 def end():
-    (plugin.data_folder / "saved.json").write_text(json.dumps(seen))
+    (plugin.data_folder / "saved.json").write_text(json.dumps(seen), encoding="utf-8")
 @plugin.draw
 def draw(state):
     print("this must not get between the messages")

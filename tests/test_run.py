@@ -32,17 +32,17 @@ def leafpeek(tmp_path, monkeypatch):
 
 
 def core(folder):
-    return yaml.safe_load((folder / "settings" / "core.yaml").read_text())
+    return yaml.safe_load((folder / "settings" / "core.yaml").read_text(encoding="utf-8"))
 
 
 def write_core(folder, text):
     (folder / "settings").mkdir(parents=True, exist_ok=True)
-    (folder / "settings" / "core.yaml").write_text(text)
+    (folder / "settings" / "core.yaml").write_text(text, encoding="utf-8")
 
 
 def test_the_first_start_takes_the_text_size_and_delay_overlay_json_kept(leafpeek):
     """Criterion 14."""
-    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2, "places": {}}))
+    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2, "places": {}}), encoding="utf-8")
     host, _, _ = run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
     assert core(leafpeek)["text_size"] == 0.79 and core(leafpeek)["capture_delay"] == 2
     assert host.core_settings["text_size"] == 0.79
@@ -50,7 +50,7 @@ def test_the_first_start_takes_the_text_size_and_delay_overlay_json_kept(leafpee
 
 def test_once_core_yaml_is_there_overlay_json_s_values_are_ignored(leafpeek):
     write_core(leafpeek, "text_size: 1.2\n")
-    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2}))
+    (leafpeek / "overlay.json").write_text(json.dumps({"text_size": 0.79, "capture_delay": 2}), encoding="utf-8")
     run.build(Clips(PushInput()), False, leafpeek, data.data_folder())
     assert core(leafpeek)["text_size"] == 1.2 and core(leafpeek)["capture_delay"] == 0
 
@@ -111,7 +111,8 @@ def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the
 
 
 def test_the_home_folder_is_written_as_a_tilde():
-    assert run.Host.where(Path.home() / "LeafPeekData" / "settings", Path("/elsewhere")) == "settings in ~/LeafPeekData/settings, data in /elsewhere"
+    shown = Path("~") / "LeafPeekData" / "settings"  # the system's own separator (spec decision 6)
+    assert run.Host.where(Path.home() / "LeafPeekData" / "settings", Path("/elsewhere")) == f"settings in {shown}, data in {Path('/elsewhere')}"
 
 
 def test_held_lines_are_dropped_without_a_log_and_nothing_is_held_afterwards(leafpeek, capsys):
@@ -205,7 +206,7 @@ def test_what_tidy_deletes_is_one_line_in_core_log(leafpeek):
         run.tidy(host)  # nothing more over the limit: no line
     finally:
         host.stop()
-    said = [line for line in (leafpeek / "logs" / "core.log").read_text().splitlines() if "captures" in line]
+    said = [line for line in (leafpeek / "logs" / "core.log").read_text(encoding="utf-8").splitlines() if "captures" in line]
     assert len(said) == 1 and said[0].endswith(f"kept 3 captures; deleted the oldest: {name(1)}, {name(2)}")
 
 
@@ -234,7 +235,7 @@ def test_build_s_window_is_local_shuts_down_and_opens_with_the_real_opener(leafp
 
 
 def test_a_damaged_overlay_json_gives_no_first_values(tmp_path):
-    (tmp_path / "overlay.json").write_text("[" * 200_000 + "]" * 200_000)  # nested too deep for Python's JSON reader
+    (tmp_path / "overlay.json").write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")  # nested too deep for Python's JSON reader
     assert old_values(tmp_path / "overlay.json") == {}
 
 

@@ -1,9 +1,7 @@
 """The host with settings files: made at start, followed while running, and changed from displays (the configuration item's spec)."""
 
 import json
-import os
 import shutil
-import stat
 import time
 from pathlib import Path
 
@@ -92,11 +90,11 @@ def test_files_are_made_with_the_defaults(tmp_path):
     for name in BUNDLED:
         assert on_disk(tmp_path, name) == {"started": True, "shown": True, **declared(name)}
     for owner in ("core", *BUNDLED):
-        lines = settings_file(tmp_path, owner).read_text().splitlines()
+        lines = settings_file(tmp_path, owner).read_text(encoding="utf-8").splitlines()
         for at, line in enumerate(lines):
             if line and not line.startswith("#"):
                 assert lines[at - 1].startswith("# ") and "default:" in lines[at - 1]
-    lines = settings_file(tmp_path, "core").read_text().splitlines()
+    lines = settings_file(tmp_path, "core").read_text(encoding="utf-8").splitlines()
     assert "double quotes" in lines[lines.index("data_folder: ''") - 1]
     for name, value in (("log_file_kb", 1024), ("log_files_kept", 3)):  # the logs item's two settings
         assert "applies when LeafPeek next starts" in lines[lines.index(f"{name}: {value}") - 1]
@@ -105,7 +103,7 @@ def test_files_are_made_with_the_defaults(tmp_path):
 def test_the_screenshot_limit_s_two_settings(tmp_path):
     """The screenshot limit's criterion 13: in core.yaml with their comments, limits enforced, local only."""
     make(tmp_path, local=True)
-    lines = settings_file(tmp_path, "core").read_text().splitlines()
+    lines = settings_file(tmp_path, "core").read_text(encoding="utf-8").splitlines()
     for name, value, keep in (("screenshots_kept", 1000, "Give one a category to keep it."),
                               ("debug_pictures_kept", 100, "Move one into a folder inside debug to keep it.")):
         comment = lines[lines.index(f"{name}: {value}") - 1]
@@ -207,12 +205,12 @@ def test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_h
     host = make(tmp_path, local=True)
     assert host.view()["settings"]["text_size"] == 1.0 and host.view()["settings"]["capture_delay"] == 0
     assert f"{UNWRITABLE}; using the defaults" in host.view()["notice"]
-    assert settings_file(tmp_path, "core").read_text() == text
+    assert settings_file(tmp_path, "core").read_text(encoding="utf-8") == text
 
 
 def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values(tmp_path, running):
     host = running(make(tmp_path, local=True))
-    text = settings_file(tmp_path, "core").read_text()
+    text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5"))
     until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
     write(tmp_path, "core", text.replace("capture_delay: 0", f"capture_delay: {HEXADECIMAL}"))
@@ -223,7 +221,7 @@ def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps
 def test_a_plugin_s_setting_holding_a_whole_number_too_long_to_write_is_left_out(tmp_path):
     make(tmp_path, "settings")  # copies the plugin, so that its plugin.yaml can be changed
     manifest = tmp_path / "more/settings/plugin.yaml"
-    manifest.write_text(manifest.read_text() + f"  huge_limit: {{type: integer, default: 1, maximum: {HEXADECIMAL}, description: Huge.}}\n"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + f"  huge_limit: {{type: integer, default: 1, maximum: {HEXADECIMAL}, description: Huge.}}\n"
                         f"  huge_default: {{type: integer, default: {BINARY}, description: Huge.}}\n"
                         f"  huge_number: {{type: number, default: {HEXADECIMAL}, description: Huge.}}\n"
                         f"  huge_mapping: {{type: integer, default: {{b: {{c: {HEXADECIMAL}}}}}, description: Huge.}}\n", encoding="utf-8")
@@ -239,7 +237,7 @@ def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running):
     host = running(make(tmp_path, "settings"))
     until(lambda: row(host, "settings", "hello "))
     before = time.monotonic()
-    text = settings_file(tmp_path, "settings").read_text()
+    text = settings_file(tmp_path, "settings").read_text(encoding="utf-8")
     write(tmp_path, "settings", text.replace("lookback_days: 7", "lookback_days: 3"))
     until(lambda: row(host, "settings", "told ") == "1", 5)
     assert time.monotonic() - before < 3.5 and json.loads(row(host, "settings", "now "))["lookback_days"] == 3
@@ -252,7 +250,7 @@ def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, 
     """Criterion 8, the host's half."""
     host = running(make(tmp_path, "settings", local=True))
     until(lambda: row(host, "settings", "text size ") == "1.0")
-    text = settings_file(tmp_path, "core").read_text()
+    text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5").replace("data_folder: ''", f"data_folder: '{tmp_path / 'elsewhere'}'"))
     until(lambda: host.view()["settings"]["text_size"] == 1.5, 5)
     until(lambda: row(host, "settings", "text size ") == "1.5")
@@ -283,7 +281,7 @@ def test_an_edit_and_a_message_together_are_both_kept(tmp_path, running):
     """Criterion 10."""
     host = running(make(tmp_path, "settings"))
     until(lambda: row(host, "settings", "hello "))
-    write(tmp_path, "settings", settings_file(tmp_path, "settings").read_text().replace("lookback_days: 7", "lookback_days: 5"))
+    write(tmp_path, "settings", settings_file(tmp_path, "settings").read_text(encoding="utf-8").replace("lookback_days: 7", "lookback_days: 5"))
     host.send({"type": "setting", "owner": "settings", "name": "show_deals", "value": False})
     until(lambda: on_disk(tmp_path, "settings")["show_deals"] is False)
     assert on_disk(tmp_path, "settings")["lookback_days"] == 5
@@ -312,23 +310,23 @@ def test_a_message_for_a_damaged_file_keeps_it_as_a_copy(tmp_path, running):
     write(tmp_path, "settings", "started: [\n")
     host = make(tmp_path, "settings")
     assert "settings/plugins/settings.yaml cannot be read" in host.view()["notice"] and "line 2" in host.view()["notice"]
-    assert settings_file(tmp_path, "settings").read_text() == "started: [\n"
+    assert settings_file(tmp_path, "settings").read_text(encoding="utf-8") == "started: [\n"
     running(host)
     until(lambda: row(host, "settings", "hello ") == json.dumps(SETTINGS))
     host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 4})
     until(lambda: list(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml")))
     copy = next(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml"))
-    assert copy.read_text() == "started: [\n"
+    assert copy.read_text(encoding="utf-8") == "started: [\n"
     until(lambda: on_disk(tmp_path, "settings")["lookback_days"] == 4)
 
 
-@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a read-only folder")
 def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path, running, caplog):
     """Criterion 18."""
+    from system_help import unwritable
+
     folder = tmp_path / "read-only"
     folder.mkdir()
-    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    try:
+    with unwritable(folder):  # skipped for root, who may write anyway
         host = running(make(tmp_path, settings_folder=folder))
         assert "could not be saved" in caplog.text and "could not be saved" in host.view()["notice"]
         until(lambda: all(p["on"] for p in host.view()["plugins"]) and entry(host, "progression_tracker")["panel"])
@@ -336,8 +334,6 @@ def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path,
         host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
         until(lambda: host.view()["settings"]["text_size"] == 1.5)
         assert "settings/core.yaml could not be saved" in caplog.text
-    finally:
-        folder.chmod(stat.S_IRWXU)
 
 
 @pytest.mark.parametrize("block", ["[rows, scale]", "just some text"])
@@ -346,9 +342,9 @@ def test_a_settings_block_that_is_not_a_list_of_names_leaves_out_only_the_settin
     more = tmp_path / "more"
     shutil.copytree(FOLDER / "settings", more / "odd")
     manifest = more / "odd" / "plugin.yaml"
-    entries = yaml.safe_load(manifest.read_text())
+    entries = yaml.safe_load(manifest.read_text(encoding="utf-8"))
     entries.pop("settings")
-    manifest.write_text(yaml.safe_dump(entries) + f"settings: {block}\n")
+    manifest.write_text(yaml.safe_dump(entries) + f"settings: {block}\n", encoding="utf-8")
     host = running(make(tmp_path))
     assert "odd" in [p["name"] for p in host.view()["plugins"]]
     until(lambda: entry(host, "odd")["on"] and row(host, "odd", "hello ") == json.dumps({}))

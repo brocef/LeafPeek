@@ -276,7 +276,7 @@ def test_the_places_are_remembered_for_each_size_of_the_picture_with_the_text_si
     moved = find(screen, "Go", small).x
     assert moved == pytest.approx(usual + 100) and find(screen, "Go", large).x == pytest.approx(usual)
     handle(screen, 1, large).dragged(300, 50, True)
-    saved = json.loads((tmp_path / "overlay.json").read_text())
+    saved = json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))
     assert set(saved) == {"text_size", "capture_delay", "places"} and old_values(tmp_path / "overlay.json") == {"text_size": size, "capture_delay": 1}  # criterion 14
     again = Display([one], tmp_path / "overlay.json")
     assert again.text_size == 1 and again.sent == []  # the size is the core's setting now, which the view brings
@@ -306,31 +306,31 @@ def test_nothing_is_moved_before_the_first_picture(tmp_path):
                          ids=["empty", "list", "no places", "a place of text", "not a number", "size of text", "huge place", "too deep"])
 def test_a_damaged_file_of_places_is_set_aside_and_a_new_one_begun(tmp_path, caplog, text, damaged):
     """Criteria 1 and 5."""
-    (tmp_path / "overlay.json").write_text(text)
+    (tmp_path / "overlay.json").write_text(text, encoding="utf-8")
     screen = Display([plugin("One", [[("hello",)]])], tmp_path / "overlay.json")
     assert find(screen, "hello")
     if not damaged:  # readable places, whatever the text size: never moved
         assert not list(tmp_path.glob("*-damaged*")) and not shown(screen, "could not")
         return
-    assert (tmp_path / "overlay-damaged.json").read_text() == text
+    assert (tmp_path / "overlay-damaged.json").read_text(encoding="utf-8") == text
     assert shown(screen, "overlay-damaged.json") and "kept as overlay-damaged.json" in caplog.text
     handle(screen, 1).dragged(100, 50, True)
-    assert "1366x768" in json.loads((tmp_path / "overlay.json").read_text())["places"]
-    assert (tmp_path / "overlay-damaged.json").read_text() == text
+    assert "1366x768" in json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))["places"]
+    assert (tmp_path / "overlay-damaged.json").read_text(encoding="utf-8") == text
 
 
 def test_a_second_damaged_file_of_places_does_not_replace_the_first(tmp_path):
     """Criterion 2."""
-    (tmp_path / "overlay-damaged.json").write_text("first")
-    (tmp_path / "overlay.json").write_text("second")
+    (tmp_path / "overlay-damaged.json").write_text("first", encoding="utf-8")
+    (tmp_path / "overlay.json").write_text("second", encoding="utf-8")
     Display([plugin("One", [])], tmp_path / "overlay.json")
-    assert (tmp_path / "overlay-damaged.json").read_text() == "first" and (tmp_path / "overlay-damaged-2.json").read_text() == "second"
+    assert (tmp_path / "overlay-damaged.json").read_text(encoding="utf-8") == "first" and (tmp_path / "overlay-damaged-2.json").read_text(encoding="utf-8") == "second"
 
 
 def test_a_file_of_places_that_cannot_be_opened_is_not_written_over(tmp_path, caplog):
     """Criteria 3 and 5. Write-only, so that the old code's read fails and its write succeeds."""
     kept = tmp_path / "overlay.json"
-    kept.write_text(json.dumps({"text_size": 1, "capture_delay": 0, "places": {"1366x768": {"One": [5, 5]}}}))
+    kept.write_text(json.dumps({"text_size": 1, "capture_delay": 0, "places": {"1366x768": {"One": [5, 5]}}}), encoding="utf-8")
     before = kept.read_bytes()
     kept.chmod(0o200)
     try:
@@ -354,19 +354,19 @@ def test_a_damaged_file_of_places_that_cannot_be_moved_aside_is_not_written_over
     def refuse(path):
         raise PermissionError(13, "Permission denied")
     monkeypatch.setattr("leafpeek.host.screen.set_aside", refuse)
-    (tmp_path / "overlay.json").write_text("not json")
+    (tmp_path / "overlay.json").write_text("not json", encoding="utf-8")
     screen = Display([plugin("One", [[("Go", "go")]])], tmp_path / "overlay.json")
     assert shown(screen, "could not be read or moved aside") and "could not be read or moved aside" in caplog.text
     handle(screen, 1).dragged(100, 50, True)
-    assert (tmp_path / "overlay.json").read_text() == "not json"
+    assert (tmp_path / "overlay.json").read_text(encoding="utf-8") == "not json"
 
 
 def test_a_plugin_can_bring_its_own_page(tmp_path):
     (tmp_path / "more/charts/web").mkdir(parents=True)
-    (tmp_path / "more/charts/plugin.yaml").write_text("title: Charts\ncommand: [python, main.py]")
-    (tmp_path / "more/charts/web/index.html").write_text("hello")
+    (tmp_path / "more/charts/plugin.yaml").write_text("title: Charts\ncommand: [python, main.py]", encoding="utf-8")
+    (tmp_path / "more/charts/web/index.html").write_text("hello", encoding="utf-8")
     host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"])
-    assert host.page("charts").read_text() == "hello" and "postMessage" in host.page("debugger").read_text()
+    assert host.page("charts").read_text(encoding="utf-8") == "hello" and "postMessage" in host.page("debugger").read_text(encoding="utf-8")
 
 
 def test_a_picture_that_was_unpacked_too_late_is_dropped(monkeypatch):
@@ -522,7 +522,7 @@ def test_a_plugin_that_is_not_shown_draws_nothing_but_keeps_its_row_in_the_windo
 @pytest.mark.parametrize("text, found", [('{"text_size": 0.79, "capture_delay": 2, "places": {}}', {"text_size": 0.79, "capture_delay": 2}),
                                          ('{"text_size": 9, "capture_delay": true}', {}), ('{"text_size": 1}', {"text_size": 1.0}), ("[", {}), ("[]", {})])
 def test_old_values_are_taken_from_overlay_json_only_where_valid(tmp_path, text, found):
-    (tmp_path / "overlay.json").write_text(text)
+    (tmp_path / "overlay.json").write_text(text, encoding="utf-8")
     assert old_values(tmp_path / "overlay.json") == found
 
 
@@ -538,8 +538,8 @@ def test_a_setting_sent_just_before_stopping_is_written(tmp_path, started):
         host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
     finally:
         host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text())["shown"] is False
-    assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text())["text_size"] == 1.5
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["shown"] is False
+    assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text(encoding="utf-8"))["text_size"] == 1.5
 
 
 def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled(tmp_path, monkeypatch, caplog):
@@ -549,7 +549,7 @@ def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled
     host.send({"type": "setting", "owner": "debugger", "name": "shown", "value": False})
     monkeypatch.setattr(host._by_name["debugger"], "click", lambda id: 1 / 0)
     host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text())["shown"] is False and "ZeroDivisionError" in caplog.text
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["shown"] is False and "ZeroDivisionError" in caplog.text
 
 
 # The development folder (design section 12.5): only a plugin found there may collect, and only when the host has a collector.
@@ -600,3 +600,63 @@ def test_a_plugin_of_the_same_name_found_first_is_named_in_the_log(tmp_path, mon
     said = [r.getMessage() for r in caplog.records if "development" in r.getMessage()]
     assert said == [f"development mode is on, but the plugin collector in {tmp_path / 'mine' / 'collector'} was found first, so the one in "
                     f"{tmp_path / 'devtools' / 'collector'} is not used"]
+
+
+def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog):
+    """Review round 1, fix 16: a step that never ends holds up stopping by at most STOP_WAIT seconds, with a warning."""
+    from leafpeek.host import host as hosting
+
+    monkeypatch.setattr(hosting, "STOP_WAIT", 0.5)
+    caplog.set_level("WARNING", "leafpeek")
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    stuck, release = threading.Event(), threading.Event()
+
+    def step(now):
+        stuck.set()
+        release.wait(30)
+
+    monkeypatch.setattr(host, "_step", step)
+    host.start()
+    try:
+        assert stuck.wait(10)
+        started = time.monotonic()
+        host.stop()
+        assert time.monotonic() - started < 4  # 0.5 s, then the plugins' 2 seconds to save at most
+        assert "the host's own thread was still busy 0.5 seconds after it was asked to stop; stopping anyway" in caplog.text
+    finally:
+        release.set()
+
+
+def test_a_step_released_after_the_plugins_were_closed_starts_and_ends_nothing(tmp_path, monkeypatch, caplog):
+    """Review round 2: a step held past STOP_WAIT goes on after `close` has ended the plugins. It must leave them as they are:
+    no plugin started again, none said to have crashed, none ended a second time."""
+    from leafpeek.host import host as hosting
+
+    monkeypatch.setattr(hosting, "STOP_WAIT", 0.5)
+    caplog.set_level("INFO", "leafpeek")
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    real = host._step
+    held, release, done = threading.Event(), threading.Event(), threading.Event()
+
+    def step(now):
+        started = [p for p in host._plugins.all if p.on]
+        if started and all(p._process for p in started) and not held.is_set():  # every plugin running: hold this step
+            held.set()
+            release.wait(30)
+            real(time.monotonic())
+            done.set()
+            return
+        real(now)
+
+    monkeypatch.setattr(host, "_step", step)
+    host.start()
+    try:
+        assert held.wait(20)
+        host.stop()  # waits 0.5 s for the held step, then ends the plugins
+        before = {p.manifest.name: p._process for p in host._plugins.all}
+        caplog.clear()
+    finally:
+        release.set()
+    assert done.wait(10)
+    assert {p.manifest.name: p._process for p in host._plugins.all} == before
+    assert not [r.getMessage() for r in caplog.records if any(w in r.getMessage() for w in ("crashed", "started", "failed"))]

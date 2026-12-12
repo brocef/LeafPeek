@@ -14,6 +14,7 @@ from itertools import pairwise
 import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.builtin import slots
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine.colours import brightness, near, snapped
@@ -65,7 +66,7 @@ class Shop:
 
 @cache
 def _coin() -> Finder:
-    return Finder(cv2.imread(str(TEMPLATES / "shop.png")))
+    return Finder(pictures.read(str(TEMPLATES / "shop.png")))
 
 
 @cache

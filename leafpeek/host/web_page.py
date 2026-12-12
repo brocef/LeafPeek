@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 from leafpeek.host.host import Host
+from leafpeek.host.quiet_server import QuietServer
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>LeafPeek</title>
 <style>
@@ -103,7 +104,7 @@ def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:
             except (ValueError, TypeError):
                 self._answer(400)
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = QuietServer(("127.0.0.1", port), Handler)
     Thread(target=server.serve_forever, daemon=True).start()
     print(f"The plugins are at http://127.0.0.1:{server.server_port}")
     return server

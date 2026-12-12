@@ -3,12 +3,12 @@
 import io
 import logging
 import re
-import stat
 from pathlib import Path
 
 import pytest
 
 from leafpeek.host import logs
+from system_help import unwritable
 
 TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
 
@@ -105,8 +105,8 @@ def test_a_full_log_moves_to_older_files_and_the_oldest_beyond_those_kept_is_del
 
 def test_older_files_beyond_a_lowered_number_kept_are_deleted(tmp_path):
     for number in range(1, 6):
-        (tmp_path / f"core.log.{number}").write_text("old\n")
-    (tmp_path / "core.log").write_text("x" * 10_000 + "\n")
+        (tmp_path / f"core.log.{number}").write_text("old\n", encoding="utf-8")
+    (tmp_path / "core.log").write_text("x" * 10_000 + "\n", encoding="utf-8")
     handler = logs.LogFile(tmp_path / "core.log", 10, 1)
     handler.handle(record("y" * 500))
     handler.close()
@@ -127,8 +127,7 @@ def test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises(tmp_pat
     """Criterion 10, for one log."""
     folder = tmp_path / "logs"
     folder.mkdir()
-    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    try:
+    with unwritable(folder):
         handler = logs.LogFile(folder / "plugins" / "one.log", 10, 2, group=folder)
         other = logs.LogFile(folder / "core.log", 10, 2)
         for _ in range(5):
@@ -136,8 +135,6 @@ def test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises(tmp_pat
             other.handle(record("dropped too"))
         handler.close()
         other.close()
-    finally:
-        folder.chmod(stat.S_IRWXU)
     assert capsys.readouterr().err.count("cannot be written") == 1  # the two logs are in one logs folder
     assert list(folder.iterdir()) == []
 
@@ -145,14 +142,11 @@ def test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises(tmp_pat
 def test_a_log_whose_folder_becomes_writable_is_written_again_a_minute_later(tmp_path, told):
     folder = tmp_path / "logs"
     folder.mkdir()
-    folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
     now = [100.0]
     handler = logs.LogFile(folder / "core.log", 10, 2)
     handler.clock = lambda: now[0]
-    try:
+    with unwritable(folder):
         handler.handle(record("dropped"))
-    finally:
-        folder.chmod(stat.S_IRWXU)
     handler.handle(record("too soon"))
     now[0] += logs.RETRY
     handler.handle(record("written"))
@@ -252,7 +246,7 @@ def test_the_core_s_log_starts_with_what_runs_and_keeps_warnings_until_the_host_
     assert leafpeek.__version__ in first and platform.python_version() in first and ("macOS" in first if platform.system() == "Darwin" else True)
     assert found[1].endswith(f"settings in {tmp_path / 'player' / 'settings'}, data in {tmp_path / 'player'}")
     warning = next(line for line in found if "a warning about" in line)
-    assert re.fullmatch(TIME + r" WARNING test_logs: a warning about ~/LeafPeekData/debug", warning)
+    assert re.fullmatch(TIME + " WARNING test_logs: a warning about " + re.escape(str(Path("~") / "LeafPeekData" / "debug")), warning)
     assert "a warning about" in capsys.readouterr().err  # still on standard error
     assert "shut down" in found[-1] and not any("after the stop" in line for line in found)
     assert leafpeek_log.level == logging.NOTSET and all(type(h).__name__ not in ("LogFile", "ToStandardError") for h in leafpeek_log.handlers)
@@ -275,7 +269,7 @@ def test_the_sizes_come_from_core_yaml_on_the_player_s_computer_and_from_the_arg
     """Criterion 16, and decision 4 of the plan."""
     settings = tmp_path / "player" / "settings"
     settings.mkdir(parents=True)
-    (settings / "core.yaml").write_text("log_file_kb: 10\nlog_files_kept: 1\n")
+    (settings / "core.yaml").write_text("log_file_kb: 10\nlog_files_kept: 1\n", encoding="utf-8")
     local = Host(PushInput(), tmp_path / "player", local=True)
     elsewhere = Host(PushInput(), tmp_path / "player")  # a host that is not local has no `local` settings: the defaults
     given = Host(PushInput(), tmp_path / "player", log_file_kb=20, log_files_kept=0)
@@ -291,7 +285,7 @@ def test_with_another_data_folder_the_logs_are_in_its_logs_folder(tmp_path, monk
 
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "leafpeek"))
     (tmp_path / "leafpeek" / "settings").mkdir(parents=True)
-    (tmp_path / "leafpeek" / "settings" / "core.yaml").write_text(f"data_folder: '{tmp_path / 'elsewhere'}'\n")
+    (tmp_path / "leafpeek" / "settings" / "core.yaml").write_text(f"data_folder: '{tmp_path / 'elsewhere'}'\n", encoding="utf-8")
     host, _, _ = run.build(Clips(PushInput()), False, data.leafpeek_folder(), data.data_folder())
     host.start()
     host.stop()
@@ -326,7 +320,7 @@ def test_an_error_nothing_caught_in_a_thread_or_the_main_program_reaches_the_cor
             sys.excepthook(*sys.exc_info())
     finally:
         host.stop()
-    text = (tmp_path / "player" / "logs" / "core.log").read_text()
+    text = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8")
     assert "CRITICAL host.logs: an error was not caught in a thread of the core" in text and "RuntimeError: nobody caught this" in text
     assert "CRITICAL host.logs: an error was not caught\n" in text and "KeyError: 'nor this'" in text
     assert capsys.readouterr().err.count("RuntimeError: nobody caught this") == 1  # printed once, as before
@@ -357,7 +351,7 @@ def test_no_log_keeps_other_players_names_shop_titles_or_chat(tmp_path, monkeypa
     host.start()
     try:
         def told_all():
-            text = (tmp_path / "player" / "logs" / "core.log").read_text()
+            text = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8")
             return all(f"spills_{part} sent something wrong" in text for part in ("colour", "shape", "text", "key", "row"))
 
         end = time.monotonic() + 15
@@ -391,19 +385,19 @@ def test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_li
         png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
         end = time.monotonic() + 15
         core = tmp_path / "player" / "logs" / "core.log"
-        while "at scale 1" not in core.read_text() or "window was found" not in core.read_text():
+        while "at scale 1" not in core.read_text(encoding="utf-8") or "window was found" not in core.read_text(encoding="utf-8"):
             assert time.monotonic() < end, "no line about the window and its picture"
             frames.submit(png)
             time.sleep(0.1)
         host.engine._subscriptions.publish([Event("game_window_lost", 1, 2.0, 10_000, MappingProxyType({}))])
-        while "window was lost" not in core.read_text():
+        while "window was lost" not in core.read_text(encoding="utf-8"):
             assert time.monotonic() < end, "no line about the window being lost"
             time.sleep(0.05)
         frames.submit(png)
         time.sleep(0.5)
     finally:
         host.stop()
-    text = core.read_text()
+    text = core.read_text(encoding="utf-8")
     assert text.count("the game's window was found, 1366×768") == 1 and text.count("the game's window was lost") == 1
     assert text.count("the game's picture is 1366×768, at scale 1") == 1
 
@@ -455,49 +449,43 @@ def test_an_overlay_without_a_core_writes_overlay_log_in_its_data_folder(tmp_pat
 import os  # noqa: E402
 import subprocess  # noqa: E402
 
+# The test makes the logs folder unwritable before each program starts, and puts it back after (system_help.unwritable).
 AS_RUN = """
-import os, stat, sys
+import sys
 from pathlib import Path
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import early, logs
 from leafpeek.host.host import Host
 folder = Path(sys.argv[1])
-(folder / "logs").mkdir(parents=True)
-os.chmod(folder / "logs", stat.S_IRUSR | stat.S_IXUSR)
-try:
-    early.hold()  # as `leafpeek run` does
-    logs.catch_uncaught()
-    host = Host(PushInput(), folder, local=True)
-    host.start()
-    host.stop()
-finally:
-    os.chmod(folder / "logs", stat.S_IRWXU)
+early.hold()  # as `leafpeek run` does
+logs.catch_uncaught()
+host = Host(PushInput(), folder, local=True)
+host.start()
+host.stop()
 """
 
 NO_HANDLER = """
-import logging, os, stat, sys
+import logging, sys
 from pathlib import Path
 from leafpeek.host import logs
 folder = Path(sys.argv[1]) / "logs"
-folder.mkdir(parents=True)
-os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)
-try:
-    assert not logging.getLogger("leafpeek").hasHandlers()
-    handler = logs.LogFile(folder / "core.log", 10, 2)
-    for _ in range(3):
-        handler.handle(logging.LogRecord("leafpeek", logging.INFO, "", 0, "dropped", None, None))
-    handler.close()
-finally:
-    os.chmod(folder, stat.S_IRWXU)
+assert not logging.getLogger("leafpeek").hasHandlers()
+handler = logs.LogFile(folder / "core.log", 10, 2)
+for _ in range(3):
+    handler.handle(logging.LogRecord("leafpeek", logging.INFO, "", 0, "dropped", None, None))
+handler.close()
 """
 
 
 @pytest.mark.parametrize("program", [AS_RUN, NO_HANDLER], ids=["as leafpeek run starts the host", "with no handler at all"])
 def test_a_logs_folder_that_cannot_be_written_is_said_once_on_standard_error_in_a_program_of_its_own(tmp_path, program):
-    environment = {**os.environ, "HOME": str(tmp_path / "home"), "LEAFPEEK_DATA": str(tmp_path / "data")}
+    home = str(tmp_path / "home")  # HOME for POSIX, USERPROFILE for Windows
+    environment = {**os.environ, "HOME": home, "USERPROFILE": home, "LEAFPEEK_DATA": str(tmp_path / "data")}
     environment["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(leafpeek.__file__).parent.parent), environment.get("PYTHONPATH")]))
-    ended = subprocess.run([sys.executable, "-c", program, str(tmp_path / "player")], capture_output=True, text=True, env=environment,
-                           timeout=60)
+    (tmp_path / "player" / "logs").mkdir(parents=True)
+    with unwritable(tmp_path / "player" / "logs"):
+        ended = subprocess.run([sys.executable, "-c", program, str(tmp_path / "player")], capture_output=True, text=True,
+                               env=environment, timeout=60, encoding="utf-8")
     assert ended.returncode == 0, ended.stderr
     assert ended.stderr.count("cannot be written") == 1, ended.stderr
 

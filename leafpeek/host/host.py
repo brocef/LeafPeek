@@ -22,6 +22,7 @@ from leafpeek.host import plugins as bridge
 from leafpeek.host import settings as declared
 
 log = logging.getLogger("leafpeek")
+STOP_WAIT = 5.0  # seconds `stop` waits for the host's own thread to finish its step
 INTERVAL = 0.1  # seconds between two messages with the state to the plugins
 SIZES = (declared.core_setting("text_size").minimum, declared.core_setting("text_size").maximum)  # smallest and largest text, from settings.yaml
 MOST_DELAY = declared.core_setting("capture_delay").maximum  # seconds the Capture button can wait, from settings.yaml
@@ -143,12 +144,15 @@ class Host:
 
     def stop(self) -> None:
         """Handles the display messages still queued, so that a setting clicked just before shutting down is kept. Then plugins have
-        2 seconds to save."""
+        2 seconds to save. Waits at most STOP_WAIT seconds for the host's own thread to finish its step."""
         self._stopped.set()
         self._changed.set()
         if self._thread.is_alive():
-            self._thread.join()
-        self._handle_messages()
+            self._thread.join(STOP_WAIT)
+        if self._thread.is_alive():  # a step stuck (a plugin that cannot be written to, say): its messages are left to it
+            log.warning("the host's own thread was still busy %g seconds after it was asked to stop; stopping anyway", STOP_WAIT)
+        else:
+            self._handle_messages()
         self._plugins.close()
         self.engine.stop()
         log.info("LeafPeek shut down")

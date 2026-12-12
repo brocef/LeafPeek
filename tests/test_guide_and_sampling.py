@@ -13,14 +13,14 @@ def test_the_example_guide_is_valid():
 
 def test_a_bad_guide_gets_a_plain_message(tmp_path):
     path = tmp_path / "bad.yaml"
-    path.write_text("purpose: x\nset: building\nsteps:\n  - id: a\n    instructions: hi\n    settings: {ui_size: huge}\n")
+    path.write_text("purpose: x\nset: building\nsteps:\n  - id: a\n    instructions: hi\n    settings: {ui_size: huge}\n", encoding="utf-8")
     with pytest.raises(guide.GuideError, match="ui_size"):
         guide.load(path)
 
 
 def test_a_guide_needs_steps(tmp_path):
     path = tmp_path / "empty.yaml"
-    path.write_text("purpose: x\nset: none\nsteps: []\n")
+    path.write_text("purpose: x\nset: none\nsteps: []\n", encoding="utf-8")
     with pytest.raises(guide.GuideError, match="at least one step"):
         guide.load(path)
 

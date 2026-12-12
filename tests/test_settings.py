@@ -259,7 +259,7 @@ def test_a_name_that_is_not_declared_is_kept(tmp_path):
     write(file, "colour: red\n")
     assert file.open() == []
     file.set("lookback_days", 3)
-    text = file.path.read_text()
+    text = file.path.read_text(encoding="utf-8")
     assert on_disk(file)["colour"] == "red" and "not a setting of this version" in text.splitlines()[text.splitlines().index("colour: red") - 1].lower()
 
 
@@ -320,19 +320,19 @@ def test_a_whole_number_too_long_to_write_makes_the_file_unreadable(tmp_path, te
     write(file, text)
     assert file.open() == [f"settings/plugins/tester.yaml cannot be read: {UNWRITABLE}; using the defaults"]
     assert file.values == {"started": True, "shown": True, "shown_rows": 7, "scale": 1.5, "enabled": True, "greeting": "", "lookback_days": 7, "show_deals": True}
-    assert file.path.read_text() == text  # kept as the player wrote it
+    assert file.path.read_text(encoding="utf-8") == text  # kept as the player wrote it
     assert settings.read_values(file.path) == {}
 
 
 def test_a_whole_number_too_long_to_write_while_running_keeps_the_values_it_had(tmp_path):
     clock, file = Clock(), plugin_file(tmp_path)
     file.open()
-    write(file, file.path.read_text().replace("shown_rows: 7", "shown_rows: 3"))
+    write(file, file.path.read_text(encoding="utf-8").replace("shown_rows: 7", "shown_rows: 3"))
     clock.now += 1
     file.check(clock())
     clock.now += 1
     assert file.check(clock()) == ({"shown_rows": 3}, [])
-    write(file, file.path.read_text().replace("shown_rows: 3", f"shown_rows: {SPELLINGS['hexadecimal']}"))
+    write(file, file.path.read_text(encoding="utf-8").replace("shown_rows: 3", f"shown_rows: {SPELLINGS['hexadecimal']}"))
     clock.now += 1
     assert file.check(clock()) == ({}, [])
     clock.now += 1
@@ -366,7 +366,7 @@ def test_a_file_nested_too_deep_cannot_be_read(tmp_path, text):
     write(file, text)
     assert file.open() == [f"settings/plugins/tester.yaml cannot be read: {TOO_DEEP}; using the defaults"]
     assert file.values == DEFAULTS
-    assert file.path.read_text() == text  # kept as the player wrote it
+    assert file.path.read_text(encoding="utf-8") == text  # kept as the player wrote it
     assert settings.read_values(file.path) == {}
 
 
@@ -408,7 +408,7 @@ def test_a_value_that_holds_itself_cannot_be_read(tmp_path, text):
 def test_a_file_nested_too_deep_while_running_keeps_the_values_it_had(tmp_path):
     clock, file = Clock(), plugin_file(tmp_path)
     file.open()
-    write(file, file.path.read_text() + nested(400))
+    write(file, file.path.read_text(encoding="utf-8") + nested(400))
     clock.now += 1
     assert file.check(clock()) == ({}, [])
     clock.now += 1
@@ -446,10 +446,10 @@ def test_a_damaged_file_at_start_gives_every_default_and_is_kept_and_copied_befo
     write(file, "lookback_days: 3\nstarted: [\n")
     problems = file.open()
     assert len(problems) == 1 and "cannot be read" in problems[0] and "line 3" in problems[0]
-    assert file.values["lookback_days"] == 7 and file.path.read_text() == "lookback_days: 3\nstarted: [\n"
+    assert file.values["lookback_days"] == 7 and file.path.read_text(encoding="utf-8") == "lookback_days: 3\nstarted: [\n"
     file.set("lookback_days", 4)
     copies = list(file.path.parent.glob("tester.broken-*.yaml"))
-    assert len(copies) == 1 and copies[0].read_text() == "lookback_days: 3\nstarted: [\n" and on_disk(file)["lookback_days"] == 4
+    assert len(copies) == 1 and copies[0].read_text(encoding="utf-8") == "lookback_days: 3\nstarted: [\n" and on_disk(file)["lookback_days"] == 4
 
 
 def test_a_change_is_taken_in_only_when_it_is_the_same_at_two_checks(tmp_path):
@@ -469,14 +469,14 @@ def test_a_change_is_taken_in_only_when_it_is_the_same_at_two_checks(tmp_path):
 def test_a_change_is_taken_in_and_only_once(tmp_path):
     clock, file = Clock(), plugin_file(tmp_path)
     file.open()
-    write(file, file.path.read_text().replace("lookback_days: 7", "lookback_days: 3"))
+    write(file, file.path.read_text(encoding="utf-8").replace("lookback_days: 7", "lookback_days: 3"))
     clock.now += 1
     assert file.check(clock()) == ({}, [])
     clock.now += 0.5  # not yet a second later: not even looked at
     assert file.check(clock()) == ({}, [])
     clock.now += 0.5
     assert file.check(clock()) == ({"lookback_days": 3}, [])
-    write(file, file.path.read_text() + "\n")  # saved again with the same values
+    write(file, file.path.read_text(encoding="utf-8") + "\n")  # saved again with the same values
     for _ in range(3):
         clock.now += 1
         assert file.check(clock()) == ({}, [])
@@ -499,7 +499,7 @@ def test_while_running_a_damaged_file_keeps_the_last_good_values_and_is_reported
 def test_a_number_too_large_for_a_float_while_running_keeps_the_host_going(tmp_path):
     clock, file = Clock(), plugin_file(tmp_path)
     file.open()
-    write(file, file.path.read_text().replace("scale: 1.5", f"scale: {BIG}"))
+    write(file, file.path.read_text(encoding="utf-8").replace("scale: 1.5", f"scale: {BIG}"))
     clock.now += 1
     assert file.check(clock()) == ({}, [])
     clock.now += 1
@@ -523,7 +523,7 @@ def test_an_edit_and_a_change_from_a_display_are_both_kept(tmp_path):
     """Criterion 10, at the level of one file."""
     file = plugin_file(tmp_path)
     file.open()
-    write(file, file.path.read_text().replace("lookback_days: 7", "lookback_days: 5"))
+    write(file, file.path.read_text(encoding="utf-8").replace("lookback_days: 7", "lookback_days: 5"))
     changed, problems = file.set("show_deals", False)
     assert changed == {"lookback_days": 5, "show_deals": False} and problems == []
     assert on_disk(file)["lookback_days"] == 5 and on_disk(file)["show_deals"] is False
@@ -538,19 +538,17 @@ def test_its_own_write_is_not_taken_for_the_player_s(tmp_path):
         assert file.check(clock()) == ({}, [])
 
 
-@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="a read-only folder")
 def test_a_folder_that_cannot_be_written_keeps_the_values_for_the_run(tmp_path):
     """Criterion 18, at the level of one file."""
+    from system_help import unwritable
+
     (tmp_path / "settings").mkdir()
-    (tmp_path / "settings").chmod(stat.S_IRUSR | stat.S_IXUSR)
-    try:
+    with unwritable(tmp_path / "settings"):  # skipped for root, who may write anyway
         file = plugin_file(tmp_path)
         problems = file.open()
         assert len(problems) == 1 and "could not be saved" in problems[0] and file.values["lookback_days"] == 7
         changed, problems = file.set("lookback_days", 4)
         assert changed == {"lookback_days": 4} and "could not be saved" in problems[0] and file.values["lookback_days"] == 4
-    finally:
-        (tmp_path / "settings").chmod(stat.S_IRWXU)
 
 
 def test_a_replacement_that_keeps_failing_is_tried_three_times_and_reported(tmp_path):
@@ -684,7 +682,7 @@ def test_a_file_that_cannot_be_opened_counts_as_damaged_and_is_kept_as_a_copy(tm
         copies = list(file.path.parent.glob("tester.broken-*.yaml"))
         assert len(copies) == 1
         copies[0].chmod(stat.S_IRUSR | stat.S_IWUSR)
-        assert copies[0].read_text() == "lookback_days: 3\n" and on_disk(file)["lookback_days"] == 4
+        assert copies[0].read_text(encoding="utf-8") == "lookback_days: 3\n" and on_disk(file)["lookback_days"] == 4
     finally:
         for path in file.path.parent.iterdir():
             path.chmod(stat.S_IRUSR | stat.S_IWUSR)
@@ -707,7 +705,7 @@ def test_a_file_that_cannot_be_opened_or_kept_is_not_written_over(tmp_path, monk
         assert changed == {"lookback_days": 4} and len(problems) == 1 and "it was not written" in problems[0]
         monkeypatch.undo()
         file.path.chmod(stat.S_IRUSR | stat.S_IWUSR)
-        assert file.path.read_text() == "lookback_days: 3\n" and not list(file.path.parent.glob("tester.broken-*"))
+        assert file.path.read_text(encoding="utf-8") == "lookback_days: 3\n" and not list(file.path.parent.glob("tester.broken-*"))
     finally:
         file.path.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
@@ -730,7 +728,7 @@ def test_a_broken_file_is_kept_under_the_next_name_when_one_appears_before_the_m
     monkeypatch.undo()
     kept = made[0].with_name(f"{made[0].stem}-2.yaml")
     assert changed == {"lookback_days": 4} and problems == []
-    assert made[0].read_text() == "other" and kept.read_text() == "lookback_days: 3\nstarted: [\n"
+    assert made[0].read_text(encoding="utf-8") == "other" and kept.read_text(encoding="utf-8") == "lookback_days: 3\nstarted: [\n"
     assert on_disk(file)["lookback_days"] == 4
 
 
@@ -749,7 +747,7 @@ def test_a_broken_file_on_a_disk_without_hard_links_is_left_where_it_is_and_not_
     assert changed == {"lookback_days": 4} and len(problems) == 1
     assert re.fullmatch(r"settings/plugins/tester\.yaml cannot be read, and could not be kept as "
                         r"tester\.broken-\d{8}-\d{6}\.yaml \(.*Operation not permitted\); it was not written", problems[0])
-    assert file.path.read_text() == "lookback_days: 3\nstarted: [\n"
+    assert file.path.read_text(encoding="utf-8") == "lookback_days: 3\nstarted: [\n"
     assert not list(file.path.parent.glob("tester.broken-*"))
 
 

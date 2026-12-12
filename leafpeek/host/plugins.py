@@ -8,7 +8,6 @@ import logging
 import math
 import os
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -22,6 +21,7 @@ from typing import Any
 import yaml
 
 import leafpeek
+from leafpeek import platform
 from leafpeek.engine.state import Event
 from leafpeek.host import logs
 from leafpeek.host.logs import LogFile
@@ -48,6 +48,7 @@ STEADY = 10.0  # seconds after which a plugin that was started again is well
 COLOUR = re.compile("#[0-9a-fA-F]{6}")
 LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error that are kept; the rest of a longer line is read and dropped
 OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
+ENDED_WAIT = 5.0  # seconds for which a run that was ended is waited for, before LeafPeek goes on without it
 
 
 @dataclass(frozen=True)
@@ -239,10 +240,11 @@ class _Process:
         self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
         self._quiet = False  # silenced: nothing more it writes reaches its log
         self._quiet_lock = threading.Lock()
-        # In a session of its own, so that Ctrl+C reaches only the host, which then says goodbye. PYTHONUTF8: a Python plugin writes
-        # UTF-8 on Windows too.
-        self._program = subprocess.Popen(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         start_new_session=True, env={**os.environ, "PYTHONUTF8": "1"})
+        # In a group of its own (a process group on POSIX, a job object on Windows), so that Ctrl+C reaches only the host, which
+        # then says goodbye, and every program it starts ends with it. PYTHONUTF8: a Python plugin writes UTF-8 on Windows too.
+        self._unended = False  # ended, and still running ENDED_WAIT seconds later
+        self._program = platform.processes().start(manifest.command, cwd=manifest.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                   stderr=subprocess.PIPE, env={**os.environ, "PYTHONUTF8": "1"})
         try:
             started()
             hello = {"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})}
@@ -262,16 +264,8 @@ class _Process:
 
     @property
     def running(self) -> bool:
-        """Asked without reaping it (collecting its exit code): until it is reaped, its process id, and so the number of its process
-        group, stays its own, so that `_end_group` can signal that group and nothing else. Windows has no `waitid`, and no groups."""
-        if self._program.returncode is not None:
-            return False
-        if not hasattr(os, "waitid"):
-            return self._program.poll() is None
-        try:
-            return os.waitid(os.P_PID, self._program.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
-        except ChildProcessError:  # reaped by something else
-            return False
+        """Asked without reaping it (collecting its exit code), so that `end` can still end its group."""
+        return self._program.running()
 
     @property
     def stuck(self) -> bool:
@@ -363,8 +357,10 @@ class _Process:
             self._quiet = True
 
     def how_it_ended(self) -> str:
-        """For its log. Called only after `end`, which reaped it."""
-        code = self._program.poll()
+        """For its log. Called only after `end`, which reaped it, or found it could not be ended."""
+        code = self._program.returncode
+        if code is None and self._unended:
+            return f"could not be ended: still running {ENDED_WAIT:g} seconds after it was ended"
         return f"ended by signal {-code}" if code is not None and code < 0 else f"stopped with exit code {code}"
 
     def ask_to_end(self) -> None:
@@ -378,35 +374,27 @@ class _Process:
 
         Every run, however it ends (turned off, crashed, hung, too slow, a failing step, shut down, failing to finish starting), ends
         here: its writer is woken so that it closes the program's standard input and ends; once the program has ended, or been ended,
-        every program still in its process group is ended (`_end_group`), before the program is reaped. One run's `running` and `end`
-        are only ever called from one thread at a time (the host's step; the thread `Running.turn` starts after `_forget`; or
-        `Plugins.close` after the host's thread has stopped; or `__init__`, when it fails to finish starting the run, before anything
-        else has it), so nothing reaps it between the two."""
+        every program still in its group (its process group; on Windows, its job object) is ended, before the program is reaped,
+        for at most ENDED_WAIT seconds: a program the system could not end is left, with a warning, and the host goes on. One
+        run's `running` and `end` are only ever called from one thread at a time (the host's step; the thread `Running.turn` starts
+        after `_forget`; or `Plugins.close`, once the host's thread has stopped or the host has stopped waiting for it, after
+        STOP_WAIT: a step still going on then returns at once from `Plugins.step` and `Running.step`, which check `closed`, so it
+        neither starts nor ends a run; or `__init__`, when it fails to finish starting the run, before anything else has it), so
+        nothing reaps it between the two."""
         with self._changed:
             self._ending = True  # a goodbye already waiting is still written first
             self._changed.notify()
         while self.running and (now := time.monotonic()) < until:
             time.sleep(min(0.02, until - now))
         forced = self.running
-        self._end_group()
-        self._program.wait()
+        if not self._program.end_all():
+            log.warning("the plugin %s had already been collected by something else, or the system refused to end its programs, so the "
+                        "programs it started may not have been ended", self._name)
+        if self._program.wait(ENDED_WAIT) is None and not self._unended:
+            self._unended = True
+            log.warning("the plugin %s could not be ended: it was still running %g seconds after it was ended; LeafPeek goes on without it",
+                        self._name, ENDED_WAIT)
         return forced
-
-    def _end_group(self) -> None:
-        """Ends every program still in its process group, the program itself too if it still runs. The one place that knows about
-        process groups: at milestone 6 it becomes ending the run's Windows job object. It signals only while the program is not
-        reaped, as the operating system says just now, so that the group's number cannot have been given to another."""
-        if self._program.returncode is not None or not hasattr(os, "killpg"):
-            return
-        try:
-            os.waitid(os.P_PID, self._program.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-        except ChildProcessError:
-            log.warning("the plugin %s had already been collected by something else, so the programs it started were not ended", self._name)
-            return
-        try:
-            os.killpg(self._program.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):  # it ended just now; Mac says the second, also when only its unreaped program is left
-            pass
 
 
 class Running:
@@ -428,6 +416,7 @@ class Running:
         self._events: Subscription | None = None
         self._folder = data_folder
         self._process: _Process | None = None
+        self.closed = False  # set by Plugins.close: from then on `step` touches nothing
         self._crashes: deque[float] = deque()
         self._start_at = self._started_at = 0.0
 
@@ -455,7 +444,7 @@ class Running:
 
         def say() -> None:
             if previous is not None:
-                previous.join()
+                previous.join(OUTPUT_WAIT + 1)  # it waits at most OUTPUT_WAIT for output; longer only if writing the log is stuck
             if after is not None:
                 after.output_ended.wait(max(0.0, until - time.monotonic()))
                 after.silence()
@@ -528,7 +517,7 @@ class Running:
         return process
 
     def step(self, now: float, state: bytes) -> None:
-        if not self.on:
+        if self.closed or not self.on:  # closed: the host stopped waiting for a step still going on (host.STOP_WAIT)
             return
         if self._process and (self._process.stuck or not self._process.running):
             if self._process.stuck:
@@ -612,11 +601,17 @@ class Plugins:
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""
+        if self._closed:  # a step the host stopped waiting for (host.STOP_WAIT), going on after `close`: it touches nothing
+            return
         message = json.dumps({"type": "state", **plain(state)}).encode() + b"\n"
         for plugin in self.all:
+            if self._closed:
+                return
             try:
                 plugin.step(now, message)
             except Exception as error:
+                if plugin.closed:
+                    return
                 log.exception("the plugin %s failed", plugin.manifest.name)
                 plugin.crashed(now, f"failed: {error}")
 
@@ -625,6 +620,8 @@ class Plugins:
         if self._closed:
             return
         self._closed = True
+        for plugin in self.all:  # first, so that a step still going on starts and ends nothing from here on
+            plugin.closed = True
         running = [(p, p._process) for p in self.all if p._process]
         for _, process in running:
             process.ask_to_end()

@@ -16,9 +16,9 @@ import argparse
 from itertools import combinations
 from pathlib import Path
 
-import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.builtin import minimap
 from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
 from leafpeek.engine.glyphs import columns
@@ -57,7 +57,7 @@ def titled_lines(source: str, street: str, name: str) -> list[Line]:
         raise SystemExit(f"{street}: {name} is not a title in the table of the game's maps")
     seen = {}
     for path in frames(source):
-        found = lines_of(cv2.imread(str(path)))
+        found = lines_of(pictures.read(str(path)))
         if found is not None:
             seen[found[0].tobytes() + found[1].tobytes()] = found
     if not seen:

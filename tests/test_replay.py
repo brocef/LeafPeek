@@ -46,7 +46,7 @@ def test_replay_works_as_a_window_finder_and_frame_source(tmp_path):
 
 def test_replay_accepts_frames_stored_as_crops(tmp_path):
     path = write_sample(tmp_path / "rec")
-    lines = (path / "recording.jsonl").read_text().splitlines()
+    lines = (path / "recording.jsonl").read_text(encoding="utf-8").splitlines()
     entry = json.loads(lines[2])
     crop = make_frame(seed=3, width=4, height=2).pixels
     import cv2
@@ -54,7 +54,7 @@ def test_replay_accepts_frames_stored_as_crops(tmp_path):
     del entry["file"]
     entry["crops"] = [{"x": 5, "y": 6, "file": "frames/crop.png"}]
     lines[2] = json.dumps(entry)
-    (path / "recording.jsonl").write_text("\n".join(lines) + "\n")
+    (path / "recording.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     replay = Replay(path)
     frame = replay.grab(replay.find_game_window(), timeout=1.0).frame
     assert np.array_equal(frame.pixels[6:8, 5:9], crop)
@@ -83,7 +83,7 @@ def test_info_shows_each_attempt_of_a_redone_step_and_counts_labelled_frames_onc
         writer.entry({"type": "step", "id": "first", "attempt": 2}, at=writer.start + 3)
         writer.entry({"type": "step_end", "id": "first", "attempt": 2, "discarded": False, "ended": "time"}, at=writer.start + 4)
     line = '{"frame": "frames/000001.png", "checked_by": null}\n'
-    (path / "labels.jsonl").write_text(line + line.replace("null", '"owner"'))  # a later line for the same frame wins
+    (path / "labels.jsonl").write_text(line + line.replace("null", '"owner"'), encoding="utf-8")  # a later line for the same frame wins
     lines = info.summarise(path)
     assert "       1.0 s  first (discarded)" in lines and "       3.0 s  first" in lines
     assert "labelled frames: 1 (1 checked)" in lines

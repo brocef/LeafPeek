@@ -3,8 +3,8 @@
 import http.client
 import json
 import os
-import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 from test_status_bar import frame_with
 
+from leafpeek import platform
 from leafpeek.engine.inputs import CaptureReason
 from leafpeek.tools import browser_app, browser_share
 from leafpeek.tools.browser_share import SharedInput, Share
@@ -84,7 +85,7 @@ def until(condition, seconds=10.0):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if condition():
-            return
+            return True
         time.sleep(0.05)
     raise AssertionError("not in time")
 
@@ -202,7 +203,7 @@ c.request("GET", "/latest?after=1", headers={{"X-LeafPeek": "reader"}})
 c.getresponse()"""])
     time.sleep(0.5)  # waiting for a newer picture
     killed.kill()
-    killed.wait()
+    killed.wait(10)
     post(share, picture(2))
     second = SharedInput(share.address)
     second.open()
@@ -212,13 +213,14 @@ c.getresponse()"""])
         second.close()
 
 
-def test_the_app_writes_only_in_its_own_folder_and_saves_on_sigterm(share, tmp_path):
+def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(share, tmp_path):
     (tmp_path / "plugins").mkdir()
-    (tmp_path / "mine.txt").write_text("the owner's")
+    (tmp_path / "mine.txt").write_text("the owner's", encoding="utf-8")
     before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
     port = free_port()
-    app = subprocess.Popen([sys.executable, "-m", "leafpeek", "browser-app", "--port", str(port), "--share", share.address],
-                           env={**os.environ, "LEAFPEEK_DATA": str(tmp_path)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    app = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-app", "--port", str(port), "--share", share.address],
+                                     env={**os.environ, "LEAFPEEK_DATA": str(tmp_path)}, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, stoppable=True)
     keep = threading.Event()
 
     def page():  # as the page does: a picture each second, while the app starts
@@ -243,13 +245,52 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_on_sigterm(share, tmp_p
                            {"Origin": f"http://{own}"})
         assert connection.getresponse().status == 204
         time.sleep(1)
-        app.send_signal(signal.SIGTERM)
+        app.ask_to_stop()
         assert app.wait(10) == 0
     finally:
         keep.set()
-        if app.poll() is None:
-            app.kill()
+        app.end_all()
+        app.wait(10)
     after = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
     assert [p for p in after if p not in before and p.parts[0] != "browser-app"] == []
-    assert (tmp_path / "mine.txt").read_text() == "the owner's"
+    assert (tmp_path / "mine.txt").read_text(encoding="utf-8") == "the owner's"
     assert (tmp_path / "browser-app/plugin-data/progression_tracker/current.json").exists()  # the plugins had their time to save
+
+
+def test_a_reader_that_drops_its_connection_mid_answer_prints_nothing(share, capsys):
+    """Windows reports it as a reset connection (WinError 10054), POSIX as a broken pipe or a reset: both are ordinary."""
+    post(share, picture(1))
+    host, port = share.address.split(":")
+    reader = socket.create_connection((host, int(port)), timeout=5)
+    reader.sendall(f"GET /latest?after=1 HTTP/1.1\r\nHost: {share.address}\r\nX-LeafPeek: reader\r\n\r\n".encode())
+    time.sleep(0.5)  # waiting for a newer picture
+    reader.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if os.name == "nt" else "ii", 1, 0))  # gone at once, with a reset
+    reader.close()
+    post(share, picture(2))  # the share now answers the reader that went
+    time.sleep(1)
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_the_share_stops_cleanly_when_asked_to_stop(tmp_path):
+    """Review round 1, fix 3: browser-share's own stop, through StopRequests. BROWSER names a program that opens nothing."""
+    port = free_port()
+    browser = "cmd /c rem %s" if os.name == "nt" else "true %s"
+    share = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-share", "--port", str(port)],
+                                       env={**os.environ, "BROWSER": browser, "LEAFPEEK_DATA": str(tmp_path)},
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stoppable=True)
+    try:
+        def answers():
+            try:
+                connection = http.client.HTTPConnection(f"127.0.0.1:{port}", timeout=2)
+                connection.request("GET", "/")
+                connection.getresponse().read()
+                return True
+            except OSError:
+                return False
+
+        assert until(answers, 20)  # it answers only once its stop handler is in place
+        share.ask_to_stop()
+        assert share.wait(10) == 0
+    finally:
+        share.end_all()
+        share.wait(10)

@@ -2,6 +2,12 @@
 
 Every message, both ways, is 4 bytes with the length of the rest (big-endian), 1 byte for its kind, then its content. In: `P` a PNG picture, `M` a display message
 as JSON, `G` a request for a plugin's page. Out: `V` the view as JSON, `G` a page, `E` a problem. It opens no port.
+
+It stops, giving its plugins their time to save, when its input closes or when asked to stop (SIGINT or SIGTERM on POSIX; Ctrl+C
+or Ctrl+Break on Windows, where a program started in a console process group of its own is sent Ctrl+Break), and by itself
+within a few seconds when nobody reads its output any more. Messages are read and handled on a thread of their own, while the
+main thread only waits in short steps: Python runs stop handlers only on the main thread, between operations, so a main thread
+blocked reading a pipe would never run them on Windows.
 """
 
 from __future__ import annotations
@@ -12,12 +18,14 @@ import json
 import logging
 import math
 import os
-import signal
+import re
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from leafpeek import platform
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import early, logs
 from leafpeek.host.host import Host
@@ -25,6 +33,12 @@ from leafpeek.host.settings import core_setting
 
 LONGEST = 64 * 1024 * 1024  # bytes in one message
 INTERVAL = 0.1  # seconds between two views at most
+KEEP_ALIVE = 2.0  # seconds after which the view is written again even if unchanged, so that a reader that has gone is noticed
+STEP = 0.2  # seconds the main thread waits at a time, between which Python runs stop handlers
+HANDLING_WAIT = 5.0  # seconds the host waits, when stopping, for the message being handled
+CLOSE_WAIT = 1.0  # seconds to wait for a write in progress before the output is closed
+
+log = logging.getLogger(__name__)
 
 
 class Broken(Exception):
@@ -58,11 +72,43 @@ def _finite(text: str) -> float:
     return number
 
 
+DEEPEST = 100  # the deepest nesting of lists and objects accepted in a message; LeafPeek's own messages go three or four deep
+_MARKS = re.compile(rb'[\\"\[\]{}]')  # the only bytes that matter for nesting: a single class, so finding them is linear
+
+
+def _nested_too_deeply(content: bytes) -> bool:
+    """Whether brackets outside strings go deeper than DEEPEST. Checked before json.loads, whose C parser recurses once a level:
+    on a thread with a small stack (512 KB on macOS, where messages are read on a thread of their own) it could run out of stack
+    before Python's recursion limit stops it, and end the process."""
+    depth, in_string, escaped = 0, False, -1  # `escaped`: the position of a byte a backslash in a string has escaped
+    for found in _MARKS.finditer(content):
+        at = found.start()
+        if at == escaped:
+            continue
+        mark = content[at]
+        if in_string:
+            if mark == 0x5C:  # a backslash: the next byte is part of the string, whatever it is
+                escaped = at + 1
+            elif mark == 0x22:  # a quote ends the string
+                in_string = False
+        elif mark == 0x22:
+            in_string = True
+        elif mark in (0x5B, 0x7B):  # [ {
+            depth += 1
+            if depth > DEEPEST:
+                return True
+        elif mark in (0x5D, 0x7D):  # ] }
+            depth -= 1
+    return False
+
+
 def parse(content: bytes) -> Any:
-    """JSON sent in, without NaN or Infinity (which could not be sent back out) and without nesting deep enough to exhaust the stack."""
+    """JSON sent in, without NaN or Infinity (which could not be sent back out) and without nesting deeper than DEEPEST."""
+    if _nested_too_deeply(content):
+        raise ValueError(f"the JSON is nested too deeply (more than {DEEPEST} levels)")
     try:
         return json.loads(content, parse_constant=_refuse_constant, parse_float=_finite)
-    except RecursionError:
+    except RecursionError:  # not expected after the check above; kept so that nothing else can end the reader thread
         raise ValueError("the JSON is nested too deeply") from None
 
 
@@ -73,19 +119,33 @@ def message(kind: bytes, content: bytes) -> bytes:
 class Process:
     def __init__(self, host: Host, frames: PushInput, out: BinaryIO) -> None:
         self.host, self.frames, self._out = host, frames, out
-        self._lock = threading.Lock()
-        self._ended = threading.Event()
+        self._lock = threading.Lock()  # one message is written at a time
+        self._handling = threading.Lock()  # held while a message is handled
+        self._ended = threading.Event()  # the main thread stops waiting: the input closed or broke, nobody reads, or asked to stop
+        self._stopping = threading.Event()  # nothing more is handled; errors met after this are dropped
         self.reader_gone = False
-        self.waiting = False  # for input: the only time a signal may interrupt
         self.signalled = False
+        self.code = 0  # 2 when what came in is broken or an answer could not be written
+        self._failure: BaseException | None = None  # an unexpected error on the reader thread, raised again by `run`
 
     def write(self, kind: bytes, content: Any) -> None:
         self._write(message(kind, json.dumps(content, allow_nan=False).encode()))
 
     def _write(self, data: bytes) -> None:
         with self._lock:  # views and answers come from two threads
-            self._out.write(data)
+            rest = memoryview(data)
+            while rest:  # an unbuffered output may take part of it at a time
+                rest = rest[self._out.write(rest) or 0:]
             self._out.flush()
+
+    def close_output(self, descriptor: int) -> None:
+        """Closes the output's descriptor, unless a write is stuck on it (the reader neither reads nor closes): then it is left
+        to the operating system, which closes it when the process ends, and so ends the stuck write too."""
+        if self._lock.acquire(timeout=CLOSE_WAIT):
+            try:
+                os.close(descriptor)
+            finally:
+                self._lock.release()
 
     def handle(self, kind: bytes, content: bytes) -> None:
         if kind == b"P":
@@ -114,54 +174,68 @@ class Process:
             raise Broken(f"a message of the unknown kind {kind!r}")
 
     def views(self) -> None:
-        """Writes the view whenever it changes, until the input closes."""
-        last = ""
+        """Writes the view whenever it changes, and at least every KEEP_ALIVE seconds, until the process ends. A write that fails
+        means nobody reads any more (on Windows an OSError with errno EINVAL, not a broken pipe): the process then ends without
+        waiting for its input to close."""
+        last, written = "", -math.inf
         while not self._ended.wait(INTERVAL):
             view = json.dumps(self.host.view(), allow_nan=False)
-            if view != last:
+            now = time.monotonic()
+            if view != last or now - written >= KEEP_ALIVE:
                 try:
                     self._write(message(b"V", view.encode()))
-                except OSError:  # nobody reads any more: the process ends without waiting for its input to close
+                except OSError:
                     self.reader_gone = True
-                    if hasattr(signal, "pthread_kill"):  # not on Windows, where the process ends when its input closes
-                        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)  # wakes the read that waits for input
+                    self._ended.set()
                     return
-                last = view
+                last, written = view, now
 
-    def stop_asked(self, *_: Any) -> None:
-        """For SIGINT and SIGTERM, including the SIGINT sent by views()."""
+    def stop_asked(self) -> None:
+        """For every way the system asks this program to stop. It runs as a signal handler, on the main thread in the middle of
+        `run`'s wait, so it takes no lock: it only sets a flag, which `run` reads at each step."""
         self.signalled = True
-        if self.waiting:
-            raise KeyboardInterrupt
 
-    def _next(self, source: BinaryIO) -> tuple[bytes, bytes] | None:
-        self.waiting = True
+    def read(self, source: BinaryIO) -> None:
+        """Reads and handles messages until the input closes or breaks, or the host stops. On a thread of its own."""
         try:
-            if self.signalled or self.reader_gone:
-                return None
-            return read_message(source)
-        finally:
-            self.waiting = False
-
-    def run(self, source: BinaryIO) -> int:
-        thread = threading.Thread(target=self.views, name="leafpeek views", daemon=True)
-        thread.start()
-        code = 0
-        try:
-            while (one := self._next(source)) is not None:
-                self.handle(*one)
+            while (one := read_message(source)) is not None:
+                with self._handling:
+                    if self._stopping.is_set():
+                        return  # read after the host began to stop: dropped
+                    self.handle(*one)
         except Broken as error:
-            code = 2
-            with contextlib.suppress(OSError):
-                self.write(b"E", {"problem": str(error)})
-        except OSError:  # writing an answer failed: nobody reads any more
-            code = 2
-        except KeyboardInterrupt:  # raised by stop_asked() while waiting for input
-            pass
+            if not self._stopping.is_set():
+                self.code = 2
+                with contextlib.suppress(OSError):
+                    self.write(b"E", {"problem": str(error)})
+        except OSError:  # the input broke, or writing an answer failed because nobody reads any more
+            if not self._stopping.is_set():
+                self.code = 2
+        except BaseException as error:  # noqa: BLE001 - raised again by `run`, unless the host is already stopping
+            if not self._stopping.is_set():
+                self._failure = error
         finally:
             self._ended.set()
-            thread.join(1)
-        return 2 if self.reader_gone else 130 if self.signalled else code
+
+    def run(self, source: BinaryIO) -> int:
+        views = threading.Thread(target=self.views, name="leafpeek views", daemon=True)
+        reader = threading.Thread(target=self.read, args=(source,), name="leafpeek input", daemon=True)
+        views.start()
+        reader.start()
+        try:
+            while not self.signalled and not self._ended.wait(STEP):
+                pass
+        finally:
+            self._stopping.set()
+            self._ended.set()
+            if self._handling.acquire(timeout=HANDLING_WAIT):  # no message is being handled when the host stops
+                self._handling.release()
+            else:
+                log.warning("a message was still being handled after %g seconds; stopping anyway", HANDLING_WAIT)
+            views.join(1)
+        if self._failure is not None:
+            raise self._failure
+        return 2 if self.reader_gone else 130 if self.signalled else self.code
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
@@ -189,7 +263,9 @@ def _within(setting: Any) -> Any:
 
 def _run(args: argparse.Namespace) -> int:
     # Standard output carries only messages: whatever else is printed, here or by a program started from here, goes to standard error.
-    out = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
+    # Unbuffered and not closed by Python's shutdown, so that closing it can never wait behind a write stuck on a full pipe.
+    descriptor = os.dup(sys.stdout.fileno())
+    out = os.fdopen(descriptor, "wb", buffering=0, closefd=False)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
     # Warnings and errors on standard error, for the operator; the player's lines from information up are in FOLDER/logs/core.log.
@@ -199,17 +275,17 @@ def _run(args: argparse.Namespace) -> int:
     frames = PushInput()
     host = Host(frames, Path(args.folder), args.plugins, args.browser, log_file_kb=args.log_file_kb, log_files_kept=args.log_files_kept)
     process = Process(host, frames, out)
-    for number in (signal.SIGINT, signal.SIGTERM):  # like closing the input: plugins get their time to save
-        signal.signal(number, process.stop_asked)
+    stops = platform.stop_requests()
+    stops.handle(process.stop_asked)  # like closing the input: plugins get their time to save
     host.start()
     try:
-        return process.run(sys.stdin.buffer)
+        # Its own file object over a copy of standard input, used only by the reader thread: a daemon thread still reading
+        # sys.stdin at exit could hold up Python's shutdown.
+        return process.run(os.fdopen(os.dup(sys.stdin.fileno()), "rb"))
     finally:
         host.stop()
-        for number in (signal.SIGINT, signal.SIGTERM):  # nothing is left to save; Python's own shutdown would otherwise let them kill it
-            signal.signal(number, signal.SIG_IGN)
-        with contextlib.suppress(OSError):
-            out.close()
+        stops.ignore()  # nothing is left to save; Python's own shutdown would otherwise let them kill it
+        process.close_output(descriptor)
 
 
 COMMAND = ("host-process", "run one player's host, driven through standard input and output (docs/displays.md)", _arguments, _run)

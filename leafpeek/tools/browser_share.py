@@ -11,17 +11,18 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import signal
 import threading
 import time
 import webbrowser
 from collections.abc import Callable
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from leafpeek import platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
+from leafpeek.host.quiet_server import QuietServer
 
 PAGE = Path(__file__).with_name("browser_share.html")
 PORT = 8772
@@ -104,7 +105,7 @@ class Share:
                 share.put(body, told if isinstance(told, dict) else {})
                 self._answer(204)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.server = QuietServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True  # a reader killed while it waits must not hold the share up
         self.address = f"127.0.0.1:{self.server.server_port}"
 
@@ -206,18 +207,19 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
+    stops = platform.stop_requests()
+    stops.handle(lambda: asked.append(True))  # before the share answers, so a reader that sees it can also stop it
     share = Share(args.port)
     share.start()
     url = f"http://{share.address}/"
     print(f"Open {url} in the browser, if it did not open by itself, press the button there and choose the game's window.")
     print("Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing.")
     webbrowser.open(url)
-    stop = threading.Event()
-    for number in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(number, lambda *_: stop.set())
     told, arriving, counted = 0, False, time.monotonic()
     try:
-        while not stop.wait(1.0):
+        while not asked:
+            time.sleep(1.0)
             now, seen = time.monotonic(), share.after(0, 0)
             fresh = seen is not None
             if fresh != arriving:
@@ -228,6 +230,7 @@ def _run(args: argparse.Namespace) -> int:
                 told, counted = share.arrived, now
     finally:
         share.stop()
+        stops.ignore()
     return 0
 
 

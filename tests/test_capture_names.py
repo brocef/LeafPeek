@@ -1,6 +1,9 @@
 """The guard test: every capture the repository names (in a test, a comment, a document or a work item) must exist in the owner's
 recordings and be sorted, so that the screenshot limit can never delete it and a test that reads it never silently skips.
 
+Each named capture belongs to the computer it was made on (spec decision 10 of "LeafPeek's tests pass on Windows"): the Mac,
+unless it is listed in WINDOWS_CAPTURES. Each computer checks only its own, and a capture's recording header must agree.
+
 Example names in tests are built from parts, so that this search does not find them. A new example name written out whole goes on
 EXAMPLES."""
 
@@ -10,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from leafpeek import platform
 from leafpeek.frames import data, recording
 
 REPOSITORY = Path(__file__).parents[1]
@@ -19,7 +23,11 @@ EXAMPLES = {  # names that are not real captures: examples in the spec of the sc
     "capture-20261201-000001", "capture-20261201-000001-2", "capture-20261201-000001-3", "capture-20261201-000009",
     "capture-20261207-101010",
 }
-NONE_HERE = "none of the captures the repository names is in this computer's recordings"
+# Named captures made on the Windows PC; every other named capture was made on the Mac.
+WINDOWS_CAPTURES = {
+    "capture-20261212-133543",  # a shop (named in part 4's comment)
+}
+NONE_HERE = "none of the captures the repository names for this computer is in its recordings"
 
 
 def named_captures(repository: Path) -> set[str]:
@@ -35,15 +43,22 @@ def named_captures(repository: Path) -> set[str]:
     return found - EXAMPLES
 
 
-def _category(path: Path) -> str:
+def _header(path: Path) -> dict:
     entries = recording.read_entries(path)
     header = next(entries, {})
     entries.close()
-    return str(header.get("category") or "")
+    return header
 
 
-def check(names: set[str], recordings: Path) -> str | list[str]:
-    """The reason to skip (none of the names is there: a computer without the owner's recordings), or what is wrong with each name."""
+def computer_of(name: str, windows: set[str]) -> str:
+    """The computer a named capture was made on, as `platform.here()` names it."""
+    return "windows" if name in windows else "mac"
+
+
+def check(names: set[str], recordings: Path, here: str | None, windows: set[str]) -> str | list[str]:
+    """For the names belonging to computer `here` (those in `windows` to "windows", the rest to "mac"): the reason to skip (none
+    of them is there: a computer without the owner's recordings), or what is wrong with each."""
+    names = {name for name in names if computer_of(name, windows) == here}
     if not any((recordings / name).is_dir() for name in names):
         return NONE_HERE
     problems = []
@@ -53,18 +68,21 @@ def check(names: set[str], recordings: Path) -> str | list[str]:
             problems.append(f"{name}: missing")
             continue
         try:
-            category = _category(path)
+            header = _header(path)
         except (OSError, ValueError, recording.RecordingError) as error:
             problems.append(f"{name}: cannot be read ({error})")
             continue
-        if not category:
+        made_on = header.get("platform")
+        if made_on and made_on != here:
+            problems.append(f"{name}: made on {made_on}, but the repository lists it as {here}'s (see WINDOWS_CAPTURES)")
+        if not str(header.get("category") or ""):
             problems.append(f"{name}: not sorted (give it a category with `leafpeek recording describe {name} --category ...`)")
     return problems
 
 
 @pytest.mark.owner_data
 def test_every_capture_the_repository_names_is_there_and_sorted():
-    found = check(named_captures(REPOSITORY), data.recordings_folder())
+    found = check(named_captures(REPOSITORY), data.recordings_folder(), platform.here(), WINDOWS_CAPTURES)
     if isinstance(found, str):
         pytest.skip(found)
     assert not found, "captures the repository names must exist and have a category:\n" + "\n".join(found)
@@ -76,21 +94,29 @@ def _name(n):
     return f"capture-{20300101:08}-{n:06}"
 
 
+HERE = platform.system_name()  # what a recording made by these tests says in its header
+
+
+def mine(names):
+    """The arguments of `check` that give every one of `names` to this computer."""
+    return HERE, set(names) if HERE == "windows" else set()
+
+
 def _capture(recordings, name, category=""):
     with recording.RecordingWriter(recordings / name, notes="test") as writer:
         pass
     if category:
-        (writer.path / "about.json").write_text(f'{{"category": "{category}"}}')
+        (writer.path / "about.json").write_text(f'{{"category": "{category}"}}', encoding="utf-8")
 
 
 @pytest.fixture
 def repository(tmp_path):
     folder = tmp_path / "repository"
     (folder / "tests").mkdir(parents=True)
-    (folder / "tests" / "test_x.py").write_text(f"A = '{_name(1)}'\nB = '{_name(2)}'\n")
-    (folder / "docs.md").write_text(f"see {_name(3)}\n")
+    (folder / "tests" / "test_x.py").write_text(f"A = '{_name(1)}'\nB = '{_name(2)}'\n", encoding="utf-8")
+    (folder / "docs.md").write_text(f"see {_name(3)}\n", encoding="utf-8")
     (folder / ".git").mkdir()
-    (folder / ".git" / "x").write_text(f"{_name(9)}\n")  # left out
+    (folder / ".git" / "x").write_text(f"{_name(9)}\n", encoding="utf-8")  # left out
     return folder
 
 
@@ -102,14 +128,14 @@ def test_all_named_captures_there_and_sorted_pass(repository, tmp_path):
     recordings = tmp_path / "recordings"
     for n in (1, 2, 3):
         _capture(recordings, _name(n), "map-change")
-    assert check(named_captures(repository), recordings) == []
+    assert check(named_captures(repository), recordings, *mine(named_captures(repository))) == []
 
 
 def test_an_unsorted_named_capture_fails(repository, tmp_path):
     recordings = tmp_path / "recordings"
     for n, category in ((1, "map-change"), (2, ""), (3, "shop")):
         _capture(recordings, _name(n), category)
-    found = check(named_captures(repository), recordings)
+    found = check(named_captures(repository), recordings, *mine(named_captures(repository)))
     assert len(found) == 1 and found[0].startswith(f"{_name(2)}: not sorted")
 
 
@@ -117,10 +143,33 @@ def test_a_missing_named_capture_fails_when_the_others_are_there(repository, tmp
     recordings = tmp_path / "recordings"
     for n in (1, 3):
         _capture(recordings, _name(n), "map-change")
-    assert check(named_captures(repository), recordings) == [f"{_name(2)}: missing"]
+    assert check(named_captures(repository), recordings, *mine(named_captures(repository))) == [f"{_name(2)}: missing"]
 
 
 def test_an_empty_recordings_folder_skips(repository, tmp_path):
     recordings = tmp_path / "recordings"
     recordings.mkdir()
-    assert check(named_captures(repository), recordings) == NONE_HERE
+    assert check(named_captures(repository), recordings, *mine(named_captures(repository))) == NONE_HERE
+
+
+def test_only_the_captures_of_this_computer_are_checked(repository, tmp_path):
+    """Spec decision 10: a computer holding one capture of its own does not report the other computer's as missing."""
+    recordings = tmp_path / "recordings"
+    _capture(recordings, _name(3), "shop")
+    here, _ = mine([])
+    other = "mac" if here == "windows" else "windows"
+    own = {_name(3)}
+    windows = own if here == "windows" else {_name(1), _name(2)}
+    assert check(named_captures(repository), recordings, here, windows) == []  # _name(1) and _name(2) are the other's
+    assert check(named_captures(repository), recordings, other, windows) == NONE_HERE
+
+
+def test_a_capture_listed_for_the_wrong_computer_is_caught(repository, tmp_path):
+    recordings = tmp_path / "recordings"
+    for n in (1, 2, 3):
+        _capture(recordings, _name(n), "map-change")
+    names = named_captures(repository)
+    here = HERE
+    wrong = "mac" if here == "windows" else "windows"
+    found = check(names, recordings, wrong, names if wrong == "windows" else set())  # every header says `here`
+    assert len(found) == 3 and all(f"made on {here}, but the repository lists it as {wrong}'s" in line for line in found)

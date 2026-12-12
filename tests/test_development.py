@@ -23,7 +23,7 @@ CAPTURE = f"title: Market-value item\nwork: {WORK}\nkind: capture\namount: 5\nde
 
 def write(folder, name, text):
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / name).write_text(text)
+    (folder / name).write_text(text, encoding="utf-8")
     return folder / name
 
 
@@ -454,7 +454,7 @@ def test_the_development_plugin_runs_draws_its_panel_and_ends_a_leftover_recordi
 # A packaged release
 
 def test_the_development_plugin_is_left_out_of_the_package():
-    found = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())["tool"]["setuptools"]
+    found = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
     assert "leafpeek.devtools*" in found["packages"]["find"]["exclude"]
     patterns = [p for patterns in found.get("package-data", {}).values() for p in patterns]
     assert not [p for p in patterns if p.startswith("devtools")]

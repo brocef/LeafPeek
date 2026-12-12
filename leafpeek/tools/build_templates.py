@@ -11,9 +11,9 @@ import json
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.builtin import status_bar as bar
 from leafpeek.engine.glyphs import TEMPLATES, columns
 from leafpeek.extend import PanelPlace
@@ -101,7 +101,7 @@ def _frame(name: str) -> tuple[Path, str]:
 
 
 def _picture(name: str, folder: Path, frame: str) -> np.ndarray:
-    pixels = cv2.imread(str(folder / "frames" / f"{frame}.png"))
+    pixels = pictures.read(str(folder / "frames" / f"{frame}.png"))
     if pixels is None:
         raise Refused(f"{name}: no such frame ({folder / 'frames' / f'{frame}.png'})")
     return pixels
@@ -136,7 +136,7 @@ def _build(frames: list[str]) -> int:
             raise Refused(f"{name}: its label's exp_format is {values['exp_format']!r}; only frames showing the EXP number and percentage can be used")
         if number == 0:  # written at the end, once every frame has been checked
             x, y = bar.expected_place(pixels.shape)
-            pictures = {label: pixels[y + dy:y + dy + h, x + dx:x + dx + w] for label, (dx, dy, w, h) in bar.LABELS.items()}
+            cut = {label: pixels[y + dy:y + dy + h, x + dx:x + dx + w] for label, (dx, dy, w, h) in bar.LABELS.items()}
         place = bar.StatusBar().locate(pixels)
         if not isinstance(place, PanelPlace):
             raise Refused(f"{name}: no status bar")
@@ -165,8 +165,8 @@ def _build(frames: list[str]) -> int:
     space = spacing(pairs)
     numbers = {c: {"rows": ["".join("#" if p else "." for p in row) for row in shape], "before": space[c][0], "after": space[c][1]}
                for c, shape in sorted(shapes.items())}
-    for label, picture in pictures.items():
-        cv2.imwrite(str(TEMPLATES / f"{label}.png"), picture)
+    for label, picture in cut.items():
+        pictures.write(TEMPLATES / f"{label}.png", picture)  # raises OSError rather than leave a template unwritten
     for file, content in (("numbers", numbers), ("level", dict(sorted(levels.items())))):
         (TEMPLATES / f"{file}.json").write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
     print(f"{len(numbers)} number characters and level digits {', '.join(sorted(levels))} written to {TEMPLATES}")

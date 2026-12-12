@@ -153,7 +153,7 @@ def test_a_debug_picture_says_what_failed(clips):
     path = debug.save(clips.latest, {"exp_text": "unreadable"})
     assert path.parent == data.data_folder() / "debug"
     assert (cv2.imread(str(path)) == clips.latest.pixels).all()
-    about = json.loads(path.with_suffix(".json").read_text())
+    about = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     assert about["failed"] == {"exp_text": "unreadable"} and about["size"] == list(clips.latest.pixels.shape[1::-1])
     clips.close()
 
@@ -275,7 +275,7 @@ def test_an_area_picture_holds_only_that_area(clips):
     area = ReadArea(10, 6, 12, 8, "")  # the fake game's pictures are 32 by 24
     path = debug.save_area(clips.latest, area, {"gain_unread": "1"})
     assert (cv2.imread(str(path)) == clips.latest.pixels[6:14, 10:22]).all()
-    about = json.loads(path.with_suffix(".json").read_text())
+    about = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     assert about["failed"] == {"gain_unread": "1"} and about["area"] == [10, 6, 12, 8]
     clips.close()
 
@@ -528,7 +528,7 @@ def test_after_a_debug_picture_the_newest_two_are_kept(clips):
     (folder / f"{lone[0]}.json").unlink()
     (folder / "keep").mkdir()
     (folder / "keep" / "x.png").write_bytes(b"x")
-    (folder / "notes.txt").write_text("x")
+    (folder / "notes.txt").write_text("x", encoding="utf-8")
     (folder / "renamed.png").write_bytes(b"x")
     clips.run(1)
     diagnostics.save_picture(clips.latest, {"exp_text": "covered"}, kept=lambda: 2).join(5)

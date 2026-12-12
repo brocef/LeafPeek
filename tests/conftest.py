@@ -12,7 +12,9 @@ so that a refusal, or a thread that does not end, fails that test or the whole r
 start cannot be joined and are passed over.
 """
 
+import ntpath
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -43,6 +45,17 @@ def data_folder(tmp_path, monkeypatch):
     """The temporary data folder every test without the `owner_data` marker already has (see `_temporary_data_folder`)."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "data"))
     return tmp_path / "data"
+
+
+@pytest.fixture
+def fake_home(tmp_path, monkeypatch):
+    """A home folder of the test's own, made: `HOME` for POSIX and `USERPROFILE` for Windows (`Path.home()` reads the one its
+    system uses and ignores the other), so that "~" never means the real home folder."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
 
 
 @pytest.fixture(autouse=True)
@@ -186,6 +199,37 @@ def _audit(event: str, args: tuple) -> None:
 
 
 _installed = [False]
+WINDOWS_TEMPORARY = ("Temp", "leafpeek-tests")  # under the system drive: where the tests write on Windows by default
+OLD_RUN = 6 * 3600  # seconds after which what a run left in that folder is deleted: no run lasts nearly so long
+
+
+def _temporary_folder(home: str, temporary: str, system_drive: str, nt: bool, paths=os.path) -> str | None:
+    r"""The temporary folder the tests use: Python's own when it is outside the home folder (the person's setting, or the
+    system's default); on Windows, where the default (`%LOCALAPPDATA%\Temp`) is always inside the home folder,
+    `<system drive>\Temp\leafpeek-tests`; elsewhere None: a temporary folder inside the home folder is the person's own
+    setting there, and is refused. `paths` is `os.path`; a test gives `ntpath` or `posixpath`."""
+    if not _inside(temporary, home, paths):
+        return temporary
+    if nt:
+        return ntpath.join(system_drive.rstrip("\\") + "\\", *WINDOWS_TEMPORARY)
+    return None
+
+
+def _clear_old_runs(folder: str, now: float, older_than: float = OLD_RUN) -> None:
+    """Deletes what runs left in the temporary folder conftest chose itself, when it was last changed more than `older_than`
+    seconds before `now`, so that files left by programs the tests started do not pile up. Each run writes in a folder of its
+    own inside it (`run-*`), so a run going on at the same time, whose folder is new, is never touched. Called only for that
+    folder, never for one the person set."""
+    for entry in os.scandir(folder):
+        try:
+            if now - entry.stat(follow_symlinks=False).st_mtime <= older_than:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path, ignore_errors=True)
+            else:
+                os.remove(entry.path)
+        except OSError:  # gone already, or still open in another program: left for a later run
+            pass
 
 
 @pytest.hookimpl(trylast=True)  # after pytest's own plugins, so that its base temporary folder is known
@@ -198,7 +242,20 @@ def pytest_configure(config):
         return
     home = os.path.realpath(Path.home())
     temporary = os.path.realpath(tempfile.gettempdir())
-    if _inside(temporary, home):
+    chosen = _temporary_folder(home, temporary, os.environ.get("SystemDrive", "C:"), os.name == "nt")
+    if chosen is not None and chosen != temporary:
+        try:
+            os.makedirs(chosen, exist_ok=True)
+            _clear_old_runs(chosen, time.time())
+            chosen = tempfile.mkdtemp(prefix="run-", dir=chosen)  # this run's own: two runs at once never share files
+        except OSError:
+            chosen = None
+        else:
+            # Before pytest first asks for its base temporary folder, so that it and every program the tests start use it.
+            tempfile.tempdir = chosen
+            for name in ("TMPDIR", "TEMP", "TMP"):
+                os.environ[name] = chosen
+    if chosen is None:
         pytest.exit(f"Python's temporary folder {temporary} is inside the home folder {home}, where the tests may not write; "
                     "set TMPDIR to a folder outside it", returncode=pytest.ExitCode.USAGE_ERROR)
     leafpeek = data.leafpeek_folder()  # LEAFPEEK_DATA as it is before any test changes it

@@ -1,1 +1,1 @@
-The code that differs between operating systems (finding the window, taking pictures, permissions, hotkeys), behind interfaces.
+The code that differs between operating systems (finding the window, taking pictures, permissions, hotkeys, the overlay's windows, opening the player's own programs, starting programs and ending them with everything they start, asking a program to stop, and describing the system), behind interfaces.

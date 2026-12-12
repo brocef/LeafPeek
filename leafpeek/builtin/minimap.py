@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from functools import cache
 from itertools import product
 
-import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES, columns
@@ -66,7 +66,7 @@ class MapTitle:
 
 @cache
 def _world() -> Finder:
-    return Finder(cv2.imread(str(TEMPLATES / "minimap-world.png")))
+    return Finder(pictures.read(str(TEMPLATES / "minimap-world.png")))
 
 
 def _button(area: np.ndarray) -> tuple[int, int] | None:

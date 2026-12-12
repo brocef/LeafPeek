@@ -7,8 +7,8 @@ from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 
-import cv2
 
+from leafpeek.frames import pictures
 from leafpeek.engine.analysis import ReadArea
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import data
@@ -19,10 +19,9 @@ def save(seen: Observation, failed: Mapping[str, str], folder: Path | None = Non
     now = datetime.now().astimezone()
     path = (folder or data.data_folder() / "debug") / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not cv2.imwrite(str(path), seen.pixels):
-        raise OSError(f"could not write {path}")
+    pictures.write(path, seen.pixels)
     height, width = seen.pixels.shape[:2]
-    path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height], "failed": dict(failed)}, indent=1))
+    path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height], "failed": dict(failed)}, indent=1), encoding="utf-8")
     return path
 
 
@@ -31,9 +30,8 @@ def save_area(seen: Observation, area: ReadArea, failed: Mapping[str, str], fold
     now = datetime.now().astimezone()
     path = (folder or data.data_folder() / "debug") / f"{now:%Y%m%d-%H%M%S-%f}-{next(iter(failed))}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not cv2.imwrite(str(path), seen.pixels[area.y:area.y + area.height, area.x:area.x + area.width]):
-        raise OSError(f"could not write {path}")
+    pictures.write(path, seen.pixels[area.y:area.y + area.height, area.x:area.x + area.width])
     height, width = seen.pixels.shape[:2]
     path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height],
-                                                     "area": [area.x, area.y, area.width, area.height], "failed": dict(failed)}, indent=1))
+                                                     "area": [area.x, area.y, area.width, area.height], "failed": dict(failed)}, indent=1), encoding="utf-8")
     return path

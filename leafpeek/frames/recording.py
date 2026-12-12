@@ -9,16 +9,16 @@ from __future__ import annotations
 
 import json
 import os
-import platform as _platform
 import time
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import cv2
 
 import leafpeek
+from leafpeek.frames import pictures
+from leafpeek import platform
 from leafpeek.platform.base import CaptureReason, Frame, GameWindow
 
 FORMAT = 1
@@ -51,19 +51,24 @@ class RecordingWriter:
             raise FileExistsError(f"a recording already exists at {self.path}; choose another name")
         (self.path / FRAMES_FOLDER).mkdir(parents=True)
         self._file = open(self.path / ENTRIES_FILE, "x", encoding="utf-8")
-        self._clock = clock
-        self._start = clock() if start is None else start
-        self._frames = 0
-        self._write({
-            "type": "header",
-            "format": FORMAT,
-            "created": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "clock": "monotonic",
-            "leafpeek": leafpeek.__version__,
-            "platform": {"Darwin": "mac", "Windows": "windows"}.get(_platform.system(), _platform.system().lower()),
-            "os": _platform.platform(),
-            "notes": notes,
-        })
+        try:
+            self._clock = clock
+            self._start = clock() if start is None else start
+            self._frames = 0
+            self._write({
+                "type": "header",
+                "format": FORMAT,
+                "created": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "clock": "monotonic",
+                "leafpeek": leafpeek.__version__,
+                "platform": platform.system_name(),
+                "os": platform.system_details(),
+                "notes": notes,
+            })
+        except BaseException:
+            # Closed before the caller removes the half-made folder: Windows cannot delete a file that is still open (G).
+            self._file.close()
+            raise
 
     @property
     def start(self) -> float:
@@ -90,8 +95,7 @@ class RecordingWriter:
         seconds the capture took, when it was timed."""
         self._frames += 1
         name = f"{FRAMES_FOLDER}/{self._frames:06d}.png"
-        if not cv2.imwrite(str(self.path / name), frame.pixels):
-            raise OSError(f"could not write {self.path / name}")
+        pictures.write(self.path / name, frame.pixels)
         self._write({"type": "frame", "t": self._time(frame.time), "window": frame.window.id,
                      **_geometry(frame.window), "format": "png", "file": name,
                      **({} if took is None else {"took": round(took, 4)})})
@@ -114,9 +118,12 @@ class RecordingWriter:
         self._write({"type": entry["type"], "t": self._time(at), **{k: v for k, v in entry.items() if k != "type"}})
 
     def close(self) -> None:
-        if not self._file.closed:
+        if self._file.closed:
+            return
+        try:
             self._file.flush()
             os.fsync(self._file.fileno())
+        finally:  # closed even when the flush fails (a full disk), so that a clean-up after the error can remove the folder
             self._file.close()
 
     def __enter__(self) -> RecordingWriter:

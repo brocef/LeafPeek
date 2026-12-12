@@ -19,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 LEAFPEEK = Path(__file__).resolve().parent.parent / "leafpeek"
+TESTS = Path(__file__).resolve().parent
 
 # Modules that exist, or work, on one system only; importing them at all is a site.
 SYSTEM_MODULES = {"ctypes", "_ctypes", "winreg", "msvcrt", "_winapi", "winsound", "fcntl", "termios", "tty", "pty", "pwd", "grp",
@@ -147,19 +148,8 @@ ALLOWED = {
     ("desktop.py", "os.startfile"): 1,  # opening a file or folder: part 3
     ("desktop.py", "probe of os"): 1,
     ("desktop.py", "sys.platform"): 1,
-    ("frames/recording.py", "platform module"): 2,  # the header's platform and system, to become platform.here(): part 2
     ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
     ("host/logs.py", "sys.platform"): 1,
-    ("host/plugins.py", "os.killpg"): 2,  # ending a plugin and what it started: part 2 (a job object on Windows)
-    ("host/plugins.py", "os.P_*/os.W*"): 2,
-    ("host/plugins.py", "os.waitid"): 3,
-    ("host/plugins.py", "probe of os"): 2,
-    ("host/plugins.py", "signal.SIG*"): 1,
-    ("host/plugins.py", "start_new_session="): 1,
-    ("host/process.py", "probe of signal"): 1,  # stopping cleanly: part 2
-    ("host/process.py", "signal.SIG*"): 5,
-    ("tools/browser_app.py", "signal.SIG*"): 3,
-    ("tools/browser_share.py", "signal.SIG*"): 1,
 }
 
 
@@ -226,9 +216,250 @@ def test_what_is_not_system_specific_is_not_a_site():
     assert sites_in("platform = 'mac'\nplatform.upper()\n") == Counter()
 
 
+# The start rule (spec decision 2 of "LeafPeek's tests pass on Windows"): every program LeafPeek starts goes through the
+# platform layer's `Child`, whose `wait` has no default, so nothing waits for a program without a limit.
+RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.check_call", "subprocess.check_output"}
+# (file under leafpeek/, kind): how many lines. Do not add to it.
+STARTS_ALLOWED = {
+    ("desktop.py", "subprocess.Popen"): 1,  # opening a file or folder for the player: part 3 moves it to processes().start
+}
+
+
+def starts_in(source: str) -> Counter:
+    """How many lines of a file start a program with `subprocess.Popen`, or run one with no `timeout=`."""
+    finder = _Finder()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = finder._dotted(node.func)
+            if name == "subprocess.Popen":
+                found.add((node.lineno, name))
+            elif name in RUNNERS and not any(keyword.arg == "timeout" for keyword in node.keywords):
+                found.add((node.lineno, f"{name} without timeout="))
+    return Counter(kind for _, kind in found)
+
+
+def starts(root=LEAFPEEK) -> Counter:
+    found = Counter()
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative.startswith("platform/"):
+            continue
+        for kind, count in starts_in(path.read_text(encoding="utf-8")).items():
+            found[(relative, kind)] = count
+    return found
+
+
+def test_programs_are_started_only_through_the_platform_layer_and_waited_for_with_a_limit():
+    assert starts() == Counter(STARTS_ALLOWED), "start programs with leafpeek.platform.processes().start, and give every run a timeout="
+
+
+def test_every_form_of_a_start_is_found():
+    assert starts_in("import subprocess\nsubprocess.Popen(['x'])\n") == Counter({"subprocess.Popen": 1})
+    assert starts_in("from subprocess import Popen as P\nP(['x'])\n") == Counter({"subprocess.Popen": 1})
+    assert starts_in("import subprocess\nsubprocess.run(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
+    assert starts_in("import subprocess as s\ns.check_output(['x'])\ns.call(['x'])\n") == \
+        Counter({"subprocess.check_output without timeout=": 1, "subprocess.call without timeout=": 1})
+    assert starts_in("import subprocess\nsubprocess.run(['x'], timeout=5)\n") == Counter()
+    assert starts_in("import subprocess\nsubprocess.PIPE\n") == Counter()
+
+
+def test_starts_in_the_platform_layer_are_not_counted(tmp_path):
+    (tmp_path / "host").mkdir()
+    (tmp_path / "host" / "new.py").write_text("import subprocess\nsubprocess.Popen(['x'])\n", encoding="utf-8")
+    (tmp_path / "platform").mkdir()
+    (tmp_path / "platform" / "ok.py").write_text("import subprocess\nsubprocess.Popen(['x'])\n", encoding="utf-8")
+    assert starts(tmp_path) == Counter({("host/new.py", "subprocess.Popen"): 1})
+
+
 def test_files_in_the_platform_layer_are_not_counted(tmp_path):
     (tmp_path / "host").mkdir()
     (tmp_path / "host" / "new.py").write_text("import sys\nif sys.platform == 'win32':\n    import ctypes\n", encoding="utf-8")
     (tmp_path / "platform").mkdir()
     (tmp_path / "platform" / "ok.py").write_text("import ctypes\nimport sys\nsys.platform\n", encoding="utf-8")
     assert sites(tmp_path) == Counter({("host/new.py", "sys.platform"): 1, ("host/new.py", "ctypes"): 1})
+
+
+# The tests rule (spec decision 3): no test may send a console control event to the console it runs in. On Windows signal 0 is
+# CTRL_C_EVENT, so `os.kill(pid, 0)` sends Ctrl+C to every program on the console, pytest included. Tests legitimately differ
+# by system, so tests/ is not scanned wholesale; only these three things are found, in the syntax tree (so not in a comment or
+# a string): `os.kill` outside tests/system_help.py, the name CTRL_C_EVENT, and any call of a method named `send_signal`
+# (tests stop a program with `Child.ask_to_stop`, or `kill`/`terminate`, which send no console event).
+KILL_ALLOWED_IN = {"system_help.py"}
+
+
+def console_events_in(source: str, allow_kill: bool = False) -> Counter:
+    finder = _Finder()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name | ast.Attribute):
+            name = node.id if isinstance(node, ast.Name) else node.attr
+            if name == "CTRL_C_EVENT":
+                found.add((node.lineno, "CTRL_C_EVENT"))
+            if not allow_kill and finder._dotted(node) == "os.kill":
+                found.add((node.lineno, "os.kill"))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "send_signal":
+            found.add((node.lineno, "send_signal"))
+    return Counter(kind for _, kind in found)
+
+
+def test_no_test_can_send_a_console_control_event():
+    found = {}
+    for path in sorted(TESTS.rglob("*.py")):
+        relative = path.relative_to(TESTS).as_posix()
+        if events := console_events_in(path.read_text(encoding="utf-8"), allow_kill=relative in KILL_ALLOWED_IN):
+            found[relative] = dict(events)
+    assert not found, f"use system_help.alive, Child.ask_to_stop, or kill/terminate instead: {found}"
+
+
+def test_every_form_of_a_console_event_is_found_and_words_are_not():
+    assert console_events_in("import os\nos.kill(1, 0)\n") == Counter({"os.kill": 1})
+    assert console_events_in("from os import kill\nkill(1, 0)\n") == Counter({"os.kill": 1})
+    assert console_events_in("import os as o\no.kill(1, 0)\n") == Counter({"os.kill": 1})
+    assert console_events_in("import os\nos.kill(1, 0)\n", allow_kill=True) == Counter()
+    assert console_events_in("import signal\nsignal.CTRL_C_EVENT\n") == Counter({"CTRL_C_EVENT": 1})
+    assert console_events_in("from signal import CTRL_C_EVENT\nx = CTRL_C_EVENT\n") == Counter({"CTRL_C_EVENT": 1})
+    assert console_events_in("program.send_signal(2)\n") == Counter({"send_signal": 1})
+    assert console_events_in("# os.kill(1, 0), CTRL_C_EVENT and send_signal in a comment\nx = 'os.kill CTRL_C_EVENT send_signal'\n") \
+        == Counter()
+    assert console_events_in("import os\nos.killpg\nprogram.kill()\nprogram.terminate()\n") == Counter()
+
+
+# The encoding rule (spec decision 7): every text read or write in leafpeek/ and tests/ names its encoding, so that nothing
+# depends on the system's default (cp1252 on a Windows PC) or on PYTHONUTF8 or PYTHONIOENCODING. Found, in the syntax tree:
+# - a call of a method named `read_text` or `write_text` without `encoding=`;
+# - a call of the built-in `open` whose mode (second positional argument, or `mode=`) is missing or a string without "b",
+#   without `encoding=`;
+# - a call of a method named `open` without `encoding=` whose first positional argument or `mode=` is a string made only of
+#   the letters r, w, x, a, t and + (so `path.open("w")` is found, and `path.open("rb")`, `webbrowser.open("http://...")`,
+#   `Image.open(path)` and `tarfile.open(name)` are not). A method `open` with no argument is not found: in this repository it is
+#   always LeafPeek's own (a frame input's, a settings file's), never a file's (decision during the build, plan step 7);
+# - a call with `text=True` or `universal_newlines=True` without `encoding=`;
+# - in tests/ only, the string "PYTHONIOENCODING" anywhere.
+# Not found: a mode held in a variable or built at run time; os.fdopen, io.TextIOWrapper and codecs.open;
+# tempfile.TemporaryFile, NamedTemporaryFile and SpooledTemporaryFile in a text mode; gzip.open, bz2.open and lzma.open in "rt"
+# or "wt". Those were looked for by hand once (plan step 7).
+TEXT_MODE = re.compile(r"[rwxat+]+")
+IO_SETTING = "PYTHON" + "IOENCODING"  # built from parts, so that this file does not hold the word it looks for
+
+
+def _keyword(node: ast.Call, name: str) -> ast.expr | None:
+    return next((k.value for k in node.keywords if k.arg == name), None)
+
+
+def _text_constant(node: ast.expr | None) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def encoding_sites_in(source: str, in_tests: bool = False) -> Counter:
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if in_tests and _text_constant(node) is not None and IO_SETTING in node.value:
+            found.add((node.lineno, IO_SETTING))
+        if not isinstance(node, ast.Call) or _keyword(node, "encoding") is not None:
+            continue
+        function = node.func
+        if isinstance(function, ast.Attribute) and function.attr in ("read_text", "write_text"):
+            found.add((node.lineno, function.attr))
+        elif isinstance(function, ast.Name) and function.id == "open":
+            mode = _keyword(node, "mode") or (node.args[1] if len(node.args) > 1 else None)
+            if mode is None or (_text_constant(mode) is not None and "b" not in mode.value):
+                found.add((node.lineno, "open"))
+        elif isinstance(function, ast.Attribute) and function.attr == "open":
+            mode = _keyword(node, "mode") or (node.args[0] if node.args else None)
+            if _text_constant(mode) is not None and TEXT_MODE.fullmatch(mode.value):
+                found.add((node.lineno, ".open"))
+        for name in ("text", "universal_newlines"):
+            value = _keyword(node, name)
+            if isinstance(value, ast.Constant) and value.value is True:
+                found.add((node.lineno, f"{name}=True"))
+    return Counter(kind for _, kind in found)
+
+
+def encoding_sites() -> dict:
+    found = {}
+    for root, in_tests in ((LEAFPEEK, False), (TESTS, True)):
+        for path in sorted(root.rglob("*.py")):
+            if sites := encoding_sites_in(path.read_text(encoding="utf-8"), in_tests):
+                found[path.relative_to(root.parent).as_posix()] = dict(sites)
+    return found
+
+
+def test_every_text_read_and_write_names_its_encoding():
+    assert encoding_sites() == {}, f"name encoding=\"utf-8\" (and no {IO_SETTING} in tests)"
+
+
+def test_every_form_of_a_text_read_or_write_without_an_encoding_is_found():
+    found = {
+        "p.read_text()\n": "read_text",
+        "p.write_text('x')\n": "write_text",
+        "open('x')\n": "open",
+        "open('x', 'w')\n": "open",
+        "open('x', mode='a')\n": "open",
+        "p.open('w')\n": ".open",
+        "p.open(mode='r+')\n": ".open",
+        "subprocess.run(['x'], text=True)\n": "text=True",
+        "subprocess.run(['x'], universal_newlines=True)\n": "universal_newlines=True",
+    }
+    for source, kind in found.items():
+        assert encoding_sites_in(source) == Counter({kind: 1}), source
+    assert encoding_sites_in(f"env = {{'{IO_SETTING}': 'utf-8'}}\n", in_tests=True) == Counter({IO_SETTING: 1})
+
+
+def test_what_names_its_encoding_or_is_binary_is_not_found():
+    for source in ("p.read_text(encoding='utf-8')\n", "open(p, 'rb')\n", "open(p, mode='wb')\n", "open(p, 'w', encoding='utf-8')\n",
+                   "p.open('wb')\n", "webbrowser.open('http://127.0.0.1')\n", "Image.open(path)\n", "tarfile.open(name)\n",
+                   "subprocess.run(['x'], text=True, encoding='utf-8')\n", "open(p, mode)\n", "p.open(mode)\n",
+                   "subprocess.run(['x'], text=False)\n", f"env = {{'{IO_SETTING}': 'utf-8'}}\n", "frames.open()\n"):
+        assert encoding_sites_in(source) == Counter(), source
+
+
+# The picture rule (spec decision 7, H; acceptance criterion 4): OpenCV's own file calls take the system's code page on Windows,
+# so every picture file in leafpeek/ is read and written by leafpeek/frames/pictures.py.
+PICTURE_CALLS = {"imread", "imwrite", "imreadmulti", "imwritemulti", "imcount"}
+
+
+def picture_calls_in(source: str) -> list[int]:
+    """The lines that read or write a picture file with OpenCV, however cv2 was imported (`import cv2 as cv`, `from cv2 import
+    imwrite`): names are resolved through the imports as `sites_in` resolves them."""
+    finder = _Finder()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "cv2" and any(a.name in PICTURE_CALLS for a in node.names):
+            found.add(node.lineno)
+        elif isinstance(node, ast.Attribute | ast.Name):
+            name = finder._dotted(node)
+            if name and name.split(".")[0] == "cv2" and name.split(".")[-1] in PICTURE_CALLS:
+                found.add(node.lineno)
+    return sorted(found)
+
+
+PICTURES_MODULE = "leafpeek/frames/pictures.py"  # the one file that may, named by its whole path
+
+
+def test_only_pictures_py_reads_or_writes_picture_files_with_opencv():
+    found = {relative: lines for path in sorted(LEAFPEEK.rglob("*.py"))
+             if (relative := path.relative_to(LEAFPEEK.parent).as_posix()) != PICTURES_MODULE
+             and (lines := picture_calls_in(path.read_text(encoding="utf-8")))}
+    assert found == {}, "use leafpeek.frames.pictures.read and write"
+
+
+def test_the_picture_rule_finds_opencv_s_file_calls_however_imported_and_nothing_else():
+    assert picture_calls_in("import cv2\ncv2.imread(p)\nx = cv2.imwrite\n") == [2, 3]
+    assert picture_calls_in("import cv2 as cv\ncv.imwrite(p, x)\n") == [2]
+    assert picture_calls_in("from cv2 import imwrite\nimwrite(p, x)\n") == [1, 2]
+    assert picture_calls_in("from cv2 import imread as load\nload(p)\n") == [1, 2]
+    assert picture_calls_in("import cv2\ncv2.imdecode(data, 1)\ncv2.imencode('.png', p)\npictures.read(p)\n") == []
+    assert picture_calls_in("imread = None\nimread(p)\n") == []  # not OpenCV's
