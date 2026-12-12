@@ -1,0 +1,51 @@
+"""The Windows system functions the platform layer calls, declared through ctypes (spec decisions 2 to 4).
+
+Each library's declarations are built on the first call of its function and kept, so importing this module touches nothing
+on any computer. Every function here asks about a window or the screen; none sends anything to a window.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import functools
+from ctypes import wintypes
+
+# DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: every size and position the thread is told is in physical pixels.
+PER_MONITOR_AWARE_V2 = -4
+DWMWA_EXTENDED_FRAME_BOUNDS = 9  # the visible window, without its invisible resize border
+DWMWA_CLOAKED = 14  # non-zero when Windows keeps the window but draws it on no screen
+MONITOR_DEFAULTTONULL = 0
+
+ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
+def _declare(function, result, *arguments):
+    function.restype = result
+    function.argtypes = list(arguments)
+    return function
+
+
+@functools.cache
+def user32():
+    lib = ctypes.WinDLL("user32", use_last_error=True)
+    handle, rect_p, point_p = wintypes.HWND, ctypes.POINTER(wintypes.RECT), ctypes.POINTER(wintypes.POINT)
+    _declare(lib.SetProcessDpiAwarenessContext, wintypes.BOOL, ctypes.c_void_p)
+    _declare(lib.SetThreadDpiAwarenessContext, ctypes.c_void_p, ctypes.c_void_p)
+    _declare(lib.EnumWindows, wintypes.BOOL, ENUM_WINDOWS_PROC, wintypes.LPARAM)
+    _declare(lib.GetClassNameW, ctypes.c_int, handle, wintypes.LPWSTR, ctypes.c_int)
+    # Reads the title Windows keeps for the window; unlike GetWindowTextW it never sends the window a message.
+    _declare(lib.InternalGetWindowText, ctypes.c_int, handle, wintypes.LPWSTR, ctypes.c_int)
+    _declare(lib.IsWindow, wintypes.BOOL, handle)
+    _declare(lib.IsWindowVisible, wintypes.BOOL, handle)
+    _declare(lib.IsIconic, wintypes.BOOL, handle)
+    _declare(lib.GetClientRect, wintypes.BOOL, handle, rect_p)
+    _declare(lib.ClientToScreen, wintypes.BOOL, handle, point_p)
+    _declare(lib.MonitorFromRect, wintypes.HMONITOR, rect_p, wintypes.DWORD)
+    return lib
+
+
+@functools.cache
+def dwmapi():
+    lib = ctypes.WinDLL("dwmapi")
+    _declare(lib.DwmGetWindowAttribute, ctypes.HRESULT, wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
+    return lib

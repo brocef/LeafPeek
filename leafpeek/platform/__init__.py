@@ -38,4 +38,23 @@ def current(system: str | None = None) -> Platform:
                 f"capture on Mac needs the optional Mac packages: pip install 'leafpeek[mac]' ({error})"
             ) from error
         return mac.platform()
-    raise UnsupportedPlatform(f"capturing the game window on {system} is not supported yet; only macOS is")
+    if system == "Windows":
+        try:
+            import winrt  # noqa: F401 - only to know now, not at the first grab, that the Windows packages are missing
+            from leafpeek.platform import win
+        except ImportError as error:
+            raise UnsupportedPlatform(
+                f'capture on Windows needs the optional Windows packages: pip install -e ".[windows]" ({error})'
+            ) from error
+        return win.platform()
+    raise UnsupportedPlatform(f"capturing the game window on {system} is not supported yet; only macOS and Windows are")
+
+
+def prepare_process(system: str | None = None, setter: Callable[[], bool] | None = None) -> None:
+    """What LeafPeek's own commands set for the whole process before anything else (spec decision 3): on Windows, that every
+    size and position it is told is in physical pixels, so that frames have the game's own size. Called only by
+    `leafpeek.cli.main()`; a program that embeds LeafPeek keeps its own setting. `setter` is for tests."""
+    if (system or _platform.system()) == "Windows":
+        from leafpeek.platform.win import dpi
+
+        dpi.set_process_awareness(setter)

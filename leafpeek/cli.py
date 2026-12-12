@@ -40,6 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from leafpeek import platform
+
+    platform.prepare_process()  # first, before any window is made (on Windows: physical pixels; elsewhere nothing)
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "run", None):

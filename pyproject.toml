@@ -20,6 +20,23 @@ mac = [
     "pyobjc-framework-ScreenCaptureKit",
     "pyobjc-framework-Quartz",
 ]
+# Windows.Graphics.Capture through PyWinRT (design section 5.3a). Every package, and every package they bring in, is pinned
+# for the rules review of design section 2; each installs only on Windows.
+windows = [
+    "winrt-runtime==4.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Metadata==4!10.0.28000.2957.1; sys_platform == 'win32'",
+    "winrt-Windows.Graphics==4!10.0.28000.2957.1; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Capture==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Capture.Interop==4.0.0; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.DirectX==4!10.0.28000.2957.1; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.DirectX.Direct3D11==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.DirectX.Direct3D11.Interop==4.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
+    "typing-extensions==4.16.0; sys_platform == 'win32'",
+]
 dev = ["pytest"]
 
 [project.scripts]

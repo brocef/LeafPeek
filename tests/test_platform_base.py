@@ -1,5 +1,9 @@
 """The platform layer's shared types (design section 5)."""
 
+import re
+import sys
+import types
+
 import numpy as np
 import pytest
 
@@ -43,3 +47,22 @@ def test_local_reasons_match_the_design():
 def test_current_refuses_an_unknown_platform():
     with pytest.raises(platform.UnsupportedPlatform, match="not supported"):
         platform.current(system="Plan9")
+
+
+def test_current_on_windows_without_the_windows_packages_names_the_extra(monkeypatch):
+    monkeypatch.setitem(sys.modules, "winrt", None)  # as if PyWinRT were not installed
+    with pytest.raises(platform.UnsupportedPlatform, match=re.escape('pip install -e ".[windows]"')):
+        platform.current(system="Windows")
+
+
+def test_current_on_windows_does_not_prepare_the_process(monkeypatch):
+    from leafpeek.platform import win
+    from leafpeek.platform.win import dpi
+
+    calls = []
+    monkeypatch.setitem(sys.modules, "winrt", types.ModuleType("winrt"))
+    monkeypatch.setattr(win, "platform", lambda: "the Windows platform")
+    monkeypatch.setattr(platform, "prepare_process", lambda *a, **k: calls.append("prepare_process"))
+    monkeypatch.setattr(dpi, "set_process_awareness", lambda *a, **k: calls.append("set_process_awareness"))
+    assert platform.current(system="Windows") == "the Windows platform"
+    assert calls == []
