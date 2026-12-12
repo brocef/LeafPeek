@@ -546,3 +546,35 @@ passes. The item waits at QA for its result, with the rest of the owner's QA.
   and test_mac_overlay): 395 passed, 13 skipped.
 - test_processes in its own console: 17 passed, 2 skipped (POSIX only).
 - check-rules exits 0.
+
+At lp-mac's question, the task's last sentence ("note after which one") is gone. The Development panel has no place for a note,
+and the owner's requests go through task files, not chat; the recording itself shows when the character stops moving.
+
+## Step 9: documents and records
+
+- `docs/recordings.md`:
+  - "Collection tasks" gives the PowerShell command for development mode on Windows.
+  - "Watching for results" says how to watch on Windows: Git Bash's `tail -n 0 -F` as written, or PowerShell's `Get-Content
+    -Wait -Tail 0`, which needs the file to exist first, or a few lines of Python that wait for it.
+- `README.md`:
+  - The intro says capture works on Mac and Windows.
+  - "Setup on Windows" says `leafpeek run` works (not in exclusive full screen), keeps the keyboard with the game, stops with
+    Ctrl+C or Ctrl+Break, and that the wheel goes to the game.
+  - "(Mac only)" is gone from the overlay example.
+- `docs/design.md`:
+  - Section 2: how the overlay is kept to its own windows (`_own_windows.py`, `_act`, the syntax-tree test, the stand-in test).
+  - Section 5: `detached` in `Processes.start`, what a detached program is on each system, and `Opener`.
+  - 5.3a: an "Overlay" bullet in place of "Not yet: the overlay". It covers the two layered windows, step 1's measurements
+    and the drag floor, drawing only what changed, stacking, the pure drawing module and GDI text, the Tk note, and the
+    exclusive-full-screen and wheel gaps. "Not yet" keeps hotkeys.
+  - 12.5: `leafpeek run` stops gracefully on Ctrl+C and on another program's request (`SIGTERM` on a Mac, `CTRL_BREAK_EVENT`
+    on Windows); the OpenBLAS limit and what it saves.
+  - 12.8: Mac and Windows both have an overlay, each with how it takes the mouse. The sentence that every button is a window
+    of its own, true only on the Mac, became one for both.
+  - 15: `platform/win/` in the package layout.
+- **The capability and taxonomy records** (`tcw capabilities set` and `tcw taxonomy`) are left to lp-mac, since `tcw` is not
+  installed on the Windows PC:
+  - `leafpeek.capabilities/apps/overlay`, `.../tools/overlay`, `.../tools/settings-window` and
+    `.../tools/development-tasks` (step 8 has run);
+  - the Vocabulary term `leafpeek.taxonomy/overlay`;
+  - the check of `leafpeek.taxonomy/platform-layer`.
