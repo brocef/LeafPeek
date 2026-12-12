@@ -263,6 +263,16 @@ Windows, the whole suite with test_plugins, in a console of its own with no temp
 2 failed. The failures were the debugger test (step 9) and the picture rule's own test, which assumed `ast.walk`'s order (now
 sorted). G, H and D pass.
 
+## Step 9: the debugger test
+
+- `tests/test_debugger.py`: `_handles` is replaced by `has_handle(view, name)` and `_with_handles(view)`, the set of
+  plugin names with a handle. The test asserts that `"debugger"` is in the set before and not after, and that every other
+  plugin in the set before is still in it after.
+- **Change from spec decision 9** (spec amended): the toolbar always draws a handle of its own, so a plugin drawn on its own
+  always seemed to have one, and the test failed 10 times out of 10. `has_handle` now counts the plugin's handles beyond those
+  `Display([])` draws.
+- Windows: `tests\test_debugger.py` ten runs in a row, each in a console of its own: 38 passed and 1 skipped every time.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

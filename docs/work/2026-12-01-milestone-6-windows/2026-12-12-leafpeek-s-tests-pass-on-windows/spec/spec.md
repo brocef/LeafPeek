@@ -507,7 +507,7 @@ differ by system).
 **Decision: the test compares which plugins have a handle, before and after, not how many handles there are.** A handle button
 carries no owner, so a plugin's handles are worked out by giving `Display` that plugin's view on its own:
 `has_handle(view, name)` is true when `Display([p for p in view["plugins"] if p["name"] == name]).now()` contains a `Button` with
-the text `HANDLE`. `before` is the set of plugin names for which it is true. The test then asserts that `"debugger"` is in
+the text `HANDLE`, beyond the toolbar's own handle, which `Display([]).now()` already draws (amended during the build: the toolbar's handle made every plugin seem to have one). `before` is the set of plugin names for which it is true. The test then asserts that `"debugger"` is in
 `before` and not in the set after, and that every other plugin in `before` is still in the set after. A plugin whose first panel
 arrives late (the market analyzer on Windows) may join the set after; that no longer matters. This is sturdier than waiting for
 every plugin's first panel, which would tie the test to every plugin's timing. Only tests/test_debugger.py counts handles, so no

@@ -345,18 +345,31 @@ def test_a_setting_applies_without_a_restart(host, tmp_path):
     assert yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))["show_read_areas"] is False
 
 
-def _handles(view):
-    return [s for s in Display(view["plugins"]).now() if isinstance(s, Button) and s.text == HANDLE]
+def _handle_count(plugins):
+    return sum(isinstance(s, Button) and s.text == HANDLE for s in Display(plugins).now())
+
+
+def has_handle(view, name):
+    """Whether the overlay draws a handle for this plugin: a handle button carries no owner, so the plugin's view is drawn on its
+    own (spec decision 9), and compared with no plugin at all, since the toolbar always has a handle of its own."""
+    return _handle_count([p for p in view["plugins"] if p["name"] == name]) > _handle_count([])
+
+
+def _with_handles(view):
+    return {p["name"] for p in view["plugins"] if has_handle(view, p["name"])}
 
 
 def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
     """Criterion 9: no shapes and an empty panel, so the overlay draws no panel or handle for it; it still gets states."""
-    pid, before = _pid(host), _handles(host.view())
+    pid, before = _pid(host), _with_handles(host.view())
+    assert "debugger" in before
     for name in SETTINGS:
         host.send({"type": "setting", "owner": "debugger", "name": name, "value": False})
     until(lambda: not _debugger(host)["shapes"] and not _debugger(host)["panel"], 3.0)
     view = host.view()
-    assert _debugger(host)["on"] and len(_handles(view)) == len(before) - 1
+    after = _with_handles(view)
+    # Only the debugger's handle goes. A plugin whose first panel arrives late (the market analyzer on Windows) may join `after`.
+    assert _debugger(host)["on"] and "debugger" not in after and before - {"debugger"} <= after
     assert not [s for s in Display(view["plugins"]).now() if getattr(s, "text", None) == "244913 75.53%"]
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": True})
     until(lambda: "244913 75.53%" in _host_texts(host), 3.0)
