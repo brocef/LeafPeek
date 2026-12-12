@@ -273,6 +273,55 @@ sorted). G, H and D pass.
   `Display([])` draws.
 - Windows: `tests\test_debugger.py` ten runs in a row, each in a console of its own: 38 passed and 1 skipped every time.
 
+## Step 10: the whole suite
+
+**Windows, at 5b70601.** Each run was `.venv\Scripts\pytest` in a hidden console of its own. `TMPDIR` was not set, and
+`TEMP`/`TMP` were Windows' own (`%LOCALAPPDATA%\Temp`, inside the home folder), so conftest chose
+`C:\Temp\leafpeek-tests` itself. There was no time limit per test, and test_plugins was included.
+
+- Run 1: 1892 passed, 231 skipped, 0 failed.
+- Run 2: 1892 passed, 231 skipped, 0 failed.
+- A third run, to check that two identical times (245.57 s) were real: 1892 passed, 231 skipped, 245.45 s. The time is set
+  mostly by fixed waits.
+- `leafpeek check-rules leafpeek\`: exit 0.
+
+Every skip reason on Windows (the same in all three runs):
+
+- Mac only (test_mac_overlay 7, test_mac_windows 21); `could not import 'Quartz'` (test_mac_capture_pixels); the Mac's
+  command for a web address (test_settings_window_tools 1).
+- Needs the game, or a window shown, with `LEAFPEEK_LIVE=1` (platform_contract 14, test_win_wgc 2); the game is not open
+  (test_win_windows 1).
+- Needs the project owner's recordings or captures, which are on the Mac (test_browser_recordings, test_debugger,
+  test_descriptions, test_events_command, test_gains, test_inventory, test_learning, test_minimap, test_player_shop,
+  test_shop_recording, test_sizes_recording, test_status_bar_recordings).
+- `could not import 'PIL'` (test_investigate 1).
+- The POSIX process group; Windows has job objects with their own tests (test_plugins 2, test_processes 2).
+- A file without read permission cannot be made here (test_settings 2, test_host 1, test_progression_tracker 1): a non-goal.
+- On Windows conftest chooses a folder outside the home folder instead (test_conftest 1).
+
+**Deliberate changes on the Mac** (spec "Deliberate changes on the Mac"), each with the test that covers it there:
+
+- Plugins start and end through `Child`: all of tests/test_plugins.py, and tests/test_processes.py.
+- `_Process.end`'s last wait and the log thread's join are bounded:
+  `test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goes_on`.
+- host-process:
+  - reads its input on a thread of its own: `test_pictures_in_views_out_and_a_clean_end`,
+    `test_a_request_to_stop_while_a_picture_is_being_handled_still_saves`;
+  - writes its view at least every 2 seconds: `test_the_view_is_written_again_when_it_has_not_changed`;
+  - bounds its stop: `test_a_request_to_stop_ends_it_cleanly`,
+    `test_a_request_to_stop_while_stopping_does_not_cut_it_short`,
+    `test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning`;
+  - refuses JSON nested more than 100 deep before parsing it (added after the Mac run of step 4):
+    `test_nesting_is_counted_outside_strings_and_refused_only_past_the_limit` and
+    `test_input_that_cannot_be_answered_is_refused_and_it_goes_on`.
+- `leafpeek.cli.main` writes UTF-8: `test_output_that_is_not_ascii_is_written_as_utf_8_whatever_the_system_s_encoding`.
+- tools/moments.py and tools/build_templates.py raise `OSError` on a failed picture write. `pictures.write` raising is
+  covered by `test_a_write_that_cannot_be_done_raises_os_error`, and test_build_templates.py's builds write through it. No
+  test makes either command's write fail.
+- The recording header's `platform` and `os` come from the platform layer: test_recording.py's header test.
+
+The Mac half of this step (`.venv/bin/pytest`, check-rules, `tcw validate`) is lp-mac's.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the
