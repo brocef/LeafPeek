@@ -110,3 +110,67 @@ the Mac's stacked windows. The tests compute that blend.
 
 Windows, the plan's subset (test_rules, test_platform_base, test_os_boundary, test_desktop, test_logs, test_run, test_win_*,
 with test_mac_overlay, which skips here): 220 passed, 10 skipped. check-rules exits 0.
+
+## Step 1, item 2: the documentation of spec decision 3
+
+Read on 2026-12-12 at Microsoft Learn; quoted word for word.
+
+- **SetWindowPos** (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos):
+  - `hWndInsertAfter`: "A handle to the window to precede the positioned window in the Z order."
+  - `HWND_NOTOPMOST`: "Places the window above all non-topmost windows (that is, behind all topmost windows). This flag has no
+    effect if the window is already a non-topmost window."
+  - `HWND_TOPMOST`: "Places the window above all non-topmost windows. The window maintains its topmost position even when it
+    is deactivated."
+  - Remarks: "A window can be made a topmost window either by setting the hWndInsertAfter parameter to HWND_TOPMOST and
+    ensuring that the SWP_NOZORDER flag is not set, or by setting a window's position in the Z order so that it is above any
+    existing topmost windows." This is why ours must not be placed beneath a topmost `R` (review 1, finding 8): ours would
+    become topmost.
+  - Remarks: "If a topmost window is repositioned to the bottom (HWND_BOTTOM) of the Z order or after any non-topmost window, it
+    is no longer topmost."
+  - `SWP_NOACTIVATE`: "Does not activate the window. If this flag is not set, the window is activated and moved to the top of
+    either the topmost or non-topmost group".
+  - `SWP_NOOWNERZORDER`: "Does not change the owner window's position in the Z order."
+  - The page has no sentence saying which windows SetWindowPos sends messages to. The messages it names in its flags table
+    (`WM_NCCALCSIZE` for `SWP_FRAMECHANGED`, `WM_WINDOWPOSCHANGING` for `SWP_NOSENDCHANGING`) are sent "to the window" being
+    positioned.
+- **WM_WINDOWPOSCHANGING** (https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-windowposchanging): "Sent to a window
+  whose size, position, or place in the Z order is about to change as a result of a call to the SetWindowPos function or
+  another window-management function."
+- **WM_WINDOWPOSCHANGED** (https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-windowposchanged): "Sent to a window whose
+  size, position, or place in the Z order has changed as a result of a call to the SetWindowPos function or another
+  window-management function."
+- **GetWindow** (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindow):
+  - Remarks: "The EnumChildWindows function is more reliable than calling GetWindow in a loop. An application that calls
+    GetWindow to perform this task risks being caught in an infinite loop or referencing a handle to a window that has been
+    destroyed." This is the reason for `stacking.walk`'s limit, and its stop at a window met twice or gone.
+  - `GW_HWNDPREV`: "The retrieved handle identifies the window above the specified window in the Z order. If the specified
+    window is a topmost window, the handle identifies a topmost window. If the specified window is a top-level window, the
+    handle identifies a top-level window."
+  - The page names no message the function sends.
+- **GetWindowTextW**, for contrast (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowtextw): "If
+  the target window is owned by the current process, GetWindowText causes a WM_GETTEXT message to be sent to the specified
+  window or control." So a page does name the messages a function sends where it sends any.
+- **SetCapture** (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture):
+  - "Sets the mouse capture to the specified window belonging to the current thread."
+  - "If the mouse cursor is over a window created by another thread, the system will direct mouse input to the specified
+    window only if a mouse button is down."
+  - Remarks: "Only the foreground window can capture the mouse. When a background window attempts to do so, the window receives
+    messages only for mouse events that occur when the cursor hot spot is within the visible portion of the window." The
+    overlay is never the foreground window, so this is what the drag floor answers (spec decision 2): during a drag the whole
+    game area is a visible part of the controls window.
+  - Remarks: "This function cannot be used to capture mouse input meant for another process."
+- **Layered windows** (https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features, "Layered Windows"):
+  - "Hit testing of a layered window is based on the shape and transparency of the window. This means that the areas of the
+    window that are color-keyed or whose alpha value is zero will let the mouse messages through. However, if the layered window
+    has the WS_EX_TRANSPARENT extended window style, the shape of the layered window will be ignored and the mouse events will
+    be passed to other windows underneath the layered window."
+  - "For faster and more efficient animation or if per-pixel alpha is needed, call UpdateLayeredWindow."
+
+**What it says for decision 3: it supports it as written.**
+- The two position messages go to the window being placed, which is always ours.
+- "Insert after" is described only as the window to precede ours in the Z order.
+- GetWindow's page names no message, where GetWindowText's page does name the one it sends.
+
+The documentation is silent rather than explicit about the reference window, which is why the stand-in test checks it
+directly (steps 1 and 6). The layered-window rule supports spec decision 2's one controls window. Item 1 measures it on this
+PC.
