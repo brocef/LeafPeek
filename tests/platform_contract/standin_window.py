@@ -48,14 +48,14 @@ import time
 from ctypes import wintypes
 
 WIDTH, HEIGHT = 1000, 700  # its inside
-BACKGROUND = 0x00663399  # COLORREF of #996633 (red 0x99, green 0x66, blue 0x33)
+BACKGROUND = 0x00336699  # #996633 (red 0x99, green 0x66, blue 0x33) as a COLORREF, 0x00BBGGRR
 COVER = 0x00808080
 BLINK = (0x00FFFFFF, 0x00000000)
 
 WM_DESTROY, WM_PAINT, WM_QUIT, WM_APP = 0x0002, 0x000F, 0x0012, 0x8000
 PM_REMOVE = 0x0001
 SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE = 0, 4, 7
-SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x0001, 0x0004, 0x0010, 0x0040
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x0001, 0x0002, 0x0004, 0x0010, 0x0040
 HWND_TOP = 0
 WS_OVERLAPPEDWINDOW, WS_POPUP = 0x00CF0000, 0x80000000
 SM_CXSCREEN, SM_CYSCREEN = 0, 1
@@ -151,6 +151,8 @@ class StandIn:
         if not self.main or not self.cover:
             raise ctypes.WinError(ctypes.get_last_error())
         user32.ShowWindow(self.main, SW_SHOWNOACTIVATE)
+        # At the top of the windows that are not topmost, so that no other program's window covers it unless a test asks.
+        user32.SetWindowPos(self.main, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
         user32.UpdateWindow(self.main)
 
     # Where it may be

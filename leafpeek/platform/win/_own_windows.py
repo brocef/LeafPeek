@@ -80,7 +80,9 @@ def own_windows():
     _declare(lib.PeekMessageW, wintypes.BOOL, msg_p, window, wintypes.UINT, wintypes.UINT, wintypes.UINT)
     _declare(lib.TranslateMessage, wintypes.BOOL, msg_p)
     _declare(lib.DispatchMessageW, LRESULT, msg_p)
-    _declare(lib.PostQuitMessage, None, ctypes.c_int)  # only to put back a quit the pump took from its own thread's queue
+    # Only to put back a quit the pump took from its own thread's queue. It posts to the calling thread's own queue alone, so it
+    # never reaches another program.
+    _declare(lib.PostQuitMessage, None, ctypes.c_int)
     _declare(lib.LoadCursorW, wintypes.HANDLE, wintypes.HINSTANCE, ctypes.c_void_p)
     return lib
 

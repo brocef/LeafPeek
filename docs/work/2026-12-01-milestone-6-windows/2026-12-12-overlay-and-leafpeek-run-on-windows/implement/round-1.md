@@ -258,3 +258,49 @@ the stand-in's, sent no input, and was deleted afterwards.
 - **On Windows, with the game closed:** `current().overlay()` made its two windows and measured and drew text, and `close()`,
   called twice, left no window of class `LeafPeekOverlay`. The plan's subset with test_overlay and test_settings_window gives
   294 passed, 11 skipped; check-rules exits 0; the four modules import.
+
+## Step 6: the canvas beside the stand-in in another process
+
+`tests/platform_contract/test_win_overlay.py`, 10 tests. An autouse fixture first skips when a window of the game's class is
+open, makes the process per-monitor aware, and checks that the foreground window is the same after the test as before it.
+- **Its windows:** they lie exactly on the stand-in's inside, topmost, controls directly above drawing.
+- **Covered:** covered by the cover (a second window of the stand-in's program), they lie directly above the stand-in, below
+  the cover and not topmost. Uncovered, they are topmost again.
+- **No message:** 20 drawings with `wait(0.1)`, the cover shown and hidden between them, a button among the shapes.
+- **Capture:** with the stand-in holding the mouse capture, a made-up press on our button takes ours (`SetCapture` on the
+  controls window). The stand-in still holds its capture and got no `WM_CAPTURECHANGED`.
+- **Hiding:** minimized and cloaked, both windows are hidden; restored and uncloaked, shown. A stand-in that quit hides them.
+- **Second monitor:** moved to the second monitor (the PC has two), both follow at the next drawing.
+- **Pictures:** a picture of the stand-in from part 1's frame source, with a 200 × 200 magenta box drawn over its middle, has
+  no magenta pixel, and its own colour where it should.
+- **The drag floor:** `WindowFromPoint` far from the button gives the stand-in, gives the controls window while a made-up
+  drag is under way, and gives the stand-in again after the release.
+- **Timing and closing:** `wait(0.5)` takes 0.45 to 0.6 s, and `close()` leaves no window of class `LeafPeekOverlay`.
+
+**The "no message" result, for the rules review:**
+- Neither stand-in window received a message of a failing kind: position or stacking, activation or focus, capture, mouse,
+  keys or painting.
+- Two other messages reached only the cover, each time it was shown: `WM_GETICON` (0x007F) and the registered message 0xC0EB
+  (49387). They come from Windows' shell, asking about a newly shown window, not from the overlay. Run with no canvas at all,
+  the stand-in gets them the same way, about 8 ms after its own command shows the cover.
+- The main window got neither while the canvas ran.
+
+**Found while building it:**
+- **The stand-in's colour constant was wrong.** A COLORREF is `0x00BBGGRR`, so `0x00663399` was not `#996633`. It is
+  corrected to `0x00336699`, and the picture test checks the colour.
+- **A test thread with windows must keep taking its messages while it waits for the stand-in.** With a canvas alive, `quit`
+  got no answer: as the stand-in destroyed its windows, Windows waited until the test's thread took a message it sent that
+  thread, while the thread waited for the answer. None of our two windows' procedures received it; it is a window of the
+  thread's own that Windows makes, which the test does not see. `StandIn.ask` now calls the canvas's `wait` while it waits.
+  `leafpeek run` is not affected: its main thread is always in `Canvas.wait` between drawings.
+- **The stand-in now puts itself at the top of the windows that are not topmost when it starts** (its own window, with
+  `SWP_NOACTIVATE`), so that no other program's window covers it unless a test asks.
+
+**Windows, `LEAFPEEK_LIVE=1`, test_win_overlay with part 1's test_win_own_window, three runs:**
+- Two gave 20 passed, with nothing skipped.
+- In the third, every test passed, but one test's teardown found that the foreground window had changed: from this session's
+  terminal to a web browser window. The owner, who was at the computer, had switched to their browser. LeafPeek made no such
+  change, and the check did what it is for.
+
+`_own_windows.py`'s comment on `PostQuitMessage` now says it posts only to the calling thread's own queue, so it never reaches
+another program.
