@@ -174,3 +174,40 @@ Read on 2026-12-12 at Microsoft Learn; quoted word for word.
 The documentation is silent rather than explicit about the reference window, which is why the stand-in test checks it
 directly (steps 1 and 6). The layered-window rule supports spec decision 2's one controls window. Item 1 measures it on this
 PC.
+
+## Step 1, items 1 and 3: run once the game was closed
+
+The owner closed the game, and the guard found no window of the game's class. The scratch script made only its own windows and
+the stand-in's, sent no input, and was deleted afterwards.
+
+**Item 1: layered windows let clicks through where alpha is 0, and the drag floor.**
+- The stand-in was window A, its inside at (68, 91), 1000 × 700. Over it was a full-size layered window B without
+  `WS_EX_TRANSPARENT`, topmost, alpha 0 except a 100 × 40 rectangle at 0.85.
+- `WindowFromPoint` inside the rectangle gave B, and outside it gave A.
+- **The drag floor is 1 of 255.** With the whole bitmap at alpha 1, a point outside the rectangle gave B. Back at alpha 0, it
+  gave A again.
+- The foreground window was the same before and after, and the stand-in's log of messages that were not its own was empty.
+- **So the controls window of spec decision 2 is built, not the fallback**, and `controls.py` needs no `windows_for`.
+
+**Item 3: timings.**
+- Two full-size (2560 × 1440) `UpdateLayeredWindow` calls in a row: 0.588 ms median, 1.982 ms slowest of 100. That is about
+  0.3 ms for one, as the survey found.
+- GDI text with Consolas, 40 letters: measured, drawn white on black into a DIB section of its size, and its coverage taken as
+  the largest of blue, green and red, every step included:
+
+  | Size | Median | Slowest | Coverage |
+  |---|---|---|---|
+  | 12 px | 0.071 ms | 1.434 ms | 14 × 280, up to 255 |
+  | 24 px | 0.208 ms | 0.864 ms | 28 × 520 |
+  | 48 px | 0.753 ms | 1.424 ms | 56 × 1040 |
+
+  This is more than the survey's 0.01-0.02 ms, which timed the text alone; still small at the overlay's rate of 10 drawings a
+  second, which redraw only when something changed.
+
+**The stand-in.**
+- One fault was found and fixed. After `quit` it answered `bye` but did not end: the drain of its own messages after a command
+  took the `WM_QUIT` off the queue, so the message loop never saw it, and the script had to end it. It now puts the `WM_QUIT`
+  back.
+- Then every command was run in turn: `start-log`, `blink`, `cover`, `uncover`, `capture`, `captured` (yes), `minimize`,
+  `restore`, `cloak`, `uncloak`, `log` (empty: everything was its own doing) and `quit`. It ended within 0.01 s with code 0.
+  With its standard input closed and no `quit`, it ended with code 0 too.

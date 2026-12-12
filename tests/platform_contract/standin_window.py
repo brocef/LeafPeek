@@ -52,7 +52,7 @@ BACKGROUND = 0x00663399  # COLORREF of #996633 (red 0x99, green 0x66, blue 0x33)
 COVER = 0x00808080
 BLINK = (0x00FFFFFF, 0x00000000)
 
-WM_DESTROY, WM_PAINT, WM_APP = 0x0002, 0x000F, 0x8000
+WM_DESTROY, WM_PAINT, WM_QUIT, WM_APP = 0x0002, 0x000F, 0x0012, 0x8000
 PM_REMOVE = 0x0001
 SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE = 0, 4, 7
 SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x0001, 0x0004, 0x0010, 0x0040
@@ -215,6 +215,9 @@ class StandIn:
             self.answer = f"error {error!r}"
         message = wintypes.MSG()
         while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):  # what its command caused is its own too
+            if message.message == WM_QUIT:  # after quit: put it back for the message loop, which ends on it
+                user32.PostQuitMessage(0)
+                break
             if message.message == WM_APP:  # never another command here: the reader waits for this answer
                 continue
             user32.TranslateMessage(ctypes.byref(message))
