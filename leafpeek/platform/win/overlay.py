@@ -217,7 +217,8 @@ class _Layer:
     def __init__(self, handle: int) -> None:
         self.handle = handle
         self.surface: Surface | None = None
-        self.shown: Any = None  # what its picture was drawn from; None: draw it again
+        self.shown: Any = None  # what its picture was drawn from; None: draw it all again
+        self.drawn: tuple = ()  # the shapes it was drawn from, to find what changed
 
 
 def _route(system: System) -> Callable[[int, int, int, int], int]:
@@ -278,12 +279,12 @@ class WinCanvas(Canvas):
         return handle
 
     def _act(self, verb: str, target: int, *arguments: Any) -> Any:
-        """The one way a window is changed: "place" (SetWindowPos), "show" (ShowWindow), "update" (UpdateLayeredWindow),
+        """The one way a window is changed: "place" (SetWindowPos), "show" (ShowWindow), "update" (UpdateLayeredWindowIndirect),
         "destroy" (DestroyWindow) or "capture" (SetCapture). Raises ValueError for a window this canvas did not make, for the
         game's handle in any argument, and, for "place", for an "insert after" that is not one of ours, topmost, not topmost,
         or the window found above the game in this drawing."""
         own = self._sys.own
-        calls = {"place": own.SetWindowPos, "show": own.ShowWindow, "update": own.UpdateLayeredWindow,
+        calls = {"place": own.SetWindowPos, "show": own.ShowWindow, "update": own.UpdateLayeredWindowIndirect,
                  "destroy": own.DestroyWindow, "capture": own.SetCapture}
         if verb not in calls:
             raise ValueError(f"no such change: {verb!r}")
@@ -324,32 +325,57 @@ class WinCanvas(Canvas):
             finally:
                 self._game = self._reference = None
 
-    def _controls_picture(self, shapes, size, scale, measure, coverage):
-        return drawing.controls(shapes, size, scale, measure, coverage, DRAG_FLOOR if self._drag.active else 0)
+    def _controls_picture(self, shapes, size, scale, measure, coverage, into=None, area=None):
+        return drawing.controls(shapes, size, scale, measure, coverage, DRAG_FLOOR if self._drag.active else 0, into, area)
 
     def _redraw(self, layer: _Layer, area: Rect, shapes: tuple, paint: Callable) -> None:
-        """Draws the window's picture again, and hands it to Windows, only when what it shows changed."""
+        """Draws again only the part of the window's picture whose shapes changed (`drawing.changed`), into the bitmap kept from
+        the last drawing, and hands Windows that part. The whole picture is drawn when the bitmap is new, or the scale or the
+        drag floor changed; a window that only moved is handed to Windows again without drawing."""
         width, height = max(1, int(area.width)), max(1, int(area.height))
         floor = layer is self._controls and self._drag.active
-        key = (tuple(_look(s) for s in shapes), (int(area.x), int(area.y), width, height), self._scale, floor)
-        if key == layer.shown:
+        place = (int(area.x), int(area.y), width, height)
+        key = (tuple(_look(s) for s in shapes), place, self._scale, floor)
+        last, layer.shown = layer.shown, None  # until this drawing is handed to Windows: should it fail, all is drawn next time
+        if key == last:
+            layer.shown = key
             return
         if layer.surface is None or (layer.surface.width, layer.surface.height) != (width, height):
             if layer.surface is not None:
                 layer.surface.close()
                 layer.surface = None
             layer.surface = Surface(self._sys.gdi, self._sys.structures, width, height)
-        layer.surface.pixels[...] = paint(shapes, (width, height), self._scale, self.text.measure, self.text.coverage)
-        self._update(layer, int(area.x), int(area.y), width, height)
-        layer.shown = key
+            last = None
+        if last is None or last[2:] != key[2:]:
+            dirty: drawing.Clip | None = (0, 0, width, height)
+        else:
+            dirty = drawing.changed(layer.drawn, shapes, self._scale, self.text.measure, lambda a, b: _look(a) == _look(b))
+        if dirty is not None:
+            dirty = (max(0, dirty[0]), max(0, dirty[1]), min(width, dirty[2]), min(height, dirty[3]))
+            if dirty[0] >= dirty[2] or dirty[1] >= dirty[3]:
+                dirty = None  # only outside the window
+        if dirty is not None:
+            paint(shapes, (width, height), self._scale, self.text.measure, self.text.coverage, into=layer.surface.pixels, area=dirty)
+        moved = last is None or last[1] != place
+        if dirty is not None or moved:
+            self._update(layer, place, None if moved else dirty)
+        layer.shown, layer.drawn = key, shapes
 
-    def _update(self, layer: _Layer, x: int, y: int, width: int, height: int) -> None:
+    def _update(self, layer: _Layer, place: tuple[int, int, int, int], dirty: drawing.Clip | None) -> None:
+        """Hands Windows the bitmap at `place`: all of it, or with `dirty` only that part (`prcDirty`)."""
         from ctypes import wintypes
 
+        from leafpeek.platform.win._own_windows import UPDATELAYEREDWINDOWINFO
+
+        x, y, width, height = place
+        position, size, source = wintypes.POINT(x, y), wintypes.SIZE(width, height), wintypes.POINT(0, 0)
         blend = self._sys.structures[1](AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
-        if not self._act("update", layer.handle, None, ctypes.byref(wintypes.POINT(x, y)), ctypes.byref(wintypes.SIZE(width, height)),
-                         layer.surface.dc, ctypes.byref(wintypes.POINT(0, 0)), 0, ctypes.byref(blend), ULW_ALPHA):
-            layer.shown = None  # try again at the next drawing
+        changed = wintypes.RECT(*dirty) if dirty is not None else None
+        info = UPDATELAYEREDWINDOWINFO(cbSize=ctypes.sizeof(UPDATELAYEREDWINDOWINFO), hdcDst=None, pptDst=ctypes.pointer(position),
+                                       psize=ctypes.pointer(size), hdcSrc=layer.surface.dc, pptSrc=ctypes.pointer(source), crKey=0,
+                                       pblend=ctypes.pointer(blend), dwFlags=ULW_ALPHA,
+                                       prcDirty=ctypes.pointer(changed) if changed is not None else None)
+        if not self._act("update", layer.handle, ctypes.byref(info)):
             raise OSError(f"Windows refused the overlay's picture (error {ctypes.get_last_error()})")
 
     def _redraw_controls(self) -> None:

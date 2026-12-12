@@ -223,8 +223,9 @@ def _covered_and_uncovered(standin, each_step):
 
 def test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_receive_without_it(standin, capsys):
     """The rules check of spec decision 3, beside a program in another process. The same steps run first with no canvas at all,
-    then with one drawing at each step: any message the stand-in receives only with the canvas fails, and so does any message of
-    a failing kind at all. What both runs share (Windows' own, for a newly shown window) is printed for the rules review."""
+    then with one drawing at each step: any message number the stand-in's windows receive only with the canvas fails, and so
+    does any message of a failing kind at all, wherever it appears. What both runs share (Windows' own, for a newly shown
+    window) is printed for the rules review."""
     from leafpeek.platform.win.overlay import WinCanvas
 
     without = _covered_and_uncovered(standin, lambda step: time.sleep(0.1))
@@ -236,11 +237,13 @@ def test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_recei
     finally:
         standin.pump = None
         canvas.close()
-    baseline = {(window, number) for _, window, number in without}
-    only_with = sorted({(window, f"{number:#06x}") for _, window, number in seen if (window, number) not in baseline})
+    # Message numbers, whichever of the stand-in's windows received them: the shell's messages about a newly shown window land on
+    # one window or the other by chance.
+    baseline = {number for _, _, number in without}
+    only_with = sorted({(window, f"{number:#06x}") for _, window, number in seen if number not in baseline})
     failing = [(when, window, FAILING[number]) for when, window, number in seen + without if number in FAILING]
     with capsys.disabled():
-        print(f"\nmessages to the stand-in in both runs: {sorted({(w, f'{n:#06x}') for w, n in baseline}) or 'none'}")
+        print(f"\nmessages to the stand-in in both runs: {sorted(f'{n:#06x}' for n in baseline) or 'none'}")
     assert not only_with, f"received only with the canvas: {only_with}"
     assert not failing, failing
 
@@ -419,3 +422,20 @@ def test_the_overlay_end_to_end_over_the_stand_in_draws_the_toolbar_a_panel_and_
     left, top = round(box.x * scale), round(box.y * scale)
     assert seen["drawing"][top:round((box.y + box.height) * scale), left:round((box.x + box.width) * scale)].any()  # an outline
     assert not [h for h in windows.top_level_windows() if windows.window_class_of(h) == "LeafPeekOverlay"]
+
+
+def test_a_drawing_handed_to_windows_in_part_shows_there_and_leaves_the_rest(standin, canvas):
+    """Only the changed part is drawn again and handed to Windows (`prcDirty`): a button moved between two drawings takes the
+    mouse at its new place, and no longer at its old one, while an unchanged button keeps it."""
+    user32 = _user32()
+    still = Button(600, 400, 80, 30, "still", lambda: None)
+    drawn(canvas, standin, (Button(100, 100, 80, 30, "moved", lambda: None), still))
+    screen = standin.window.screen
+
+    def owner(x, y):
+        return user32.WindowFromPoint(wintypes.POINT(screen.x + x, screen.y + y))
+
+    assert owner(140, 115) == canvas._controls.handle and owner(340, 315) == standin.main
+    drawn(canvas, standin, (Button(300, 300, 80, 30, "moved", lambda: None), still))
+    assert owner(340, 315) == canvas._controls.handle and owner(140, 115) == standin.main
+    assert owner(640, 415) == canvas._controls.handle

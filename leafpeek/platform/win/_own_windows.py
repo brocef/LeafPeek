@@ -55,6 +55,15 @@ class BITMAPINFOHEADER(ctypes.Structure):
                 ("biClrImportant", wintypes.DWORD)]
 
 
+class UPDATELAYEREDWINDOWINFO(ctypes.Structure):
+    """UpdateLayeredWindow's arguments, with `prcDirty`: the part of the bitmap that changed, which alone Windows takes."""
+
+    _fields_ = [("cbSize", wintypes.DWORD), ("hdcDst", wintypes.HDC), ("pptDst", ctypes.POINTER(wintypes.POINT)),
+                ("psize", ctypes.POINTER(wintypes.SIZE)), ("hdcSrc", wintypes.HDC), ("pptSrc", ctypes.POINTER(wintypes.POINT)),
+                ("crKey", wintypes.COLORREF), ("pblend", ctypes.POINTER(BLENDFUNCTION)), ("dwFlags", wintypes.DWORD),
+                ("prcDirty", ctypes.POINTER(wintypes.RECT))]
+
+
 @functools.cache
 def own_windows():
     """user32's functions for the canvas's own windows: register their class, make, place, show, update and destroy them, take
@@ -70,8 +79,7 @@ def own_windows():
     _declare(lib.DefWindowProcW, LRESULT, window, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
     _declare(lib.ShowWindow, wintypes.BOOL, window, ctypes.c_int)
     _declare(lib.SetWindowPos, wintypes.BOOL, window, window, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
-    _declare(lib.UpdateLayeredWindow, wintypes.BOOL, window, wintypes.HDC, point_p, ctypes.POINTER(wintypes.SIZE), wintypes.HDC,
-             point_p, wintypes.COLORREF, ctypes.POINTER(BLENDFUNCTION), wintypes.DWORD)
+    _declare(lib.UpdateLayeredWindowIndirect, wintypes.BOOL, window, ctypes.POINTER(UPDATELAYEREDWINDOWINFO))
     _declare(lib.SetCapture, window, window)
     _declare(lib.ReleaseCapture, wintypes.BOOL)
     _declare(lib.GetMessagePos, wintypes.DWORD)

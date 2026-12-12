@@ -17,7 +17,7 @@ from leafpeek.platform.win.windows import Seen
 
 GAME, COVER, OTHER = 7000, 7100, 7200
 AREA = Rect(100, 50, 400, 300)
-CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindow", "DestroyWindow", "SetCapture"}
+CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindowIndirect", "DestroyWindow", "SetCapture"}
 QUESTIONS = {"GetWindow", "GetWindowLongPtrW", "IsIconic", "IsWindowVisible", "DwmGetWindowAttribute", "look"}
 
 
@@ -73,8 +73,12 @@ class FakeOwn:
         self._record("ShowWindow", handle_of(window), how)
         return 1
 
-    def UpdateLayeredWindow(self, window, *arguments):
-        self._record("UpdateLayeredWindow", handle_of(window))
+    def UpdateLayeredWindowIndirect(self, window, info_ref):
+        info = info_ref._obj
+        dirty = info.prcDirty.contents if info.prcDirty else None
+        self._record("UpdateLayeredWindowIndirect", handle_of(window),
+                     (dirty.left, dirty.top, dirty.right, dirty.bottom) if dirty is not None else None,
+                     (info.pptDst.contents.x, info.pptDst.contents.y, info.psize.contents.cx, info.psize.contents.cy))
         return 1
 
     def DestroyWindow(self, window):
@@ -297,7 +301,7 @@ def test_a_minimized_game_hides_both_windows(made):
     made.state["minimized"] = True
     made.show(GAME_WINDOW, [Box(1, 1, 5, 5)])
     assert [c[1:] for c in made.calls.named("ShowWindow")] == [(made.drawing_window, 0), (made.controls_window, 0)]
-    assert made.calls.named("SetWindowPos", "UpdateLayeredWindow") == []
+    assert made.calls.named("SetWindowPos", "UpdateLayeredWindowIndirect") == []
 
 
 def test_the_game_s_handle_reaches_only_questions_and_every_change_only_our_own_windows(made):
@@ -336,11 +340,11 @@ def test_act_refuses_a_window_not_ours_the_game_anywhere_and_an_insert_after_out
 
 def test_unchanged_shapes_are_not_handed_to_windows_again_even_with_new_actions(made):
     made.show(GAME_WINDOW, [Box(1, 1, 5, 5), Button(10, 10, 50, 20, "b", lambda: None)])
-    assert len(made.calls.named("UpdateLayeredWindow")) == 2
+    assert len(made.calls.named("UpdateLayeredWindowIndirect")) == 2
     made.show(GAME_WINDOW, [Box(1, 1, 5, 5), Button(10, 10, 50, 20, "b", lambda: None)])
-    assert len(made.calls.named("UpdateLayeredWindow")) == 2
+    assert len(made.calls.named("UpdateLayeredWindowIndirect")) == 2
     made.show(GAME_WINDOW, [Box(1, 1, 6, 5), Button(10, 10, 50, 20, "b", lambda: None)])
-    assert [c[1] for c in made.calls.named("UpdateLayeredWindow")][2:] == [made.drawing_window]
+    assert [c[1] for c in made.calls.named("UpdateLayeredWindowIndirect")][2:] == [made.drawing_window]
 
 
 def _lparam(x, y):

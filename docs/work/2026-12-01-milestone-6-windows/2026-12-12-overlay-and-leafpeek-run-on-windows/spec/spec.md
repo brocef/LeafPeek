@@ -164,9 +164,15 @@ point 2); in tests they are fakes (a solid block per letter), so every blend is 
 (fixed width, as the Mac's monospaced font for `Text`), buttons Segoe UI (as the Mac's system font); fonts are made once per
 size and kept until `close()`. Pillow is not added (it is not a dependency).
 
-**Drawing only when something changed.** `show()` redraws and calls `UpdateLayeredWindow` only when the shapes, the window's
-size, the scale or the drag floor (decision 2) changed since the last drawing; otherwise it only places the windows (decision 3). Shapes are frozen
-dataclasses, so comparing them is exact.
+**Drawing only what changed** (lp-mac's decision after step 7, which measured the cost of drawing whole windows). Each window
+keeps its bitmap between drawings. `show()` compares the new shapes with the last ones, place by place in the list, by what
+they look like (a button's action is left out). It draws again only inside the smallest rectangle holding every shape that
+differs, at its old and its new place (`drawing.changed`). Outside that rectangle each pixel has the same shapes over it in the
+same order, so it is unchanged. It then hands Windows only that rectangle (`UpdateLayeredWindowIndirect` with `prcDirty`).
+- The whole picture is drawn when the bitmap is new or resized, or the scale or the drag floor (decision 2) changed.
+- A window that only moved is handed to Windows again without drawing.
+- When nothing changed, it only places the windows (decision 3).
+- A box's and a panel's outline is drawn as four 1-pixel strips, not as a mask the size of the rectangle.
 
 **The declarations (review 1, finding 9).** `_system.py` promises that nothing declared there sends anything to a window, so the
 functions that make or change windows do not go there. They go in a module of their own, `_own_windows.py`, in groups:
@@ -177,7 +183,7 @@ a Mac. Part 1's test that every declared function has its argument and result ty
 `_jobs.py` for its process functions on the same reasoning.
 
 **The game's window only as a question.** Every call that changes a window (`SetWindowPos`, `ShowWindow`,
-`UpdateLayeredWindow`, `DestroyWindow`, `SetCapture`) goes through one method of `WinCanvas`, `_act`, which refuses (raises):
+`UpdateLayeredWindowIndirect`, `DestroyWindow`, `SetCapture`) goes through one method of `WinCanvas`, `_act`, which refuses (raises):
 
 - a target handle the canvas did not make itself;
 - for `SetWindowPos`, an "insert after" that is not one of the canvas's own windows, `HWND_TOPMOST`, `HWND_NOTOPMOST`, or the

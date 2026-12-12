@@ -8,7 +8,7 @@ from pathlib import Path
 LEAFPEEK = Path(__file__).resolve().parents[1] / "leafpeek"
 OVERLAY = LEAFPEEK / "platform" / "win" / "overlay.py"
 DECLARED_IN = LEAFPEEK / "platform" / "win" / "_own_windows.py"
-CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindow", "DestroyWindow", "SetCapture"}
+CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindowIndirect", "DestroyWindow", "SetCapture"}
 
 
 def mentions(tree: ast.AST) -> list[tuple[str, int]]:

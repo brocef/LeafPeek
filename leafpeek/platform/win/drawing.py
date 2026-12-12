@@ -69,27 +69,42 @@ def _fill(target: np.ndarray, rect: Clip, colour: str, alpha: float, clip: Clip)
         _blend(target, left, top, np.ones((bottom - top, right - left), np.float32), colour, alpha, clip)
 
 
-def _edges(width: int, height: int) -> np.ndarray:
-    """A 1-pixel outline of a width × height rectangle, as a mask."""
-    mask = np.zeros((height, width), np.float32)
-    mask[0, :] = mask[-1, :] = mask[:, 0] = mask[:, -1] = 1.0
-    return mask
+def _outline(target: np.ndarray, left: int, top: int, width: int, height: int, colour: str, clip: Clip) -> None:
+    """A 1-pixel outline of a width × height rectangle: four strips that do not overlap, so that each pixel of the outline is
+    laid over once, and the see-through inside is not touched (a large box's inside cost the whole drawing's time)."""
+    right, bottom = left + width, top + height
+    _fill(target, (left, top, right, top + 1), colour, 1.0, clip)
+    if height > 1:
+        _fill(target, (left, bottom - 1, right, bottom), colour, 1.0, clip)
+    if height > 2:
+        _fill(target, (left, top + 1, left + 1, bottom - 1), colour, 1.0, clip)
+        if width > 1:
+            _fill(target, (right - 1, top + 1, right, bottom - 1), colour, 1.0, clip)
+
+
+def _box_rect(shape: Box, scale: float) -> Clip | None:
+    left, top = round(shape.x * scale), round(shape.y * scale)
+    right, bottom = round((shape.x + shape.width) * scale), round((shape.y + shape.height) * scale)
+    return (left, top, right + 1, bottom + 1) if right >= left and bottom >= top else None
 
 
 def _box(target: np.ndarray, shape: Box, scale: float, clip: Clip) -> None:
     """A 1-pixel outline through the rectangle's corners: as the Mac strokes a 1-point path on its edges."""
-    left, top = round(shape.x * scale), round(shape.y * scale)
-    right, bottom = round((shape.x + shape.width) * scale), round((shape.y + shape.height) * scale)
-    if right >= left and bottom >= top:
-        _blend(target, left, top, _edges(right - left + 1, bottom - top + 1), shape.colour, 1.0, clip)
+    rect = _box_rect(shape, scale)
+    if rect is not None:
+        _outline(target, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], shape.colour, clip)
+
+
+def _line_points(shape: Line, scale: float) -> tuple[np.ndarray, np.ndarray]:
+    x1, y1, x2, y2 = (round(v * scale) for v in (shape.x1, shape.y1, shape.x2, shape.y2))
+    steps = max(abs(x2 - x1), abs(y2 - y1))
+    t = np.linspace(0.0, 1.0, steps + 1)
+    return np.rint(x1 + t * (x2 - x1)).astype(int), np.rint(y1 + t * (y2 - y1)).astype(int)
 
 
 def _line(target: np.ndarray, shape: Line, scale: float, clip: Clip) -> None:
     """One pixel at every step between the ends along the longer direction, ends included; no smoothing."""
-    x1, y1, x2, y2 = (round(v * scale) for v in (shape.x1, shape.y1, shape.x2, shape.y2))
-    steps = max(abs(x2 - x1), abs(y2 - y1))
-    t = np.linspace(0.0, 1.0, steps + 1)
-    xs, ys = np.rint(x1 + t * (x2 - x1)).astype(int), np.rint(y1 + t * (y2 - y1)).astype(int)
+    xs, ys = _line_points(shape, scale)
     left, top = int(xs.min()), int(ys.min())
     mask = np.zeros((int(ys.max()) - top + 1, int(xs.max()) - left + 1), np.float32)
     mask[ys - top, xs - left] = 1.0
@@ -107,12 +122,19 @@ def _pixels(size: float, scale: float) -> int:
     return max(1, round(size * scale))
 
 
-def _text(target: np.ndarray, shape: Text, scale: float, measure: Measure, coverage: Coverage, clip: Clip) -> None:
-    """Its backing of the text's measured size, then the letters in its colour; its top-left, or with `right` its top-right,
-    at (x, y)."""
+def _text_rect(shape: Text, scale: float, measure: Measure) -> tuple[int, Clip]:
+    """Its font's height in pixels, and the rectangle of its backing, where its letters lie too."""
     size = _pixels(shape.size, scale)
     width, height = measure(shape.text, FIXED, size)
     left, top = round(shape.x * scale) - (width if shape.right else 0), round(shape.y * scale)
+    return size, (left, top, left + width, top + height)
+
+
+def _text(target: np.ndarray, shape: Text, scale: float, measure: Measure, coverage: Coverage, clip: Clip) -> None:
+    """Its backing of the text's measured size, then the letters in its colour; its top-left, or with `right` its top-right,
+    at (x, y)."""
+    size, (left, top, right, bottom) = _text_rect(shape, scale, measure)
+    width, height = right - left, bottom - top
     backing, alpha = (shape.background, 1.0) if shape.background else BACKING
     _fill(target, (left, top, left + width, top + height), backing, alpha, clip)
     _letters(target, shape.text, FIXED, size, left, top, shape.colour, coverage, clip)
@@ -128,7 +150,7 @@ def _panel(target: np.ndarray, rect: Clip, background: tuple[str, float], clip: 
     _fill(target, rect, *background, clip)
     left, top, right, bottom = rect
     if right > left and bottom > top:
-        _blend(target, left, top, _edges(right - left, bottom - top), BORDER, 1.0, clip)
+        _outline(target, left, top, right - left, bottom - top, BORDER, clip)
 
 
 def _button(target: np.ndarray, shape: Button, scale: float, measure: Measure, coverage: Coverage, clip: Clip) -> None:
@@ -162,9 +184,50 @@ def _drawn(target: np.ndarray, shape: Any, scale: float, measure: Measure, cover
         _text(target, shape, scale, measure, coverage, clip)
 
 
-def _empty(size: tuple[int, int]) -> tuple[np.ndarray, Clip]:
+def _empty(size: tuple[int, int], into: np.ndarray | None = None, area: Clip | None = None) -> tuple[np.ndarray, Clip]:
+    """The bitmap to draw on, and where: a new see-through one, or `into` with `area` (all of it, without one) made see-through
+    again, to be drawn again inside `area` only."""
     width, height = size
-    return np.zeros((height, width, 4), np.uint8), (0, 0, width, height)
+    whole = (0, 0, width, height)
+    if into is None:
+        return np.zeros((height, width, 4), np.uint8), whole
+    clip = _within(whole, *(area or whole)) or (0, 0, 0, 0)
+    into[clip[1]:clip[3], clip[0]:clip[2]] = 0
+    return into, clip
+
+
+def bounds(shape: Any, scale: float, measure: Measure) -> Clip | None:
+    """The rectangle outside which a shape changes no pixel, in pixels of the bitmap; None if it draws nothing. A dialog's
+    contents are cut to its rectangle, and a button's text to the button."""
+    if isinstance(shape, (Button, Dialog)):
+        return rect_of(shape, scale)
+    if isinstance(shape, Box):
+        return _box_rect(shape, scale)
+    if isinstance(shape, Line):
+        xs, ys = _line_points(shape, scale)
+        return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    if isinstance(shape, Text):
+        return _text_rect(shape, scale, measure)[1]
+    return None
+
+
+def changed(old: Sequence[Any], new: Sequence[Any], scale: float, measure: Measure,
+            same: Callable[[Any, Any], bool]) -> Clip | None:
+    """The smallest rectangle holding every shape that differs between two drawings of one window, old and new, compared place
+    by place in the list (`same` says whether two shapes look alike); None if none differs. Outside it, each pixel has the same
+    shapes over it in the same order in both drawings, so it is unchanged; inside it, the picture must be drawn again."""
+    found: list[Clip] = []
+    for index in range(max(len(old), len(new))):
+        before, after = old[index] if index < len(old) else None, new[index] if index < len(new) else None
+        if before is not None and after is not None and same(before, after):
+            continue
+        for shape in (before, after):
+            rect = bounds(shape, scale, measure) if shape is not None else None
+            if rect is not None and rect[0] < rect[2] and rect[1] < rect[3]:
+                found.append(rect)
+    if not found:
+        return None
+    return min(r[0] for r in found), min(r[1] for r in found), max(r[2] for r in found), max(r[3] for r in found)
 
 
 def painted(buttons: Sequence[Button]) -> list[Button]:
@@ -172,22 +235,24 @@ def painted(buttons: Sequence[Button]) -> list[Button]:
     return list(reversed(buttons)) if TOP_FIRST else list(buttons)
 
 
-def picture(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage) -> np.ndarray:
+def picture(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage,
+            into: np.ndarray | None = None, area: Clip | None = None) -> np.ndarray:
     """The drawing window's picture, `size` (width, height) in screen pixels: its boxes, lines and texts in order. Buttons and
-    the dialog are the controls window's (`controls`)."""
-    target, clip = _empty(size)
+    the dialog are the controls window's (`controls`). Given `into`, the last picture, it is drawn again there inside `area`
+    only, and the rest is kept: the same pixels as drawing it whole, when nothing changed outside `area` (`changed`)."""
+    target, clip = _empty(size, into, area)
     for shape in shapes:
         _drawn(target, shape, scale, measure, coverage, clip)
     return target
 
 
 def controls(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage,
-             floor: int = 0) -> np.ndarray:
+             floor: int = 0, into: np.ndarray | None = None, area: Clip | None = None) -> np.ndarray:
     """The controls window's picture: every button outside a dialog, then the dialog (its background and border, then its boxes,
     lines and texts where they are, then its buttons), all cut to the dialog's rectangle. Every other pixel is see-through, so
     clicks there reach the game. With `floor` above 0 (a drag under way, spec decision 2), every pixel whose alpha is below it is
-    black at that alpha, so that Windows sends this window the mouse wherever it goes."""
-    target, clip = _empty(size)
+    black at that alpha, so that Windows sends this window the mouse wherever it goes. `into` and `area` as for `picture`."""
+    target, clip = _empty(size, into, area)
     shapes = list(shapes)
     for button in painted([s for s in shapes if isinstance(s, Button)]):
         _button(target, button, scale, measure, coverage, clip)
@@ -201,6 +266,6 @@ def controls(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure
             for button in painted([s for s in dialog.contents if isinstance(s, Button)]):
                 _button(target, button, scale, measure, coverage, inside)
     if floor > 0:
-        below = target[..., 3] < floor
-        target[below] = (0, 0, 0, floor)
+        region = target[clip[1]:clip[3], clip[0]:clip[2]]
+        region[region[..., 3] < floor] = (0, 0, 0, floor)
     return target

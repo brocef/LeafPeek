@@ -312,7 +312,8 @@ another program.
 shown and hidden between them, first with no canvas at all and then with a canvas drawing at each step. It fails on any (window,
 message) pair the stand-in receives only with the canvas, and on any message of a failing kind in either run. What both runs
 share is printed for the rules review: `WM_GETICON` (0x007F) and 0xC0EB, to the cover and in one run also to the main window,
-in the run without a canvas too.
+in the run without a canvas too. At lp-mac's request (below), it now compares message numbers received by either of the
+stand-in's windows, not (window, message) pairs.
 
 **2a. The hang is not reproduced, and nothing waited on our thread.** Probes in the scratch folder (outside the repository) made
 a canvas over the stand-in and asked it to quit without taking any messages meanwhile. Two orders were tried: stand-in started
@@ -358,7 +359,7 @@ to be our thread.
   - the 100 ms the follow-up names is reached only with both windows changing and several new texts at once;
   - with the settings window closed, the longest is about 35 to 40 ms.
 
-**Step 8 waits for lp-mac's decision on these numbers.**
+**lp-mac's decision:** draw again only what changed, below.
 
 ## Step 7: the overlay end to end without plugins
 
@@ -374,3 +375,91 @@ the same guard):
 
 With part 1's test_win_own_window, the live files give 21 passed, twice. **The game was not open, so step 7's checks over the
 game are left to QA.**
+
+## Drawing only what changed (lp-mac's decision on 2b)
+
+lp-mac decided on (b): draw again only what changed, and hand Windows only that part. The reason was the processor time taken
+from the game's PC (about 10 drawings a second at about 35 ms each), not the 100 ms line. Targets, at 2560 × 1440 with real
+text: the drawing window's usual drawing under 10 ms with the settings window closed, and the worst case (the settings window
+opening, with new texts) under 50 ms.
+
+**What changed:**
+- `drawing.py`:
+  - `bounds(shape, scale, measure)`: the rectangle outside which a shape changes no pixel. A box's outline reaches one pixel
+    past its far corner; a text's is its backing; a button's and a dialog's are their rectangles, since what is inside them
+    is cut to them.
+  - `changed(old, new, scale, measure, same)`: the smallest rectangle holding every shape that differs, compared place by
+    place in the list, at its old and new place.
+  - `picture` and `controls` take `into` (the kept bitmap) and `area`. They make the area see-through again and draw every
+    shape cut to it. Drawing already cut every shape to a rectangle, and a pixel depends only on the shapes over it, so this
+    needed no change to how shapes are drawn. The drag floor is applied inside the area only.
+- `overlay.py`:
+  - `_redraw` keeps each window's last shapes, draws the changed area into the kept bitmap, and hands Windows that area.
+  - The whole picture is drawn when the bitmap is new or resized, or the scale or the floor changed. A window that only moved
+    is handed to Windows again without drawing.
+  - `_act`'s "update" is now `UpdateLayeredWindowIndirect` (declared in `_own_windows.py` with its structure, in place of
+    `UpdateLayeredWindow`), with `prcDirty` set to the area.
+  - A drawing whose update fails is drawn whole the next time.
+- **The profile showed one further cost**, which drawing only what changed would not have removed: a `Box` is a 1-pixel
+  outline, but it was blended as a mask the size of the whole rectangle. The run's boxes include 960 × 532 and 1120 × 132, so
+  this was 107 of the 151 ms that five full-size pictures took. Outlines (boxes, and the border of buttons and the settings
+  window) are now four 1-pixel strips that do not overlap: each pixel gets exactly the blends it got before.
+
+**Tests:**
+- `tests/test_win_drawing.py`:
+  - The changed area is exactly the union, for a changed text, an added or removed shape, two shapes changing places, scale 2,
+    buttons and a dialog, and a right-aligned text.
+  - For 6 random sequences of 25 drawings each, at scales 1 and 1.5, both windows drawn again in parts equal both drawn
+    whole, pixel for pixel. The sequences change, add, remove and swap boxes, lines, texts and buttons, add and remove a
+    dialog with contents, and turn the floor on and off.
+  - Drawing inside an area leaves every pixel outside it as it was.
+  - The four strips equal the old one-mask outline, for 8 sizes and 3 clips.
+- Each test was checked against a broken version, in the scratch folder:
+  - `changed` forgetting old places, and a box's bounds one pixel short: the parts-equal-whole test fails for 6 of 6 seeds.
+  - An outline marking its last corner: the outline test fails.
+- `tests/test_win_overlay_logic.py`: the fake records each update's changed area.
+- `tests/platform_contract/test_win_overlay.py`: a button moved between two drawings takes the mouse at its new place and no
+  longer at its old one (`WindowFromPoint`), and an unchanged button keeps it. So Windows shows an update handed in part.
+
+**Before and after.** A real `play()` ran for 40 seconds over the stand-in, as for 2b, with the settings window opened halfway.
+Every drawing's shapes were kept. That sequence was then drawn again at 2560 × 1440 with real GDI text, each way with its own
+text cache:
+- Before: whole windows, outlines as one mask.
+- After: only what changed.
+Times are per drawing, both windows; the medians are of drawings that drew anything.
+
+| | before | after |
+|---|---|---|
+| settings window closed: median, 99th percentile, longest | 28.4, 28.8, 29.1 ms | 1.6, 2.0, 6.3 ms |
+| settings window open: median, 99th percentile, longest | 27.5, 37.8, 49.2 ms | 1.7, 2.3, 2.9 ms |
+| the settings window opening | 42.1 ms | 25.2 ms |
+| the first drawing, every text new | 32.9 ms | 10.8 ms |
+
+Both targets are met. Over the stand-in, the longest time the main thread was outside `Canvas.wait` went from 28 to 10.5 ms.
+
+**`prcDirty` helps, but only a little in absolute terms** (200 updates each, on our own windows; at the game's size, our
+controls window placed off every monitor):
+
+| | whole | a 200 × 40 part |
+|---|---|---|
+| 1000 × 700, over the stand-in | 0.076 ms median, 0.248 ms slowest | 0.031 ms median, 0.094 ms slowest |
+| 2560 × 1440 | 0.278 ms median, 3.448 ms slowest | 0.063 ms median, 0.112 ms slowest |
+
+The saving that mattered was in our own drawing; Windows' part was already small. `prcDirty` is kept, since it costs one
+structure.
+
+**In passing:**
+- Part 1's comment 20261212T164523Z.md had been committed with Windows line endings, and now has plain ones.
+- `tests/test_win_drawing.py`'s `over` docstring had a tab and a bell character where backticks belonged, from a PowerShell
+  string in step 3. Fixed.
+
+The subset and the live files after this change are below, with the commit.
+
+**Checks after this change:**
+- The plan's subset, with test_overlay, test_settings_window and test_host: 378 passed, 12 skipped. check-rules exits 0.
+- The live files (test_win_overlay with part 1's test_win_own_window): 22 passed in three runs.
+- Two other runs were disturbed by the owner working at the PC:
+  - Once, Windows' Alt+Tab switcher (class `XamlExplorerHostIslandWindow`, title "Task Switching") came to the front over the
+    stand-in. The drag-floor test then found that window under the point, and two teardowns found the foreground changed.
+  - Once, the browser came to the front.
+- LeafPeek sends no keys, and the foreground check is there to notice exactly such changes.

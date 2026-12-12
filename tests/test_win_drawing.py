@@ -35,7 +35,7 @@ def bgra(colour, alpha=1.0):
 
 
 def over(top, alpha, under):
-    """	op at lpha laid over the premultiplied pixel under, rounded as the module rounds."""
+    """`top` at `alpha` laid over the premultiplied pixel `under`, rounded as the module rounds."""
     return tuple(a + round(b * (1 - alpha)) for a, b in zip(bgra(top, alpha), under))
 
 
@@ -154,3 +154,121 @@ def test_with_the_drag_floor_every_pixel_has_at_least_its_alpha_and_the_shapes_a
     drawn = without[..., 3] > 0
     assert (floored[drawn] == without[drawn]).all() and (floored[~drawn] == (0, 0, 0, 1)).all()
     assert (controls(floor=3)[..., 3] == 3).all()
+
+
+# Drawing only what changed (lp-mac's decision after step 7)
+
+
+def same(a, b):
+    return a == b
+
+
+def old_outline(target, left, top, width, height, colour, clip):
+    """The outline as it was drawn before: one mask the size of the whole rectangle."""
+    mask = np.zeros((height, width), np.float32)
+    mask[0, :] = mask[-1, :] = mask[:, 0] = mask[:, -1] = 1.0
+    drawing._blend(target, left, top, mask, colour, 1.0, clip)
+
+
+@pytest.mark.parametrize("width, height", [(1, 1), (1, 2), (1, 5), (2, 1), (2, 2), (3, 3), (7, 4), (40, 30)])
+def test_an_outline_in_four_strips_is_the_outline_drawn_as_one_mask(width, height):
+    under = np.full((50, 60, 4), (10, 20, 30, 128), np.uint8)
+    for clip in [(0, 0, 60, 50), (3, 2, 20, 9), (12, 11, 60, 50)]:
+        strips, mask = under.copy(), under.copy()
+        drawing._outline(strips, 10, 10, width, height, "#a0b0c0", clip)
+        old_outline(mask, 10, 10, width, height, "#a0b0c0", clip)
+        assert np.array_equal(strips, mask), clip
+
+
+def test_the_area_drawn_again_is_exactly_the_union_of_the_old_and_new_shapes_that_differ():
+    box, line, text = Box(10, 10, 30, 20), Line(100, 100, 140, 90), Text(200, 50, "abc", size=12)
+    moved = Text(220, 60, "abcd", size=12)
+    assert drawing.changed([box, line, text], [box, line, text], 1.0, measure, same) is None
+    # one text changed: its old rectangle (200..224 x 50..62) and its new one (220..252 x 60..72)
+    assert drawing.changed([box, line, text], [box, line, moved], 1.0, measure, same) == (200, 50, 252, 72)
+    # a shape added at the end, and one taken away: only that shape
+    assert drawing.changed([box], [box, line], 1.0, measure, same) == (100, 90, 141, 101)
+    assert drawing.changed([box, line], [box], 1.0, measure, same) == (100, 90, 141, 101)
+    # two shapes changing places: both, old and new places, since what lies on top may change
+    assert drawing.changed([box, line], [line, box], 1.0, measure, same) == (10, 10, 141, 101)
+    # a box's outline reaches one pixel past its far corner; at scale 2 everything doubles
+    assert drawing.changed([], [box], 1.0, measure, same) == (10, 10, 41, 31)
+    assert drawing.changed([], [box], 2.0, measure, same) == (20, 20, 81, 61)
+    # buttons and the dialog: their rectangles (contents are cut to them)
+    button, dialog = Button(5, 5, 50, 20, "b", lambda: None), Dialog(100, 100, 200, 150, (Text(120, 120, "in"),))
+    assert drawing.changed([button], [button, dialog], 1.0, measure, same) == (100, 100, 300, 250)
+    assert drawing.bounds(Text(300, 40, "xy", size=10, right=True), 1.0, measure) == (284, 40, 300, 50)
+
+
+def _drawings(rng):
+    """A random list of drawings of both windows' shapes: each drawing changes, adds, takes away or moves a few shapes."""
+    def shape(kind):
+        x, y = int(rng.integers(-20, 380)), int(rng.integers(-20, 280))
+        if kind == 0:
+            return Box(x, y, int(rng.integers(0, 120)), int(rng.integers(0, 90)), "#33cc66")
+        if kind == 1:
+            return Line(x, y, x + int(rng.integers(-60, 60)), y + int(rng.integers(-60, 60)), "#ff8800")
+        if kind == 2:
+            return Text(x, y, "t" * int(rng.integers(0, 9)), size=int(rng.integers(8, 20)),
+                        background="#102030" if rng.random() < 0.3 else None, right=bool(rng.random() < 0.3))
+        return Button(x, y, int(rng.integers(10, 90)), int(rng.integers(10, 30)), "b" * int(rng.integers(0, 6)), lambda: None,
+                      detail="d" if rng.random() < 0.3 else "")
+
+    def dialog():
+        x, y = int(rng.integers(0, 200)), int(rng.integers(0, 150))
+        return Dialog(x, y, int(rng.integers(40, 220)), int(rng.integers(40, 160)),
+                      tuple(shape(int(rng.integers(0, 4))) for _ in range(int(rng.integers(0, 6)))))
+
+    shapes = [shape(int(rng.integers(0, 4))) for _ in range(12)]
+    found = []
+    for _ in range(25):
+        shapes = list(shapes)
+        for _ in range(int(rng.integers(0, 4))):
+            what = rng.random()
+            if what < 0.5 and shapes:
+                shapes[int(rng.integers(0, len(shapes)))] = shape(int(rng.integers(0, 4)))
+            elif what < 0.7:
+                shapes.insert(int(rng.integers(0, len(shapes) + 1)), shape(int(rng.integers(0, 4))))
+            elif what < 0.85 and shapes:
+                shapes.pop(int(rng.integers(0, len(shapes))))
+            elif len(shapes) > 1:
+                i, j = (int(v) for v in rng.choice(len(shapes), 2, replace=False))
+                shapes[i], shapes[j] = shapes[j], shapes[i]
+        with_dialog = [s for s in shapes if not isinstance(s, Dialog)]
+        if rng.random() < 0.5:
+            with_dialog.insert(int(rng.integers(0, len(with_dialog) + 1)), dialog())
+        found.append(with_dialog)
+    return found
+
+
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_a_picture_drawn_again_only_where_it_changed_equals_one_drawn_whole(seed, scale):
+    rng = np.random.default_rng(seed)
+    kept_picture, kept_controls, last = None, None, None
+    for shapes in _drawings(rng):
+        plain = [s for s in shapes if isinstance(s, (Box, Line, Text))]
+        controls_shapes = [s for s in shapes if isinstance(s, (Button, Dialog))]
+        floor = 1 if rng.random() < 0.2 else 0
+        whole_picture = drawing.picture(plain, SIZE, scale, measure, coverage)
+        whole_controls = drawing.controls(controls_shapes, SIZE, scale, measure, coverage, floor)
+        if last is None:
+            kept_picture, kept_controls = whole_picture.copy(), whole_controls.copy()
+        else:
+            area = drawing.changed(last[0], plain, scale, measure, same)
+            if area is not None:
+                drawing.picture(plain, SIZE, scale, measure, coverage, into=kept_picture, area=area)
+            area = drawing.changed(last[1], controls_shapes, scale, measure, same) if floor == last[2] else (0, 0, *SIZE)
+            if area is not None:
+                drawing.controls(controls_shapes, SIZE, scale, measure, coverage, floor, into=kept_controls, area=area)
+        assert np.array_equal(kept_picture, whole_picture)
+        assert np.array_equal(kept_controls, whole_controls)
+        last = (plain, controls_shapes, floor)
+
+
+def test_drawing_again_inside_an_area_leaves_every_pixel_outside_it_as_it_was():
+    kept = np.full((SIZE[1], SIZE[0], 4), 7, np.uint8)
+    drawing.picture([Box(0, 0, 399, 299)], SIZE, 1.0, measure, coverage, into=kept, area=(50, 40, 120, 90))
+    outside = np.ones(kept.shape[:2], bool)
+    outside[40:90, 50:120] = False
+    assert (kept[outside] == 7).all() and (kept[40:90, 50:120] == 0).all()  # the box's outline lies outside the area

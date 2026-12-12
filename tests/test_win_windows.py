@@ -100,7 +100,7 @@ def test_every_system_function_has_its_result_and_argument_types_declared():
 
     own = _own_windows.own_windows()
     for name in ("RegisterClassExW", "UnregisterClassW", "CreateWindowExW", "DestroyWindow", "DefWindowProcW", "ShowWindow",
-                 "SetWindowPos", "UpdateLayeredWindow", "SetCapture", "GetMessagePos", "MsgWaitForMultipleObjects",
+                 "SetWindowPos", "UpdateLayeredWindowIndirect", "SetCapture", "GetMessagePos", "MsgWaitForMultipleObjects",
                  "PeekMessageW", "TranslateMessage", "DispatchMessageW", "LoadCursorW"):
         function = getattr(own, name)
         assert function.restype is not None and function.argtypes is not None, name  # GetMessagePos takes none
