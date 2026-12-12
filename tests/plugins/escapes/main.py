@@ -1,5 +1,5 @@
-"""Like `orphans`, but its program starts in a session of its own, so it is not in this plugin's process group and the host never
-signals it. That program writes "child still here" on the plugin's standard error every 0.1 seconds and ends by itself after 5
+"""Like `orphans`, but its program leaves this plugin's group on purpose (a session of its own on POSIX; on Windows, out of the
+job with CREATE_BREAKAWAY_FROM_JOB), so the host never ends it. That program writes "child still here" on the plugin's standard error every 0.1 seconds and ends by itself after 5
 seconds. The plugin crashes with exit code 4 on the click `crash` and ends politely on `goodbye`;
 it ends by itself after 30 seconds."""
 
@@ -29,7 +29,8 @@ while time.monotonic() < end:
 
 hello = json.loads(sys.stdin.readline())
 folder = Path(hello["data_folder"])
-subprocess.Popen([sys.executable, "-c", CHILD, str(folder)], start_new_session=True)
+leave = {"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB} if os.name == "nt" else {"start_new_session": True}
+subprocess.Popen([sys.executable, "-c", CHILD, str(folder)], **leave)
 end = time.monotonic() + 5
 while not (folder / "pids").exists() and time.monotonic() < end:
     time.sleep(0.01)

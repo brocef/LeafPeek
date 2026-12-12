@@ -53,6 +53,33 @@ POSIX-only tests and the live one), three runs in a row; `check-rules` exit 0. N
 `leafpeek.platform.win.processes` and `_jobs` on the Mac (both import only `ctypes`, `wintypes`, `signal` and
 `subprocess` at module level).
 
+## Step 3: plugins through `Child`
+
+- `leafpeek/host/plugins.py`: `_Process` starts its program with `platform.processes().start(...)`; `running` is
+  `Child.running()`; `end` waits for it to end by itself until `until`, then `end_all()` (today's "already collected"
+  warning when it returns `False`), then `wait(ENDED_WAIT)` with `ENDED_WAIT = 5.0`. When that returns `None`, a warning
+  naming the plugin is logged once and `how_it_ended()` says "could not be ended: still running 5 seconds after it was ended".
+  `_end_group` and the imports of `signal` and `waitid`/`killpg` go. `_say`'s `previous.join` has the limit
+  `OUTPUT_WAIT + 1`.
+- `tests/test_os_boundary.py`: the six host/plugins.py entries leave `ALLOWED`. New: the start rule (`subprocess.Popen`
+  outside leafpeek/platform/, and `subprocess.run`/`call`/`check_call`/`check_output` without `timeout=`), with
+  desktop.py's one `Popen` as its only allowed site (part 3), and made-up cases. Nothing else in leafpeek/ was found.
+- `tests/test_plugins.py`: `alive` comes from tests/system_help.py, so the file no longer sends Ctrl+C on Windows (L). The two
+  process-group tests patch `leafpeek.platform.posix.os.killpg` and are skipped on Windows with the plan's reason.
+  `test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs` is **not** skipped on Windows, unlike the plan
+  says: only its `killpg` spy and that assertion are POSIX-only, so the rest (the run and its programs are ended) is checked on
+  Windows too. Its clean-up ends what is left with `Child.end_all()` and `wait(5)`; the `os.getpgid`/`os.kill` loop
+  goes. `/dev/null` is now `os.devnull` (N, moved here from step 6 so that the file passes at this step). New:
+  `test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goes_on` (a stand-in `Child` whose `wait`
+  always returns `None`, with `ENDED_WAIT` lowered to 0.5 s).
+- `tests/plugins/escapes/main.py`: leaves its group by system (`CREATE_BREAKAWAY_FROM_JOB` on Windows).
+
+Windows: test_plugins.py, test_processes.py and test_os_boundary.py in a hidden console of their own, with no time limit per
+test: 101 passed, 4 skipped. The five tests that hung before (K) pass. The whole suite file by file, compared with the baseline:
+no test that passed before fails except
+`test_debugger::test_with_everything_off_the_debugger_draws_nothing_and_keeps_running` (the race of decision 9, step 9), and
+test_plugins.py now runs in full (it was left out of the baseline): 82 files, 1845 passed, 232 skipped, 17 failed, 1 error.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

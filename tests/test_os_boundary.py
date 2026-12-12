@@ -150,12 +150,6 @@ ALLOWED = {
     ("frames/recording.py", "platform module"): 2,  # the header's platform and system, to become platform.here(): part 2
     ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
     ("host/logs.py", "sys.platform"): 1,
-    ("host/plugins.py", "os.killpg"): 2,  # ending a plugin and what it started: part 2 (a job object on Windows)
-    ("host/plugins.py", "os.P_*/os.W*"): 2,
-    ("host/plugins.py", "os.waitid"): 3,
-    ("host/plugins.py", "probe of os"): 2,
-    ("host/plugins.py", "signal.SIG*"): 1,
-    ("host/plugins.py", "start_new_session="): 1,
     ("host/process.py", "probe of signal"): 1,  # stopping cleanly: part 2
     ("host/process.py", "signal.SIG*"): 5,
     ("tools/browser_app.py", "signal.SIG*"): 3,
@@ -224,6 +218,66 @@ def test_what_is_not_system_specific_is_not_a_site():
     assert sites_in("import os\ngetattr(os, \"path\")\n") == Counter()  # getattr without a default asks nothing of the system
     assert sites_in("from leafpeek.platform.base import Size\n") == Counter()
     assert sites_in("platform = 'mac'\nplatform.upper()\n") == Counter()
+
+
+# The start rule (spec decision 2 of "LeafPeek's tests pass on Windows"): every program LeafPeek starts goes through the
+# platform layer's `Child`, whose `wait` has no default, so nothing waits for a program without a limit.
+RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.check_call", "subprocess.check_output"}
+# (file under leafpeek/, kind): how many lines. Do not add to it.
+STARTS_ALLOWED = {
+    ("desktop.py", "subprocess.Popen"): 1,  # opening a file or folder for the player: part 3 moves it to processes().start
+}
+
+
+def starts_in(source: str) -> Counter:
+    """How many lines of a file start a program with `subprocess.Popen`, or run one with no `timeout=`."""
+    finder = _Finder()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = finder._dotted(node.func)
+            if name == "subprocess.Popen":
+                found.add((node.lineno, name))
+            elif name in RUNNERS and not any(keyword.arg == "timeout" for keyword in node.keywords):
+                found.add((node.lineno, f"{name} without timeout="))
+    return Counter(kind for _, kind in found)
+
+
+def starts(root=LEAFPEEK) -> Counter:
+    found = Counter()
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative.startswith("platform/"):
+            continue
+        for kind, count in starts_in(path.read_text(encoding="utf-8")).items():
+            found[(relative, kind)] = count
+    return found
+
+
+def test_programs_are_started_only_through_the_platform_layer_and_waited_for_with_a_limit():
+    assert starts() == Counter(STARTS_ALLOWED), "start programs with leafpeek.platform.processes().start, and give every run a timeout="
+
+
+def test_every_form_of_a_start_is_found():
+    assert starts_in("import subprocess\nsubprocess.Popen(['x'])\n") == Counter({"subprocess.Popen": 1})
+    assert starts_in("from subprocess import Popen as P\nP(['x'])\n") == Counter({"subprocess.Popen": 1})
+    assert starts_in("import subprocess\nsubprocess.run(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
+    assert starts_in("import subprocess as s\ns.check_output(['x'])\ns.call(['x'])\n") == \
+        Counter({"subprocess.check_output without timeout=": 1, "subprocess.call without timeout=": 1})
+    assert starts_in("import subprocess\nsubprocess.run(['x'], timeout=5)\n") == Counter()
+    assert starts_in("import subprocess\nsubprocess.PIPE\n") == Counter()
+
+
+def test_starts_in_the_platform_layer_are_not_counted(tmp_path):
+    (tmp_path / "host").mkdir()
+    (tmp_path / "host" / "new.py").write_text("import subprocess\nsubprocess.Popen(['x'])\n", encoding="utf-8")
+    (tmp_path / "platform").mkdir()
+    (tmp_path / "platform" / "ok.py").write_text("import subprocess\nsubprocess.Popen(['x'])\n", encoding="utf-8")
+    assert starts(tmp_path) == Counter({("host/new.py", "subprocess.Popen"): 1})
 
 
 def test_files_in_the_platform_layer_are_not_counted(tmp_path):

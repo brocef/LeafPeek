@@ -3,7 +3,6 @@
 import errno
 import json
 import os
-import signal
 import sys
 import threading
 import time
@@ -17,6 +16,8 @@ from leafpeek.engine.subscriptions import Subscriptions
 from leafpeek.host import plugins as host
 from leafpeek.overlay import Text
 from leafpeek.plugin import same_name, set_aside
+from leafpeek.platform import posix
+from system_help import alive
 
 FOLDER = Path(__file__).parent / "plugins"
 STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible": True}}, "areas": {}, "scale": 1, "text_size": 1.0}
@@ -60,15 +61,8 @@ def wait_for(true, seconds=10.0):
         time.sleep(0.02)
 
 
-def alive(pid):
-    """Whether a process is still running; it is only asked, never signalled (signal 0)."""
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+POSIX_GROUP = pytest.mark.skipif(os.name == "nt", reason="tests the POSIX process group; the job object has its own tests in "
+                                                         "test_processes.py")
 
 
 def pids_of(tmp_path, name):
@@ -247,7 +241,7 @@ def test_a_click_that_is_not_a_button_goes_to_on_click_and_a_button_wins():
     plugin, pressed, asked = Plugin(), [], []
     plugin.draw(lambda state: [Row(Button("search Opal", lambda: pressed.append(1)))])
     plugin.on_click(asked.append)
-    plugin._out = open("/dev/null", "w")
+    plugin._out = open(os.devnull, "w", encoding="utf-8")
     plugin.receive({"type": "state", "time": 0.0, "values": {}, "areas": {}, "scale": 1.0, "text_size": 1.0})
     plugin.receive({"type": "click", "id": "search Opal"})
     plugin.receive({"type": "click", "id": "search Blue Potion"})
@@ -532,6 +526,7 @@ def test_ending_politely_ends_the_programs_too(start, tmp_path, how):
         assert log_of(tmp_path, "orphans").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
 
 
+@POSIX_GROUP
 def test_the_group_is_ended_only_while_its_leader_is_unreaped(start, tmp_path, monkeypatch):
     """Criterion 5: the group's number is the run's own only while its program has not been reaped."""
     real, calls = os.killpg, []
@@ -545,7 +540,7 @@ def test_the_group_is_ended_only_while_its_leader_is_unreaped(start, tmp_path, m
         calls.append((number, unreaped))
         return real(number, sig)
 
-    monkeypatch.setattr(host.os, "killpg", spy)
+    monkeypatch.setattr(posix.os, "killpg", spy)
     plugins, _ = start("orphans", "good")
     orphans, good = plugins.all
     until(plugins, lambda: (tmp_path / "orphans" / "pids").exists() and row(good))
@@ -557,11 +552,12 @@ def test_the_group_is_ended_only_while_its_leader_is_unreaped(start, tmp_path, m
     assert {number for number, _ in calls} == {first, second}
 
 
+@POSIX_GROUP
 def test_a_program_collected_behind_the_host_s_back_is_not_signalled(start, monkeypatch, caplog):
     """Plan review 1, edit 1: once something else has reaped the program, its number may be another's, so nothing is signalled."""
     caplog.set_level("INFO", "leafpeek")
     calls = []
-    monkeypatch.setattr(host.os, "killpg", lambda number, sig: calls.append(number))
+    monkeypatch.setattr(posix.os, "killpg", lambda number, sig: calls.append(number))
     plugins, _ = start("good")
     good = plugins.all[0]
     until(plugins, lambda: row(good))
@@ -600,7 +596,8 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
     """The item "end a plugin's program when the host fails to finish starting it", criteria 1 to 5. The `which`-th of the run's
     three threads cannot start: the first is the writer (so `hello` is never written), the third reads standard error (the writer
     and reader run, and the plugin has started its two other programs)."""
-    real_start, real_init, real_killpg = threading.Thread.start, host._Process.__init__, os.killpg
+    real_start, real_init = threading.Thread.start, host._Process.__init__
+    real_killpg = getattr(os, "killpg", None)  # POSIX only: the spy below is for the process group
     counted, runs, calls = [0], [], []
 
     def failing_start(thread):
@@ -627,7 +624,8 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
 
     monkeypatch.setattr(threading.Thread, "start", failing_start)
     monkeypatch.setattr(host._Process, "__init__", kept_init)
-    monkeypatch.setattr(host.os, "killpg", spy)
+    if real_killpg is not None:
+        monkeypatch.setattr(posix.os, "killpg", spy)
     try:
         plugins, _ = start("orphans")
         plugin = plugins.all[0]
@@ -638,24 +636,18 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
         if which == 3:
             pids = pids_of(tmp_path, "orphans")
             wait_for(lambda: not any(alive(pid) for pid in pids), 2)
-        assert calls == [(program.pid, True)]
+        if real_killpg is not None:
+            assert calls == [(program.pid, True)]
         wait_for(lambda: not [t for t in threads_of("orphans") if t.name == "leafpeek plugin orphans"], 2)
     finally:
         # Not part of what is tested: the test cleaning up after a failure, when the code under test has not ended the run, so
-        # that nothing is left running for 30 seconds. It does nothing once the run has been ended.
+        # that nothing is left running for 30 seconds: the run's program and every program still in its group. It does nothing
+        # once the run has been ended.
+        monkeypatch.undo()
         program = runs[0]._program if runs and hasattr(runs[0], "_program") else None
         if program is not None and program.returncode is None:
-            real_killpg(program.pid, signal.SIGKILL)
-            program.wait()
-        # The plugin's other programs too, but only those still in the run's group, so that a number since given to some other
-        # program is never signalled.
-        path = tmp_path / "orphans" / "pids"
-        for pid in ([int(number) for number in path.read_text().split()] if program is not None and path.exists() else []):
-            try:
-                if os.getpgid(pid) == program.pid:
-                    os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            program.end_all()
+            program.wait(5)
 
 
 def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path):
@@ -907,3 +899,53 @@ def test_another_plugin_ending_ends_no_task_recording(start, tmp_path):
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
     plugins.all[0].turn(False)
     assert collector.ended == 0
+
+
+class _CannotBeWaitedFor:
+    """Stands for a system that cannot end the program: `wait` always finds it still running. The real program is ended."""
+
+    def __init__(self, real):
+        self.real, self.pid = real, real.pid
+        self.stdin, self.stdout, self.stderr = real.stdin, real.stdout, real.stderr
+        self.returncode = None
+
+    def running(self):
+        return self.real.running()
+
+    def end_all(self):
+        return self.real.end_all()
+
+    def wait(self, timeout):
+        return None
+
+    def ask_to_stop(self):
+        self.real.ask_to_stop()
+
+
+def test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goes_on(start, monkeypatch, caplog):
+    """Spec decision 2: no wait without a limit. Before, the host waited for such a program for ever."""
+    caplog.set_level("WARNING", "leafpeek")
+    real_processes, made = host.platform.processes(), []
+
+    class Processes:
+        def start(self, *args, **kwargs):
+            made.append(_CannotBeWaitedFor(real_processes.start(*args, **kwargs)))
+            return made[-1]
+
+    monkeypatch.setattr(host.platform, "processes", Processes)
+    monkeypatch.setattr(host, "ENDED_WAIT", 0.5)
+    plugins, _ = start("stubborn")
+    until(plugins, lambda: plugins.all[0]._process is not None and plugins.all[0]._process.running)
+    process = plugins.all[0]._process
+    try:
+        before = time.monotonic()
+        plugins.close()
+        assert time.monotonic() - before < host.PATIENCE + host.ENDED_WAIT + 1
+        warnings = [r.getMessage() for r in caplog.records if "could not be ended" in r.getMessage()]
+        assert warnings == ["the plugin stubborn could not be ended: it was still running 0.5 seconds after it was ended; "
+                            "LeafPeek goes on without it"]
+        assert process.how_it_ended() == "could not be ended: still running 0.5 seconds after it was ended"
+    finally:
+        for child in made:
+            child.real.end_all()
+            child.real.wait(5)
