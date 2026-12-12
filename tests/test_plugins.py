@@ -337,8 +337,12 @@ def test_what_a_plugin_writes_on_standard_error_is_in_its_log_with_the_time(star
     assert not (tmp_path / "talks" / "log.txt").exists() and talks.on and not talks.problem
 
 
-def test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size(start, tmp_path):
+def test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size(start, tmp_path, monkeypatch):
     """Criteria 4 (for a plugin's log) and 5."""
+    # The plugin writes its 20 MB before it reads anything, so a busy computer can take longer than STUCK to read them all and the
+    # host would end it as hung. This test is about the log's size and the host's step, not about that: the stuck limit has its
+    # own tests (review round 2). The output stays far above the log's limit (10 KB and 2 older parts), so the cap is still proved.
+    monkeypatch.setattr(host, "STUCK", 300)
     plugins, _ = start("loud", sizes=(10, 2))
     loud, slowest = plugins.all[0], 0.0
     end = time.monotonic() + 60
