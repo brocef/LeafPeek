@@ -46,6 +46,10 @@ def user32():
     _declare(lib.GetClientRect, wintypes.BOOL, handle, rect_p)
     _declare(lib.ClientToScreen, wintypes.BOOL, handle, point_p)
     _declare(lib.MonitorFromRect, wintypes.HMONITOR, rect_p, wintypes.DWORD)
+    # The window above or below another in the z-order, and a window's extended style (part 3, the overlay's stacking): both
+    # read the window manager's own records of a window. Neither sends the window anything.
+    _declare(lib.GetWindow, handle, handle, wintypes.UINT)
+    _declare(lib.GetWindowLongPtrW, ctypes.c_ssize_t, handle, ctypes.c_int)
     return lib
 
 

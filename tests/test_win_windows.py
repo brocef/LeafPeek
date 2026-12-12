@@ -93,9 +93,25 @@ def test_every_system_function_has_its_result_and_argument_types_declared():
     user32 = _system.user32()
     for name in ("SetProcessDpiAwarenessContext", "SetThreadDpiAwarenessContext", "EnumWindows", "GetClassNameW",
                  "InternalGetWindowText", "IsWindow", "IsWindowVisible", "IsIconic", "GetClientRect", "ClientToScreen",
-                 "MonitorFromRect"):
+                 "MonitorFromRect", "GetWindow", "GetWindowLongPtrW"):
         function = getattr(user32, name)
         assert function.argtypes, name
+    from leafpeek.platform.win import _own_windows  # part 3: the overlay's own windows
+
+    own = _own_windows.own_windows()
+    for name in ("RegisterClassExW", "UnregisterClassW", "CreateWindowExW", "DestroyWindow", "DefWindowProcW", "ShowWindow",
+                 "SetWindowPos", "UpdateLayeredWindow", "SetCapture", "GetMessagePos", "MsgWaitForMultipleObjects",
+                 "PeekMessageW", "TranslateMessage", "DispatchMessageW", "LoadCursorW"):
+        function = getattr(own, name)
+        assert function.restype is not None and function.argtypes is not None, name  # GetMessagePos takes none
+    assert own.ReleaseCapture.argtypes is not None and own.PostQuitMessage.argtypes
+    gdi = _own_windows.gdi32()
+    for name in ("CreateCompatibleDC", "DeleteDC", "CreateDIBSection", "SelectObject", "DeleteObject", "CreateFontW",
+                 "SetTextColor", "SetBkMode", "TextOutW", "GetTextExtentPoint32W"):
+        function = getattr(gdi, name)
+        assert function.restype is not None and function.argtypes, name
+    assert _own_windows.kernel32().GetModuleHandleW.argtypes
+    assert own is not _system.user32()  # declaring the overlay's functions changes none of _system's
     from leafpeek.platform.win import _jobs
 
     kernel32 = _jobs.kernel32()

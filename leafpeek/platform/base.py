@@ -144,7 +144,9 @@ class Canvas(ABC):
     keyboard, so keys always go to the game. It draws a `Dialog` and its contents above every other shape, buttons included: the
     dialog's background first, then its boxes, lines and texts, then its buttons; every click, drag and wheel turn inside a dialog's
     rectangle is taken and goes neither to the game nor to a button beneath it. A `Button` with a `detail` has its `text` at its left
-    and the `detail` at its right. Used on the main thread only."""
+    and the `detail` at its right. Used on the main thread only.
+
+    On Windows, wheel turns go to the window with the keyboard focus, so a dialog does not take them."""
 
     @abstractmethod
     def show(self, window: GameWindow, shapes: Iterable[Any]) -> None:

@@ -211,3 +211,50 @@ the stand-in's, sent no input, and was deleted afterwards.
 - Then every command was run in turn: `start-log`, `blink`, `cover`, `uncover`, `capture`, `captured` (yes), `minimize`,
   `restore`, `cloak`, `uncloak`, `log` (empty: everything was its own doing) and `quit`. It ended within 0.01 s with code 0.
   With its standard input closed and no `quit`, it ended with code 0 too.
+
+## Step 5: the canvas
+
+- `leafpeek/platform/win/_own_windows.py`:
+  - `own_windows()`: the plan's user32 list, without `GetDC` and `ReleaseDC`, which nothing needs, since
+    `UpdateLayeredWindow` takes no screen drawing context. Plus `PostQuitMessage`, used only to put back a quit the pump took
+    from its own thread's queue.
+  - `gdi32()`, `kernel32()` and `window_procedure()`.
+  - `structures()`: `WNDCLASSEXW`, built on first use because it holds a window procedure, and `BLENDFUNCTION` and
+    `BITMAPINFOHEADER`.
+  - It is a `WinDLL` object of its own, so `_system`'s declarations stay as they are.
+- `leafpeek/platform/win/_system.py`: `GetWindow` and `GetWindowLongPtrW`, questions.
+- `leafpeek/platform/win/overlay.py`:
+  - `WinCanvas(system=None)`; `System` holds the libraries and part 1's questions, or fakes.
+  - `_act(verb, target, ...)`. It names the five functions itself, in a table, so that callers pass a verb ("place", "show",
+    "update", "destroy", "capture"), not a function's name.
+  - `Surface` (a DIB section NumPy shares) and `GdiText`. GDI text uses weight 500, as the Mac's medium weight, and counts
+    UTF-16 units. It keeps up to 2,000 coverages, since step 1 timed a text at up to 0.75 ms and the settings window has about
+    40.
+  - One window class for the whole process, with one window procedure that finds the canvas by window. It is unregistered when
+    the last canvas closes.
+- **Choices beyond the plan:**
+  - **What a button looks like, not the button, decides a redraw.** Its action is often a new function at every drawing (the
+    settings window builds new lambdas), and comparing frozen dataclasses would compare those functions, so the controls
+    window would be drawn again at every drawing. `_look` leaves out the action and the drag.
+  - **Topmost is placed at every drawing**, drawing then controls, which puts the controls window above the drawing window.
+    It is cheap: our own windows only.
+  - **Beneath `R`**: when not already in place, both are made not topmost first, as the plan says. Done for the controls
+    window, since placing the drawing window after it then moves the drawing window too.
+  - **The window above the game is read only when visible**: the walk can meet many hidden windows, and a hidden window covers
+    nothing.
+- `leafpeek/platform/win/__init__.py`: `overlay=_canvas`. `leafpeek/platform/base.py`: `Canvas`'s docstring gains the wheel
+  note.
+- Tests:
+  - `tests/test_win_overlay_logic.py` (21, any computer): criterion 5 with fake libraries, as the plan lists. Also a quit the
+    pump did not ask for is put back, a click on the dialog's background or on nothing takes no capture, and a redraw is not
+    triggered by a button's new action.
+  - `tests/test_win_act_only.py`: the five names appear in overlay.py only inside `_act`, as names, attributes or strings, and
+    nowhere else in `leafpeek/` but `_own_windows.py`. A made-up file shows the check finds a call around `_act`.
+  - `tests/test_win_text.py` (Windows): criterion 14. It counts this test process's own GDI objects (`GetGuiResources`, a
+    question about LeafPeek's own process) to show `close()` leaves none.
+  - `tests/test_win_windows.py`'s declarations test covers the new functions.
+  - `tests/test_platform_base.py`: the Windows platform now has its overlay, made only when asked; the old test said "no
+    overlay yet".
+- **On Windows, with the game closed:** `current().overlay()` made its two windows and measured and drew text, and `close()`,
+  called twice, left no window of class `LeafPeekOverlay`. The plan's subset with test_overlay and test_settings_window gives
+  294 passed, 11 skipped; check-rules exits 0; the four modules import.

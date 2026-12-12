@@ -1,0 +1,466 @@
+"""The Windows canvas's logic with fake Windows libraries that record every call (part 3, acceptance criterion 5). Runs on any
+computer: no window is made. The game's window is a number the fakes know; nothing here is ever sent anywhere."""
+
+import contextlib
+import ctypes
+import logging
+
+import pytest
+
+from leafpeek.overlay import Box, Button, Dialog, Text
+from leafpeek.platform.base import GameWindow, Rect, Size
+from leafpeek.platform.win import _own_windows
+from leafpeek.platform.win import controls as mouse
+from leafpeek.platform.win import overlay
+from leafpeek.platform.win.overlay import HWND_NOTOPMOST, HWND_TOPMOST, WinCanvas
+from leafpeek.platform.win.windows import Seen
+
+GAME, COVER, OTHER = 7000, 7100, 7200
+AREA = Rect(100, 50, 400, 300)
+CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindow", "DestroyWindow", "SetCapture"}
+QUESTIONS = {"GetWindow", "GetWindowLongPtrW", "IsIconic", "IsWindowVisible", "DwmGetWindowAttribute", "look"}
+
+
+class WindowClass(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("lpfnWndProc", ctypes.py_object), ("hInstance", ctypes.c_void_p),
+                ("hCursor", ctypes.c_void_p), ("lpszClassName", ctypes.c_wchar_p)]
+
+
+def handle_of(value):
+    return overlay._number(value)
+
+
+class Calls(list):
+    def named(self, *names):
+        return [c for c in self if c[0] in names]
+
+
+class FakeOwn:
+    """user32's window-changing functions and the message pump."""
+
+    def __init__(self, calls, system_ref):
+        self.calls, self._system = calls, system_ref
+        self.next_handle, self.queue, self.pointer, self.quit_put_back = 1001, [], (0, 0), None
+
+    def _record(self, name, *arguments):
+        self.calls.append((name, *arguments))
+
+    def RegisterClassExW(self, kind):
+        self._record("RegisterClassExW")
+        return 1
+
+    def UnregisterClassW(self, name, instance):
+        self._record("UnregisterClassW", name)
+        return 1
+
+    def LoadCursorW(self, instance, name):
+        return 0
+
+    def CreateWindowExW(self, ex_style, name, title, style, *rest):
+        handle, self.next_handle = self.next_handle, self.next_handle + 1
+        self._record("CreateWindowExW", handle, ex_style)
+        return handle
+
+    def DefWindowProcW(self, window, message, wparam, lparam):
+        self._record("DefWindowProcW", handle_of(window), message)
+        return 0
+
+    def SetWindowPos(self, window, after, x, y, width, height, flags):
+        self._record("SetWindowPos", handle_of(window), handle_of(after), flags)
+        return 1
+
+    def ShowWindow(self, window, how):
+        self._record("ShowWindow", handle_of(window), how)
+        return 1
+
+    def UpdateLayeredWindow(self, window, *arguments):
+        self._record("UpdateLayeredWindow", handle_of(window))
+        return 1
+
+    def DestroyWindow(self, window):
+        self._record("DestroyWindow", handle_of(window))
+        return 1
+
+    def SetCapture(self, window):
+        self._record("SetCapture", handle_of(window))
+        return 0
+
+    def ReleaseCapture(self):
+        self._record("ReleaseCapture")
+        return 1
+
+    def GetMessagePos(self):
+        x, y = self.pointer
+        return (x & 0xFFFF) | ((y & 0xFFFF) << 16)
+
+    def MsgWaitForMultipleObjects(self, count, handles, wait_all, milliseconds, mask):
+        return 0
+
+    def PeekMessageW(self, message_ref, window, low, high, remove):
+        if not self.queue:
+            return 0
+        target, number, wparam, lparam = self.queue.pop(0)
+        message = message_ref._obj
+        message.hWnd, message.message, message.wParam, message.lParam = target, number, wparam, lparam
+        return 1
+
+    def TranslateMessage(self, message_ref):
+        return 0
+
+    def DispatchMessageW(self, message_ref):
+        message = message_ref._obj
+        self._record("DispatchMessageW", message.message)
+        return self._system[0].route(handle_of(message.hWnd), message.message, message.wParam, message.lParam)
+
+    def PostQuitMessage(self, code):
+        self.quit_put_back = code
+
+
+class FakeGdi:
+    """Drawing contexts, DIB sections and fonts, counted so that the test can see every one is freed."""
+
+    def __init__(self):
+        self.live, self.next, self.buffers, self.selected = set(), 1, {}, {}
+
+    def _new(self, kind):
+        self.next += 1
+        self.live.add((kind, self.next))
+        return self.next
+
+    def CreateCompatibleDC(self, dc):
+        return self._new("dc")
+
+    def DeleteDC(self, dc):
+        self.live.discard(("dc", dc))
+        return 1
+
+    def CreateDIBSection(self, dc, header_ref, usage, bits_ref, section, offset):
+        header = header_ref._obj
+        buffer = (ctypes.c_ubyte * (header.biWidth * -header.biHeight * 4))()
+        handle = self._new("bitmap")
+        self.buffers[handle] = (buffer, header.biWidth, -header.biHeight)
+        bits_ref._obj.value = ctypes.addressof(buffer)
+        return handle
+
+    def SelectObject(self, dc, thing):
+        """A drawing context holds a bitmap and a font at once; selecting one keeps the other."""
+        if thing in self.buffers or thing == 1:
+            previous, self.selected[dc] = self.selected.get(dc, 1), thing
+            return previous
+        return 1
+
+    def DeleteObject(self, thing):
+        self.live.discard(("bitmap", thing))
+        self.live.discard(("font", thing))
+        self.buffers.pop(thing, None)
+        return 1
+
+    def CreateFontW(self, height, *rest):
+        return self._new("font")
+
+    def GetTextExtentPoint32W(self, dc, text, count, size_ref):
+        size_ref._obj.cx, size_ref._obj.cy = 8 * count, 14
+        return 1
+
+    def SetTextColor(self, dc, colour):
+        return 0
+
+    def SetBkMode(self, dc, mode):
+        return 0
+
+    def TextOutW(self, dc, x, y, text, count):
+        buffer, width, height = self.buffers[self.selected[dc]]
+        for i in range(0, width * height * 4, 4):  # letters cover every pixel
+            buffer[i] = buffer[i + 1] = buffer[i + 2] = 255
+        return 1
+
+
+class FakeUser:
+    """Questions about windows: the z-order above the game and each window's style."""
+
+    def __init__(self, calls):
+        self.calls, self.above, self.records = calls, {}, {}
+
+    def chain(self, *handles):
+        """Windows above the game, nearest first."""
+        self.above = dict(zip((GAME, *handles), handles))
+
+    def GetWindow(self, handle, command):
+        self.calls.append(("GetWindow", handle_of(handle)))
+        return self.above.get(handle_of(handle), 0)
+
+    def IsWindowVisible(self, handle):
+        self.calls.append(("IsWindowVisible", handle_of(handle)))
+        return self.records.get(handle_of(handle), {}).get("visible", True)
+
+    def IsIconic(self, handle):
+        self.calls.append(("IsIconic", handle_of(handle)))
+        return False
+
+    def GetWindowLongPtrW(self, handle, index):
+        self.calls.append(("GetWindowLongPtrW", handle_of(handle)))
+        return self.records.get(handle_of(handle), {}).get("style", 0)
+
+
+class FakeDwm:
+    def __init__(self, calls, user):
+        self.calls, self.user = calls, user
+
+    def DwmGetWindowAttribute(self, handle, attribute, value_ref, size):
+        self.calls.append(("DwmGetWindowAttribute", handle_of(handle)))
+        value = value_ref._obj
+        if attribute == 9:
+            left, top, width, height = self.user.records.get(handle_of(handle), {}).get("rect", (150, 100, 200, 200))
+            value.left, value.top, value.right, value.bottom = left, top, left + width, top + height
+        else:
+            value.value = 0
+        return 0
+
+
+class Kernel:
+    def GetModuleHandleW(self, name):
+        return 0
+
+
+@pytest.fixture
+def made():
+    calls, holder = Calls(), []
+    state = {"minimized": False}
+
+    def look(handle):
+        calls.append(("look", handle))
+        return Seen(handle, "MapleStoryClass", "", True, state["minimized"], False, AREA, True)
+
+    user = FakeUser(calls)
+    system = overlay.System(own=FakeOwn(calls, holder), gdi=FakeGdi(), kernel=Kernel(), user=user, dwm=FakeDwm(calls, user),
+                            look=look, physical=contextlib.nullcontext, procedure_type=lambda function: function,
+                            structures=(WindowClass, _own_windows.BLENDFUNCTION, _own_windows.BITMAPINFOHEADER))
+    holder.append(system)
+    canvas = WinCanvas(system)
+    canvas.calls, canvas.system, canvas.state = calls, system, state
+    canvas.drawing_window, canvas.controls_window = canvas._drawing.handle, canvas._controls.handle
+    yield canvas
+    canvas.close()
+
+
+GAME_WINDOW = GameWindow(id=GAME, owner="MapleStoryClass", title="", screen=AREA, drawing=Size(400, 300))
+
+
+def placements(canvas):
+    return [(c[1], c[2]) for c in canvas.calls.named("SetWindowPos")]
+
+
+def test_its_two_windows_are_layered_never_activated_and_only_the_drawing_lets_every_click_through(made):
+    styles = {c[1]: c[2] for c in made.calls.named("CreateWindowExW")}
+    base = overlay.WS_EX_LAYERED | overlay.WS_EX_NOACTIVATE | overlay.WS_EX_TOOLWINDOW
+    assert styles == {made.drawing_window: base | overlay.WS_EX_TRANSPARENT, made.controls_window: base}
+
+
+def test_not_covered_both_are_topmost_controls_above_drawing_and_shown_without_activating(made):
+    made.show(GAME_WINDOW, [Box(1, 1, 5, 5)])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+    assert [c[1:] for c in made.calls.named("ShowWindow")] == [(made.drawing_window, 4), (made.controls_window, 4)]
+
+
+def test_covered_they_lie_beneath_the_window_above_the_game_and_never_name_the_game(made):
+    made.system.user.chain(COVER)
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.controls_window, COVER),
+                                (made.drawing_window, made.controls_window)]
+    assert all(GAME not in c[1:] for c in made.calls.named(*CHANGING))
+
+
+def test_covered_by_a_topmost_window_they_are_only_made_not_topmost(made):
+    made.system.user.chain(COVER)
+    made.system.user.records[COVER] = {"style": overlay.WS_EX_TOPMOST}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, HWND_NOTOPMOST), (made.drawing_window, made.controls_window)]
+
+
+def test_a_click_through_or_small_window_above_does_not_cover_the_game(made):
+    made.system.user.chain(COVER, OTHER)
+    made.system.user.records[COVER] = {"style": overlay.WS_EX_TRANSPARENT}
+    made.system.user.records[OTHER] = {"rect": (100 + 396, 50, 100, 100)}  # 4 pixels over the game's right edge
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+def test_already_in_place_above_the_covered_game_nothing_moves(made):
+    made.system.user.chain(made.drawing_window, made.controls_window, COVER)
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
+
+
+def test_a_minimized_game_hides_both_windows(made):
+    made.show(GAME_WINDOW, [Box(1, 1, 5, 5)])
+    made.calls.clear()
+    made.state["minimized"] = True
+    made.show(GAME_WINDOW, [Box(1, 1, 5, 5)])
+    assert [c[1:] for c in made.calls.named("ShowWindow")] == [(made.drawing_window, 0), (made.controls_window, 0)]
+    assert made.calls.named("SetWindowPos", "UpdateLayeredWindow") == []
+
+
+def test_the_game_s_handle_reaches_only_questions_and_every_change_only_our_own_windows(made):
+    made.system.user.chain(COVER)
+    for _ in range(3):
+        made.show(GAME_WINDOW, [Box(1, 1, 5, 5), Button(10, 10, 50, 20, "b", lambda: None)])
+        made.wait(0.01)
+    made.close()
+    own = {made.drawing_window, made.controls_window}
+    assert {c[0] for c in made.calls if GAME in c[1:]} <= QUESTIONS
+    for call in made.calls.named(*CHANGING):
+        assert call[1] in own, call
+
+
+def test_act_refuses_a_window_not_ours_the_game_anywhere_and_an_insert_after_outside_its_list(made):
+    with pytest.raises(ValueError):
+        made._act("show", OTHER, 4)
+    with pytest.raises(ValueError):
+        made._act("place", made.controls_window, OTHER, 0, 0, 0, 0, 0)
+    with pytest.raises(ValueError):
+        made._act("move", made.controls_window)
+    made._game = GAME
+    with pytest.raises(ValueError):
+        made._act("place", made.controls_window, GAME, 0, 0, 0, 0, 0)
+    made._reference = GAME  # even if the game were somehow the reference
+    with pytest.raises(ValueError):
+        made._act("place", made.controls_window, GAME, 0, 0, 0, 0, 0)
+    with pytest.raises(ValueError):
+        made._act("show", made.controls_window, GAME)
+    made._game = made._reference = None
+    assert made.calls.named(*CHANGING) == []
+    made._reference = COVER
+    made._act("place", made.controls_window, COVER, 0, 0, 0, 0, 0)  # the window above the game, in the same drawing
+    made._act("place", made.drawing_window, made.controls_window, 0, 0, 0, 0, 0)
+
+
+def test_unchanged_shapes_are_not_handed_to_windows_again_even_with_new_actions(made):
+    made.show(GAME_WINDOW, [Box(1, 1, 5, 5), Button(10, 10, 50, 20, "b", lambda: None)])
+    assert len(made.calls.named("UpdateLayeredWindow")) == 2
+    made.show(GAME_WINDOW, [Box(1, 1, 5, 5), Button(10, 10, 50, 20, "b", lambda: None)])
+    assert len(made.calls.named("UpdateLayeredWindow")) == 2
+    made.show(GAME_WINDOW, [Box(1, 1, 6, 5), Button(10, 10, 50, 20, "b", lambda: None)])
+    assert [c[1] for c in made.calls.named("UpdateLayeredWindow")][2:] == [made.drawing_window]
+
+
+def _lparam(x, y):
+    return (x & 0xFFFF) | ((y & 0xFFFF) << 16)
+
+
+def test_the_window_procedure_never_activates_and_drops_the_wheel(made):
+    assert made._procedure(made.controls_window, overlay.WM_MOUSEACTIVATE, 0, 0) == overlay.MA_NOACTIVATE
+    assert made._procedure(made.controls_window, mouse.WM_MOUSEWHEEL, 0, 0) == 0
+    assert made._procedure(made.controls_window, mouse.WM_RBUTTONDOWN, 0, 0) == 0
+    assert made.calls.named("DefWindowProcW") == []
+    made._procedure(made.controls_window, 0x0084, 0, 0)  # anything else: Windows' own handling
+    assert made.calls.named("DefWindowProcW") == [("DefWindowProcW", made.controls_window, 0x0084)]
+
+
+def test_a_press_two_moves_and_a_release_drag_a_button_with_the_drag_floor_on_until_the_release(made):
+    seen = []
+    handle = Button(10, 10, 50, 20, "drag me", lambda: seen.append("press"), drag=lambda dx, dy, done: seen.append((dx, dy, done)))
+    made.show(GAME_WINDOW, [handle])
+    pixels = made._controls.surface.pixels
+    assert pixels[0, 0, 3] == 0
+    made.system.own.pointer = (130, 70)
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, mouse.MK_LBUTTON, _lparam(30, 20))
+    assert seen == ["press"] and made.calls.named("SetCapture") == [("SetCapture", made.controls_window)]
+    assert (made._controls.surface.pixels[..., 3] >= overlay.DRAG_FLOOR).all()
+    made.system.own.pointer = (140, 60)
+    made._procedure(made.controls_window, mouse.WM_MOUSEMOVE, mouse.MK_LBUTTON, 0)
+    made.system.own.pointer = (150, 90)
+    made._procedure(made.controls_window, mouse.WM_MOUSEMOVE, mouse.MK_LBUTTON, 0)
+    made._procedure(made.controls_window, mouse.WM_LBUTTONUP, 0, 0)
+    assert seen == ["press", (10.0, -10.0, False), (20.0, 20.0, False), (20.0, 20.0, True)]
+    assert made.calls.named("ReleaseCapture") and made._controls.surface.pixels[0, 0, 3] == 0
+
+
+def test_a_move_without_the_left_button_ends_the_drag(made):
+    seen = []
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "d", lambda: None, drag=lambda dx, dy, done: seen.append(done))])
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, mouse.MK_LBUTTON, _lparam(30, 20))
+    made._procedure(made.controls_window, mouse.WM_MOUSEMOVE, 0, 0)
+    assert seen == [True] and not made._drag.active and made._controls.surface.pixels[0, 0, 3] == 0
+
+
+def test_a_click_on_the_dialog_s_background_does_nothing_and_outside_any_button_nothing(made):
+    pressed = []
+    made.show(GAME_WINDOW, [Dialog(0, 0, 200, 100, (Button(10, 10, 50, 20, "in", lambda: pressed.append(1)),))])
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(150, 80))
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(300, 200))
+    assert pressed == [] and made.calls.named("SetCapture") == []
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(20, 15))
+    assert pressed == [1]
+
+
+def test_hiding_or_closing_during_a_drag_ends_it(made):
+    seen = []
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "d", lambda: None, drag=lambda dx, dy, done: seen.append(done))])
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20))
+    made.hide()
+    assert seen == [True]
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "d", lambda: None, drag=lambda dx, dy, done: seen.append(done))])
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20))
+    made.close()
+    assert seen == [True, True]
+
+
+def test_a_failing_step_in_the_procedure_is_logged_and_answered(made, monkeypatch, caplog):
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "b", lambda: None)])
+
+    def broken(*given):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(mouse, "hit", broken)
+    with caplog.at_level(logging.ERROR, "leafpeek"):
+        assert made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20)) == 0
+    assert "window procedure failed" in caplog.text
+
+
+def test_a_button_whose_action_raises_does_not_end_the_canvas(made):
+    def fails():
+        raise RuntimeError("the plugin's mistake")
+
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "b", fails)])
+    assert made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20)) == 0
+
+
+def test_ctrl_c_inside_the_procedure_is_raised_by_wait_after_dispatch_returns(made):
+    def interrupted():
+        raise KeyboardInterrupt
+
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "b", interrupted)])
+    made.system.own.queue.append((made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20)))
+    with pytest.raises(KeyboardInterrupt):
+        made.wait(1.0)
+    assert made.calls.named("DispatchMessageW") == [("DispatchMessageW", mouse.WM_LBUTTONDOWN)]
+    made.wait(0.01)  # raised once only
+
+
+def test_wait_puts_back_a_quit_it_did_not_ask_for(made):
+    made.system.own.queue.append((0, overlay.WM_QUIT, 3, 0))
+    made.wait(1.0)
+    assert made.system.own.quit_put_back == 3 and made.calls.named("DispatchMessageW") == []
+
+
+def test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed(made):
+    import time
+
+    made.show(GAME_WINDOW, [Button(10, 10, 50, 20, "d", lambda: None, drag=lambda *given: None)])
+    made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20))
+    made._procedure(made.controls_window, mouse.WM_MOUSEMOVE, 1, 0)
+    start = time.monotonic()
+    made.wait(2.0)
+    assert time.monotonic() - start < 1.0 and not made._drag.moved
+
+
+def test_close_twice_destroys_both_windows_once_and_frees_everything(made):
+    made.show(GAME_WINDOW, [Text(5, 5, "words"), Button(10, 10, 50, 20, "b", lambda: None)])
+    made.close()
+    made.close()
+    assert sorted(c[1] for c in made.calls.named("DestroyWindow")) == sorted([made.drawing_window, made.controls_window])
+    assert made.calls.named("UnregisterClassW") == [("UnregisterClassW", "LeafPeekOverlay")]
+    assert made.system.gdi.live == set() and made.system.canvases == {}
+    made.show(GAME_WINDOW, [])  # nothing once closed
+    made.hide()
+    assert len(made.calls.named("DestroyWindow")) == 2
