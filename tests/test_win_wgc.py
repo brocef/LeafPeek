@@ -88,14 +88,19 @@ def test_close_returns_within_a_second_while_a_grab_waits(own_window):
     source = WinFrameSource()
     assert grab_while_turning(source, window, turn).frame is not None
     root = own_window_root(window)
-    # Moved twice with nothing changing: the second time, every picture so far is older than the move, and Windows sends
-    # no new one for a window whose contents stay the same, so the grab waits.
-    for x in (320, 340):
-        root.geometry(f"+{x}+200")
+    # Moved, with nothing changing, until a short grab times out: every picture so far is then older than the last move, and
+    # Windows sends none for a window whose contents stay the same, so the next grab waits. (A move itself sometimes brings
+    # a picture, so one move is not always enough.)
+    from leafpeek.platform.base import CaptureReason
+
+    for step in range(1, 20):
+        root.geometry(f"+{300 + 10 * step}+200")
         turn(0.3, changing=False)
         moved = window_at(window)
-        if x == 320:
-            source.grab(moved, 0.5)
+        if grab_while_turning(source, moved, lambda s: turn(s, changing=False), timeout=0.3).reason is CaptureReason.TIMED_OUT:
+            break
+    else:
+        pytest.fail("Windows kept sending pictures of a window that did not change")
     results = []
     grabbing = threading.Thread(target=lambda: results.append(source.grab(moved, 10.0)))
     grabbing.start()
