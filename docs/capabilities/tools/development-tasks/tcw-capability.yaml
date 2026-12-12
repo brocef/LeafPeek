@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 name: Collect data for work items from a list of tasks
 Status: Supported
-Gaps: Mac only (like leafpeek run).
+Gaps: null
 Subject:
 - leafpeek.taxonomy/recording-and-replay

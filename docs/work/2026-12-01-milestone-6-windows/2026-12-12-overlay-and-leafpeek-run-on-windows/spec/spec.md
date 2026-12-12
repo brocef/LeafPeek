@@ -147,8 +147,12 @@ mac/overlay.py:181) and an offset. It needs no Windows call, so it runs and is t
 - **Button** (for decision 2's window): background `#202830` at 0.85, a 1-pixel border `#a0b0c0`, white text centred, or with a
   `detail` the text at the left and the detail at the right, 4 × scale pixels in (the Mac's colours and margins,
   mac/overlay.py:83-103).
-- **Dialog**: background `#202830` at 0.92 with a `#a0b0c0` border, then its boxes, lines and texts placed relative to its
-  corner, then its buttons (mac/overlay.py:130-140 and the contract's order, base.py:143-145).
+- **Dialog**: background `#202830` at 0.92 with a `#a0b0c0` border, then its boxes, lines and texts, then its buttons, all
+  where they are in the game's picture (as every shape; `Dialog`'s docstring) and cut to its rectangle (mac/overlay.py:130-140,
+  whose view subtracts the dialog's corner only because the view lies at that corner, and the contract's order,
+  base.py:143-145).
+- **Overlapping buttons**: the first in the list lies on top, as on the Mac (`MacCanvas._show_buttons` puts each button's
+  window directly above the drawing, so the first ends highest), the dialog's buttons too.
 
 **Text from GDI, alpha from coverage (survey point 2).** GDI draws text but writes no alpha, so text is drawn white on black
 with greyscale smoothing (`ANTIALIASED_QUALITY`; not ClearType, whose coloured fringes look wrong on a see-through window) into
@@ -160,9 +164,15 @@ point 2); in tests they are fakes (a solid block per letter), so every blend is 
 (fixed width, as the Mac's monospaced font for `Text`), buttons Segoe UI (as the Mac's system font); fonts are made once per
 size and kept until `close()`. Pillow is not added (it is not a dependency).
 
-**Drawing only when something changed.** `show()` redraws and calls `UpdateLayeredWindow` only when the shapes, the window's
-size, the scale or the drag floor (decision 2) changed since the last drawing; otherwise it only places the windows (decision 3). Shapes are frozen
-dataclasses, so comparing them is exact.
+**Drawing only what changed** (lp-mac's decision after step 7, which measured the cost of drawing whole windows). Each window
+keeps its bitmap between drawings. `show()` compares the new shapes with the last ones, place by place in the list, by what
+they look like (a button's action is left out). It draws again only inside the smallest rectangle holding every shape that
+differs, at its old and its new place (`drawing.changed`). Outside that rectangle each pixel has the same shapes over it in the
+same order, so it is unchanged. It then hands Windows only that rectangle (`UpdateLayeredWindowIndirect` with `prcDirty`).
+- The whole picture is drawn when the bitmap is new or resized, or the scale or the drag floor (decision 2) changed.
+- A window that only moved is handed to Windows again without drawing.
+- When nothing changed, it only places the windows (decision 3).
+- A box's and a panel's outline is drawn as four 1-pixel strips, not as a mask the size of the rectangle.
 
 **The declarations (review 1, finding 9).** `_system.py` promises that nothing declared there sends anything to a window, so the
 functions that make or change windows do not go there. They go in a module of their own, `_own_windows.py`, in groups:
@@ -173,7 +183,7 @@ a Mac. Part 1's test that every declared function has its argument and result ty
 `_jobs.py` for its process functions on the same reasoning.
 
 **The game's window only as a question.** Every call that changes a window (`SetWindowPos`, `ShowWindow`,
-`UpdateLayeredWindow`, `DestroyWindow`, `SetCapture`) goes through one method of `WinCanvas`, `_act`, which refuses (raises):
+`UpdateLayeredWindowIndirect`, `DestroyWindow`, `SetCapture`) goes through one method of `WinCanvas`, `_act`, which refuses (raises):
 
 - a target handle the canvas did not make itself;
 - for `SetWindowPos`, an "insert after" that is not one of the canvas's own windows, `HWND_TOPMOST`, `HWND_NOTOPMOST`, or the
@@ -224,8 +234,9 @@ Reasons, against the survey's "each button its own small window" (point 4) and t
   Mac does this for the drawing panel, each button window and the dialog's windows (mac/overlay.py:204-235). With one controls
   window, the order is fixed (controls above drawing) and only one pair moves.
 - **The dialog's "above every button" rule becomes painting order.** The pure module paints buttons, then the dialog, then the
-  dialog's buttons, and the hit test searches the same list from the top: the dialog's buttons, then the dialog's rectangle
-  (which takes the click and does nothing), then the other buttons. Both are pure functions over the shapes, tested anywhere.
+  dialog's buttons, each group from the last to the first, so the first lies on top as on the Mac. The hit test searches the
+  same list from the top: the dialog's buttons from the first, then the dialog's rectangle (which takes the click and does
+  nothing), then the other buttons from the first. Both are pure functions over the shapes, tested anywhere.
 - The cost is one more full-size bitmap (14.7 MB at 2560 × 1440) and redrawing it when a button changes; the survey's timing
   (0.3 ms for a full-size update) makes that small.
 
@@ -246,7 +257,7 @@ the keyboard.
   in pixels of the game's picture (screen pixels ÷ scale). The position is the screen position at the time of the message
   (`GetMessagePos`), not one relative to the window, because a dragged handle moves the window's contents under the pointer (as
   the Mac, mac/overlay.py:78-81). A `WM_MOUSEMOVE` whose key flags lack `MK_LBUTTON` (the left button is no longer down, so its
-  release went elsewhere) ends the drag as if let go at that position.
+  release went elsewhere) ends the drag as if let go at the last position heard while it was held.
 - `WM_LBUTTONUP`: `dragged(dx, dy, True)`, then release the mouse (`ReleaseCapture`).
 - `WM_CAPTURECHANGED` while a button is held (the capture was lost, for example to Alt+Tab): the drag ends as if let go, at the
   last position. `hide()` and `close()` during a drag end it the same way.
@@ -288,22 +299,27 @@ covers it". The Mac does this with a covered check and two placements (mac/overl
   controls directly above drawing. A click on the game cannot put it above a topmost window, so nothing flickers.
 - **Covered**: both windows not topmost, placed directly above the game and below whatever covers it. With `R` the first window
   above the game that is not ours (walking upwards from the game with `GetWindow(..., GW_HWNDPREV)`, skipping our own),
-  `SetWindowPos(controls, R, ...)` (which places our window directly beneath `R`) and `SetWindowPos(drawing, controls, ...)`, each
-  with `SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER`. Nothing moves when our windows already lie directly above
-  the game in that order.
+  `SetWindowPos(controls, R, ...)` (which places our window directly beneath `R`, and makes a topmost one of ours ordinary:
+  measured, implement round 3) and `SetWindowPos(drawing, controls, ...)`, each with `SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE |
+  SWP_NOOWNERZORDER`. Nothing moves when our windows already lie directly above the game in that order, and controls is topmost
+  or not as the placement wants.
 - **Covered, and `R` is topmost** (the taskbar over the edge of a game in a window, or an always-on-top program; review 1,
-  finding 8): placing our window beneath a topmost `R` would make ours topmost too. Since every window between the game and the
-  topmost band is then ours, the game is the highest window that is not topmost, so `SetWindowPos(controls, HWND_NOTOPMOST, ...)`
-  alone puts our windows at the top of that band, directly above the game, and `R` is not named at all. Whether `R` is topmost
-  is read from `WS_EX_TOPMOST` in the `GWL_EXSTYLE` value the walk already reads. Which of the three placements applies is a pure
+  finding 8): placing our window beneath a topmost `R` makes ours topmost too, so as built (review 1, fix 1, measured in
+  implement round 2) controls is placed beneath `R` and then given `HWND_NOTOPMOST`, which puts a topmost window at the top of
+  the windows that are not: directly above the game, even once a click raised the game there, and still beneath `R`; drawing
+  goes after controls. `HWND_NOTOPMOST` alone does nothing to a window that is already not topmost, and `HWND_TOP` did not move
+  a window of a program not in the foreground. Whether `R` is topmost is read from `WS_EX_TOPMOST` in the `GWL_EXSTYLE` value
+  the walk already reads, for hidden windows too. A game that is itself topmost has only topmost windows above it; then ours go
+  beneath `R` and stay topmost (review 2, fix 3), since not topmost would put them beneath the game. Which of the three placements applies is a pure
   function over the walk's records, tested anywhere.
 - **The covered check** (the survey's point 3, made pure): walking `GW_HWNDPREV` upwards from the game, the game is covered when
   any window that is not ours is visible (`IsWindowVisible`), not minimized, not cloaked, does not let clicks through (no
   `WS_EX_TRANSPARENT` in `GetWindowLongPtrW(GWL_EXSTYLE)`: other click-through overlays, such as Discord's and Steam's, cover
   nothing), and overlaps the game's drawing area by at least 8 pixels each way (the Mac's 8 points, mac/windows.py:131). Its
   rectangle is `DWMWA_EXTENDED_FRAME_BOUNDS`, the visible window, as part 1 uses for the game. The walk takes at most 1,000 steps
-  and treats a handle that has gone during the walk as the end of the list: `GetWindow`'s documentation warns that a loop can run
-  forever or meet a destroyed window. Each window is read through records (handle, visible, minimized, cloaked, click-through,
+  and stops at a handle that has gone during the walk (`GetWindow` gives 0 for it, as at the top, and `IsWindow` tells them
+  apart) or one met twice: `GetWindow`'s documentation warns that a loop can run forever or meet a destroyed window. A walk
+  stopped by any of these did not reach the top, and the placement before it is kept (logged once). Each window is read through records (handle, visible, minimized, cloaked, click-through,
   topmost, rectangle), and the decision is a pure function over them, tested with made-up records anywhere.
 
 When the game is covered and the player clicks it, the game rises above our windows (now not topmost) until the next drawing, at
@@ -534,9 +550,10 @@ and on Windows another program has no Ctrl+C to send, which the build needs (pla
 would any program that starts LeafPeek.
 
 **Decision: `play()` in leafpeek/tools/run.py asks part 2's `stop_requests().handle(...)` to set a flag, and the overlay's
-`until` also checks it**: `until=lambda: stop.is_set() or watcher.step() or screen.shut_down`. After the loop ends, `host.stop()`
-runs as today, and `stop_requests().ignore()` follows it so a second request during the shutdown does not cut it short (part 2
-does the same in host-process). On Windows the requests are Ctrl+C and Ctrl+Break, the latter also sent by another program as
+`until` also checks it**: as built, the flag is a plain list (`StopRequests.handle` allows a handler no lock, and `Event.set`
+takes one), so `until=lambda: bool(asked) or watcher.step() or screen.shut_down`. After the loop ends, `host.stop()` runs as
+today, and `stop_requests().ignore()` follows it. The first request also puts back the system's default handling (review 1,
+fix 10), so a second request ends a `leafpeek run` that hangs while stopping, as Ctrl+C did before this change. On Windows the requests are Ctrl+C and Ctrl+Break, the latter also sent by another program as
 `CTRL_BREAK_EVENT` to a `leafpeek run` started with `CREATE_NEW_PROCESS_GROUP`; on a Mac Ctrl+C and `SIGTERM`. The flag is
 checked at every step of the overlay's loop, at most 0.1 s apart. The exit code is 0, as for Shut down.
 
@@ -569,8 +586,8 @@ the line is not added and the implement record says why.
    leafpeek.platform.win.drawing, leafpeek.platform.win.desktop, leafpeek.platform.win._own_windows"` succeeds.
 2. Pure tests, on any computer, show: a box is a 1-pixel outline in its colour; a line covers its ends; a text has its backing
    at 0.65 black, or its `background` solid, under its letters, at its top-left or, with `right`, top-right; a button with a
-   detail has the text left and detail right; a dialog is painted above a button that overlaps it, its contents moved to its
-   corner; every output pixel is premultiplied (no colour channel above its alpha); a fake coverage of 255 gives the text's colour
+   detail has the text left and detail right; of two overlapping buttons the first lies on top, as on the Mac; a dialog is
+   painted above a button that overlaps it, its contents where they are in the game's picture and cut to its rectangle; every output pixel is premultiplied (no colour channel above its alpha); a fake coverage of 255 gives the text's colour
    at full alpha and 0 gives the backing; nothing outside the shapes has alpha above 0; with the drag floor, every pixel has at
    least the floor's alpha and the shapes are unchanged.
 3. Pure tests show the hit test: a point on a dialog's button gives that button even over another button; a point on the
@@ -580,8 +597,10 @@ the line is not added and the implement record says why.
    `MK_LBUTTON` end a drag with `done`; the drag floor is on from the press until the drag ends.
 4. Pure tests of the covered check with made-up records: a visible, opaque window above the game overlapping it by 8 pixels
    each way covers it; 7 pixels, a click-through window, a cloaked one, a minimized one, an invisible one or one of ours do not;
-   the walk stops at 1,000 steps and at a window that has gone; the reference `R` is the first window above the game that is not
-   ours, and is never the game; when `R` is topmost the placement is `HWND_NOTOPMOST` alone, with no window named.
+   the walk stops at 1,000 steps, at a window met twice and at a window that has gone (`IsWindow`), and none of these counts as
+   reaching the top; the reference `R` is the first window above the game that is not ours, and is never the game; when `R` is
+   topmost and the game is not, the placement is `NotTopmost(R)`: beneath `R`, then `HWND_NOTOPMOST`; over a topmost game it is
+   `Beneath(R)`, topmost too.
 5. A test with a fake user32 shows every call that changes a window receives only the canvas's own handles; `_act` raises for
    any other handle, for the game's handle in any argument, and for an "insert after" that is not ours, `HWND_TOPMOST`,
    `HWND_NOTOPMOST` or this drawing's reference; the game's handle appears only in question calls (`GetWindow`,

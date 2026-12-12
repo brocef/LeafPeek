@@ -5,10 +5,10 @@ one implementation of each and no branches spread through the code. This test re
 imports (aliases and from-imports included), and fails when code outside leafpeek/platform/ asks which system it runs on or
 uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
 
-ALLOWED holds the sites that existed when the rule was made. The parts of the Windows milestone that move them behind
-platform interfaces empty it: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
+ALLOWED held the sites that existed when the rule was made. The parts of the Windows milestone that moved them behind
+platform interfaces emptied it: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
 (child processes, graceful stop, recording.py using platform.here()) and .../2026-12-12-overlay-and-leafpeek-run-on-windows
-(opening a file, describing the system). Do not add to it: add an interface in leafpeek/platform/ instead.
+(opening a file, describing the system). It stays empty: add an interface in leafpeek/platform/ instead.
 
 It is an early warning, like the rules check (design section 2): a name built at run time slips past it.
 """
@@ -144,13 +144,7 @@ def sites(root=LEAFPEEK) -> Counter:
 
 
 # (file under leafpeek/, kind): how many lines use it.
-ALLOWED = {
-    ("desktop.py", "os.startfile"): 1,  # opening a file or folder: part 3
-    ("desktop.py", "probe of os"): 1,
-    ("desktop.py", "sys.platform"): 1,
-    ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
-    ("host/logs.py", "sys.platform"): 1,
-}
+ALLOWED: dict[tuple[str, str], int] = {}
 
 
 def test_system_specific_code_is_only_in_the_platform_layer_or_on_the_list():
@@ -219,10 +213,9 @@ def test_what_is_not_system_specific_is_not_a_site():
 # The start rule (spec decision 2 of "LeafPeek's tests pass on Windows"): every program LeafPeek starts goes through the
 # platform layer's `Child`, whose `wait` has no default, so nothing waits for a program without a limit.
 RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.check_call", "subprocess.check_output"}
-# (file under leafpeek/, kind): how many lines. Do not add to it.
-STARTS_ALLOWED = {
-    ("desktop.py", "subprocess.Popen"): 1,  # opening a file or folder for the player: part 3 moves it to processes().start
-}
+# (file under leafpeek/, kind): how many lines. Empty since part 3 started the player's programs through processes().start;
+# do not add to it.
+STARTS_ALLOWED: dict[tuple[str, str], int] = {}
 
 
 def starts_in(source: str) -> Counter:

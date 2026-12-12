@@ -6,7 +6,7 @@ the game, never touches its files and never reads its network traffic. The desig
 the milestones, is in [`docs/design.md`](docs/design.md).
 
 It is early. It can record the game's screen, and read your level, EXP, HP, MP, name and job from the status bar. Capture
-works on Mac only so far, and reading only works when the game draws its interface at normal size (a window up to 768 pixels
+works on Mac and Windows, and reading only works when the game draws its interface at normal size (a window up to 768 pixels
 tall, or UI Size Ideal). Level digits 7, 8 and 9 are not known yet, and a name containing a capital I or a lowercase l
 cannot be read, because the game draws both letters the same.
 
@@ -46,6 +46,9 @@ uv venv --python 3.14 --seed .venv
 
 Commands are then run as `.venv\Scripts\leafpeek`, for example `.venv\Scripts\leafpeek doctor`. Windows asks no
 permission for capture. The game is found by its window alone, and is pictured even when other windows cover it.
+`.venv\Scripts\leafpeek run` works as on a Mac: it draws over the game in borderless full screen or a window (not in exclusive
+full screen), never takes the keyboard from the game, and stops with Ctrl+C or Ctrl+Break in its console. The mouse wheel is
+not used over the settings window: on Windows it goes to the game.
 
 ## Where recordings go
 
@@ -139,7 +142,7 @@ While the mouse is on an item, `snapshot()["descriptions"]` holds its descriptio
 Progression Tracker counts EXP, mesos and items in sessions, and the Market Analyzer records what player shops sell and at what price, shows
 beside each row of another player's shop how far its price is from the market price, green for good deals and red for bad ones, and has a web page for looking an item up (`leafpeek run --page`; it waits for the player-shop reader, which is not built yet). A Settings button at the top of the game opens a settings window that starts, stops, shows or hides each plugin, opens its settings file and its log, changes the text size, saves the picture on screen (Capture, at once or after a delay counted down on the game; the newest 1000 captures without a category are kept unless the `screenshots_kept` setting says otherwise), opens the captures, and shuts LeafPeek down; a Hide button beside it hides everything at once.
 When something cannot be read for 5 seconds, it saves a picture of the game in `~/LeafPeekData/debug`, with a file that says what failed. For a message at the bottom right that cannot be read, or that names an item the table does not have, it saves a picture of the message area alone. Only the newest 100 debug pictures are kept, unless the `debug_pictures_kept` setting says otherwise; the oldest are deleted, at most 10 at a time.
-It saves a recording of each level-up, death and unknown level number, starting 10 seconds before. `--record` records everything. A program that is not a plugin can draw there too (Mac only):
+It saves a recording of each level-up, death and unknown level number, starting 10 seconds before. `--record` records everything. A program that is not a plugin can draw there too:
 
 ```python
 from leafpeek.overlay import Overlay, Text

@@ -62,7 +62,7 @@ LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.
 
 When work needs the project owner to record or capture something in the game, it is asked for as a **collection task**: a file
 in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run`
-(only in a copy of the repository), and the Development plugin's panel on the game shows the tasks one at a time, with
+(only in a copy of the repository; on Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`), and the Development plugin's panel on the game shows the tasks one at a time, with
 Previous and Next, its title with the kind and amount, and "Mac only" or "Windows only" for a task for one computer
 (`(Recording x1, Mac only) Shop scrolling: 0 of 1`, green once collected), its
 instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
@@ -107,7 +107,8 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    core's log names its folder ("the task recording ... failed part way; what was written before is kept in ..."): check any
    result named there, and use it only if what it holds is enough. Turning the Development plugin off, or its crashing, ends a
    task recording it started, which is then saved as usual. Every recording tool takes their path:
-   `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1`. Follow "After each recording" as for any recording:
+   `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1` (on Windows, in PowerShell,
+   `.venv\Scripts\leafpeek recording moments "$env:USERPROFILE\LeafPeekData\tasks\<id>\<id>-1"`). Follow "After each recording" as for any recording:
    cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), and note in the
    work item which results and parts were used. The panel counts a result once it has at least one picture; taking more than
    `amount` is allowed, and the agent picks which to use.
@@ -131,6 +132,10 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      `F=~/LeafPeekData/tasks/events.jsonl; N=<lines handled>; until [ "$(cat "$F" 2>/dev/null | wc -l)" -gt "$N" ]; do sleep 5; done; tail -n +$((N + 1)) "$F"`.
      (`tail -F | head -n 1` is not used: it does not end until a second line arrives.) A watch started late reads the lines it
      missed with `tail -n +1` and skips those already handled.
+   - **On Windows**, Git Bash runs the same `tail -n 0 -F` and loop as written, with `~` its user's own folder. In PowerShell,
+     `Get-Content -Wait -Tail 0 "$env:USERPROFILE\LeafPeekData\tasks\events.jsonl"` follows the file, but only once it exists: it
+     fails at once when it does not. Until then, a watch waits for the file first, or uses a few lines of Python that wait for
+     it and print each new line.
    - **The lines.** A result line holds `time` (local time with its offset), `event` `result`, `task`, `kind` (`capture` or
      `record`), `status` (`saved`, `failed` or `refused`), `name` (the result's name, `""` when refused), `folder` (the result's
      absolute path when that folder exists afterwards, otherwise `""`), `text` (what the panel was told, at most 300 letters),

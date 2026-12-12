@@ -8,6 +8,7 @@ counted from the top-left corner of the game's drawing area. Everything above th
 from __future__ import annotations
 
 import enum
+import signal
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -144,7 +145,9 @@ class Canvas(ABC):
     keyboard, so keys always go to the game. It draws a `Dialog` and its contents above every other shape, buttons included: the
     dialog's background first, then its boxes, lines and texts, then its buttons; every click, drag and wheel turn inside a dialog's
     rectangle is taken and goes neither to the game nor to a button beneath it. A `Button` with a `detail` has its `text` at its left
-    and the `detail` at its right. Used on the main thread only."""
+    and the `detail` at its right. Used on the main thread only.
+
+    On Windows, wheel turns go to the window with the keyboard focus, so a dialog does not take them."""
 
     @abstractmethod
     def show(self, window: GameWindow, shapes: Iterable[Any]) -> None:
@@ -159,6 +162,29 @@ class Canvas(ABC):
 
     @abstractmethod
     def close(self) -> None: ...
+
+
+# Opening a place for the player (design section 5). Needs no capture package: `leafpeek overlay` and the tests use it without one.
+
+
+@dataclass(frozen=True)
+class Started:
+    """A program an `Opener` started for the player. `checked`: whether an exit code other than 0 means it failed (Explorer's
+    is 1 even when it worked)."""
+
+    process: Any
+    checked: bool
+
+
+class Opener(ABC):
+    """Opens a place on this computer with the player's own programs: a file shown in the file browser ("show"), a "folder", a
+    file in a text editor ("edit"), or an address in the browser ("web")."""
+
+    @abstractmethod
+    def open(self, kind: str, where: str, start: Callable[[Sequence[str] | str], Any]) -> Started | None:
+        """Starts the program for the place with `start` (the caller's one way of starting programs) and returns it to wait for,
+        or returns None when the system opened the place itself and there is nothing to wait for. Raises OSError when the system
+        could not open the place. Whatever `start` raises passes through."""
 
 
 # Programs LeafPeek starts, and stopping LeafPeek (design section 5). These need no capture package: host-process starts plugins
@@ -203,15 +229,35 @@ class Child(ABC):
         `stoppable=True`; on any other it raises ValueError, on every system."""
 
 
+DETACHED = "LeafPeek does not end a program it started for the player"
+
+
+class Detached:
+    """Put before a system's `Child` class: a program started with `detached=True`, which LeafPeek never ends or asks to stop."""
+
+    def end_all(self) -> bool:
+        raise ValueError(DETACHED)
+
+    def ask_to_stop(self) -> None:
+        raise ValueError(DETACHED)
+
+
 class Processes(ABC):
     @abstractmethod
-    def start(self, command: Sequence[str], *, cwd: str | None = None, env: Mapping[str, str] | None = None,
+    def start(self, command: Sequence[str] | str, *, cwd: str | None = None, env: Mapping[str, str] | None = None,
               stdin: int | IO | None = None, stdout: int | IO | None = None, stderr: int | IO | None = None,
-              stoppable: bool = False) -> Child:
+              stoppable: bool = False, detached: bool = False) -> Child:
         """Starts a program in a group of its own, which ends with `end_all()`. The pipes are as `subprocess.Popen` takes them,
         and binary. `stoppable`: it can be sent `ask_to_stop()`; on Windows it then shares LeafPeek's console, so that it can be
         sent Ctrl+Break, while a program that is not stoppable never gets the console's Ctrl+C or Ctrl+Break. Raises OSError when
-        the program cannot be started or put in its group."""
+        the program cannot be started or put in its group.
+
+        `detached`: a program LeafPeek starts for the player (an editor, the file browser) and never ends. It is in no group of
+        LeafPeek's, outlives LeafPeek, and gets no Ctrl+C or Ctrl+Break from LeafPeek's console; on Windows it shows its own
+        windows. Its `end_all()` and `ask_to_stop()` raise ValueError. With `stoppable` too, ValueError.
+
+        `command` as one string is the command line as written, for a program that reads its own (Explorer's
+        `/select,"<path>"`): only on Windows; elsewhere ValueError."""
 
 
 class StopRequests(ABC):
@@ -222,8 +268,25 @@ class StopRequests(ABC):
         """From now on each request calls `handler`. Only on the main thread, where Python runs such handlers, between its
         operations: a main thread that blocks in a system call for long does not run them until it returns. `handler` runs in
         the middle of whatever the main thread was doing, so it must take no lock, not even an Event's (`Event.set` takes
-        the lock `Event.wait` may hold at that moment): it sets a plain flag, which the waiting loop reads at each step."""
+        the lock `Event.wait` may hold at that moment): it sets a plain flag, which the waiting loop reads at each step.
+
+        Only the first request calls `handler`: it also puts back the system's default handling, so a second request ends
+        the program at once, as it would have without `handle` (a program that hangs while stopping can still be ended from
+        its console)."""
 
     @abstractmethod
     def ignore(self) -> None:
         """From now on they are ignored."""
+
+
+def handle_once(numbers: Sequence[int], handler: Callable[[], None]) -> None:
+    """For `StopRequests.handle`: the first of these signals puts back the system's default for all of them, then calls
+    `handler`."""
+
+    def first(*_: object) -> None:
+        for number in numbers:
+            signal.signal(number, signal.SIG_DFL)
+        handler()
+
+    for number in numbers:
+        signal.signal(number, first)

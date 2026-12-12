@@ -1,0 +1,1 @@
+The see-through windows LeafPeek draws over the game's window: shapes, buttons and the settings window. They let clicks through except on buttons and the settings window, never take the keyboard, and are not in LeafPeek's own pictures.

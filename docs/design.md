@@ -134,6 +134,17 @@ pictures; never a window handle or any path back to the game's computer.
   input meant for the game, is. This test is an early warning, not proof: a name built at run time would slip past it.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
   these rules before it is merged.
+- **The Windows overlay changes only its own windows.** The functions that make or change a window are declared only in
+  `platform/win/_own_windows.py`, apart from `_system.py`, whose functions only ask. Six are called only through one method,
+  `WinCanvas._act`: `CreateWindowExW`, `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindowIndirect`, `DestroyWindow` and
+  `SetCapture`. It refuses any window the canvas did not make, the game's window (the last one a drawing was given, kept after
+  it) in any argument, a parent window for a new one, and any "insert after" other than one of its own windows, topmost, not
+  topmost, or the window found just above the game. The others act only on the calling thread's own capture and message queue:
+  `ReleaseCapture`, `PeekMessageW`, `TranslateMessage`, `DispatchMessageW` and `PostQuitMessage`. A test reads the code's syntax
+  trees and fails if any of the six, or `UpdateLayeredWindow`, is named outside `_act`. Another test, on Windows, runs the
+  overlay beside a stand-in program of LeafPeek's own in another process. It fails if the stand-in receives any message with
+  the overlay that it does not also receive without it, or any message about its position, stacking, activation, focus,
+  capture, mouse, keys or painting (section 12.8).
 - **Extensions and programs** are other people's code and *could* break these rules on their own. The framework
   cannot prevent that. The rules above are the framework's own promise; the developer documentation states them
   plainly, and the same source scan is offered as a command (`leafpeek check-rules <folder>`) so authors can
@@ -246,7 +257,7 @@ Two more interfaces cover LeafPeek's own programs, not the game. They are chosen
 
 ```python
 class Processes(ABC):
-    def start(self, command, *, cwd, env, stdin, stdout, stderr, stoppable=False) -> Child: ...
+    def start(self, command, *, cwd, env, stdin, stdout, stderr, stoppable=False, detached=False) -> Child: ...
 
 class Child(ABC):           # a started program and everything it starts
     pid: int; stdin; stdout; stderr; returncode: int | None
@@ -270,6 +281,17 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
   Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
   program it started with `stoppable=True` (section 14.4).
+- A **detached** program (`detached=True`) is one LeafPeek starts for the player, such as the editor or file browser the
+  settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
+  of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows, and
+  out of any job LeafPeek itself is in where that job allows it. Where it does not (the program that started LeafPeek chose
+  such a job), the program stays in that job and ends with it, if that job ends its programs; the log says so with a
+  warning. Its `end_all` and `ask_to_stop` raise. `command` may be one
+  string, the command line as written, only on Windows (Explorer's `/select,"<path>"`).
+
+Opening a place for the player is an interface of its own, `Opener` (`leafpeek.platform.opener()`): `open(kind, where, start)`
+shows a file in the file browser, or opens a folder, a file in a text editor, or a web address. Each system says which
+program does it (`open` on a Mac; Explorer, the file's own program or Notepad on Windows), and starts it detached.
 
 `leafpeek.platform.system_name()` and `system_details()` are the one way to describe the system: a recording's header, for
 example, takes `platform` and `os` from them.
@@ -390,7 +412,33 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
 - **Permissions**: none to ask. `missing()` reports only a Windows older than Windows 10 version 2004. If Windows' privacy
   setting refuses capture ("access denied"), grabs give `permission_missing` until a session starts again.
 - **Closing**: `close()` wakes a waiting grab and waits at most 0.8 seconds for the session to stop on its own thread.
-- **Not yet**: the overlay (`overlay=None`), and hotkeys.
+- **Overlay** (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-overlay-and-leafpeek-run-on-windows). Two see-through windows cover the game's drawing area:
+  - **Layered windows** (`WS_EX_LAYERED`): each is handed its whole picture as a bitmap with an alpha value per pixel
+    (premultiplied colour), which Windows blends over whatever is beneath. Windows sends the mouse to such a window only where
+    its alpha is above 0. The **drawing** window (boxes, lines, texts) also has `WS_EX_TRANSPARENT`, so it never takes a
+    click. The **controls** window holds every button and the settings window: a click there is ours, a click elsewhere is
+    the game's.
+  - **Measured on Windows 11** (2026-12-12): alpha 1 of 255 is enough to take the mouse. So during a drag the controls window
+    makes every see-through pixel 1 of 255 (the **drag floor**), and the mouse stays with the drag wherever it goes, even
+    outside its windows. Two full-size updates at 2560 × 1440 take about 0.6 ms.
+  - Each window keeps its picture and draws again only the part whose shapes changed, handing Windows that part (`prcDirty`).
+  - Neither window is ever activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`), and the game keeps the keyboard.
+  - **Stacking**: topmost when nothing covers the game. When another window covers it, the two lie directly above the game,
+    beneath the first window above it that is not ours, so that what covers the game covers them too. When that window is
+    topmost (an always-on-top program, or the taskbar), ours are placed beneath it, which makes them topmost, and then made not
+    topmost, which puts them at the top of the windows that are not: above the game even once a click raised it there, and
+    still beneath the topmost window. (`HWND_NOTOPMOST` does nothing to a window already not topmost, and `HWND_TOP`, measured,
+    did not move a window of a program not in the foreground.) Whether a window is topmost is read for hidden ones too. Over a
+    game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
+    the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
+    Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
+    ever asked about.
+  - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with
+    greyscale smoothing (Consolas for texts, Segoe UI for buttons).
+  - **Tk windows** (the label window) are not rescaled between monitors.
+  - **Gaps**: in exclusive full screen the overlay may not show, but the game uses borderless full screen. On Windows the
+    mouse wheel goes to the window with the keyboard focus, so wheel turns over the settings window go to the game.
+- **Not yet**: hotkeys.
 
 ### 5.4 What a new platform has to provide
 
@@ -1346,6 +1394,12 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
   messages exist; the window that shows them is planned);
 - the same for **extensions** (section 12.6).
 
+`leafpeek run` stops gracefully, as with its Shut down button, when Ctrl+C is pressed in its console or another program asks
+it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
+puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
+be ended from its console. Once stopped, requests are ignored. For `leafpeek run` and `leafpeek record`, NumPy's OpenBLAS starts one thread unless
+`OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory committed in the core.
+
 Each plugin has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
 wants frames, and its settings (each with a name, type, default and description). The host starts the plugin's
 command with the engine's address and a token for that plugin.
@@ -1463,10 +1517,12 @@ belongs in an extension.
 several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
 and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
 (`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).
-Each button is a small window of its own, so only clicks on a button or the settings window do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its toolbar and the plugins' panels. A button may have a `detail`, drawn at its right with its text at its left.
-Only Mac has one so far. On the game's own computer, all plugins share the host's overlay; for other computers see open question 10.
+Only clicks on a button or the settings window do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its toolbar and the plugins' panels. A button may have a `detail`, drawn at its right with its text at its left.
+Mac and Windows have one: on the Mac, each button is a small window of its own; on Windows, one see-through controls window
+holds every button and the settings window, and takes the mouse only where they are drawn (section 5.3a). On the game's own
+computer, all plugins share the host's overlay; for other computers see open question 10.
 
-The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click, drag and wheel turn inside it, so none reaches the game or a button beneath it; it never takes the keyboard. Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
+The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it; it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
 ## 13. Tools for program and extension authors
 
@@ -1633,6 +1689,7 @@ LeafPeek/
     platform/
       base.py              # WindowFinder, FrameSource, Permissions, Hotkeys, GameWindow, Frame, CaptureResult
       mac/                 # Mac implementation
+      win/                 # Windows implementation: finding the window, Windows.Graphics.Capture, the overlay
     frames/
       stream.py            # frame stream format, sending and receiving (also used by recordings)
       recording.py         # recording format: writing and reading

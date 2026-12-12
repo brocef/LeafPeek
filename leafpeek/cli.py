@@ -7,6 +7,7 @@ This file only collects those entries and dispatches to them.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Callable, Sequence
 
@@ -40,7 +41,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+LIMITED = ("run", "record")  # the commands that run beside the game for a long time
+
+
+def limit_threads(argv: Sequence[str]) -> None:
+    """For `leafpeek run` and `leafpeek record`, NumPy's OpenBLAS starts one thread, not one per processor core (spec decision 10):
+    its work in the core is small, and each of its threads reserves memory on the computer the game runs on. A value already set
+    is kept. It must run before NumPy is first imported, which reads it then."""
+    command = next((word for word in argv if not word.startswith("-")), None)
+    if command in LIMITED:
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    limit_threads(sys.argv[1:] if argv is None else argv)  # first: before anything imports NumPy
     from leafpeek import platform
 
     platform.prepare_process()  # first, before any window is made (on Windows: physical pixels; elsewhere nothing)

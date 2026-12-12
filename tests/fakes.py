@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from conftest import make_frame, make_window
 from leafpeek.platform import Platform
-from leafpeek.platform.base import CaptureReason, CaptureResult, FrameSource, Permissions, WindowFinder
+from leafpeek.platform.base import CaptureReason, CaptureResult, FrameSource, Permissions, StopRequests, WindowFinder
 
 
 class FakeClock:
@@ -68,3 +68,24 @@ class FakeGame(WindowFinder, FrameSource, Permissions):
 
 def fake_platform(game: FakeGame) -> Platform:
     return Platform(windows=game, frames=game, permissions=game)
+
+
+class FakeStopRequests(StopRequests):
+    """The system's stop requests, kept from the test process: what was asked is recorded, and `ask()` plays a request (Ctrl+C,
+    SIGTERM, another program asking). A test that runs `leafpeek run`'s `play()` uses it, so that the real handlers, and `ignore()`,
+    never reach pytest's own process."""
+
+    def __init__(self):
+        self.calls, self.handler = [], None
+
+    def handle(self, handler):
+        self.calls.append("handle")
+        self.handler = handler
+
+    def ignore(self):
+        self.calls.append("ignore")
+        self.handler = None
+
+    def ask(self):
+        if self.handler is not None:
+            self.handler()

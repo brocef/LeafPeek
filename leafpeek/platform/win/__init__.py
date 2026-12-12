@@ -10,6 +10,12 @@ and by pictures of it. Nothing here asks which process owns a window, and nothin
 from __future__ import annotations
 
 
+def _canvas():
+    from leafpeek.platform.win.overlay import WinCanvas
+
+    return WinCanvas()
+
+
 def platform():
     """The Windows `Platform`. It does not set the process's display-scaling awareness: only LeafPeek's own commands do
     that (`leafpeek.platform.prepare_process`, called by `leafpeek.cli.main`); an embedding program keeps its own."""
@@ -18,4 +24,4 @@ def platform():
     from leafpeek.platform.win.permissions import WinPermissions
     from leafpeek.platform.win.windows import WinWindowFinder
 
-    return Platform(windows=WinWindowFinder(), frames=WinFrameSource(), permissions=WinPermissions(), overlay=None)
+    return Platform(windows=WinWindowFinder(), frames=WinFrameSource(), permissions=WinPermissions(), overlay=_canvas)

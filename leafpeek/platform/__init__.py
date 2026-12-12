@@ -8,7 +8,7 @@ import platform as _platform
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from leafpeek.platform.base import Canvas, FrameSource, Permissions, Processes, StopRequests, WindowFinder
+from leafpeek.platform.base import Canvas, FrameSource, Opener, Permissions, Processes, StopRequests, WindowFinder
 
 
 class UnsupportedPlatform(RuntimeError):
@@ -60,6 +60,21 @@ def prepare_process(system: str | None = None, setter: Callable[[], bool] | None
         from leafpeek.platform.win import dpi
 
         dpi.set_process_awareness(setter)
+
+
+def opener(system: str | None = None) -> Opener | None:
+    """How this system opens a file or folder for the player, or None where LeafPeek does not know how. `system` is what
+    `platform.system()` says; a test gives it. Needs no capture package."""
+    system = system or _platform.system()
+    if system == "Darwin":
+        from leafpeek.platform.mac.desktop import MacOpener
+
+        return MacOpener()
+    if system == "Windows":
+        from leafpeek.platform.win.desktop import WinOpener
+
+        return WinOpener()
+    return None
 
 
 @functools.cache
