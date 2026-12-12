@@ -1,56 +1,152 @@
 """Operating-system-specific code lives in leafpeek/platform/ (the owner's rule, 2026-12-12; design section 5).
 
 Everything outside leafpeek/platform/ reaches the operating system through the interfaces there, so that each system has
-one implementation of each and no branches spread through the code. This test fails when code outside leafpeek/platform/
-asks which system it runs on or uses a system-specific call, and also when an allowed site below goes away, so that the
-list is kept exact.
+one implementation of each and no branches spread through the code. This test reads each file's syntax tree, follows its
+imports (aliases and from-imports included), and fails when code outside leafpeek/platform/ asks which system it runs on or
+uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
 
 ALLOWED holds the sites that existed when the rule was made. The parts of the Windows milestone that move them behind
 platform interfaces empty it: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
 (child processes, graceful stop, recording.py using platform.here()) and .../2026-12-12-overlay-and-leafpeek-run-on-windows
 (opening a file, describing the system). Do not add to it: add an interface in leafpeek/platform/ instead.
+
+It is an early warning, like the rules check (design section 2): a name built at run time slips past it.
 """
 
-import re
+import ast
 from collections import Counter
 from pathlib import Path
 
 LEAFPEEK = Path(__file__).resolve().parent.parent / "leafpeek"
 
-PATTERNS = {
-    "sys.platform": re.compile(r"\bsys\.platform\b"),
-    "platform.system()": re.compile(r"(?<![A-Za-z0-9_])_*platform\.system\("),  # also `_platform.system(`
-    "os.killpg": re.compile(r"\bos\.killpg\b"),
-    "signal.SIG*": re.compile(r"\bsignal\.(SIG[A-Z_]*|pthread_kill)\b"),  # POSIX signals; Windows has only a few, delivered differently
-    "start_new_session": re.compile(r"\bstart_new_session\b"),  # a POSIX process group
-    "ctypes": re.compile(r"^\s*(import ctypes|from ctypes\b)|\bctypes\.\w"),
+# Modules that exist, or work, on one system only; importing them at all is a site.
+SYSTEM_MODULES = {"ctypes", "_ctypes", "winreg", "msvcrt", "_winapi", "winsound", "fcntl", "termios", "tty", "pty", "pwd", "grp",
+                  "resource", "objc", "AppKit", "Foundation", "Quartz", "ScreenCaptureKit", "winrt", "win32api", "pywintypes"}
+# Names whose use is a site, as `module.name` (whatever the module is called locally).
+SYSTEM_NAMES = {
+    "sys.platform", "sys.getwindowsversion",
+    "os.name", "os.uname", "os.killpg", "os.setsid", "os.setpgrp", "os.setpgid", "os.getpgid", "os.getpgrp", "os.startfile",
+    "os.geteuid", "os.getuid", "os.fork", "os.forkpty", "os.kill", "os.lchmod", "os.chflags",
 }
-
-# (file under leafpeek/, what it uses): how many lines use it.
-ALLOWED = {
-    ("desktop.py", "sys.platform"): 1,  # opening a file or folder: part 3
-    ("frames/recording.py", "platform.system()"): 1,  # the header's platform, to become platform.here(): part 2
-    ("host/logs.py", "sys.platform"): 1,  # describing the system in the log: part 3
-    ("host/plugins.py", "os.killpg"): 1,  # ending a plugin and what it started: part 2 (a job object on Windows)
-    ("host/plugins.py", "signal.SIG*"): 1,
-    ("host/plugins.py", "start_new_session"): 1,
-    ("host/process.py", "signal.SIG*"): 4,  # stopping cleanly: part 2
-    ("tools/browser_app.py", "signal.SIG*"): 3,
-    ("tools/browser_share.py", "signal.SIG*"): 1,
-}
+# Every use of these modules is a site.
+WHOLE_MODULES = {"platform"}  # the standard library's, not leafpeek.platform
+# Process settings that differ between systems.
+KEYWORDS = {"preexec_fn", "start_new_session", "process_group", "creationflags", "startupinfo"}
 
 
-def sites(root=LEAFPEEK):
+def _signal_kind(name: str) -> str | None:
+    """POSIX signals and the Windows console events (signal.SIGTERM, signal.Signals, signal.pthread_kill, signal.CTRL_C_EVENT)."""
+    attribute = name.split(".", 1)[1] if "." in name else ""
+    if attribute.startswith(("SIG", "CTRL_")) or attribute in ("Signals", "pthread_kill", "setitimer", "alarm", "pause", "siginterrupt"):
+        return "signal.SIG*"
+    return None
+
+
+def _kind(name: str) -> str | None:
+    """The kind of site a fully named thing is, or None. `name` is dotted, as imported: "os.killpg", "signal.SIGKILL"."""
+    top = name.split(".")[0]
+    if top in SYSTEM_MODULES:
+        return top
+    if top in WHOLE_MODULES:
+        return f"{top} module"
+    if name in SYSTEM_NAMES:
+        return name
+    if top == "signal":
+        return _signal_kind(name)
+    if top == "subprocess" and name.split(".")[-1].startswith(("CREATE_", "STARTF_", "STARTUPINFO", "SW_", "CTRL_")):
+        return "subprocess Windows flags"
+    return None
+
+
+class _Finder(ast.NodeVisitor):
+    def __init__(self) -> None:
+        self.names: dict[str, str] = {}  # what each local name stands for: "p" -> "platform", "s" -> "platform.system"
+        self.sites: set[tuple[int, str]] = set()  # (line, kind): a line counts once for each kind
+
+    def _note(self, node: ast.AST, name: str | None) -> None:
+        if name is not None and (kind := _kind(name)) is not None:
+            self.sites.add((node.lineno, kind))
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            self.names[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
+            if alias.name.split(".")[0] in SYSTEM_MODULES:
+                self._note(node, alias.name)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.level or not node.module:
+            return  # relative imports are LeafPeek's own
+        for alias in node.names:
+            full = f"{node.module}.{alias.name}"
+            self.names[alias.asname or alias.name] = full
+            self._note(node, full if node.module.split(".")[0] not in SYSTEM_MODULES else node.module)
+
+    def _dotted(self, node: ast.AST) -> str | None:
+        """`os.path.join` -> "os.path.join", with the first name resolved through the imports; None if it is not a name."""
+        if isinstance(node, ast.Name):
+            return self.names.get(node.id)
+        if isinstance(node, ast.Attribute):
+            base = self._dotted(node.value)
+            return f"{base}.{node.attr}" if base else None
+        return None
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        self._note(node, self._dotted(node))
+        self.generic_visit(node)
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if node.id in self.names and isinstance(node.ctx, ast.Load):
+            self._note(node, self.names[node.id])
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Name) and node.func.id in ("getattr", "hasattr") and len(node.args) >= 2:
+            owner, attribute = self._dotted(node.args[0]), node.args[1]
+            if owner and isinstance(attribute, ast.Constant) and isinstance(attribute.value, str):
+                self._note(node, f"{owner}.{attribute.value}")
+        for keyword in node.keywords:
+            if keyword.arg in KEYWORDS:
+                self.sites.add((node.lineno, f"{keyword.arg}="))
+        self.generic_visit(node)
+
+
+def sites_in(source: str) -> Counter:
+    """How many lines of a file use each kind of system-specific thing."""
+    finder = _Finder()
+    tree = ast.parse(source)
+    # Imports first, wherever they are in the file, so that a name used in a function above its import is still known.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    finder.sites.clear()
+    finder.visit(tree)
+    return Counter(kind for _, kind in finder.sites)
+
+
+def sites(root=LEAFPEEK) -> Counter:
     found = Counter()
     for path in sorted(root.rglob("*.py")):
         relative = path.relative_to(root).as_posix()
         if relative.startswith("platform/"):
             continue
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            for name, pattern in PATTERNS.items():
-                if pattern.search(line):
-                    found[(relative, name)] += 1
+        for kind, count in sites_in(path.read_text(encoding="utf-8")).items():
+            found[(relative, kind)] = count
     return found
+
+
+# (file under leafpeek/, kind): how many lines use it.
+ALLOWED = {
+    ("desktop.py", "os.startfile"): 1,  # opening a file or folder: part 3
+    ("desktop.py", "sys.platform"): 1,
+    ("frames/recording.py", "platform module"): 2,  # the header's platform and system, to become platform.here(): part 2
+    ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
+    ("host/logs.py", "sys.platform"): 1,
+    ("host/plugins.py", "os.killpg"): 2,  # ending a plugin and what it started: part 2 (a job object on Windows)
+    ("host/plugins.py", "signal.SIG*"): 1,
+    ("host/plugins.py", "start_new_session="): 1,
+    ("host/process.py", "signal.SIG*"): 5,  # stopping cleanly: part 2
+    ("tools/browser_app.py", "signal.SIG*"): 3,
+    ("tools/browser_share.py", "signal.SIG*"): 1,
+}
 
 
 def test_system_specific_code_is_only_in_the_platform_layer_or_on_the_list():
@@ -65,7 +161,49 @@ def test_the_list_holds_only_sites_that_still_exist():
     assert not gone, f"these sites were moved or removed; lower or remove them in ALLOWED: {gone}"
 
 
-def test_a_new_site_is_found(tmp_path):
+NEW_SITES = {
+    "import platform as p\np.system()\n": {"platform module": 1},
+    "from platform import system\nsystem()\n": {"platform module": 2},
+    "from platform import mac_ver as m\n": {"platform module": 1},
+    "import sys\nif sys.platform == 'win32':\n    pass\n": {"sys.platform": 1},
+    "from sys import platform\n": {"sys.platform": 1},
+    "from os import killpg\n": {"os.killpg": 1},
+    "import os as o\no.killpg(1, 9)\n": {"os.killpg": 1},
+    "import os\nos.setsid()\nos.uname()\nos.startfile('x')\n": {"os.setsid": 1, "os.uname": 1, "os.startfile": 1},
+    "import os\nif os.name == 'nt':\n    pass\n": {"os.name": 1},
+    "import os\nf = getattr(os, 'startfile', None)\n": {"os.startfile": 1},
+    "import os\nhasattr(os, 'killpg')\n": {"os.killpg": 1},
+    "from signal import SIGKILL\n": {"signal.SIG*": 1},
+    "import signal\nsignal.Signals(2)\n": {"signal.SIG*": 1},
+    "import signal as s\ns.pthread_kill(1, s.SIGINT)\n": {"signal.SIG*": 1},
+    "import os, ctypes\n": {"ctypes": 1},
+    "from ctypes import wintypes\n": {"ctypes": 1},
+    "import winreg\n": {"winreg": 1},
+    "import msvcrt, fcntl, termios, _winapi\n": {"msvcrt": 1, "fcntl": 1, "termios": 1, "_winapi": 1},
+    "import objc\nimport AppKit\nimport Quartz\nimport ScreenCaptureKit\n": {"objc": 1, "AppKit": 1, "Quartz": 1, "ScreenCaptureKit": 1},
+    "from winrt.windows.foundation import HResult\n": {"winrt": 1},
+    "import subprocess\nsubprocess.Popen([], preexec_fn=None)\n": {"preexec_fn=": 1},
+    "import subprocess\nsubprocess.Popen([], creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)\n":
+        {"creationflags=": 1, "subprocess Windows flags": 1},
+    "import subprocess\nsubprocess.Popen([], start_new_session=True)\n": {"start_new_session=": 1},
+    "def f():\n    return os.getuid()\nimport os\n": {"os.getuid": 1},
+}
+
+
+def test_every_form_of_a_new_site_is_found():
+    for source, expected in NEW_SITES.items():
+        assert sites_in(source) == Counter(expected), source
+
+
+def test_what_is_not_system_specific_is_not_a_site():
+    assert sites_in("from leafpeek import platform\nplatform.current()\nplatform.here()\n") == Counter()
+    assert sites_in("import os\nos.path.join('a', 'b')\nos.environ.get('X')\n") == Counter()
+    assert sites_in("import signal\nsignal.signal\n") == Counter()
+    assert sites_in("from leafpeek.platform.base import Size\n") == Counter()
+    assert sites_in("platform = 'mac'\nplatform.upper()\n") == Counter()
+
+
+def test_files_in_the_platform_layer_are_not_counted(tmp_path):
     (tmp_path / "host").mkdir()
     (tmp_path / "host" / "new.py").write_text("import sys\nif sys.platform == 'win32':\n    import ctypes\n", encoding="utf-8")
     (tmp_path / "platform").mkdir()

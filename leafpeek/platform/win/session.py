@@ -14,6 +14,24 @@ import numpy as np
 from leafpeek.platform.base import Size
 
 
+ACCESS_DENIED = 0x80070005  # E_ACCESSDENIED: Windows refused, for example through its privacy setting for screen capture
+
+
+def code_text(code: int) -> str:
+    """A Windows error code as Windows writes it, for example 0x80070005, whether it was given signed or unsigned."""
+    return f"0x{int(code) & 0xFFFFFFFF:08X}"
+
+
+def described(error: BaseException) -> str:
+    """An error's message, with its Windows error code in Windows' own form when it has one, so that a session's error
+    text still says whether access was denied."""
+    text = str(error) or type(error).__name__
+    code = getattr(error, "winerror", None) or getattr(error, "hresult", None)
+    if code is not None and code_text(code).lower() not in text.lower():
+        text = f"{text} ({code_text(code)})"
+    return text
+
+
 class Replaced(Exception):
     """A picture was replaced by a newer one, and its buffer given back to Windows, before it could be read. The grab then
     takes the newer one."""

@@ -8,7 +8,8 @@ Rules, from the Windows survey of 2026-12-12:
   game's smallest size). The largest drawing area wins.
 - Nothing here asks which process owns a window, and nothing is sent to any window: every call only asks Windows about a
   window (its class, title, state and rectangles). The title is read with `InternalGetWindowText`, which reads what Windows
-  keeps; `GetWindowTextW` is not used, because for some windows it sends the window a message.
+  keeps; the usual function for a title is not used (and is on the rules check's list), because for a window of another
+  program it may send that window a message.
 - The drawing area is the window's inside (`GetClientRect`) placed on the screen (`ClientToScreen`), in physical pixels
   (spec decision 3). Screen positions may be negative: a monitor left of the main one starts at a negative x.
 """
@@ -111,8 +112,8 @@ def look(handle: int) -> Seen | None:
     found = dwmapi.DwmGetWindowAttribute(handle, _system.DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(bounds), ctypes.sizeof(bounds))
     frame = Rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top) if found == 0 else None
     rect, corner = wintypes.RECT(), wintypes.POINT(0, 0)
-    user32.GetClientRect(handle, ctypes.byref(rect))
-    user32.ClientToScreen(handle, ctypes.byref(corner))
+    if not user32.GetClientRect(handle, ctypes.byref(rect)) or not user32.ClientToScreen(handle, ctypes.byref(corner)):
+        return None  # the window went away while it was measured: a failed measurement is never a window of size zero
     inside = Rect(corner.x, corner.y, rect.right - rect.left, rect.bottom - rect.top)
     on_screen = wintypes.RECT(corner.x, corner.y, corner.x + max(inside.width, 1), corner.y + max(inside.height, 1))
     return Seen(
@@ -137,7 +138,7 @@ def top_level_windows() -> list[int]:
         handles.append(handle)
         return True
 
-    _system.user32().EnumWindows(_system.ENUM_WINDOWS_PROC(each), 0)
+    _system.user32().EnumWindows(_system.enum_windows_proc()(each), 0)
     return handles
 
 

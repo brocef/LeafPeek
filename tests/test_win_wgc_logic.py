@@ -45,16 +45,78 @@ def test_the_newest_picture_is_kept_and_the_one_it_replaces_is_closed():
     assert keeper.last_arrival == keeper.newest.arrived
 
 
-def test_a_picture_of_another_size_makes_the_pool_again_at_that_size_and_is_not_kept():
+def test_a_picture_of_another_size_makes_the_pool_again_at_that_size_and_the_old_size_is_no_longer_offered():
     keeper, recreated = newest()
     keeper.arrived(FakeFrame(1016, 739))
     before = keeper.newest
     larger = FakeFrame(1216, 839)
     keeper.arrived(larger)
-    assert recreated == [Size(1216, 839)] and larger.closed == 1 and keeper.newest is before
-    following = FakeFrame(1216, 839)
+    # Review round 1, fix 6: the picture of the old size is given back at once, not offered to a later grab.
+    assert recreated == [Size(1216, 839)] and larger.closed == 1 and keeper.newest is None and before.frame.closed == 1
+    late = FakeFrame(1016, 739)  # from a buffer of the old size, still on its way: the pool is made again for it, not published
+    keeper.arrived(late)
+    assert keeper.newest is None and late.closed == 1 and recreated == [Size(1216, 839), Size(1016, 739)]
+    following = FakeFrame(1016, 739)
     keeper.arrived(following)
-    assert keeper.newest.frame is following and recreated == [Size(1216, 839)] and before.frame.closed == 1
+    assert keeper.newest.frame is following and following.closed == 0
+
+
+def test_nothing_is_published_after_a_drop():
+    keeper, _ = newest()
+    keeper.drop()
+    frame = FakeFrame(1016, 739)
+    keeper.arrived(frame)
+    assert keeper.newest is None and frame.closed == 1 and keeper.newest_after(0.0, 0.0) is None
+
+
+def test_stopping_a_session_releases_everything_even_when_one_step_fails():
+    from leafpeek.platform.win.wgc import WgcSession
+
+    closed = []
+
+    class Part:
+        def __init__(self, name, fails=False):
+            self.name, self.fails = name, fails
+
+        def close(self):
+            closed.append(self.name)
+            if self.fails:
+                raise OSError(f"{self.name} could not be closed")
+
+        def remove_frame_arrived(self, token):
+            closed.append("handler")
+
+        def remove_closed(self, token):
+            closed.append("closed handler")
+
+    session = WgcSession.__new__(WgcSession)  # its parts made up, without Windows
+    session._stopped, session._stop_lock = False, threading.Lock()
+    session._item, session._device, session._pool = Part("item"), Part("device"), Part("pool")
+    session._session = Part("session", fails=True)
+    session._arrived_token = session._closed_token = 1
+    keeper, _ = newest()
+    held = FakeFrame(1016, 739)
+    keeper.arrived(held)
+    session._newest = keeper
+    with pytest.raises(OSError, match="session could not be closed"):
+        session.stop()
+    assert closed == ["handler", "closed handler", "session", "pool", "device"] and held.closed == 1
+    session.stop()  # a second stop does nothing
+    assert closed == ["handler", "closed handler", "session", "pool", "device"]
+
+
+def test_a_session_that_fails_part_way_through_starting_releases_what_it_made():
+    from leafpeek.platform.win.wgc import WgcSession
+
+    session = WgcSession.__new__(WgcSession)
+    session._stopped, session._stop_lock = False, threading.Lock()
+    session._item = session._session = session._newest = None
+    session._arrived_token = session._closed_token = None
+    released = []
+    session._device = SimpleNamespace(close=lambda: released.append("device"))
+    session._pool = SimpleNamespace(close=lambda: released.append("pool"))
+    session.stop()  # what __init__ calls when a step after the pool fails
+    assert released == ["pool", "device"]
 
 
 def test_newest_after_waits_for_a_picture_later_than_the_one_asked_after():

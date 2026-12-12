@@ -311,3 +311,87 @@ def test_a_silent_session_is_started_again_once(setup, monkeypatch):
     time.sleep(0.1)
     source.grab(game(), 0.01)  # it sent a picture, then fell silent again: started again
     assert len(sessions.made) == 3
+
+
+# Review round 1, fixes 3, 4, 5, 7 and 8.
+
+def test_two_grabs_at_once_start_one_session():
+    made, started = [], threading.Event()
+
+    def slow_factory(handle):
+        started.set()
+        time.sleep(0.2)  # long enough for the other grab to arrive while this one starts the session
+        session = FakeSession(handle, [FakePicture(1016, 739)])
+        made.append(session)
+        return session
+
+    source = WinFrameSource(session_factory=slow_factory, look=Window())
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(source.grab(game(), 2.0))) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(5)
+    source.close()
+    assert len(made) == 1
+    assert [r.frame is not None for r in results] == [True, True]
+
+
+def test_after_a_minimize_and_restore_the_picture_from_before_is_not_returned(setup):
+    source, sessions, window = setup
+    old = FakePicture(1016, 739, colour=(1, 1, 1))
+    sessions.next_pictures = [old]
+    assert source.grab(game(), 1.0).frame is not None
+    window.state[1] = seen(minimized=True)
+    assert source.grab(game(), 0.2).reason is CaptureReason.MINIMIZED
+    window.state[1] = seen()  # restored, at the same place and size
+    result = source.grab(game(), 0.2)
+    assert result.frame is None and result.reason is CaptureReason.TIMED_OUT  # the old picture is not new
+    sessions.made[0].deliver(FakePicture(1016, 739, colour=(2, 2, 2)))
+    assert tuple(source.grab(game(), 1.0).frame.pixels[0, 0]) == (2, 2, 2)
+
+
+def test_a_session_whose_window_is_gone_is_stopped(setup):
+    source, sessions, window = setup
+    sessions.next_pictures = [FakePicture(1016, 739)]
+    assert source.grab(game(), 1.0).frame is not None
+    del window.state[1]
+    assert source.grab(game(), 0.2).reason is CaptureReason.WINDOW_GONE
+    assert sessions.made[0].stopped
+
+
+def test_a_window_that_cannot_be_measured_fails_the_grab_without_raising():
+    def look(handle):
+        raise OSError("Windows refused to measure windows in physical pixels")
+
+    source = WinFrameSource(session_factory=Sessions(), look=look)
+    result = source.grab(game(), 0.2)
+    source.close()
+    assert result.reason is CaptureReason.FAILED and "physical pixels" in result.detail
+
+
+def test_access_denied_is_recognised_in_every_form_windows_gives_it():
+    from leafpeek.platform.win.session import described
+
+    signed, unsigned = -2147024891, 0x80070005
+    assert capture.access_denied(PermissionError())
+    assert capture.access_denied(OSError("Access is denied."))
+    assert capture.access_denied(RuntimeError(f"copying the picture failed ({capture.code_text(signed)})"))
+    assert capture.access_denied(RuntimeError(f"copying the picture failed ({capture.code_text(unsigned)})"))
+    error = OSError("copying the picture failed")
+    error.winerror = signed
+    assert capture.access_denied(error)
+    assert capture.access_denied(RuntimeError(described(error)))  # the session keeps the code in its text
+    assert not capture.access_denied(OSError("copying the picture failed (0x887A0005)"))  # the device was removed
+
+
+def test_an_access_denied_copy_gives_permission_missing(setup):
+    source, sessions, _ = setup
+
+    class Refused(FakePicture):
+        def read(self, use):
+            error = OSError(f"copying the picture failed ({capture.code_text(-2147024891)})")
+            raise error
+
+    sessions.next_pictures = [Refused(1016, 739)]
+    assert source.grab(game(), 1.0).reason is CaptureReason.PERMISSION_MISSING

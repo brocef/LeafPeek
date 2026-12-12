@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek.platform.base import Size
-from leafpeek.platform.win.session import Replaced
+from leafpeek.platform.win.session import Replaced, code_text, described
 
 BUFFERS = 2  # the frame pool's buffers: the newest picture held, and one for Windows to fill
 SESSION_TYPE = "Windows.Graphics.Capture.GraphicsCaptureSession"
@@ -77,22 +77,39 @@ class Newest:
         self.changed = threading.Condition()
         self.newest: Held | None = None
         self.last_arrival: float | None = None
+        self._arriving = threading.Lock()  # one picture at a time, even if Windows calls from two threads
+        self._dropped = False  # after drop(), nothing more is published
 
     def arrived(self, frame: Any) -> None:
-        now = self._clock()
-        content = frame.content_size
-        size = Size(int(content.width), int(content.height))
-        if size != self.pool_size:
-            self.pool_size = size
-            frame.close()
-            self._recreate(size)
-            return
-        held = Held(frame, size, now)
-        with self.changed:
-            old, self.newest, self.last_arrival = self.newest, held, now
-            self.changed.notify_all()
-        if old is not None:
-            old.close()
+        with self._arriving:
+            now = self._clock()
+            content = frame.content_size
+            size = Size(int(content.width), int(content.height))
+            with self.changed:
+                dropped = self._dropped
+            if dropped:
+                frame.close()
+                return
+            if size != self.pool_size:
+                # The window's size changed: the held picture has the old size, and so may pictures still on their way
+                # from buffers of the old size. None of them is published; the pool is made again at the new size.
+                self.pool_size = size
+                frame.close()
+                with self.changed:
+                    old, self.newest = self.newest, None
+                if old is not None:
+                    old.close()
+                self._recreate(size)
+                return
+            held = Held(frame, size, now)
+            with self.changed:
+                if self._dropped:  # dropped while this picture was being looked at
+                    old, held = held, None
+                else:
+                    old, self.newest, self.last_arrival = self.newest, held, now
+                    self.changed.notify_all()
+            if old is not None:
+                old.close()
 
     def newest_after(self, since: float, timeout: float) -> Held | None:
         with self.changed:
@@ -101,8 +118,9 @@ class Newest:
         return newest if newest is not None and newest.arrived > since else None
 
     def drop(self) -> None:
+        """Gives the held picture back, and publishes none that arrives later."""
         with self.changed:
-            old, self.newest = self.newest, None
+            old, self.newest, self._dropped = self.newest, None, True
             self.changed.notify_all()
         if old is not None:
             old.close()
@@ -115,14 +133,20 @@ def copy_out(frame: Any, use: Callable[[Any, int], np.ndarray]) -> np.ndarray:
     from winrt.windows.graphics.imaging import BitmapBufferAccessMode, SoftwareBitmap
 
     operation = SoftwareBitmap.create_copy_from_surface_async(frame.surface)
-    done = threading.Event()
-    operation.completed = lambda *_: done.set()
-    if operation.status == AsyncStatus.STARTED and not done.wait(COPY_WAIT):
-        operation.cancel()
-        raise TimeoutError(f"copying the picture took more than {COPY_WAIT:g} seconds")
-    if operation.status != AsyncStatus.COMPLETED:
-        raise OSError(f"copying the picture failed ({operation.error_code})")
-    bitmap = operation.get_results()
+    try:
+        done = threading.Event()
+        operation.completed = lambda *_: done.set()
+        if operation.status == AsyncStatus.STARTED and not done.wait(COPY_WAIT):
+            operation.cancel()
+            raise TimeoutError(f"copying the picture took more than {COPY_WAIT:g} seconds")
+        if operation.status != AsyncStatus.COMPLETED:
+            code = int(operation.error_code)  # kept as a Windows error code, so that access_denied() recognises it
+            raise OSError(None, f"copying the picture failed ({code_text(code)})", None, code)
+        bitmap = operation.get_results()
+    finally:
+        close = getattr(operation, "close", None)  # the operation's IAsyncInfo.Close, where PyWinRT offers it
+        if close is not None:
+            close()
     try:
         buffer = bitmap.lock_buffer(BitmapBufferAccessMode.READ)
         try:
@@ -154,35 +178,42 @@ class WgcSession:
         self.item_closed = False
         self.error: str | None = None
         self._format = DirectXPixelFormat.B8_G8_R8_A8_UINT_NORMALIZED
-        self._item = create_for_window(handle)
-        self._device = create_direct3d11_device()
-        size = Size(int(self._item.size.width), int(self._item.size.height))
-        self._pool = Direct3D11CaptureFramePool.create_free_threaded(self._device, self._format, BUFFERS, self._item.size)
-        self._newest = Newest(size, self._recreate)
-        self._session = self._pool.create_capture_session(self._item)
-        self._session.is_cursor_capture_enabled = False
-        if ApiInformation.is_property_present(SESSION_TYPE, "IsBorderRequired"):
-            self._session.is_border_required = False  # no yellow border around the game while LeafPeek watches
-        self._closed_token = self._item.add_closed(self._on_closed)
-        self._arrived_token = self._pool.add_frame_arrived(self._on_arrived)
         self._stopped = False
         self._stop_lock = threading.Lock()
-        self._session.start_capture()
+        self._item = self._device = self._pool = self._session = None
+        self._closed_token = self._arrived_token = None
+        self._newest: Newest | None = None
+        try:
+            self._item = create_for_window(handle)
+            self._device = create_direct3d11_device()
+            size = Size(int(self._item.size.width), int(self._item.size.height))
+            self._pool = Direct3D11CaptureFramePool.create_free_threaded(self._device, self._format, BUFFERS, self._item.size)
+            self._newest = Newest(size, self._recreate)
+            self._session = self._pool.create_capture_session(self._item)
+            self._session.is_cursor_capture_enabled = False
+            if ApiInformation.is_property_present(SESSION_TYPE, "IsBorderRequired"):
+                self._session.is_border_required = False  # no yellow border around the game while LeafPeek watches
+            self._closed_token = self._item.add_closed(self._on_closed)
+            self._arrived_token = self._pool.add_frame_arrived(self._on_arrived)
+            self._session.start_capture()
+        except BaseException:
+            self.stop()  # whatever was made is released; the error is the one reported
+            raise
 
     @property
     def last_arrival(self) -> float | None:
-        return self._newest.last_arrival
+        return self._newest.last_arrival if self._newest is not None else None
 
     def newest_after(self, since: float, timeout: float) -> Held | None:
-        return self._newest.newest_after(since, timeout)
+        return self._newest.newest_after(since, timeout) if self._newest is not None else None
 
     def _on_arrived(self, pool: Any, _: Any) -> None:
         try:
             frame = pool.try_get_next_frame()
             if frame is not None:
                 self._newest.arrived(frame)
-        except Exception as error:  # noqa: BLE001 - kept for the next grab to report
-            self.error = str(error) or type(error).__name__
+        except Exception as error:  # noqa: BLE001 - kept, with its Windows error code, for the next grab to report
+            self.error = described(error)
 
     def _on_closed(self, *_: Any) -> None:
         self.item_closed = True
@@ -193,15 +224,26 @@ class WgcSession:
         self._pool.recreate(self._device, self._format, BUFFERS, SizeInt32(size.width, size.height))
 
     def stop(self) -> None:
-        """Stops the capture and frees the frame pool. It has finished stopping when this returns."""
+        """Stops the capture and frees the frame pool, the device and the held picture. It has finished stopping when this
+        returns. Each step is tried even if one before it fails; the first failure is raised at the end. Also used to
+        release what was made when starting fails part way."""
         with self._stop_lock:
             if self._stopped:
                 return
             self._stopped = True
-        try:
-            self._pool.remove_frame_arrived(self._arrived_token)
-            self._item.remove_closed(self._closed_token)
-        finally:
-            self._session.close()
-            self._pool.close()
-            self._newest.drop()
+        steps = [
+            lambda: self._arrived_token is not None and self._pool.remove_frame_arrived(self._arrived_token),
+            lambda: self._closed_token is not None and self._item.remove_closed(self._closed_token),
+            lambda: self._session is not None and self._session.close(),
+            lambda: self._newest is not None and self._newest.drop(),  # after the session: nothing more is published
+            lambda: self._pool is not None and self._pool.close(),
+            lambda: self._device is not None and self._device.close(),  # the item has nothing to close
+        ]
+        first: BaseException | None = None
+        for step in steps:
+            try:
+                step()
+            except Exception as error:  # noqa: BLE001 - the rest must still be released
+                first = first or error
+        if first is not None:
+            raise first

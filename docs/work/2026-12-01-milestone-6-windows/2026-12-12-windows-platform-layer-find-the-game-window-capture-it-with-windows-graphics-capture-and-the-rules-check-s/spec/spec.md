@@ -151,7 +151,9 @@ Plan step 1 records which applies, and the plan's later steps build that one. **
 without focus. A size or position change is noticed only at a grab, so "after the window last changed" is taken as "after the
 grab that last saw the old geometry": a picture between that grab and the change is still used, since its contents do not
 depend on the window's position, and a picture from before a size change has the old size, which decision 3 refuses. A
-session restarted for silence may be restarted again only after it has sent a picture.
+session restarted for silence may be restarted again only after it has sent a picture. A grab that ends with a reason
+(minimized, hidden, off screen, gone) also counts as a change: no picture from before it is used, so one from before a
+minimize is not returned as new after the restore; and the session of a window that is gone is stopped (review round 1).
 
 **After a wait (review 11).** When `grab()` has waited for a picture and none came within its timeout, it checks the window's
 state again (decision 2's table) before answering: a window closed or minimized during the wait gives `window_gone` or
@@ -306,8 +308,10 @@ covers dependencies (decision 6).
 
 - `leafpeek/platform/win/` (named `win`, not `windows`, so it is never confused with the `windows.py` window-finding modules):
   `__init__.py` (`platform()`), `_system.py` (ctypes declarations of the user32 and dwmapi functions used, built only when
-  first called; the device comes from PyWinRT, so there are no d3d11 declarations), `windows.py` (finder and pure choice logic), `wgc.py` (the session), `capture.py` (`WinFrameSource`, pure
-  cropping and picture-age logic), `permissions.py`, `dpi.py`.
+  first called; the device comes from PyWinRT, so there are no d3d11 declarations), `windows.py` (finder and pure choice
+  logic), `session.py` (the interface between the frame source and a capture session: `Session`, `Picture`, `Replaced`, and
+  the Windows error codes), `wgc.py` (the session), `capture.py` (`WinFrameSource`, pure cropping and picture-age logic),
+  `permissions.py`, `dpi.py`.
 - **Safe on a Mac**: no module imports `winrt` or touches `ctypes.windll` / `ctypes.WinDLL` at import time; they do so inside
   functions that only Windows calls. So the pure functions import and are tested on the Mac. The Windows-only tests are
   skipped off Windows (`sys.platform != "win32"`).
@@ -373,12 +377,16 @@ owner's other QA (review 14).
 
 The owner asked (2026-12-12) that operating-system-specific logic sit behind abstraction layers. In this part:
 
-- Inside `leafpeek/platform/win/`, system calls are kept in their own modules (`_system.py` for ctypes, `wgc.py` for PyWinRT)
-  and the logic in plain functions over plain records; the capture session's interface is its own module (`session.py`), so
+- Inside `leafpeek/platform/win/`, system calls are kept in their own modules (`_system.py` declares the ctypes functions, and
+  `windows.py`'s `look` builds the ctypes structures it passes them; `wgc.py` and `permissions.py` use PyWinRT) and the logic in
+  plain functions over plain records; the capture session's interface is its own module (`session.py`), so
   the frame source depends only on it and the Windows.Graphics.Capture session implements it.
-- `tests/test_os_boundary.py` fails when code under `leafpeek/` outside `leafpeek/platform/` uses `sys.platform`,
-  `platform.system()`, `os.killpg`, POSIX signals (`signal.SIG*`, `signal.pthread_kill`), `start_new_session` or `ctypes`, and
-  also when a site on its allow-list goes away, so the list stays exact. The list holds today's sites (desktop.py,
+- `tests/test_os_boundary.py` fails when code under `leafpeek/` outside `leafpeek/platform/` uses `sys.platform`, the
+  standard `platform` module, `os.name`, `os.startfile`, `os.killpg` and the other one-system `os` functions, POSIX signals
+  and Windows console events, the one-system process settings (`start_new_session`, `preexec_fn`, `creationflags`...) or a
+  one-system module (`ctypes`, `winreg`, `msvcrt`, `fcntl`, `termios`, `_winapi`, `objc`, `AppKit`, `Quartz`,
+  `ScreenCaptureKit`, `winrt`...), following aliases, from-imports and `getattr` with a written name; and also when a site on
+  its allow-list goes away, so the list stays exact. The list holds today's sites (desktop.py,
   frames/recording.py, host/logs.py, host/plugins.py, host/process.py, tools/browser_app.py, tools/browser_share.py); parts
   .../2026-12-12-leafpeek-s-tests-pass-on-windows and .../2026-12-12-overlay-and-leafpeek-run-on-windows move them behind
   interfaces in `leafpeek/platform/` (child processes, graceful stop, opening a file, describing the system, and

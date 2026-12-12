@@ -74,6 +74,8 @@ def test_backing_scale_is_one_because_screen_units_are_physical_pixels():
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
-def test_on_windows_the_finder_gives_none_or_a_window_of_the_game_s_class():
+def test_on_windows_the_finder_gives_a_window_of_the_game_s_class():
     window = WinWindowFinder().find_game_window()
-    assert window is None or (window.owner == GAME_CLASS and window.drawing.width >= 800 and window.drawing.height >= 600)
+    if window is None:
+        pytest.skip("the game is not open")  # the finder on a window of the tests' own is in platform_contract/test_win_own_window.py
+    assert window.owner == GAME_CLASS and window.drawing.width >= 800 and window.drawing.height >= 600

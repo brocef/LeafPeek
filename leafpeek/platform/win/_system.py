@@ -16,7 +16,11 @@ DWMWA_EXTENDED_FRAME_BOUNDS = 9  # the visible window, without its invisible res
 DWMWA_CLOAKED = 14  # non-zero when Windows keeps the window but draws it on no screen
 MONITOR_DEFAULTTONULL = 0
 
-ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+@functools.cache
+def enum_windows_proc():
+    """The callback type EnumWindows takes. Built on first use: ctypes.WINFUNCTYPE exists only on Windows."""
+    return ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
 def _declare(function, result, *arguments):
@@ -31,9 +35,10 @@ def user32():
     handle, rect_p, point_p = wintypes.HWND, ctypes.POINTER(wintypes.RECT), ctypes.POINTER(wintypes.POINT)
     _declare(lib.SetProcessDpiAwarenessContext, wintypes.BOOL, ctypes.c_void_p)
     _declare(lib.SetThreadDpiAwarenessContext, ctypes.c_void_p, ctypes.c_void_p)
-    _declare(lib.EnumWindows, wintypes.BOOL, ENUM_WINDOWS_PROC, wintypes.LPARAM)
+    _declare(lib.EnumWindows, wintypes.BOOL, enum_windows_proc(), wintypes.LPARAM)
     _declare(lib.GetClassNameW, ctypes.c_int, handle, wintypes.LPWSTR, ctypes.c_int)
-    # Reads the title Windows keeps for the window; unlike GetWindowTextW it never sends the window a message.
+    # Reads the title Windows keeps for the window. It never sends the window a message, unlike the usual function for a
+    # window's title, which may send another program's window WM_GETTEXT and is on the rules check's list.
     _declare(lib.InternalGetWindowText, ctypes.c_int, handle, wintypes.LPWSTR, ctypes.c_int)
     _declare(lib.IsWindow, wintypes.BOOL, handle)
     _declare(lib.IsWindowVisible, wintypes.BOOL, handle)
@@ -47,5 +52,5 @@ def user32():
 @functools.cache
 def dwmapi():
     lib = ctypes.WinDLL("dwmapi")
-    _declare(lib.DwmGetWindowAttribute, ctypes.HRESULT, wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
+    # The result is declared a plain number, so that a failure is a code to check, not an exception.`n    _declare(lib.DwmGetWindowAttribute, ctypes.c_long, wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
     return lib

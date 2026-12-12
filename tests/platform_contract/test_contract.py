@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+from leafpeek.platform.base import CaptureReason
+
 pytestmark = [
     pytest.mark.live,
     pytest.mark.skipif(os.environ.get("LEAFPEEK_LIVE") != "1", reason="needs the game on this computer and LEAFPEEK_LIVE=1"),
@@ -58,11 +60,26 @@ def test_colours_are_blue_green_red(live):
 
 def test_close_returns_within_a_second_while_a_grab_waits(live):
     found, window = live
-    threading.Thread(target=lambda: found.frames.grab(window, timeout=10), daemon=True).start()
-    time.sleep(0.01)
+    assert found.frames.grab(window, timeout=5).frame is not None  # the capture is running before close is tested
+    grabbing, ended = threading.Event(), []
+
+    def keep_grabbing():  # grabs until the source is closed, so that close always meets a grab under way
+        while True:
+            grabbing.set()
+            result = found.frames.grab(window, timeout=10)
+            if result.frame is None:
+                ended.append(result)
+                return
+
+    thread = threading.Thread(target=keep_grabbing, daemon=True)
+    thread.start()
+    assert grabbing.wait(5)
+    time.sleep(0.05)
     started = time.monotonic()
     found.frames.close()
-    assert time.monotonic() - started < 1.0
+    thread.join(1.0)
+    assert time.monotonic() - started < 1.0 and not thread.is_alive()
+    assert ended and ended[0].reason is CaptureReason.FAILED
 
 
 def test_three_frame_sources_one_after_another_each_give_a_frame():

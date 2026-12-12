@@ -347,8 +347,11 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
   through covering windows.
 - **Which picture**: Windows sends a picture only when the window's contents change (none at all for a still window; the game
   draws about 60 times a second even without focus). So a grab returns the newest picture whatever its age, provided it came
-  after the window last changed size or position (in practice: after the grab that last saw the old geometry), and a session
-  silent for 10 seconds is started again once, since a new session always sends a first picture.
+  after the window last changed size or position (in practice: after the grab that last saw the old geometry), and after the
+  last grab that found no picture to take (minimized, hidden, off screen), so a picture from before a minimize never comes
+  back as new after the restore. A session silent for 10 seconds is started again once, since a new session always sends a
+  first picture. A Windows frame's `time` is when its picture arrived, which may be well before the grab for a window that
+  has not changed; a session whose window is gone is stopped.
 - **Permissions**: none to ask. `missing()` reports only a Windows older than Windows 10 version 2004. If Windows' privacy
   setting refuses capture ("access denied"), grabs give `permission_missing` until a session starts again.
 - **Closing**: `close()` wakes a waiting grab and waits at most 0.8 seconds for the session to stop on its own thread.

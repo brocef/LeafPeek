@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator
 
 log = logging.getLogger("leafpeek.platform.win")
 _told = [False]  # the failure of the process setting is logged once
+_told_restore = [False]  # and so is a failure to put a thread's setting back
 
 
 def _set_process() -> bool:
@@ -40,14 +41,23 @@ def set_process_awareness(setter: Callable[[], bool] | None = None) -> bool:
 
 
 @contextlib.contextmanager
-def physical_pixels() -> Iterator[None]:
-    """For the calls inside it, every window size and position this thread is told is in physical pixels."""
-    from leafpeek.platform.win import _system
+def physical_pixels(setter: Callable[[int], int | None] | None = None) -> Iterator[None]:
+    """For the calls inside it, every window size and position this thread is told is in physical pixels. If Windows
+    refuses, nothing is measured: an OSError is raised rather than sizes in other units. If putting the thread's setting
+    back fails, that is logged (once) and the measurement still stands. `setter` is for tests (SetThreadDpiAwarenessContext)."""
+    if setter is None:
+        from leafpeek.platform.win import _system
 
-    user32 = _system.user32()
-    previous = user32.SetThreadDpiAwarenessContext(_system.PER_MONITOR_AWARE_V2)
+        setter = _system.user32().SetThreadDpiAwarenessContext
+        aware = _system.PER_MONITOR_AWARE_V2
+    else:
+        aware = -4
+    previous = setter(aware)
+    if not previous:
+        raise OSError("Windows refused to measure windows in physical pixels (SetThreadDpiAwarenessContext failed)")
     try:
         yield
     finally:
-        if previous:
-            user32.SetThreadDpiAwarenessContext(previous)
+        if not setter(previous) and not _told_restore[0]:
+            _told_restore[0] = True
+            log.warning("the thread's display scaling awareness could not be put back after measuring the game's window")

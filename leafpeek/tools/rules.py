@@ -86,6 +86,7 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "SendMessageCallback",
     "AttachThreadInput",
     "PrintWindow",  # it asks the window to draw itself into another picture: a message to the game
+    "GetWindowText",  # for another program's window it may send WM_GETTEXT; InternalGetWindowText reads the title instead
     "InputInjector",
     "inject_keyboard_input",
     "inject_mouse_input",

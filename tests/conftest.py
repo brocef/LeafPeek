@@ -72,13 +72,27 @@ _reported = [0]  # how many of them a test has already failed for
 
 def _inside(path: str, base: str, paths=os.path) -> bool:
     r"""Whether `path` is `base` or inside it. Letter case is compared as the system does (on Windows `C:\Users` and
-    `c:\users` are one folder), and paths that cannot share a folder (on different drives, or one written `\\?\C:\...`)
-    are not inside one another. `paths` is `os.path`; a test gives `ntpath`."""
-    path, base = paths.normcase(path), paths.normcase(base)
+    `c:\users` are one folder). On Windows a path may be written `\\?\C:\...` (or `\\?\UNC\server\...` for `\\server\...`):
+    that prefix is taken off first, so the guard is not passed by spelling a path that way. Paths on different drives
+    cannot share a folder and are not inside one another. `paths` is `os.path`; a test gives `ntpath`."""
+    path, base = paths.normcase(_plain(path, paths)), paths.normcase(_plain(base, paths))
     try:
         return paths.commonpath([path, base]) == base
-    except ValueError:
+    except ValueError:  # different drives
         return False
+
+
+def _plain(path: str, paths=os.path) -> str:
+    r"""A Windows path without its `\\?\` prefix: `\\?\C:\x` is `C:\x`, and `\\?\UNC\server\x` is `\\server\x`. Other paths
+    are returned as they are."""
+    if paths.sep != "\\":  # not Windows paths
+        return path
+    text = path.replace("/", "\\")
+    if text[:8].upper() == "\\\\?\\UNC\\":
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\") or text.startswith("\\\\.\\"):
+        return text[4:]
+    return path
 
 
 # What the write guard protects, as real paths (symbolic links resolved), worked out once in pytest_configure.
