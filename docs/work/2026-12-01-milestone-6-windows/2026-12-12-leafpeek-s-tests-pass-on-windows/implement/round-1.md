@@ -463,7 +463,12 @@ game was open, so `test_win_windows`'s check of the game's window ran. The failu
 - `test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size` raises `STUCK` to 300 seconds for itself
   only, with a comment saying why. It is about the log keeping its size and the host's step not being held up, and the stuck
   limit has its own tests.
-- The plugin still writes 20 MB, far above the log's limit (10 KB and 2 older parts), so the cap is still proved.## Failures found during the build
+- The plugin still writes 20 MB, far above the log's limit (10 KB and 2 older parts), so the cap is still proved.
+
+Windows, the whole suite after this change: 1905 passed, 230 skipped, none failed, and check-rules exits 0. The game was open, and
+the four busy shells were still running.
+
+## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the
   Mac session: spec decision 10 (captures named by the repository belong to one computer), built in step 6.
