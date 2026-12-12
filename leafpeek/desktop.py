@@ -9,15 +9,14 @@ its answer. Nothing a program prints reaches the overlay's own streams, which ca
 from __future__ import annotations
 
 import logging
-import os
 import subprocess
-import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from leafpeek import platform
 from leafpeek.host import logs
 
 log = logging.getLogger("leafpeek")
@@ -43,19 +42,30 @@ class Target:
             raise ValueError(f"a target is one of {', '.join(KINDS)}, not {self.kind!r}")
 
 
-def _start(command: list[str] | str) -> Any:
+class CouldNotStart(Exception):
+    """A program could not be started. Not an OSError, so that it passes through an `Opener` untouched and is told apart from
+    the system failing to open the place."""
+
+    def __init__(self, name: str, reason: object) -> None:
+        super().__init__(f"{name} could not be started: {reason}")
+        self.name, self.reason = name, reason
+
+
+def _start(command: Sequence[str] | str) -> Any:
     """Starts a program with no shell, its standard input empty and its output kept from the overlay's own."""
-    return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-
-
-_startfile = getattr(os, "startfile", None)  # Windows only
+    try:
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as error:
+        name = command.split()[0] if isinstance(command, str) else command[0]
+        raise CouldNotStart(name, error.strerror or error) from error
 
 
 def open(target: Target, report: Callable[[str], object], system: str | None = None) -> None:  # noqa: A001 - the module's verb
     """Opens the target, and returns at once. What went wrong is logged and given to `report`, from this thread or a waiting one,
-    so `report` must be safe to call from any thread (a queue's `put`). Success says nothing: the program opened is the answer."""
+    so `report` must be safe to call from any thread (a queue's `put`). Success says nothing: the program opened is the answer.
+    `system` is what `platform.system()` says ("Darwin", "Windows"); a test gives it."""
     try:
-        problem = _open(target, report, sys.platform if system is None else system)
+        problem = _open(target, report, system)
     except Exception as error:  # nothing here may end the overlay
         log.exception("opening a place failed")
         problem = f"{_shown(target)} could not be opened: {error}"
@@ -77,9 +87,10 @@ def _exists(target: Target) -> bool:
     return path.is_dir() if target.kind == "folder" else path.is_file()
 
 
-def _open(target: Target, report: Callable[[str], object], system: str) -> str:
+def _open(target: Target, report: Callable[[str], object], system: str | None) -> str:
     """Starts the program, and answers what to report at once (empty when nothing)."""
-    if system not in ("darwin", "win32"):
+    opener = platform.opener(system)
+    if opener is None:
         return UNSUPPORTED
     where = target.where
     if target.kind != "web":
@@ -90,31 +101,14 @@ def _open(target: Target, report: Callable[[str], object], system: str) -> str:
                 return f"{_shown(target)} could not be made: {error.strerror or error}"
         if not _exists(target):
             return target.missing or f"{_shown(target)} does not exist"
-    if system == "darwin":
-        command = {"show": ["open", "-R", where], "folder": ["open", where], "edit": ["open", "-t", where], "web": ["open", where]}[target.kind]
-        return _run(command, report, checked=True)
-    if target.kind == "show":
-        # Explorer does not read its arguments the standard way: one command line, with the path in quotes, which a Windows path
-        # cannot contain. Its exit code is 1 even when it worked.
-        return _run(f'explorer /select,"{where}"', report, checked=False)
-    if _startfile is None:
-        return UNSUPPORTED
     try:
-        _startfile(where)
-        return ""
+        started = opener.open(target.kind, where, _start)
+    except CouldNotStart as error:
+        return str(error)
     except OSError as error:
-        if target.kind == "edit":  # no program is set for .yaml
-            return _run(["notepad.exe", where], report, checked=False)
         return f"{_shown(target)} could not be opened: {error.strerror or error}"
-
-
-def _run(command: list[str] | str, report: Callable[[str], object], checked: bool) -> str:
-    try:
-        process = _start(command)
-    except OSError as error:
-        name = command[0] if isinstance(command, list) else command.split()[0]
-        return f"{name} could not be started: {error.strerror or error}"
-    threading.Thread(target=_wait, args=(process, report, checked), name=THREAD, daemon=True).start()
+    if started is not None:
+        threading.Thread(target=_wait, args=(started.process, report, started.checked), name=THREAD, daemon=True).start()
     return ""
 
 

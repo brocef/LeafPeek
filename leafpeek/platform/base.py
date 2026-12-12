@@ -161,6 +161,29 @@ class Canvas(ABC):
     def close(self) -> None: ...
 
 
+# Opening a place for the player (design section 5). Needs no capture package: `leafpeek overlay` and the tests use it without one.
+
+
+@dataclass(frozen=True)
+class Started:
+    """A program an `Opener` started for the player. `checked`: whether an exit code other than 0 means it failed (Explorer's
+    is 1 even when it worked)."""
+
+    process: Any
+    checked: bool
+
+
+class Opener(ABC):
+    """Opens a place on this computer with the player's own programs: a file shown in the file browser ("show"), a "folder", a
+    file in a text editor ("edit"), or an address in the browser ("web")."""
+
+    @abstractmethod
+    def open(self, kind: str, where: str, start: Callable[[Sequence[str] | str], Any]) -> Started | None:
+        """Starts the program for the place with `start` (the caller's one way of starting programs) and returns it to wait for,
+        or returns None when the system opened the place itself and there is nothing to wait for. Raises OSError when the system
+        could not open the place. Whatever `start` raises passes through."""
+
+
 # Programs LeafPeek starts, and stopping LeafPeek (design section 5). These need no capture package: host-process starts plugins
 # on a computer with no game at all.
 

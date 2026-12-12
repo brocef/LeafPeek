@@ -78,3 +78,11 @@ def test_the_windows_platform_does_not_prepare_the_process_and_has_no_overlay_ye
     made = win.platform()  # makes the finder, frame source and permissions; none touches Windows until used
     assert calls == [] and made.overlay is None and made.frames.sees_through_other_windows
     made.frames.close()
+
+
+def test_each_system_has_its_opener_and_any_other_none():
+    from leafpeek.platform.mac.desktop import MacOpener
+    from leafpeek.platform.win.desktop import WinOpener
+
+    assert platform.opener("Linux") is None
+    assert isinstance(platform.opener("Darwin"), MacOpener) and isinstance(platform.opener("Windows"), WinOpener)

@@ -145,9 +145,6 @@ def sites(root=LEAFPEEK) -> Counter:
 
 # (file under leafpeek/, kind): how many lines use it.
 ALLOWED = {
-    ("desktop.py", "os.startfile"): 1,  # opening a file or folder: part 3
-    ("desktop.py", "probe of os"): 1,
-    ("desktop.py", "sys.platform"): 1,
     ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
     ("host/logs.py", "sys.platform"): 1,
 }
