@@ -18,6 +18,7 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from leafpeek.overlay import Box, Button
@@ -45,8 +46,6 @@ FAILING = {
     0x0100: "WM_KEYDOWN", 0x0101: "WM_KEYUP", 0x0102: "WM_CHAR", 0x0104: "WM_SYSKEYDOWN", 0x0105: "WM_SYSKEYUP",
     0x000F: "WM_PAINT", 0x0085: "WM_NCPAINT", 0x0014: "WM_ERASEBKGND",
 }
-KNOWN = {0x0024: "WM_GETMINMAXINFO", 0x007C: "WM_STYLECHANGING", 0x007D: "WM_STYLECHANGED", 0x031F: "WM_DWMNCRENDERINGCHANGED",
-         0x0281: "WM_IME_SETCONTEXT", 0x0282: "WM_IME_NOTIFY", 0x001A: "WM_SETTINGCHANGE", 0x0018: "WM_SHOWWINDOW"}
 
 
 def _user32():
@@ -105,8 +104,9 @@ class StandIn:
     pump = None  # the canvas's wait, while a canvas lives: a thread with windows must keep taking its messages
 
     def ask(self, command):
-        """Its answer. Meanwhile this thread's messages are taken: when the stand-in destroys its windows, Windows waits until
-        this thread (which has windows of its own) has taken a message it sends it, and the stand-in answers only after."""
+        """Its answer. Meanwhile, while a canvas lives, this thread's messages are taken, as `leafpeek run`'s main thread takes
+        them between drawings. (Once, early in step 6, the stand-in's `quit` went unanswered without this; it was never seen
+        again, and nothing was ever sent to this thread's windows meanwhile: the implement record, step 6.)"""
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
         end = time.monotonic() + 10
@@ -208,23 +208,40 @@ def test_covered_by_another_window_of_the_stand_in_s_program_they_lie_between_an
     assert topmost(canvas._drawing.handle) and topmost(canvas._controls.handle)
 
 
-def test_the_stand_in_receives_no_message_of_a_failing_kind(standin, canvas, capsys):
-    """The rules check of spec decision 3, beside a program in another process. Any other message is printed by name for the
-    rules review (the implement record quotes it)."""
+def _covered_and_uncovered(standin, each_step):
+    """What the stand-in's windows receive over 20 steps, its cover shown and hidden between them: (window, message) pairs."""
     screen = standin.window.screen
-    button = Button(20, 20, 80, 24, "b", lambda: None)
     assert standin.ask("start-log") == "ok"
     for step in range(20):
         if step % 5 == 1:
             assert standin.ask(f"cover {screen.x + 100} {screen.y + 100} 400 300") == "ok"
         if step % 5 == 3:
             assert standin.ask("uncover") == "ok"
-        drawn(canvas, standin, (Box(10, 10 + step, 100, 50, "#00ff00"), button))
-    seen = standin.log()
-    failing = [(when, window, FAILING[number]) for when, window, number in seen if number in FAILING]
-    others = sorted({(window, KNOWN.get(number, f"{number:#06x}")) for _, window, number in seen if number not in FAILING})
+        each_step(step)
+    return standin.log()
+
+
+def test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_receive_without_it(standin, capsys):
+    """The rules check of spec decision 3, beside a program in another process. The same steps run first with no canvas at all,
+    then with one drawing at each step: any message the stand-in receives only with the canvas fails, and so does any message of
+    a failing kind at all. What both runs share (Windows' own, for a newly shown window) is printed for the rules review."""
+    from leafpeek.platform.win.overlay import WinCanvas
+
+    without = _covered_and_uncovered(standin, lambda step: time.sleep(0.1))
+    canvas = WinCanvas()
+    standin.pump = canvas.wait
+    try:
+        button = Button(20, 20, 80, 24, "b", lambda: None)
+        seen = _covered_and_uncovered(standin, lambda step: drawn(canvas, standin, (Box(10, 10 + step, 100, 50, "#00ff00"), button)))
+    finally:
+        standin.pump = None
+        canvas.close()
+    baseline = {(window, number) for _, window, number in without}
+    only_with = sorted({(window, f"{number:#06x}") for _, window, number in seen if (window, number) not in baseline})
+    failing = [(when, window, FAILING[number]) for when, window, number in seen + without if number in FAILING]
     with capsys.disabled():
-        print(f"\nmessages to the stand-in that are not of a failing kind: {others or 'none'}")
+        print(f"\nmessages to the stand-in in both runs: {sorted({(w, f'{n:#06x}') for w, n in baseline}) or 'none'}")
+    assert not only_with, f"received only with the canvas: {only_with}"
     assert not failing, failing
 
 
@@ -353,4 +370,52 @@ def test_wait_keeps_its_time_and_close_leaves_no_window_of_ours(standin):
         assert 0.45 <= time.monotonic() - start < 0.6
     finally:
         made.close()
+    assert not [h for h in windows.top_level_windows() if windows.window_class_of(h) == "LeafPeekOverlay"]
+
+
+def test_the_overlay_end_to_end_over_the_stand_in_draws_the_toolbar_a_panel_and_the_settings_window(standin):
+    """Plan step 7: `Overlay`, with the platform's finder looking for the stand-in, and `Screen`'s shapes for a made-up view (as
+    tests/test_host.py builds them), run for 3 seconds. The controls window shows the Settings button and the open settings
+    window and nothing else, the drawing window shows the plugin's panel, and the run ends with no window of ours left."""
+    import dataclasses
+
+    from leafpeek import platform
+    from leafpeek.overlay import Dialog, Overlay, Text
+    from leafpeek.platform.win import windows
+    from leafpeek.platform.win.drawing import MARGIN, rect_of
+    from test_host import Display, plugin
+
+    screen = Display([plugin("One", [[("Level", "a"), ("12", "b")]], shapes=[Box(10, 300, 200, 40, "#00ff00"), Text(15, 310, "Level 12")])])
+    screen.press("Settings")  # opens the settings window
+    overlay = Overlay(screen.now, platform=dataclasses.replace(platform.current(), windows=standin.finder))
+    canvas, seen = overlay._canvas, {}
+    standin.pump = canvas.wait
+    end = time.monotonic() + 3
+
+    def until():
+        if canvas._visible:
+            seen.update(controls=canvas._controls.surface.pixels[..., 3].copy(), drawing=canvas._drawing.surface.pixels[..., 3].copy(),
+                        shapes=canvas._shapes, scale=canvas._scale)
+        return time.monotonic() > end
+
+    try:
+        overlay.run(until=until)
+    finally:
+        standin.pump = None
+    assert seen, "the overlay was never shown"
+    shapes, scale, controls = seen["shapes"], seen["scale"], seen["controls"]
+    dialog = next(s for s in shapes if isinstance(s, Dialog))
+    settings = next(s for s in shapes if isinstance(s, Button) and s.text == "Settings")
+    covered = np.zeros(controls.shape, dtype=bool)
+    for shape in [s for s in shapes if isinstance(s, Button)] + [dialog]:
+        left, top, right, bottom = rect_of(shape, scale)
+        covered[max(0, top - MARGIN):bottom + MARGIN, max(0, left - MARGIN):right + MARGIN] = True
+        if shape is dialog or shape is settings:
+            assert controls[(top + bottom) // 2, (left + right) // 2] > 0, shape
+    assert not controls[~covered].any(), "the controls window is not see-through outside its buttons and the settings window"
+    assert controls[covered].any()
+    box = next(s for s in shapes if isinstance(s, Box) and s.y == 300)  # the plugin's own drawing, in the drawing window
+    assert [s for s in shapes if isinstance(s, Text) and s.text == "Level 12"]
+    left, top = round(box.x * scale), round(box.y * scale)
+    assert seen["drawing"][top:round((box.y + box.height) * scale), left:round((box.x + box.width) * scale)].any()  # an outline
     assert not [h for h in windows.top_level_windows() if windows.window_class_of(h) == "LeafPeekOverlay"]

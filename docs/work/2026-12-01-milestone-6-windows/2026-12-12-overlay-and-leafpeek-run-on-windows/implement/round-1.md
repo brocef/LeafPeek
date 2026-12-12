@@ -288,11 +288,11 @@ open, makes the process per-monitor aware, and checks that the foreground window
 **Found while building it:**
 - **The stand-in's colour constant was wrong.** A COLORREF is `0x00BBGGRR`, so `0x00663399` was not `#996633`. It is
   corrected to `0x00336699`, and the picture test checks the colour.
-- **A test thread with windows must keep taking its messages while it waits for the stand-in.** With a canvas alive, `quit`
-  got no answer: as the stand-in destroyed its windows, Windows waited until the test's thread took a message it sent that
-  thread, while the thread waited for the answer. None of our two windows' procedures received it; it is a window of the
-  thread's own that Windows makes, which the test does not see. `StandIn.ask` now calls the canvas's `wait` while it waits.
-  `leafpeek run` is not affected: its main thread is always in `Canvas.wait` between drawings.
+- **Once, the stand-in's `quit` went unanswered** while a canvas was alive (the first run of the stand-in quit test). I
+  first took it for Windows waiting until the test's thread took a message sent to it, and made `StandIn.ask` call the
+  canvas's `wait` while it waits. That explanation was a guess, and the follow-ups below show it unproven: the hang was never
+  seen again. `StandIn.ask` still takes the thread's messages while it waits, as `leafpeek run`'s main thread does between
+  drawings.
 - **The stand-in now puts itself at the top of the windows that are not topmost when it starts** (its own window, with
   `SWP_NOACTIVATE`), so that no other program's window covers it unless a test asks.
 
@@ -304,3 +304,73 @@ open, makes the process per-monitor aware, and checks that the foreground window
 
 `_own_windows.py`'s comment on `PostQuitMessage` now says it posts only to the calling thread's own queue, so it never reaches
 another program.
+
+### Step 6 follow-ups (lp-mac, after step 6)
+
+**1. The message test compares against a run with no canvas.** It no longer keeps a list of messages it accepts.
+`test_the_stand_in_receives_no_message_with_the_canvas_that_it_does_not_receive_without_it` runs the same 20 steps, the cover
+shown and hidden between them, first with no canvas at all and then with a canvas drawing at each step. It fails on any (window,
+message) pair the stand-in receives only with the canvas, and on any message of a failing kind in either run. What both runs
+share is printed for the rules review: `WM_GETICON` (0x007F) and 0xC0EB, to the cover and in one run also to the main window,
+in the run without a canvas too.
+
+**2a. The hang is not reproduced, and nothing waited on our thread.** Probes in the scratch folder (outside the repository) made
+a canvas over the stand-in and asked it to quit without taking any messages meanwhile. Two orders were tried: stand-in started
+first, and canvas made first, as in the test that hung. The probes watched only our own thread:
+- `EnumThreadWindows` on our own thread: our two `LeafPeekOverlay` windows and one `IME` window, Windows' own for any thread
+  with windows. None is left after `close()`.
+- A `WH_CALLWNDPROC` hook for our own thread id only (no DLL, nothing in another process), set while the stand-in quit.
+- `GetQueueStatus(QS_SENDMESSAGE)` after asking.
+
+In all four tries, the stand-in answered `bye` at once, without our thread taking a message. No sent message was waiting, and
+the hook saw no message sent to any of our thread's windows. The whole live file, with the message taking in `StandIn.ask`
+turned off for the trial, then passed 3 times out of 3. So it is not known what held the stand-in that once; it was not shown
+to be our thread.
+
+**2b. The main thread is outside `Canvas.wait` for at most about 30 ms over the stand-in; at the game's size, longer.**
+- `leafpeek run`'s `play()` ran for real for 60 seconds (and again for 40), with three changes for the trial:
+  - the overlay over the stand-in;
+  - the shop capture's one frame played in a loop as the game's pictures, so the engine and the three plugins (Debugger,
+    Market Analyzer, Progression Tracker) worked on a real game picture;
+  - a scratch data folder.
+- The settings window was opened halfway, by calling the Settings button's action. `Canvas.wait` was timed from each return to
+  the next call.
+- Over the stand-in (1000 × 700):
+  - 581 drawings;
+  - the longest time outside `wait` was 28.4 ms (30.2 ms in the second run);
+  - after the first 10 seconds, the median was 1.5 ms and the 99th percentile 20.8 ms;
+  - none was over 100 ms.
+- The long ones are the canvas drawing a window again (`show` took up to 27.6 ms of the 28.4). The rest of the main thread's
+  work between drawings (`watcher.step`, `host.view`, `Screen.shapes`) is small.
+- Drawing at the game's full size (2560 × 1440, 5.3 times the area), timed with the same shapes and real GDI text (median of
+  5):
+
+| | settings window closed | settings window open |
+|---|---|---|
+| drawing window | 34.9 ms | 34.2 ms |
+| controls window | 1.7 ms | 46.4 ms |
+
+- The drawing window is drawn again when a plugin's drawing changes, and the controls window when a button or the settings
+  window changes.
+- At the game's size, then:
+  - a drawing in which both change, with the settings window open, keeps the main thread outside `wait` for about 80 ms,
+    plus the new texts' first coverage;
+  - the 100 ms the follow-up names is reached only with both windows changing and several new texts at once;
+  - with the settings window closed, the longest is about 35 to 40 ms.
+
+**Step 8 waits for lp-mac's decision on these numbers.**
+
+## Step 7: the overlay end to end without plugins
+
+`test_the_overlay_end_to_end_over_the_stand_in_draws_the_toolbar_a_panel_and_the_settings_window` (in test_win_overlay.py, under
+the same guard):
+- **What runs:** `Overlay` over the stand-in (the platform's finder replaced by one for the stand-in's class), drawing
+  tests/test_host.py's `Display` for a made-up view with one plugin, for 3 seconds. The plugin has a row of two buttons, a box
+  and a text. The settings window is opened first, through `Display.press("Settings")`.
+- **The controls window:** alpha above 0 in the middle of the Settings button and of the settings window, and 0 everywhere
+  outside the buttons and the settings window (each widened by `MARGIN`).
+- **The drawing window:** the plugin's box is drawn (its outline: a `Box` is not filled).
+- **After the run:** no `LeafPeekOverlay` window is left.
+
+With part 1's test_win_own_window, the live files give 21 passed, twice. **The game was not open, so step 7's checks over the
+game are left to QA.**
