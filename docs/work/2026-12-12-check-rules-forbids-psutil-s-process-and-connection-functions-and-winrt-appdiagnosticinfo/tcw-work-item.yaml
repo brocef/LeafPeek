@@ -1,5 +1,6 @@
 tcw-version: 4.3.0
-title: check-rules forbids psutil's process and connection functions and WinRT AppDiagnosticInfo
+title: 'Rules checks: psutil, AppDiagnosticInfo, focus-changing and window-text functions,
+  and more forms of system-specific code'
 stage: request
 priority: medium
 effort: low

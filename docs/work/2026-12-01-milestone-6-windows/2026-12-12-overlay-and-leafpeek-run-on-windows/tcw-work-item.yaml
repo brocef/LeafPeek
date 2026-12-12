@@ -5,3 +5,4 @@ priority: high
 parent: leafpeek.work/2026-12-01-milestone-6-windows
 blocked-by:
 - leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
+- leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
