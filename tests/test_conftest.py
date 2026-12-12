@@ -336,6 +336,7 @@ def test_the_guard_sees_through_a_windows_path_written_with_its_long_path_prefix
     assert conftest._inside(r"\\?\C:\Users\Owner\LeafPeekData\x", r"C:\Users\Owner\LeafPeekData", paths=ntpath)
     assert conftest._inside(r"C:\Users\Owner\LeafPeekData\x", r"\\?\c:\users\owner\LeafPeekData", paths=ntpath)
     assert conftest._inside(r"\\?\UNC\server\share\data\x", r"\\server\share\data", paths=ntpath)
+    assert conftest._inside(r"\\.\UNC\server\share\data\x", r"\\server\share\data", paths=ntpath)  # round 2, fix 7
     assert conftest._inside(r"//?/C:/Users/Owner/LeafPeekData/x", r"C:\Users\Owner\LeafPeekData", paths=ntpath)
     assert not conftest._inside(r"\\?\D:\Users\Owner\LeafPeekData\x", r"C:\Users\Owner\LeafPeekData", paths=ntpath)
     assert conftest._plain(r"\\?\C:\x", paths=posixpath) == r"\\?\C:\x"  # on Mac, a backslash is part of a name

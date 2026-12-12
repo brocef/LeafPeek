@@ -61,6 +61,8 @@ def access_denied(error: BaseException) -> bool:
     """Whether Windows refused capture, for example through its privacy setting for screen capture."""
     text = str(error).lower()
     code = getattr(error, "winerror", None)
+    if code is None:
+        code = getattr(error, "hresult", None)  # some Windows Runtime errors carry the code only so
     return isinstance(error, PermissionError) or "access is denied" in text or "access denied" in text \
         or code_text(ACCESS_DENIED).lower() in text or (code is not None and int(code) & 0xFFFFFFFF == ACCESS_DENIED)
 

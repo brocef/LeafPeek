@@ -79,3 +79,20 @@ def test_on_windows_the_finder_gives_a_window_of_the_game_s_class():
     if window is None:
         pytest.skip("the game is not open")  # the finder on a window of the tests' own is in platform_contract/test_win_own_window.py
     assert window.owner == GAME_CLASS and window.drawing.width >= 800 and window.drawing.height >= 600
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
+def test_every_system_function_has_its_result_and_argument_types_declared():
+    # Review round 2, fix 1: a declaration once ended up inside a comment and never ran; this would have caught it.
+    import ctypes
+
+    from leafpeek.platform.win import _system
+
+    dwm = _system.dwmapi().DwmGetWindowAttribute
+    assert dwm.restype is ctypes.c_long and len(dwm.argtypes) == 4
+    user32 = _system.user32()
+    for name in ("SetProcessDpiAwarenessContext", "SetThreadDpiAwarenessContext", "EnumWindows", "GetClassNameW",
+                 "InternalGetWindowText", "IsWindow", "IsWindowVisible", "IsIconic", "GetClientRect", "ClientToScreen",
+                 "MonitorFromRect"):
+        function = getattr(user32, name)
+        assert function.argtypes, name

@@ -52,5 +52,6 @@ def user32():
 @functools.cache
 def dwmapi():
     lib = ctypes.WinDLL("dwmapi")
-    # The result is declared a plain number, so that a failure is a code to check, not an exception.`n    _declare(lib.DwmGetWindowAttribute, ctypes.c_long, wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
+    # The result is declared a plain number, so that a failure is a code to check, not an exception.
+    _declare(lib.DwmGetWindowAttribute, ctypes.c_long, wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
     return lib

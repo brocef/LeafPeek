@@ -162,3 +162,130 @@ def test_a_picture_replaced_before_its_read_starts_says_so():
     with pytest.raises(Replaced):
         held.read(lambda buffer, row_length: None)
     assert frame.closed == 1
+
+
+# Review round 2, fix 5: the real code paths, with made-up winrt modules in place of Windows' (so these run on any computer).
+
+def fake_winrt(monkeypatch, modules):
+    """Puts made-up modules in sys.modules for each dotted name given (and its parents), with the given attributes."""
+    import sys
+    import types
+
+    for name, attributes in modules.items():
+        parts = name.split(".")
+        for i in range(1, len(parts) + 1):
+            prefix = ".".join(parts[:i])
+            if prefix not in modules and not isinstance(sys.modules.get(prefix), types.ModuleType):
+                monkeypatch.setitem(sys.modules, prefix, types.ModuleType(prefix))
+        module = types.ModuleType(name)
+        for key, value in attributes.items():
+            setattr(module, key, value)
+        monkeypatch.setitem(sys.modules, name, module)
+
+
+class Status:
+    STARTED, COMPLETED, ERROR = 1, 2, 3
+
+
+class RefusedCopy:
+    """A copy Windows refused: its error code is a number, printed in decimal, as PyWinRT gives it."""
+
+    def __init__(self):
+        self.status, self.error_code, self.closed, self.completed = Status.ERROR, -2147024891, 0, None
+
+    def close(self):
+        self.closed += 1
+
+
+def test_a_copy_refused_by_windows_raises_an_error_access_denied_recognises(monkeypatch):
+    from leafpeek.platform.win import capture, wgc
+
+    operation = RefusedCopy()
+    fake_winrt(monkeypatch, {
+        "winrt.windows.foundation": {"AsyncStatus": Status},
+        "winrt.windows.graphics.imaging": {"BitmapBufferAccessMode": SimpleNamespace(READ=0),
+                                           "SoftwareBitmap": SimpleNamespace(create_copy_from_surface_async=lambda surface: operation)},
+    })
+    with pytest.raises(OSError) as raised:
+        wgc.copy_out(SimpleNamespace(surface=object()), lambda buffer, row_length: None)
+    assert capture.access_denied(raised.value) and "0x80070005" in str(raised.value) and operation.closed == 1
+
+
+def test_the_bitmap_is_released_even_when_closing_the_copy_fails(monkeypatch):
+    from leafpeek.platform.win import wgc
+
+    released = []
+
+    class Done(RefusedCopy):
+        def __init__(self):
+            super().__init__()
+            self.status = Status.COMPLETED
+
+        def get_results(self):
+            return SimpleNamespace(lock_buffer=lambda mode: (_ for _ in ()).throw(OSError("no buffer")),
+                                   close=lambda: released.append("bitmap"))
+
+        def close(self):
+            raise OSError("the operation could not be closed")
+
+    fake_winrt(monkeypatch, {
+        "winrt.windows.foundation": {"AsyncStatus": Status},
+        "winrt.windows.graphics.imaging": {"BitmapBufferAccessMode": SimpleNamespace(READ=0),
+                                           "SoftwareBitmap": SimpleNamespace(create_copy_from_surface_async=lambda surface: Done())},
+    })
+    with pytest.raises(OSError):
+        wgc.copy_out(SimpleNamespace(surface=object()), lambda buffer, row_length: None)
+    assert released == ["bitmap"]
+
+
+def starting(monkeypatch, refuse_session=True, failing_close=False):
+    """Made-up winrt for WgcSession.__init__: the item, device and pool are made, then making the capture session fails
+    with access denied. Returns what was closed."""
+    closed = []
+
+    class Closable:
+        def __init__(self, name):
+            self.name = name
+
+        def close(self):
+            closed.append(self.name)
+            if failing_close:
+                raise OSError(f"{self.name} could not be closed")
+
+    class Pool(Closable):
+        def create_capture_session(self, item):
+            error = OSError("Access is denied.")
+            error.winerror = -2147024891
+            raise error
+
+    item = SimpleNamespace(size=SimpleNamespace(width=1016, height=739))
+    fake_winrt(monkeypatch, {
+        "winrt.windows.foundation.metadata": {"ApiInformation": SimpleNamespace(is_property_present=lambda *a: True)},
+        "winrt.windows.graphics.capture": {
+            "Direct3D11CaptureFramePool": SimpleNamespace(create_free_threaded=lambda *a: Pool("pool"))},
+        "winrt.windows.graphics.capture.interop": {"create_for_window": lambda handle: item},
+        "winrt.windows.graphics.directx": {"DirectXPixelFormat": SimpleNamespace(B8_G8_R8_A8_UINT_NORMALIZED=87)},
+        "winrt.windows.graphics.directx.direct3d11.interop": {"create_direct3d11_device": lambda: Closable("device")},
+    })
+    return closed
+
+
+def test_starting_a_session_that_fails_part_way_releases_what_it_made_and_raises_the_start_up_error(monkeypatch):
+    from leafpeek.platform.win import capture
+    from leafpeek.platform.win.wgc import WgcSession
+
+    closed = starting(monkeypatch)
+    with pytest.raises(OSError) as raised:
+        WgcSession(1234)
+    assert sorted(closed) == ["device", "pool"] and capture.access_denied(raised.value)
+
+
+def test_a_clean_up_that_fails_does_not_hide_the_start_up_error(monkeypatch):
+    from leafpeek.platform.win import capture
+    from leafpeek.platform.win.wgc import WgcSession
+
+    closed = starting(monkeypatch, failing_close=True)
+    with pytest.raises(OSError) as raised:
+        WgcSession(1234)
+    assert "Access is denied" in str(raised.value) and capture.access_denied(raised.value)
+    assert sorted(closed) == ["device", "pool"]  # each still tried

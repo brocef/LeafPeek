@@ -335,7 +335,9 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
 - **Display scaling**: `leafpeek.platform.prepare_process()`, called first by `leafpeek.cli.main()` and nowhere else, makes
   LeafPeek's own commands per-monitor-v2 aware; the finder and frame source also make each of their calls so on the calling
   thread and put its setting back, so a program embedding LeafPeek keeps its own setting and still gets physical pixels.
-  `backing_scale()` is 1. The game is per-monitor aware, so its inside measures its true drawing size.
+  If Windows refuses the thread's setting, the finder raises OSError rather than measure in other units (a grab gives
+  `failed`); a setting that cannot be put back is logged once. `backing_scale()` is 1. The game is per-monitor aware, so its
+  inside measures its true drawing size.
 - **Taking pictures**: Windows.Graphics.Capture, through PyWinRT (the `windows` extra, every package pinned for the review of
   section 2) and LeafPeek's own small wrapper (`wgc.py`), not a ready-made capture package: so every system call LeafPeek makes
   is named in its own Python, which the rules check scans. One session per window, started on the first grab, with the mouse

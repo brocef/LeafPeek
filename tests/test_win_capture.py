@@ -383,6 +383,9 @@ def test_access_denied_is_recognised_in_every_form_windows_gives_it():
     assert capture.access_denied(error)
     assert capture.access_denied(RuntimeError(described(error)))  # the session keeps the code in its text
     assert not capture.access_denied(OSError("copying the picture failed (0x887A0005)"))  # the device was removed
+    only_hresult = RuntimeError("the capture could not start")  # review round 2, fix 4: the code only as .hresult
+    only_hresult.hresult = signed
+    assert capture.access_denied(only_hresult)
 
 
 def test_an_access_denied_copy_gives_permission_missing(setup):

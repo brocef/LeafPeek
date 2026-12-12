@@ -102,6 +102,10 @@ class CaptureResult:
 
 
 class WindowFinder(ABC):
+    """Finds the game's window and follows it. Both methods may raise OSError when the system will not measure windows as
+    the finder needs (on Windows, when it refuses the thread's display-scaling setting, so sizes would come in other units);
+    nothing is then guessed."""
+
     @abstractmethod
     def find_game_window(self) -> GameWindow | None:
         """The game's window, or None if there is none."""

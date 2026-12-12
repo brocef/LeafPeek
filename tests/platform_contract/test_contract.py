@@ -58,7 +58,9 @@ def test_colours_are_blue_green_red(live):
     assert red > blue + 100 and red > green + 100, f"HP bar patch is blue {blue:.0f}, green {green:.0f}, red {red:.0f}"
 
 
-def test_close_returns_within_a_second_while_a_grab_waits(live):
+def test_close_returns_within_a_second_in_the_middle_of_grabs(live):
+    # The game keeps sending pictures, so this closes while grabs follow one another rather than while one waits for a
+    # picture; closing while a grab waits is tested on a still window of the tests' own (test_win_own_window.py).
     found, window = live
     assert found.frames.grab(window, timeout=5).frame is not None  # the capture is running before close is tested
     grabbing, ended = threading.Event(), []

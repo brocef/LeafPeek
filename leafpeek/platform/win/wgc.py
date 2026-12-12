@@ -133,6 +133,7 @@ def copy_out(frame: Any, use: Callable[[Any, int], np.ndarray]) -> np.ndarray:
     from winrt.windows.graphics.imaging import BitmapBufferAccessMode, SoftwareBitmap
 
     operation = SoftwareBitmap.create_copy_from_surface_async(frame.surface)
+    bitmap = None
     try:
         done = threading.Event()
         operation.completed = lambda *_: done.set()
@@ -140,28 +141,43 @@ def copy_out(frame: Any, use: Callable[[Any, int], np.ndarray]) -> np.ndarray:
             operation.cancel()
             raise TimeoutError(f"copying the picture took more than {COPY_WAIT:g} seconds")
         if operation.status != AsyncStatus.COMPLETED:
-            code = int(operation.error_code)  # kept as a Windows error code, so that access_denied() recognises it
-            raise OSError(None, f"copying the picture failed ({code_text(code)})", None, code)
+            raise copy_failed(operation.error_code)
         bitmap = operation.get_results()
+        return _read(bitmap, use, BitmapBufferAccessMode.READ)
     finally:
-        close = getattr(operation, "close", None)  # the operation's IAsyncInfo.Close, where PyWinRT offers it
-        if close is not None:
-            close()
-    try:
-        buffer = bitmap.lock_buffer(BitmapBufferAccessMode.READ)
         try:
-            plane = buffer.get_plane_description(0)
-            reference = buffer.create_reference()
-            try:
-                with memoryview(reference) as view:
-                    start = plane.start_index
-                    return use(view[start:start + plane.stride * plane.height], plane.stride)
-            finally:
-                reference.close()
+            close = getattr(operation, "close", None)  # the operation's IAsyncInfo.Close, where PyWinRT offers it
+            if close is not None:
+                close()
         finally:
-            buffer.close()
+            if bitmap is not None:
+                bitmap.close()  # released even if closing the operation failed
+
+
+def copy_failed(error_code: Any) -> OSError:
+    """The error for a copy that Windows refused or that failed. PyWinRT gives the code as a number (an `int` subclass,
+    decimal when printed); it is kept as the error's `winerror` and written in Windows' form, so that access_denied()
+    recognises 0x80070005."""
+    code = int(error_code)
+    error = OSError(f"copying the picture failed ({code_text(code)})")
+    error.winerror = code
+    return error
+
+
+def _read(bitmap: Any, use: Callable[[Any, int], np.ndarray], read_mode: Any) -> np.ndarray:
+    """Calls `use` on the bitmap's pixels; no view of them outlives the call."""
+    buffer = bitmap.lock_buffer(read_mode)
+    try:
+        plane = buffer.get_plane_description(0)
+        reference = buffer.create_reference()
+        try:
+            with memoryview(reference) as view:
+                start = plane.start_index
+                return use(view[start:start + plane.stride * plane.height], plane.stride)
+        finally:
+            reference.close()
     finally:
-        bitmap.close()
+        buffer.close()
 
 
 class WgcSession:
@@ -197,7 +213,10 @@ class WgcSession:
             self._arrived_token = self._pool.add_frame_arrived(self._on_arrived)
             self._session.start_capture()
         except BaseException:
-            self.stop()  # whatever was made is released; the error is the one reported
+            try:
+                self.stop()  # whatever was made is released
+            except Exception:  # noqa: BLE001 - the start-up error is the one reported, so access_denied() sees it
+                pass
             raise
 
     @property

@@ -83,12 +83,12 @@ def _inside(path: str, base: str, paths=os.path) -> bool:
 
 
 def _plain(path: str, paths=os.path) -> str:
-    r"""A Windows path without its `\\?\` prefix: `\\?\C:\x` is `C:\x`, and `\\?\UNC\server\x` is `\\server\x`. Other paths
-    are returned as they are."""
+    r"""A Windows path without its `\\?\` or `\\.\` prefix: `\\?\C:\x` is `C:\x`, and `\\?\UNC\server\x` (or `\\.\UNC\...`) is
+    `\\server\x`. Other paths are returned as they are."""
     if paths.sep != "\\":  # not Windows paths
         return path
     text = path.replace("/", "\\")
-    if text[:8].upper() == "\\\\?\\UNC\\":
+    if text[:8].upper() in ("\\\\?\\UNC\\", "\\\\.\\UNC\\"):
         return "\\\\" + text[8:]
     if text.startswith("\\\\?\\") or text.startswith("\\\\.\\"):
         return text[4:]

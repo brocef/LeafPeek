@@ -14,6 +14,7 @@ It is an early warning, like the rules check (design section 2): a name built at
 """
 
 import ast
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -26,8 +27,11 @@ SYSTEM_MODULES = {"ctypes", "_ctypes", "winreg", "msvcrt", "_winapi", "winsound"
 SYSTEM_NAMES = {
     "sys.platform", "sys.getwindowsversion",
     "os.name", "os.uname", "os.killpg", "os.setsid", "os.setpgrp", "os.setpgid", "os.getpgid", "os.getpgrp", "os.startfile",
-    "os.geteuid", "os.getuid", "os.fork", "os.forkpty", "os.kill", "os.lchmod", "os.chflags",
+    "os.geteuid", "os.getuid", "os.fork", "os.forkpty", "os.kill", "os.lchmod", "os.chflags", "os.waitid", "os.add_dll_directory",
+    "os.O_BINARY", "os.getloadavg",
 }
+# Modules whose `hasattr`, or `getattr` with a default, asks what this system has: always a site, whatever the name.
+PROBED = {"os", "sys", "signal"}
 # Every use of these modules is a site.
 WHOLE_MODULES = {"platform"}  # the standard library's, not leafpeek.platform
 # Process settings that differ between systems.
@@ -51,6 +55,8 @@ def _kind(name: str) -> str | None:
         return f"{top} module"
     if name in SYSTEM_NAMES:
         return name
+    if top == "os" and re.fullmatch(r"os\.(P_[A-Z]+|W[A-Z]+)", name):  # the flags of os.waitid and os.waitpid
+        return "os.P_*/os.W*"
     if top == "signal":
         return _signal_kind(name)
     if top == "subprocess" and name.split(".")[-1].startswith(("CREATE_", "STARTF_", "STARTUPINFO", "SW_", "CTRL_")):
@@ -103,6 +109,9 @@ class _Finder(ast.NodeVisitor):
             owner, attribute = self._dotted(node.args[0]), node.args[1]
             if owner and isinstance(attribute, ast.Constant) and isinstance(attribute.value, str):
                 self._note(node, f"{owner}.{attribute.value}")
+            probing = node.func.id == "hasattr" or len(node.args) >= 3 or any(k.arg == "default" for k in node.keywords)
+            if owner in PROBED and probing:
+                self.sites.add((node.lineno, f"probe of {owner}"))
         for keyword in node.keywords:
             if keyword.arg in KEYWORDS:
                 self.sites.add((node.lineno, f"{keyword.arg}="))
@@ -136,14 +145,19 @@ def sites(root=LEAFPEEK) -> Counter:
 # (file under leafpeek/, kind): how many lines use it.
 ALLOWED = {
     ("desktop.py", "os.startfile"): 1,  # opening a file or folder: part 3
+    ("desktop.py", "probe of os"): 1,
     ("desktop.py", "sys.platform"): 1,
     ("frames/recording.py", "platform module"): 2,  # the header's platform and system, to become platform.here(): part 2
     ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
     ("host/logs.py", "sys.platform"): 1,
     ("host/plugins.py", "os.killpg"): 2,  # ending a plugin and what it started: part 2 (a job object on Windows)
+    ("host/plugins.py", "os.P_*/os.W*"): 2,
+    ("host/plugins.py", "os.waitid"): 3,
+    ("host/plugins.py", "probe of os"): 2,
     ("host/plugins.py", "signal.SIG*"): 1,
     ("host/plugins.py", "start_new_session="): 1,
-    ("host/process.py", "signal.SIG*"): 5,  # stopping cleanly: part 2
+    ("host/process.py", "probe of signal"): 1,  # stopping cleanly: part 2
+    ("host/process.py", "signal.SIG*"): 5,
     ("tools/browser_app.py", "signal.SIG*"): 3,
     ("tools/browser_share.py", "signal.SIG*"): 1,
 }
@@ -171,8 +185,8 @@ NEW_SITES = {
     "import os as o\no.killpg(1, 9)\n": {"os.killpg": 1},
     "import os\nos.setsid()\nos.uname()\nos.startfile('x')\n": {"os.setsid": 1, "os.uname": 1, "os.startfile": 1},
     "import os\nif os.name == 'nt':\n    pass\n": {"os.name": 1},
-    "import os\nf = getattr(os, 'startfile', None)\n": {"os.startfile": 1},
-    "import os\nhasattr(os, 'killpg')\n": {"os.killpg": 1},
+    "import os\nf = getattr(os, 'startfile', None)\n": {"os.startfile": 1, "probe of os": 1},
+    "import os\nhasattr(os, 'killpg')\n": {"os.killpg": 1, "probe of os": 1},
     "from signal import SIGKILL\n": {"signal.SIG*": 1},
     "import signal\nsignal.Signals(2)\n": {"signal.SIG*": 1},
     "import signal as s\ns.pthread_kill(1, s.SIGINT)\n": {"signal.SIG*": 1},
@@ -187,6 +201,14 @@ NEW_SITES = {
         {"creationflags=": 1, "subprocess Windows flags": 1},
     "import subprocess\nsubprocess.Popen([], start_new_session=True)\n": {"start_new_session=": 1},
     "def f():\n    return os.getuid()\nimport os\n": {"os.getuid": 1},
+    # Review round 2, fix 2:
+    "import os\nos.waitid(os.P_PID, 1, os.WEXITED | os.WNOHANG)\n": {"os.waitid": 1, "os.P_*/os.W*": 1},
+    "import os\nos.add_dll_directory(\"x\")\nos.O_BINARY\nos.getloadavg()\n":
+        {"os.add_dll_directory": 1, "os.O_BINARY": 1, "os.getloadavg": 1},
+    "import os\nhasattr(os, \"waitid\")\n": {"os.waitid": 1, "probe of os": 1},
+    "import os\nhasattr(os, \"anything\")\n": {"probe of os": 1},
+    "import sys\ngetattr(sys, \"anything\", None)\n": {"probe of sys": 1},
+    "import signal\ngetattr(signal, \"anything\", default=None)\n": {"probe of signal": 1},
 }
 
 
@@ -199,6 +221,7 @@ def test_what_is_not_system_specific_is_not_a_site():
     assert sites_in("from leafpeek import platform\nplatform.current()\nplatform.here()\n") == Counter()
     assert sites_in("import os\nos.path.join('a', 'b')\nos.environ.get('X')\n") == Counter()
     assert sites_in("import signal\nsignal.signal\n") == Counter()
+    assert sites_in("import os\ngetattr(os, \"path\")\n") == Counter()  # getattr without a default asks nothing of the system
     assert sites_in("from leafpeek.platform.base import Size\n") == Counter()
     assert sites_in("platform = 'mac'\nplatform.upper()\n") == Counter()
 

@@ -154,6 +154,8 @@ depend on the window's position, and a picture from before a size change has the
 session restarted for silence may be restarted again only after it has sent a picture. A grab that ends with a reason
 (minimized, hidden, off screen, gone) also counts as a change: no picture from before it is used, so one from before a
 minimize is not returned as new after the restore; and the session of a window that is gone is stopped (review round 1).
+On a size change the held picture, of the old size, is given back at once rather than left for a grab to refuse, and no
+picture is offered after the session is stopped (review round 1, fix 6).
 
 **After a wait (review 11).** When `grab()` has waited for a picture and none came within its timeout, it checks the window's
 state again (decision 2's table) before answering: a window closed or minimized during the wait gives `window_gone` or
@@ -233,7 +235,9 @@ tells Windows it handles each monitor's scaling itself, so every size and positi
     and is not an error. The live tests call it themselves before making their window.
   - **Each call that measures windows**: the finder and the frame source wrap their window calls in
     `SetThreadDpiAwarenessContext(PER_MONITOR_AWARE_V2)`, putting the thread's previous setting back afterwards. This holds
-    whatever the process chose, so an embedding program still gets physical pixels from LeafPeek.
+    whatever the process chose, so an embedding program still gets physical pixels from LeafPeek. If Windows refuses the
+    thread's setting, the finder raises OSError rather than measure in other units, and a grab gives `failed`; a setting that
+    cannot be put back is logged once (review rounds 1 and 2).
 - **Frames at the window's drawing size.** The survey found the game per-monitor aware (point 3), so its inside measures its
   true drawing size in physical pixels, and WGC pictures it at that size. The frame source checks this on every grab: the
   picture WGC delivers must be the size of the window's frame as the Desktop Window Manager reports it
