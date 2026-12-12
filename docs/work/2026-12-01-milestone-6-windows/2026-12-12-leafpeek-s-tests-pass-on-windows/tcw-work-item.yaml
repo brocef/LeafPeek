@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: LeafPeek's tests pass on Windows
-stage: implement
+stage: qa
 priority: high
 parent: leafpeek.work/2026-12-01-milestone-6-windows
