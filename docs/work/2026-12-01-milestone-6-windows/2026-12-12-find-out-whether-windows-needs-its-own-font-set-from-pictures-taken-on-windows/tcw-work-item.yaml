@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: Find out whether Windows needs its own font set, from pictures taken on Windows
+stage: request
+priority: high
+parent: leafpeek.work/2026-12-01-milestone-6-windows
+blocked-by:
+- leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-overlay-and-leafpeek-run-on-windows
+- leafpeek.work/2026-12-12-development-plugin-a-task-file-can-say-which-computer-it-is-for-mac-windows-or-any-and-the-panel-shows-only

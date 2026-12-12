@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'Windows platform layer: find the game window, capture it with Windows.Graphics.Capture,
+  and the rules check''s Windows names'
+stage: request
+priority: high
+parent: leafpeek.work/2026-12-01-milestone-6-windows
