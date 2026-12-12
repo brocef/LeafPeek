@@ -198,7 +198,7 @@ non-goal), the inner-run test above, and test_capture_names (no capture of this 
   a made-up case for each form found and for each example not found. **One change from spec decision 7:** a method `open` with
   no argument (`path.open()`) is not found. In this repository every such call (about 50: `file.open()` on a settings file,
   `self._frames.open()` on a frame input) is LeafPeek's own method, which takes no encoding, so the form as written could not
-  be met. `path.open("w")` and the other text modes are still found. The word the rule looks for in tests/ is built from parts
+  be met. `path.open("w")` and the other text modes are still found. lp-mac accepted this, and spec decision 7's text now says the same. The word the rule looks for in tests/ is built from parts
   in the rule itself (`IO_SETTING`), so that the rule's own file passes it.
 - The search by hand for the forms the rule does not find, in leafpeek/ and tests/, found only `os.fdopen` in binary modes
   (process.py:235 and :251, test_host_process.py:269). Nothing to fix.
@@ -226,12 +226,42 @@ Windows, the whole suite with test_plugins, in a console of its own with no temp
   - **Tests:**
     - The limit itself: 100 levels are accepted and 101 refused, for lists and for objects, and brackets inside strings, with
       an escaped quote, are not counted. This fails without the fix.
-    - In a program of its own, so that a stack that runs out ends only that program: a thread with a 256 KB stack is given the
-      100,000-deep message and must say "nested too deeply". On Windows this passed even without the fix (Python 3.14 raised
-      `RecursionError` in time); the Mac run shows whether it catches the failure there.
+    - A second test, a 256 KB thread stack given the 100,000-deep message in a program of its own, was removed: it passed on
+      the old code on both systems (Python 3.14 on Windows, 3.12 on the Mac), so it showed nothing. lp-mac confirmed on the Mac
+      that with step 4's process.py both the existing test and the limit test fail, and that with the fix they pass.
 - **The Windows capture list** (spec decision 10, amended): part 4's comment names `capture-20261212-133543`, so
   `WINDOWS_CAPTURES` begins with it. On Windows the test now checks it and passes: it is there, sorted, and its header says
   windows.
+
+## Step 8: pictures, closing before deleting, shown paths
+
+- `leafpeek/frames/pictures.py` (new):
+  - `read(path, flags=IMREAD_COLOR)` uses `np.fromfile` and `cv2.imdecode`. It gives `None` for a missing, empty or
+    non-picture file, and for a folder.
+  - `write(path, pixels)` uses `cv2.imencode` with the path's suffix (`.png` when there is none) and a Python write. It
+    raises `OSError` when either fails, including OpenCV's own error for a suffix it has no format for.
+- All 21 `cv2.imread`/`cv2.imwrite` sites in leafpeek/ use them, platform/mac/probe.py included.
+  - The four callers that tested `False` (recording.py, tables/seen.py, frames/debug.py twice) already raised `OSError`
+    there, so they now simply call `pictures.write`.
+  - tools/moments.py and tools/build_templates.py now raise on a failed write. In both, a local variable named `pictures` was
+    renamed (`small_ones`, `cut`), so that it no longer hides the module.
+  - `import cv2` went from the modules that no longer use it.
+- `tests/test_os_boundary.py`: the picture rule. No `cv2.imread`, `imwrite`, `imreadmulti`, `imwritemulti` or
+  `imcount` in leafpeek/ outside pictures.py, with a test of the rule itself.
+- `tests/test_pictures.py` (new):
+  - a picture written and read back under a folder named in Korean and accented letters is equal;
+  - the suffix chooses the format;
+  - missing, empty, non-picture files and a folder read as `None`;
+  - writes into a missing folder or with an unknown suffix raise `OSError` and leave nothing.
+- G, `leafpeek/frames/recording.py`:
+  - `RecordingWriter.__init__` closes its file and re-raises when anything after `open` fails.
+  - The other clean-ups (clips.py:130 and :166) run after `with writer:` has ended, but `close()` left the file open when its
+    flush failed (a full disk), the very case those clean-ups are for. `close()` now closes the file in a `finally`.
+- D: test_desktop.py, test_run.py and test_logs.py build their expected paths with `Path`. No change in leafpeek/.
+
+Windows, the whole suite with test_plugins, in a console of its own with no temporary-folder setting: 1891 passed, 231 skipped,
+2 failed. The failures were the debugger test (step 9) and the picture rule's own test, which assumed `ast.walk`'s order (now
+sorted). G, H and D pass.
 
 ## Failures found during the build
 

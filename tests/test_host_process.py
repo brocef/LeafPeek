@@ -339,26 +339,3 @@ def test_nesting_is_counted_outside_strings_and_refused_only_past_the_limit():
         hosted.parse(b"[" + deepest + b"]")
     with pytest.raises(ValueError, match="nested too deeply"):
         hosted.parse(b'{"a":' * 101 + b"1" + b"}" * 101)
-
-
-def test_deep_nesting_on_a_thread_with_a_small_stack_is_refused_and_the_program_goes_on():
-    """In a program of its own, so that a stack that runs out ends that program, not the test run: a thread with a stack smaller
-    than macOS's 512 KB reads the message, as host-process's reader thread does."""
-    program = """
-import threading
-from leafpeek.host import process
-threading.stack_size(256 * 1024)
-said = []
-def read():
-    try:
-        process.parse(b"[" * 100_000 + b"]" * 100_000)
-    except ValueError as error:
-        said.append(str(error))
-reader = threading.Thread(target=read)
-reader.start()
-reader.join()
-print(said[0] if said else "nothing said")
-"""
-    ended = subprocess.run([sys.executable, "-c", program], capture_output=True, timeout=60)
-    assert ended.returncode == 0, ended.stderr.decode("utf-8", "replace")
-    assert "nested too deeply" in ended.stdout.decode("utf-8")

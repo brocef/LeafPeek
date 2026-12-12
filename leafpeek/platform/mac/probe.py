@@ -13,10 +13,10 @@ import platform
 from pathlib import Path
 
 import AppKit
-import cv2
 import Quartz
 import ScreenCaptureKit as SCK
 
+from leafpeek.frames import pictures
 from leafpeek.platform.mac._bridge import Timeout, cgimage_to_bgr, wait_for
 
 KEYWORDS = ("maplestory", "wine", "crossover")  # owner names only: titles matched a Discord window once
@@ -119,7 +119,7 @@ def main() -> int:
         print(f"  ScreenCaptureKit capture {label}: {pixels.shape[1]} × {pixels.shape[0]} pixels")
         if args.save:
             args.save.mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(args.save / f"sck-{label.replace(' ', '-')}.png"), pixels)
+            pictures.write(args.save / f"sck-{label.replace(' ', '-')}.png", pixels)
 
     legacy = Quartz.CGWindowListCreateImage(
         Quartz.CGRectNull, Quartz.kCGWindowListOptionIncludingWindow, target.windowID(),
@@ -130,7 +130,7 @@ def main() -> int:
         pixels = cgimage_to_bgr(legacy)
         print(f"  CGWindowListCreateImage (nominal resolution): {pixels.shape[1]} × {pixels.shape[0]} pixels")
         if args.save:
-            cv2.imwrite(str(args.save / "legacy-nominal.png"), pixels)
+            pictures.write(args.save / "legacy-nominal.png", pixels)
     return 0
 
 

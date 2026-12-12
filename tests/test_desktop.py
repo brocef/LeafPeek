@@ -5,6 +5,7 @@ import logging
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -210,7 +211,8 @@ def test_other_systems_say_it_is_not_supported(started, files):
 
 def test_paths_in_what_is_said_have_the_home_folder_as_a_tilde(started, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop.Path, "home", classmethod(lambda cls: tmp_path))
-    assert opened(Target("edit", str(tmp_path / "settings" / "core.yaml")), "darwin") == ["~/settings/core.yaml does not exist"]
+    shown = Path("~") / "settings" / "core.yaml"  # the system's own separator (spec decision 6)
+    assert opened(Target("edit", str(tmp_path / "settings" / "core.yaml")), "darwin") == [f"{shown} does not exist"]
 
 
 def test_a_target_must_be_one_of_the_four_kinds():

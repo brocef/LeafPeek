@@ -420,3 +420,24 @@ def test_what_names_its_encoding_or_is_binary_is_not_found():
                    "subprocess.run(['x'], text=True, encoding='utf-8')\n", "open(p, mode)\n", "p.open(mode)\n",
                    "subprocess.run(['x'], text=False)\n", f"env = {{'{IO_SETTING}': 'utf-8'}}\n", "frames.open()\n"):
         assert encoding_sites_in(source) == Counter(), source
+
+
+# The picture rule (spec decision 7, H; acceptance criterion 4): OpenCV's own file calls take the system's code page on Windows,
+# so every picture file in leafpeek/ is read and written by leafpeek/frames/pictures.py.
+PICTURE_CALLS = {"imread", "imwrite", "imreadmulti", "imwritemulti", "imcount"}
+
+
+def picture_calls_in(source: str) -> list[int]:
+    return sorted(node.lineno for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Attribute) and node.attr in PICTURE_CALLS and isinstance(node.value, ast.Name) and node.value.id == "cv2")
+
+
+def test_only_pictures_py_reads_or_writes_picture_files_with_opencv():
+    found = {path.relative_to(LEAFPEEK.parent).as_posix(): lines for path in sorted(LEAFPEEK.rglob("*.py"))
+             if path.name != "pictures.py" and (lines := picture_calls_in(path.read_text(encoding="utf-8")))}
+    assert found == {}, "use leafpeek.frames.pictures.read and write"
+
+
+def test_the_picture_rule_finds_opencv_s_file_calls_and_nothing_else():
+    assert picture_calls_in("cv2.imread(p)\nx = cv2.imwrite\n") == [1, 2]
+    assert picture_calls_in("cv2.imdecode(data, 1)\ncv2.imencode('.png', p)\npictures.read(p)\n") == []

@@ -447,10 +447,11 @@ to the same form; no code in leafpeek/ changes.
   - a call of a method named `read_text` or `write_text` without `encoding=`;
   - a call of the built-in `open` (the bare name) whose mode (second positional argument, or `mode=`) is missing or a string
     constant without `b`, without `encoding=`;
-  - a call of a method named `open` (`path.open(...)`) without `encoding=`, when it has no positional argument and no `mode=`, or
-    its first positional argument or `mode=` is a string constant made only of the letters `r`, `w`, `x`, `a`, `t` and `+`. So
-    `path.open()` and `path.open("w")` are found, and `path.open("rb")`, `webbrowser.open("http://...")`, `Image.open(path)` and
-    `tarfile.open(name)` are not;
+  - a call of a method named `open` (`path.open(...)`) without `encoding=`, when its first positional argument or `mode=` is a
+    string constant made only of the letters `r`, `w`, `x`, `a`, `t` and `+`. So `path.open("w")` is found, and
+    `path.open("rb")`, `webbrowser.open("http://...")`, `Image.open(path)` and `tarfile.open(name)` are not. A method `open` with no
+    argument is not found either (amended during the build, plan step 7): in this repository every such call is LeafPeek's own
+    (a settings file's, a frame input's), which takes no encoding;
   - a call with `text=True` or `universal_newlines=True` without `encoding=`;
   - in tests/ only, the string `"PYTHONIOENCODING"` anywhere.
 

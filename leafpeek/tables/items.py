@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-import cv2
 import numpy as np
+
+from leafpeek.frames import pictures
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,7 @@ OFF, SAME, GAP = 32, 30, 15  # a pixel is off by more than OFF; named when the n
 def _kept() -> tuple[tuple[str, ...], np.ndarray]:
     """The fingerprints of the kept pictures (`item-pictures`), and the pictures."""
     found = sorted(Path(__file__).with_name("item-pictures").glob("*.png"))
-    return tuple(path.stem for path in found), np.array([cv2.imread(str(path)) for path in found], np.uint8).reshape(len(found), 32, 32, 3)
+    return tuple(path.stem for path in found), np.array([pictures.read(str(path)) for path in found], np.uint8).reshape(len(found), 32, 32, 3)
 
 
 def cooled(slot: np.ndarray, top: int) -> str | None:

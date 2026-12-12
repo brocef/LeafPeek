@@ -12,9 +12,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.frames import recording
 from leafpeek.platform.base import (
     CaptureReason, CaptureResult, Frame, FrameSource, GameWindow, Rect, Size, WindowFinder,
@@ -30,14 +30,14 @@ def window_of(entry: dict[str, Any], owner: str = "", title: str = "") -> GameWi
 def load_pixels(path: Path, entry: dict[str, Any]) -> np.ndarray:
     """A frame entry's pixels, blue-green-red."""
     if "file" in entry:
-        pixels = cv2.imread(str(path / entry["file"]), cv2.IMREAD_COLOR)
+        pixels = pictures.read(str(path / entry["file"]))
         if pixels is None:
             raise recording.RecordingError(f"{path / entry['file']} could not be read")
         return pixels
     d = entry["drawing"]
     pixels = np.zeros((d["height"], d["width"], 3), dtype=np.uint8)
     for crop in entry.get("crops", []):
-        part = cv2.imread(str(path / crop["file"]), cv2.IMREAD_COLOR)
+        part = pictures.read(str(path / crop["file"]))
         if part is None:
             raise recording.RecordingError(f"{path / crop['file']} could not be read")
         h, w = part.shape[:2]

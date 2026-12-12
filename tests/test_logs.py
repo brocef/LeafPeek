@@ -246,7 +246,7 @@ def test_the_core_s_log_starts_with_what_runs_and_keeps_warnings_until_the_host_
     assert leafpeek.__version__ in first and platform.python_version() in first and ("macOS" in first if platform.system() == "Darwin" else True)
     assert found[1].endswith(f"settings in {tmp_path / 'player' / 'settings'}, data in {tmp_path / 'player'}")
     warning = next(line for line in found if "a warning about" in line)
-    assert re.fullmatch(TIME + r" WARNING test_logs: a warning about ~/LeafPeekData/debug", warning)
+    assert re.fullmatch(TIME + " WARNING test_logs: a warning about " + re.escape(str(Path("~") / "LeafPeekData" / "debug")), warning)
     assert "a warning about" in capsys.readouterr().err  # still on standard error
     assert "shut down" in found[-1] and not any("after the stop" in line for line in found)
     assert leafpeek_log.level == logging.NOTSET and all(type(h).__name__ not in ("LogFile", "ToStandardError") for h in leafpeek_log.handlers)

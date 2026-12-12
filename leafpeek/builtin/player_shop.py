@@ -45,7 +45,6 @@ import time
 from dataclasses import dataclass, field
 from functools import cache
 
-import cv2
 import numpy as np
 
 from leafpeek.builtin import slots
@@ -53,6 +52,7 @@ from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
+from leafpeek.frames import pictures
 from leafpeek.tables import items
 
 # Everything below is relative to the window's corner (the white line inside its border).
@@ -155,13 +155,13 @@ class PlayerShop:
 
 @cache
 def _coin() -> Finder:
-    return Finder(cv2.imread(str(TEMPLATES / "player-shop.png")))
+    return Finder(pictures.read(str(TEMPLATES / "player-shop.png")))
 
 
 @cache
 def _bar() -> tuple[np.ndarray, np.ndarray]:
     """The empty track's one row and the thumb, cut from capture-20261208-123008."""
-    return cv2.imread(str(TEMPLATES / "player-shop-track.png")), cv2.imread(str(TEMPLATES / "player-shop-thumb.png"))
+    return pictures.read(str(TEMPLATES / "player-shop-track.png")), pictures.read(str(TEMPLATES / "player-shop-thumb.png"))
 
 
 def _scrolled(window: np.ndarray) -> int | None:

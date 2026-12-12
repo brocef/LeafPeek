@@ -111,7 +111,8 @@ def test_settings_problems_are_printed_at_once_and_follow_the_first_lines_of_the
 
 
 def test_the_home_folder_is_written_as_a_tilde():
-    assert run.Host.where(Path.home() / "LeafPeekData" / "settings", Path("/elsewhere")) == "settings in ~/LeafPeekData/settings, data in /elsewhere"
+    shown = Path("~") / "LeafPeekData" / "settings"  # the system's own separator (spec decision 6)
+    assert run.Host.where(Path.home() / "LeafPeekData" / "settings", Path("/elsewhere")) == f"settings in {shown}, data in {Path('/elsewhere')}"
 
 
 def test_held_lines_are_dropped_without_a_log_and_nothing_is_held_afterwards(leafpeek, capsys):

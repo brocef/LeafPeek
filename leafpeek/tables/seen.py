@@ -10,9 +10,9 @@ from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
-import cv2
 import numpy as np
 
+from leafpeek.frames import pictures
 from leafpeek.plugin import set_aside
 from leafpeek.tables import items
 
@@ -83,7 +83,7 @@ class SeenItems:
             else:
                 log.error("the damaged %s is kept as %s", folder / "seen.json", moved.name)
         for fingerprint in self._pictures:
-            if (art := cv2.imread(str(folder / f"{fingerprint}.png"))) is not None:
+            if (art := pictures.read(str(folder / f"{fingerprint}.png"))) is not None:
                 self._art[fingerprint] = art
 
     def add(self, name: str, category: str | None, where: str) -> bool:
@@ -141,8 +141,7 @@ class SeenItems:
             return
         self._folder.mkdir(parents=True, exist_ok=True)
         for fingerprint in list(self._unsaved):
-            if not cv2.imwrite(str(self._folder / f"{fingerprint}.png"), self._art[fingerprint]):
-                raise OSError(f"could not write a picture in {self._folder}")
+            pictures.write(self._folder / f"{fingerprint}.png", self._art[fingerprint])
             self._unsaved.remove(fingerprint)
         new = self._folder / "seen.json.new"
         new.write_text(json.dumps({"names": self._names, "pictures": self._pictures}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
