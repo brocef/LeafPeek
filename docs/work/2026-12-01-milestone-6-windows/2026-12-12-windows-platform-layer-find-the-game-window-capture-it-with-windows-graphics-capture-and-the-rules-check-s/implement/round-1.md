@@ -78,7 +78,10 @@ there, so this record and the comments were written by hand; `tcw validate` is r
    - `leafpeek record win-record-check --duration 60`: 240 frames, 0 failures; the header says `"platform": "windows"`.
    - `leafpeek events win-record-check` and `leafpeek read`: EXP, HP, MP and the character's name are read, but **not the
      level or the job**. Recorded on part 4 by the Mac session; not chased here.
-   - Ten minutes: TEN_MINUTES
+   - `leafpeek record --duration 600`: 2393 frames, 0 failures. The recording process's private memory was 594.6 MB after one
+     minute and 595.4 MB near the end (595 s); its working set rose from 114.6 MB to 615.3 MB as that memory came into use, so
+     nothing grows over time. `recording moments` found one moment, a map change or black picture at 443.8 s (an earlier run of
+     the same length: 2398 frames, 0 failures; its memory figures measured the launcher, not the recording, and were dropped).
    - All recordings and overview pictures made for this step were deleted from the data folder afterwards.
 10. **Documents and records.** README ("Setup on Windows"; the Windows test commands), docs/recordings.md (a Windows paragraph),
     docs/design.md (5.1 physical pixels; new 5.3a "Windows implementation"; section 2's Windows names, A/W forms and
