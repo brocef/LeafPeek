@@ -8,10 +8,10 @@ they and the host write goes to `<data folder>/browser-app`, so the records of `
 from __future__ import annotations
 
 import argparse
-import signal
 import threading
 from pathlib import Path
 
+from leafpeek import platform
 from leafpeek.frames import data
 from leafpeek.host.host import Host
 from leafpeek.host.web_page import serve
@@ -32,8 +32,8 @@ def host_for(data_folder: Path, leafpeek_folder: Path, share: str) -> Host:
 def _run(args: argparse.Namespace) -> int:
     host = host_for(data.data_folder(), data.leafpeek_folder(), args.share)
     stop = threading.Event()
-    for number in (signal.SIGINT, signal.SIGTERM):  # both let the plugins save, as host-process does
-        signal.signal(number, lambda *_: stop.set())
+    stops = platform.stop_requests()
+    stops.handle(stop.set)  # every way the system asks it to stop lets the plugins save, as host-process does
     host.start()
     server = None
     try:
@@ -46,8 +46,7 @@ def _run(args: argparse.Namespace) -> int:
             server.shutdown()
             server.server_close()
         host.stop()
-        for number in (signal.SIGINT, signal.SIGTERM):  # nothing is left to save
-            signal.signal(number, signal.SIG_IGN)
+        stops.ignore()  # nothing is left to save
     return 0
 
 

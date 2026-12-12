@@ -14,16 +14,30 @@ import cv2
 import yaml
 from test_status_bar import frame_with
 
+from leafpeek import platform
+from leafpeek.engine.inputs import PushInput
+from leafpeek.host import process as host_process
 from leafpeek.host.process import message, read_message
+
+
+def start(folder, stderr=subprocess.DEVNULL, more=()):
+    """host-process, started as a program that can be asked to stop (Ctrl+Break on Windows, SIGTERM on POSIX)."""
+    environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
+    return platform.processes().start([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player"), *more],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=environment, stoppable=True)
+
+
+def end(program):
+    """Ends what is left, whatever happened in the test; nothing once it has ended."""
+    program.end_all()
+    program.wait(10)
 
 
 class Running:
     """The process, with a thread that collects what it writes."""
 
     def __init__(self, folder, stderr=subprocess.DEVNULL, more=()):
-        environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
-        self.program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player"), *more],
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=environment)
+        self.program = start(folder, stderr, more)
         self.messages: Queue = Queue()
         threading.Thread(target=self._collect, daemon=True).start()
 
@@ -81,7 +95,7 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
         started = time.monotonic()
         assert running.program.wait(10) == 0 and time.monotonic() - started < 3
     finally:
-        running.program.kill()
+        end(running.program)
     assert (tmp_path / "player/plugin-data/progression_tracker/current.json").exists()
 
 
@@ -93,7 +107,7 @@ def test_a_message_too_large_ends_it(tmp_path):
         assert "not accepted" in running.wait_for(b"E")["problem"]
         assert running.program.wait(10) == 2
     finally:
-        running.program.kill()
+        end(running.program)
 
 
 def test_input_that_cannot_be_answered_is_refused_and_it_goes_on(tmp_path):
@@ -110,25 +124,29 @@ def test_input_that_cannot_be_answered_is_refused_and_it_goes_on(tmp_path):
         running.program.stdin.close()
         assert running.program.wait(10) == 0
     finally:
-        running.program.kill()
+        end(running.program)
 
 
 def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
-    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
-    environment = {**os.environ, "LEAFPEEK_DATA": str(tmp_path / "data")}
-    program = subprocess.Popen([sys.executable, "-m", "leafpeek", "host-process", str(tmp_path / "player")],
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
+    """Even while its view does not change and its input stays open: the view is written again every KEEP_ALIVE seconds."""
+    program = start(tmp_path)
     try:
+        last, until = None, time.monotonic() + 30
+        while time.monotonic() < until:  # until the same view comes twice in a row: it no longer changes
+            kind, content = read_message(program.stdout)
+            if kind == b"V" and content == last:
+                break
+            last = content if kind == b"V" else last
+        else:
+            raise AssertionError("the view kept changing for 30 s")
         program.stdout.close()
-        program.stdin.write(message(b"P", png))
-        program.stdin.flush()
         assert program.wait(10) == 2  # while its input is still open
     finally:
-        program.kill()
+        end(program)
     assert (tmp_path / "player/plugin-data/progression_tracker").exists()
 
 
-def test_sigterm_ends_it_cleanly(tmp_path):
+def test_a_request_to_stop_ends_it_cleanly(tmp_path):
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     running = Running(tmp_path)
     try:
@@ -140,24 +158,44 @@ def test_sigterm_ends_it_cleanly(tmp_path):
         running.wait_for(b"V", shown)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
         running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
-        running.program.terminate()
+        running.program.ask_to_stop()
         assert running.program.wait(10) == 130
     finally:
-        running.program.kill()
+        end(running.program)
     assert (tmp_path / "player/plugin-data/progression_tracker/current.json").exists()
 
 
-def test_sigterm_while_stopping_does_not_cut_it_short(tmp_path):
+def test_a_request_to_stop_while_a_picture_is_being_handled_still_saves(tmp_path):
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    running = Running(tmp_path)
+    try:
+        def shown(view):
+            running.send(b"P", png)
+            return buttons(view) == ["Start session"]
+
+        running.send(b"P", png)
+        running.wait_for(b"V", shown)
+        running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.send(b"P", png)
+        running.program.ask_to_stop()
+        assert running.program.wait(15) == 130
+    finally:
+        end(running.program)
+    assert (tmp_path / "player/plugin-data/progression_tracker/current.json").exists()
+
+
+def test_a_request_to_stop_while_stopping_does_not_cut_it_short(tmp_path):
     for delay in (0, 0.02, 0.05, 0.1, 0.2, 0.4):
         running = Running(tmp_path / str(delay))
         try:
             running.wait_for(b"V")
             running.program.stdin.close()
             time.sleep(delay)
-            running.program.terminate()
-            assert running.program.wait(10) in (0, 130)  # never killed by the signal itself, which would be -2
+            running.program.ask_to_stop()
+            assert running.program.wait(10) in (0, 130)  # never ended by the request itself
         finally:
-            running.program.kill()
+            end(running.program)
 
 
 def test_each_player_s_settings_are_in_their_folder_without_the_local_ones(tmp_path):
@@ -182,7 +220,7 @@ def test_each_player_s_settings_are_in_their_folder_without_the_local_ones(tmp_p
             running.program.stdin.close()
             assert running.program.wait(10) == 0
         finally:
-            running.program.kill()
+            end(running.program)
     assert (tmp_path / "errors.txt").read_text().count('"big"') == 1  # printed when found, and not again when the host started
 
 
@@ -196,7 +234,7 @@ def test_each_player_s_logs_are_in_their_folder_within_the_sizes_given(tmp_path)
         running.program.stdin.close()
         assert running.program.wait(10) == 0
     finally:
-        running.program.kill()
+        end(running.program)
     logs = tmp_path / "player" / "logs"
     assert (logs / "core.log").exists() and "started" in (logs / "core.log").read_text().splitlines()[0]
     assert {p.name for p in (logs / "plugins").iterdir()} == {"debugger.log", "progression_tracker.log", "market_analyzer.log", "loud.log", "loud.log.1"}
@@ -211,3 +249,78 @@ def test_log_sizes_outside_the_settings_limits_are_refused(tmp_path):
                               env={**os.environ, "LEAFPEEK_DATA": str(tmp_path / "data")}, stdin=subprocess.DEVNULL, timeout=30)
         assert done.returncode == 2 and "must be a whole number from" in done.stderr
     assert not (tmp_path / "player").exists()
+
+
+class _StillHost:
+    """A host whose view never changes, for the process run inside the test."""
+
+    def view(self):
+        return {"plugins": []}
+
+    def send(self, content):
+        pass
+
+
+def _pipe_with(*messages):
+    """A pipe holding these messages, whose writing end stays open: the input does not close. Both ends, to close after."""
+    reading, writing = os.pipe()
+    for one in messages:
+        os.write(writing, one)
+    return os.fdopen(reading, "rb"), writing
+
+
+class _Collected:
+    def __init__(self):
+        self.data = bytearray()
+
+    def write(self, data):
+        self.data += bytes(data)
+        return len(data)
+
+    def flush(self):
+        pass
+
+
+def test_the_view_is_written_again_when_it_has_not_changed():
+    out, (source, writing) = _Collected(), _pipe_with()
+    process = host_process.Process(_StillHost(), PushInput(), out)
+    result = []
+    thread = threading.Thread(target=lambda: result.append(process.run(source)))
+    thread.start()
+    try:
+        time.sleep(host_process.KEEP_ALIVE + 1)
+        assert out.data.count(b"V{") >= 2  # the first view, and the same again within KEEP_ALIVE + 1 seconds
+    finally:
+        process.stop_asked()
+        thread.join(10)
+        os.close(writing)
+        source.close()
+    assert result == [130]
+
+
+def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(monkeypatch, caplog):
+    monkeypatch.setattr(host_process, "HANDLING_WAIT", 0.5)
+    caplog.set_level("WARNING", "leafpeek")
+    out, (source, writing) = _Collected(), _pipe_with(message(b"M", b"{}"))
+    process = host_process.Process(_StillHost(), PushInput(), out)
+    handling, release = threading.Event(), threading.Event()
+
+    def stuck(kind, content):
+        handling.set()
+        release.wait(10)
+
+    monkeypatch.setattr(process, "handle", stuck)
+    result = []
+    thread = threading.Thread(target=lambda: result.append(process.run(source)))
+    thread.start()
+    try:
+        assert handling.wait(10)
+        started = time.monotonic()
+        process.stop_asked()
+        thread.join(10)
+        assert result == [130] and time.monotonic() - started < host_process.HANDLING_WAIT + 1
+        assert [r.getMessage() for r in caplog.records] == ["a message was still being handled after 0.5 seconds; stopping anyway"]
+    finally:
+        release.set()
+        os.close(writing)
+        source.close()

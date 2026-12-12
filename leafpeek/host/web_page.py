@@ -2,6 +2,7 @@
 `examples/web_page.py`."""
 
 import json
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
@@ -61,6 +62,15 @@ update();
 </script>"""
 
 
+class QuietServer(ThreadingHTTPServer):
+    """A reader that goes away mid-answer (a broken pipe, or on Windows a reset connection) is ordinary: nothing is printed for it."""
+
+    def handle_error(self, request, client_address):  # noqa: ANN001 - as the standard library names them
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
+
+
 def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:
     """Only this computer can connect, and no other web site can use it through your browser."""
 
@@ -103,7 +113,7 @@ def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:
             except (ValueError, TypeError):
                 self._answer(400)
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = QuietServer(("127.0.0.1", port), Handler)
     Thread(target=server.serve_forever, daemon=True).start()
     print(f"The plugins are at http://127.0.0.1:{server.server_port}")
     return server

@@ -105,11 +105,11 @@ It opens no port. It talks only through its standard input and output, in messag
 | `P` | in | a PNG picture of the game's window at full size |
 | `M` | in | a display message as JSON, as `send()` takes it, `setting` included (one for a `local` setting is answered with `E`) |
 | `G` | in | `{"plugin": …, "id": …}`: asks for a plugin's page |
-| `V` | out | the view as JSON, whenever it changes, at most 10 times a second |
+| `V` | out | the view as JSON, whenever it changes, at most 10 times a second, and at least every 2 seconds |
 | `G` | out | `{"id": …, "plugin": …, "html": …}`, or `{"id": …, "plugin": …, "problem": …}` |
 | `E` | out | `{"problem": …}`: something sent in was refused; the process goes on, unless it ends with 2 just after |
 
-When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. A message over 64 MB, or of an unknown kind, ends it with 2, and so does nobody reading its output any more. A program that closes its input must keep reading the output until the process ends, or the process may wait for it forever. Anything else that is printed goes to standard error.
+When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. A message over 64 MB, or of an unknown kind, ends it with 2, and so does nobody reading its output any more. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
 
 ## Sharing the game once, for readers that come and go
 

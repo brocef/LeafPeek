@@ -19,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 LEAFPEEK = Path(__file__).resolve().parent.parent / "leafpeek"
+TESTS = Path(__file__).resolve().parent
 
 # Modules that exist, or work, on one system only; importing them at all is a site.
 SYSTEM_MODULES = {"ctypes", "_ctypes", "winreg", "msvcrt", "_winapi", "winsound", "fcntl", "termios", "tty", "pty", "pwd", "grp",
@@ -150,10 +151,6 @@ ALLOWED = {
     ("frames/recording.py", "platform module"): 2,  # the header's platform and system, to become platform.here(): part 2
     ("host/logs.py", "platform module"): 2,  # describing the system in the log: part 3
     ("host/logs.py", "sys.platform"): 1,
-    ("host/process.py", "probe of signal"): 1,  # stopping cleanly: part 2
-    ("host/process.py", "signal.SIG*"): 5,
-    ("tools/browser_app.py", "signal.SIG*"): 3,
-    ("tools/browser_share.py", "signal.SIG*"): 1,
 }
 
 
@@ -286,3 +283,52 @@ def test_files_in_the_platform_layer_are_not_counted(tmp_path):
     (tmp_path / "platform").mkdir()
     (tmp_path / "platform" / "ok.py").write_text("import ctypes\nimport sys\nsys.platform\n", encoding="utf-8")
     assert sites(tmp_path) == Counter({("host/new.py", "sys.platform"): 1, ("host/new.py", "ctypes"): 1})
+
+
+# The tests rule (spec decision 3): no test may send a console control event to the console it runs in. On Windows signal 0 is
+# CTRL_C_EVENT, so `os.kill(pid, 0)` sends Ctrl+C to every program on the console, pytest included. Tests legitimately differ
+# by system, so tests/ is not scanned wholesale; only these three things are found, in the syntax tree (so not in a comment or
+# a string): `os.kill` outside tests/system_help.py, the name CTRL_C_EVENT, and any call of a method named `send_signal`
+# (tests stop a program with `Child.ask_to_stop`, or `kill`/`terminate`, which send no console event).
+KILL_ALLOWED_IN = {"system_help.py"}
+
+
+def console_events_in(source: str, allow_kill: bool = False) -> Counter:
+    finder = _Finder()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            finder.visit(node)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name | ast.Attribute):
+            name = node.id if isinstance(node, ast.Name) else node.attr
+            if name == "CTRL_C_EVENT":
+                found.add((node.lineno, "CTRL_C_EVENT"))
+            if not allow_kill and finder._dotted(node) == "os.kill":
+                found.add((node.lineno, "os.kill"))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "send_signal":
+            found.add((node.lineno, "send_signal"))
+    return Counter(kind for _, kind in found)
+
+
+def test_no_test_can_send_a_console_control_event():
+    found = {}
+    for path in sorted(TESTS.rglob("*.py")):
+        relative = path.relative_to(TESTS).as_posix()
+        if events := console_events_in(path.read_text(encoding="utf-8"), allow_kill=relative in KILL_ALLOWED_IN):
+            found[relative] = dict(events)
+    assert not found, f"use system_help.alive, Child.ask_to_stop, or kill/terminate instead: {found}"
+
+
+def test_every_form_of_a_console_event_is_found_and_words_are_not():
+    assert console_events_in("import os\nos.kill(1, 0)\n") == Counter({"os.kill": 1})
+    assert console_events_in("from os import kill\nkill(1, 0)\n") == Counter({"os.kill": 1})
+    assert console_events_in("import os as o\no.kill(1, 0)\n") == Counter({"os.kill": 1})
+    assert console_events_in("import os\nos.kill(1, 0)\n", allow_kill=True) == Counter()
+    assert console_events_in("import signal\nsignal.CTRL_C_EVENT\n") == Counter({"CTRL_C_EVENT": 1})
+    assert console_events_in("from signal import CTRL_C_EVENT\nx = CTRL_C_EVENT\n") == Counter({"CTRL_C_EVENT": 1})
+    assert console_events_in("program.send_signal(2)\n") == Counter({"send_signal": 1})
+    assert console_events_in("# os.kill(1, 0), CTRL_C_EVENT and send_signal in a comment\nx = 'os.kill CTRL_C_EVENT send_signal'\n") \
+        == Counter()
+    assert console_events_in("import os\nos.killpg\nprogram.kill()\nprogram.terminate()\n") == Counter()

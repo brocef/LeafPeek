@@ -80,6 +80,57 @@ no test that passed before fails except
 `test_debugger::test_with_everything_off_the_debugger_draws_nothing_and_keeps_running` (the race of decision 9, step 9), and
 test_plugins.py now runs in full (it was left out of the baseline): 82 files, 1845 passed, 232 skipped, 17 failed, 1 error.
 
+## Step 4: host-process, browser-app and browser-share through `StopRequests`
+
+- `leafpeek/host/process.py` (spec decision 4):
+  - Messages are read and handled on a thread of their own (`Process.read`). The main thread waits for "ended" in steps of
+    `STEP = 0.2` s.
+  - "Ended" is set when the input closes or breaks, when a write fails (`reader_gone`), or by `stop_asked`, which no longer
+    raises.
+  - The views thread writes the view when it changes and at least every `KEEP_ALIVE = 2` seconds.
+  - Stopping: "stopping" is set, then `run` waits up to `HANDLING_WAIT = 5` s for the message being handled (a lock held
+    while handling; a message read after "stopping" is dropped), and logs "a message was still being handled after 5 seconds;
+    stopping anyway" if that runs out. Errors the reader meets after "stopping" are dropped; an unexpected one before it is
+    raised again by `run`.
+  - `out` is unbuffered over a duplicated descriptor with `closefd=False`. `_write` writes each message whole, and
+    `close_output` closes the descriptor only if it gets the write lock within `CLOSE_WAIT = 1` s.
+  - The input is `os.fdopen(os.dup(0), "rb")`, used only by the reader thread.
+  - `stop_requests().handle(process.stop_asked)` and `.ignore()` replace the signal calls. `signal` and `pthread_kill` go,
+    and the module docstring says how it stops on each system. Exit codes are unchanged.
+- `tools/browser_app.py` and `tools/browser_share.py`: `stop_requests().handle(stop.set)` and `ignore()`; browser-share
+  now also ignores further requests once stopped.
+- `tools/browser_share.py` and `host/web_page.py`: a `QuietServer` (`ThreadingHTTPServer` whose `handle_error` passes over
+  `ConnectionError`) in each. It is a copy of six lines rather than a shared import, because host/web_page.py imports `Host`
+  and the share should not.
+- `tests/test_os_boundary.py`: the four entries of process.py, browser_app.py and browser_share.py leave `ALLOWED`, which now
+  holds only desktop.py's three, host/logs.py's two and frames/recording.py's one (step 5). New: the tests rule of spec
+  decision 3 (`os.kill` outside tests/system_help.py, `CTRL_C_EVENT`, any `send_signal`, read from the syntax tree), with
+  made-up cases and words in a comment or a string not found.
+- `tests/test_host_process.py`: host-process is started with `processes().start(..., stoppable=True)` and ended with
+  `end_all`/`wait`. The SIGTERM tests became `test_a_request_to_stop_ends_it_cleanly` and
+  `test_a_request_to_stop_while_stopping_does_not_cut_it_short` (`ask_to_stop()`). M's test reads views until the same one
+  comes twice in a row (so the view no longer changes), closes its end of the output, and checks exit 2 within 10 s with the
+  input still open. New: a request to stop while a picture is handled still saves; the view is written again when unchanged; a
+  message stuck in handling is left with the warning, and `run` returns 130 within `HANDLING_WAIT` + 1 s.
+- `tests/test_browser_share.py`: the app is started stoppable and asked to stop (renamed
+  `..._saves_when_asked_to_stop`); `killed.wait(10)`. New: a reader that drops its connection mid-answer (closed with a reset)
+  prints no traceback.
+- `docs/displays.md`: the `V` row says "and at least every 2 seconds", and the "forever" sentence now says the process ends
+  anyway, without its last view.
+
+Each new or renamed test was first run against the code before this step: all eight failed there (the boundary test failed
+because the entries had left `ALLOWED`). Windows, in a hidden console of their own: test_browser_share.py,
+test_os_boundary.py, test_host_process.py and test_processes.py gave 46 passed, 2 skipped; test_browser_share.py and
+test_host_process.py gave 27 passed in each of two more runs. `check-rules` exit 0. The whole suite, file by file, compared with
+the baseline: the four tests of I and M now pass; nothing that passed before fails except the debugger race (step 9). In all:
+1855 passed, 232 skipped, 13 failed, 1 error.
+
+**Deliberate changes on the Mac so far** (spec decision 2), each with the Mac test that covers it:
+- plugins start through `Child`: test_plugins.py, test_processes.py;
+- `_Process.end`'s last wait and `_say`'s join are bounded: `test_a_plugin_that_cannot_be_ended_...`;
+- host-process reads its input on its own thread, writes its view at least every 2 s, and bounds its stop: test_host_process.py;
+- browser-share ignores stop requests once stopped: test_browser_share.py.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import signal
+import sys
 import threading
 import time
 import webbrowser
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from leafpeek import platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
 
 PAGE = Path(__file__).with_name("browser_share.html")
@@ -30,6 +31,15 @@ WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
 ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page may tell about a picture; "again": sent again unchanged
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
+
+
+class QuietServer(ThreadingHTTPServer):
+    """A reader that goes away mid-answer (a broken pipe, or on Windows a reset connection) is ordinary: nothing is printed for it."""
+
+    def handle_error(self, request, client_address):  # noqa: ANN001 - as the standard library names them
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
 
 class Share:
@@ -104,7 +114,7 @@ class Share:
                 share.put(body, told if isinstance(told, dict) else {})
                 self._answer(204)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.server = QuietServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True  # a reader killed while it waits must not hold the share up
         self.address = f"127.0.0.1:{self.server.server_port}"
 
@@ -213,8 +223,8 @@ def _run(args: argparse.Namespace) -> int:
     print("Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing.")
     webbrowser.open(url)
     stop = threading.Event()
-    for number in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(number, lambda *_: stop.set())
+    stops = platform.stop_requests()
+    stops.handle(stop.set)
     told, arriving, counted = 0, False, time.monotonic()
     try:
         while not stop.wait(1.0):
@@ -228,6 +238,7 @@ def _run(args: argparse.Namespace) -> int:
                 told, counted = share.arrived, now
     finally:
         share.stop()
+        stops.ignore()
     return 0
 
 
