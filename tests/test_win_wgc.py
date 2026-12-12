@@ -1,0 +1,107 @@
+"""The real Windows.Graphics.Capture session, on a Tk window this test makes itself (spec decision 1, plan step 6). It needs
+no game. It shows a window on the screen, so it runs only on Windows with LEAFPEEK_LIVE=1."""
+
+import os
+import sys
+import threading
+import time
+
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32" or os.environ.get("LEAFPEEK_LIVE") != "1",
+                                reason="needs Windows and LEAFPEEK_LIVE=1 (it shows a window)")
+
+
+@pytest.fixture
+def own_window():
+    import tkinter as tk
+
+    from leafpeek import platform
+    from leafpeek.platform.win.windows import WinWindowFinder
+
+    platform.prepare_process()
+    root = tk.Tk()
+    root.title("LeafPeek capture test")
+    root.geometry("1000x700+300+200")
+    canvas = tk.Canvas(root, bg="#336699", highlightthickness=0)
+    canvas.pack(fill="both", expand=True)
+    blink = canvas.create_rectangle(500, 300, 520, 320, fill="#ffffff", outline="")
+    root.update()
+    window = WinWindowFinder(window_class="TkTopLevel").find_game_window()
+    assert window is not None and window.title == "LeafPeek capture test"
+
+    def turn(seconds, changing=True):
+        """Keeps the window's message loop turning, changing its contents so that Windows sends pictures."""
+        end, n = time.monotonic() + seconds, 0
+        while time.monotonic() < end:
+            n += 1
+            if changing:
+                canvas.itemconfigure(blink, fill="#ffffff" if n % 2 else "#000000")
+            root.update()
+            time.sleep(0.01)
+
+    yield window, turn
+    root.destroy()
+
+
+def own_window_root(window):
+    import tkinter
+
+    return tkinter._default_root
+
+
+def window_at(window):
+    from leafpeek.platform.win.windows import WinWindowFinder
+
+    return WinWindowFinder(window_class="TkTopLevel").refresh(window)
+
+
+def grab_while_turning(source, window, turn, timeout=2.0):
+    results = []
+    grabbing = threading.Thread(target=lambda: results.append(source.grab(window, timeout)))
+    grabbing.start()
+    while grabbing.is_alive():
+        turn(0.02)
+    return results[0]
+
+
+def test_three_frame_sources_one_after_another_each_grab_twenty_frames(own_window):
+    from leafpeek.platform.win.capture import WinFrameSource
+
+    window, turn = own_window
+    for _ in range(3):
+        source = WinFrameSource()
+        try:
+            for _ in range(20):
+                result = grab_while_turning(source, window, turn)
+                assert result.frame is not None, result
+                assert result.frame.pixels.shape == (700, 1000, 3)
+                assert tuple(result.frame.pixels[10, 10]) == (0x99, 0x66, 0x33)  # blue-green-red of #336699
+        finally:
+            source.close()
+
+
+def test_close_returns_within_a_second_while_a_grab_waits(own_window):
+    from leafpeek.platform.win.capture import WinFrameSource
+
+    window, turn = own_window
+    source = WinFrameSource()
+    assert grab_while_turning(source, window, turn).frame is not None
+    root = own_window_root(window)
+    # Moved twice with nothing changing: the second time, every picture so far is older than the move, and Windows sends
+    # no new one for a window whose contents stay the same, so the grab waits.
+    for x in (320, 340):
+        root.geometry(f"+{x}+200")
+        turn(0.3, changing=False)
+        moved = window_at(window)
+        if x == 320:
+            source.grab(moved, 0.5)
+    results = []
+    grabbing = threading.Thread(target=lambda: results.append(source.grab(moved, 10.0)))
+    grabbing.start()
+    time.sleep(0.2)
+    before = time.monotonic()
+    source.close()
+    assert time.monotonic() - before < 1.0
+    grabbing.join(1.0)
+    assert results and results[0].frame is None and "closed" in results[0].detail

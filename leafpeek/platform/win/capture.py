@@ -31,6 +31,11 @@ CLOSE_WAIT = 0.8  # the most close() waits for the session to stop, so that it r
 _SLICE = 0.05  # how long one wait for a picture lasts before the source looks at its closed flag again
 
 
+class Replaced(Exception):
+    """A picture was replaced by a newer one, and its buffer given back to Windows, before it could be read. The grab then
+    takes the newer one."""
+
+
 class Picture(Protocol):
     """One picture from a session: when it arrived (`time.monotonic()`), its size, and `read`, which calls `use(buffer,
     row_length)` with the picture's blue-green-red-alpha bytes, rows `row_length` bytes apart, and returns what `use`
@@ -150,7 +155,10 @@ class WinFrameSource(FrameSource):
             if problem is not None:
                 since = picture.arrived  # wait for a later picture of the right size
                 continue
-            return self._frame(picture, seen, frame_rect, session)
+            try:
+                return self._frame(picture, seen, frame_rect, session)
+            except Replaced:
+                since = picture.arrived
         if self._closed.is_set():
             return CaptureResult.failed(CaptureReason.FAILED, "the frame source is closed")
         found = windows.reason(self._look(window.id), window.owner)  # the window may have closed or been minimized meanwhile
@@ -165,6 +173,8 @@ class WinFrameSource(FrameSource):
         offset = drawing_offset(seen.inside, frame_rect)
         try:
             pixels = picture.read(lambda buffer, row_length: cut(buffer, row_length, picture.size, offset, current.drawing))
+        except Replaced:
+            raise
         except Exception as error:  # noqa: BLE001
             if access_denied(error):
                 self._drop(session)
