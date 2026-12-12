@@ -1,8 +1,13 @@
 """The rules scan (design section 2).
 
 Looks through Python source for the names of system functions LeafPeek must never use: functions that read or
-write another process's memory, and functions that send keystrokes or mouse input. It is an early warning, not
+write another process's memory or attach to it, that ask about another process or its network connections, that
+send keystrokes, mouse input or messages to another program, or that watch its input. It is an early warning, not
 proof: a name built while the program runs would slip past it.
+
+Windows functions that take text come in two forms whose names end in `A` or `W` (`PostMessageW`), and a program
+calling them through ctypes must name one of them, so each name also matches with one `A` or `W` after it, and a
+match reports the form found.
 
 This file holds the list itself, so the scan skips this one file and nothing else.
 """
@@ -25,7 +30,45 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "WriteProcessMemory",
     "OpenProcess",
     "ptrace",
-    # sending input to other programs
+    "NtOpenProcess",
+    "ZwOpenProcess",
+    "VirtualQueryEx",
+    "VirtualAllocEx",
+    "VirtualProtectEx",
+    "CreateRemoteThread",
+    "NtReadVirtualMemory",
+    "ZwReadVirtualMemory",
+    "NtWriteVirtualMemory",
+    "Toolhelp32ReadProcessMemory",
+    "DebugActiveProcess",
+    # asking the operating system about another process (only its windows may be asked about)
+    "QueryFullProcessImageName",
+    "GetProcessImageFileName",
+    "K32GetProcessImageFileName",
+    "EnumProcesses",
+    "K32EnumProcesses",
+    "EnumProcessModules",
+    "EnumProcessModulesEx",
+    "K32EnumProcessModules",
+    "GetModuleFileNameEx",
+    "K32GetModuleFileNameEx",
+    "CreateToolhelp32Snapshot",
+    "Process32First",
+    "Process32Next",
+    "NtQueryInformationProcess",
+    "NtQuerySystemInformation",
+    "GetWindowThreadProcessId",
+    "ProcessDiagnosticInfo",
+    # asking about another process's network connections
+    "GetExtendedTcpTable",
+    "GetExtendedUdpTable",
+    "GetTcpTable",
+    "GetTcpTable2",
+    "GetTcp6Table",
+    "GetTcp6Table2",
+    "GetUdpTable",
+    "GetUdp6Table",
+    # sending input or messages to other programs
     "CGEventPost",
     "CGEventPostToPid",
     "CGEventPostToPSN",
@@ -37,9 +80,24 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "mouse_event",
     "PostMessage",
     "SendMessage",
+    "PostThreadMessage",
+    "SendMessageTimeout",
+    "SendNotifyMessage",
+    "SendMessageCallback",
+    "AttachThreadInput",
+    "PrintWindow",  # it asks the window to draw itself into another picture: a message to the game
+    "InputInjector",
+    "inject_keyboard_input",
+    "inject_mouse_input",
+    "SetCursorPos",
+    "BlockInput",
+    # watching input meant for the game (listening for the user's own hotkeys uses RegisterHotKey, which is allowed)
+    "SetWindowsHookEx",
 )
 
-_PATTERN = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(map(re.escape, FORBIDDEN_NAMES)) + r")(?![A-Za-z0-9_])")
+# Longest names first, so that of two names where one begins the other the longer is tried first.
+_NAMES = sorted(FORBIDDEN_NAMES, key=len, reverse=True)
+_PATTERN = re.compile(r"(?<![A-Za-z0-9_])((?:" + "|".join(map(re.escape, _NAMES)) + r")[AW]?)(?![A-Za-z0-9_])")
 _THIS_FILE = Path(__file__).resolve()
 
 
@@ -51,7 +109,7 @@ class Match:
 
 
 def find_names(text: str) -> list[str]:
-    """The forbidden names in one line of text, as whole words."""
+    """The forbidden names in one line of text, as whole words, each in the form found (with its `A` or `W`, if any)."""
     return _PATTERN.findall(text)
 
 
