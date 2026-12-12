@@ -213,6 +213,26 @@ non-goal), the inner-run test above, and test_capture_names (no capture of this 
 Windows, the whole suite with test_plugins, in a console of its own with no temporary-folder setting: 1878 passed, 232 skipped,
 6 failed. The failures are G, H and the three D tests (step 8) and the debugger test (step 9). F, E and J now pass.
 
+## Fixes from the Mac run of step 4
+
+- **Deep nesting on the reader thread** (lp-mac, Mac, 3 runs out of 3):
+  `test_input_that_cannot_be_answered_is_refused_and_it_goes_on` got no `E` answer to a message nested 100,000 deep.
+  - **Cause:** since step 4 messages are parsed on the reader thread. On macOS a thread other than the main one has a 512 KB
+    stack, and json's C parser, which recurses once a level, can run out of it before Python's recursion limit raises
+    `RecursionError`.
+  - **Fix:** `process.parse` counts the nesting first, outside strings, and refuses past `DEEPEST = 100` levels ("the JSON
+    is nested too deeply (more than 100 levels)"). This does not depend on any thread's stack, and parsing stays on the reader
+    thread. The `RecursionError` catch stays as a second guard.
+  - **Tests:**
+    - The limit itself: 100 levels are accepted and 101 refused, for lists and for objects, and brackets inside strings, with
+      an escaped quote, are not counted. This fails without the fix.
+    - In a program of its own, so that a stack that runs out ends only that program: a thread with a 256 KB stack is given the
+      100,000-deep message and must say "nested too deeply". On Windows this passed even without the fix (Python 3.14 raised
+      `RecursionError` in time); the Mac run shows whether it catches the failure there.
+- **The Windows capture list** (spec decision 10, amended): part 4's comment names `capture-20261212-133543`, so
+  `WINDOWS_CAPTURES` begins with it. On Windows the test now checks it and passes: it is there, sorted, and its header says
+  windows.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

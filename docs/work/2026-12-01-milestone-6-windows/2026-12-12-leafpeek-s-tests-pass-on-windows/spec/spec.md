@@ -517,8 +517,9 @@ other test changes.
 Found during the build (plan step 1): `tests/test_capture_names.py` skips when none of the captures the repository names is in
 the data folder, and otherwise reports every missing one. The Windows PC now holds one capture of its own, so the test there
 reports every Mac capture as missing. **Decision: each capture the repository names belongs to the computer it was made on.**
-Captures are made on the Mac unless listed in `WINDOWS_CAPTURES`, a list in tests/test_capture_names.py (empty to begin with:
-no test or item names a Windows capture yet). The test checks only the names belonging to `platform.here()`'s computer, and
+Captures are made on the Mac unless listed in `WINDOWS_CAPTURES`, a list in tests/test_capture_names.py. It begins with
+`capture-20261212-133543`, the Windows PC's shop capture, which part 4's comment names (amended during the build: the list was
+first to begin empty). The test checks only the names belonging to `platform.here()`'s computer, and
 skips with a reason when none of those is in the data folder. Where a capture is present, its recording header's `platform`
 must agree with the list, so a wrong entry is caught. Built in plan step 6.
 

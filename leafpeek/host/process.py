@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -71,11 +72,33 @@ def _finite(text: str) -> float:
     return number
 
 
+DEEPEST = 100  # the deepest nesting of lists and objects accepted in a message; LeafPeek's own messages go three or four deep
+_NESTING = re.compile(rb'"(?:[^"\\]|\\.)*"|[\[\]{}]')  # a string (skipped whole), or a bracket that opens or closes a level
+
+
+def _nested_too_deeply(content: bytes) -> bool:
+    """Whether brackets outside strings go deeper than DEEPEST. Checked before json.loads, whose C parser recurses once a level:
+    on a thread with a small stack (512 KB on macOS, where messages are read on a thread of their own) it could run out of stack
+    before Python's recursion limit stops it, and end the process."""
+    depth = 0
+    for found in _NESTING.finditer(content):
+        token = found.group()
+        if token in (b"[", b"{"):
+            depth += 1
+            if depth > DEEPEST:
+                return True
+        elif token in (b"]", b"}"):
+            depth -= 1
+    return False
+
+
 def parse(content: bytes) -> Any:
-    """JSON sent in, without NaN or Infinity (which could not be sent back out) and without nesting deep enough to exhaust the stack."""
+    """JSON sent in, without NaN or Infinity (which could not be sent back out) and without nesting deeper than DEEPEST."""
+    if _nested_too_deeply(content):
+        raise ValueError(f"the JSON is nested too deeply (more than {DEEPEST} levels)")
     try:
         return json.loads(content, parse_constant=_refuse_constant, parse_float=_finite)
-    except RecursionError:
+    except RecursionError:  # not expected after the check above; kept so that nothing else can end the reader thread
         raise ValueError("the JSON is nested too deeply") from None
 
 

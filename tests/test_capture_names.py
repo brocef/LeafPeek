@@ -23,8 +23,10 @@ EXAMPLES = {  # names that are not real captures: examples in the spec of the sc
     "capture-20261201-000001", "capture-20261201-000001-2", "capture-20261201-000001-3", "capture-20261201-000009",
     "capture-20261207-101010",
 }
-# Named captures made on the Windows PC; every other named capture was made on the Mac. None is named yet.
-WINDOWS_CAPTURES: set[str] = set()
+# Named captures made on the Windows PC; every other named capture was made on the Mac.
+WINDOWS_CAPTURES = {
+    "capture-20261212-133543",  # a shop (named in part 4's comment)
+}
 NONE_HERE = "none of the captures the repository names for this computer is in its recordings"
 
 
