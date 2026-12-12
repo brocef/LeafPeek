@@ -173,6 +173,20 @@ def test_a_picture_of_the_old_size_is_not_used_and_the_grab_waits_for_one_of_the
     assert result.frame is not None and result.frame.pixels.shape == (800, 1200, 3)
 
 
+def test_a_picture_replaced_before_it_could_be_read_gives_way_to_the_newer_one(setup):
+    source, sessions, _ = setup
+
+    class Gone(FakePicture):
+        def read(self, use):
+            raise capture.Replaced("the picture was replaced before it could be read")
+
+    first = Gone(1016, 739, arrived=time.monotonic() - 1)
+    sessions.next_pictures = [first]
+    threading.Timer(0.05, lambda: sessions.made[0].deliver(FakePicture(1016, 739))).start()
+    result = source.grab(game(), 1.0)
+    assert result.frame is not None and result.frame.time > first.arrived
+
+
 def test_a_picture_whose_size_never_fits_fails_naming_both_sizes(setup):
     source, sessions, _ = setup
     sessions.next_pictures = [FakePicture(1270, 924)]

@@ -66,3 +66,15 @@ def test_current_on_windows_does_not_prepare_the_process(monkeypatch):
     monkeypatch.setattr(dpi, "set_process_awareness", lambda *a, **k: calls.append("set_process_awareness"))
     assert platform.current(system="Windows") == "the Windows platform"
     assert calls == []
+
+
+def test_the_windows_platform_does_not_prepare_the_process_and_has_no_overlay_yet(monkeypatch):
+    from leafpeek.platform import win
+    from leafpeek.platform.win import dpi
+
+    calls = []
+    monkeypatch.setattr(platform, "prepare_process", lambda *a, **k: calls.append("prepare_process"))
+    monkeypatch.setattr(dpi, "set_process_awareness", lambda *a, **k: calls.append("set_process_awareness"))
+    made = win.platform()  # makes the finder, frame source and permissions; none touches Windows until used
+    assert calls == [] and made.overlay is None and made.frames.sees_through_other_windows
+    made.frames.close()
