@@ -1,0 +1,7 @@
+tcw-version: 4.3.0
+title: check-rules forbids psutil's process and connection functions and WinRT AppDiagnosticInfo
+stage: request
+priority: medium
+effort: low
+blocked-by:
+- leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
