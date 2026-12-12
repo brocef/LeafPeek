@@ -13,7 +13,7 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
-from leafpeek.platform.base import Child, Processes, StopRequests
+from leafpeek.platform.base import Detached, Child, Processes, StopRequests
 
 
 class PosixChild(Child):
@@ -66,12 +66,20 @@ class PosixChild(Child):
 
 
 class PosixProcesses(Processes):
-    def start(self, command: Sequence[str], *, cwd: str | None = None, env: Mapping[str, str] | None = None,
+    def start(self, command: Sequence[str] | str, *, cwd: str | None = None, env: Mapping[str, str] | None = None,
               stdin: int | IO | None = None, stdout: int | IO | None = None, stderr: int | IO | None = None,
-              stoppable: bool = False) -> Child:
+              stoppable: bool = False, detached: bool = False) -> Child:
+        if detached and stoppable:
+            raise ValueError("a detached program cannot be stoppable")
+        if isinstance(command, str):
+            raise ValueError("a command as one string is only for Windows; give its words as a list")
         program = subprocess.Popen(list(command), cwd=cwd, env=None if env is None else dict(env), stdin=stdin, stdout=stdout,
                                    stderr=stderr, start_new_session=True)
-        return PosixChild(program, stoppable)
+        return DetachedPosixChild(program, False) if detached else PosixChild(program, stoppable)
+
+
+class DetachedPosixChild(Detached, PosixChild):
+    """In a session of its own, which LeafPeek never signals; POSIX ends nothing with its parent."""
 
 
 class PosixStopRequests(StopRequests):

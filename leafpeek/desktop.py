@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,9 +53,11 @@ class CouldNotStart(Exception):
 
 
 def _start(command: Sequence[str] | str) -> Any:
-    """Starts a program with no shell, its standard input empty and its output kept from the overlay's own."""
+    """Starts a program with no shell, its standard input empty and its output kept from the overlay's own. It is the player's:
+    detached, so ending LeafPeek never closes it (an editor with unsaved changes)."""
     try:
-        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return platform.processes().start(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          detached=True)
     except OSError as error:
         name = command.split()[0] if isinstance(command, str) else command[0]
         raise CouldNotStart(name, error.strerror or error) from error
@@ -112,15 +115,30 @@ def _open(target: Target, report: Callable[[str], object], system: str | None) -
     return ""
 
 
+def _read(process: Any, output: list[bytes]) -> None:
+    """On a thread of its own: the program's output until it closes it. A program that keeps it open while it runs (Notepad
+    holds it) keeps only this thread, which ends with it."""
+    try:
+        output.append(process.stdout.read())
+        process.stdout.close()
+    except Exception:  # nothing here may reach the overlay
+        log.exception("reading what a program that was opened printed failed")
+
+
 def _wait(process: Any, report: Callable[[str], object], checked: bool) -> None:
     """On its own thread. A program still running after `WAIT` seconds is left running, and nothing is said."""
+    output: list[bytes] = []
     try:
-        output, _ = process.communicate(timeout=WAIT)
-    except subprocess.TimeoutExpired:
-        return
+        begun = time.monotonic()
+        reader = threading.Thread(target=_read, args=(process, output), name=THREAD, daemon=True)
+        reader.start()
+        reader.join(WAIT)
+        code = process.wait(max(0.0, WAIT - (time.monotonic() - begun)))
     except Exception:  # nothing here may reach the overlay
         log.exception("waiting for a program that was opened failed")
         return
-    if checked and process.returncode != 0:
-        lines = (output or b"").decode("utf-8", "replace").strip().splitlines()
-        _tell(lines[0].strip() if lines else f"open stopped with code {process.returncode}", report)
+    if code is None:
+        return
+    if checked and code != 0:
+        lines = (output[0] if output else b"").decode("utf-8", "replace").strip().splitlines()
+        _tell(lines[0].strip() if lines else f"open stopped with code {code}", report)

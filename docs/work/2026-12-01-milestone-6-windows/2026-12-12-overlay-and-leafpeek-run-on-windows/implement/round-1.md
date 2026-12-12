@@ -463,3 +463,86 @@ The subset and the live files after this change are below, with the commit.
     stand-in. The drag-floor test then found that window under the point, and two teardowns found the foreground changed.
   - Once, the browser came to the front.
 - LeafPeek sends no keys, and the foreground check is there to notice exactly such changes.
+
+## Step 8: what needs part 2, `leafpeek run` end to end, and the first `win-` task
+
+Part 2 was already in main when this branch was made, so nothing needed merging first.
+
+- **The log's first line**: `started_line` is built on `system_details()`, with LeafPeek's platform package imported inside
+  the function as `platforms`. `import platform` and both old lines are gone. `tests/test_logs.py` checks the exact line, and
+  with Python's `platform` answering as a Mac (26.1, arm64) it ends "on macOS 26.1 (arm64)", as today's line does. On Windows
+  it reads `LeafPeek 0.0.1 started, with Python 3.14.10 on Windows-11 (AMD64)`. The plan's expected text, "on windows
+  (Windows-11-...)", was older than part 2's `system_details()`; the spec's wording ("Windows-11 (AMD64)") is what holds.
+- **Detached starts**, in part 2's files:
+  - `Processes.start` takes `Sequence[str] | str` and `detached: bool = False`; the docstring says both.
+  - base.py gains `DETACHED` and a `Detached` class put before each system's `Child` (`DetachedPosixChild`,
+    `DetachedWinChild`), whose `end_all()` and `ask_to_stop()` raise ValueError.
+  - POSIX: `start_new_session=True` as before; a string command raises ValueError, and so does `detached` with `stoppable`.
+  - Windows: no job, `CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB` without `CREATE_NO_WINDOW`. On an OSError with
+    `winerror == 5` it starts once more without `CREATE_BREAKAWAY_FROM_JOB`, and logs that at info. A string is passed as the
+    command line as written, for any start.
+- **desktop.py**:
+  - `_start` calls `platform.processes().start(command, stdin=DEVNULL, stdout=PIPE, stderr=STDOUT, detached=True)`, turning
+    `OSError` into `CouldNotStart` as before.
+  - `_wait` reads the output on a daemon thread named as the waiting thread, joins it for at most `WAIT`, then calls
+    `child.wait(<what is left>)`.
+  - `None` says nothing; a checked non-zero code reports the first line read.
+- **Tests:**
+  - `tests/test_processes.py`, acceptance criterion 15:
+    - A program started normally starts an "editor" detached and writes its number. Ending the first program's group (on
+      Windows, its job) leaves the editor running until it ends by itself.
+    - A detached child's `end_all()` and `ask_to_stop()` raise; its exit code and pipe work.
+    - `detached` with `stoppable` raises on both systems.
+    - A string command raises on POSIX, and on Windows reaches the program as written (`/select,"a b"` read as
+      `/select,a b`).
+    - With a fake `Popen`, on any computer: a refused break-away (error 5) is tried once more without the flag, and never
+      with `CREATE_NO_WINDOW`; any other error is raised after one try.
+  - `tests/test_desktop.py`: the fake program is a `Child` (`stdout`, `wait`), holding its output open while it runs, as
+    Notepad does. The test of `subprocess.Popen`'s arguments became one of `processes().start`'s, `detached=True` included.
+  - `tests/test_os_boundary.py`: `ALLOWED` and `STARTS_ALLOWED` are both empty now, and the docstring says it.
+- **`leafpeek run` stops when asked**:
+  - `play()` keeps a plain list as its flag, not a `threading.Event` as the plan said. Part 2's `StopRequests.handle` says a
+    handler must take no lock, and `Event.set` takes the one `Event.wait` may hold.
+  - `platform.stop_requests().handle(...)` is called just before the overlay's loop. `until` also ends when the flag is set,
+    and `ignore()` is called after `host.stop()`.
+  - `tests/test_run.py` (criterion 12): with a fake `StopRequests` (`tests/fakes.py`), a request in the middle of the loop
+    makes `until()` true. The host then stops, with requests handled during the loop and ignored after.
+  - The two older tests that call `play()` (test_run and test_settings_window_tools) now use the fake too. Otherwise the real
+    handlers, and `ignore()`, would reach pytest's own process and leave Ctrl+C ignored for the rest of the run.
+- **OpenBLAS**:
+  - `leafpeek/cli.py`'s `limit_threads(argv)` sets `OPENBLAS_NUM_THREADS=1` with `setdefault` when the first word not
+    starting with `-` is `run` or `record`. `main` calls it first.
+  - `tests/test_cli_openblas.py`, criterion 13, in a fresh Python each time:
+    - `run`, `record`, `--debug run` and `run --page` set it;
+    - `info`, `overlay`, nothing, `--version` and `read run` do not;
+    - a value already set is kept;
+    - importing `leafpeek.cli` does not import NumPy.
+
+**Without the game** (scratch `run_check.py`, in a hidden console of its own, with a scratch data folder): `leafpeek.exe run`
+was started three times with `CREATE_NEW_PROCESS_GROUP`, and after 20 seconds sent `CTRL_BREAK_EVENT` to that group, which is
+LeafPeek's own.
+
+| run | exit code | ended after | left running | core's paged memory at 20 s |
+|---|---|---|---|---|
+| plain (OpenBLAS limited by `run`) | 0 | 0.12 s | none | 40.2 MB |
+| `LEAFPEEK_DEVELOPMENT=1` | 0 | 0.08 s | none | 41.6 MB |
+| `OPENBLAS_NUM_THREADS` set to the number of cores (as without the limit) | 0 | 0.13 s | none | 522.9 MB |
+
+- Each printed "Running with Debugger, Market Analyzer, Progression Tracker", with ", Development" in development mode.
+- Each core log's first line reads `LeafPeek 0.0.1 started, with Python 3.14.10 on Windows-11 (AMD64)`.
+- Afterwards no Python or leafpeek process was running at all.
+- The memory is the core's real interpreter, not the virtual environment's launcher (0.9 MB). The plugins' own interpreters
+  were not measured.
+- **The limit saves about 480 MB of committed memory in the core**, so it stays.
+
+**The game was not open**, so the 60-second run over the game, and the game's picture rate with and without it, are left to QA.
+
+**`tasks/win-overlay-keeps-keyboard.yaml`**: as tasks/shop-scrolling.yaml is written, with the instructions of decision 7 in
+plain words. It asks the owner to note after which click, if any, the arrow keys stopped working. `tests/test_tasks.py`
+passes. The item waits at QA for its result, with the rest of the owner's QA.
+
+**Checks:**
+- The plan's subset (with test_cli_openblas, test_tasks, test_settings_window_tools, test_overlay, test_host, test_settings_window
+  and test_mac_overlay): 395 passed, 13 skipped.
+- test_processes in its own console: 17 passed, 2 skipped (POSIX only).
+- check-rules exits 0.

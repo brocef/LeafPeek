@@ -12,7 +12,7 @@ from dataclasses import replace
 import pytest
 
 import leafpeek
-from fakes import FakeGame, fake_platform
+from fakes import FakeGame, FakeStopRequests, fake_platform
 from leafpeek import desktop
 from leafpeek.engine.inputs import PushInput
 from leafpeek.frames import data
@@ -104,6 +104,7 @@ def test_shut_down_from_the_window_stops_the_host_once_and_changes_no_plugin_s_s
     monkeypatch.setattr(Host, "stop", stop)
     monkeypatch.setattr(run, "LocalCapture", PushInput)
     monkeypatch.setattr(run, "Overlay", Overlay)
+    monkeypatch.setattr(run.platform, "stop_requests", FakeStopRequests)
     assert run.play() == 0
     assert len(stops) == 1 and before
     assert {f.name: f.read_bytes() for f in (leafpeek_folder / "settings" / "plugins").glob("*.yaml")} == before

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import yaml
 from conftest import make_window
+from fakes import FakeStopRequests
 
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.frames import data, debug
@@ -190,6 +191,7 @@ def test_play_applies_the_limits_before_the_overlay_s_loop(leafpeek, monkeypatch
 
     monkeypatch.setattr(run, "LocalCapture", PushInput)
     monkeypatch.setattr(run, "Overlay", Overlay)
+    monkeypatch.setattr(run.platform, "stop_requests", FakeStopRequests)
     assert run.play() == 0
     assert seen == [(1, 2)]
 
@@ -294,3 +296,40 @@ def test_development_results_go_to_the_tasks_folder_of_the_data_folder(leafpeek,
 def test_a_shell_s_development_mode_does_not_reach_the_tests():
     """tests/conftest.py removes LEAFPEEK_DEVELOPMENT for every test, so that a shell that exports it changes no test."""
     assert "LEAFPEEK_DEVELOPMENT" not in os.environ
+
+
+def test_play_stops_when_the_system_asks_and_ignores_requests_once_stopping(leafpeek, monkeypatch):
+    """Acceptance criterion 12 (spec decision 9): Ctrl+C or Ctrl+Break in the console, SIGTERM, or another program asking, ends
+    the overlay's loop by its `until`, as the Shut down button does, and LeafPeek stops cleanly. Requests are handled only around
+    the loop, and ignored once stopping is under way."""
+    import sys
+    import threading
+
+    from leafpeek.host.host import Host
+
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)  # play sets both, for the core's log
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    requests, seen = FakeStopRequests(), []
+    monkeypatch.setattr(run.platform, "stop_requests", lambda: requests)
+    real_stop = Host.stop
+
+    def stop(self):
+        seen.append(("host stopped", list(requests.calls)))
+        real_stop(self)
+
+    class Overlay:
+        def __init__(self, shapes):
+            pass
+
+        def run(self, until):
+            seen.append(("loop", list(requests.calls)))
+            assert not until() and not until()
+            requests.ask()  # as Ctrl+C would, between two steps
+            seen.append(("asked", until()))
+
+    monkeypatch.setattr(Host, "stop", stop)
+    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "Overlay", Overlay)
+    assert run.play() == 0
+    assert seen == [("loop", ["handle"]), ("asked", True), ("host stopped", ["handle"])]
+    assert requests.calls == ["handle", "ignore"]

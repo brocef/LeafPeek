@@ -15,18 +15,29 @@ from leafpeek.desktop import Target
 
 
 class Process:
-    """A stand-in for a started program: it exits with `code` after printing `output`, or, with `blocked`, waits until that is set."""
+    """A stand-in for a started program (a `Child`): it exits with `code` after printing `output`, or, with `blocked`, runs until
+    that is set. While it runs it holds its output open, as Notepad does; a program that never ends is taken to end a second
+    later, so that the reading thread ends with it."""
 
     def __init__(self, code=0, output=b"", blocked=None):
         self.returncode, self._output, self._blocked = None, output, blocked
         self.code, self.waited = code, threading.Event()
+        self.stdout = self  # its output: `read` and `close`
 
-    def communicate(self, timeout=None):
+    def read(self):
+        if self._blocked is not None:
+            self._blocked.wait(1.0)
+        return self._output
+
+    def close(self):
+        pass
+
+    def wait(self, timeout):
         if self._blocked is not None and not self._blocked.wait(timeout):
-            raise subprocess.TimeoutExpired("open", timeout)
+            return None
         self.returncode = self.code
         self.waited.set()
-        return self._output, None
+        return self.code
 
 
 class Starter:
@@ -76,20 +87,20 @@ def test_a_path_with_a_space_a_quote_and_a_dollar_reaches_open_unchanged(started
     assert started.commands == [["open", str(odd)]]
 
 
-def test_every_program_is_started_without_a_shell_and_away_from_the_overlay_s_own_streams(monkeypatch, files):
+def test_every_program_is_started_detached_without_a_shell_and_away_from_the_overlay_s_own_streams(monkeypatch, files):
+    """Through the platform layer's start, detached: the player's program, which ending LeafPeek never closes (spec decision 5)."""
     seen = []
 
-    class Popen:
-        def __init__(self, command, **given):
+    class Processes:
+        def start(self, command, **given):
             seen.append((command, given))
-            self.returncode = 0
+            return Process()
 
-        def communicate(self, timeout=None):
-            return b"", None
-
-    monkeypatch.setattr(subprocess, "Popen", Popen)
+    monkeypatch.setattr(desktop.platform, "processes", lambda: Processes())
     opened(Target("folder", str(files)), "Darwin")
-    assert seen == [(["open", str(files)], {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT})]
+    assert seen == [(["open", str(files)], {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
+                                            "detached": True})]
+    assert wait_for_threads()
 
 
 def test_windows_shows_a_file_with_one_command_line_written_out(started):

@@ -9,6 +9,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from leafpeek import platform
 from leafpeek.engine.inputs import LocalCapture
 from leafpeek.frames import data, keeping
 from leafpeek.frames.clips import Clips
@@ -79,12 +80,16 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
         print(error, file=sys.stderr)
         return 1
     print(f"Running with {', '.join(p['title'] for p in host.view()['plugins'])}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+    asked: list[bool] = []  # a stop request's handler takes no lock, not even an Event's (StopRequests.handle): a plain flag
+    requests = platform.stop_requests()
     try:
         tidy(host)  # before the overlay's loop, which is what saves captures and debug pictures
         started(host)
-        overlay.run(until=lambda: watcher.step() or screen.shut_down)  # a step answers None
+        requests.handle(lambda: asked.append(True))  # Ctrl+C or Ctrl+Break in the console, SIGTERM, or another program asking
+        overlay.run(until=lambda: watcher.step() or screen.shut_down or bool(asked))  # a step answers None
     finally:
         host.stop()
+        requests.ignore()  # stopping is under way, or done: another request changes nothing
     return 0
 
 

@@ -243,3 +243,99 @@ def test_a_job_windows_refuses_to_end_is_reported_and_still_closed(tmp_path, mon
     finally:
         child.end_all()
         child.wait(5)
+
+
+# Programs started for the player: `detached` (part 3, spec decision 5; acceptance criterion 15)
+
+
+def test_a_detached_program_outlives_the_group_of_the_program_that_started_it(tmp_path):
+    """An editor opened from a plugin's settings window must outlive the plugin, and LeafPeek: its parent here is in a group of
+    LeafPeek's (on Windows, a job that ends everything in it), and ending that group leaves the detached program running."""
+    number = tmp_path / "editor.txt"
+    command = program(tmp_path, "opener", f"""
+        import sys, time
+        from leafpeek import platform
+        editor = platform.processes().start([sys.executable, "-c", "import time; time.sleep(4)"], detached=True)
+        open(r"{number}", "w", encoding="utf-8").write(str(editor.pid))
+        time.sleep(60)
+    """)
+    child = platform.processes().start(command)
+    editor = read_number(number)
+    child.end_all()
+    assert child.wait(5) is not None
+    assert alive(editor)
+    assert until(lambda: not alive(editor), 15)  # it ends by itself, so nothing is left behind
+
+
+def test_leafpeek_never_ends_or_asks_to_stop_a_detached_program(tmp_path):
+    child = platform.processes().start(program(tmp_path, "short", "import sys; sys.exit(5)"), detached=True,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for asked in (child.end_all, child.ask_to_stop):
+        with pytest.raises(ValueError, match="does not end a program it started for the player"):
+            asked()
+    assert child.wait(15) == 5 and not child.running() and child.returncode == 5
+    assert child.stdout.read() == b""
+    child.stdout.close()
+
+
+def test_a_detached_program_cannot_be_stoppable_on_either_system():
+    from leafpeek.platform.posix import PosixProcesses
+    from leafpeek.platform.win.processes import WinProcesses
+
+    for processes in (PosixProcesses(), WinProcesses()):
+        with pytest.raises(ValueError):
+            processes.start([sys.executable, "-c", "pass"], detached=True, stoppable=True)
+
+
+def test_a_command_as_one_string_is_refused_on_posix():
+    from leafpeek.platform.posix import PosixProcesses
+
+    with pytest.raises(ValueError, match="only for Windows"):
+        PosixProcesses().start(f'"{sys.executable}" -c pass', detached=True)
+
+
+@WINDOWS_ONLY
+def test_on_windows_a_command_as_one_string_is_given_to_the_program_as_written(tmp_path):
+    child = platform.processes().start(f'"{sys.executable}" -c "import sys; print(sys.argv[1:]); sys.exit(7)" /select,"a b"',
+                                       stdout=subprocess.PIPE, detached=True)
+    assert child.wait(15) == 7
+    assert child.stdout.read().decode().strip() == "['/select,a b']"  # quotes read by the program itself, not added again
+    child.stdout.close()
+
+
+class Refusal(OSError):
+    def __init__(self, winerror):
+        super().__init__(13, "refused")
+        self.winerror = winerror
+
+
+def test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_inside_it(monkeypatch):
+    """Windows refuses CREATE_BREAKAWAY_FROM_JOB with error 5 when the job LeafPeek runs in does not let programs leave it. Faked
+    here, so it runs on any computer."""
+    from leafpeek.platform.win import processes as win
+
+    seen = []
+
+    class Popen:
+        def __init__(self, command, creationflags=0, **given):
+            seen.append(creationflags)
+            if creationflags & win.CREATE_BREAKAWAY_FROM_JOB:
+                raise Refusal(5)
+            self.pid, self.stdin, self.stdout, self.stderr, self.returncode = 1, None, None, None, None
+
+    monkeypatch.setattr(win.subprocess, "Popen", Popen)
+    child = win.WinProcesses().start(["editor", "file"], detached=True)
+    assert seen == [win.CREATE_NEW_PROCESS_GROUP | win.CREATE_BREAKAWAY_FROM_JOB, win.CREATE_NEW_PROCESS_GROUP]
+    assert not seen[1] & win.CREATE_NO_WINDOW  # the player's program shows its own windows
+    with pytest.raises(ValueError):
+        child.end_all()
+    seen.clear()
+
+    def other(command, creationflags=0, **given):
+        seen.append(creationflags)
+        raise Refusal(2)
+
+    monkeypatch.setattr(win.subprocess, "Popen", other)
+    with pytest.raises(OSError):
+        win.WinProcesses().start(["editor", "file"], detached=True)
+    assert len(seen) == 1  # any other error is raised as it is

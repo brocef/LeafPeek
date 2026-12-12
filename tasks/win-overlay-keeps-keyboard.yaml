@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-overlay-keeps-keyboard/ in the data folder, named win-overlay-keeps-keyboard-1, ...
+title: Overlay keeps the keyboard
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-overlay-and-leafpeek-run-on-windows
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 120           # the longest one recording may last; it stops by itself then
+instructions: |
+  With leafpeek run going over the game (LEAFPEEK_DEVELOPMENT=1), stand where your character can walk left and right.
+  Press Start Recording. Walk left for about 2 seconds with the arrow key. Click Settings, drag the settings window a
+  little by its title bar, and close it with its ✕. Walk right for about 2 seconds. Drag the toolbar a little by its
+  handle. Walk left again for about 2 seconds. Press Stop Recording. If the arrow keys stop moving your character after
+  any click, note after which one.

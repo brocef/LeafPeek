@@ -12,7 +12,6 @@ import contextlib
 import logging
 import logging.handlers
 import os
-import platform
 import re
 import sys
 import threading
@@ -60,9 +59,11 @@ def stamp(created: float) -> str:
 
 
 def started_line(what: str = "LeafPeek") -> str:
-    """The first line of a run: LeafPeek's version, Python's, and the operating system's."""
-    system = f"macOS {platform.mac_ver()[0]}" if sys.platform == "darwin" else platform.platform(terse=True)
-    return f"{what} {leafpeek.__version__} started, with Python {platform.python_version()} on {system} ({platform.machine()})"
+    """The first line of a run: LeafPeek's version, Python's, and the operating system's, as `system_details()` describes it."""
+    from leafpeek import platform as platforms  # LeafPeek's, not Python's module of the same name
+
+    python = ".".join(map(str, sys.version_info[:3]))
+    return f"{what} {leafpeek.__version__} started, with Python {python} on {platforms.system_details()}"
 
 
 class Lines(logging.Formatter):

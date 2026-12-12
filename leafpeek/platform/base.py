@@ -228,15 +228,35 @@ class Child(ABC):
         `stoppable=True`; on any other it raises ValueError, on every system."""
 
 
+DETACHED = "LeafPeek does not end a program it started for the player"
+
+
+class Detached:
+    """Put before a system's `Child` class: a program started with `detached=True`, which LeafPeek never ends or asks to stop."""
+
+    def end_all(self) -> bool:
+        raise ValueError(DETACHED)
+
+    def ask_to_stop(self) -> None:
+        raise ValueError(DETACHED)
+
+
 class Processes(ABC):
     @abstractmethod
-    def start(self, command: Sequence[str], *, cwd: str | None = None, env: Mapping[str, str] | None = None,
+    def start(self, command: Sequence[str] | str, *, cwd: str | None = None, env: Mapping[str, str] | None = None,
               stdin: int | IO | None = None, stdout: int | IO | None = None, stderr: int | IO | None = None,
-              stoppable: bool = False) -> Child:
+              stoppable: bool = False, detached: bool = False) -> Child:
         """Starts a program in a group of its own, which ends with `end_all()`. The pipes are as `subprocess.Popen` takes them,
         and binary. `stoppable`: it can be sent `ask_to_stop()`; on Windows it then shares LeafPeek's console, so that it can be
         sent Ctrl+Break, while a program that is not stoppable never gets the console's Ctrl+C or Ctrl+Break. Raises OSError when
-        the program cannot be started or put in its group."""
+        the program cannot be started or put in its group.
+
+        `detached`: a program LeafPeek starts for the player (an editor, the file browser) and never ends. It is in no group of
+        LeafPeek's, outlives LeafPeek, and gets no Ctrl+C or Ctrl+Break from LeafPeek's console; on Windows it shows its own
+        windows. Its `end_all()` and `ask_to_stop()` raise ValueError. With `stoppable` too, ValueError.
+
+        `command` as one string is the command line as written, for a program that reads its own (Explorer's
+        `/select,"<path>"`): only on Windows; elsewhere ValueError."""
 
 
 class StopRequests(ABC):

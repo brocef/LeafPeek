@@ -552,3 +552,20 @@ def test_a_half_moved_file_is_moved_first_and_never_written_over(tmp_path, told,
     assert [n for n in range(11) if f" A{n} " not in text] == [] and [n for n in range(12) if f" B{n} " not in text] == []
     oldest = max(names)  # the half-moved file's lines are the oldest
     assert " A0 " in (tmp_path / oldest).read_text(encoding="utf-8")
+
+
+def test_the_first_line_describes_the_system_as_the_platform_layer_does_and_reads_as_before_on_a_mac(monkeypatch):
+    """Part 3, spec decision 5: the line is built on `system_details()`, the one way LeafPeek describes the system. On a Mac its
+    words are exactly the old line's (`macOS <version> (<processor>)`)."""
+    import platform as python_platform
+    import sys
+
+    from leafpeek import platform
+
+    python = ".".join(map(str, sys.version_info[:3]))
+    assert logs.started_line() == f"LeafPeek {leafpeek.__version__} started, with Python {python} on {platform.system_details()}"
+    assert logs.started_line("LeafPeek's overlay").startswith("LeafPeek's overlay ")
+    monkeypatch.setattr(python_platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(python_platform, "mac_ver", lambda: ("26.1", ("", "", ""), "arm64"))
+    monkeypatch.setattr(python_platform, "machine", lambda: "arm64")
+    assert logs.started_line().endswith(f"with Python {python_platform.python_version()} on macOS 26.1 (arm64)")
