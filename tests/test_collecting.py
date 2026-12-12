@@ -162,7 +162,7 @@ def test_the_highest_number_is_kept_before_the_recording_starts(clips, collector
     real = clips.record_to
 
     def noting(path, *rest):
-        seen.append((path.parent / ".last").read_text().strip())
+        seen.append((path.parent / ".last").read_text(encoding="utf-8").strip())
         return real(path, *rest)
 
     monkeypatch.setattr(clips, "record_to", noting)
@@ -181,7 +181,7 @@ def test_a_refusal_leaves_the_kept_number_as_it_was(clips, collector, tmp_path):
     clips.save("level-up")  # a moment being saved: a task recording is refused
     (answer,) = ask(collector, type="collect", task="t", kind="record", seconds=60)
     assert answer["status"] == "refused"
-    assert (tmp_path / "tasks" / "t" / ".last").read_text().strip() == "1"
+    assert (tmp_path / "tasks" / "t" / ".last").read_text(encoding="utf-8").strip() == "1"
     (answer,) = ask(collector, type="collect", task="u", kind="record", seconds=60)
     assert answer["status"] == "refused" and not (tmp_path / "tasks" / "u").exists()  # nothing made for a new task
     clips.close()
@@ -216,7 +216,7 @@ def test_an_amount_that_is_not_one_to_fifty_is_refused(clips, collector, tmp_pat
 def events(tmp_path):
     """The parsed lines of the events file; none when there is no file."""
     path = tmp_path / "tasks" / "events.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
 def capture(clips, collector, amount=2):
@@ -232,7 +232,7 @@ def test_a_saved_capture_writes_one_result_line(clips, collector, tmp_path):
     assert datetime.fromisoformat(line.pop("time")).utcoffset() is not None
     assert line == {"event": "result", "task": "t", "kind": "capture", "status": "saved", "name": "t-1",
                     "folder": str(tmp_path / "tasks" / "t" / "t-1"), "text": "saved t-1", "count": 1, "amount": 2}
-    assert list(json.loads((tmp_path / "tasks" / "events.jsonl").read_text().splitlines()[0])) == [
+    assert list(json.loads((tmp_path / "tasks" / "events.jsonl").read_text(encoding="utf-8").splitlines()[0])) == [
         "time", "event", "task", "kind", "status", "name", "folder", "text", "count", "amount"]
 
 
@@ -357,7 +357,7 @@ def test_a_capture_is_saved_when_the_events_file_cannot_be_written(clips, collec
 
 def test_the_events_file_is_only_appended_to(clips, collector, tmp_path):
     (tmp_path / "tasks").mkdir()
-    (tmp_path / "tasks" / "events.jsonl").write_text('{"written": "first"}\n')
+    (tmp_path / "tasks" / "events.jsonl").write_text('{"written": "first"}\n', encoding="utf-8")
     clips.run(1)
     capture(clips, collector)
     assert [e["written"] if "written" in e else e["event"] for e in events(tmp_path)] == ["first", "result"]

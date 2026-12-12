@@ -774,7 +774,7 @@ def test_rows_seen_once_before_the_character_s_name_was_known_are_dropped_once_i
 def damaged(path, how):
     """A scans.sqlite3 that cannot be read, in one of three ways."""
     if how == "not a database":
-        path.write_text("These are not the bytes of a database, only words written where one was expected to be. " * 2)
+        path.write_text("These are not the bytes of a database, only words written where one was expected to be. " * 2, encoding="utf-8")
     elif how == "page overwritten":
         store = Store(path)
         with store._db:
@@ -808,10 +808,10 @@ def test_a_damaged_database_is_set_aside_and_a_new_one_begun(tmp_path, how):
 def test_a_database_that_cannot_be_opened_is_left_alone(tmp_path):
     path = tmp_path / "scans.sqlite3"
     path.mkdir()
-    (path / "inside").write_text("kept")
+    (path / "inside").write_text("kept", encoding="utf-8")
     store, notice = Store.opened(path)
     assert "could not be opened" in notice and store.counts() == (0, 0)
-    assert path.is_dir() and (path / "inside").read_text() == "kept"
+    assert path.is_dir() and (path / "inside").read_text(encoding="utf-8") == "kept"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3"]
 
 
@@ -834,14 +834,14 @@ def test_a_damaged_database_whose_journal_cannot_be_moved_is_left_alone(tmp_path
         real_link(source, target)
 
     def set_aside(path, companions=()):
-        (tmp_path / "scans.sqlite3-journal").write_text("journal")
+        (tmp_path / "scans.sqlite3-journal").write_text("journal", encoding="utf-8")
         return real_set_aside(path, companions)
 
     monkeypatch.setattr(library.os, "link", link)
     monkeypatch.setattr(stored, "set_aside", set_aside)
     store, notice = Store.opened(path)
     assert "could not be moved aside" in notice and store.counts() == (0, 0)
-    assert path.read_bytes() == before and (tmp_path / "scans.sqlite3-journal").read_text() == "journal"
+    assert path.read_bytes() == before and (tmp_path / "scans.sqlite3-journal").read_text(encoding="utf-8") == "journal"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["scans.sqlite3", "scans.sqlite3-journal"]
 
 

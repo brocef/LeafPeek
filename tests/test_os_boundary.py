@@ -331,3 +331,92 @@ def test_every_form_of_a_console_event_is_found_and_words_are_not():
     assert console_events_in("# os.kill(1, 0), CTRL_C_EVENT and send_signal in a comment\nx = 'os.kill CTRL_C_EVENT send_signal'\n") \
         == Counter()
     assert console_events_in("import os\nos.killpg\nprogram.kill()\nprogram.terminate()\n") == Counter()
+
+
+# The encoding rule (spec decision 7): every text read or write in leafpeek/ and tests/ names its encoding, so that nothing
+# depends on the system's default (cp1252 on a Windows PC) or on PYTHONUTF8 or PYTHONIOENCODING. Found, in the syntax tree:
+# - a call of a method named `read_text` or `write_text` without `encoding=`;
+# - a call of the built-in `open` whose mode (second positional argument, or `mode=`) is missing or a string without "b",
+#   without `encoding=`;
+# - a call of a method named `open` without `encoding=` whose first positional argument or `mode=` is a string made only of
+#   the letters r, w, x, a, t and + (so `path.open("w")` is found, and `path.open("rb")`, `webbrowser.open("http://...")`,
+#   `Image.open(path)` and `tarfile.open(name)` are not). A method `open` with no argument is not found: in this repository it is
+#   always LeafPeek's own (a frame input's, a settings file's), never a file's (decision during the build, plan step 7);
+# - a call with `text=True` or `universal_newlines=True` without `encoding=`;
+# - in tests/ only, the string "PYTHONIOENCODING" anywhere.
+# Not found: a mode held in a variable or built at run time; os.fdopen, io.TextIOWrapper and codecs.open;
+# tempfile.TemporaryFile, NamedTemporaryFile and SpooledTemporaryFile in a text mode; gzip.open, bz2.open and lzma.open in "rt"
+# or "wt". Those were looked for by hand once (plan step 7).
+TEXT_MODE = re.compile(r"[rwxat+]+")
+IO_SETTING = "PYTHON" + "IOENCODING"  # built from parts, so that this file does not hold the word it looks for
+
+
+def _keyword(node: ast.Call, name: str) -> ast.expr | None:
+    return next((k.value for k in node.keywords if k.arg == name), None)
+
+
+def _text_constant(node: ast.expr | None) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def encoding_sites_in(source: str, in_tests: bool = False) -> Counter:
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if in_tests and _text_constant(node) is not None and IO_SETTING in node.value:
+            found.add((node.lineno, IO_SETTING))
+        if not isinstance(node, ast.Call) or _keyword(node, "encoding") is not None:
+            continue
+        function = node.func
+        if isinstance(function, ast.Attribute) and function.attr in ("read_text", "write_text"):
+            found.add((node.lineno, function.attr))
+        elif isinstance(function, ast.Name) and function.id == "open":
+            mode = _keyword(node, "mode") or (node.args[1] if len(node.args) > 1 else None)
+            if mode is None or (_text_constant(mode) is not None and "b" not in mode.value):
+                found.add((node.lineno, "open"))
+        elif isinstance(function, ast.Attribute) and function.attr == "open":
+            mode = _keyword(node, "mode") or (node.args[0] if node.args else None)
+            if _text_constant(mode) is not None and TEXT_MODE.fullmatch(mode.value):
+                found.add((node.lineno, ".open"))
+        for name in ("text", "universal_newlines"):
+            value = _keyword(node, name)
+            if isinstance(value, ast.Constant) and value.value is True:
+                found.add((node.lineno, f"{name}=True"))
+    return Counter(kind for _, kind in found)
+
+
+def encoding_sites() -> dict:
+    found = {}
+    for root, in_tests in ((LEAFPEEK, False), (TESTS, True)):
+        for path in sorted(root.rglob("*.py")):
+            if sites := encoding_sites_in(path.read_text(encoding="utf-8"), in_tests):
+                found[path.relative_to(root.parent).as_posix()] = dict(sites)
+    return found
+
+
+def test_every_text_read_and_write_names_its_encoding():
+    assert encoding_sites() == {}, f"name encoding=\"utf-8\" (and no {IO_SETTING} in tests)"
+
+
+def test_every_form_of_a_text_read_or_write_without_an_encoding_is_found():
+    found = {
+        "p.read_text()\n": "read_text",
+        "p.write_text('x')\n": "write_text",
+        "open('x')\n": "open",
+        "open('x', 'w')\n": "open",
+        "open('x', mode='a')\n": "open",
+        "p.open('w')\n": ".open",
+        "p.open(mode='r+')\n": ".open",
+        "subprocess.run(['x'], text=True)\n": "text=True",
+        "subprocess.run(['x'], universal_newlines=True)\n": "universal_newlines=True",
+    }
+    for source, kind in found.items():
+        assert encoding_sites_in(source) == Counter({kind: 1}), source
+    assert encoding_sites_in(f"env = {{'{IO_SETTING}': 'utf-8'}}\n", in_tests=True) == Counter({IO_SETTING: 1})
+
+
+def test_what_names_its_encoding_or_is_binary_is_not_found():
+    for source in ("p.read_text(encoding='utf-8')\n", "open(p, 'rb')\n", "open(p, mode='wb')\n", "open(p, 'w', encoding='utf-8')\n",
+                   "p.open('wb')\n", "webbrowser.open('http://127.0.0.1')\n", "Image.open(path)\n", "tarfile.open(name)\n",
+                   "subprocess.run(['x'], text=True, encoding='utf-8')\n", "open(p, mode)\n", "p.open(mode)\n",
+                   "subprocess.run(['x'], text=False)\n", f"env = {{'{IO_SETTING}': 'utf-8'}}\n", "frames.open()\n"):
+        assert encoding_sites_in(source) == Counter(), source

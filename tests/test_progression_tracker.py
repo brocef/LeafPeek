@@ -39,7 +39,7 @@ def player(tmp_path):
 
 
 def saved(folder):
-    return [json.loads(line) for line in (folder / "sessions.jsonl").read_text().splitlines()]
+    return [json.loads(line) for line in (folder / "sessions.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
 def test_nothing_counts_before_a_session_and_while_it_is_paused(player, tmp_path):
@@ -137,7 +137,7 @@ def test_a_crash_keeps_the_session_and_pauses_it(player, tmp_path):
 
 
 def test_a_kept_session_nested_too_deep_is_ignored(tmp_path):
-    (tmp_path / "current.json").write_text("[" * 200_000 + "]" * 200_000)  # too deep for Python's JSON reader
+    (tmp_path / "current.json").write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")  # too deep for Python's JSON reader
     player = Player(tmp_path)
     assert "kept from before" not in player.tracker.notice and player.tracker.session is None
 
@@ -225,13 +225,13 @@ def test_an_ended_session_can_be_cleared_and_stays_saved(player, tmp_path):
 
 
 def test_every_event_it_asks_for_reaches_the_session():
-    asked = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text())["events"]
+    asked = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["events"]
     assert set(asked) == set(main.plugin._functions)
 
 
 def test_a_session_saved_with_meowdbs_numbers_keeps_its_counts_and_drops_the_numbers(tmp_path):
     (tmp_path / "current.json").write_text(json.dumps({"started": "2026-01-01T10:00:00+00:00", "seconds": 60, "exp": 100, "exp_lost": 0, "mesos": 5,
-                                                        "items": [{"name": "Charm of the Undead", "id": 367, "count": 2}]}))
+                                                        "items": [{"name": "Charm of the Undead", "id": 367, "count": 2}]}), encoding="utf-8")
     again = Player(tmp_path)
     assert "2 × Charm of the Undead" in again.text()
     again.press("End")
@@ -301,11 +301,11 @@ ITEM = {"name": "Snail Shell", "game_id": 4000019, "count": 2}
     {"items": [ITEM | {"game_id": "7"}]}])
 def test_a_kept_session_with_a_wrong_value_is_set_aside(tmp_path, change):
     text = json.dumps(KEPT | change)  # writes infinity as Infinity, which Python's JSON reader takes, and 10**400 in full
-    (tmp_path / "current.json").write_text(text)
+    (tmp_path / "current.json").write_text(text, encoding="utf-8")
     player = Player(tmp_path)
     assert player.tracker.session is None
     assert "current-damaged.json" in player.tracker.notice
-    assert (tmp_path / "current-damaged.json").read_text() == text and not (tmp_path / "current.json").exists()
+    assert (tmp_path / "current-damaged.json").read_text(encoding="utf-8") == text and not (tmp_path / "current.json").exists()
 
 
 def test_a_kept_session_that_is_not_utf8_is_set_aside_and_not_written_over(tmp_path):
@@ -323,11 +323,11 @@ def test_a_kept_session_that_is_not_utf8_is_set_aside_and_not_written_over(tmp_p
 
 
 def test_a_second_damaged_kept_session_does_not_replace_the_first(tmp_path):
-    (tmp_path / "current-damaged.json").write_text("first")
-    (tmp_path / "current.json").write_text('{"mesos": "x"}')
+    (tmp_path / "current-damaged.json").write_text("first", encoding="utf-8")
+    (tmp_path / "current.json").write_text('{"mesos": "x"}', encoding="utf-8")
     Player(tmp_path)
-    assert (tmp_path / "current-damaged-2.json").read_text() == '{"mesos": "x"}'
-    assert (tmp_path / "current-damaged.json").read_text() == "first"
+    assert (tmp_path / "current-damaged-2.json").read_text(encoding="utf-8") == '{"mesos": "x"}'
+    assert (tmp_path / "current-damaged.json").read_text(encoding="utf-8") == "first"
 
 
 def test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over(tmp_path, monkeypatch):
@@ -335,7 +335,7 @@ def test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over(tmp_path,
         raise OSError("no")
 
     monkeypatch.setattr(main, "set_aside", refuse)
-    (tmp_path / "current.json").write_text('{"mesos": "x"}')
+    (tmp_path / "current.json").write_text('{"mesos": "x"}', encoding="utf-8")
     player = Player(tmp_path)
     assert "not written over" in player.tracker.notice
     player.press("Start session")
@@ -344,13 +344,13 @@ def test_a_kept_session_that_cannot_be_moved_aside_is_not_written_over(tmp_path,
     player.press("End")
     player.after(5)
     player.rows()
-    assert (tmp_path / "current.json").read_text() == '{"mesos": "x"}'
+    assert (tmp_path / "current.json").read_text(encoding="utf-8") == '{"mesos": "x"}'
     assert saved(tmp_path)[0]["exp"] == 10  # the ended session is still added to the file of sessions
 
 
 def test_a_kept_session_that_cannot_be_opened_is_not_written_over(tmp_path):
     kept = tmp_path / "current.json"
-    kept.write_text(json.dumps(KEPT))
+    kept.write_text(json.dumps(KEPT), encoding="utf-8")
     before = kept.read_bytes()
     kept.chmod(0)
     try:
@@ -395,13 +395,13 @@ def test_a_negative_length_is_saved_as_0_and_read_as_0(tmp_path):
     session.add(Event("game_window_lost", 1, 100.1, 1, {}))
     session.add(Event("game_window_found", 1, 103.0, 2, {}))
     assert session.to_json(102.0)["seconds"] == 0
-    (tmp_path / "current.json").write_text(json.dumps(KEPT | {"seconds": -1}))
+    (tmp_path / "current.json").write_text(json.dumps(KEPT | {"seconds": -1}), encoding="utf-8")
     player = Player(tmp_path)
     assert player.tracker.session is not None and player.tracker.session.seconds == 0
 
 
 def test_a_kept_session_from_before_game_ids_is_still_read(tmp_path):
-    (tmp_path / "current.json").write_text(json.dumps(KEPT | {"items": [{"name": "Snail Shell", "id": 7, "count": 2}]}))
+    (tmp_path / "current.json").write_text(json.dumps(KEPT | {"items": [{"name": "Snail Shell", "id": 7, "count": 2}]}), encoding="utf-8")
     player = Player(tmp_path)
     assert player.tracker.session is not None and player.tracker.session.ids == {}
     assert player.tracker.session.items == {"Snail Shell": 2}

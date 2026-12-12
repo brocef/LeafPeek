@@ -311,7 +311,7 @@ def test_the_title_bar_moves_the_window_which_opens_there_again(tmp_path, scale)
     moved = [(s.x, s.y) if not isinstance(s, Line) else (s.x1, s.y1) for s in (after, *after.contents)]
     was = [(s.x, s.y) if not isinstance(s, Line) else (s.x1, s.y1) for s in (before, *before.contents)]
     assert moved == [(x + 40 * scale, y + 30 * scale) for x, y in was]
-    saved = json.loads((tmp_path / "overlay.json").read_text())["places"]
+    saved = json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))["places"]
     assert saved["x".join(map(str, picture))]["core"] == [510, 60]
     again = Display([plugin("One", [])], tmp_path / "overlay.json", scale=scale)
     again.press("Settings", picture)

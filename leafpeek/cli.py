@@ -7,6 +7,7 @@ This file only collects those entries and dispatches to them.
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Callable, Sequence
 
 import leafpeek
@@ -43,6 +44,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     from leafpeek import platform
 
     platform.prepare_process()  # first, before any window is made (on Windows: physical pixels; elsewhere nothing)
+    for stream in (sys.stdout, sys.stderr):
+        # LeafPeek writes UTF-8 on every system (spec decision 7): a Windows console's or pipe's own encoding (cp1252) cannot
+        # write every name, and a program reading LeafPeek's output reads UTF-8. A stream without `reconfigure` (none, under
+        # pythonw; or one a caller put there) is left as it is.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "run", None):

@@ -98,8 +98,8 @@ def test_the_guard_s_protected_places(tmp_path_factory):
 
 
 WRITES = {
-    "open for writing": lambda f: open(f / "new.txt", "w"),
-    "Path.write_text": lambda f: (f / "a.txt").write_text("x"),
+    "open for writing": lambda f: open(f / "new.txt", "w", encoding="utf-8"),
+    "Path.write_text": lambda f: (f / "a.txt").write_text("x", encoding="utf-8"),
     "Path.mkdir": lambda f: (f / "new").mkdir(),
     "os.open": lambda f: os.open(f / "new.bin", os.O_CREAT | os.O_WRONLY),
     "cv2.imwrite": lambda f: cv2.imwrite(str(f / "new.png"), np.zeros((2, 2, 3), np.uint8)),
@@ -129,7 +129,7 @@ def test_the_guard_refuses_writing_in_a_protected_folder(protected, write):
 
 def test_the_guard_lets_tests_read_a_protected_folder(protected):
     refusals = len(conftest.REFUSED)
-    with open(protected / "a.txt") as file:
+    with open(protected / "a.txt", encoding="utf-8") as file:
         assert file.read() == "a"
     assert sorted(os.listdir(protected)) == ["a.txt", "link", "sub"]
     assert (protected / "a.txt").exists()

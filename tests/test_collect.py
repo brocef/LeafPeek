@@ -44,7 +44,7 @@ def run(tmp_path, keys_at, resize_at=5.0, set_override=None, interrupt_at=None, 
     """Runs the guide; `keys_at` is a list of (seconds after start, line typed). Keys typed before a step's
     confirmation prompt are thrown away, so each must be scheduled after the window wait it follows has ended."""
     path = tmp_path / "guide.yaml"
-    path.write_text(GUIDE)
+    path.write_text(GUIDE, encoding="utf-8")
     clock = FakeClock()
     start = clock.now
     game = FakeGame(script=script, clock=clock, seed_of=lambda grab: grab // 4)  # four identical pictures at a time
@@ -89,7 +89,7 @@ def test_a_full_guide(tmp_path, data_folder):
     assert [e["discarded"] for e in ends] == [True, False, False]
 
     # Samples: distinct frames only, from kept attempts only.
-    samples = [json.loads(l) for l in (path / "samples.jsonl").read_text().splitlines()]
+    samples = [json.loads(l) for l in (path / "samples.jsonl").read_text(encoding="utf-8").splitlines()]
     frames_by_step = {}
     current = None
     for e in entries:
@@ -108,7 +108,7 @@ def test_a_full_guide(tmp_path, data_folder):
     assert found[first_samples[0]]["display"] == {"ui_size": "ideal", "filter": True}
 
     # The recording is listed in the guide's set.
-    listed = yaml.safe_load((data_folder / "collection.yaml").read_text())
+    listed = yaml.safe_load((data_folder / "collection.yaml").read_text(encoding="utf-8"))
     assert listed["building"] == ["c1"]
     assert "samples" in out and "redone: first" in out
 
@@ -124,7 +124,7 @@ def test_skipping_a_step_and_overriding_the_set(tmp_path, data_folder):
     entries = list(recording.read_entries(path))
     assert [e["id"] for e in entries if e["type"] == "step"] == ["second"]
     assert "skipped: first" in out
-    assert yaml.safe_load((data_folder / "collection.yaml").read_text())["checking"] == ["c1"]
+    assert yaml.safe_load((data_folder / "collection.yaml").read_text(encoding="utf-8"))["checking"] == ["c1"]
 
 
 def test_ctrl_c_keeps_the_finished_steps(tmp_path, data_folder):
@@ -133,7 +133,7 @@ def test_ctrl_c_keeps_the_finished_steps(tmp_path, data_folder):
     assert code == 0
     ends = [e for e in recording.read_entries(rec) if e["type"] == "step_end"]
     assert ends[0]["discarded"] is False and ends[-1]["discarded"] is True and ends[-1]["ended"] == "interrupted"
-    assert {json.loads(l)["step"] for l in (rec / "samples.jsonl").read_text().splitlines()} == {"first"}
+    assert {json.loads(l)["step"] for l in (rec / "samples.jsonl").read_text(encoding="utf-8").splitlines()} == {"first"}
     assert "stopped during second" in out
 
 

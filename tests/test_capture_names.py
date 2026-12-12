@@ -104,17 +104,17 @@ def _capture(recordings, name, category=""):
     with recording.RecordingWriter(recordings / name, notes="test") as writer:
         pass
     if category:
-        (writer.path / "about.json").write_text(f'{{"category": "{category}"}}')
+        (writer.path / "about.json").write_text(f'{{"category": "{category}"}}', encoding="utf-8")
 
 
 @pytest.fixture
 def repository(tmp_path):
     folder = tmp_path / "repository"
     (folder / "tests").mkdir(parents=True)
-    (folder / "tests" / "test_x.py").write_text(f"A = '{_name(1)}'\nB = '{_name(2)}'\n")
-    (folder / "docs.md").write_text(f"see {_name(3)}\n")
+    (folder / "tests" / "test_x.py").write_text(f"A = '{_name(1)}'\nB = '{_name(2)}'\n", encoding="utf-8")
+    (folder / "docs.md").write_text(f"see {_name(3)}\n", encoding="utf-8")
     (folder / ".git").mkdir()
-    (folder / ".git" / "x").write_text(f"{_name(9)}\n")  # left out
+    (folder / ".git" / "x").write_text(f"{_name(9)}\n", encoding="utf-8")  # left out
     return folder
 
 

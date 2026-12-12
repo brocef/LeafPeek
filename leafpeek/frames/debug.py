@@ -22,7 +22,7 @@ def save(seen: Observation, failed: Mapping[str, str], folder: Path | None = Non
     if not cv2.imwrite(str(path), seen.pixels):
         raise OSError(f"could not write {path}")
     height, width = seen.pixels.shape[:2]
-    path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height], "failed": dict(failed)}, indent=1))
+    path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height], "failed": dict(failed)}, indent=1), encoding="utf-8")
     return path
 
 
@@ -35,5 +35,5 @@ def save_area(seen: Observation, area: ReadArea, failed: Mapping[str, str], fold
         raise OSError(f"could not write {path}")
     height, width = seen.pixels.shape[:2]
     path.with_suffix(".json").write_text(json.dumps({"at": now.isoformat(timespec="seconds"), "size": [width, height],
-                                                     "area": [area.x, area.y, area.width, area.height], "failed": dict(failed)}, indent=1))
+                                                     "area": [area.x, area.y, area.width, area.height], "failed": dict(failed)}, indent=1), encoding="utf-8")
     return path

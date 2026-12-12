@@ -183,7 +183,7 @@ def level_up(time=0.5):
 
 def test_with_everything_on_the_drawing_is_as_before(fresh):
     level_up()
-    assert drawn(everything()) == json.loads(ALL_ON.read_text())
+    assert drawn(everything()) == json.loads(ALL_ON.read_text(encoding="utf-8"))
 
 
 def _all(drawing):

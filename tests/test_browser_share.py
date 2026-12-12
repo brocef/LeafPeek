@@ -215,7 +215,7 @@ c.getresponse()"""])
 
 def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(share, tmp_path):
     (tmp_path / "plugins").mkdir()
-    (tmp_path / "mine.txt").write_text("the owner's")
+    (tmp_path / "mine.txt").write_text("the owner's", encoding="utf-8")
     before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
     port = free_port()
     app = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-app", "--port", str(port), "--share", share.address],
@@ -253,7 +253,7 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
         app.wait(10)
     after = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
     assert [p for p in after if p not in before and p.parts[0] != "browser-app"] == []
-    assert (tmp_path / "mine.txt").read_text() == "the owner's"
+    assert (tmp_path / "mine.txt").read_text(encoding="utf-8") == "the owner's"
     assert (tmp_path / "browser-app/plugin-data/progression_tracker/current.json").exists()  # the plugins had their time to save
 
 

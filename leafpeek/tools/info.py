@@ -56,7 +56,7 @@ def summarise(path: Path) -> list[str]:
         lines.append(f"labelled frames: {len(labels)} ({sum(1 for l in labels if l.get('checked_by'))} checked)")
     samples_file = path / "samples.jsonl"
     if samples_file.exists():
-        lines.append(f"sampled frames: {sum(1 for line in samples_file.read_text().splitlines() if line.strip())}")
+        lines.append(f"sampled frames: {sum(1 for line in samples_file.read_text(encoding="utf-8").splitlines() if line.strip())}")
     return lines
 
 

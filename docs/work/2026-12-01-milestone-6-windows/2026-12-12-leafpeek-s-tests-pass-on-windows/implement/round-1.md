@@ -192,6 +192,27 @@ test_market_analyzer, test_recording, test_settings, test_host_settings and test
 failed. The 2 failures are test_logs' D and F tests (steps 8 and 7). The skips are test_settings' two unreadable-file tests (a
 non-goal), the inner-run test above, and test_capture_names (no capture of this computer is named). E and J are fixed.
 
+## Step 7: UTF-8 written out everywhere
+
+- `tests/test_os_boundary.py`: the encoding rule (`encoding_sites_in`, `encoding_sites`) over leafpeek/ and tests/, with
+  a made-up case for each form found and for each example not found. **One change from spec decision 7:** a method `open` with
+  no argument (`path.open()`) is not found. In this repository every such call (about 50: `file.open()` on a settings file,
+  `self._frames.open()` on a frame input) is LeafPeek's own method, which takes no encoding, so the form as written could not
+  be met. `path.open("w")` and the other text modes are still found. The word the rule looks for in tests/ is built from parts
+  in the rule itself (`IO_SETTING`), so that the rule's own file passes it.
+- The search by hand for the forms the rule does not find, in leafpeek/ and tests/, found only `os.fdopen` in binary modes
+  (process.py:235 and :251, test_host_process.py:269). Nothing to fix.
+- `encoding="utf-8"` added at every site the rule found: 217 calls in 32 files, including tools/info.py:59 and
+  frames/debug.py:25 and :37. Tests that read a `leafpeek` command's text output decode it as UTF-8.
+- `leafpeek/cli.py`: `main` reconfigures `sys.stdout` and `sys.stderr` to UTF-8 after `prepare_process`, when they
+  can be reconfigured.
+- `tests/test_cli.py`: `timeout=60`. A new test runs `python -m leafpeek` with an unknown command named in Korean and
+  accented letters, output piped and Python's own UTF-8 settings removed, and finds the name in standard error decoded as UTF-8.
+  It fails without the change to `main` on Windows.
+
+Windows, the whole suite with test_plugins, in a console of its own with no temporary-folder setting: 1878 passed, 232 skipped,
+6 failed. The failures are G, H and the three D tests (step 8) and the debugger test (step 9). F, E and J now pass.
+
 ## Failures found during the build
 
 - test_capture_names fails on the Windows PC, which now holds one capture the repository names (plan step 1). Decided by the

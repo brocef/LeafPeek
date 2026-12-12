@@ -49,8 +49,8 @@ def started(monkeypatch):
 @pytest.fixture
 def files(tmp_path):
     (tmp_path / "logs").mkdir()
-    (tmp_path / "logs" / "core.log").write_text("a line\n")
-    (tmp_path / "core.yaml").write_text("text_size: 1\n")
+    (tmp_path / "logs" / "core.log").write_text("a line\n", encoding="utf-8")
+    (tmp_path / "core.yaml").write_text("text_size: 1\n", encoding="utf-8")
     return tmp_path
 
 
@@ -173,7 +173,7 @@ def test_a_folder_that_may_be_made_is_made_and_then_opened(started, tmp_path):
 
 
 def test_a_folder_that_cannot_be_made_is_reported(started, tmp_path):
-    (tmp_path / "a file").write_text("")
+    (tmp_path / "a file").write_text("", encoding="utf-8")
     said = opened(Target("folder", str(tmp_path / "a file" / "recordings"), make=True), "darwin")
     assert len(said) == 1 and said[0].startswith(f"{tmp_path / 'a file' / 'recordings'} could not be made: ") and started.commands == []
 

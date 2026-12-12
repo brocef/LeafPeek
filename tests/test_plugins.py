@@ -69,7 +69,7 @@ def pids_of(tmp_path, name):
     """The process ids an `orphans` or `escapes` test plugin wrote, once it has written them."""
     path = tmp_path / name / "pids"
     wait_for(path.exists, 5)
-    return [int(number) for number in path.read_text().split()]
+    return [int(number) for number in path.read_text(encoding="utf-8").split()]
 
 
 def threads_of(name):
@@ -101,7 +101,7 @@ def test_a_plugin_gets_values_events_and_clicks_and_saves_at_the_end(start, tmp_
     events.publish([exp(9)])
     until(plugins, lambda: row(good)[0] == "seen 9")
     plugins.close()
-    assert json.loads((tmp_path / "good" / "saved.json").read_text()) == [9]
+    assert json.loads((tmp_path / "good" / "saved.json").read_text(encoding="utf-8")) == [9]
     assert "| this must not get between the messages" in log_of(tmp_path, "good")
     assert not (tmp_path / "good" / "log.txt").exists()
 
@@ -153,7 +153,7 @@ def test_turning_a_plugin_off_ends_it_and_takes_its_drawing_away(start, tmp_path
 def test_a_plugin_with_a_wrong_manifest_is_left_out(tmp_path):
     for name, text in (("fine", "title: Fine\ncommand: [python, main.py]"), ("wrong", "title: Wrong"), ("broken", "a: ["), ("empty", "title: Empty\ncommand: []")):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "plugin.yaml").write_text(text)
+        (tmp_path / name / "plugin.yaml").write_text(text, encoding="utf-8")
     assert [m.title for m in host.find([tmp_path, tmp_path / "missing"])] == ["Fine"]
 
 
@@ -252,17 +252,17 @@ def test_the_manifest_s_on_is_read_although_yaml_turns_the_key_into_true(tmp_pat
     assert host.Manifest.read(FOLDER / "off").on is False and host.Manifest.read(FOLDER / "good").on is True
     assert host.Manifest.read(FOLDER / "counter").events == ()  # the stand-in of tests/test_host_settings.py asks for no events
     (tmp_path / "quoted").mkdir()
-    (tmp_path / "quoted" / "plugin.yaml").write_text('title: Quoted\ncommand: [python, main.py]\n"on": false')
+    (tmp_path / "quoted" / "plugin.yaml").write_text('title: Quoted\ncommand: [python, main.py]\n"on": false', encoding="utf-8")
     assert host.Manifest.read(tmp_path / "quoted").on is False
     (tmp_path / "wrong").mkdir()
-    (tmp_path / "wrong" / "plugin.yaml").write_text("title: Wrong\ncommand: [python, main.py]\non: sometimes")
+    (tmp_path / "wrong" / "plugin.yaml").write_text("title: Wrong\ncommand: [python, main.py]\non: sometimes", encoding="utf-8")
     assert [m.name for m in host.find([tmp_path])] == ["quoted"]
 
 
 def test_a_plugin_in_a_folder_named_core_is_not_started(tmp_path, caplog):
     for name in ("core", "fine"):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]")
+        (tmp_path / name / "plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]", encoding="utf-8")
     assert [m.name for m in host.find([tmp_path])] == ["fine"]
     assert "`core` names the core's settings" in caplog.text and str(tmp_path / "core") in caplog.text
 
@@ -276,7 +276,7 @@ def test_a_plugin_is_told_the_stint_of_each_event(start):
 
 def test_a_plugin_asking_for_an_old_event_name_is_told_the_new_one(tmp_path, caplog):
     (tmp_path / "old").mkdir()
-    (tmp_path / "old" / "plugin.yaml").write_text("title: Old\ncommand: [python, main.py]\nevents: [session_started]")
+    (tmp_path / "old" / "plugin.yaml").write_text("title: Old\ncommand: [python, main.py]\nevents: [session_started]", encoding="utf-8")
     assert [m.name for m in host.find([tmp_path])] == ["old"]
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert len(warnings) == 1 and str(tmp_path / "old") in warnings[0] and "stint_started" in warnings[0]
@@ -473,10 +473,10 @@ def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, 
     """Criterion 18 through a running plugin: the drawing is refused whole, and the one before it stays."""
     folder = tmp_path / "plugins" / "windowed"
     folder.mkdir(parents=True)
-    (folder / "plugin.yaml").write_text("title: windowed\ncommand: [python, main.py]\n")
+    (folder / "plugin.yaml").write_text("title: windowed\ncommand: [python, main.py]\n", encoding="utf-8")
     first = json.dumps({"type": "draw", "shapes": [{"shape": "text", "x": 1, "y": 2, "text": "before", "colour": "#ffffff", "size": 12, "right": False}], "panel": []})
     then = json.dumps({"type": "draw", "shapes": [DIALOG, {"shape": "box", "x": 1, "y": 1, "width": 2, "height": 2, "colour": "#00ff00"}], "panel": []})
-    (folder / "main.py").write_text(f"import sys\nfor number, line in enumerate(sys.stdin):\n    print({first!r} if number == 0 else {then!r}, flush=True)\n")
+    (folder / "main.py").write_text(f"import sys\nfor number, line in enumerate(sys.stdin):\n    print({first!r} if number == 0 else {then!r}, flush=True)\n", encoding="utf-8")
     plugins = host.Plugins([host.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe, logs=tmp_path / "logs" / "plugins")
     try:
         windowed = plugins.all[0]
@@ -691,30 +691,30 @@ def test_two_names_are_the_same_once_every_capital_i_is_a_lowercase_l(name, fold
 
 def test_set_aside_moves_a_file_to_a_free_name_and_never_replaces_one(tmp_path):
     path = tmp_path / "a.json"
-    path.write_text("one")
+    path.write_text("one", encoding="utf-8")
     assert set_aside(path) == tmp_path / "a-damaged.json"
-    path.write_text("two")
+    path.write_text("two", encoding="utf-8")
     assert set_aside(path) == tmp_path / "a-damaged-2.json"
-    assert (tmp_path / "a-damaged.json").read_text() == "one" and (tmp_path / "a-damaged-2.json").read_text() == "two"
+    assert (tmp_path / "a-damaged.json").read_text(encoding="utf-8") == "one" and (tmp_path / "a-damaged-2.json").read_text(encoding="utf-8") == "two"
     assert not path.exists()
 
 
 def test_set_aside_moves_companions_to_the_same_new_name(tmp_path):
     path = tmp_path / "s.db"
-    path.write_text("db")
-    (tmp_path / "s.db-journal").write_text("journal")
-    (tmp_path / "s-damaged.db-journal").write_text("old")  # so s-damaged is not free, although s-damaged.db is
+    path.write_text("db", encoding="utf-8")
+    (tmp_path / "s.db-journal").write_text("journal", encoding="utf-8")
+    (tmp_path / "s-damaged.db-journal").write_text("old", encoding="utf-8")  # so s-damaged is not free, although s-damaged.db is
     assert set_aside(path, ("-journal", "-wal")) == tmp_path / "s-damaged-2.db"
-    assert (tmp_path / "s-damaged-2.db").read_text() == "db" and (tmp_path / "s-damaged-2.db-journal").read_text() == "journal"
-    assert (tmp_path / "s-damaged.db-journal").read_text() == "old"
+    assert (tmp_path / "s-damaged-2.db").read_text(encoding="utf-8") == "db" and (tmp_path / "s-damaged-2.db-journal").read_text(encoding="utf-8") == "journal"
+    assert (tmp_path / "s-damaged.db-journal").read_text(encoding="utf-8") == "old"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["s-damaged-2.db", "s-damaged-2.db-journal", "s-damaged.db-journal"]
 
 
 def test_set_aside_moves_the_file_back_when_a_companion_cannot_be_moved(tmp_path, monkeypatch):
     from leafpeek import plugin as library
     path = tmp_path / "s.db"
-    path.write_text("db")
-    (tmp_path / "s.db-journal").write_text("journal")
+    path.write_text("db", encoding="utf-8")
+    (tmp_path / "s.db-journal").write_text("journal", encoding="utf-8")
     real = os.link
 
     def link(source, target):
@@ -725,31 +725,31 @@ def test_set_aside_moves_the_file_back_when_a_companion_cannot_be_moved(tmp_path
     monkeypatch.setattr(library.os, "link", link)
     with pytest.raises(OSError):
         set_aside(path, ("-journal",))
-    assert path.read_text() == "db" and (tmp_path / "s.db-journal").read_text() == "journal"
+    assert path.read_text(encoding="utf-8") == "db" and (tmp_path / "s.db-journal").read_text(encoding="utf-8") == "journal"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["s.db", "s.db-journal"]
 
 
 def test_set_aside_takes_the_next_name_when_another_program_made_it_meanwhile(tmp_path, monkeypatch):
     from leafpeek import plugin as library
     path = tmp_path / "a.json"
-    path.write_text("mine")
+    path.write_text("mine", encoding="utf-8")
     real, calls = os.link, []
 
     def link(source, target):
         if not calls:  # another program makes the name between the look and the move
-            (tmp_path / "a-damaged.json").write_text("other")
+            (tmp_path / "a-damaged.json").write_text("other", encoding="utf-8")
         calls.append(target)
         real(source, target)
 
     monkeypatch.setattr(library.os, "link", link)
     assert set_aside(path) == tmp_path / "a-damaged-2.json"
-    assert (tmp_path / "a-damaged.json").read_text() == "other" and (tmp_path / "a-damaged-2.json").read_text() == "mine"
+    assert (tmp_path / "a-damaged.json").read_text(encoding="utf-8") == "other" and (tmp_path / "a-damaged-2.json").read_text(encoding="utf-8") == "mine"
 
 
 def test_set_aside_reports_both_errors_when_a_move_cannot_be_undone(tmp_path, monkeypatch):
     from leafpeek import plugin as library
     path = tmp_path / "a.json"
-    path.write_text("one")
+    path.write_text("one", encoding="utf-8")
     real = os.unlink
 
     def unlink(target, *args, **kwargs):
@@ -764,7 +764,7 @@ def test_set_aside_reports_both_errors_when_a_move_cannot_be_undone(tmp_path, mo
         set_aside(path)
     assert raised.value.errno == errno.EACCES
     assert "first refusal" in str(raised.value) and "second refusal" in str(raised.value)
-    assert path.read_text() == "one" and (tmp_path / "a-damaged.json").read_text() == "one"
+    assert path.read_text(encoding="utf-8") == "one" and (tmp_path / "a-damaged.json").read_text(encoding="utf-8") == "one"
 
 
 def doubling(n, name):
@@ -776,7 +776,7 @@ def doubling(n, name):
 def test_a_manifest_value_that_grows_when_written_is_refused_quickly(tmp_path, key):
     others = {"title": "title: T\n", "command": "command: [python, main.py]\n", "events": "events: [x]\n"}
     (tmp_path / "grows").mkdir()
-    (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, key) + "".join(v for k, v in others.items() if k != key))
+    (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, key) + "".join(v for k, v in others.items() if k != key), encoding="utf-8")
     start = time.monotonic()
     with pytest.raises(ValueError):
         host.Manifest.read(tmp_path / "grows")
@@ -785,7 +785,7 @@ def test_a_manifest_value_that_grows_when_written_is_refused_quickly(tmp_path, k
 
 def test_a_manifest_s_on_that_grows_when_written_gives_a_short_reason(tmp_path):
     (tmp_path / "grows").mkdir()
-    (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, '"on"') + "title: T\ncommand: [python, main.py]\n")
+    (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, '"on"') + "title: T\ncommand: [python, main.py]\n", encoding="utf-8")
     with pytest.raises(ValueError) as error:
         host.Manifest.read(tmp_path / "grows")
     assert len(str(error.value)) < 300, len(str(error.value))
@@ -795,14 +795,14 @@ def test_a_manifest_s_on_that_grows_when_written_gives_a_short_reason(tmp_path):
                                   "title: T\ncommand: python", "- title"])
 def test_a_manifest_value_of_the_wrong_kind_is_refused(tmp_path, text):
     (tmp_path / "wrong").mkdir()
-    (tmp_path / "wrong" / "plugin.yaml").write_text(text)
+    (tmp_path / "wrong" / "plugin.yaml").write_text(text, encoding="utf-8")
     with pytest.raises(ValueError):
         host.Manifest.read(tmp_path / "wrong")
 
 
 def test_a_manifest_with_a_number_or_true_or_false_for_text_is_read(tmp_path):
     (tmp_path / "numbers").mkdir()
-    (tmp_path / "numbers" / "plugin.yaml").write_text("title: 5\ncommand: [python, 5]\n")
+    (tmp_path / "numbers" / "plugin.yaml").write_text("title: 5\ncommand: [python, 5]\n", encoding="utf-8")
     found = host.Manifest.read(tmp_path / "numbers")
     assert (found.title, found.command) == ("5", (sys.executable, "5"))
     assert host.Manifest.read(FOLDER / "off").title == "False"
@@ -825,7 +825,7 @@ class FakeCollector:
 
 
 def _lines(path):
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
 def test_only_the_development_plugin_may_ask_to_collect(start, tmp_path, caplog):
@@ -848,32 +848,32 @@ def test_a_plugin_allowed_to_collect_is_answered_and_told_the_tasks_folder(start
     until(plugins, lambda: len(_lines(tmp_path / "collector" / "collected.jsonl")) == 2)
     assert collector.asked == [{"type": "collect", "task": "t", "kind": "capture", "amount": 1}] * 2
     assert _lines(tmp_path / "collector" / "collected.jsonl")[0]["name"] == "t-1"
-    assert json.loads((tmp_path / "collector" / "hello.json").read_text())["tasks_folder"] == str(tmp_path / "tasks")
-    assert "pictures_from" not in json.loads((tmp_path / "collector" / "hello.json").read_text())  # the collector's is None
+    assert json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))["tasks_folder"] == str(tmp_path / "tasks")
+    assert "pictures_from" not in json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))  # the collector's is None
 
 
 def test_a_plugin_allowed_to_collect_is_told_where_the_pictures_come_from(start, tmp_path):
     plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks", "windows"), collects={"collector"})
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
-    assert json.loads((tmp_path / "collector" / "hello.json").read_text())["pictures_from"] == "windows"
+    assert json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))["pictures_from"] == "windows"
 
 
 def test_a_plugin_not_allowed_to_collect_is_not_told_the_tasks_folder(start, tmp_path):
     plugins, _ = start("collector", collector=FakeCollector(tmp_path / "tasks", "windows"))
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
-    hello = json.loads((tmp_path / "collector" / "hello.json").read_text())
+    hello = json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))
     assert "tasks_folder" not in hello and "pictures_from" not in hello
 
 
 def test_a_plugin_allowed_to_collect_on_a_host_without_a_collector_is_not_told_the_tasks_folder(start, tmp_path, caplog):
     plugins, _ = start("collector", collects={"collector"})
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
-    hello = json.loads((tmp_path / "collector" / "hello.json").read_text())
+    hello = json.loads((tmp_path / "collector" / "hello.json").read_text(encoding="utf-8"))
     assert "tasks_folder" not in hello and "pictures_from" not in hello
 
 
 def test_a_yaml_cannot_give_a_plugin_leave_to_collect():
-    assert (FOLDER / "collector" / "plugin.yaml").read_text().count("collects: true") == 1
+    assert (FOLDER / "collector" / "plugin.yaml").read_text(encoding="utf-8").count("collects: true") == 1
     assert host.Manifest.read(FOLDER / "collector").collects is False
 
 
