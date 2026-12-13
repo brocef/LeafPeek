@@ -295,3 +295,30 @@ gives it a committed crop.
 - Afterwards, these files pass: `test_build_templates`, `test_os_boundary`, `test_font_sets` and `test_windows_fonts` (98).
 - check-rules exits 0.
 - The whole suite on Windows, after the fixes: 2153 passed, 247 skipped.
+
+## Step 5, from the pictures in hand
+
+**mesos: a windows overlay of one letter.** The inventory's mesos box is black and white in 12 captures (one is covered by
+a description). Labelled by eye: 1,549,506 (the description captures) and 1,550,025 (minimap-inventory 2 and 3). Every digit
+(0 1 2 4 5 6 9) has the shared ink and spacing. Only the comma differs: the digit after it starts one column further on (its
+`after` is 2, not 1). `templates/windows/mesos.json` holds only that comma. With it, all 12 read; with the shared letters,
+none. Tests: two crops of the box (`mesos-*.png`), read with `windows` and not with `crossover`, and the overlay holds only
+the comma. The shop's prices use the same file, so they should read too, but there's no NPC shop picture yet to check.
+
+**counts: stay shared.** Inventory counts read with both sets in every capture. A test pins one crop
+(`slot-mithril-ore-28.png`) read with either set.
+
+**minimap: not decided; a question for the spec.** The gain recording passes through 7 maps. With the captures that makes 11
+full titles, named by eye: Free Market Entrance, Free Market <2>, Dangerous Croko I and II, Perion Street Corner, East Rocky
+Mountain I to III, Kerning City, and The Swamp of Despair I and II.
+- Windows tucks some letter pairs together with no empty column between them: the W and a of "Warning", and a pair in
+  "Victoria". The title font, and `minimap-font`'s learning, take a letter to be whole pieces of ink, so these words can't
+  be learned or read. `minimap-font --font-set windows` stops at "Warning".
+- Set aside, the other words teach `2<>CDEFHIKMPRSacdefgikmnoprstuwy`, with gaps between letters of 1 or 2 and between words
+  of 3 or 4. A scratch overlay from them reads every Free Market capture's title. It reads no Victoria Road or Warning Street
+  title.
+- Handling touching pairs (as letters of two characters, or by splitting a piece) is a change to the minimap reader, beyond
+  this item's plan. I've asked lp-mac.
+
+**minimap-font on Windows.** It took `RECORDING:FIRST-LAST` at the first colon, so a recording given by its Windows path
+(`C:\...`) failed. It now takes a range only at the end, with a test.

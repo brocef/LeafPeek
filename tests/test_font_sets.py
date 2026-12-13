@@ -304,3 +304,17 @@ def test_build_letters_refuses_the_windows_set_and_writes_nothing():
     assert "does not write the windows letters" in done.stderr and "undo the shared J's correction" in done.stderr
     assert "nothing was written" in done.stderr
     assert state() == before
+
+
+
+@pytest.mark.parametrize("by_path", [True, False])
+def test_minimap_font_takes_a_range_only_at_the_end_so_that_a_windows_path_is_a_recording(tmp_path, monkeypatch, by_path):
+    """On Windows a recording's path holds a drive letter's colon, which must not be taken for `RECORDING:FIRST-LAST`."""
+    folder = tmp_path / "rec"
+    (folder / "frames").mkdir(parents=True)
+    for n in (1, 2, 3):
+        (folder / "frames" / f"{n:06d}.png").write_bytes(b"")
+    monkeypatch.setattr(minimap_font.data, "recording_path", lambda name: Path(name) if Path(name).is_absolute() else tmp_path / name)
+    source = str(folder) if by_path else "rec"
+    assert [p.stem for p in minimap_font.frames(source)] == ["000001", "000002", "000003"]
+    assert [p.stem for p in minimap_font.frames(f"{source}:2-3")] == ["000002", "000003"]

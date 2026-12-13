@@ -13,6 +13,7 @@ different inks.
 from __future__ import annotations
 
 import argparse
+import re
 from itertools import combinations
 from pathlib import Path
 
@@ -44,10 +45,13 @@ def lines_of(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
 
 
 def frames(source: str) -> list[Path]:
-    name, _, part = source.partition(":")
+    """A recording's frames, or those of `RECORDING:FIRST-LAST`. Only a range at the end counts, so that a Windows path, with its
+    drive letter's colon, is a recording."""
+    ranged = re.fullmatch(r"(.+):(\d+)-(\d+)", source)
+    name = ranged[1] if ranged else source
     paths = sorted((data.recording_path(name) / "frames").glob("*.png"))
-    if part:
-        first, last = (int(n) for n in part.split("-"))
+    if ranged:
+        first, last = int(ranged[2]), int(ranged[3])
         paths = [p for p in paths if first <= int(p.stem) <= last]
     return paths
 

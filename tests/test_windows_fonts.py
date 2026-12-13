@@ -135,3 +135,36 @@ def test_every_template_file_is_packaged():
     patterns = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["leafpeek"]
     files = [p.relative_to(REPOSITORY / "leafpeek").as_posix() for p in glyphs.TEMPLATES.rglob("*") if p.is_file()]
     assert [f for f in files if not any(fnmatch.fnmatchcase(f, p) and f.count("/") == p.count("/") for p in patterns)] == []
+
+
+
+MESOS = {"mesos-1549506.png": 1549506, "mesos-1550025.png": 1550025}
+
+
+@pytest.mark.parametrize("name", sorted(MESOS))
+def test_the_inventory_mesos_read_with_the_windows_comma_only(name):
+    """Windows draws the comma's digits one column further on; every digit is drawn as on the Mac."""
+    from leafpeek.builtin import inventory
+
+    box = crop(name)
+    window = np.full((300, 200, 3), 255, np.uint8)
+    x, y, w, h = inventory.TOTAL
+    window[y:y + h, x:x + w] = box
+    assert reading("windows", inventory._mesos, window) == MESOS[name]
+    assert reading("crossover", inventory._mesos, window) is None
+
+
+def test_the_mesos_overlay_holds_only_the_comma():
+    overlay = json.loads((glyphs.TEMPLATES / "windows" / "mesos.json").read_text(encoding="utf-8"))
+    shared = json.loads((glyphs.TEMPLATES / "mesos.json").read_text(encoding="utf-8"))
+    assert list(overlay["letters"]) == [","]
+    assert overlay["letters"][","]["rows"] == shared[","]["rows"]
+    assert overlay["letters"][","]["after"] == shared[","]["after"] + 1
+
+
+@pytest.mark.parametrize("font_set", ["crossover", "windows"])
+def test_an_inventory_count_reads_with_either_set(font_set):
+    """The counts stay shared: Windows draws them as the Mac does."""
+    from leafpeek.builtin import slots
+
+    assert reading(font_set, slots.count, crop("slot-mithril-ore-28.png")) == 28
