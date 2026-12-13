@@ -3,6 +3,8 @@
 The crops in fixtures/windows/shop-covers are the six rows of one picture of another player's shop (Windows, read with the
 `windows` font set), each cut at `player_shop.ROW_PLACE`."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import cv2
@@ -195,6 +197,13 @@ def test_each_covered_row_reads(name, expected):
     found = reading("windows", player_shop._row, window_with(crop(name)), 0)
     assert isinstance(found, player_shop.PlayerShopRow)
     assert (found.name, found.id, found.count, found.per_bundle, found.price, found.sold) == expected
+
+
+@pytest.mark.parametrize("name", [name for name in CROPS if name != INTERMEDIATE])
+def test_each_covered_row_is_unread_with_the_mac_s_letters(name):
+    """Criterion 1's covered rows (0 and 2 to 5) are Windows pictures: read with the Mac's font set they stay unread, rather
+    than giving a row with a wrong line."""
+    assert reading("crossover", player_shop._row, window_with(crop(name)), 0) is None
 
 
 INK, BACKGROUND = player_shop.FOR_SALE

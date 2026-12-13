@@ -124,6 +124,8 @@ Only `_row` uses this rule. `_title` and `_seller` keep today's `_only` unchange
      its first column can read as a ".". A name cut that way after "..Z" would then end in "...". This is safe only
      because no item name contains ".." (two dots in a row), checked on the item table: the text before the cut would
      have to hold ".." already. A name ending "..Z" cut after Z's first column is in criterion 2 and must give None.
+     The game's own shortening can produce "...." (for example "USA Soccer Uniform (No...."); a cover over its last dot
+     leaves "(No...", still a true beginning of the name, so `shown_anywhere` gives the same item or None, never a wrong one.
    - **"mesos"**: no letter's left part is exactly a whole "s" in either font set, so a cut letter cannot complete "mesos".
      And a price is accepted only as a whole `PRICE`, so a cut digit cannot be followed by a "mesos" past the cover.
    - In a name accepted by the gap rule, the last letter is followed by more than 7 empty columns, so it is whole.
