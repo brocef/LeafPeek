@@ -379,7 +379,7 @@ assumed none existed.
 | `win-fonts-player-shops` (1 shop with a lowercase z) | z's committed crop and test. z is already measured, from sellers' names, so no letter changes unless this z differs, which would make it a finding. |
 | `win-fonts-minimap-inventory` 4 to 6 (minimized bar only) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The inventory is no longer asked for: the counts are decided. |
 | `win-fonts-npc-shop` (2 pictures, a weapon or armour shop) | `reading/shops`: whether NPC shop names read with `names`, and prices of 1,000 or more with `mesos` (the comma). Then a test on a row crop, and the gap worded. |
-| `win-fonts-windowed` (1 picture at 1x, inventory open) | Plan step 5.5: whether the 1x status bar and mesos read with the same files as the halved 2x pictures. If not, a finding and a gap; the fix is its own item. The description is no longer asked for: it is the bold item's. |
+| `win-fonts-windowed` (done, 1 picture at 1x) | Decided: the 1x status bar, mesos and minimap title read with the same files as the halved 2x pictures (step 5.5, below). |
 | `win-fonts-descriptions` (done) | Kept for the bold-letters item. `requirements` and `changes` are moved into that item's scope (orchestrator, 2026-12-13; a comment there lists them) and are a gap on `reading/item-descriptions`: every description stops at the bold name with either set. If the windowed description's name reads, that is a finding for the bold item, not a decision here. |
 | `win-fonts-gain-messages` (done) | Used: gains, the job, the minimap titles. Kept until the bright-ground item has taken what it needs. |
 
@@ -390,3 +390,16 @@ titles).
 their results and are used, so their task files are deleted; their results stay in the data folder for the bold-letters and
 bright-ground items. `win-fonts-minimap-inventory` asks only for the 3 minimized-bar pictures, `win-fonts-npc-shop` for 2
 pictures of a shop with prices of 1,000 or more, and `win-fonts-windowed` for 1 picture of the status bar and mesos.
+
+## Step 5.5: the game in a window (win-fonts-windowed-1)
+
+One picture, the game in a 1280x720 window, so the interface is drawn at 1x (every area found at scale 1).
+- With `windows`: the job (Bandit), the mesos (1,550,025) and the full minimap's title (Hidden Street, Monkey Swamp I, a 12th
+  title, read with the letters already learned).
+- With `crossover`: none of these three.
+- With either set: the name, EXP, HP and MP. The level (47) is read by neither, as the 7 is not yet learned.
+- The job and mesos crops at 1x are the same, pixel for pixel, as the committed crops halved from the 2x pictures, so those
+  tests already cover 1x. The minimap title at 1x is a new crop (`minimap-hidden-street-monkey-swamp-i-1x.png`), read with
+  `windows` and not with `crossover`.
+- So the 1x status bar and panels read with the same files as the halved 2x pictures: no finding, no gap. The task file is
+  deleted; the result's folder is deleted after the checks of "After each recording".

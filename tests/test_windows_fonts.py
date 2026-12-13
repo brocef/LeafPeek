@@ -178,7 +178,8 @@ def minimap_title(font_set, name):
 
 
 @pytest.mark.parametrize("name, title", [("hidden-street-free-market-entrance", "Free Market Entrance"),
-                                         ("hidden-street-free-market-2", "Free Market <2>")])
+                                         ("hidden-street-free-market-2", "Free Market <2>"),
+                                         ("hidden-street-monkey-swamp-i-1x", "Monkey Swamp I")])
 def test_a_full_minimap_title_reads_with_the_windows_letters_only(name, title):
     assert minimap_title("windows", name).value.name == title
     assert minimap_title("crossover", name).value is None
