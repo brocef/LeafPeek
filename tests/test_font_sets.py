@@ -299,7 +299,7 @@ def test_build_letters_refuses_the_windows_set_and_writes_nothing():
     before = state()
     script = Path(__file__).parents[1] / "tools" / "build_letters.py"
     done = subprocess.run([sys.executable, str(script), "Arial.ttf", "Arial Bold.ttf", "--font-set", "windows"],
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, encoding="utf-8", timeout=60)
     assert done.returncode == 1
     assert "does not write the windows letters" in done.stderr and "undo the shared J's correction" in done.stderr
     assert "nothing was written" in done.stderr

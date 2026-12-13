@@ -113,10 +113,10 @@ def test_a_label_with_an_empty_level_is_refused_as_having_none(setting, capsys):
 
 def test_the_full_build_refuses_in_one_line_and_writes_nothing(setting, capsys):
     recording, templates, _, _ = setting
-    before = {path.name: path.read_bytes() for path in templates.iterdir()}
+    before = {path.relative_to(templates).as_posix(): path.read_bytes() for path in templates.rglob("*") if path.is_file()}
     cv2.imwrite(str(recording / "frames/000002.png"), frame_with("level-41").pixels)
     assert "no label" in refused(capsys, "levels:000002", levels_only=False)
-    assert {path.name: path.read_bytes() for path in templates.iterdir()} == before
+    assert {path.relative_to(templates).as_posix(): path.read_bytes() for path in templates.rglob("*") if path.is_file()} == before
 
 
 def test_a_tall_frame_at_normal_size_is_used_as_it_is(setting):
@@ -150,16 +150,16 @@ def full(recording, frame, **changes):
 @pytest.mark.parametrize("value", ["level", "hp"])
 def test_the_full_build_refuses_a_label_without_a_value_it_needs(setting, capsys, value):
     recording, templates, _, _ = setting
-    before = {path.name: path.read_bytes() for path in templates.iterdir()}
+    before = {path.relative_to(templates).as_posix(): path.read_bytes() for path in templates.rglob("*") if path.is_file()}
     assert f"no {value}" in refused(capsys, full(recording, "000001", **{value: None}), levels_only=False)
-    assert {path.name: path.read_bytes() for path in templates.iterdir()} == before
+    assert {path.relative_to(templates).as_posix(): path.read_bytes() for path in templates.rglob("*") if path.is_file()} == before
 
 
 def test_the_full_build_writes_no_label_picture_when_a_later_frame_is_refused(setting, capsys):
     recording, templates, _, _ = setting
-    before = {path.name: path.stat().st_mtime_ns for path in templates.iterdir()}  # the pictures would be written the same
+    before = {path.relative_to(templates).as_posix(): path.stat().st_mtime_ns for path in templates.rglob("*") if path.is_file()}  # the pictures would be written the same
     assert "no hp" in refused(capsys, full(recording, "000001"), full(recording, "000002", hp=None), levels_only=False)
-    assert {path.name: path.stat().st_mtime_ns for path in templates.iterdir()} == before
+    assert {path.relative_to(templates).as_posix(): path.stat().st_mtime_ns for path in templates.rglob("*") if path.is_file()} == before
 
 
 def test_the_full_build_refuses_a_level_whose_digits_do_not_match_the_badge(setting, capsys):

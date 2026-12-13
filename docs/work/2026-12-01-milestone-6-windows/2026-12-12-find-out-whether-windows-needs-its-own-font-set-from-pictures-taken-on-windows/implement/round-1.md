@@ -247,3 +247,51 @@ reader with both sets:
   - No title reads with either set yet. That is step 5's minimap overlay.
 - **Inventory.** Items and counts read with both sets. The mesos read in none, with either set (step 5).
 - **Descriptions.** Not read, as expected; the bold letters are their own item.
+
+## The windows names overlay (built 2026-12-12, orchestrator's go-ahead)
+
+`leafpeek/builtin/templates/windows/names.json` changes the 13 letters where Windows' GDI differs from the shared letters:
+- the d's shape;
+- the spacing of `> A M V X Y m s v x y z`.
+
+It leaves nothing out. A scratch script wrote it through `glyphs.write_letters("names", "windows", ...)` from the GDI
+measurements of the earlier probe; the f stays shared, as the game draws it.
+
+**Every letter but `>` is measured.** A text reads only when each letter's ink and spacing match exactly. Each of these letters
+appears in text that read exactly, with the overlay, in the Windows pictures:
+- the rows and job: A 6, M 2, V 1, Y 2, d 14, m 21, s 44, x 2, y 8;
+- the gain phrases: X and v ("You received EXP (+" read 219 times, "You have gained mesos (+" 122);
+- sellers' names, read exactly and never cut or printed: z twice.
+
+`>` was seen nowhere, so it is marked `"predicted": true`. It shows in the minimized minimap bar's "<1>", which
+`win-fonts-minimap-inventory` still asks for. z is measured only in sellers' names, which cannot be committed, so the z capture
+gives it a committed crop.
+
+**Crops** in `tests/fixtures/windows/`, at the interface's own size, all cut through `analysis.interface` and `corner`:
+- the job area (`job-bandit.png`);
+- the 8 gain lines;
+- 18 shop rows, each 199 x 36 (an item's picture, name and price), from the shop capture and the description captures, 5
+  of them sold.
+
+**Tests**, `tests/test_windows_fonts.py`:
+- the job, each gain line and each row read with `windows`, and not with `crossover`. A row is read by
+  `player_shop._row`, pasted into an otherwise empty window;
+- the overlay holds only letters that differ, and marks only `>` predicted;
+- a word holding `>`, drawn by either set, reads as itself or not at all (`<1>`, `<12>`, `<3>`, `x>y`);
+- every file under `builtin/templates` is packaged. `pyproject.toml` gains `builtin/templates/*/*.json`, which the earlier
+  `builtin/templates/*` did not reach; the test fails without it.
+
+**On real pictures**, without any scratch override:
+- `leafpeek read` on the shop capture reads the job Bandit with `auto`, and not with `--font-set crossover`;
+- the gain recording reads as with the scratch overlay (EXP 219, mesos 122, items 98; job in 701 of 719).
+
+**Checks.**
+- The whole suite on Windows found two tests to fix, neither about reading:
+  - `test_build_templates` took its "nothing else written" snapshot of the templates folder's direct entries, and failed on
+    the new `windows` folder. It now takes every file below it, by relative path.
+  - `test_os_boundary` found `text=True` without an encoding in `test_build_letters_refuses_the_windows_set_and_writes_nothing`.
+    It now gives `encoding="utf-8"`.
+- No engine or host test was changed by the overlay, though on Windows a fake platform's pictures now read with `windows`.
+- Afterwards, these files pass: `test_build_templates`, `test_os_boundary`, `test_font_sets` and `test_windows_fonts` (98).
+- check-rules exits 0.
+- The whole suite on Windows, after the fixes: 2153 passed, 247 skipped.

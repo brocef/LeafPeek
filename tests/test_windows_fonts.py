@@ -1,0 +1,137 @@
+"""The `windows` font set (design section 9), on crops of pictures taken on Windows (tests/fixtures/windows): what reads with
+the Windows letters and not with the shared ones. The crops hold only the player's own job and gains, and shop rows (an item's
+picture, name and price); no seller, title or other player's name."""
+
+import fnmatch
+import json
+import tomllib
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from leafpeek import extend
+from leafpeek.builtin import gain_messages, player_shop, status_bar
+from leafpeek.engine import glyphs
+from leafpeek.engine.glyphs import Font
+from leafpeek.frames import pictures
+
+FIXTURES = Path(__file__).parent / "fixtures" / "windows"
+REPOSITORY = Path(__file__).parents[1]
+
+
+@pytest.fixture(autouse=True)
+def fresh():
+    glyphs.clear_caches()
+    yield
+    glyphs.clear_caches()
+
+
+def reading(font_set, function, *args):
+    token = extend._FONT_SET.set(font_set)
+    try:
+        return function(*args)
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+def crop(name):
+    return pictures.read(str(FIXTURES / name))
+
+
+def test_the_job_reads_with_the_windows_letters_only():
+    area = crop("job-bandit.png")
+    assert reading("windows", status_bar.Job().read, area)["job"].value == "Bandit"
+    assert reading("crossover", status_bar.Job().read, area)["job"].value is None
+
+
+GAINS = {
+    "gain-exp.png": ("exp", 10, "", ""),
+    "gain-mesos.png": ("mesos", 13, "", ""),
+    "gain-item-tree-branch.png": ("item", 1, "Tree Branch", "Etc"),
+    "gain-item-leaf.png": ("item", 1, "Leaf", "Etc"),
+    "gain-item-firewood.png": ("item", 1, "Firewood", "Etc"),
+    "gain-item-ligator-skin.png": ("item", 1, "Ligator Skin", "Etc"),
+    "gain-item-arrows-for-cros.png": ("item", 26, "Arrows for Cros...", "Use"),
+    "gain-item-orange-potion.png": ("item", 1, "Orange Potion", "Use"),
+}
+
+
+def _gain(line):
+    return gain_messages._phrase(line) or gain_messages._item(line)
+
+
+@pytest.mark.parametrize("name, expected", GAINS.items())
+def test_each_gain_line_reads_with_the_windows_letters_only(name, expected):
+    line = crop(name).astype(float)
+    found = reading("windows", _gain, line)
+    assert found is not None and (found.kind, found.amount, found.item, found.category) == expected
+    assert reading("crossover", _gain, line) is None
+
+
+ROWS = {  # name, count, per bundle, price, sold
+    "row-blue-calas.png": ("Blue Calas", 1, 1, 1799999, False),
+    "row-blue-potion-sold.png": ("Blue Potion", 0, 1, 210, True),
+    "row-bunny-earmuffs.png": ("Bunny Earmuffs", 1, 1, 244444, False),
+    "row-cherub-s-bow.png": ("Cherub's Bow", 1, 1, 194433, False),
+    "row-king-slime-balloon.png": ("King Slime Balloon", 2, 1, 4799, False),
+    "row-metal-wardrobe.png": ("Metal Wardrobe", 1, 1, 19999, False),
+    "row-mystery-palette-exchange-coupon.png": ("Mystery Palette Exchange Coupon", 1, 1, 455555, False),
+    "row-orange-potion-sold.png": ("Orange Potion", 0, 1, 140, True),
+    "row-pet-equip-speed-scroll-intermediate-sold.png": ("Pet Equip Speed Scroll: Intermediate", 0, 1, 325000, True),
+    "row-pink-angel-uniform.png": ("Pink Angel Uniform", 1, 1, 96666, False),
+    "row-pink-angel-wing-cap.png": ("Pink Angel Wing Cap", 1, 1, 96666, False),
+    "row-pink-angel-wing-shoes-sold.png": ("Pink Angel Wing Shoes", 0, 1, 84999, True),
+    "row-sailor-outfit.png": ("Sailor Outfit", 1, 1, 149999, False),
+    "row-sprout-antennae.png": ("Sprout Antennae", 1, 1, 15555, False),
+    "row-tania-tartan-pants.png": ("Tania Tartan Pants", 1, 1, 96666, False),
+    "row-vintage-hoodie-jacket.png": ("Vintage Hoodie Jacket", 1, 1, 96666, False),
+    "row-yellow-snowboard-top.png": ("Yellow Snowboard Top", 1, 1, 96666, False),
+    "row-yellow-snowboard-top-sold.png": ("Yellow Snowboard Top", 0, 1, 84999, True),
+}
+
+
+def _window_with(row):
+    """A player shop's window, empty but for this row in its first place."""
+    left, top, width, height = player_shop.ROW_PLACE
+    window = np.zeros((top + player_shop.ROWS * player_shop.PITCH + 20, left + width + 30, 3), np.uint8)
+    window[top:top + height, left:left + width] = row
+    return window
+
+
+@pytest.mark.parametrize("name, expected", ROWS.items())
+def test_each_shop_row_reads_with_the_windows_letters_only(name, expected):
+    window = _window_with(crop(name))
+    found = reading("windows", player_shop._row, window, 0)
+    assert isinstance(found, player_shop.PlayerShopRow)
+    assert (found.name, found.count, found.per_bundle, found.price, found.sold) == expected
+    assert reading("crossover", player_shop._row, window, 0) is None
+
+
+def overlay():
+    return json.loads((glyphs.TEMPLATES / "windows" / "names.json").read_text(encoding="utf-8"))
+
+
+def test_the_overlay_holds_only_letters_that_differ_and_marks_those_not_yet_seen():
+    shared = json.loads((glyphs.TEMPLATES / "names.json").read_text(encoding="utf-8"))
+    letters = overlay()["letters"]
+    assert set(letters) == set(">AMVXYdmsvxyz")
+    for c, entry in letters.items():
+        assert {k: entry[k] for k in ("rows", "before", "after")} != {k: shared[c][k] for k in ("rows", "before", "after")}
+    assert [c for c, entry in letters.items() if entry.get("predicted")] == [">"]  # seen nowhere yet: the minimized bar's <1>
+    assert "left_out" not in overlay()
+
+
+@pytest.mark.parametrize("text", ["<1>", "<12>", "<3>", "x>y"])  # single words: `texts` reads no spaces
+def test_a_text_with_a_predicted_letter_is_read_rightly_or_not_at_all(text):
+    """A predicted letter's spacing comes from Windows' own drawing, not from a picture: a text holding it, drawn by either set,
+    is read by the windows letters as itself or not at all, never as another text."""
+    windows, shared = Font.load("names", "windows"), Font.load("names", "crossover")
+    assert windows.texts(windows.draw(text, 200, start=2), start=2) == [text]
+    assert set(windows.texts(shared.draw(text, 200, start=2), start=2)) <= {text}
+
+
+def test_every_template_file_is_packaged():
+    patterns = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["leafpeek"]
+    files = [p.relative_to(REPOSITORY / "leafpeek").as_posix() for p in glyphs.TEMPLATES.rglob("*") if p.is_file()]
+    assert [f for f in files if not any(fnmatch.fnmatchcase(f, p) and f.count("/") == p.count("/") for p in patterns)] == []
