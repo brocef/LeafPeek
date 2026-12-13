@@ -25,14 +25,19 @@ TESTS = Path(__file__).resolve().parent
 
 # Modules that exist, or work, on one system only; importing them at all is a site.
 SYSTEM_MODULES = {"ctypes", "_ctypes", "winreg", "msvcrt", "_winapi", "winsound", "fcntl", "termios", "tty", "pty", "pwd", "grp",
-                  "resource", "objc", "AppKit", "Foundation", "Quartz", "ScreenCaptureKit", "winrt", "win32api", "pywintypes"}
+                  "resource", "objc", "AppKit", "Foundation", "Quartz", "ScreenCaptureKit", "winrt", "win32api", "pywintypes",
+                  "posix", "nt", "curses", "_curses", "win32gui", "win32con", "win32process", "pythoncom", "comtypes"}
 # Names whose use is a site, as `module.name` (whatever the module is called locally).
 SYSTEM_NAMES = {
     "sys.platform", "sys.getwindowsversion",
     "os.name", "os.uname", "os.killpg", "os.setsid", "os.setpgrp", "os.setpgid", "os.getpgid", "os.getpgrp", "os.startfile",
     "os.geteuid", "os.getuid", "os.fork", "os.forkpty", "os.kill", "os.lchmod", "os.chflags", "os.waitid", "os.add_dll_directory",
-    "os.O_BINARY", "os.getloadavg",
+    "os.O_BINARY", "os.getloadavg", "sysconfig.get_platform", "sys.winver", "time.tzset",
 }
+# Modules a star import of which is a site: it brings in their system-specific names without naming them.
+STARRED = {"os", "sys", "signal"}
+# The functions that import a module named by a string.
+IMPORTERS = {"__import__", "importlib.import_module"}
 # Modules whose `hasattr`, or `getattr` with a default, asks what this system has: always a site, whatever the name.
 PROBED = {"os", "sys", "signal"}
 # Every use of these modules is a site.
@@ -62,6 +67,8 @@ def _kind(name: str) -> str | None:
         return "os.P_*/os.W*"
     if top == "signal":
         return _signal_kind(name)
+    if top == "asyncio" and name.split(".")[-1].startswith("Windows"):  # WindowsSelectorEventLoopPolicy and the others
+        return "asyncio Windows names"
     if top == "subprocess" and name.split(".")[-1].startswith(("CREATE_", "STARTF_", "STARTUPINFO", "SW_", "CTRL_")):
         return "subprocess Windows flags"
     return None
@@ -85,6 +92,8 @@ class _Finder(ast.NodeVisitor):
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         if node.level or not node.module:
             return  # relative imports are LeafPeek's own
+        if node.module in STARRED and any(alias.name == "*" for alias in node.names):
+            self.sites.add((node.lineno, f"from {node.module} import *"))
         for alias in node.names:
             full = f"{node.module}.{alias.name}"
             self.names[alias.asname or alias.name] = full
@@ -115,6 +124,11 @@ class _Finder(ast.NodeVisitor):
             probing = node.func.id == "hasattr" or len(node.args) >= 3 or any(k.arg == "default" for k in node.keywords)
             if owner in PROBED and probing:
                 self.sites.add((node.lineno, f"probe of {owner}"))
+        called = "__import__" if isinstance(node.func, ast.Name) and node.func.id == "__import__" else self._dotted(node.func)
+        if called in IMPORTERS:  # importing a module named by a constant is importing it
+            named = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
+            if isinstance(named, ast.Constant) and isinstance(named.value, str):
+                self._note(node, named.value)
         for keyword in node.keywords:
             if keyword.arg in KEYWORDS:
                 self.sites.add((node.lineno, f"{keyword.arg}="))
@@ -195,6 +209,21 @@ NEW_SITES = {
     "import os\nhasattr(os, \"anything\")\n": {"probe of os": 1},
     "import sys\ngetattr(sys, \"anything\", None)\n": {"probe of sys": 1},
     "import signal\ngetattr(signal, \"anything\", default=None)\n": {"probe of signal": 1},
+    # The check-rules item (leafpeek.work/2026-12-12-check-rules-forbids-psutil-...):
+    "import posix, nt, curses, _curses\n": {"posix": 1, "nt": 1, "curses": 1, "_curses": 1},
+    "import win32gui, win32con, win32process, pythoncom, comtypes\n":
+        {"win32gui": 1, "win32con": 1, "win32process": 1, "pythoncom": 1, "comtypes": 1},
+    "import sysconfig, sys, time\nsysconfig.get_platform()\nsys.winver\ntime.tzset()\n":
+        {"sysconfig.get_platform": 1, "sys.winver": 1, "time.tzset": 1},
+    "import asyncio\nasyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())\n": {"asyncio Windows names": 1},
+    "from asyncio import WindowsProactorEventLoopPolicy\n": {"asyncio Windows names": 1},
+    "m = __import__(\"ctypes\")\n": {"ctypes": 1},
+    "import importlib\nimportlib.import_module(\"winreg\")\n": {"winreg": 1},
+    "from importlib import import_module\nimport_module(name=\"msvcrt\")\n": {"msvcrt": 1},
+    "import importlib as il\nil.import_module(\"platform\")\n": {"platform module": 1},
+    "from os import *\n": {"from os import *": 1},
+    "from sys import *\n": {"from sys import *": 1},
+    "from signal import *\n": {"from signal import *": 1},
 }
 
 
@@ -210,6 +239,12 @@ def test_what_is_not_system_specific_is_not_a_site():
     assert sites_in("import os\ngetattr(os, \"path\")\n") == Counter()  # getattr without a default asks nothing of the system
     assert sites_in("from leafpeek.platform.base import Size\n") == Counter()
     assert sites_in("platform = 'mac'\nplatform.upper()\n") == Counter()
+    assert sites_in("import importlib\nimportlib.import_module(name)\n") == Counter()  # a name built at run time
+    assert sites_in("from importlib import import_module\n") == Counter()  # leafpeek/__init__.py loads its own modules so
+    assert sites_in("from importlib import import_module\nimport_module(\"leafpeek.tools.rules\")\n") == Counter()
+    assert sites_in("__import__(\"json\")\n") == Counter()
+    assert sites_in("import asyncio\nasyncio.new_event_loop()\n") == Counter()
+    assert sites_in("from json import *\n") == Counter()
 
 
 # The start rule (spec decision 2 of "LeafPeek's tests pass on Windows"): every program LeafPeek starts goes through the

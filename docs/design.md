@@ -127,11 +127,14 @@ pictures; never a window handle or any path back to the game's computer.
 
 - A test scans the framework's own source and fails if it finds the names of forbidden system functions:
   process-memory functions, functions that ask about another process or its network connections (such as
-  `GetWindowThreadProcessId` and `GetExtendedTcpTable` on Windows), and functions that send input or messages, such as
-  `CGEventPost` and `CGEventPostToPid` on Mac and `SendInput`, `PostMessage` and `PrintWindow` on Windows. Windows functions
+  `GetWindowThreadProcessId` and `GetExtendedTcpTable` on Windows, the Windows Runtime's `AppDiagnosticInfo`, and the
+  `psutil` package with its `process_iter`, `memory_maps` and `net_connections`), and functions that send input or messages,
+  such as `CGEventPost` and `CGEventPostToPid` on Mac and `SendInput`, `PostMessage`, `PrintWindow`, `GetWindowText` and
+  `GetWindowTextLength` on Windows. Windows functions
   that take text have two forms ending in `A` or `W` (`PostMessageW`), and each name is found in both. Functions used only
   to *listen* for hotkeys are not on the list: on Windows that is `RegisterHotKey`, while `SetWindowsHookEx`, which watches
-  input meant for the game, is. This test is an early warning, not proof: a name built at run time would slip past it.
+  input meant for the game, is. This test is an early warning, not proof: it reads only the `.py` files in the folder it is given, never
+  the packages they import or the commands they run, and a name built at run time slips past it.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
   these rules before it is merged.
 - **The Windows overlay changes only its own windows.** The functions that make or change a window are declared only in

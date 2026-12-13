@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from leafpeek import cli
 from leafpeek.tools import rules
 
@@ -46,6 +48,27 @@ def test_the_windows_names_of_the_spec_are_forbidden():
     for name in added:
         assert name in rules.FORBIDDEN_NAMES
         assert rules.find_names(f"x.{name}(1)") == [name]
+
+
+@pytest.mark.parametrize("line, found", [
+    ("import psutil", ["psutil"]),
+    ("for p in psutil.process_iter():", ["psutil", "process_iter"]),
+    ("p.net_connections()", ["net_connections"]),
+    ("p.memory_maps()", ["memory_maps"]),
+    ("AppDiagnosticInfo.request_info_async()", ["AppDiagnosticInfo"]),
+    ("w = AppDiagnosticInfoWatcher", ["AppDiagnosticInfoWatcher"]),
+    ("x.request_info_for_app_async('id')", ["request_info_for_app_async"]),
+    ("x.request_info_for_package_async('id')", ["request_info_for_package_async"]),
+    ("n = user32.GetWindowTextLengthW(h)", ["GetWindowTextLengthW"]),
+])
+def test_psutil_the_app_diagnostics_and_the_window_text_length_are_found(line, found):
+    assert rules.find_names(line) == found
+
+
+@pytest.mark.parametrize("line", ["multiprocessing.Process(target=f)", "# the connections are closed", "self.process_iterator",
+                                  "user32.SetForegroundWindow(h)", "self.text.SetFocus()"])
+def test_ordinary_words_and_the_focus_functions_are_not_found(line):
+    assert rules.find_names(line) == []
 
 
 def test_every_forbidden_name_is_found_plain_and_in_its_a_and_w_forms():

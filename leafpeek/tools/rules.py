@@ -3,7 +3,8 @@
 Looks through Python source for the names of system functions LeafPeek must never use: functions that read or
 write another process's memory or attach to it, that ask about another process or its network connections, that
 send keystrokes, mouse input or messages to another program, or that watch its input. It is an early warning, not
-proof: a name built while the program runs would slip past it.
+proof. It reads only the `.py` files in the folder it is given: never the packages they import or the commands they run, and
+a name built while the program runs slips past it.
 
 Windows functions that take text come in two forms whose names end in `A` or `W` (`PostMessageW`), and a program
 calling them through ctypes must name one of them, so each name also matches with one `A` or `W` after it, and a
@@ -59,6 +60,13 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "NtQuerySystemInformation",
     "GetWindowThreadProcessId",
     "ProcessDiagnosticInfo",
+    "AppDiagnosticInfo",  # the Windows Runtime's Windows.System: every app's processes and their state
+    "AppDiagnosticInfoWatcher",
+    "request_info_for_app_async",  # its Python names (pywinrt)
+    "request_info_for_package_async",
+    "psutil",  # the module itself: every use through it (psutil.Process, psutil.pids) names it
+    "process_iter",  # psutil's functions, imported on their own; its generic names (Process, pids) are left out
+    "memory_maps",
     # asking about another process's network connections
     "GetExtendedTcpTable",
     "GetExtendedUdpTable",
@@ -68,6 +76,7 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "GetTcp6Table2",
     "GetUdpTable",
     "GetUdp6Table",
+    "net_connections",  # psutil's, for the whole computer or one process
     # sending input or messages to other programs
     "CGEventPost",
     "CGEventPostToPid",
@@ -87,6 +96,7 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "AttachThreadInput",
     "PrintWindow",  # it asks the window to draw itself into another picture: a message to the game
     "GetWindowText",  # for another program's window it may send WM_GETTEXT; InternalGetWindowText reads the title instead
+    "GetWindowTextLength",  # the same, WM_GETTEXTLENGTH
     "InputInjector",
     "inject_keyboard_input",
     "inject_mouse_input",
