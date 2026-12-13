@@ -23,7 +23,7 @@ lasts, but the steps below say all that is needed without it.
 - `cleared(picture)`: a copy with `recorded_digits` set to `slots.EMPTY`.
 - `tinted_left(picture) -> list[tuple[int, int]]`: for each top in `HEIGHTS` and each glyph row from `1 + slots.TINTED`
   to `len(slots.FILL)`, the columns 0 to 23 of picture row `top + row` exactly equal to `FILL_ROWS[row]`, as
-  `(row, column)` pairs.
+  `(top + row, column)` pairs: the slot's own row, not the glyph row.
 - `kept(name)`: the same lookup as `tests/test_inventory.py:133-136` today, returning `cleared(...)` of the picture.
 
 Nothing uses it yet. Done when `.venv/bin/pytest tests/test_inventory.py tests/test_items.py` passes as before.
