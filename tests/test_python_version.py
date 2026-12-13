@@ -23,7 +23,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 _REQUIRED = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
-OLDEST: tuple[int, int] = tuple(int(part) for part in re.fullmatch(r">=(\d+)\.(\d+)", _REQUIRED).groups())
+_FORM = re.fullmatch(r">=(\d+)\.(\d+)", _REQUIRED)
+assert _FORM, f"pyproject.toml's requires-python is {_REQUIRED!r}; this test reads only the form '>=X.Y'"
+OLDEST: tuple[int, int] = (int(_FORM[1]), int(_FORM[2]))
 VERSION = f"{OLDEST[0]}.{OLDEST[1]}"
 INSTALL = f"no Python {VERSION}: run `uv python install {VERSION}`"
 LOOKED_FOR = (f"no Python {VERSION} found (the Python running the tests, `uv python find {VERSION}`, python{VERSION} on the PATH)"
@@ -40,7 +42,9 @@ for path in sys.stdin.read().splitlines():
 
 
 def tracked_python_files() -> list[str]:
-    found = subprocess.run(["git", "ls-files", "-z", "*.py"], cwd=ROOT, capture_output=True, check=True)
+    """Every Python file git tracks, and every new one it would (not ignored), so that a file is checked before its commit."""
+    found = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.py"], cwd=ROOT,
+                           capture_output=True, check=True)
     return [name for name in found.stdout.decode("utf-8").split("\0") if name]
 
 
@@ -68,7 +72,7 @@ def find_oldest_python(running: str = sys.executable, version: tuple = tuple(sys
 
 
 def compile_errors(python: str, files: list[str]) -> list[str]:
-    done = subprocess.run([python, "-c", COMPILE], cwd=ROOT, input="\n".join(files), capture_output=True, text=True,
+    done = subprocess.run([python, "-X", "utf8", "-c", COMPILE], cwd=ROOT, input="\n".join(files), capture_output=True, text=True,
                           encoding="utf-8", timeout=120)
     assert done.returncode == 0, done.stderr
     return done.stdout.splitlines()
@@ -86,7 +90,9 @@ def check_compiles(found: tuple[str | None, bool], files: list[str]) -> None:
 
 
 def test_every_file_compiles_with_the_oldest_python():
-    check_compiles(find_oldest_python(), tracked_python_files())
+    files = tracked_python_files()
+    assert files, "git ls-files found no Python file"
+    check_compiles(find_oldest_python(), files)
 
 
 class _Answer:
@@ -134,12 +140,14 @@ def _imports_annotations(tree: ast.Module) -> bool:
     body = tree.body
     if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
         body = body[1:]  # the docstring
+    found = False
     for statement in body:  # a future import may only follow the docstring and other future imports
         if not (isinstance(statement, ast.ImportFrom) and statement.module == "__future__"):
-            return False
-        if any(alias.name == "annotations" for alias in statement.names):
-            return True
-    return False
+            # A string straight after it is a docstring written below the import: Python then gives the module none.
+            return found and not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+                                  and isinstance(statement.value.value, str))
+        found = found or any(alias.name == "annotations" for alias in statement.names)
+    return found
 
 
 def missing_future_import(root: Path, files: list[str]) -> list[str]:
@@ -155,7 +163,10 @@ def test_a_file_without_the_import_is_named(tmp_path):
     (tmp_path / "with.py").write_text('"""Doc."""\n\nfrom __future__ import annotations\n\nimport os\n', encoding="utf-8")
     (tmp_path / "without.py").write_text('"""Doc."""\n\nimport os\n', encoding="utf-8")
     (tmp_path / "late.py").write_text("import os\nfrom __future__ import annotations\n", encoding="utf-8")  # not valid, but parses
-    assert missing_future_import(tmp_path, ["with.py", "without.py", "late.py"]) == ["without.py", "late.py"]
+    (tmp_path / "above.py").write_text('from __future__ import annotations\n\n"""Doc."""\n', encoding="utf-8")  # no docstring
+    (tmp_path / "alone.py").write_text("from __future__ import annotations\n", encoding="utf-8")  # an empty __init__.py
+    assert missing_future_import(tmp_path, ["with.py", "without.py", "late.py", "above.py", "alone.py"]) == [
+        "without.py", "late.py", "above.py"]
 
 
 def test_no_uv_and_no_oldest_skips_with_a_warning():

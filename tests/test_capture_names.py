@@ -28,6 +28,9 @@ EXAMPLES = {  # names that are not real captures: examples in the spec of the sc
 # Named captures made on the Windows PC; every other named capture was made on the Mac.
 WINDOWS_CAPTURES = {
     "capture-20261212-133543",  # a shop (named in part 4's comment)
+    "capture-20261213-174125",  # Forgotten Hollow's dust stage (named in the Party Quester item's request)
+    "capture-20261213-174133",
+    "capture-20261213-174140",
 }
 NONE_HERE = "none of the captures the repository names for this computer is in its recordings"
 

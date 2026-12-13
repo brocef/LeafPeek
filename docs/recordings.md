@@ -171,6 +171,7 @@ these only for the Development plugin. The host's collector also adds each resul
 | `map-change` | the minimap and the map's name |
 | `shop` | NPC shops and players' shops |
 | `inventory` | the inventory and item descriptions |
+| `party-quest` | a party quest's stages: their maps, items and the party list |
 | `game-start` | the game opening, closing or restarting |
 | `capture-test` | how taking pictures behaves |
 | `to-remove` | leftovers waiting to be deleted |
