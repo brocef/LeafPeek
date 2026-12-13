@@ -23,7 +23,8 @@ The inventory shows no names, so `leafpeek/tables/pictures.json` says which pict
 the picture that the count and the frame of the chosen item never cover. Beside it, `leafpeek/tables/item-pictures` keeps each known
 item's picture (32 × 32, named by its fingerprint), which the owner chose on 2026-12-06 so that browsers' pictures can be read: their
 colours are near the game's, never exact, so no fingerprint matches them, and a slot is named by the kept picture it is clearly nearest
-to instead. The pictures are cropped slots and show no players. 100 of the 105 known items have one; the other five (Meba, Bronze Aroa
+to instead. The pictures are cropped slots and show no players. Many still show the count that was on screen (at the inventory's
+height, or two rows higher when cut from a shop); tests that draw a count over one clear it first with `tests/kept_pictures.py`. 100 of the 105 known items have one; the other five (Meba, Bronze Aroa
 Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves) are named only from the Mac's own capture until a recording shows them.
 
 **A known limit, accepted by the owner (2026-12-06).** A browser changes colours by more than some items differ: Fire Boar's Tooth and

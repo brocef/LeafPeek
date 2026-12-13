@@ -9,6 +9,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from kept_pictures import FOLDER, cleared, recorded_digits, tinted_left
+from test_inventory import write_count
 
 from leafpeek import cli
 from leafpeek.builtin import slots
@@ -163,3 +165,31 @@ def test_each_kept_item_picture_is_named_by_its_fingerprint_and_is_in_the_table(
         assert picture.shape == (slots.SIZE, slots.SIZE, 3)
         assert slots.fingerprint(picture) == path.stem  # the fingerprint covers rows 2 to 17, columns 12 to 29 only
         assert items.has_picture(path.stem)
+
+
+def test_a_kept_picture_once_its_recorded_count_is_cleared_shows_no_digit():
+    """The kept pictures are recorded slots, and 69 of them show the count that was on screen. Cleared, none has a pixel that
+    `slots._tinted` would take for part of a digit, so a test that draws its own count over one finds only that count."""
+    showing = 0
+    for path in sorted(FOLDER.glob("*.png")):
+        picture = cv2.imread(str(path))
+        assert tinted_left(cleared(picture)) == [], items.pictured(path.stem)
+        showing += bool(recorded_digits(picture).any())
+    assert showing == 69  # a helper that found no count could not pass
+
+
+# Torn Ledger Pages' art has 23 to 45 pixels of the pointer's colours (slots.HAND) in the 8 columns after a three-digit count,
+# at least slots.HIDES, so a count of 100 or more beside it is taken for one the pointer covers, and refused. The separate item
+# 2026-12-13-a-count-of-100-or-more-beside-torn-ledger-pages-is-never-read is about that; these are pinned until it is done.
+REFUSED = {("88249035e047f61c", 100), ("88249035e047f61c", 589), ("88249035e047f61c", 999)}
+
+
+def test_a_count_drawn_over_a_cleared_kept_picture_is_read():
+    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn (except REFUSED)."""
+    for path in sorted(FOLDER.glob("*.png")):
+        picture = cleared(cv2.imread(str(path)))
+        for number in [*range(1, 100), 100, 589, 999]:
+            slot = picture.copy()
+            write_count(slot, str(number))
+            expected = None if (path.stem, number) in REFUSED else number
+            assert slots.count(slot) == expected, (items.pictured(path.stem), number)
