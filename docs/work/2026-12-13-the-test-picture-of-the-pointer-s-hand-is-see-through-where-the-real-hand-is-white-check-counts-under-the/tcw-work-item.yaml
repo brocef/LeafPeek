@@ -2,4 +2,4 @@ tcw-version: 4.3.0
 title: 'The test picture of the pointer''s hand is see-through where the real hand
   is white: check counts under the real hand'
 stage: request
-priority: medium
+priority: high
