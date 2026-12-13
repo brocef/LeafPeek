@@ -178,7 +178,9 @@ nothing.
   are (in Silver Ore and Stiff Feather a first digit cut off at column -2 matches both a "3" and an "8" in the same place),
   and every cleared pixel is black or exactly its row's fill colour except 2: Kumbi Throwing Stars' (25, 0) and (26, 0),
   item colour (136, 51, 0) in the first digit's leftmost outline column, which the helper does not ask to be black.
-  `write_count` paints that column black when it draws a count there, so the art the clearing removes is, in effect, none.
+  `write_count` paints both black again only for a count starting with 0, 4 or 6 (an 8 paints (26, 0), a 9 (25, 0)). Under
+  other counts they stay the empty slot's colour, which is neither a tinted fill colour nor one of the hand's, so no check
+  can take them for a digit or the pointer. Those 2 pixels are the only art the clearing removes.
 - **The empty colour where the old count was wider.** In 31 pictures, 1,878 cleared pixels sit at column 8 or beyond, so a
   shorter count drawn there (one digit ends at column 7) leaves the empty slot's colour beside it, where a real slot shows
   the item's art, which could hold the hand's or the tinted colours. The tests therefore do not try counts beside such art

@@ -7,7 +7,9 @@ Done: steps 1 to 5 of the plan, in one commit.
 - Step 2: `leafpeek/tables/item-pictures/67a0fe77a4d94b64.png` is now slot 1 of frame 474 of
   `auto-session-20261204-105026` (frame halved, window found by `inventory.InventoryWindow().locate`). Checked before
   writing: fingerprint `67a0fe77a4d94b64`, `slots.count` reads 689, 32 pixels differ from the old picture, all in rows 21
-  to 31, columns 0 to 3. `pictures.json` unchanged. The data folder was only read.
+  to 31, columns 0 to 3. Of those 32, 21 are the new "689" (black outline or its row's fill colour). The other 11 were
+  the pointer covering the old picture, 6 of them in the hand's colours, 4 black (its outline) and 1 (221, 204, 170); they
+  are now the empty slot's colour or the frame's (190, 201, 206). No item art changes. `pictures.json` unchanged. The data folder was only read.
 - Step 3: `tests/test_inventory.py` has no `kept` of its own and no `import json`; `with_items` writes `kept(name)` once.
 - Step 4: two tests in `tests/test_items.py`. Torn Ledger Pages is asked 1 to 99 like every item, and its 100, 589 and 999
   are pinned as None (`REFUSED`), with a comment naming
