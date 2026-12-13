@@ -4,7 +4,9 @@ Written on 2026-12-13 by the Mac session; revised the same day when the orchestr
 as "Stop the Mac's tinted-digit check losing counts beside one item picture". The first spec found that the losses came from
 the test pictures, not from the check, and decided to change no code. The orchestrator agreed that `_tinted` stays as it is,
 and turned the item to the defect that was found: the kept item pictures still show the counts that were on screen when
-they were recorded, and tests draw their own counts over them without clearing those first.
+they were recorded, and tests draw their own counts over them without clearing those first. Revised again after spec review
+round 1 (comment of that round): Torn Ledger Pages gets the same counts as every other item, with its three-digit counts
+pinned as refused and a separate item filed for them, and the clearing's effect on the items' art is recorded as measured.
 
 Everything below was measured with `.venv/bin/python` on `main` (`0dd543d`, and again on `b6eae0b`), with scratch scripts
 outside the repository (`/private/tmp/claude-501/s/756149184907/scratchpad/tinted/`; they may be cleared, and each is
@@ -57,10 +59,15 @@ Rebuilt (228 counts, 1 to 99 and 100 to 994 in steps of 7, over each of the 100 
 | Kept pictures as they are | 478, beside 28 pictures | 512 (379; for example 2 read as 26) |
 | Each recorded count found and cleared, Pumpkin Piece replaced (both as designed below) | 0 | 129 (0), all beside Torn Ledger Pages |
 
-Torn Ledger Pages' art has 20 or more pixels of the pointer's colours (`HAND`, `slots.py:21`) where a count's second or
-third digit would end, so some of its longer counts are refused by the hand check (`slots.py:132`), not by `_tinted`. Its
-"55" has 19 such pixels and is read; its "100" has 30 and is not. The shop rows item's added condition (`HAND_BODY`) does
-not change this: all 30 are of the hand's body colours.
+Torn Ledger Pages' art has 64 pixels of the pointer's colours (`HAND`, `slots.py:21`) in rows 20 to 30, columns 20 to 31.
+After a count, `slots.count` looks at the 8 columns where a next digit would be for the hand (`slots.py:132`). After a
+three-digit count those columns begin at column 18, 21 or 24 (the count has two, one or no "1"s), and hold 23, 30 and 45
+of those pixels, all at least `HIDES` (20), so every count of 100 or more beside it is refused by the hand check, not by
+`_tinted`. A count of one or two digits ends at column 16 at most; its "55" has 19 such pixels there and is read, and all
+99 counts from 1 to 99 are read. The shop rows item's added condition (`HAND_BODY`) does not change this: all of those
+pixels are of the hand's body colours (`HAND[:4]`). This is filed as its own item,
+`2026-12-13-a-count-of-100-or-more-beside-torn-ledger-pages-is-never-read`, which is to be closed if the item's stack
+limit in the game is under 100; the repository does not record stack limits (`items.json` has only id, name and category).
 
 ### Pumpkin Piece
 
@@ -95,7 +102,8 @@ Kept from the first version of this spec, with the orchestrator's agreement:
 1. A test that draws its own count over a kept picture draws it over the item's picture with no recorded count left in it.
 2. Pumpkin Piece's kept picture shows its whole count, so its count can be cleared like the others.
 3. A lasting check: every kept picture, cleared, has no pixel a digit check could take for a digit; and a count drawn over
-   any cleared kept picture is read, refused only where the item's own art has the pointer's colours (Torn Ledger Pages).
+   any cleared kept picture is read, except the counts of 100 or more beside Torn Ledger Pages, which are pinned as refused
+   (the item named above).
 
 ## Non-goals
 
@@ -106,7 +114,8 @@ Kept from the first version of this spec, with the orchestrator's agreement:
 - Tests that use a kept picture with its recorded count on purpose: `tests/test_cooldown.py` reads the recorded counts
   (`test_the_count_is_read_under_the_band`, `:41-48`, and `:59-61`), and `tests/test_browser_like.py` compares only the
   fingerprint's part. Neither draws a count over a kept picture.
-- Torn Ledger Pages' refused counts (above): its art, not a recorded count; nothing shows a real count of it refused.
+- Torn Ledger Pages' refused counts of 100 or more (above): they come from its art, not from a recorded count, and are
+  the separate item named above.
 - Taking counts out of the kept pictures themselves. The browser reader names an item by the nearest kept picture over the
   fingerprint's part only (`leafpeek/tables/items.py:164`, `:183-192`), so the count area does not matter there, and the
   pictures stay as recorded; the helper clears a copy.
@@ -134,9 +143,12 @@ Kept from the first version of this spec, with the orchestrator's agreement:
    - every kept picture, cleared, has `tinted_left` empty, and `recorded_digits` finds a count in exactly 69 of them (so a
      helper that found nothing could not pass);
    - over every kept picture, cleared, the counts 1 to 99, 100, 589 and 999, drawn with `write_count`, are read by
-     `slots.count` as written; beside Torn Ledger Pages only the one-digit counts are asked for, for the reason above.
+     `slots.count` as written; beside Torn Ledger Pages (`88249035e047f61c`) 1 to 99 are read like every other item's, and
+     100, 589 and 999 are pinned as refused (None), with a comment naming the separate item. If that item changes the
+     reading so they are read, this test fails and is updated with it.
 
-Tried in a scratch copy of the repository: both tests fail with the old Pumpkin Piece picture (5 tinted pixels left at
+Tried in a scratch copy of the repository, before review round 1 changed what Torn Ledger Pages is asked (the
+implement round records the suite again): both tests fail with the old Pumpkin Piece picture (5 tinted pixels left at
 (26, 6), (27, 6), (28, 6), (29, 4), (29, 5); the second test with "1" read as None), and the second fails without the
 clearing ("1" read as None); with the change the whole suite passes (2,394 passed, 45 skipped) and `check-rules` finds
 nothing.
@@ -149,7 +161,8 @@ nothing.
 3. `leafpeek/tables/item-pictures/67a0fe77a4d94b64.png` is the slot from frame 474: `slots.count` on it reads 689, its
    fingerprint is `67a0fe77a4d94b64`, and it differs from the old picture only in columns 0 to 3 of rows 21 to 31.
 4. The test of the cleared pictures passes, and fails if the old Pumpkin Piece picture is put back.
-5. The test of counts over cleared pictures passes, and fails if `cleared` is left out.
+5. The test of counts over cleared pictures passes, and fails if `cleared` is left out. It asks Torn Ledger Pages 1 to 99
+   like every other item and pins its 100, 589 and 999 as None, naming the separate item.
 6. No file under `leafpeek/` changes except that one picture; `pictures.json` is unchanged.
 7. The whole suite passes (`.venv/bin/pytest`), `.venv/bin/leafpeek check-rules leafpeek/` exits 0, and `tcw validate` has
    0 errors.
@@ -158,8 +171,18 @@ nothing.
 
 - **The helper decides what counts as a recorded digit by exact colours.** A recorded digit partly covered by something
   else (as in Pumpkin Piece's old picture) is not found and stays; the first test then fails, which is how such a picture
-  will be noticed. A picture of the item's art that happened to have a whole digit in exactly the digits' colours would be
-  cleared there; none of the 100 does (every match is at one of the two count heights).
+  will be noticed. Item art that happened to have a whole digit in exactly the digits' colours, at one of the two heights
+  the helper searches, would be cleared there. That the matches are at those heights shows nothing by itself, since only
+  those heights are searched; what was measured is this. In the 69 pictures with a match, the matches' top outline is at
+  row 20 in 39 and row 18 in 30, each picture's matches are at one height and in places side by side as a count's digits
+  are (in Silver Ore and Stiff Feather a first digit cut off at column -2 matches both a "3" and an "8" in the same place),
+  and every cleared pixel is black or exactly its row's fill colour except 2: Kumbi Throwing Stars' (25, 0) and (26, 0),
+  item colour (136, 51, 0) in the first digit's leftmost outline column, which the helper does not ask to be black.
+  `write_count` paints that column black when it draws a count there, so the art the clearing removes is, in effect, none.
+- **The empty colour where the old count was wider.** In 31 pictures, 1,878 cleared pixels sit at column 8 or beyond, so a
+  shorter count drawn there (one digit ends at column 7) leaves the empty slot's colour beside it, where a real slot shows
+  the item's art, which could hold the hand's or the tinted colours. The tests therefore do not try counts beside such art
+  in those places; Torn Ledger Pages shows such art can matter.
 - **Shop crops' counts sit two rows higher.** A test that drew counts at the shop's height over an inventory picture, or the
   other way round, is not covered by `tinted_left` beyond the two heights it checks; no test does that today.
 - **Pumpkin Piece's new picture.** Only the count area changes, and the fingerprint's part is the same, so naming in the
