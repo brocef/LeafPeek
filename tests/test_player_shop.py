@@ -28,6 +28,33 @@ def read(name):
     return analyse(capture(name), [player_shop.EXTENSION])["player_shop"].value
 
 
+def frame(name, number):
+    path = data.recording_path(name) / f"frames/{number:06d}.png"
+    if not path.exists():
+        pytest.skip("needs the owner's recording of player shops")
+    return cv2.imread(str(path))
+
+
+# Rows read since a cover over a row's end no longer refuses it (2026-12-13), each checked by eye on enlarged crops: the
+# list had scrolled, so no nearby frame shows them uncovered. (name, ID, count, per bundle, price, sold) by row.
+COVERED_BEYOND = {
+    305: {2: ("Blue Axe", 1412004, 1, 1, 9999, False), 3: ("Mithril War Boots", 1072044, 1, 1, 1999, False)},
+    306: {2: ("Blood Avarice", 1472015, 1, 1, 39999, False), 3: ("Blue Bamboo Hat", 1002083, 1, 1, 4999, False),
+          4: ("Mithril Maul", 1422004, 1, 1, 9999, False), 5: ("Niam", 1412005, 1, 1, 10999, False)},
+    626: {1: ("Weighted Earrings", 1032002, 1, 1, 6999, False)},
+}
+
+
+@pytest.mark.parametrize("number", COVERED_BEYOND)
+def test_rows_covered_beyond_their_text_read(number):
+    """m0-p2-dell-2-2026-12-03: rows whose lines something covers only past their text. The seller and title are not looked at."""
+    shop = analyse(frame("m0-p2-dell-2-2026-12-03", number), [player_shop.EXTENSION])["player_shop"].value
+    for row, expected in COVERED_BEYOND[number].items():
+        found = shop.rows[row]
+        assert found is not None, row
+        assert (found.name, found.id, found.count, found.per_bundle, found.price, found.sold) == expected
+
+
 # (name, count, per_bundle, price, sold) for each row, None for one that cannot be read for certain
 ROWS = {
     "capture-20261208-123000": [("Black Sunglasses", 1, 1, 649999, False), ("White Label Ring", 1, 1, 3599999, False),
