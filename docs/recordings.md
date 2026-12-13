@@ -93,7 +93,7 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    | `amount` | no, default 1 | how many results finish it, 1 to 50 |
    | `seconds` | recordings only, default 120 | the longest one recording lasts, 1 to 600 (600 seconds is about 3 GB) |
    | `delay` | captures only, default 0 | seconds counted down on the panel before each picture, 0 to 30 |
-   | `instructions` | yes | what to do in the game, in plain words, at most 1,000 letters |
+   | `instructions` | yes | what to do in the game, as short steps in plain words, at most 1,000 letters. A line that begins with `1.` or `-` starts a new row in the panel; other line breaks are spaces |
 
    Any other field, a value of the wrong kind or out of range, a `platform` other than `mac`, `windows` or `any`, `seconds` on
    a capture or `delay` on a recording makes the file wrong: the panel lists it in red with the reason, and the other tasks

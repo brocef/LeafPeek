@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+import re
 import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -114,8 +115,10 @@ def pictures_from(message: Mapping[str, Any]) -> str | None:
 
 
 def wrap(text: str, width: int = 70, most: int = 15) -> list[str]:
-    """Rows of at most `width` letters, broken between words, at most `most` of them."""
-    return textwrap.wrap(" ".join(text.split()), width)[:most]
+    """Rows of at most `width` letters, broken between words, at most `most` of them. A line that begins a step ("1." or "-")
+    begins a new row; every other line break is a space."""
+    parts = re.split(r"\n\s*(?=\d+\.\s|-\s)", text.strip())
+    return [row for part in parts for row in textwrap.wrap(" ".join(part.split()), width)][:most]
 
 
 def _clock(seconds: float) -> str:

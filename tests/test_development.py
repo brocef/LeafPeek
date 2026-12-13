@@ -381,6 +381,11 @@ def test_instructions_are_wrapped_into_rows_of_at_most_seventy_letters():
     assert wrap("one\ntwo  three") == ["one two three"]
 
 
+def test_a_numbered_step_begins_its_own_row():
+    text = "Do this:\n1. Walk\n   left.\n2. Open Settings.\n- Then capture.\nPress Stop."
+    assert wrap(text) == ["Do this:", "1. Walk left.", "2. Open Settings.", "- Then capture. Press Stop."]
+
+
 def test_no_button_text_is_used_twice_in_any_state_of_the_panel(tmp_path):
     panel = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", CAPTURE))
     panel.send, panel.now = lambda m: None, 0.0
