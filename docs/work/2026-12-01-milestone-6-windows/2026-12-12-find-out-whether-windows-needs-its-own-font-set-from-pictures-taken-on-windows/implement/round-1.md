@@ -378,7 +378,7 @@ assumed none existed.
 | The owner's check of the level-47 label | The 7: `build-templates --levels-only` on its own commit, for the Mac identity check. It removes "a level with a 7" from `reading/status-bar` and the tracker. Done-when: the shop capture reads level 47 with `auto`. |
 | `win-fonts-player-shops` (1 shop with a lowercase z) | z's committed crop and test. z is already measured, from sellers' names, so no letter changes unless this z differs, which would make it a finding. |
 | `win-fonts-minimap-inventory` 4 to 6 (minimized bar only) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The inventory is no longer asked for: the counts are decided. |
-| `win-fonts-npc-shop` (2 pictures, a weapon or armour shop) | `reading/shops`: whether NPC shop names read with `names`, and prices of 1,000 or more with `mesos` (the comma). Then a test on a row crop, and the gap worded. |
+| `win-fonts-npc-shop` (done, 2 pictures) | Decided: every row and the mesos total read with `windows`, none with `crossover` (step 5.6, below). |
 | `win-fonts-windowed` (done, 1 picture at 1x) | Decided: the 1x status bar, mesos and minimap title read with the same files as the halved 2x pictures (step 5.5, below). |
 | `win-fonts-descriptions` (done) | Kept for the bold-letters item. `requirements` and `changes` are moved into that item's scope (orchestrator, 2026-12-13; a comment there lists them) and are a gap on `reading/item-descriptions`: every description stops at the bold name with either set. If the windowed description's name reads, that is a finding for the bold item, not a decision here. |
 | `win-fonts-gain-messages` (done) | Used: gains, the job, the minimap titles. Kept until the bright-ground item has taken what it needs. |
@@ -403,3 +403,19 @@ One picture, the game in a 1280x720 window, so the interface is drawn at 1x (eve
   `windows` and not with `crossover`.
 - So the 1x status bar and panels read with the same files as the halved 2x pictures: no finding, no gap. The task file is
   deleted; the result's folder is deleted after the checks of "After each recording".
+
+## Step 5.6: an NPC shop (win-fonts-npc-shop-1 and -2)
+
+Two pictures of a weapon shop in Kerning City: the Equip tab of what the player can sell, then the Use tab.
+- In the first, the mouse pointer covers the coin, so the window isn't found (`not_open`, as designed). Read at the place
+  found in the second picture (the window didn't move), all 12 rows read with `windows`: names, and prices from 1,500 to
+  13,500 mesos with the comma. With `crossover`, none.
+- In the second, with `windows`, 4 stock rows and 5 of the player's rows read, the mesos total (1,518,206) too, and a row
+  with the recharge button (Kumbi Throwing Stars, 1,502, under "Recharge"). The rows under the pointer and the description
+  are left unread, as designed. With `crossover`, no row and no total.
+- So the NPC shop needs no letters of its own: its names use the names overlay, its prices and total the mesos overlay's
+  comma. Five row crops (two stock, three of the player's, one with a count of 700 and one with the recharge button) and
+  the total are committed, each read with `windows` and not with `crossover`. `reading/shops` says so in its gaps.
+- The second picture also shows an item's description beside the equipped item's, with the requirement rows and a
+  comparison: the descriptions reader stops at the bold name with either set, as before. The result is kept for the
+  bold-letters item, and the first result's folder is deleted after the checks of "After each recording".

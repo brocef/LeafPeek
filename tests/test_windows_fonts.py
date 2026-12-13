@@ -203,3 +203,44 @@ def test_the_minimap_overlay_is_learned_from_windows_pictures_alone():
     assert "W" not in learned and "V" not in learned
     assert learned | set(overlay["left_out"]) >= set(shared["letters"])
     assert not learned & set(overlay["left_out"])
+
+
+NPC_ROWS = {  # side, name, price, count
+    "npc-row-pointed-shovel.png": ("stock", "Pointed Shovel", 11700, None),
+    "npc-row-triple-tipped-zamadar.png": ("stock", "Triple-Tipped Zamadar", 5800, None),
+    "npc-row-brown-jangoon-armor.png": ("own", "Brown Jangoon Armor", 7000, None),
+    "npc-row-mokbi-throwing-stars-700.png": ("own", "Mokbi Throwing Stars", 1700, 700),
+    "npc-row-kumbi-throwing-stars-recharge.png": ("own", "Kumbi Throwing Stars", 1502, 1),  # the price under "Recharge"
+}
+
+
+def _npc_window_with(row, side):
+    """An NPC shop's window, empty but for this row (from its slot's corner to the end of its colour) in the first place of a side."""
+    from leafpeek.builtin import shop
+
+    left, top = shop.PICTURE[side]
+    window = np.zeros((376, 461, 3), np.uint8)
+    window[top:top + row.shape[0], left:left + row.shape[1]] = row
+    return window
+
+
+@pytest.mark.parametrize("name, expected", NPC_ROWS.items())
+def test_each_npc_shop_row_reads_with_the_windows_letters_only(name, expected):
+    """The rows use the gain lines' letters and the mesos digits, so the names overlay is all they need."""
+    from leafpeek.builtin import shop
+
+    side = {"stock": shop.STOCK, "own": shop.OWN}[expected[0]]
+    window = _npc_window_with(crop(name), side)
+    found = reading("windows", shop._rows, window, side)[0]
+    assert (found.name, found.price, found.count) == expected[1:]
+    assert reading("crossover", shop._rows, window, side)[0] is None
+
+
+def test_the_npc_shop_mesos_read_with_the_windows_comma_only():
+    from leafpeek.builtin import shop
+
+    window = np.full((376, 461, 3), 255, np.uint8)
+    x, y, w, h = shop.TOTAL
+    window[y:y + h, x:x + w] = crop("npc-mesos-1518206.png")
+    assert reading("windows", shop._mesos, window) == 1518206
+    assert reading("crossover", shop._mesos, window) is None
