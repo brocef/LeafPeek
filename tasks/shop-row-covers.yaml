@@ -1,0 +1,17 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/shop-row-covers/ in the data folder, named shop-row-covers-1, shop-row-covers-2, ...
+title: Shop rows with something over their end
+work: leafpeek.work/2026-12-13-player-shop-rows-read-rows-covered-only-beyond-their-text-and-counts-beside-icons-that-share-the-pointer-s
+kind: capture          # recording or capture
+platform: windows      # mac, windows or any
+amount: 6              # how many results finish the task
+delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
+instructions: |
+  Open another player's shop with long item names (scrolls are good), with your inventory open beside it. For each
+  picture press Capture, then within 5 seconds put the pointer in place and keep it still:
+  1. On an inventory item, so that its description covers the right end of the shop's rows, just past the end of their text.
+  2. On an inventory item, so that its description covers the middle of the shop's item names.
+  3. Resting on a shop row's price line, just after the word "mesos".
+  4. Resting on the last letters of a long item name in the shop.
+  5. With the fingertip on the second digit of a count of 10 or more in your inventory.
+  6. The same as 5, on a different item or a different digit.

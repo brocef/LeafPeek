@@ -204,8 +204,10 @@ The plan adds the task file. Implementation does not wait on it. Criterion 8 doe
    - ink in the column just before the cover, right after a name's last letter;
    - a cover over a whole line (no ink before it), which is None and not "", so the rows go on.
 
-   And these read: a whole name with 8 or more empty columns before the cover, a "..." name, and a price with the cover
-   right after its last column.
+   And these read: a whole name with 8 or more empty columns before the cover, and a "..." name or a whole price with one
+   empty column between its last ink and the cover. With no empty column there, the last column of ink may be the cover's
+   own outline (Design 1, step 2). It is left out, so the "..." or the "s" is cut short, and the line is None. That is a
+   refusal, not a wrong reading.
 3. **A real hand beside a count is still refused.** The test hand at every place where 20 or more of its pixels fall inside
    a digit's place (514 places): the place counts as hidden.
 4. **The hand tests stay.** `tests/test_inventory.py`'s hand sweeps (`test_a_count_whose_next_digit_the_hand_hides_is_never_read_short`,
