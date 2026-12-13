@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+
+import numpy as np
 
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
 from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
@@ -17,15 +21,34 @@ from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
 from leafpeek.engine.learning import Learner
 from leafpeek.engine.state import Accepted, Event, GameState
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
-from leafpeek.extend import Extension
+from leafpeek.extend import Extension, Reading
 from leafpeek.helpers import Helper
-from leafpeek.platform.base import CaptureReason
+from leafpeek.platform.base import CaptureReason, GameWindow
 from leafpeek.tables.seen import SeenItems
 
 log = logging.getLogger("leafpeek")
 BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, player_shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION,
                        minimap.EXTENSION)
 FAILING = 3.0  # seconds without pictures, for no visible reason, before saying so
+KEPT_FOR = 2.0  # seconds a kept picture lasts without a newer one
+GONE = {CaptureReason.WINDOW_GONE, CaptureReason.MINIMIZED, CaptureReason.OFF_SCREEN, CaptureReason.STREAM_LOST}
+
+
+@dataclass(frozen=True)
+class KeptPicture:
+    """The newest picture the engine read, with everything read from it. Only for the host's collector, which saves it as a report
+    in development mode (design 12.5); not part of the engine's public interface, and plugins never see it."""
+
+    at: float  # time.monotonic() when it was processed: how old it is is counted from this
+    time: float  # the picture's own time
+    window: GameWindow | None
+    pixels: np.ndarray  # the same array the input gave, not a copy
+    font_set: str  # the one it was read with
+    pictures_from: str | None
+    readings: Mapping[str, Reading]  # what the readers read, before learning
+    completed: Mapping[str, Reading]  # only the readings learning changed, with their new value
+    areas: Mapping[str, ReadArea]
+    values: Mapping[str, Accepted]  # the accepted values made at the same moment
 
 
 class StateView:
@@ -47,10 +70,12 @@ class StateView:
 class Engine:
     def __init__(self, frames: FrameInput | None = None, extensions: Iterable[Extension] = (),
                  helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None, browser: bool = False,
-                 font_set: str = "auto") -> None:
+                 font_set: str = "auto", keep_last_picture: bool = False) -> None:
         """`learn` is a folder for the new items that are seen, which are then recognised. Without it, nothing is learned or written.
         `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`). `font_set` is the
-        core's setting: `auto` reads with the letters of the computer the pictures come from, or forces `crossover` or `windows`."""
+        core's setting: `auto` reads with the letters of the computer the pictures come from, or forces `crossover` or `windows`.
+        `keep_last_picture` keeps the newest picture with what was read from it, for development mode's reports; off for every other
+        program."""
         self._browser, self._font_set = browser, font_set
         self.state = StateView()
         self._frames = frames or LocalCapture()
@@ -71,6 +96,10 @@ class Engine:
         self._error = ""
         self._failing: float | None = None  # since when
         self._explained = False
+        self._keep = keep_last_picture
+        self._kept: KeptPicture | None = None
+        self._picture_at: float | None = None  # when the newest picture was processed, by the monotonic clock
+        self._kept_lock = threading.Lock()
 
     def start(self) -> None:
         """Runs in the background and returns at once. Raises an error when something the input needs is missing."""
@@ -90,6 +119,20 @@ class Engine:
         if self._thread.is_alive():
             self._thread.join(0.8)
         self._subscriptions.close(0.8)
+        with self._kept_lock:
+            self._kept = self._picture_at = None
+
+    def _kept_picture(self) -> KeptPicture | None:
+        """The newest picture with what was read from it, when it was processed less than `KEPT_FOR` seconds ago; otherwise None,
+        and an older one is dropped. For the host's collector only."""
+        with self._kept_lock:
+            if self._kept is not None and time.monotonic() - self._kept.at > KEPT_FOR:
+                self._kept = None
+            return self._kept
+
+    def _newest_picture_at(self) -> float | None:
+        """When the newest picture was processed, by the monotonic clock, even when it is too old to be kept: for saying how old."""
+        return self._picture_at
 
     def subscribe(self, kinds: Iterable[str]) -> Subscription:
         """Events to fetch with `poll()`, on the program's own thread."""
@@ -112,10 +155,13 @@ class Engine:
         engine's own (`font_set()`)."""
         areas: dict[str, ReadArea] = {}
         new: list[dict] = []
+        used = font_set or self.font_set()
+        readings_seen: dict[str, Any] = {}
+        readings: dict[str, Any] = {}
         if seen.pixels is None:
             events = self._game.no_picture(seen.time, seen.reason)
         else:
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, font_set or self.font_set())
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             events = self._game.observe(seen.time, seen.window, readings)
         events += self._explain(seen)
@@ -126,8 +172,24 @@ class Engine:
         self.state._values, self.state._areas = self._game.snapshot(), MappingProxyType(areas)
         if seen.pixels is not None:
             self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
+        if self._keep:
+            self._keep_picture(seen, used, readings_seen, readings)
         self._subscriptions.publish(events)
         return events
+
+    def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any]) -> None:
+        """Keeps this picture with what was read from it, or drops the kept one when the window is gone or it is too old."""
+        with self._kept_lock:
+            if seen.pixels is not None:
+                self._kept = KeptPicture(time.monotonic(), seen.time, seen.window, seen.pixels, used, self._frames.pictures_from,
+                                         MappingProxyType(dict(readings_seen)),
+                                         MappingProxyType({n: r for n, r in readings.items() if readings_seen.get(n) != r}),
+                                         self.state._areas, self.state._values)
+                self._picture_at = self._kept.at
+            elif seen.reason in GONE:
+                self._kept = self._picture_at = None
+            elif self._kept is not None and seen.time - self._kept.time > KEPT_FOR:
+                self._kept = None
 
     def _learn(self, step: Callable[[Learner], Any]) -> Any:
         """What a step of learning answers, or None when nothing is learned. An error, such as a full disk, must not stop the reading."""
