@@ -41,13 +41,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-LIMITED = ("run", "record")  # the commands that run beside the game for a long time
+LIMITED = ("run", "record", "browser-app")  # the commands that run beside the game for a long time
 
 
 def limit_threads(argv: Sequence[str]) -> None:
-    """For `leafpeek run` and `leafpeek record`, NumPy's OpenBLAS starts one thread, not one per processor core (spec decision 10):
-    its work in the core is small, and each of its threads reserves memory on the computer the game runs on. A value already set
-    is kept. It must run before NumPy is first imported, which reads it then."""
+    """For `leafpeek run`, `leafpeek record` and `leafpeek browser-app`, NumPy's OpenBLAS starts one thread, not one per processor
+    core (spec decision 10): its work in the core is small, and each of its threads reserves memory on the computer the game runs
+    on. Plugins inherit it, since the host starts them with a copy of this environment (docs/plugins.md, "NumPy's threads"). A
+    value already set is kept. It must run before NumPy is first imported, which reads it then. `leafpeek host-process` is left
+    alone: it runs on a server, not beside the game."""
     command = next((word for word in argv if not word.startswith("-")), None)
     if command in LIMITED:
         os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")

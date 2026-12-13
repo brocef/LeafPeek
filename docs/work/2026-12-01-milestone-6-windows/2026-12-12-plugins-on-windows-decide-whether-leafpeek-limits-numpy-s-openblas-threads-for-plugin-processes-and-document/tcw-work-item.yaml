@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Plugins on Windows: decide whether LeafPeek limits NumPy''s OpenBLAS threads
   for plugin processes, and document it'
-stage: plan
+stage: review
 priority: low
 effort: low
 parent: leafpeek.work/2026-12-01-milestone-6-windows

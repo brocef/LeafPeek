@@ -66,6 +66,27 @@ plugin.run()
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
+## NumPy's threads
+
+Under `leafpeek run` (and `leafpeek browser-app`) your plugin starts with `OPENBLAS_NUM_THREADS=1`, unless the player set
+another value before starting LeafPeek. NumPy's OpenBLAS (on Windows, Linux, and Macs without Apple silicon or with older
+NumPy builds) reserves memory for each thread it starts: about 30 MB per logical processor, on the computer the game runs on.
+On Apple silicon with current NumPy builds, NumPy uses Accelerate and the setting does nothing.
+
+A plugin doing heavy number work can raise it for itself, by assigning it before its first import of NumPy, of anything that
+imports NumPy (such as `cv2`), or of anything from `leafpeek` (the plugin kit imports NumPy):
+
+```python
+import os
+if os.environ.get("OPENBLAS_NUM_THREADS") == "1":  # LeafPeek's default; a value the player chose is kept
+    os.environ["OPENBLAS_NUM_THREADS"] = "4"
+
+from leafpeek.plugin import Plugin
+```
+
+OpenCV has its own thread pool, set with `cv2.setNumThreads`, which this setting does not control. A program that builds a
+`leafpeek.Host` itself (as `examples/web_page.py` does) gets no limit, for itself or its plugins, unless it sets one.
+
 ## Settings
 
 Each plugin, and the core, has a settings file that LeafPeek makes with the defaults the first time it starts, in the LeafPeek

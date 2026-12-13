@@ -31,7 +31,7 @@ def limited(arguments, already=None):
     return value
 
 
-@pytest.mark.parametrize("arguments", [["run"], ["record", "--seconds", "5"], ["--debug", "run"], ["run", "--page"]])
+@pytest.mark.parametrize("arguments", [["run"], ["record", "--seconds", "5"], ["--debug", "run"], ["run", "--page"], ["browser-app"]])
 def test_run_and_record_start_openblas_with_one_thread(arguments):
     assert limited(arguments) == "1"
 
@@ -75,3 +75,30 @@ def test_through_main_numpy_is_first_imported_after_the_setting(arguments, expec
                           env=environment, check=True)
     seen = json.loads(done.stdout.decode().strip().splitlines()[-1])
     assert seen == [expected], "NumPy must be imported (so the case means something), and only after main() set the limit"
+
+
+def test_a_plugin_starts_with_the_core_s_setting_and_without_numpy(tmp_path, monkeypatch):
+    """Plugins inherit the core's limit (the OpenBLAS item's decision): the host starts each with a copy of its environment.
+    The plugin also has not loaded NumPy before its own first line, so a plugin can still raise the setting for itself
+    (docs/plugins.md, "NumPy's threads")."""
+    import shutil
+    import time
+    from pathlib import Path
+
+    from leafpeek.engine.inputs import PushInput
+    from leafpeek.host.host import Host
+
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
+    more = tmp_path / "more"
+    shutil.copytree(Path(__file__).parent / "plugins" / "threads", more / "threads")
+    seen = more / "threads" / "seen.json"
+    host = Host(PushInput(), tmp_path / "player", [more])
+    host.start()
+    try:
+        end = time.monotonic() + 20
+        while not seen.exists():
+            assert time.monotonic() < end, "the plugin did not start"
+            time.sleep(0.05)
+        assert json.loads(seen.read_text(encoding="utf-8")) == ["1", False]
+    finally:
+        host.stop()
