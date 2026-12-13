@@ -377,11 +377,16 @@ assumed none existed.
 |---|---|
 | The owner's check of the level-47 label | The 7: `build-templates --levels-only` on its own commit, for the Mac identity check. It removes "a level with a 7" from `reading/status-bar` and the tracker. Done-when: the shop capture reads level 47 with `auto`. |
 | `win-fonts-player-shops` (1 shop with a lowercase z) | z's committed crop and test. z is already measured, from sellers' names, so no letter changes unless this z differs, which would make it a finding. |
-| `win-fonts-minimap-inventory` 4 to 6 (minimized bar) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The Use and Etc tab counts add to the counts decision, which stands unless one fails. |
-| `win-fonts-npc-shop` (3 pictures) | `reading/shops`: whether NPC shop names read with `names` and prices with `mesos` (the comma). Then a test on a row crop, and the gap worded. |
-| `win-fonts-windowed` (2 pictures at 1x) | Plan step 5.5: whether the 1x status bar and description read with the same files as the halved 2x pictures. If not, a finding and a gap; the fix is its own item. |
+| `win-fonts-minimap-inventory` 4 to 6 (minimized bar only) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The inventory is no longer asked for: the counts are decided. |
+| `win-fonts-npc-shop` (2 pictures, a weapon or armour shop) | `reading/shops`: whether NPC shop names read with `names`, and prices of 1,000 or more with `mesos` (the comma). Then a test on a row crop, and the gap worded. |
+| `win-fonts-windowed` (1 picture at 1x, inventory open) | Plan step 5.5: whether the 1x status bar and mesos read with the same files as the halved 2x pictures. If not, a finding and a gap; the fix is its own item. The description is no longer asked for: it is the bold item's. |
 | `win-fonts-descriptions` (done) | Kept for the bold-letters item. `requirements` and `changes` are moved into that item's scope (orchestrator, 2026-12-13; a comment there lists them) and are a gap on `reading/item-descriptions`: every description stops at the bold name with either set. If the windowed description's name reads, that is a finding for the bold item, not a decision here. |
 | `win-fonts-gain-messages` (done) | Used: gains, the job, the minimap titles. Kept until the bright-ground item has taken what it needs. |
 
 The minimap's touching pairs need no capture here; their item has the pictures already (the gain recording's seven
 titles).
+
+**Tasks narrowed (2026-12-13, at the owner's request).** `win-fonts-descriptions` and `win-fonts-gain-messages` have all
+their results and are used, so their task files are deleted; their results stay in the data folder for the bold-letters and
+bright-ground items. `win-fonts-minimap-inventory` asks only for the 3 minimized-bar pictures, `win-fonts-npc-shop` for 2
+pictures of a shop with prices of 1,000 or more, and `win-fonts-windowed` for 1 picture of the status bar and mesos.

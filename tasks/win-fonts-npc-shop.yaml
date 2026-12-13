@@ -4,8 +4,8 @@ title: "Fonts: an NPC shop"
 work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-find-out-whether-windows-needs-its-own-font-set-from-pictures-taken-on-windows
 kind: capture
 platform: windows
-amount: 3
+amount: 2
 delay: 3
 instructions: |
-  Open an NPC shop (a potion or weapon shop). Move the pointer off the shop window before the picture is taken. Press
-  Capture; the panel counts down 3 seconds. Take one of the first tab, one of another tab, and one scrolled down the list.
+  Open a weapon or armour shop run by an NPC, so that some prices are 1,000 mesos or more. Move the pointer off the shop
+  window, then press Capture; the panel counts down 3 seconds. Take one of the first tab and one of another tab.
