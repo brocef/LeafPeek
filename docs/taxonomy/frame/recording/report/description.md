@@ -1,0 +1,1 @@
+A picture of the game that the owner saved on purpose from the Development plugin's panel, saying what LeafPeek failed to recognize, kept as a recording of one picture in `reports/` in the data folder together with everything LeafPeek read from that picture.
