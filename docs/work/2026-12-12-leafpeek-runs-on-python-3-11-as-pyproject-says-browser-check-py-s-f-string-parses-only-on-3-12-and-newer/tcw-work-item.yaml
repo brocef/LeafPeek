@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'LeafPeek runs on Python 3.11 as pyproject says: browser_check.py''s f-string
   parses only on 3.12 and newer'
-stage: spec
+stage: plan
 priority: medium
 effort: low
