@@ -1,0 +1,68 @@
+"""What a report's readings.json holds, from a picture a real engine read."""
+
+import dataclasses
+import json
+from datetime import datetime
+from types import MappingProxyType
+
+import leafpeek
+from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
+from leafpeek.engine.inputs import Observation
+from leafpeek.engine.state import Accepted
+from leafpeek.extend import Reading
+from leafpeek.host.readings_file import counted, readings_file
+from test_status_bar import frame_with
+
+FIELDS = ["format", "about", "readers", "created", "leafpeek", "font_set", "pictures_from", "picture", "values", "completed",
+          "areas", "accepted", "withheld"]
+
+
+def kept_picture(name="level-41", at=0.0):
+    """The picture a real engine keeps after reading `frame_with(name)`."""
+    engine = leafpeek.Engine(frames=leafpeek.PushInput(), keep_last_picture=True)
+    frame = frame_with(name, at=at)
+    engine.process(Observation(at, frame.window, frame.pixels, None))
+    return engine._kept_picture()
+
+
+def test_the_fields_are_in_order_with_the_level_and_its_area():
+    kept = kept_picture()
+    dump = readings_file(kept, "level", ["level_badge"])
+    assert list(dump) == FIELDS
+    assert (dump["format"], dump["about"], dump["readers"], dump["leafpeek"]) == (1, "level", ["level_badge"], leafpeek.__version__)
+    assert datetime.fromisoformat(dump["created"]).utcoffset() is not None
+    assert dump["font_set"] == kept.font_set and dump["pictures_from"] == kept.pictures_from
+    assert dump["picture"] == {"width": 1366, "height": 768}
+    assert dump["values"]["level"] == {"value": 41, "reason": ""}
+    area = kept.areas["level_badge"]
+    assert dump["areas"]["level_badge"] == {"x": area.x, "y": area.y, "width": area.width, "height": area.height,
+                                            "reason": area.reason, "scale": area.scale}
+    assert dump["accepted"]["level"] == {"value": 41, "seconds_old": 0.0, "visible": True}
+    assert dump["completed"] == {}
+    assert dump["withheld"] == ["player_shop.title", "player_shop.seller"]
+    read, unread = counted(dump)
+    assert read >= 1 and read + unread == len(dump["values"]) and unread == sum(v["value"] is None for v in dump["values"].values())
+    json.dumps(dump, ensure_ascii=False)  # all of it can be written
+
+
+def test_other_players_words_are_withheld():
+    shop = PlayerShop("Cheap Things", "Someone", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)),), True, True)
+    kept = kept_picture()
+    kept = dataclasses.replace(kept, readings=MappingProxyType({**kept.readings, "player_shop": Reading(shop)}),
+                               completed=MappingProxyType({"player_shop": Reading(shop)}),
+                               values=MappingProxyType({**kept.values, "player_shop": Accepted(shop, 0.0, True)}))
+    dump = readings_file(kept, "item", ["player_shop"])
+    text = json.dumps(dump, ensure_ascii=False)
+    assert "Cheap Things" not in text and "Someone" not in text
+    for part in ("values", "completed", "accepted"):
+        value = dump[part]["player_shop"]["value"]
+        assert (value["title"], value["seller"]) == ("withheld", "withheld")
+        assert value["rows"][0]["name"] == "Leaf"  # the items for sale are kept
+    assert dump["withheld"] == ["player_shop.title", "player_shop.seller"]
+
+
+def test_a_field_nothing_was_read_for_stays_empty():
+    shop = PlayerShop(None, None, (), None, None)
+    kept = dataclasses.replace(kept_picture(), readings=MappingProxyType({"player_shop": Reading(shop)}))
+    value = readings_file(kept, "item", [])["values"]["player_shop"]["value"]
+    assert (value["title"], value["seller"]) == (None, None)
