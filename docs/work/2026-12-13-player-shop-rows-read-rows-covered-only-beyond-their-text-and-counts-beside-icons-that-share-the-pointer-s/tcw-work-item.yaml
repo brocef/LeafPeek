@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Player shop rows: read rows covered only beyond their text, and counts beside
   icons that share the pointer''s colours'
-stage: implement
+stage: completed
 priority: medium
