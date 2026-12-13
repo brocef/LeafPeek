@@ -212,21 +212,21 @@ def test_each_player_s_settings_are_in_their_folder_without_the_local_ones(tmp_p
     """Criterion 19, and the held start-up lines printed once."""
     settings = tmp_path / "player" / "settings"
     settings.mkdir(parents=True)
-    (settings / "core.yaml").write_text('text_size: "big"\n', encoding="utf-8")
+    (settings / "core.yaml").write_text('text_size: "big"\nfont_set: auto\n', encoding="utf-8")  # complete, so not rewritten at start
     core = lambda: yaml.safe_load((settings / "core.yaml").read_text(encoding="utf-8"))  # noqa: E731
     with open(tmp_path / "errors.txt", "wb") as errors:
         running = Running(tmp_path, errors)
         try:
             view = running.wait_for(b"V")
-            assert view["settings"] == {"text_size": 1} and core() == {"text_size": "big"}  # a value it cannot use is left in the file
+            assert view["settings"] == {"text_size": 1, "font_set": "auto"} and core() == {"text_size": "big", "font_set": "auto"}  # a value it cannot use is left in the file
             assert {p.name for p in (settings / "plugins").iterdir()} >= {"debugger.yaml", "progression_tracker.yaml"}
             running.send(b"M", {"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
             running.wait_for(b"V", lambda view: view["settings"]["text_size"] == 1.5)
-            assert core() == {"text_size": 1.5}
+            assert core() == {"text_size": 1.5, "font_set": "auto"}
             for name in ("capture_delay", "data_folder", "record_moments", "debug_pictures", "log_file_kb", "log_files_kept"):
                 running.send(b"M", {"type": "setting", "owner": "core", "name": name, "value": 3})
                 assert name in running.wait_for(b"E")["problem"]
-            assert core() == {"text_size": 1.5}
+            assert core() == {"text_size": 1.5, "font_set": "auto"}
             running.program.stdin.close()
             assert running.program.wait(10) == 0
         finally:

@@ -9,17 +9,20 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
+from leafpeek.engine.glyphs import FONT_SETS, choose_set
 from leafpeek.frames import data
 from leafpeek.frames.recording import RecordingWriter
-from leafpeek.platform import Platform, UnsupportedPlatform
+from leafpeek.platform import Platform, UnsupportedPlatform, here
+from leafpeek.tools.following import add_font_set, font_set_setting
 
 TIMED_CAPTURES = 20
 
 
 def doctor(platform: Platform, out: TextIO = sys.stdout, save: Path | None = None,
-           clock: Callable[[], float] = time.monotonic) -> int:
+           clock: Callable[[], float] = time.monotonic, font_set: str = "auto") -> int:
     """`save` keeps the first capture as a recording, made only once there is a picture to keep. Its time 0 is just
-    before that capture, so its entries are in time order."""
+    before that capture, so its entries are in time order. `font_set` is the setting, or `--font-set`: the letters the game's
+    pictures would be read with are said."""
     missing = platform.permissions.missing()
     if missing:
         print(f"screen recording: not allowed. {missing}", file=out)
@@ -35,6 +38,8 @@ def doctor(platform: Platform, out: TextIO = sys.stdout, save: Path | None = Non
     scale = platform.windows.backing_scale(window)
     print(f"screen backing scale: {scale:g}" if scale else "screen backing scale: unknown", file=out)
     print(f"drawing size: {window.drawing.width} × {window.drawing.height}", file=out)
+    letters = choose_set(font_set, here())
+    print(f"font set: {letters} ({'forced' if font_set in FONT_SETS else 'the letters of this computer'})", file=out)
     started = clock()
     result = platform.frames.grab(window, timeout=5)
     if result.frame is None:
@@ -66,6 +71,7 @@ def doctor(platform: Platform, out: TextIO = sys.stdout, save: Path | None = Non
 
 def _add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--save", metavar="NAME", help="save the captured frame as a recording with this name")
+    add_font_set(parser)
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -77,7 +83,7 @@ def _run(args: argparse.Namespace) -> int:
         print(f"error: {error}")
         return 1
     try:
-        return doctor(found, save=data.recording_path(args.save) if args.save else None)
+        return doctor(found, save=data.recording_path(args.save) if args.save else None, font_set=font_set_setting(args.font_set))
     finally:
         found.frames.close()
 

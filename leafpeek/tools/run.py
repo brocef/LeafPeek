@@ -20,11 +20,13 @@ from leafpeek.host.host import Host
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
+from leafpeek.tools.following import add_font_set
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--record", action="store_true", help="also record everything until it stops (about 300 MB a minute)")
     parser.add_argument("--page", action="store_true", help=f"also show the plugins on a web page on this computer, http://127.0.0.1:{PAGE_PORT}")
+    add_font_set(parser)
 
 
 PAGE_PORT = 8770
@@ -50,11 +52,12 @@ def _development(clips: Clips, folder: Path) -> dict[str, object]:
     return {"development": DEVELOPMENT, "collector": TaskCollector(clips, folder / "tasks")}
 
 
-def build(clips: Clips, record: bool, leafpeek: Path, folder: Path) -> tuple[Host, Watcher, Screen]:
+def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: str | None = None) -> tuple[Host, Watcher, Screen]:
     """The host, the watcher of what is saved by itself, and what the overlay shows. The settings, `overlay.json` and the player's own
-    plugins are in the LeafPeek folder; everything collected is in the data folder `folder`."""
+    plugins are in the LeafPeek folder; everything collected is in the data folder `folder`. `font_set` (`--font-set`), when
+    given, is used instead of the `font_set` setting."""
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
-                first_values=old_values(leafpeek / "overlay.json"), **_development(clips, folder))
+                first_values=old_values(leafpeek / "overlay.json"), font_set=font_set, **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host))
@@ -68,11 +71,12 @@ def tidy(host: Host) -> None:
                      keeping.current(lambda: values.get("debug_pictures_kept"), "debug_pictures_kept"))
 
 
-def play(record: bool = False, started: Callable[[Host], object] = lambda host: None) -> int:
-    """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays. Returns an exit code."""
+def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None) -> int:
+    """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
+    `font_set` is `--font-set`. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
     logs.catch_uncaught()
-    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder())
+    host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
     try:
         overlay = Overlay(lambda: screen.shapes(host.view(), watcher.notice))
         host.start()
@@ -95,12 +99,12 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 
 def _run(args: argparse.Namespace) -> int:
     if not args.page:
-        return play(args.record)
+        return play(args.record, font_set=args.font_set)
     from leafpeek.host.web_page import serve
 
     def started(host: Host) -> None:
         serve(host, PAGE_PORT)  # which says where
-    return play(args.record, started)
+    return play(args.record, started, args.font_set)
 
 
 COMMAND = ("run", "Read the running game, and show on top of it what the plugins draw", _arguments, _run)

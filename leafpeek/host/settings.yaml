@@ -22,6 +22,13 @@ capture_delay:
   maximum: 30
   local: true
   description: Seconds the overlay's Capture button waits, so that the mouse can be put on something first.
+font_set:
+  type: text
+  default: auto
+  restart: true
+  description: >-
+    Letters for names, prices and gain messages: auto (those of the computer the pictures come from, a Mac's when not
+    known), crossover (a Mac's) or windows.
 record_moments:
   type: boolean
   default: true

@@ -11,6 +11,7 @@ from typing import Any
 
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
 from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
+from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
 from leafpeek.engine.learning import Learner
@@ -45,10 +46,12 @@ class StateView:
 
 class Engine:
     def __init__(self, frames: FrameInput | None = None, extensions: Iterable[Extension] = (),
-                 helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None, browser: bool = False) -> None:
+                 helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None, browser: bool = False,
+                 font_set: str = "auto") -> None:
         """`learn` is a folder for the new items that are seen, which are then recognised. Without it, nothing is learned or written.
-        `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`)."""
-        self._browser = browser
+        `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`). `font_set` is the
+        core's setting: `auto` reads with the letters of the computer the pictures come from, or forces `crossover` or `windows`."""
+        self._browser, self._font_set = browser, font_set
         self.state = StateView()
         self._frames = frames or LocalCapture()
         self._extensions = [*BUILT_IN_EXTENSIONS, *extensions]
@@ -99,14 +102,20 @@ class Engine:
         self._subscriptions.on(kind, function)
         return function
 
-    def process(self, seen: Observation) -> list[Event]:
-        """The events of one observation, after passing them on. `start()` does this for every observation."""
+    def font_set(self) -> str:
+        """The font set the pictures are read with now (design section 9)."""
+        return choose_set(self._font_set, self._frames.pictures_from)
+
+    def process(self, seen: Observation, font_set: str | None = None) -> list[Event]:
+        """The events of one observation, after passing them on. `start()` does this for every observation. `font_set` says which
+        letters to read it with, for a program that follows pictures from another input (`leafpeek events`); by default the
+        engine's own (`font_set()`)."""
         areas: dict[str, ReadArea] = {}
         new: list[dict] = []
         if seen.pixels is None:
             events = self._game.no_picture(seen.time, seen.reason)
         else:
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser)
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, font_set or self.font_set())
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             events = self._game.observe(seen.time, seen.window, readings)
         events += self._explain(seen)

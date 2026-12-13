@@ -14,7 +14,7 @@ from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.frames import data
 from leafpeek.platform import Platform
-from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording
+from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording, font_set_setting
 
 
 def describe(event: Event) -> str:
@@ -39,24 +39,27 @@ def describe(event: Event) -> str:
 def _show(out: TextIO) -> Show:
     engine = Engine()
 
-    def show(seen: Observation, start: float) -> None:
-        for event in engine.process(seen):
+    def show(seen: Observation, start: float, font_set: str) -> None:
+        for event in engine.process(seen, font_set):
             print(f"{event.time - start:7.1f} s  {describe(event)}", file=out, flush=True)
 
     return show
 
 
-def events_of_recording(path: Path, out: TextIO = sys.stdout) -> int:
-    return follow_recording(path, _show(out), out)
+def events_of_recording(path: Path, out: TextIO = sys.stdout, font_set: str = "auto") -> int:
+    return follow_recording(path, _show(out), out, font_set)
 
 
 def events_of_game(platform: Platform | None = None, out: TextIO = sys.stdout, duration: float | None = None,
-                   clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> int:
-    return follow_game(platform, _show(out), out, duration, clock, sleep)
+                   clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, font_set: str = "auto") -> int:
+    return follow_game(platform, _show(out), out, duration, clock, sleep, font_set)
 
 
 def _run(args: argparse.Namespace) -> int:
-    return events_of_recording(data.recording_path(args.recording)) if args.recording else events_of_game(duration=args.duration)
+    font_set = font_set_setting(args.font_set)
+    if args.recording:
+        return events_of_recording(data.recording_path(args.recording), font_set=font_set)
+    return events_of_game(duration=args.duration, font_set=font_set)
 
 
 COMMAND = ("events", "Show what changes in the game, or in a recording, as it happens", add_arguments, _run)

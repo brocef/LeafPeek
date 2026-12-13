@@ -85,7 +85,7 @@ def running():
 def test_files_are_made_with_the_defaults(tmp_path):
     """Criterion 2."""
     make(tmp_path, local=True)
-    assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "record_moments": True, "debug_pictures": True,
+    assert on_disk(tmp_path, "core") == {"data_folder": "", "text_size": 1.0, "capture_delay": 0, "font_set": "auto", "record_moments": True, "debug_pictures": True,
                                          "log_file_kb": 1024, "log_files_kept": 3, "screenshots_kept": 1000, "debug_pictures_kept": 100}
     for name in BUNDLED:
         assert on_disk(tmp_path, name) == {"started": True, "shown": True, **declared(name)}
@@ -124,7 +124,7 @@ def test_the_screenshot_limit_s_two_settings(tmp_path):
 def test_a_host_that_is_not_local_has_no_local_settings(tmp_path):
     """Criterion 19, the first half."""
     host = make(tmp_path)
-    assert on_disk(tmp_path, "core") == {"text_size": 1.0} and host.view()["settings"] == {"text_size": 1.0}
+    assert on_disk(tmp_path, "core") == {"text_size": 1.0, "font_set": "auto"} and host.view()["settings"] == {"text_size": 1.0, "font_set": "auto"}
     for message in ({"type": "setting", "owner": "core", "name": "data_folder", "value": "/tmp"}, {"type": "setting", "owner": "core", "name": "capture_delay", "value": 2}):
         with pytest.raises(ValueError):
             host.send(message)

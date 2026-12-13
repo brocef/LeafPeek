@@ -50,8 +50,9 @@ class Stopped(Protocol):
 
 
 class FrameInput(ABC):
-    # The computer the pictures come from, "mac" or "windows", or None when this input cannot tell (replayed or pushed
-    # pictures). The Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks").
+    # The computer the pictures come from, "mac" or "windows", or None when this input cannot tell (pushed pictures). The
+    # Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks"), and the engine reads
+    # them with that computer's letters (design section 9).
     pictures_from: str | None = None
 
     def open(self) -> None:
@@ -113,9 +114,17 @@ class Replay(FrameInput):
         self._path, self._paced = data.recording_path(str(name)), paced
         self._entries: Iterator[dict] | None = None
         self._started: float | None = None
+        self._from: str | None = None
+
+    @property
+    def pictures_from(self) -> str | None:
+        """The computer the recording was made on, from its header's `platform`; None for any other value, or before `open()`."""
+        return self._from
 
     def open(self) -> None:
-        next(recording.read_entries(self._path), None)  # raises an error when there is no recording
+        header = next(recording.read_entries(self._path), None)  # raises an error when there is no recording
+        platform = header.get("platform") if isinstance(header, dict) and header.get("type") == "header" else None
+        self._from = platform if platform in ("mac", "windows") else None
 
     def next(self, stopped: Stopped) -> Observation | None:
         if self._entries is None:

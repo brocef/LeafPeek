@@ -466,7 +466,8 @@ An engine does not care where its frames come from. Its **frame input** is one o
 - **replay** of a recording (section 14.2).
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
-says this computer, a frame stream will say what its capture agent reports, and replay and pushed frames say it is not known.
+says this computer, a frame stream will say what its capture agent reports, replay says the computer its recording was made on
+(its header's `platform`), and pushed frames say it is not known.
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 
 **The frame stream** uses exactly the entries of a recording (section 14.2): frames, capture failures, and window

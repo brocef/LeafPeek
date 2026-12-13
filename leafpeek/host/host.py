@@ -13,6 +13,7 @@ from types import MappingProxyType
 from typing import Any
 
 import leafpeek.plugins
+from leafpeek.engine.glyphs import CHOICES
 from leafpeek.engine.inputs import FrameInput
 from leafpeek.engine.loop import Engine
 from leafpeek.frames.data import chosen_data_folder
@@ -32,12 +33,20 @@ TOLD = 10.0  # seconds for which the view's notice shows a problem with the sett
 ADDED = declared.ADDED  # the two settings the core gives every plugin
 
 
+def font_set_of(value: Any) -> tuple[str, list[str]]:
+    """The core's `font_set` setting as the engine takes it, and why it is not used, if so."""
+    if value in CHOICES:
+        return value, []
+    return "auto", [f"settings/core.yaml: font_set must be {', '.join(CHOICES[:-1])} or {CHOICES[-1]}, not {value!r}; auto is used"]
+
+
 class Host:
     """`view()` and `send()` can be called from any thread."""
 
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
-                 log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None) -> None:
+                 log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
+                 font_set: str | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -45,7 +54,7 @@ class Host:
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
         are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
-        other plugin may (design section 12.5)."""
+        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -61,7 +70,10 @@ class Host:
         kb, kept = logs.sizes(self._values[CORE])
         self.log_sizes = (kb if log_file_kb is None else log_file_kb, kept if log_files_kept is None else log_files_kept)
         self.logs = self.folder / "logs"
-        self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser)
+        chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
+        problems += problem
+        self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
+                             font_set=chosen if font_set is None else font_set)
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}

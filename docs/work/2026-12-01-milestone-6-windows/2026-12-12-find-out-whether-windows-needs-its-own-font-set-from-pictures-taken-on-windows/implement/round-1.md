@@ -86,3 +86,72 @@ Each was checked against a change that should make it fail:
 - **`leafpeek read` on the shop capture** reads as before, with the level and job unknown. Nothing chooses the windows set
   yet (step 3), and there is no overlay (step 2).
 - **The Mac identity check's "before" run** is the orchestrator's, at the commit before this one (61f5afe), on the Mac.
+
+Accepted by the orchestrator: step 1 passes on the Mac at f5a3d80 (24 passed). The "before" run was made at 61f5afe (comment
+20261213T001448Z: 77 recordings, 6,841 frames).
+
+# Step 3: the start set
+
+Done while the two names tasks are collected, before step 2, as the orchestrator agreed.
+
+## What was built
+
+1. **The setting.** `font_set` in `settings/core.yaml` (declared in `leafpeek/host/settings.yaml`) is text with the default
+   `auto`, and needs a restart. The settings have no choice type, so `host.font_set_of` checks the value. Anything but
+   `auto`, `crossover` or `windows` is reported in the core's log ("font_set must be auto, crossover or windows, not ...;
+   auto is used") and counts as `auto`.
+2. **`glyphs.choose_set(setting, pictures_from)`.** A forced set wins. Otherwise `mac` gives `crossover`, `windows` gives
+   `windows`, and an unknown computer gives `crossover`. `glyphs.CHOICES` is `auto` and the two sets.
+3. **The engine.**
+   - `Engine(..., font_set="auto")` and `Engine.font_set()` choose the set from its frame input's `pictures_from` on each
+     picture. They pass it to `analyse`.
+   - `Engine.process(seen, font_set=None)` takes a set for a program that follows pictures from another input. That is
+     `leafpeek events`, whose engine has no input of its own.
+   - `Host(..., font_set=None)` gives the engine the setting, or `--font-set` when given.
+4. **`Replay.pictures_from`** comes from its recording header's `platform` when it is `mac` or `windows`. It is None before
+   `open()` and for any other value. `LocalCapture` already gave this computer, and `Clips` and the collector already passed it
+   on. `PushInput` stays unknown, so pushed and browser pictures read with `crossover`. Design section 5.5's sentence that
+   replay cannot tell is corrected; section 9's rewrite waits for step 7, as the plan says.
+5. **The commands.**
+   - `leafpeek read` and `leafpeek events` take `--font-set {auto,crossover,windows}`, through `tools/following.py`
+     (`add_font_set`). Without it they use the setting in the LeafPeek folder (`font_set_setting`). `following` chooses the
+     set once the source is open, since a recording's computer is known only then, and gives it to each step.
+   - `leafpeek run --font-set` passes it to the host.
+   - `leafpeek doctor --font-set`: doctor reads nothing, so it says the set the game's pictures would be read with
+     ("font set: windows (the letters of this computer)", or "(forced)").
+
+## Tests
+
+`tests/test_start_set.py`, 38 tests:
+- `choose_set` for every setting and computer;
+- the engine with `LocalCapture` on a fake platform, with this computer as `mac`, `windows` or unknown, and forced each way;
+- a replay of a recording made on `mac`, `windows` and `linux`, and one whose header has no `platform`;
+- pushed pictures, a browser engine and a browser host, all on `crossover`;
+- reading the committed `level-41` crop with a windows overlay that leaves out the d:
+  - from a recording made on Windows, through the engine, `leafpeek read` and `leafpeek events`: the job is not read with
+    `auto` and is read with `crossover` forced;
+  - from a recording made on a Mac: the job reads with `auto` and not with `windows` forced;
+- the setting: checked, read by the host (and a wrong value reported), and declared with `auto`;
+- the commands' `--font-set`, and their fallback to the setting file;
+- doctor's line.
+
+Each was checked against a change that should make it fail:
+- the engine not passing its set to `analyse`;
+- `Replay` not reading the header;
+- `leafpeek read` and `leafpeek events` not passing the set.
+
+The plan's last test, the shop capture with `auto` reading the job and rows, needs the windows `names` overlay. It is done in
+step 2, from the committed crops: a whole frame of the capture cannot be committed.
+
+## Checks
+
+- **The core's settings tests** list every core setting, so they now include `font_set`:
+  - `test_settings`: its order and that it needs a restart. It is not `local` on purpose: a host fed by a browser, which
+    cannot tell the computer, is where forcing it matters most.
+  - `test_host_settings`: the defaults file, and a host that is not local.
+  - `test_host_process`: the player's file now holds `font_set: auto`. A file lacking a setting is saved again at start, with
+    valid values, as before. So the test's file needs the new setting to stay complete and keep its unusable `text_size`.
+- **The whole suite** on Windows, in its own console: 2119 passed, 247 skipped.
+- **check-rules**: exits 0.
+- **`leafpeek read` on the shop capture**: the same line with `auto` (windows, from its header) and with `--font-set crossover`,
+  as there is no overlay yet.

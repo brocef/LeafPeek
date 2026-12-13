@@ -32,6 +32,19 @@ FONT_SETS = ("crossover", "windows")
 SHARED = "crossover"
 
 
+CHOICES = ("auto", *FONT_SETS)  # the values of the core's `font_set` setting and of the tools' `--font-set`
+FROM = {"mac": "crossover", "windows": "windows"}  # the font set of pictures from each computer
+
+
+def choose_set(setting: str | None, pictures_from: str | None) -> str:
+    """The font set to read with: the one the setting forces, or, with `auto` (or anything else), the one of the computer the
+    pictures come from (`FrameInput.pictures_from`), and the shared set when that is not known. Nothing is detected from the
+    pictures themselves (a later work item)."""
+    if setting in FONT_SETS:
+        return setting
+    return FROM.get(pictures_from or "", SHARED)
+
+
 def current_set() -> str:
     """The font set of the picture being read (`leafpeek.extend.font_set`)."""
     return extend.font_set()
