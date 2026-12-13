@@ -1,181 +1,182 @@
-# Plan: a Report menu in the Debugger plugin that saves the picture with what LeafPeek read from it
+# Plan: a Report menu in the Development plugin that saves the picture with what LeafPeek read from it
 
-Five steps of code and tests, then the records, the documents and the checks. `.venv/bin/pytest` passes after every step.
-Every test makes its own pictures (`test_status_bar.frame_with`, or plain NumPy arrays) and writes only under `tmp_path`;
-none needs the game, and none is a live test. No code goes into `leafpeek/platform`: nothing here differs between the Mac and
-Windows (spec, "Platforms").
+Revised on 2026-12-13 with the spec (spec review round 1). Five steps of code and tests, then the records, the documents and
+the checks. `.venv/bin/pytest` passes after every step. Every test makes its own pictures (`test_status_bar.frame_with`, or
+plain NumPy arrays) and writes only under `tmp_path`; none needs the game, and none is a live test. No code goes into
+`leafpeek/platform` (spec, "Platforms").
 
 ## One item, not split
 
-The work has two halves, the core's reporter (steps 1 to 4) and the Debugger's menu (step 5), but neither is of any use to
-the owner without the other, and together they are about the size of the events-file item
-(2026-12-11-development-plugin-each-task-result-…), which went through as one. The steps below keep each half separately
-tested and the tests passing after each, which is what splitting would buy. So no child items. No blockers: nothing waits
-on another item, and no collection task is needed, since the feature makes its own data; the owner's part is the QA at the
-end (QA plan comment of 2026-12-13).
+The core's part (steps 1 to 4) and the panel's menu (step 5) are of no use to the owner apart, and together they are smaller
+than the first version, which no longer needs a reporter class, a second leave, new messages or a split of the events writer.
+The steps keep each part separately tested. No child items. No blockers, and no collection task: the feature makes its own
+data; the owner's part is the QA at the end. Two related items were filed with this revision (spec, Non-goals): the reading
+classification test and the panel's waiting timeout; neither blocks this one.
 
-## Step 1: the events file writer becomes a class of its own
-
-`leafpeek/host/collecting.py`:
-
-- New class `EventsFile`, above `TaskCollector`: `__init__(self, path: Path)` keeps `path`, a `threading.Lock` and the
-  warn-once flag (`_unwritten`). `write(self, lines: list[dict[str, Any]]) -> None` is today's `TaskCollector._line`
-  (collecting.py:71-91) for several lines: under its own lock, makes `path.parent`, adds `time` first to each line, joins them
-  each ending in `\n`, opens with `os.O_WRONLY | os.O_APPEND | os.O_CREAT`, one `os.write`, the same short-write check, the
-  same warning text ("the task events file %s could not be written: %s") once until a write works. Never raises.
-- `TaskCollector.__init__`: `self.events_file = EventsFile(folder / EVENTS)`; keep `self.events` (the path) for the tests
-  that read it.
-- `TaskCollector._note`: builds the result line and, when due, the complete line, and calls `self.events_file.write` once
-  with both (one line or two), still under `self._lock`. `_line` is deleted.
-
-Tests, tests/test_collecting.py: every existing test passes; any that called `_line` directly or checked `_unwritten` on the
-collector now use `collector.events_file`. New `test_a_result_and_its_complete_line_are_written_in_one_write`: patch
-`os.write` in collecting to record its calls; a capture that brings the count to the amount gives one call holding two lines
-(spec criterion 12). Fails before the change (two calls).
-
-Done when: tests/test_collecting.py, tests/test_development.py and tests/test_plugins.py pass.
-
-## Step 2: the engine keeps its last picture with what it read
+## Step 1: the engine keeps its last picture, only when asked
 
 `leafpeek/engine/loop.py`:
 
-- New frozen dataclass `LastPicture` with the fields of the spec ("What the core keeps of each picture"): `at`, `time`,
-  `window`, `pixels`, `font_set`, `pictures_from`, `readings`, `completed`, `areas`, `values`.
-- `StateView.__init__`: `self._last: LastPicture | None = None`; new method `last_picture(self) -> LastPicture | None`.
-- `Engine.process`: keep `used = font_set or self.font_set()` and pass it to `analyse`; after line 126 (the snapshot), when
-  `seen.pixels is not None`, set `self.state._last = LastPicture(time.monotonic(), seen.time, seen.window, seen.pixels, used,
+- `KEPT_FOR = 2.0` (seconds of game time a kept picture lasts without a newer one) and `GONE = {CaptureReason.WINDOW_GONE,
+  CaptureReason.MINIMIZED, CaptureReason.OFF_SCREEN, CaptureReason.STREAM_LOST}`.
+- New frozen dataclass `KeptPicture` with the spec's fields: `at`, `time`, `window`, `pixels`, `font_set`, `pictures_from`,
+  `readings`, `completed`, `areas`, `values`. Its docstring: for the host's collector only (design 12.5); not part of the
+  engine's public interface.
+- `Engine.__init__` gains `keep_last_picture: bool = False` (docstring: "keeps the newest picture with what was read from it,
+  for development mode's reports; off for every other program"); `self._keep = keep_last_picture`, `self._kept:
+  KeptPicture | None = None`. New method `_kept_picture(self) -> KeptPicture | None`.
+- `Engine.process`: `used = font_set or self.font_set()` passed to `analyse`; after the snapshot (loop.py:126), when
+  `self._keep`: with a picture, `self._kept = KeptPicture(time.monotonic(), seen.time, seen.window, seen.pixels, used,
   self._frames.pictures_from, MappingProxyType(dict(readings_seen)), MappingProxyType({n: r for n, r in readings.items() if
-  readings_seen.get(n) != r}), MappingProxyType(areas), self.state._values)` in one assignment. Import `time`.
+  readings_seen.get(n) != r}), MappingProxyType(areas), self.state._values)` in one assignment; without one, `self._kept =
+  None` when `seen.reason in GONE` or `self._kept` is older than `KEPT_FOR` by `seen.time`. Import `time`. `StateView` is
+  not changed.
 
-Before writing it, repeat the search of the spec's risk (`grep -rn "pixels\[.*\] *=\|pixels\.fill\|np\.copyto" leafpeek`);
-if anything writes into an observation's pixels, store `seen.pixels.copy()` instead and say so in the implement round.
+Before writing it, repeat the spec's search (`grep -rn "pixels\[.*\] *=\|pixels\.fill\|np\.copyto" leafpeek`); if anything
+writes into an observation's pixels, store `seen.pixels.copy()` instead and say so in the implement round.
 
-Tests, tests/test_engine.py (an `Engine(frames=PushInput())`, `PushInput` from leafpeek.engine.inputs, fed with `engine.process`):
+Tests, tests/test_engine.py (an `Engine(frames=PushInput(), keep_last_picture=True)` fed with `engine.process`), spec
+criterion 6:
 
-- `test_the_last_picture_is_kept_with_what_was_read_from_it`: process `Observation(1.0, window, frame_with("<a level>"),
-  None)`; `last_picture().pixels is` that array, `.readings == analyse(pixels, BUILT_IN_EXTENSIONS, font_set=...)` for the
-  same font set, `.areas["level_badge"]` equals `engine.state.areas()["level_badge"]`, `.font_set == engine.font_set()`.
-- `test_a_moment_without_a_picture_keeps_the_last_picture`: then an observation with `pixels=None`; the record is the same
-  object.
-- `test_there_is_no_last_picture_before_the_first`: `None` on a new engine.
+- `test_the_kept_picture_holds_what_was_read_from_it`: `_kept_picture().pixels is` the array; `.readings == analyse(...)`
+  for the same font set; `.areas["level_badge"] == engine.state.areas()["level_badge"]`; `.font_set == engine.font_set()`.
+- `test_a_moment_without_a_picture_keeps_it_until_the_window_goes_or_two_seconds_pass`: `TIMED_OUT` 1 s later keeps the same
+  object; `MINIMIZED` makes it None; with a fresh picture again, no picture 2.5 s later makes it None.
+- `test_nothing_is_kept_before_the_first_picture_or_by_default`: None on a new engine; an `Engine()` keeps nothing after the
+  same observation; `StateView` has the same public names as before (compare `dir` with a list in the test).
 
-(Spec criterion 6.) Fails before the change: no `last_picture`. Done when these and all of tests/test_engine.py pass.
+Fails before the change: no `keep_last_picture`. Done when these and all of tests/test_engine.py pass.
 
-## Step 3: the reporter (the riskiest change, isolated)
+## Step 2: the readings file
 
-New `leafpeek/host/reporting.py`:
+New `leafpeek/host/readings_file.py`:
 
-- Constants: `MOST_REPORTS = 100`, `FRESH = 2.0` (seconds), `KIND = re.compile(r"[a-z][a-z-]{0,19}")`,
-  `READER = re.compile(r"[a-z][a-z0-9_]{0,39}")`, `MOST_READERS = 20`, `READINGS = "readings.json"`, and
-  `WITHHELD = {"player_shop": ("title", "seller")}` with a comment: the value fields that hold other players' words; any new
-  reader of another player's text (a party list, chat) adds its fields here (design 14.5).
-- `class Reporter`: `__init__(self, engine, folder: Path, events: EventsFile | None)`; `_saving` (a flag under a lock).
-  `ask(message, answer)` as the spec's "The reporter": the checks in the spec's order and texts; then the name
-  (`report-<kind>-<%Y%m%d-%H%M%S>`, then `-2`, `-3` … while the folder exists); then a `threading.Thread(name="leafpeek
-  report")` that writes the recording (`RecordingWriter(path, notes=f"report {kind}", start=record.time)`, one
-  `writer.frame(Frame(pixels=record.pixels, time=record.time, window=record.window))`), then `readings.json` through
-  `readings.json.new` and `replace`. On any exception: `shutil.rmtree(path, ignore_errors=True)` after the writer is closed
-  (Windows cannot delete an open file), `log.exception`, answer `failed`. Every outcome for a valid kind calls
-  `self._line(...)` (the events line of the spec, through `events.write([...])`) before `answer`. The thread clears
-  `_saving` in a `finally`.
-- `dump(record, kind, readers) -> dict`: builds the `readings.json` content in the spec's field order, using
-  `leafpeek.host.plugins.plain` for values and `areas_for_plugins`-like field picking for areas (`x`, `y`, `width`,
-  `height`, `reason`, `scale`), then `_withhold` on `values`, `completed` and `accepted`: for each name in `WITHHELD` whose
-  value is a mapping, each listed field becomes `"withheld"` when it is not `None`.
-- `join(timeout)` for tests: waits for the thread of the report being saved.
+- `WITHHELD = {"player_shop": ("title", "seller")}`, with a comment: the value fields that hold other players' words; any new
+  reader of another player's text (a party list, chat) adds its fields here (design 14.5; the separate classification item
+  will make a test force the choice).
+- `readings_file(kept: KeptPicture, about: str, readers: list[str]) -> dict`: the spec's fields in order, values through
+  `leafpeek.host.plugins.plain`, areas by picking `x`, `y`, `width`, `height`, `reason`, `scale`, then `_withhold` on
+  `values`, `completed` and `accepted`: for each name in `WITHHELD` whose value is a mapping, each listed field becomes
+  `"withheld"` when it is not None.
+- `counted(dump) -> tuple[int, int]`: values with and without a value.
 
-Tests, new tests/test_reporting.py, with a fake engine whose `state.last_picture()` returns a `LastPicture` made from a real
-`Engine.process` of `frame_with(...)` (so the readings are real), its `at` set as each test needs; the reporter's folder is
-`tmp_path / "reports"`, its events file `EventsFile(tmp_path / "tasks" / "events.jsonl")`:
+Tests, new tests/test_readings_file.py, with a `KeptPicture` from a real `Engine(keep_last_picture=True).process` of
+`frame_with(...)`: `test_the_fields_are_in_order_with_the_level_and_its_area` (part of criterion 7);
+`test_other_players_words_are_withheld` (criterion 8: a `KeptPicture` whose `readings` and `values` hold a
+`PlayerShop(title="Cheap Things", seller="Someone", …)`, built as tests/test_debugger.py builds one; neither text in
+`json.dumps` of the result; both `"withheld"`; `withheld` lists both).
 
-- `test_a_report_is_a_recording_of_the_picture_with_its_readings` (criterion 7): answer `saved`; `read_entries` gives
-  the header with notes `report level` and one frame; `pictures.read` of `frames/000001.png` equals the pixels;
-  `readings.json`'s keys in the spec's order, `values.level`, `areas.level_badge`, `font_set`, `kind`, `readers`.
-- `test_other_players_words_are_withheld` (criterion 8): a `LastPicture` whose `readings` and `values` hold a
-  `PlayerShop(title="Cheap Things", seller="Someone", …)` (built as tests/test_debugger.py builds one); neither text in the
-  file's bytes; both fields `"withheld"`; `withheld` lists both.
-- `test_wrong_requests_are_refused_and_make_nothing`, parametrized over the kinds and readers of criterion 9;
-  `test_a_second_report_while_one_is_saved_is_refused` (hold `RecordingWriter.frame` on a `threading.Event`, as
-  tests/test_clips.py holds a write); `test_a_hundred_waiting_reports_refuse_another`; `test_no_picture_is_refused`;
-  `test_a_picture_two_and_a_half_seconds_old_is_refused` (criterion 9): each answers `refused` with its text and leaves
-  `reports/` as it was.
-- `test_a_report_that_cannot_be_written_fails_and_leaves_nothing` (criterion 10, `caplog` has the traceback).
-- `test_each_report_adds_one_line_to_the_events_file` (saved, failed, refused; fields in order; no value from the picture
-  in the line, checked by the level's digits not being in it) and `test_a_report_is_saved_when_the_events_file_cannot_be_written`
-  (the events path made a folder first) (criterion 11).
+Done when tests/test_readings_file.py passes with the rest.
+
+## Step 3: the collector saves reports (the riskiest change, isolated)
+
+`leafpeek/host/collecting.py`:
+
+- Constants: `REPORTS = "reports"` (beside `tasks/` in the data folder), `MOST_REPORTS = 100`, `FRESH = KEPT_FOR` (from
+  loop.py), `ABOUT = re.compile(r"[a-z][a-z-]{0,19}")`, `READER = re.compile(r"[a-z][a-z0-9_]{0,39}")`, `MOST_READERS = 20`,
+  `READINGS = "readings.json"`, `TRIES = 5`, `PAUSE = 0.1`. `KINDS` gains `report`.
+- `__init__`: `self.reports = folder.parent / REPORTS` (worked out once, as `folder`), `self._engine = None`,
+  `self._saving: threading.Thread | None = None`. `read_from(engine)` sets `_engine`.
+- `ask`: right after the kind check, `if kind == "report": return self._save_miss(message, answer)`, so the task, amount and
+  seconds checks are untouched.
+- `_save_miss(message, answer)`: every check uses `fullmatch`. The refusals of the spec, in its order and with its texts (the
+  age with one decimal: `f"{age:.1f}"`). Then, under `_lock`: the name (`report-<about>-<%Y%m%d-%H%M%S>`, `-2`, `-3` … while
+  the folder exists), and the writer made at once by `RecordingWriter(path, notes=f"report {about}", start=kept.time)`:
+  `FileExistsError` refuses with the error and removes nothing; another `OSError` removes the folder only if it did not exist
+  before this call, and answers `failed`. Then a thread `leafpeek report`: `with writer: writer.frame(Frame(...))`, then
+  `readings.json.new` written and `replace`d, the `replace` tried once more after `PAUSE` on `OSError`. On any exception:
+  the writer is closed (it is, by `with`), then `_remove(path)`, `log.exception`, `failed`. Every outcome with a valid
+  `about` writes its line through `_line` under `_lock` before `answer`; `text` cut as in `_note`.
+- `_remove(path)`: `shutil.rmtree(path)` tried up to `TRIES` times, `PAUSE` apart; after the last, if `path` still exists, a
+  warning names it. Returns nothing; the line's `folder` is `str(path) if path.is_dir() else ""`, read afterwards.
+- `join(timeout)`: joins `_saving`. `end()` also calls `join(2)`.
+- `_line`'s docstring: replace "another copy of LeafPeek appending at the same time cannot overwrite it" with the spec's
+  decision 7 (whole lines, and a result kept with its complete line, within one program; no promise across programs, since
+  `O_APPEND` is not atomic on Windows, CPython issue 86772; lines end in CRLF on Windows).
+
+Tests, tests/test_collecting.py (a `TaskCollector(clips, tmp_path / "tasks")` with `read_from` given a fake engine whose
+`_kept_picture()` returns a `KeptPicture` from a real `Engine.process`, its `at` set as each test needs; every test joins the
+collector before it ends, since tests/conftest.py fails a test whose threads still run):
+
+- `test_a_report_is_a_recording_of_the_picture_with_its_readings` (criterion 7).
+- `test_wrong_report_requests_are_refused_and_make_nothing`, parametrized over criterion 9's `about` values (including
+  `"level\n"`) and readers; `test_a_report_without_an_engine_is_refused`; `test_a_second_report_while_one_is_saved_is_refused`
+  (hold `RecordingWriter.frame` on a `threading.Event`, as tests/test_clips.py holds a write);
+  `test_a_hundred_waiting_reports_refuse_another`; `test_no_kept_picture_is_refused`;
+  `test_an_old_picture_is_refused_with_its_age` (2.5 s: the text holds `2.5 seconds old`). Each leaves `reports/` as it was.
+- `test_a_report_that_cannot_be_written_fails_and_leaves_nothing` (criterion 10, `caplog` has the traceback);
+  `test_a_folder_that_resists_removal_is_retried` (`shutil.rmtree` patched to raise `PermissionError` twice, then the real
+  one: the folder is gone); `test_a_folder_never_removed_is_named_in_the_log_and_the_line` (always raises: the warning names
+  it, the line's `folder` is its path); `test_a_folder_that_already_exists_is_refused_and_left_alone` (`FileExistsError`
+  from the writer: a file placed inside beforehand is still there); `test_a_rename_that_fails_once_is_retried` (`Path.replace`
+  patched to fail the first time: `saved`).
+- `test_each_report_adds_one_line_to_the_events_file` (criterion 11): for saved, failed and refused, parse the new line with
+  `json.loads`; `list(line) == ["time", "event", "about", "status", "name", "folder", "text"]`; each of `event`, `about`,
+  `status`, `name`, `folder`, `text` equals its expected value (name and folder from the answer and `tmp_path`, text from the
+  answer); `datetime.fromisoformat(line["time"]).utcoffset() is not None`. No search for digits.
+  `test_a_report_s_long_text_is_cut` (a failure whose error is 400 letters: `len(text) == 300`);
+  `test_a_report_is_saved_when_the_events_file_cannot_be_written` (the events path made a folder first);
+  `test_a_bad_about_writes_no_line`.
+- `test_a_report_never_lands_between_a_result_and_its_complete_line` (criterion 12): hold a task capture's `told` callback
+  until a report has been asked for and is waiting on `_lock`, then release; the file's lines are result, complete, report
+  or report, result, complete.
 - `test_a_report_s_name_is_numbered_within_one_second` (two reports with a fixed `datetime`).
 
-Every test joins the reporter's thread before it ends (tests/conftest.py fails a test whose threads still run).
+Done when tests/test_collecting.py and tests/test_development.py pass.
 
-Done when: tests/test_reporting.py passes with the rest.
+## Step 4: the host turns keeping on and hands over the engine
 
-## Step 4: the host gives the Debugger leave to report
+`leafpeek/host/host.py`: `Engine(..., keep_last_picture=collector is not None)`; after it, `read_from = getattr(collector,
+"read_from", None)`, called with `self.engine` when not None. Nothing else in the host or plugins.py changes.
 
-- `leafpeek/host/plugins.py`: `Manifest.reports: bool = field(default=False, compare=False)` with a comment like `collects`'
-  (:63-65). `_Process.__init__` takes `reports_folder: Path | None` and `on_report`; `hello["reports_folder"]` when given;
-  `_read` passes a `report` dict to `on_report` beside `collect` (:323-324). `Running.__init__` and `Plugins.__init__` take
-  `reporter: Any = None`; `Running.step` passes `self._reporter.folder` and `self._report` when
-  `self.manifest.reports and self._reporter is not None`; `Running._report` is `_collect`'s twin (:549-556), with its own
-  warn-once flag and the spec's warning text.
-- `leafpeek/host/host.py`: after `_allow_development`, when `collector is not None`:
-  `self._reporter = Reporter(self.engine, self.folder / "reports", getattr(collector, "events_file", None))` (made after
-  the engine, so the `Plugins` call moves below it if needed), and `_allow_reports(manifests)` gives `reports=True` to the
-  manifest whose `folder` is `Path(leafpeek.plugins.__file__).parent / "debugger"`. `Plugins(..., reporter=self._reporter)`.
-- New test plugin `tests/plugins/reporter/main.py`, like tests/plugins/collector/main.py: writes its `hello` to
-  `hello.json`, sends one `report` (`kind` `level`, `readers` `["level_badge"]`) at its first `state`, and appends each
-  `reported` to `reported.jsonl`.
+Tests, tests/test_host.py (criterion 13), built as `test_only_plugins_in_the_development_folder_may_collect` (:573):
 
-Tests:
+- `test_a_development_host_keeps_the_last_picture_and_gives_the_collector_its_engine`: a fake collector with `read_from`
+  records its argument (`is host.engine`), and `host.engine._keep` is True; a Host without a collector: False.
+- `test_a_renamed_copy_of_the_development_plugin_among_the_player_s_plugins_gets_no_leave`: copy
+  `leafpeek/devtools/development` to `tmp_path / "plugins" / "devcopy"` with its `plugin.yaml` given another title; a Host
+  with that plugins folder, a development folder and a fake collector: the copy's manifest has `collects` False, the real
+  one's True.
 
-- tests/test_plugins.py: `test_a_plugin_allowed_to_report_is_answered_and_told_the_reports_folder` (a `Manifest` of the
-  test plugin with `reports=True` and a fake reporter that answers `saved`); `test_only_a_plugin_with_leave_may_report`
-  (without leave: the fake reporter is never asked, no `reports_folder` in `hello`, one warning in `caplog` for two
-  requests); `test_a_yaml_cannot_give_a_plugin_leave_to_report` (as :879).
-- tests/test_host.py: `test_only_the_debugger_that_comes_with_leafpeek_may_report_in_development_mode` (a Host with a
-  development folder and a fake collector: the built-in debugger's manifest has `reports`, no other has; a Host without a
-  collector: none has, and it has no reporter), as `test_only_plugins_in_the_development_folder_may_collect` (:573) is
-  built.
+Done when these and all of tests/test_host.py, tests/test_plugins.py and tests/test_run.py pass.
 
-(Criterion 13.) Done when these and all of tests/test_plugins.py, tests/test_host.py and tests/test_run.py pass.
+## Step 5: the Development panel's menu
 
-## Step 5: the Debugger's menu
+- New `leafpeek/devtools/development/menu.py`: `KINDS`, a tuple of `(id, button text, readers)` in the spec's order;
+  `REPORT_DELAY = 5`; `class Menu` with `level` (`closed`, `report`, `kinds`, `counting`, `saving`), `due`, `chosen`, `send`;
+  `rows(now, blocked)` returning the spec's rows for its level (`blocked`: a task capture counts down, so `[Report]` does
+  nothing), the kinds four to a row; actions `open`, `unrecognized`, `back`, `choose(kind)` (one bound action per kind
+  button), `cancel`; `tick(now)` sends the `collect` once when due and goes to `saving`; `busy` (counting or saving);
+  `answered()` back to closed.
+- `leafpeek/devtools/development/tasks.py`, `Panel`: a `menu = Menu()` sharing `send`; `rows` puts `menu.rows(now,
+  self.due is not None)` first whenever `self.results is not None`, including the "No collection tasks" and "No tasks folder"
+  cases; Capture and Start Recording are not drawn while `menu.busy`; `tick` also ticks the menu; `answered` for `kind`
+  `report` calls `menu.answered()`, sets `answer` (red for refused or failed) and returns before the task counts.
+  `main.py`: `DevelopmentPlugin.receive` keeps the menu's `send` when it remakes the panel at `hello`. Nothing else.
 
-- New `leafpeek/plugins/debugger/report.py`: `KINDS`, a tuple of `(id, button text, readers)` in the spec's table order;
-  `class Menu` with `level` (`closed`, `report`, `kinds`, `counting`, `saving`), `due`, `chosen`, `answer`, `send`,
-  `allowed` (set from `hello`); `rows(now, delay)` returning the spec's rows for its level (none when not `allowed`), the
-  kind buttons four to a row, and the answer row under `[Report]` for `SHOWN` = 10 seconds in green or red; actions
-  `open`, `unrecognized`, `back`, `choose(kind)` (one bound action per kind button), `cancel`; `tick(now)` sends
-  `{"type": "report", "kind": id, "readers": [...]}` once when due and goes to `saving`; `answered(message, now)` for a
-  `reported`.
-- `leafpeek/plugins/debugger/main.py`: `class DebuggerPlugin(Plugin)` with a `menu`, overriding `receive` for `hello`
-  (`menu.allowed = isinstance(message.get("reports_folder"), str)`, then the kit's own handling) and `reported`
-  (`menu.answered`, then `_send_drawing()`), and `report(message)` printing it to `self._out`, as `DevelopmentPlugin.collect`
-  does (leafpeek/devtools/development/main.py:26-27). `plugin = DebuggerPlugin()`, the rest of the module unchanged. `draw`
-  calls `plugin.menu.tick(state.time)` and puts `plugin.menu.rows(state.time, plugin.settings.get("report_delay", 5))`
-  first. `SETTINGS` stays the seven `show_` settings.
-- `leafpeek/plugins/debugger/plugin.yaml`: `report_delay: {type: integer, default: 5, minimum: 0, maximum: 30, description:
-  "Seconds counted down before a report's picture is taken, to put the mouse where it should be (development mode only)."}`
+Tests, tests/test_development.py:
 
-Tests, tests/test_debugger.py:
-
-- `test_without_leave_to_report_the_drawing_is_as_before` (criterion 1: the same made state drawn by a plugin with and
-  without `menu.allowed` differs only by the menu rows, and with `allowed` False not at all).
+- `test_without_a_tasks_folder_the_panel_is_as_before` (criterion 1: rows for a panel without `results` equal today's,
+  compared with the rows listed in the test); `test_the_menu_is_first_even_with_no_tasks`.
 - `test_the_menu_steps_through_its_levels_with_back` (criterion 2).
-- `test_a_report_is_asked_for_after_the_countdown`, `test_cancel_asks_for_nothing`, `test_no_delay_asks_at_once`
-  (criterion 3, with a list as `send`).
-- `test_the_answer_is_shown_for_ten_seconds_in_its_colour` (criterion 4).
-- `test_every_reader_that_comes_with_leafpeek_is_named_by_a_kind` (criterion 5: the union of `KINDS` readers equals the
-  reader names of `BUILT_IN_EXTENSIONS`).
-- `test_a_hello_with_a_reports_folder_opens_the_menu` and `test_a_reported_message_reaches_the_menu` (through
-  `plugin.receive`).
-- `test_the_report_delay_setting_is_declared` (criterion 14: plugin.yaml's entry).
+- `test_a_report_is_asked_for_after_the_countdown`, `test_cancel_asks_for_nothing`,
+  `test_no_capture_or_recording_button_while_a_report_counts_down_or_saves` (criterion 3, with a list as `send`).
+- `test_a_report_s_answer_is_shown_and_counts_nothing` (criterion 4).
+- `test_every_reader_that_comes_with_leafpeek_is_named_by_a_kind` (criterion 5).
+- `test_a_development_host_shows_report_and_passes_a_report_to_the_collector` (criterion 14): a `leafpeek.Host(PushInput(),
+  tmp_path / "data", development=REPOSITORY / "leafpeek" / "devtools", collector=FakeCollector(...))` whose fake collector
+  answers `collected` `saved`; step the host with pushed observations until the Development panel shows `Report`; click
+  Report, Unrecognized element and Level; push observations whose times pass the 5-second countdown; the fake collector got
+  one `collect` with `kind` `report` and `about` `level`, and the panel shows the answer. Built like
+  `test_the_development_plugin_runs_draws_its_panel_and_ends_a_leftover_recording` (:428) and the process tests of
+  tests/test_host_process.py; the host is closed in a `finally`.
 
-Done when: tests/test_debugger.py and tests/test_host_process.py (which runs the real Debugger) pass.
+Done when tests/test_development.py, tests/test_tasks.py and tests/test_host_process.py pass.
 
 ## Step 6: the records
 
-- `printf '%s' "<the spec's description>" | tcw capabilities add tools/development-reports` with the name, status
-  Supported and subject `leafpeek.taxonomy/diagnostics` (then `tcw capabilities set` for fields `add` does not take).
+- `printf '%s' "<the spec's description>" | tcw capabilities add tools/development-reports` with the name, status Supported
+  and subjects `leafpeek.taxonomy/recording-and-replay` and `leafpeek.taxonomy/diagnostics`.
 - `printf '%s' "<the spec's description>" | tcw taxonomy add "Report" --parent leafpeek.taxonomy/frame/recording`.
 
 Done when `tcw capabilities show leafpeek.capabilities/tools/development-reports` and `tcw taxonomy show
@@ -183,31 +184,35 @@ leafpeek.taxonomy/frame/recording/report` print them, and `tcw validate` is clea
 
 ## Step 7: Documentation Sync
 
-The project declares no `work.documentation`, and AGENTS.md and CLAUDE.md have no Documentation Sync entries; the standing
-rules are "keep docs/design.md up to date when a decision changes" and "keep the taxonomy and capabilities up to date"
-(step 6). These fire:
+The project declares no `work.documentation`; the standing rules are "keep docs/design.md up to date when a decision
+changes" and "keep the taxonomy and capabilities up to date" (step 6). These fire (criterion 15):
 
-- `docs/recordings.md`: a new part **"Reports"** after "Collection tasks": how the owner files one (development mode, the
-  Debugger's Report menu, `report_delay`); where it is (`reports/report-<kind>-<time>/`, a recording of one picture with
-  `readings.json`); what `readings.json` holds, field by field as in the spec; that other players' words are `"withheld"`;
-  that LeafPeek never deletes reports and refuses the 101st; what an agent does on a `report` line (look at the picture and
+- `docs/recordings.md`: a new part **"Reports"** after "Collection tasks": the owner plays with `LEAFPEEK_DEVELOPMENT=1` on
+  both computers (the PowerShell form too) so the button is there; how to file one (Report, Unrecognized element, the kind,
+  5 seconds to put the mouse where it should be, Cancel); where it is (`reports/report-<about>-<time>/`, a recording of one
+  picture with `readings.json`); `readings.json` field by field; other players' words `"withheld"`; never deleted by
+  LeafPeek, the 101st refused; a folder there without `readings.json` is a failed report to delete; agents watch
+  `tasks/events.jsonl` whenever the owner plays in development mode, and at the start of each session list `reports/` and
+  handle any report missed; the session on the computer where the report was made handles it (look at the picture and
   `readings.json`, find why the kind's readers did not read it, note it in the work item that covers that reader or file a
-  new one, cut any crop a test needs with names blurred, then delete the report folder and say so, as for task results); and
-  that a report folder never enters the repository. In "Watching for results", "The lines" and "On each line" gain the
-  `report` line.
-- `docs/design.md`: 12.5, after the Development plugin's paragraph, the `report` and `reported` messages, `reports_folder`,
-  and the leave only for the Debugger that comes with LeafPeek in development mode, with the reasons (decided 2026-12-13);
-  14.2, after the task results (:1650-1656), the `reports/` folder, never counted or deleted by the screenshot limit;
-  14.5, one sentence: a report's `readings.json` withholds other players' words (`WITHHELD` in leafpeek/host/reporting.py)
-  and the report stays in the data folder.
-- `docs/plugins.md`: the Debugger's row of the table (:9) gains "and, in development mode, a Report menu"; the settings
-  paragraph (:108-114) says the seven `show_` settings are `true` at first and adds `report_delay`; the sentence on `collect`
-  (:194) gains that `report` is honoured only from the Debugger in development mode.
-- `AGENTS.md` and `CLAUDE.md` (line 30 of each): "…watch `tasks/events.jsonl` in the data folder to process each result as
-  it arrives, and each report filed from the Debugger (docs/recordings.md, "Watching for results" and "Reports")."
+  new one, cut any crop a test needs with names blurred, then delete the report folder and say so); a report folder never
+  enters the repository. In "Watching for results": "Watching" no longer says "while a task waits" only; "The lines" gains
+  the report line, says lines end in CRLF on Windows and readers strip line ends, and that lines are whole within one
+  LeafPeek (one runs per computer); "On each line" gains `report`.
+- `docs/design.md`: 12.5, the Development plugin's paragraph (:1391-1410): `collect` gains the kind `report` (`about`,
+  `readers`), the engine's kept picture is only for development mode, the Report menu is there rather than in the Debugger
+  (decided 2026-12-13, with the reason); 14.2 (:1652-1656): the `reports/` folder, never counted or deleted by the screenshot
+  limit; 14.5: one sentence, a report's `readings.json` withholds other players' words (`WITHHELD` in
+  leafpeek/host/readings_file.py) and the report stays in the data folder.
+- `docs/plugins.md` (:194): the `collect` sentence gains the kind `report`.
+- `README.md` (:165): the development paragraph gains the Report menu and "start it this way whenever you play, on both
+  computers".
+- `AGENTS.md` and `CLAUDE.md` (the sentence on `tasks/events.jsonl`, line 30 of CLAUDE.md): "…to process each result as it
+  arrives, and each report the owner files, whenever the owner plays in development mode (docs/recordings.md, "Watching for
+  results" and "Reports")."
 
-Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n "report_delay" docs/plugins.md` and
-`grep -n "Reports" AGENTS.md CLAUDE.md` each find their lines (criterion 15).
+Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n "CRLF" docs/recordings.md` and `grep -n
+"Reports" AGENTS.md CLAUDE.md` each find their lines.
 
 ## Step 8: checks
 
@@ -215,24 +220,24 @@ Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n 
 
 ## Verification beyond the tests
 
-- **Windows.** The Windows session (`lp-win`) pulls and runs `.venv\Scripts\pytest tests/test_reporting.py
-  tests/test_collecting.py tests/test_engine.py tests/test_plugins.py tests/test_host.py tests/test_debugger.py`, for
-  removing a half-written report folder and appending on Windows; noted in the implement round.
-- **The game**, by the owner at the end with the other QA: the QA plan's scenarios 1 to 7,
-  on the Mac and on Windows. Not testable here: that the picture saved has no overlay drawings, and that clicking the menu
-  never takes the keyboard from the game (scenario 1).
+- **Windows.** The Windows session (`lp-win`) pulls and runs `.venv\Scripts\pytest tests/test_collecting.py
+  tests/test_readings_file.py tests/test_engine.py tests/test_host.py tests/test_development.py tests/test_plugins.py
+  tests/test_os_boundary.py tests/test_host_process.py`, for removing a half-written report folder, renaming
+  `readings.json.new`, appending with CRLF, and the plugin process on Windows; noted in the implement round.
+- **The game**, by the owner at the end with the other QA: the QA plan's scenarios on the Mac and on Windows. Not testable
+  here: that the picture saved has no overlay drawings, that clicking the menu never takes the keyboard from the game, and
+  how old the newest picture is at 4K on Windows.
 - **The owner's first real report**: the 48 that was not read on Windows (the request's origin) is the natural first one;
-  the agent processing it follows docs/recordings.md "Reports".
+  the Windows session processes it following docs/recordings.md, "Reports".
 
 ## Traceability
 
 | Spec criterion | Step |
 |---|---|
-| 1-5 | 5 |
-| 6 | 2 |
-| 7-11 | 3 |
-| 12 | 1 |
+| 1-5, 14 | 5 |
+| 6 | 1 |
+| 7, 8 | 2, 3 |
+| 9-12 | 3 |
 | 13 | 4 |
-| 14 | 5, 7 |
-| 15 | 7 |
+| 15 | 3 (docstring), 7 |
 | 16 | 8 |

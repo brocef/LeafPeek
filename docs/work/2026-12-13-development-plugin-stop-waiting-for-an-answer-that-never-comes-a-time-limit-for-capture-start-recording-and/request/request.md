@@ -1,0 +1,15 @@
+# A time limit for the Development plugin's waiting state
+
+The Development plugin's panel waits for the host's `collected` answer after a task capture, a Start Recording and (with the
+Report menu item, leafpeek.work/2026-12-13-debugger-plugin-a-report-menu-that-captures-the-screen-with-what-leafpeek-read-for-things-it-failed-to)
+a report. If that answer never comes (the host lost it, or the plugin was started again in between), the panel stays in its
+waiting state for ever: "starting the recording", or "Saving the report…", with no way out except turning the plugin off
+and on (leafpeek/devtools/development/tasks.py, `Panel.recording`, `Panel.answered`).
+
+Asked for: after a time without an answer (longer than any save takes; a recording's own longest time plus a margin), the
+panel leaves the waiting state and shows a red line saying no answer came, so the owner can try again. A late answer that
+arrives afterwards is still shown and counted.
+
+## Origin
+
+Spec review round 1 of the Report menu item, 2026-12-13 (orchestrator's decision J).
