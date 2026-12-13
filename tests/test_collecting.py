@@ -382,3 +382,326 @@ def test_a_text_longer_than_three_hundred_letters_is_cut(collector, tmp_path):
     collector._note("t", "capture", "refused", "", "y" * 1000, 1)
     (line,) = events(tmp_path)
     assert len(line["text"]) == 300 and line["text"].endswith("…")
+
+
+# Reports (docs/recordings.md, "Reports")
+
+class FakeEngine:
+    """Hands out a kept picture as the engine's `_kept_picture` would, or None with the time of the newest picture."""
+
+    def __init__(self, kept=None, newest=None):
+        self.kept, self.newest = kept, newest
+
+    def _kept_picture(self):
+        return self.kept
+
+    def _newest_picture_at(self):
+        return self.newest
+
+
+@pytest.fixture
+def kept():
+    from test_readings_file import kept_picture
+    return kept_picture()
+
+
+@pytest.fixture
+def reporter(collector, kept):
+    collector.read_from(FakeEngine(kept))
+    yield collector
+    collector.join(10)
+
+
+def report(collector, about="level", readers=("level_badge",), wait=True):
+    """Asks for a report and waits for it; the answers."""
+    answers = []
+    collector.ask({"type": "collect", "kind": "report", "about": about,
+                   "readers": list(readers) if isinstance(readers, tuple) else readers}, answers.append)
+    if wait:
+        collector.join(10)
+    return answers
+
+
+def reports(tmp_path):
+    folder = tmp_path / "reports"
+    return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+
+
+def test_a_report_is_a_recording_of_the_picture_with_its_readings(reporter, kept, tmp_path):
+    from leafpeek.frames import pictures
+    (answer,) = report(reporter)
+    (name,) = reports(tmp_path)
+    assert name.startswith("report-level-") and answer["name"] == name
+    assert (answer["type"], answer["task"], answer["kind"], answer["status"]) == ("collected", "", "report", "saved")
+    folder = tmp_path / "reports" / name
+    entries = list(recording.read_entries(folder))
+    assert entries[0]["notes"] == "report level" and [e["type"] for e in entries[1:]] == ["frame"]
+    assert (pictures.read(folder / entries[1]["file"]) == kept.pixels).all()
+    dump = json.loads((folder / "readings.json").read_text(encoding="utf-8"))
+    assert list(dump) == ["format", "about", "readers", "created", "leafpeek", "font_set", "pictures_from", "picture", "values",
+                          "completed", "areas", "accepted", "withheld"]
+    assert dump["values"]["level"]["value"] == kept.readings["level"].value == 41
+    assert dump["areas"]["level_badge"]["x"] == kept.areas["level_badge"].x
+    read = sum(v["value"] is not None for v in dump["values"].values())
+    assert answer["text"] == f"saved {name}: {read} values read, {len(dump['values']) - read} not read"
+    assert sorted(p.name for p in folder.iterdir()) == ["frames", "readings.json", "recording.jsonl"]
+
+
+WRONG = [
+    ({"about": "Level"}, "a report's kind must be lowercase letters and -, at most 20"),
+    ({"about": ""}, "a report's kind must be lowercase letters and -, at most 20"),
+    ({"about": "level\n"}, "a report's kind must be lowercase letters and -, at most 20"),
+    ({"about": "a" * 21}, "a report's kind must be lowercase letters and -, at most 20"),
+    ({"about": 7}, "a report's kind must be lowercase letters and -, at most 20"),
+    ({"readers": "level_badge"}, "readers must be a list of at most 20 reader names"),
+    ({"readers": ["r"] * 21}, "readers must be a list of at most 20 reader names"),
+    ({"readers": ["Level_badge"]}, "readers must be a list of at most 20 reader names"),
+    ({"readers": [None]}, "readers must be a list of at most 20 reader names"),
+]
+
+
+@pytest.mark.parametrize(("change", "text"), WRONG)
+def test_wrong_report_requests_are_refused_and_make_nothing(reporter, tmp_path, change, text):
+    message = {"about": "level", "readers": ["level_badge"], **change}
+    assert report(reporter, **message) == [{"type": "collected", "task": "", "kind": "report", "status": "refused", "name": "",
+                                            "text": text}]
+    assert reports(tmp_path) == []
+
+
+def test_a_report_without_an_engine_is_refused(collector, tmp_path):
+    (answer,) = report(collector)
+    assert (answer["status"], answer["text"]) == ("refused", "this LeafPeek keeps no picture for reports")
+    assert reports(tmp_path) == []
+
+
+def hold_frames(monkeypatch):
+    """Holds every recording's frame write until the event is set."""
+    held, real = threading.Event(), recording.RecordingWriter.frame
+
+    def frame(self, *args, **kwargs):
+        held.wait(5)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
+    return held
+
+
+def test_a_second_report_while_one_is_saved_is_refused(reporter, tmp_path, monkeypatch):
+    held = hold_frames(monkeypatch)
+    assert report(reporter, wait=False) == []
+    (answer,) = report(reporter, about="map", readers=["minimap"], wait=False)
+    assert (answer["status"], answer["text"]) == ("refused", "a report is still being saved")
+    held.set()
+    reporter.join(10)
+    assert len(reports(tmp_path)) == 1 and reports(tmp_path)[0].startswith("report-level-")
+
+
+def test_a_hundred_waiting_reports_refuse_another(reporter, tmp_path):
+    for n in range(100):
+        (tmp_path / "reports" / f"report-old-{n}").mkdir(parents=True)
+    (answer,) = report(reporter)
+    assert (answer["status"], answer["text"]) == (
+        "refused", f"100 reports are waiting in {tmp_path / 'reports'}; process or delete some first")
+    assert len(reports(tmp_path)) == 100
+
+
+def test_no_kept_picture_is_refused(collector, tmp_path):
+    collector.read_from(FakeEngine())
+    (answer,) = report(collector)
+    assert (answer["status"], answer["text"]) == ("refused", "there is no picture of the game from the last 2 seconds")
+    assert reports(tmp_path) == []
+
+
+def test_an_old_picture_is_refused_with_its_age(collector, tmp_path):
+    import time
+    collector.read_from(FakeEngine(newest=time.monotonic() - 2.5))
+    (answer,) = report(collector)
+    assert (answer["status"], answer["text"]) == (
+        "refused", "the newest picture of the game is 2.5 seconds old; a report needs one from the last 2 seconds")
+    assert reports(tmp_path) == []
+
+
+def test_a_report_that_cannot_be_written_fails_and_leaves_nothing(reporter, tmp_path, monkeypatch, caplog):
+    def full(*_, **__):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(recording.RecordingWriter, "frame", full)
+    (answer,) = report(reporter)
+    assert answer["status"] == "failed" and answer["text"] == f"{answer['name']} could not be saved: the disk is full"
+    assert reports(tmp_path) == []
+    assert any(r.exc_info and "could not be saved" in r.getMessage() for r in caplog.records)
+
+
+def test_a_folder_that_resists_removal_is_retried(reporter, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+    tries, real = [], shutil.rmtree
+
+    def rmtree(path, *args, **kwargs):
+        tries.append(path)
+        if len(tries) <= 2:
+            raise PermissionError("in use")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(collecting.shutil, "rmtree", rmtree)
+    monkeypatch.setattr(recording.RecordingWriter, "frame", lambda *_: (_ for _ in ()).throw(OSError("full")))
+    (answer,) = report(reporter)
+    assert answer["status"] == "failed" and len(tries) == 3 and reports(tmp_path) == []
+    (line,) = events(tmp_path)
+    assert line["folder"] == ""
+
+
+def test_a_folder_never_removed_is_named_in_the_log_and_the_line(reporter, tmp_path, monkeypatch, caplog):
+    from leafpeek.host import collecting
+
+    def rmtree(path, *args, **kwargs):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(collecting.shutil, "rmtree", rmtree)
+    monkeypatch.setattr(recording.RecordingWriter, "frame", lambda *_: (_ for _ in ()).throw(OSError("full")))
+    (answer,) = report(reporter)
+    path = tmp_path / "reports" / answer["name"]
+    assert answer["status"] == "failed" and path.is_dir()
+    assert any(r.levelname == "WARNING" and str(path) in r.getMessage() for r in caplog.records)
+    (line,) = events(tmp_path)
+    assert line["folder"] == str(path)
+
+
+def test_a_folder_that_already_exists_is_refused_and_left_alone(reporter, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+    real = collecting.os.mkdir
+
+    def mkdir(path, *args, **kwargs):
+        if not str(path).rsplit("/", 1)[-1].rsplit("\\", 1)[-1].startswith("report-"):
+            return real(path, *args, **kwargs)
+        real(path)
+        (collecting.Path(path) / "theirs.txt").write_text("keep", encoding="utf-8")
+        raise FileExistsError(f"[Errno 17] File exists: '{path}'")
+
+    monkeypatch.setattr(collecting.os, "mkdir", mkdir)
+    (answer,) = report(reporter)
+    monkeypatch.undo()
+    assert answer["status"] == "refused" and answer["name"] == "" and "already there" in answer["text"]
+    (name,) = reports(tmp_path)
+    assert [p.name for p in (tmp_path / "reports" / name).iterdir()] == ["theirs.txt"]
+
+
+def test_a_header_that_cannot_be_written_fails_and_leaves_nothing(reporter, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+
+    def header(*_, **__):
+        raise OSError("cannot write the header")
+
+    monkeypatch.setattr(collecting, "RecordingWriter", header)
+    (answer,) = report(reporter)
+    assert answer["status"] == "failed" and "cannot write the header" in answer["text"] and reports(tmp_path) == []
+
+
+def test_a_rename_that_fails_once_is_retried(reporter, tmp_path, monkeypatch):
+    from pathlib import Path
+    real, tries = Path.replace, []
+
+    def replace(self, target):
+        tries.append(self.name)
+        if len(tries) == 1:
+            raise PermissionError("held by another program")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    (answer,) = report(reporter)
+    assert answer["status"] == "saved" and tries == ["readings.json.new"] * 2
+    assert (tmp_path / "reports" / answer["name"] / "readings.json").exists()
+
+
+def test_a_slow_report_does_not_hold_the_lock(clips, reporter, tmp_path, monkeypatch):
+    held = hold_frames(monkeypatch)
+    clips.run(1)
+    assert report(reporter, wait=False) == []
+    asked = threading.Thread(target=lambda: ask(reporter, type="collect", task="t", kind="capture"))
+    asked.start()
+    asked.join(2)
+    still = asked.is_alive()
+    held.set()
+    asked.join(5)
+    wait(clips)
+    reporter.join(10)
+    assert not still
+
+
+def test_each_report_adds_one_line_to_the_events_file(reporter, kept, tmp_path, monkeypatch):
+    saved = report(reporter)[0]
+    refused = report(reporter, readers="x")[0]
+    monkeypatch.setattr(recording.RecordingWriter, "frame", lambda *_: (_ for _ in ()).throw(OSError("full")))
+    failed = report(reporter, about="map", readers=["minimap"])[0]
+    lines = (tmp_path / "tasks" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3
+    expected = [("level", saved, str(tmp_path / "reports" / saved["name"])), ("level", refused, ""), ("map", failed, "")]
+    for text, (about, answer, folder) in zip(lines, expected):
+        line = json.loads(text)
+        assert list(line) == ["time", "event", "about", "status", "name", "folder", "text"]
+        assert datetime.fromisoformat(line["time"]).utcoffset() is not None
+        assert (line["event"], line["about"], line["status"], line["name"], line["folder"], line["text"]) == (
+            "report", about, answer["status"], answer["name"], folder, answer["text"])
+    assert [json.loads(t)["status"] for t in lines] == ["saved", "refused", "failed"]
+
+
+def test_a_report_s_long_text_is_cut(clips, kept, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+    deep = tmp_path / ("d" * 150) / ("e" * 150)
+    collector = TaskCollector(clips, deep / "tasks")
+    collector.read_from(FakeEngine(kept))
+    monkeypatch.setattr(collecting.shutil, "rmtree", lambda *_, **__: (_ for _ in ()).throw(PermissionError("in use")))
+    monkeypatch.setattr(recording.RecordingWriter, "frame", lambda *_: (_ for _ in ()).throw(OSError("z" * 400)))
+    (answer,) = report(collector)
+    (line,) = [json.loads(t) for t in (deep / "tasks" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    path = deep / "reports" / answer["name"]
+    assert len(line["text"]) == 300 and line["text"].endswith("…") and len(answer["text"]) > 300
+    assert line["folder"] == str(path) and len(line["folder"]) > 300
+
+
+def test_a_report_is_saved_when_the_events_file_cannot_be_written(reporter, tmp_path):
+    (tmp_path / "tasks" / "events.jsonl").mkdir(parents=True)
+    (answer,) = report(reporter)
+    assert answer["status"] == "saved" and (tmp_path / "reports" / answer["name"] / "readings.json").exists()
+
+
+def test_a_bad_about_writes_no_line(reporter, tmp_path):
+    report(reporter, about="Level")
+    assert events(tmp_path) == []
+
+
+def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, reporter, tmp_path):
+    clips.run(1)
+    real, in_result, go = reporter._line, threading.Event(), threading.Event()
+
+    def line(fields):
+        real(fields)
+        if fields["event"] == "result":
+            in_result.set()
+            go.wait(5)
+
+    reporter._line = line
+    ask(reporter, type="collect", task="t", kind="capture", amount=1)
+    assert in_result.wait(5)
+    asking = threading.Thread(target=lambda: report(reporter, wait=False))
+    asking.start()
+    asking.join(0.3)
+    waiting = asking.is_alive()  # the report waits for the lock that the result holds
+    go.set()
+    asking.join(5)
+    wait(clips)
+    reporter.join(10)
+    assert waiting and [e["event"] for e in events(tmp_path)] == ["result", "complete", "report"]
+
+
+def test_a_report_s_name_is_numbered_within_one_second(reporter, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+
+    class Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 13, 15, 4, 5, tzinfo=tz)
+
+    monkeypatch.setattr(collecting, "datetime", Fixed)
+    first, second = report(reporter)[0], report(reporter)[0]
+    assert (first["name"], second["name"]) == ("report-level-20261213-150405", "report-level-20261213-150405-2")
+    assert reports(tmp_path) == ["report-level-20261213-150405", "report-level-20261213-150405-2"]

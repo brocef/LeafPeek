@@ -1,4 +1,5 @@
-"""Collecting recordings and captures for collection tasks, as the Development plugin asks (docs/recordings.md, "Collection tasks").
+"""Collecting recordings and captures for collection tasks, and reports of what LeafPeek failed to read, as the Development plugin
+asks (docs/recordings.md, "Collection tasks" and "Reports").
 
 Only `leafpeek run` with LEAFPEEK_DEVELOPMENT=1 makes a collector, and the host passes it requests only from the Development plugin
 (design section 12.5). Nothing here imports from `leafpeek/devtools/`, which a packaged release leaves out."""
@@ -9,23 +10,37 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
+import time
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from leafpeek.engine.loop import KEPT_FOR, KeptPicture
 from leafpeek.frames.clips import Clips
-from leafpeek.frames.recording import read_entries
+from leafpeek.frames.recording import RecordingWriter, read_entries
+from leafpeek.host.readings_file import counted, readings_file
+from leafpeek.platform.base import Frame
 
 log = logging.getLogger("leafpeek")
 TASK = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")  # a task's id: no `/`, `.` or `..`, so it cannot lead out of the tasks folder
 LONGEST = 600  # seconds one task recording may last: about 3 GB, at about 300 MB a minute
 MOST_AMOUNT = 50  # the most results a task may ask for
-KINDS = ("capture", "record", "stop")
+KINDS = ("capture", "record", "stop", "report")
 LAST = ".last"  # in a task's results folder: the highest number a result of it has been given
 EVENTS = "events.jsonl"  # in the tasks folder: one line per result, and per task reaching its amount, for agents to watch
 LONGEST_TEXT = 300  # letters of a result's text kept in its line, so that a line is written whole
+REPORTS = "reports"  # beside `tasks/` in the data folder: one folder per report, kept until an agent deletes it
+MOST_REPORTS = 100  # reports that may wait there; about 3.5 GB at most
+FRESH = KEPT_FOR  # seconds: a report needs a picture at most this old
+ABOUT = re.compile(r"[a-z][a-z-]{0,19}")  # a report's kind: no `/` or `.`, so its folder's name stays in `reports/`
+READER = re.compile(r"[a-z][a-z0-9_]{0,39}")
+MOST_READERS = 20
+READINGS = "readings.json"  # in a report's folder, beside the recording
+TRIES = 5  # times a report's folder is removed after a failure: Windows can hold a file that was just written for a moment
+PAUSE = 0.1  # seconds between those tries, and before a rename is tried again
 
 
 def count(results: Path | None, task: str) -> int:
@@ -62,6 +77,13 @@ class TaskCollector:
         self._lock = threading.Lock()
         self._counted: dict[str, int] = {}  # each task's count of results when last seen, to write "complete" only once
         self._unwritten = False  # a line could not be written, and none has been since: so the warning is given once
+        self.reports = folder.parent / REPORTS  # worked out once, as `folder`
+        self._engine: Any = None  # the engine whose kept picture a report saves; given by the host
+        self._saving: threading.Thread | None = None  # the report being saved, at most one
+
+    def read_from(self, engine: Any) -> None:
+        """The engine whose newest picture reports save (`Engine._kept_picture`). The host calls this once."""
+        self._engine = engine
 
     @property
     def pictures_from(self) -> str | None:
@@ -71,7 +93,10 @@ class TaskCollector:
     def _line(self, fields: dict[str, Any]) -> None:
         """Appends one line to the events file. Called under `_lock`. Never raises: a failure is logged once, and the recording or
         capture goes on. The file is opened only to append, one whole line per write, and closed at once, so each line is on
-        disk when the plugin is answered, and another copy of LeafPeek appending at the same time cannot overwrite it."""
+        disk when the plugin is answered. Within one LeafPeek program, the lock and one write per line keep every line whole, and
+        keep a task's result line and its complete line together with no other line between them. Nothing is promised across
+        programs: appending is not one step on Windows (CPython issue 86772), and only one LeafPeek runs on a computer. Lines end in
+        CRLF on Windows, where the file is opened in text mode; readers strip line ends."""
         try:
             self.folder.mkdir(parents=True, exist_ok=True)  # a refusal may come before any result exists
             line = json.dumps({"time": datetime.now().astimezone().isoformat(timespec="seconds"), **fields}, ensure_ascii=True)
@@ -156,7 +181,10 @@ class TaskCollector:
 
     def end(self) -> None:
         """Ends any task recording, as when the Development plugin ends (turned off, or crashed): it alone starts them. The
-        recording's `saved` or `failed` goes to the plugin's next run, if there is one by then."""
+        recording's `saved` or `failed` goes to the plugin's next run, if there is one by then. Also waits up to 2 seconds for a
+        report being saved; after those, the plugin is told the outcome so far, and a slower report goes on and ends whole or
+        removed."""
+        self.join(2)
         try:
             if self._clips.stop_recording():
                 log.info("the Development plugin ended, so its task recording was stopped")
@@ -178,6 +206,8 @@ class TaskCollector:
 
         if kind not in KINDS:
             return tell("refused", f"kind must be one of {', '.join(KINDS)}")
+        if kind == "report":  # names no task, so the checks below do not apply
+            return self._save_miss(message, answer)
         # `stop` names no task: there is one task recording at most, and the Development plugin sends it when it starts, to end
         # one left by a run of it that crashed.
         if kind != "stop" and (not isinstance(task, str) or not TASK.fullmatch(task)):
@@ -213,3 +243,114 @@ class TaskCollector:
         if refused:
             name = ""
             tell("refused", refused)
+
+    def join(self, timeout: float) -> None:
+        """Waits at most `timeout` seconds for a report being saved. It cannot stop it: one still being written goes on, and ends
+        whole or removed."""
+        saving = self._saving
+        if saving is not None:
+            saving.join(timeout)
+
+    def _save_miss(self, message: Mapping[str, Any], answer: Callable[[dict[str, Any]], object]) -> None:
+        """Saves a report: the engine's newest picture as a recording of one picture in `reports/<name>`, with `readings.json`
+        beside it (docs/recordings.md, "Reports"). Answers at once when refused; otherwise from the report's own thread. Never
+        raises."""
+        about, readers = message.get("about"), message.get("readers")
+        valid = isinstance(about, str) and ABOUT.fullmatch(about) is not None
+
+        def tell(status: str, text: str, name: str = "", path: Path | None = None) -> None:
+            if valid:
+                self._report_line(about, status, name, path, text)
+            answer({"type": "collected", "task": "", "kind": "report", "status": status, "name": name, "text": text})
+
+        if not valid:
+            return tell("refused", "a report's kind must be lowercase letters and -, at most 20")
+        if (not isinstance(readers, list) or len(readers) > MOST_READERS
+                or not all(isinstance(r, str) and READER.fullmatch(r) for r in readers)):
+            return tell("refused", f"readers must be a list of at most {MOST_READERS} reader names")
+        engine = self._engine
+        if engine is None:
+            return tell("refused", "this LeafPeek keeps no picture for reports")
+        try:
+            with self._lock:  # only quick steps here: the slow writing is on the report's own thread
+                if self._saving is not None and self._saving.is_alive():
+                    refused = "a report is still being saved"
+                elif self.reports.is_dir() and sum(1 for p in self.reports.iterdir() if p.is_dir()) >= MOST_REPORTS:
+                    refused = f"{MOST_REPORTS} reports are waiting in {self.reports}; process or delete some first"
+                elif (kept := engine._kept_picture()) is None:
+                    at = engine._newest_picture_at()
+                    refused = (f"the newest picture of the game is {time.monotonic() - at:.1f} seconds old; a report needs one from "
+                               f"the last {FRESH:g} seconds" if at is not None else f"there is no picture of the game from the last {FRESH:g} seconds")
+                else:
+                    refused = ""
+                    self.reports.mkdir(parents=True, exist_ok=True)  # shared, and never removed
+                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                    name, number = f"report-{about}-{stamp}", 1
+                    while (self.reports / name).exists():
+                        number += 1
+                        name = f"report-{about}-{stamp}-{number}"
+                    path = self.reports / name
+                    try:
+                        os.mkdir(path)  # its success proves the folder is this report's, so only then may it be removed
+                    except FileExistsError as error:
+                        refused = f"the report's folder is already there: {error}"
+                    else:
+                        # Started under the lock, so that a second request sees it alive.
+                        self._saving = threading.Thread(target=self._write_report, args=(path, about, list(readers), kept, tell),
+                                                        name="leafpeek report", daemon=True)
+                        self._saving.start()
+        except Exception as error:  # an OSError making a folder: nothing of this report was made
+            log.exception("the report (%s) could not be started", about)
+            return tell("failed", f"the report could not be saved: {error}")
+        if refused:
+            tell("refused", refused)
+
+    def _write_report(self, path: Path, about: str, readers: list[str], kept: KeptPicture,
+                      tell: Callable[[str, str, str, Path | None], None]) -> None:
+        """On the report's own thread: the recording, then `readings.json`. Any failure removes the folder, which this report made."""
+        name = path.name
+        try:
+            with RecordingWriter(path, notes=f"report {about}", start=kept.time, made=True) as writer:
+                writer.frame(Frame(pixels=kept.pixels, time=kept.time, window=kept.window))
+            dump = readings_file(kept, about, readers)
+            new = path / (READINGS + ".new")
+            new.write_text(json.dumps(dump, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            try:
+                new.replace(path / READINGS)
+            except OSError:  # Windows can refuse while another program has the file open for a moment
+                time.sleep(PAUSE)
+                new.replace(path / READINGS)
+        except Exception as error:
+            log.exception("the report %s (%s) could not be saved", name, about)
+            self._remove(path)
+            tell("failed", f"{name} could not be saved: {error}", name, path)
+            return
+        log.info("the report %s (%s) was saved", name, about)
+        read, unread = counted(dump)
+        tell("saved", f"saved {name}: {read} values read, {unread} not read", name, path)
+
+    @staticmethod
+    def _remove(path: Path) -> None:
+        """Removes a failed report's folder, tried `TRIES` times; what is left is named in the log."""
+        for attempt in range(TRIES):
+            try:
+                shutil.rmtree(path)
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                if attempt < TRIES - 1:
+                    time.sleep(PAUSE)
+        if path.exists():
+            log.warning("the failed report's folder %s could not be removed; delete it by hand", path)
+
+    def _report_line(self, about: str, status: str, name: str, path: Path | None, text: str) -> None:
+        """Writes a report's line in the events file. Never raises."""
+        try:
+            with self._lock:
+                if len(text) > LONGEST_TEXT:
+                    text = text[:LONGEST_TEXT - 1] + "…"
+                self._line({"event": "report", "about": about, "status": status, "name": name,
+                            "folder": str(path) if path is not None and path.is_dir() else "", "text": text})
+        except Exception:
+            log.exception("the report %s could not be added to the task events file", name)
