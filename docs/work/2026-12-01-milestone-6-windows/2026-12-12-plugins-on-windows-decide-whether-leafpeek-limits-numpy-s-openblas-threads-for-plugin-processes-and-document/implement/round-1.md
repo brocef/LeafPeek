@@ -8,7 +8,8 @@ The first implement round; there is no earlier rejection to answer.
    leafpeek/cli.py: `LIMITED` gains `"browser-app"`; `limit_threads`' docstring names it, says plugins inherit the setting,
    and why `host-process` is left alone.
 2. **The plugin test.** A test plugin, tests/plugins/threads/, records as its first lines `OPENBLAS_NUM_THREADS` and
-   `"numpy" in sys.modules`, writes them to `seen.json` in its own folder, then waits for its input to end.
+   `"numpy" in sys.modules`, writes them to `seen.json` in its own folder, then waits for its input to end. It reports through a file, not through the plugin kit, because the kit imports
+   NumPy.
    `test_a_plugin_starts_with_the_core_s_setting_and_without_numpy` sets the variable to `1` (monkeypatch), starts LeafPeek's
    real `Host` with that plugin (as test_logs.py's spills test does), and asserts `["1", False]`; `host.stop()` in `finally`;
    a bounded 20-second wait. It passed on its first run (the behaviour exists). With the variable dropped from the plugin's
@@ -17,7 +18,7 @@ The first implement round; there is no earlier rejection to answer.
 
 ## Acceptance criteria
 
-1. **Met.** `leafpeek browser-app` limits OpenBLAS (`test_run_and_record_start_openblas_with_one_thread[arguments4]`).
+1. **Met.** `leafpeek browser-app` limits OpenBLAS (`test_run_record_and_browser_app_start_openblas_with_one_thread[arguments4]`).
 2. **Met.** The plugin sees `"1"` and no NumPy before its own code; it fails with the variable dropped from the launch (above).
 3. **Met.** docs/plugins.md gives the opt-in (plain assignment, only from `"1"`, before NumPy, `cv2` or `leafpeek`), the cost
    and where it applies (OpenBLAS: Windows, Linux, Macs without Apple silicon or with older builds; Accelerate does nothing

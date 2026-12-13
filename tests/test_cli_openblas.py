@@ -1,5 +1,5 @@
-"""`leafpeek run` and `leafpeek record` limit OpenBLAS to one thread unless it is already set (part 3, spec decision 10; acceptance
-criterion 13). Each case runs in a fresh Python process, so that pytest's own environment is not changed and the test can show
+"""`leafpeek run`, `leafpeek record` and `leafpeek browser-app` limit OpenBLAS to one thread unless it is already set (part 3,
+spec decision 10; acceptance criterion 13). Each case runs in a fresh Python process, so that pytest's own environment is not changed and the test can show
 that importing `leafpeek.cli` does not import NumPy, which reads the setting once, when first imported."""
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def limited(arguments, already=None):
 
 
 @pytest.mark.parametrize("arguments", [["run"], ["record", "--seconds", "5"], ["--debug", "run"], ["run", "--page"], ["browser-app"]])
-def test_run_and_record_start_openblas_with_one_thread(arguments):
+def test_run_record_and_browser_app_start_openblas_with_one_thread(arguments):
     assert limited(arguments) == "1"
 
 
