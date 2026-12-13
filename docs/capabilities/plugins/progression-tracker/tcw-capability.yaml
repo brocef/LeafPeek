@@ -1,7 +1,8 @@
 tcw-version: 4.3.0
 name: Track progress in sessions
 Status: Partial
-Gaps: Mac only. Ended sessions are kept in a file, which nothing shows yet. EXP of
+Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a 7, until
+  its label is checked), EXP, job, and meso and item gains each read. Ended sessions are kept in a file, which nothing shows yet. EXP of
   a level-up that cannot be worked out is left out. Items in sessions saved before
   the game's IDs were used keep their counts but lose their IDs.
 Subject:

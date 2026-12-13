@@ -5,5 +5,6 @@ Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible slots
   From a browser's screen sharing only at double size; there, items are named by their nearest kept picture, two items that look alike
   in a browser are left unnamed, and an item without a kept picture that looks like one with it would be named as it (docs/items.md).
   A count partly under the mouse pointer is left unread; from a browser's screen sharing a few such counts are still read short.
+  On Windows (the windows font set) the mesos are read with the comma measured there, and the counts with the shared digits.
 Subject:
 - leafpeek.taxonomy/panel-finding

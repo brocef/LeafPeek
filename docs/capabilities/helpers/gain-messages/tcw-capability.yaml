@@ -10,6 +10,8 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   missed, when something bright or moving is behind the name. An item message whose
   first ink is within 8 columns of the message area''s left edge is not read, as its
   first words could be cut off there at a word space; in every one seen the first
-  ink is at column 93 or later.'
+  ink is at column 93 or later. On Windows (the windows font set) EXP, meso and item
+  messages are read, from one recording of 719 pictures; there too, fresh lines over
+  bright ground often go unread (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).'
 Subject:
 - leafpeek.taxonomy/helper-library

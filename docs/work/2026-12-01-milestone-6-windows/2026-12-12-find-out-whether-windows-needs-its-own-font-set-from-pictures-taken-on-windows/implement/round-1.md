@@ -337,3 +337,51 @@ Tests, on four crops of the minimap panel (no players or names):
 - the overlay leaves out every shared letter it hasn't learned, and holds no W or V.
 `test_minimap_font_learns_another_set_from_nothing_but_its_own_overlay` now removes its copy's windows overlay first, as it
 assumed none existed.
+
+## Step 7, the records that don't wait for results
+
+- Done earlier (6180823, bab6eec): design sections 9, 10 and 12.5; recordings.md; the push, browser-share and
+  item-descriptions gaps. Section 9 now also lists the overlays so far (78f96b6).
+- The capabilities the pictures in hand settle, now worded:
+  - `reading/status-bar`: job and name read on Windows; a letter not yet measured there (only `>`) is not read; a level
+    with a 7 waits for its label.
+  - `reading/player-shops`: seller, names and prices read on Windows, with the same limit.
+  - `helpers/gain-messages`: read on Windows, from one recording; bright ground is its own item.
+  - `reading/inventory`: the mesos with the windows comma, the counts with the shared digits.
+  - `plugins/progression-tracker`: "Mac only" is reworded to "not yet run for a session on Windows". It also says what
+    reads there in pictures. It goes once step 6 is run.
+  - `reading/more-panels`: done with the minimap (78f96b6).
+- `reading/shops` waits for the NPC shop pictures.
+- The README names `settings/core.yaml` but lists none of its settings, so it needs no change.
+- Both new items are already filed:
+  - 2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew;
+  - 2026-12-12-learn-the-bold-description-letters-from-windows-pictures.
+
+## Step 6, drafted (to run when the owner says the game is open)
+
+1. Restart `leafpeek run` with LEAFPEEK_DEVELOPMENT=1, so it has the overlays (the run started at 19:54 predates them).
+   Check that `leafpeek doctor` reports the font set `windows`.
+2. The owner plays a session of about 10 minutes, fighting where monsters drop mesos and items. No collection task is
+   needed: the tracker records on its own. If the owner wants the session kept for checking, `--record`.
+3. Afterwards, check the tracker's session file. It should hold:
+   - the level, EXP and job (Bandit);
+   - meso gains and item gains, counted against the gain lines seen;
+   - a level-up, if one happened.
+   Compare it with `leafpeek events` over the recording, if one was made.
+4. If all of them read, remove the gap's first sentence from `plugins/progression-tracker`. If not, word exactly what
+   doesn't read.
+
+## What each outstanding capture decides
+
+| Task | Decides |
+|---|---|
+| The owner's check of the level-47 label | The 7: `build-templates --levels-only` on its own commit, for the Mac identity check. It removes "a level with a 7" from `reading/status-bar` and the tracker. Done-when: the shop capture reads level 47 with `auto`. |
+| `win-fonts-player-shops` (1 shop with a lowercase z) | z's committed crop and test. z is already measured, from sellers' names, so no letter changes unless this z differs, which would make it a finding. |
+| `win-fonts-minimap-inventory` 4 to 6 (minimized bar) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The Use and Etc tab counts add to the counts decision, which stands unless one fails. |
+| `win-fonts-npc-shop` (3 pictures) | `reading/shops`: whether NPC shop names read with `names` and prices with `mesos` (the comma). Then a test on a row crop, and the gap worded. |
+| `win-fonts-windowed` (2 pictures at 1x) | Plan step 5.5: whether the 1x status bar and description read with the same files as the halved 2x pictures. If not, a finding and a gap; the fix is its own item. |
+| `win-fonts-descriptions` (done) | Kept for the bold-letters item. The descriptions stop at the bold name with either set, so `requirements` and `changes` can't be decided from them here. They're decided in that item, or by the windowed description if its name reads. |
+| `win-fonts-gain-messages` (done) | Used: gains, the job, the minimap titles. Kept until the bright-ground item has taken what it needs. |
+
+The minimap's touching pairs need no capture here; their item has the pictures already (the gain recording's seven
+titles).
