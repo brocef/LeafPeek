@@ -380,7 +380,7 @@ assumed none existed.
 | `win-fonts-minimap-inventory` 4 to 6 (minimized bar) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The Use and Etc tab counts add to the counts decision, which stands unless one fails. |
 | `win-fonts-npc-shop` (3 pictures) | `reading/shops`: whether NPC shop names read with `names` and prices with `mesos` (the comma). Then a test on a row crop, and the gap worded. |
 | `win-fonts-windowed` (2 pictures at 1x) | Plan step 5.5: whether the 1x status bar and description read with the same files as the halved 2x pictures. If not, a finding and a gap; the fix is its own item. |
-| `win-fonts-descriptions` (done) | Kept for the bold-letters item. The descriptions stop at the bold name with either set, so `requirements` and `changes` can't be decided from them here. They're decided in that item, or by the windowed description if its name reads. |
+| `win-fonts-descriptions` (done) | Kept for the bold-letters item. `requirements` and `changes` are moved into that item's scope (orchestrator, 2026-12-13; a comment there lists them) and are a gap on `reading/item-descriptions`: every description stops at the bold name with either set. If the windowed description's name reads, that is a finding for the bold item, not a decision here. |
 | `win-fonts-gain-messages` (done) | Used: gains, the job, the minimap titles. Kept until the bright-ground item has taken what it needs. |
 
 The minimap's touching pairs need no capture here; their item has the pictures already (the gain recording's seven
