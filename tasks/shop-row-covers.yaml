@@ -7,14 +7,11 @@ platform: windows      # mac, windows or any
 amount: 6              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
-  Open a player's shop that sells scrolls. Put your inventory just left of it.
+  Open a player's shop that sells scrolls. Put your inventory just left of it, NOT overlapping the shop at all.
   Each picture: press Capture, then within 5 seconds put the pointer in place and hold still.
-  Pictures 1-2: point at an INVENTORY item; its description box covers the shop.
-  1. The box covers the right end of the shop rows, past the names, touching no letters.
-  2. The box covers the middle of the shop's item names.
-  Pictures 3-4: point at the SHOP.
-  3. Just right of the word "mesos" on a row, not touching it.
-  4. On the last letters of a long item name.
-  Pictures 5-6: point at an INVENTORY count of 10 or more (like 12).
-  5. Fingertip on the second digit (the 2).
-  6. Pointer a little above the count, so the hand (not the fingertip) covers the second digit.
+  1. Point at the SHOP, just right of the "..." at the end of an item name, not touching it.
+  2. Point at an item in the inventory's rightmost column, so its description box covers the shop's item names.
+  3. Point at the SHOP, just right of the word "mesos" on a row, not touching it.
+  4. Point at the SHOP, on the last letters of a long item name.
+  5. Point at an INVENTORY count of 10 or more (like 12): fingertip on the second digit (the 2).
+  6. Same kind of count: pointer a little above it, so the hand (not the fingertip) covers the second digit.
