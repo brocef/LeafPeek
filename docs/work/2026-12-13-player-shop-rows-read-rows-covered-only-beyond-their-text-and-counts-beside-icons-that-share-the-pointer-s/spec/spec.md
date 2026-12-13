@@ -117,10 +117,19 @@ Only `_row` uses this rule. `_title` and `_seller` keep today's `_only` unchange
 
    Seven columns is the widest empty run inside any item name. This was measured by drawing every name of the item table
    that the fonts can draw (5,100 of 5,139) with both font sets. The widest is "Winter 2011 Moon Bunny Gloves", 7 in both.
-   The widest run inside a price line is 6.
-5. A letter cut short by the edge must not read as the end of a complete text. No letter's left part is exactly a whole
-   "." or "s", measured in both font sets, so a cut letter cannot be read as the last "." of "..." or the "s" of "mesos".
-   In a name accepted by the gap rule, the last letter is followed by more than 7 empty columns, so it is whole.
+   The widest run inside a price line is 7 as well (corrected after review; it was given as 6). That does not matter for
+   prices, which are accepted only as a whole `PRICE`, never by the gap.
+5. A letter cut short by the edge must not read as the end of a complete text.
+   - **"..."**: some letters' first column is itself the "." glyph in both font sets ("Z" is one), so a letter cut after
+     its first column can read as a ".". A name cut that way after "..Z" would then end in "...". This is safe only
+     because no item name contains ".." (two dots in a row), checked on the item table: the text before the cut would
+     have to hold ".." already. A name ending "..Z" cut after Z's first column is in criterion 2 and must give None.
+   - **"mesos"**: no letter's left part is exactly a whole "s" in either font set, so a cut letter cannot complete "mesos".
+     And a price is accepted only as a whole `PRICE`, so a cut digit cannot be followed by a "mesos" past the cover.
+   - In a name accepted by the gap rule, the last letter is followed by more than 7 empty columns, so it is whole.
+   - What a cover closer than that leaves is refused. Measured with the pointer's hand: a whole (not shortened) name reads
+     only when the hand's first column is 8 or more empty columns after its last letter, and a hand right against the "s"
+     of "mesos" gives None (its outline reaches into more than the one column the edge leaves out).
 6. After that the row is read as today: capital I (`with_capital_i`), the item table (`items.shown_anywhere`), the price,
    and the count.
 
@@ -157,8 +166,9 @@ Weighed against what this item needs:
 - **Readers must work without it anyway.** Browser screen sharing and pushed frames have no position (design 5.5). Neither
   do the recordings made so far. So every pixel check stays. The position could only add readings, never replace a check.
 - **It costs a lot.** It needs a new call on both platforms behind `leafpeek/platform`. (The overlay's `_pointer`,
-  `platform/win/overlay.py:517`, uses `GetMessagePos`, which is only valid for messages to LeafPeek's own window; it is not
-  `GetCursorPos`.) It also needs a mapping from screen points to the game picture's pixels (window position, Retina and
+  `platform/win/overlay.py:518`, uses `GetMessagePos`, which is only valid for messages to LeafPeek's own window; it is not
+  `GetCursorPos`. The Mac overlay does ask the pointer's position, `NSEvent.mouseLocation`
+  (`platform/mac/overlay.py:66`, `:80`), but only while a button of its own is pressed or dragged.) It also needs a mapping from screen points to the game picture's pixels (window position, Retina and
   Windows display scaling, and the interface's size), and a new input to readers. Today a reader reads one area and nothing
   else (design 6.4), and the player shop's reading is fixed by its pixels (`player_shop.py:17-18`). On top of that, a new
   field for each frame in recordings, and replay and tests to match.
@@ -177,10 +187,15 @@ another colour. It was measured on two covers (the hand and a description box) o
 covers in criterion 7. The Windows hand also has a white inside (255, 255, 255), which no `HAND` colour matches. So the
 Windows check (criterion 8) needs one capture task, `shop-row-covers` (Windows, 6 captures, 5-second delay). In it the owner
 takes:
-1. two captures with an item's description open over a player shop's rows: one where its left edge is just past the text
-   ends, and one over the middle of the names;
-2. two with the pointer resting on the end of a price line, and on the last letters of a long name;
-3. two with the pointer's fingertip on the second digit of a count of 10 or more, in the inventory.
+1. two captures with an item's description open over a player shop's rows: one where its left edge is over names that end
+   in "...", or at least a word's width past the end of a whole name, and one over the middle of the names;
+2. two with the pointer resting a little to the right of the word "mesos", not touching it, and on the last letters of a
+   long name;
+3. one with the pointer's fingertip on the second digit of a count of 10 or more in the inventory, and one with the lower
+   part of the hand (below the fingertip) over the second digit of such a count.
+
+A cover closer to a whole name's end than 8 empty columns, or touching the "s" of "mesos", leaves the line unread. That is
+expected (Design 1, step 5), and the captures are placed so that the covered-past-the-text rows should read.
 
 The plan adds the task file. Implementation does not wait on it. Criterion 8 does.
 
@@ -202,14 +217,34 @@ The plan adds the task file. Implementation does not wait on it. Criterion 8 doe
    - a cover over any column of the "..." or of "mesos";
    - a cover over any part of a letter;
    - ink in the column just before the cover, right after a name's last letter;
-   - a cover over a whole line (no ink before it), which is None and not "", so the rows go on.
+   - a cover over a whole line (no ink before it), which is None and not "", so the rows go on;
+   - a name ending "..Z" (drawn, whether or not an item has it) with the cover starting right after Z's first column.
+
+   Every drawn case runs with both font sets, `crossover` and `windows` (their "m" and "s" differ).
 
    And these read: a whole name with 8 or more empty columns before the cover, and a "..." name or a whole price with one
    empty column between its last ink and the cover. With no empty column there, the last column of ink may be the cover's
    own outline (Design 1, step 2). It is left out, so the "..." or the "s" is cut short, and the line is None. That is a
    refusal, not a wrong reading.
-3. **A real hand beside a count is still refused.** The test hand at every place where 20 or more of its pixels fall inside
-   a digit's place (514 places): the place counts as hidden.
+
+   **A sweep of real covers over many lines.** Lines of the names font, in both font sets, for a sample of the item table's
+   names (shortened as the game shortens them, with names holding "." and "1 " among them, and "Gold Moon Shoes") and for
+   several prices, each covered at every column from the left by:
+   - the test hand (`tests/fixtures/pointer-hand.png`) with its see-through inside filled white, as the real hand is
+     (Risks), at several heights over the line;
+   - a block of another colour with a black outline 2 columns wide on its left.
+
+   Every result is None or the line's true text. The review's sketch of this sweep ran about 364,000 cases and gave no
+   wrong value.
+3. **A real hand beside a count is still refused.**
+   - The test hand at every place where 20 or more of its pixels fall inside a digit's place (514 places): the place counts
+     as hidden.
+   - The test hand, its see-through inside filled white, at every placement over a slot holding the Lesser scroll's
+     picture (from row-0's crop) and one other scroll's picture (row-1's), with a two-digit count drawn on it: the count
+     read is None or the true count, never shorter. The same for the real hand's fragment in row-2's crop (rows 24 to 35,
+     columns 183 to 198, its pixels that are not the row's background) over a digit's place. This answers mixed areas,
+     where the item's picture gives the hand's two shared colours and a fingertip gives few of the other four. If any
+     placement reads short, the rule in Design 2 changes before the implementation goes on.
 4. **The hand tests stay.** `tests/test_inventory.py`'s hand sweeps (`test_a_count_whose_next_digit_the_hand_hides_is_never_read_short`,
    `test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot`) and `tests/test_shop.py`'s hand tests pass, on the
    Mac's colours and through the browser.
@@ -224,12 +259,22 @@ The plan adds the task file. Implementation does not wait on it. Criterion 8 doe
 
    The sketch measured 0 changed, and 28 lines newly read in 12 frames. 20 of them matched a nearby frame. 8, in
    `m0-p2-dell-2-2026-12-03` frames 305, 306 and 626, where the list had scrolled, were checked by eye. It measured 0 counts
-   newly read. An owner_data test keeps three of those frames' rows, for example frame 306's "Mithril Maul", "1 for 9,999
-   mesos" and "Niam". It writes no seller or title.
+   newly read. An owner_data test keeps those three frames' newly read rows, each as (name, ID, count, per bundle, price,
+   sold), all checked by eye on enlarged crops during this review:
+   - frame 305: row 2 ("Blue Axe", 1412004, 1, 1, 9999, False), row 3 ("Mithril War Boots", 1072044, 1, 1, 1999, False);
+   - frame 306: row 2 ("Blood Avarice", 1472015, 1, 1, 39999, False), row 3 ("Blue Bamboo Hat", 1002083, 1, 1, 4999,
+     False), row 4 ("Mithril Maul", 1422004, 1, 1, 9999, False), row 5 ("Niam", 1412005, 1, 1, 10999, False);
+   - frame 626: row 1 ("Weighted Earrings", 1032002, 1, 1, 6999, False).
+
+   The other rows of these frames read the same before and after. The test writes no seller or title.
 8. **Windows.** The Windows session reads `shop-now-164558` and the `shop-row-covers` captures with the change:
    - no row is read wrong (each checked against what the picture shows);
    - the rows of `shop-now-164558` read as in criterion 1;
-   - no count under the fingertip is read short.
+   - no count under the hand is read short.
+
+   Each capture is also read with the code before this item. A count read short under the real hand's white inside that is
+   read short before this item too is not this item's defect: it goes to
+   `2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the`.
 
 ## Risks
 
@@ -239,11 +284,17 @@ The plan adds the task file. Implementation does not wait on it. Criterion 8 doe
   has. This goes into the capability's gaps.
 - **The one-column outline** assumption (Design 4) is measured on two kinds of cover. A cover with a wider outline in the
   ink's colour would add ink after the text. Then the line matches no single text, or the result fails the "..." or price
-  rule, or the gap rule, or is a name no item has. In each case it is refused, not misread. This is argued, not measured.
-- **`HAND_BODY` = 4** is measured on one test hand and on the Mac's recordings. An item picture with 20 or more of the hand's
+  rule, or the gap rule, or is a name no item has. In each case it is refused, not misread. This is measured by the sweep
+  in criterion 2, with a 2-column outline and the white-filled hand.
+- **`HAND_BODY` = 4** is measured on one test hand, on the hand over two scroll pictures (criterion 3) and on the Mac's
+  recordings. An item picture with 20 or more of the hand's
   colours, 4 of them among the four body colours, is still refused, as today. A hand drawn without those colours would be
   missed. None has been seen, and criterion 8 checks the Windows hand.
 - **The test hand has holes.** `tests/fixtures/pointer-hand.png` is see-through where the real hand is white inside (the
   Windows crop row-2 shows the white). The sweeps in criterion 4 therefore show the digit through the holes, where the game
-  would show white. This is older than this item, and is filed separately as
+  would show white. This item's new sweeps (criteria 2 and 3) fill the holes white themselves, in each row between the
+  hand's first and last solid pixel; the fixture is not changed here. This is older than this item, and is filed separately as
   `2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the`.
+- **The tinted-digit item** (`2026-12-06-stop-the-mac-s-tinted-digit-check-losing-counts-beside-one-item-picture`) is about
+  the same `hidden =` line in `slots.count`. This item lands first. If that item changes the line, it rebases on this one and
+  reruns both items' sweeps.
