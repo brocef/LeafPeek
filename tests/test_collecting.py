@@ -756,7 +756,7 @@ def test_removal_and_renaming_wait_longer_each_time(reporter, tmp_path, monkeypa
     (answer,) = report(reporter)
     assert answer["status"] == "failed" and "held" in answer["text"]
     assert waited == [0.1, 0.2, 0.4, 0.8, 0.1, 0.2, 0.4, 0.8]  # the rename's tries, then the removal's
-    assert sum(waited) < collecting.STOP_WAIT
+    assert sum(waited) < collecting.REPORT_WAIT
 
 
 def test_an_answer_that_fails_is_logged_and_the_report_is_kept(collector, kept, tmp_path, caplog):
@@ -783,3 +783,13 @@ def test_the_plugin_s_end_does_not_wait_for_a_report(reporter, tmp_path, monkeyp
     held.set()
     reporter.join(10)
     assert took < 0.5 and len(reports(tmp_path)) == 1
+
+
+def test_a_report_asked_for_while_leafpeek_stops_is_refused(reporter, tmp_path):
+    """Host.stop closes the collector before it waits: a countdown ending while the plugins are closed starts nothing."""
+    reporter.close()
+    (answer,) = report(reporter)
+    assert (answer["status"], answer["text"]) == ("refused", "LeafPeek is shutting down, so no report can be saved")
+    assert reports(tmp_path) == [] and reporter._saving is None
+    (line,) = events(tmp_path)
+    assert line["status"] == "refused"

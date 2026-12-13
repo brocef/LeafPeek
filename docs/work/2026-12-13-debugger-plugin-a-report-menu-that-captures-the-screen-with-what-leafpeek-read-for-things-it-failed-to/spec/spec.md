@@ -317,8 +317,10 @@ words. A failure to write the line never changes the report or the answer.
 - When the Development plugin ends, `TaskCollector.end` does not wait for a report being saved (corrected in code review: the
   plugin's run is already forgotten then, so an answer would be dropped anyway, and waiting would hold the host's thread). The
   report's thread ends whole or removed on its own, and its events line records it.
-- When LeafPeek stops, `Host.stop` waits up to `STOP_WAIT` (5 seconds) for a report being saved, through the collector's `join`,
-  before it closes the plugins, so that quitting just after a countdown still finishes the report and its answer reaches the
+- When LeafPeek stops, `Host.stop` first calls the collector's `close`, after which a report asked for is refused ("LeafPeek is
+  shutting down, so no report can be saved"), since a countdown may end while the plugins are being closed and nothing would
+  wait for its thread. It then waits up to `REPORT_WAIT` (5 seconds, in collecting.py) for a report being saved, through the
+  collector's `join`, before it closes the plugins, so that quitting just after a countdown still finishes the report and its answer reaches the
   plugin. 5 seconds covers the rename's waits and the removal's waits (about 1.5 seconds each) with time to write the picture.
 
 ### Platforms
@@ -415,3 +417,6 @@ The picture saved is the one the engine read, which never holds the overlay's dr
 - **The panel waits for ever** if a `collected` never comes: the same gap as task captures today; a separate item.
 - **One events file for tasks and reports.** A watch that handles only `result` and `complete` ignores `report` lines;
   docs/recordings.md adds them to "On each line".
+- **A replay's clock.** `Replay.now()` is the time of the last entry it gave, so in paced playback, during a gap between entries,
+  or after the recording has ended, an old picture can look fresh. Only tests give a `Replay` a collector today; if that ever
+  changes, a replay should count its now as `time.monotonic() - started` (its paced start) instead.

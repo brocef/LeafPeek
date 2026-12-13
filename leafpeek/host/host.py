@@ -20,7 +20,7 @@ from leafpeek.frames.data import chosen_data_folder
 from leafpeek.helpers import BUILT_IN
 from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
-from leafpeek.host.collecting import STOP_WAIT
+from leafpeek.host.collecting import REPORT_WAIT
 from leafpeek.host import settings as declared
 
 log = logging.getLogger("leafpeek")
@@ -182,11 +182,13 @@ class Host:
     def _finish_report(self) -> None:
         """Waits a little for a report being saved, so that quitting just after its countdown still finishes it, and its answer
         reaches the Development plugin before the plugins are closed."""
-        join = getattr(self._collector, "join", None)
-        if join is None:
-            return
         try:
-            join(STOP_WAIT)
+            close = getattr(self._collector, "close", None)
+            if close is not None:
+                close()  # a countdown ending while the plugins are closed starts no report that nobody waits for
+            join = getattr(self._collector, "join", None)
+            if join is not None:
+                join(REPORT_WAIT)
         except Exception:
             log.exception("a report being saved could not be waited for")
 

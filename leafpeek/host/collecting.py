@@ -42,7 +42,7 @@ READINGS = "readings.json"  # in a report's folder, beside the recording
 # Seconds waited before each further try to remove a failed report's folder, or to rename `readings.json.new`: Windows Defender
 # or the search indexer can hold a file that was just written for a moment. About 1.5 seconds in all, for each.
 WAITS = (0.1, 0.2, 0.4, 0.8)
-STOP_WAIT = 5.0  # seconds LeafPeek's stop waits for a report being saved: both sets of waits, and time to write the picture
+REPORT_WAIT = 5.0  # seconds LeafPeek's stop waits for a report being saved: both sets of waits, and time to write the picture
 
 
 def count(results: Path | None, task: str) -> int:
@@ -82,6 +82,7 @@ class TaskCollector:
         self.reports = folder.parent / REPORTS  # worked out once, as `folder`
         self._engine: Any = None  # the engine whose kept picture a report saves; given by the host
         self._saving: threading.Thread | None = None  # the report being saved, at most one
+        self._closing = False  # LeafPeek is stopping: no report starts that nobody would wait for
 
     def read_from(self, engine: Any) -> None:
         """The engine whose newest picture reports save (`Engine._kept_picture`). The host calls this once."""
@@ -244,8 +245,14 @@ class TaskCollector:
             name = ""
             tell("refused", refused)
 
+    def close(self) -> None:
+        """LeafPeek is stopping: a report asked for from now on is refused, since nothing would wait for it. `Host.stop` calls
+        this before it waits for a report being saved."""
+        with self._lock:
+            self._closing = True
+
     def join(self, timeout: float) -> None:
-        """Waits at most `timeout` seconds for a report being saved: for LeafPeek's stop (`Host.stop`, with `STOP_WAIT`) and for
+        """Waits at most `timeout` seconds for a report being saved: for LeafPeek's stop (`Host.stop`, with `REPORT_WAIT`) and for
         tests. It cannot stop it: one still being written goes on, and ends whole or removed."""
         saving = self._saving
         if saving is not None and saving.ident is not None:  # started
@@ -277,7 +284,9 @@ class TaskCollector:
         not_started: tuple[Path, Exception] | None = None  # the folder made, and why its thread could not start
         try:
             with self._lock:  # only quick steps here: the slow writing is on the report's own thread
-                if self._saving is not None and self._saving.is_alive():
+                if self._closing:
+                    refused = "LeafPeek is shutting down, so no report can be saved"
+                elif self._saving is not None and self._saving.is_alive():
                     refused = "a report is still being saved"
                 elif self.reports.is_dir() and sum(1 for p in self.reports.iterdir() if p.is_dir()) >= MOST_REPORTS:
                     refused = f"{MOST_REPORTS} reports are waiting in {self.reports}; process or delete some first"

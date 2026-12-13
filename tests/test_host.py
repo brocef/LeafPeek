@@ -701,6 +701,9 @@ def test_stopping_leafpeek_waits_for_a_report_being_saved_before_closing_the_plu
     said = []
 
     class Joining(_Reading):
+        def close(self):
+            said.append(("closing",))
+
         def join(self, timeout):
             said.append(("join", timeout))
 
@@ -708,5 +711,5 @@ def test_stopping_leafpeek_waits_for_a_report_being_saved_before_closing_the_plu
     real = host._plugins.close
     monkeypatch.setattr(host._plugins, "close", lambda: (said.append(("close",)), real())[1])
     host.stop()
-    assert said == [("join", collecting.STOP_WAIT), ("close",)]
+    assert said == [("closing",), ("join", collecting.REPORT_WAIT), ("close",)]
     leafpeek.Host(PushInput(), tmp_path / "player").stop()  # without a collector there is nothing to wait for
