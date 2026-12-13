@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Report what LeafPeek failed to read, from the game
+Status: Supported
+Subject:
+- leafpeek.taxonomy/recording-and-replay
+- leafpeek.taxonomy/diagnostics
