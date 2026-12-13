@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: LeafPeek needs Python 3.13 or newer, and a test keeps every file compiling
   on 3.13
-stage: qa
+stage: completed
 priority: medium
 effort: low

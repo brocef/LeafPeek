@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Rename one of the two functions called shown: settings.shown(value) and logs.shown(path)'
-stage: qa
+stage: completed
 priority: low
 parent: leafpeek.work/2026-12-08-overlay-clean-up-a-settings-window-configuration-for-the-core-and-each-plugin-and-each-plugin-s-own-overlay
 blocked-by:

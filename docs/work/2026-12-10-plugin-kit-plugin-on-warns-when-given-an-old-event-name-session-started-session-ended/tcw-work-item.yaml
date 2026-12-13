@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Plugin kit: Plugin.on warns when given an old event name (session_started,
   session_ended)'
-stage: qa
+stage: completed
 priority: low

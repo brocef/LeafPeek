@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Player-shop reader: sellers whose names hold letters the font lacks, or that
   with_capital_i refuses, are left unread, so those shops go unrecorded'
-stage: qa
+stage: completed
 priority: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

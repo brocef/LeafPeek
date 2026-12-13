@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Development plugin: each task result, and each task reaching its amount, is
   written to one file an agent can watch, so results are processed as they arrive'
-stage: qa
+stage: completed
 priority: medium

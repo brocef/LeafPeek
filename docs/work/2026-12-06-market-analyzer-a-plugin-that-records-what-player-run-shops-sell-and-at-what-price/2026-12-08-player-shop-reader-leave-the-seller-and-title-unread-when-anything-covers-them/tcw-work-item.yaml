@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Player shop reader: leave the seller and title unread when anything covers
   them'
-stage: qa
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
