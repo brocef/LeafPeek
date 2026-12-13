@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Debugger plugin: a Report menu that captures the screen with what LeafPeek
   read, for things it failed to recognize'
-stage: request
+stage: plan
 priority: medium

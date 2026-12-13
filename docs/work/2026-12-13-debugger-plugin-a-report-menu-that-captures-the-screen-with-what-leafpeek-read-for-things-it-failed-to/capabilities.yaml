@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/tools/development-reports
+changed: []
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/frame/recording/report
+  changed: []
+  removed: []
