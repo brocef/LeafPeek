@@ -24,45 +24,47 @@ None. No capability record names a Python version. What changes is that the prom
 
 1. Every `leafpeek` command starts on Python 3.11, and the whole test suite passes on 3.11 on both computers, with each
    computer's extra installed (`.[mac,dev]` on the Mac, `.[windows,dev]` on Windows).
-2. A test that always runs (on 3.14 too) refuses Python source that 3.11 can't parse, in every tracked `.py` file, for the
-   forms 3.12 and later added that the project could plausibly write: the f-string forms of PEP 701, t-strings (3.14), and what
-   `ast.parse(..., feature_version=(3, 11))` does refuse (such as `type` statements and `def f[T]`).
-3. A second test compiles every tracked `.py` file with a real Python 3.11 when one is installed, and is skipped otherwise,
-   with a skip message naming what was looked for.
+2. A test compiles every tracked `.py` file with a real Python 3.11, and fails, rather than skipping quietly, when it can't
+   find one but could have.
+3. A test requires `from __future__ import annotations` in every tracked `.py` file, apart from files named in it with a
+   reason, so that an annotation naming something defined later in the file (`def f(x: Later)` above `class Later`), which
+   3.14 accepts (PEP 649) and 3.11 refuses when the module is imported, can't come back. Compiling doesn't catch that.
 4. Design open question 4 is marked settled for both computers.
 
 ## Non-goals
 
 - Python older than 3.11.
+- A hand-written check of Python 3.11's grammar (an earlier draft had one, built on the tokenizer: the reviews found cases it
+  missed and a valid form it refused; the real compiler is exact).
 - Library calls that only exist from 3.12 (for example `itertools.batched`, `typing.override`). No test here finds them; the
   full-suite runs on 3.11 on both computers are this item's check of them (goal 1), and anything they find is fixed in this
-  item. A later item may add a regular 3.11 run; none is set up here.
-- Installing a Python for the tests. The second test never downloads or installs one.
+  item. Keeping 3.11 is a lasting promise that these tests guard only in part.
+- Installing a Python from a test. The compile test never downloads or installs one.
 - Changing the Python the README recommends (3.14).
 
 ## Design
 
 - **The fix.** `browser_check.py:51` builds the same text without a nested string in a replacement field: the name alone when
   there is no count, else the name, a space and the count. The output is unchanged.
-- **The always-run test (goal 2)**, built on the tokenizer of the Python running the tests (3.12 or later; on 3.11 it skips,
-  as the second test covers that case exactly). For each tracked `.py` file it reports file and line for:
-  1. inside a replacement field, a string or f-string whose quote is the enclosing f-string's own delimiter (the whole
-     delimiter is compared: inside `f'''…'''` a `'…'` string is allowed, as 3.11 allows it);
-  2. a backslash anywhere in a replacement field's expression part, including inside a nested string's text;
-  3. a comment token inside a replacement field (a `#` in a format spec, such as `{x:#x}`, is not a comment and is allowed);
-  4. a line break inside a replacement field of a single-quoted (not triple-quoted) f-string;
-  5. a t-string (3.14);
-  6. anything `ast.parse(source, feature_version=(3, 11))` refuses.
-  Each rule has its own small source that the test must refuse and a near miss it must accept, so the test can't pass by
-  finding nothing.
-- **The exact test (goal 3)** looks for a Python 3.11 with `uv python find 3.11` (when `uv` is on the PATH) or `python3.11`
-  on the PATH, never installing one. It compiles every tracked `.py` file with that interpreter in one run and reports each
-  failure with file and line. When none is found, it is skipped with the message "no Python 3.11 found (uv python find 3.11,
-  python3.11 on the PATH)".
-- **The file set** is `git ls-files '*.py'` from the repository's root: leafpeek/, tests/, tools/ and examples/, so the
-  test fixtures are included. Should a fixture ever need 3.12-only source on purpose, it is named in the test as excepted.
+- **The compile test (goal 2)**, in a new `tests/test_python_version.py`. It finds a Python 3.11 in this order: the Python
+  running the tests, when it is itself 3.11; `uv python find 3.11`, when `uv` is on the PATH; `python3.11` on the PATH. It never
+  runs `uv python install`. Then:
+  - found: it runs that interpreter once, as a child program the test starts (with a timeout), on a short script that reads
+    the file list from standard input and `compile()`s each file (never importing one), and fails listing `path:line: message`
+    for each failure;
+  - not found, but `uv` is on the PATH: it fails with "no Python 3.11: run `uv python install 3.11`";
+  - not found and no `uv`: it is skipped, and also warns (`warnings.warn`, which pytest's summary shows, since the project's
+    `addopts` don't print skip reasons), saying what it looked for.
+  Both computers have uv's 3.11 now, so the test runs on both.
+- **The future-import test (goal 3)**, in the same file, reads each tracked file's syntax tree and requires
+  `from __future__ import annotations` among its first statements (after the docstring), except files named in an
+  `EXCEPT` table with a reason: `tests/fixtures/rules/forbidden_example.py` (a test checks its line numbers). The 139 files
+  without it get it, in a commit of their own, placed after the module docstring and before other imports. Nothing in the
+  code reads annotations at run time (`get_type_hints`, `__annotations__`, `inspect.signature`: none, grep 2026-12-13).
+- **The file set** of both tests is `git ls-files '*.py'` from the repository's root: leafpeek/, tests/, tools/ and examples/.
 - **Records.** design.md:1957's open question 4 is marked settled: 3.11 is the minimum, checked on both computers, with
-  PyObjC 13.1 on the Mac. README.md is unchanged (it already says 3.11).
+  PyObjC 13.1 on the Mac; the README's setup for developers names `uv python install 3.11`, so the compile test can run.
+  README.md:15 and :31 already say 3.11 and stay.
 
 ## Acceptance criteria
 
@@ -70,26 +72,23 @@ None. No capability record names a Python version. What changes is that the prom
    print their help (run on Windows from the 3.11 venv; on the Mac by the Mac session).
 2. The whole suite on CPython 3.11 passes with `.[windows,dev]` on Windows and with `.[mac,dev]` on the Mac, apart from tests
    already skipped on 3.14 there. Any failure that is 3.11-specific is fixed in this item.
-3. On CPython 3.14, the always-run test passes over the repository, and each of its six rules refuses its own sample and
-   accepts its near miss (a parametrised case per rule).
-4. Putting the old line 51 back into `browser_check.py` makes the always-run test fail, naming `browser_check.py` and line 51
-   (checked once in implement and written down in the round).
-5. On Windows, where uv's 3.11.18 is installed, the exact test runs (it is not skipped) and passes. On a computer without
-   3.11 it is skipped with the message above.
+3. On CPython 3.14 on Windows, the compile test runs (not skipped) and passes; with the old line 51 put back it fails naming
+   `leafpeek/tools/browser_check.py:51` (seen once, then undone; written in the implement round).
+4. The compile test's three outcomes are each tested by giving it a stand-in for the search (found, uv without 3.11, no uv):
+   fails with the files' errors; fails with "run `uv python install 3.11`"; skipped with a warning.
+5. The future-import test passes; a file without the import, not in `EXCEPT`, makes it fail naming the file (tested on a
+   temporary file list).
 6. `leafpeek check-rules leafpeek/` exits 0 and `tcw validate` reports no errors.
-7. design.md's open question 4 says it is settled, naming both computers and the PyObjC version checked.
+7. design.md's open question 4 says it is settled, naming both computers and the PyObjC version checked, and the README's
+   developer setup names `uv python install 3.11`.
 
 ## Risks
 
-- The tokenizer rules rebuild part of 3.11's grammar by hand and may drift from it, reporting code 3.11 accepts or missing
-  code it refuses. The exact test, where 3.11 is installed, is the backstop. The near-miss cases in criterion 3 guard against
-  the first kind.
-- The exact test can skip forever on a computer without 3.11, and nothing would say so beyond the skip. Its message names
-  what was looked for, and it is known to run on the Windows PC.
+- The future import changes annotations to strings in every module. Nothing reads them at run time today; code that does
+  later must use `typing.get_type_hints`.
 - Library calls newer than 3.11 are found only by running the suite on 3.11, which is not done regularly after this item
-  (non-goal).
-- The `tokenize` module's f-string tokens exist only from 3.12, so the always-run test is skipped when the suite itself runs
-  on 3.11; the exact test covers that case.
+  (non-goal): keeping 3.11 is a lasting promise that is only partly guarded.
+- On a computer with neither uv nor python3.11, the compile test only skips, with a warning.
 
 ## Autonomous decisions
 
@@ -99,3 +98,9 @@ None. No capability record names a Python version. What changes is that the prom
   `ast.parse(feature_version=(3, 11))` for the rest, give each rule a sample it must refuse, never install a Python in the
   exact test, and state that the full-suite runs are this item's check of library calls. Chosen: both tests, with every one
   of those conditions; they agree.
+- The tokenizer test (revised after review, 2026-12-13). The Mac session's combined review (Codex: reject; its adversarial
+  reviewer: not done) found real 3.11 refusals the six rules missed (`f"{f'{"a"}'}"`, nested format specs, a slice colon,
+  a triple-quoted f-string inside a single-quoted one) and a valid form they refused (`f"{x:\` newline `}"`). Chosen: drop
+  that test; make the compile test the guard, failing when uv has no 3.11; add the future-import test for forward-referencing
+  annotations (shown by the reviewer to break import on 3.11 and not 3.14); leave out `ast.parse(feature_version=(3, 11))`,
+  which adds nothing when the compile test runs. Accepted in full: the compiler is exact and a second grammar would drift.

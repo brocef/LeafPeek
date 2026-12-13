@@ -1,6 +1,7 @@
 # Plan: LeafPeek runs on Python 3.11
 
-Each step leaves the suite passing on 3.14. Step 1 makes it pass on 3.11 too, so steps 2 and 3 can be checked on both.
+Each step leaves the suite passing on 3.14. Step 1 makes it pass on 3.11 too. (Revised 2026-12-13 after the Mac session's
+combined review: the tokenizer test is dropped; the compile test is the guard; the future-import test is added.)
 
 ## Step 1: the fix
 
@@ -12,56 +13,46 @@ Each step leaves the suite passing on 3.14. Step 1 makes it pass on 3.11 too, so
   `leafpeek browser-check --help` work on 3.11 (from the scratch venv with `.[windows,dev]`'s requirements); the existing
   tests of browser_check pass on 3.14.
 
-## Step 2: the always-run test
+## Step 2: the compile test
 
-- New file `tests/test_python_version.py`. Contents:
-  - `tracked_python_files()`: `git ls-files -z '*.py'` from the repository's root, as paths (the test is skipped with a
-    reason if git is missing, as other tests do).
-  - `refusals(source: str) -> list[tuple[int, str]]`: line and rule for each form 3.11 can't parse, from
-    `tokenize.generate_tokens` on the running Python (3.12+), walking FSTRING_START / FSTRING_MIDDLE / FSTRING_END with a stack
-    of open f-strings (delimiter, whether triple-quoted) and, per f-string, the depth of `{` `}` (OP tokens) so that a
-    replacement field's expression part is known (it ends at a top-level `:` or `!` or the closing `}`). Rules, as the spec
-    numbers them:
-    1. a STRING or FSTRING_START inside a field whose quote delimiter equals the enclosing f-string's delimiter (the
-       delimiter compared whole: `'` against `'`, `'''` against `'''`), or, for a single-quoted enclosing f-string, whose
-       quote character is the same;
-    2. a backslash in the text of any token inside a field's expression part (a nested string's text included), and a
-       line continuation there (two tokens on different lines with no NL/NEWLINE between them inside a single-quoted
-       f-string's field also triggers rule 4);
-    3. a COMMENT token inside a field;
-    4. an NL token, or a token on a later line than the field's `{`, inside a field of a single-quoted f-string;
-    5. a TSTRING_START token (looked up with `getattr(tokenize, "TSTRING_START", None)`, absent before 3.14);
-    6. `ast.parse(source, feature_version=(3, 11))` raising SyntaxError (its line).
-  - `test_no_file_holds_source_python_3_11_cannot_parse`: for every tracked file, `refusals` is empty; a failure lists
-    `path:line rule` for each. Skipped on Python < 3.12 with the reason "the f-string tokens exist from Python 3.12; the
-    3.11 compile test covers this Python".
-  - `test_each_rule_refuses_its_sample_and_accepts_its_near_miss`, parametrised with one pair per rule, for example:
-    1. `f'{'a'}'` refused, `f'''{'a'}'''` and `f'{"a"}'` accepted;
-    2. `f"{'\n'.join(x)}"` refused, `f"{x}\n"` accepted;
-    3. `f"""{x # c\n}"""` refused (triple-quoted, so only rule 3 applies), `f"{x:#x}"` accepted;
-    4. `f"{x +\n y}"` refused, `f"""{x +\n y}"""` accepted;
-    5. `t"{x}"` refused (skipped before 3.14), `"t{x}"` accepted;
-    6. `type A = int` refused, `A = int` accepted.
-- Done when: both tests pass on 3.14; putting the old line 51 back into `browser_check.py` makes the first test fail and
-  name `leafpeek/tools/browser_check.py:51` (seen once, then undone; written down in the implement round).
+- New file `tests/test_python_version.py`:
+  - `tracked_python_files()`: `git ls-files -z '*.py'` from the repository's root, as paths.
+  - `find_python_3_11(running=sys.executable, which=shutil.which, run=subprocess.run)`: the Python running the tests if its
+    version is 3.11; else, if `which("uv")`, `uv python find 3.11` (exit 0, and the path's `--version` starts "Python 3.11");
+    else `which("python3.11")`. Returns `(path or None, uv_found: bool)`. Never runs `uv python install`.
+  - `compile_errors(python, files)`: runs `python` once (timeout 120 s) on a script given with `-c` that reads one path per
+    line from standard input and calls `compile(source, path, "exec")` on each, printing `path:line: message` for each
+    SyntaxError; returns those lines.
+  - `test_every_file_compiles_with_python_3_11`: found → assert no errors (the message lists them); not found with uv →
+    `pytest.fail("no Python 3.11: run `uv python install 3.11`")`; not found without uv → `warnings.warn(...)` then
+    `pytest.skip(...)`, both saying what was looked for.
+  - `test_the_search_has_three_outcomes`: `find_python_3_11` and the test's decision with stand-ins for `which` and `run`:
+    found (via the running Python, via uv, via python3.11), uv without 3.11, neither.
+- Done when: on Windows it runs and passes on 3.14; with the old line 51 put back it fails naming
+  `leafpeek/tools/browser_check.py:51` (seen once, then undone; written in the implement round).
 
-## Step 3: the exact test
+## Step 3: the future import everywhere (its own commit)
 
-- In the same file: `python_3_11()` returns the path of a Python 3.11 or None: `shutil.which("uv")` then
-  `uv python find 3.11` (exit 0 and a path whose `--version` starts "Python 3.11"), else `shutil.which("python3.11")`. It
-  never runs `uv python install`.
-- `test_every_file_compiles_with_python_3_11`: skipped when `python_3_11()` is None, with the message "no Python 3.11 found
-  (uv python find 3.11, python3.11 on the PATH)". Otherwise it runs that interpreter once, as a child program started by the
-  test (with a timeout), on a short script that reads the file list from standard input and `compile()`s each file,
-  printing `path:line: message` for each failure; the test fails with that list if it is not empty.
-- Done when: on Windows the test runs (not skipped) and passes; with the old line 51 put back it fails naming the line (seen
-  once, then undone).
+- A one-off script (in the scratchpad, not committed) adds `from __future__ import annotations` to each of the 139 tracked
+  `.py` files without it: after the module docstring and any comment lines that open the file, before the first other
+  statement, with one blank line after it where the file's style has one. Not to `tests/fixtures/rules/forbidden_example.py`.
+- Then the whole suite on 3.14 and on 3.11 (Windows), and `leafpeek check-rules leafpeek/`.
+- Done when: both suites pass as before; `git diff --stat` shows only added lines.
 
-## Step 4: the full suite on 3.11
+## Step 4: the future-import test
 
-- On Windows: the whole suite from the scratch venv (CPython 3.11.18, `.[windows,dev]`'s requirements), with the repository's
-  code on the path. On the Mac: the Mac session, the same with `.[mac,dev]`.
-- Any 3.11-only failure is fixed in this step, each with a test where one can show it on 3.14; none is known before the runs.
+- In `tests/test_python_version.py`: `EXCEPT = {"tests/fixtures/rules/forbidden_example.py": "a test checks its line numbers"}`;
+  `missing_future_import(files)` returns each file whose syntax tree has no `from __future__ import annotations` among its
+  first statements (after the docstring); `test_every_file_imports_annotations_from_the_future` asserts it returns only
+  `EXCEPT`'s files, and that every `EXCEPT` file still exists.
+- `test_a_file_without_the_import_is_named`: on a temporary folder with one file lacking it and one having it.
+- Done when: both pass; removing the import from any tracked file makes the first fail naming it (seen once, then undone).
+
+## Step 5: the full suite on 3.11
+
+- On Windows: the whole suite from the scratch venv (CPython 3.11.18, `.[windows,dev]`'s requirements). On the Mac: the Mac
+  session, with `.[mac,dev]`.
+- Any 3.11-only failure is fixed in this step. Windows already passed after step 1 (2173 passed, 246 skipped), before steps 2-4.
 - Done when: both runs pass apart from tests skipped on 3.14 on that computer; the counts are written in the implement round.
 
 ## Documentation Sync
@@ -69,14 +60,16 @@ Each step leaves the suite passing on 3.14. Step 1 makes it pass on 3.11 too, so
 CLAUDE.md has no Documentation Sync section and the project declares no `work.documentation`, so the documents this change
 touches are chosen here:
 - **design.md, section 17, open question 4** ("Python version"): marked settled: 3.11 is the minimum, checked on both
-  computers on 2026-12-13 (CPython 3.11.18; PyObjC 13.1 on the Mac), and kept by tests/test_python_version.py.
-- **design.md, the dependencies line (1773)**: unchanged ("Python 3.11 or newer" stays true).
-- **README.md**: unchanged (it already says 3.11 or newer).
-- **docs/capabilities/**: no record names a Python version; none changes (capabilities.yaml declares nothing).
+  computers on 2026-12-13 (CPython 3.11.18; PyObjC 13.1 on the Mac), and kept by tests/test_python_version.py; library calls
+  newer than 3.11 are found only by running the suite on 3.11.
+- **README.md**, the developers' setup: add `uv python install 3.11` (for the compile test), on both computers' lines.
+  README.md:15 and :31 ("Python 3.11 or newer") stay.
+- **design.md, the dependencies line (1773)**: unchanged.
+- **docs/capabilities/**: no record names a Python version; none changes.
 
 ## Verification
 
 - What the tests can't check: that a player following the README on 3.11 gets a working install. QA plan scenario 1 does it
   by hand on each computer: a fresh 3.11 venv, the README's install line, `leafpeek --help`, `leafpeek doctor` with the game
   open.
-- That the exact test doesn't skip forever: it is seen running on Windows (step 3), and the round records it.
+- That the compile test doesn't skip: it runs on both computers (each has uv's 3.11), and the round records it.
