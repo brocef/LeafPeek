@@ -299,3 +299,13 @@ Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n 
 | 13 | 4 |
 | 15 | 3 (docstring), 7 |
 | 16 | 8 |
+
+## Corrected during implement round 1
+
+- Step 3: the kept picture is asked for under `_lock`, after the "still being saved" and "100 reports" checks, so that the
+  refusals come in the spec's order; and the report's thread is started under the lock, since a thread not yet started is not
+  "alive" and a second request in that gap would pass the check. All writing stays outside the lock.
+- Step 5: `Menu(send, blocked)` with `blocked` a function, instead of `rows(now, blocked)`, so that the menu's actions also wait
+  during a task countdown; the panel's Capture and Start Recording actions wait while the menu is busy; the panels without tasks
+  also draw a report's answer; `main.py` is unchanged, since the menu sends through the panel's `send`, which main.py already sets.
+- Step 5's process test moves the host's clock on rather than pushing observations: the countdown runs on the host's clock.
