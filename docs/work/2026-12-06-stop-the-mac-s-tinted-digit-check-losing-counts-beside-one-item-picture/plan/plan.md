@@ -1,7 +1,7 @@
 # Plan: Clear a kept item picture's recorded count before a test draws a count over it
 
-Revised on 2026-12-13 with the spec, when the item was repurposed from "no change" to this test helper. Each step leaves
-the suite passing. A working version of every step was tried in a scratch copy of the repository (spec, Design); its
+Revised on 2026-12-13 with the spec, when the item was repurposed from "no change" to this test helper. Revised again after spec
+review round 1 (step 4: Torn Ledger Pages' counts). Each step leaves the suite passing. A working version of every step was tried in a scratch copy of the repository (spec, Design); its
 helper is kept at `/private/tmp/claude-501/s/756149184907/scratchpad/tinted/kept_pictures_prototype.py` while that folder
 lasts, but the steps below say all that is needed without it.
 
@@ -56,9 +56,11 @@ Done when spec criterion 2 holds and `.venv/bin/pytest tests/test_inventory.py` 
   `tinted_left(cleared(picture)) == []` (message: the item's name), and `recorded_digits(picture).any()` for exactly 69
   pictures.
 - `test_a_count_drawn_over_a_cleared_kept_picture_is_read`: over every kept picture, cleared, each of the counts 1 to 99,
-  100, 589 and 999, drawn with `write_count` from `test_inventory` on a copy, is read by `slots.count` as written; beside
-  Torn Ledger Pages (`items.pictured(stem)`) only the one-digit counts are asked for. Its docstring gives the reason: that
-  item's art has 20 or more pixels of the pointer's colours where a longer count's next digit would be.
+  100, 589 and 999, drawn with `write_count` from `test_inventory` on a copy, is read by `slots.count` as written, except
+  that beside Torn Ledger Pages (`88249035e047f61c`) 100, 589 and 999 are pinned as read as None. A comment there names the
+  separate item `2026-12-13-a-count-of-100-or-more-beside-torn-ledger-pages-is-never-read` and the reason: that item's art
+  has 23, 30 and 45 pixels of the pointer's colours in the 8 columns after a count ending at column 18, 21 and 24, at least
+  `HIDES` (20). Counts 1 to 99 are asked for there like everywhere else.
 
 Then prove both have force, and put everything back afterwards:
 - with the old Pumpkin Piece picture restored (`git show HEAD:leafpeek/tables/item-pictures/67a0fe77a4d94b64.png`), both
