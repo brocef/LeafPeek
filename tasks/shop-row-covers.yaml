@@ -4,12 +4,10 @@ title: Shop rows with something over their end
 work: leafpeek.work/2026-12-13-player-shop-rows-read-rows-covered-only-beyond-their-text-and-counts-beside-icons-that-share-the-pointer-s
 kind: capture          # recording or capture
 platform: windows      # mac, windows or any
-amount: 4              # how many results finish the task
+amount: 5              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
-  Open a player's shop that sells scrolls. Put your inventory just left of it, NOT overlapping the shop at all.
-  Each picture: press Capture, then within 5 seconds put the pointer in place and hold still.
-  1. Point at the SHOP, just right of the "..." at the end of an item name, not touching it.
-  2. Point at an item in the inventory's rightmost column, so its description box covers the shop's item names.
-  3. Point at the SHOP, just right of the word "mesos" on a row, not touching it.
-  4. Point at the SHOP, on the last letters of a long item name.
+  One more picture. Open a player's shop where some item names are shown whole (no "..." at the end), like "Frog Label
+  Ring". Keep every other window off the shop.
+  Press Capture, then within 5 seconds point at the SHOP just right of the word "mesos" on such a row, not touching it,
+  and hold still.
