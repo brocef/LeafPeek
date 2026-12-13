@@ -48,7 +48,7 @@ def read(png: bytes) -> dict[str, Any]:
         slots = [s for s in inventory.value.slots if not s.empty]
         named = [s for s in slots if s.name]
         found["inventory"] = (f"{inventory.value.tab or 'tab not read'} tab, {len(slots)} filled slots, {len(slots) - len(named)} left unnamed"
-                              + (f": {_grouped(f'{s.name} {s.count if s.count is not None else ''}'.strip() for s in named)}" if named else ""))
+                              + (f": {_grouped((s.name if s.count is None else f'{s.name} {s.count}') for s in named)}" if named else ""))
     else:
         found["inventory"] = f"not read: {inventory.reason}"
     if shop.value is not None:

@@ -1773,7 +1773,7 @@ LeafPeek/
   docs/
 ```
 
-Dependencies: Python 3.11 or newer, numpy, OpenCV (headless build), PyYAML (collection guides and
+Dependencies: Python 3.13 or newer, numpy, OpenCV (headless build), PyYAML (collection guides and
 `collection.yaml`), a WebSocket library, and PyObjC (Mac capture
 only, with the ScreenCaptureKit and Quartz frameworks). Tesseract is optional. The label window and the
 example overlay need a Python that includes Tk (section 13). An engine in a container needs no
@@ -1957,7 +1957,12 @@ piece of work.
 2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
    cost.
 3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
-4. **Python version.** This machine has Python 3.14. The minimum of 3.11 is a guess to check against PyObjC.
+4. **Python version.** Settled (2026-12-13): 3.13 is the minimum, on both computers. 3.11, the first guess, fails on the Mac:
+   the platform layer's `os.waitid` (posix.py, which keeps a program's number ours until we collect it) exists on macOS only
+   from 3.13, and a fallback would either give up that guarantee or rebuild `waitid` through ctypes. The whole suite passed on
+   3.13 on both computers (CPython 3.13.18). `tests/test_python_version.py` compiles every file with the oldest Python
+   `requires-python` allows and requires `from __future__ import annotations` everywhere; library calls newer than 3.13 are
+   found only by running the suite on 3.13.
 5. **Chat.** Not in the first release. A separate design must cover: whether whispers are ever exposed, users
    turning chat reading on explicitly, what the event feed may pass on, and the "You received EXP (+N)" lines
    as a source of gross EXP.

@@ -12,7 +12,7 @@ cannot be read, because the game draws both letters the same.
 
 ## Setup
 
-You need Python 3.11 or newer. The label window also needs a Python that includes **Tk**, which not every
+You need Python 3.13 or newer. The label window also needs a Python that includes **Tk**, which not every
 Python does:
 
 - Python from the python.org installers, and Pythons installed by [uv](https://docs.astral.sh/uv/)
@@ -28,7 +28,7 @@ uv python install 3.14 --no-bin
 .venv/bin/pip install -e '.[mac,dev]'
 ```
 
-(Any Python 3.11 or newer with Tk works the same way: `python3 -m venv .venv`, then the `pip install` line.)
+(Any Python 3.13 or newer with Tk works the same way: `python3 -m venv .venv`, then the `pip install` line.)
 
 On Mac, capture needs **Screen Recording** permission for the terminal application you run `leafpeek` from
 (System Settings → Privacy & Security → Screen Recording). `leafpeek doctor` says whether it is allowed.
@@ -156,7 +156,9 @@ Overlay(lambda: [Text(470, 8, "Hello")]).run()
 
 `.venv/bin/pytest` runs the tests; tests that need the running game are skipped unless `LEAFPEEK_LIVE=1` is
 set. The tests never write in the home folder outside the repository; on Windows, where the system's temporary folder is inside
-it, they write in `C:\Temp\leafpeek-tests` instead, which they make and clear themselves:
+it, they write in `C:\Temp\leafpeek-tests` instead, which they make and clear themselves. One test compiles every file with the
+oldest Python LeafPeek supports (3.13), found with uv, so install it once with `uv python install 3.13`; without it the test
+fails and says so (it is skipped, with a warning, only where uv itself is missing):
 
 ```powershell
 .venv\Scripts\pytest

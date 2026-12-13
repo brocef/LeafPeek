@@ -116,14 +116,7 @@ WRITES = {
 }
 
 
-# Changing a link itself with os.chmod needs a Python that can (on Windows, 3.13 and newer); elsewhere the call fails before any
-# change, so there is nothing for the guard to refuse.
-_LINK_CHMOD = os.chmod in os.supports_follow_symlinks
-
-
-@pytest.mark.parametrize("write", [pytest.param(write, id=name, marks=pytest.mark.skipif(
-    name == "os.lchmod of a link to elsewhere" and not _LINK_CHMOD, reason="this Python can't change a link itself with os.chmod"))
-    for name, write in WRITES.items()])
+@pytest.mark.parametrize("write", WRITES.values(), ids=WRITES.keys())
 def test_the_guard_refuses_writing_in_a_protected_folder(protected, write):
     before, refusals = _state(protected), len(conftest.REFUSED)
     caught_by_exception = False
