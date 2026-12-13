@@ -1413,6 +1413,16 @@ plugin ends while LeafPeek runs, turned off or crashed (`Running._forget`), so t
 stop it; it is then saved as usual. A task recording that fails part way keeps the pictures written before the failure, as a
 moment recording does, is counted by the panel once it holds a picture, and is named with its folder in the core's log.
 `leafpeek host-process` never looks for it.
+Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "Reports"): Report, Unrecognized element, then
+what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
+id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
+old, as a recording of one picture in `<data folder>/reports/`, with `readings.json`: everything read from that same picture,
+and other players' words withheld (14.5); it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
+`report`. For this the engine keeps its newest picture with what was read from it (`Engine(keep_last_picture=True)`, held
+privately for the collector and never given to plugins), and only when the host has a collector, that is in development
+mode. The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
+developer and this one already has the leave to collect, the countdown and the events file, so no second leave or messages
+were needed.
 
 `leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
 It runs an engine (with local capture, or receiving a frame stream) and manages plugins while it runs:
@@ -1658,7 +1668,9 @@ What the Development plugin collects for a collection task (12.5) is a recording
 data folder, named `<task>-<n>` (`n` one more than the larger of the highest already there and the highest ever given, which is kept in
 `tasks/<task>/.last` before each result is started, so a number is never used again), with the
 notes `task <task>`; the screenshot limit never counts or deletes these. Beside the task folders, `tasks/events.jsonl` (12.5)
-is only ever appended to.
+is only ever appended to. The reports filed from the Development plugin's panel (12.5) are recordings of one picture in
+`reports/report-<about>-<time>/` in the data folder, each with `readings.json` beside its picture; the screenshot limit never
+counts or deletes them either, and LeafPeek never deletes them: an agent does once it has handled each.
 
 The replay source (section 5) feeds a recording through the whole pipeline. For a frame stored as crops, it
 builds a frame of the recorded size with the crops placed at their positions and everything else blank. A
@@ -1716,6 +1728,8 @@ display.
 Frames show other players' names and chat. The public repository holds only **cropped panel areas** that tests
 need, with other players' names blurred. Whole frames stay on the developer's own machine. The label files
 record which areas were blurred, so readers are not tested on them.
+A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in leafpeek/host/readings_file.py), and
+the report itself stays in the data folder like any whole frame.
 
 ## 15. Package layout
 

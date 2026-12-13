@@ -213,7 +213,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `goodbye` | nothing; save and end within 2 seconds |
 
 A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before.
-The host ignores a `collect` message from any plugin but LeafPeek's own Development plugin (docs/recordings.md, "Collection tasks"), and says so once in the core's log. `data` is optional, and can be any JSON value:
+The host ignores a `collect` message (a collection task's capture or recording, or a `report` of something LeafPeek failed to read) from any plugin but LeafPeek's own Development plugin (docs/recordings.md, "Collection tasks" and "Reports"), and says so once in the core's log. `data` is optional, and can be any JSON value:
 
 ```json
 {"type": "draw", "shapes": [{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "colour": "#00ff00"},
