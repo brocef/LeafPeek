@@ -14,7 +14,7 @@ and no game screenshot was used.
 
 - **Changed** `leafpeek.capabilities/reading/status-bar`: its gaps gain one line, that an EXP text too long to end before the
   edge of the EXP bar's frame (an eight-digit number with a two-digit percentage, or anything longer) is not read, and that by
-  the EXP table no level that shows the number reaches that length. Its description does not change: EXP is already "never
+  the EXP table and the level-57 boundary players reported no level that shows the number reaches that length. Its description does not change: EXP is already "never
   guessed", and stays so.
 - No new capability. No taxonomy change: the status bar's terms (`status-bar-reading`) already cover the EXP text.
 
@@ -61,8 +61,9 @@ and the frame kept:
 - every text ending at 98 or before reads exactly, with `crossover` and with `windows`;
 - every text ending at 104 or after gives `None`, `unreadable`, with both sets. At 104 the closing `]` falls in the cleared
   columns 102 to 105; from 106 on it is outside the area. Without the `]` the pattern cannot match;
-- the same results in a browser-like picture (`tests/browser_like.py`) at normal size and of the interface doubled
-  (`browser=True`), for "977,470[99.99%]", "1,234,567[88.88%]", "9,999,999[99.99%]", "18,888,888[8.88%]",
+- the same results in browser-like pictures (`tests/browser_like.py`, `browser=True`): at normal size with the 2 x 2 colour
+  blocks starting at the picture's first column and one column in (`across=1`), and of the interface doubled, plain and with
+  `smooth=True`, for "977,470[99.99%]", "1,234,567[88.88%]", "9,999,999[99.99%]", "18,888,888[8.88%]",
   "99,999,999[9.99%]" (read) and "10,000,000[10.00%]", "18,888,888[88.88%]", "88,888,888[88.88%]", "100,000,000[1.00%]",
   "100,000,000[10.00%]", "999,999,999[99.99%]" (refused).
 
@@ -70,18 +71,25 @@ This confirms the comment of 2026-12-06 and adds the eight-digit texts with a on
 
 ### What the game can show
 
-- By the reference project's table (from meowdb.com), level 56 needs 977,471 EXP and level 57 needs 1,031,036. The game
-  shows the percentage alone "from about level 57, where a level needs a million EXP or more" (reference project, from
-  players' reports; `docs/findings-m0-situations.md`, "EXP display formats"). So in the number-and-percentage layout the
-  number is at most 977,470: six digits, ending at column 87, 14 columns clear of the frame.
-- That boundary is not yet seen by LeafPeek: the owner's highest character is level 46 (the recordings' labels show levels
+Two sources, each giving one fact:
+- **EXP per level**: the reference project's EXP table (`maple_exp.py`, lines 248 to 261, taken from meowdb.com) gives
+  977,471 EXP for level 56, 1,031,036 for level 57 and 5,684,790 for level 89. It says nothing about the display.
+- **Where the number stops being shown**: the reference project's `CHANGELOG.md`, "0.9.12-beta", from players' reports:
+  "about Lv 57 and up, where a level needs a million EXP or more", the game shows only the percentage
+  (`docs/findings-m0-situations.md`, "EXP display formats").
+- Together: in the number-and-percentage layout the number is at most 977,470: six digits, ending at column 87, 14 columns
+  clear of the frame.
+- LeafPeek has not seen that boundary: the owner's highest character is level 46 (the recordings' labels show levels
   40, 41, 45 and 46), and recording it is its own inbox item. If the boundary were later than the reference says, the number still
   stays below 10,000,000 through level 89 (level 89 needs 5,684,790), and every number below 10,000,000 reads. Only from
   level 90 (11,938,059) could a number reach 10,000,000 with a two-digit percentage, and that text would be refused.
 - The EXP digits are the game's artwork, the same under both font sets (design section 9; `numbers.json` has no `windows`
-  overlay, `leafpeek/builtin/templates/windows/` holds only `mesos.json`, `minimap.json` and `names.json`). On Windows the
-  milestone 6 session read "EXP 191,965 (34.55%)" from a Windows frame
-  (`docs/work/2026-12-01-milestone-6-windows/2026-12-12-find-out-whether-windows-needs-its-own-font-set-from-pictures-taken-on-windows/comments/20261212T170054Z.md`).
+  overlay, `leafpeek/builtin/templates/windows/` holds only `mesos.json`, `minimap.json` and `names.json`).
+- **The frame and the digits on Windows** (measured by the Windows session's reviewer, 2026-12-13, review round 1 of this
+  spec): in the 14 Windows recordings that show a status bar, the first and last frame of each, at 2560 x 1440 (interface
+  doubled) and 1280 x 720 (normal size), the frame's top row is bright at area columns 102 to 105, its bottom row at 102 to
+  104, and column 101 is never brighter than 92.4: the same as the Mac's pictures. On three real Windows EXP texts the ink
+  matched `Font.draw` with `numbers.json` pixel for pixel.
 
 ### Why not read the longer texts
 
@@ -122,36 +130,48 @@ The changes are tests, one comment, and documents.
 
 1. **Tests**, in `tests/test_status_bar.py`:
    - A helper that writes an EXP text onto the real bar with the frame kept: the `level-41` picture, rows 1 to 10 of area
-     columns 0 to 101 set to each row's colour at column 101, then the text's ink (drawn with `numbers.json` from column 3,
-     cut at the area's width) set to white.
+     columns 0 to 101 set to each row's colour at column 101, then the text's ink (drawn with `numbers.json` of the font set
+     under test, `Font.load("numbers", font_set)`, from column 3, cut at the area's width) set to white. Drawing with the set
+     under test matters: without it the `windows` leg would draw with `crossover` and test nothing of its own.
    - A check of the helper's pictures: the frame is there (area columns 102 to 104 are brighter than `INK` in every row, and
      columns 102 to 105 in the top row), and the top and bottom rows have no ink in columns 0 to 101.
    - A sweep at normal size, with each font set: for every number of 1 to 10 digits made of a first digit (1 to 9) and the
      rest all 0, all 1 or all 8, with the percentages 9.99, 10.00 and 99.99, the text is drawn and the end of its ink found.
      Ink ending at 98 or before must read exactly (`exp`, `exp_percent`, and `exp_format` "number_and_percent"); ink ending at
      104 or after must give all three `None` with reason `unreadable`; no text may end at 99 to 103.
-   - The eleven texts listed under "What the reader does with each" in a browser-like picture, at normal size and doubled,
-     with each font set: the five to read are read exactly, the others refused, as at normal size.
-2. **A comment** on `number_ink` or `Exp`: the frame's edge is at area columns 102 to 105, a text whose ink ends at 98 or
-   before is read whole, and a longer one loses its `]` there and is refused (spec of this item).
-3. **Documents**: design section 6.5 gets the rule and its reason (the table, the boundary at about level 57, the frame);
-   the capability's gaps gain the line above.
+   - The eleven texts listed under "What the reader does with each" in browser-like pictures, with each font set, in four
+     kinds: normal size with the colour blocks from the first column, normal size with them one column in (`across=1`),
+     doubled, and doubled with `smooth=True`. The five to read are read exactly, the others refused. At width 1366 the
+     area's columns 101 and 102 share one 2 x 2 block, so the frame's colour can spread into column 101; with `across=1`
+     column 101 shares its block with 100 and column 102 with 103 instead. Both are covered.
+2. **A comment** on `number_ink`: the frame's edge is at area columns 102 to 105, a text whose ink ends at 98 or before is
+   read whole, and a longer one loses its `]` there (or past the area) and is refused. It also says what holds against a
+   short reading: the closing `]` the pattern asks for, and `Font.read`'s check that the first letter starts at column 3.
+   Since the number sits left of the `%`, which must also be in view, no loss at the right end can shorten the number
+   (spec of this item).
+3. **Documents**: design section 6.5 gets the rule and its reasons, each with its source (EXP per level from the reference
+   project's table, from meowdb.com; the boundary at about level 57 from players' reports in its CHANGELOG, not yet seen
+   by LeafPeek; the frame). Its first sentence, which says the status bar reads EXP as "number and percentage, or
+   percentage only", is corrected in the same edit: only the number and percentage is read, and the percentage-only bar is
+   a listed gap. The capability's gaps gain the line above.
 
 ### Decisions
 
-1. **Longer texts are refused, not read.** The game shows at most six digits in this layout by the table, and every text up
+1. **Longer texts are refused, not read.** By the EXP table and the reported level-57 boundary, the game shows at most six digits in this layout, and every text up
    to seven digits (or eight with a one-digit percentage) already reads. Reading further would mean guessing how the game
    draws text over its frame, from no picture. Refusing is safe, and costs nothing at any level the number is shown.
 2. **The area and the clearing stay as they are.** The two choices the request offered (widen the area, or clear fewer
    columns) both read the frame's columns; neither is needed for a text that fits.
-3. **Seven-digit numbers, and eight with a one-digit percentage, stay read** although the table says the game does not
-   show them. They read exactly (every pixel matched), and refusing a correct reading would only lose data if the
+3. **Seven-digit numbers, and eight with a one-digit percentage, stay read** although, by the table and the reported
+   boundary, the game does not show them. They read exactly (every pixel matched), and refusing a correct reading would only lose data if the
    reference project's boundary turns out to be wrong. The check against the EXP table, once it exists, is where an
    impossible value belongs.
 4. **No new capture.** The owner's characters are at most level 46, where the number has at most six digits, which the
    committed pictures already show (`level-41`: "244,913[75.53%]"). A text of seven or more digits cannot be shown to the
-   owner, so it cannot be captured; the boundary at level 57 is the existing inbox item's work. On Windows the EXP digits
-   are the same artwork and were read from a Windows frame in milestone 6, so no Windows capture is needed either.
+   owner, so it cannot be captured; the boundary at level 57 is the existing inbox item's work, and a comment on that item
+   asks whoever records it to note the largest number shown in the number-and-percentage layout. If that is ever eight
+   digits with a two-digit percentage, this decision is revisited. On Windows the frame is in the same place and the EXP
+   digits match the shared letters in the 14 Windows recordings (above), so no Windows capture is needed either.
 5. **The title stays.** "Ten or more digits" counts the characters of "18,888,888". Renaming would move the folder that
    other notes point to; the spec says what the item does.
 
@@ -162,20 +182,22 @@ Each is checked by running the tests named in the plan, with `.venv/bin/pytest`.
 1. With the frame kept on the `level-41` picture, at normal size, and with each font set (`crossover`, `windows`): every
    EXP text in the sweep (Design 1) whose ink ends at column 98 or before reads exactly, giving `exp` equal to the number,
    `exp_percent` equal to the percentage and `exp_format` "number_and_percent". This includes "977,470[99.99%]", the largest
-   number the table lets the game show, and "99,999,999[9.99%]".
+   number the game shows by the table and the reported boundary, and "99,999,999[9.99%]".
 2. In the same pictures, every text in the sweep whose ink ends at column 104 or after gives `exp`, `exp_percent` and
    `exp_format` all `None`, each with reason `unreadable`. No text of the sweep gives any other value.
 3. No text of the sweep has its last ink at columns 99 to 103.
 4. The helper's pictures keep the frame: area columns 102 to 104 are brighter than `INK` in all 12 rows, columns 102 to 105
    in the top row, and the top and bottom rows have nothing brighter than `INK` in columns 0 to 101.
-5. In a browser-like picture (`browser_like`, `browser=True`) at normal size and of the interface doubled, with each font
-   set: "977,470[99.99%]", "1,234,567[88.88%]", "9,999,999[99.99%]", "18,888,888[8.88%]" and "99,999,999[9.99%]" read
+5. In browser-like pictures (`browser_like`, `browser=True`) of the four kinds in Design 1 (normal size; normal size with
+   `across=1`; doubled; doubled with `smooth=True`), with each font set: "977,470[99.99%]", "1,234,567[88.88%]", "9,999,999[99.99%]", "18,888,888[8.88%]" and "99,999,999[9.99%]" read
    exactly, and "10,000,000[10.00%]", "18,888,888[88.88%]", "88,888,888[88.88%]", "100,000,000[1.00%]",
    "100,000,000[10.00%]" and "999,999,999[99.99%]" give all three values `None`, reason `unreadable`.
 6. `leafpeek/builtin/status_bar.py` changes only in comments: `git diff main -- leafpeek/builtin/status_bar.py` shows no
    changed line outside a comment or docstring.
 7. Design section 6.5 says: the EXP text is read when its ink ends before the frame (column 98 or before); a longer one is
-   refused; by the reference project's table the number shown is at most 977,470, and below 10,000,000 through level 89.
+   refused; by the reference project's EXP table (from meowdb.com) and the level-57 boundary from players' reports in its
+   CHANGELOG, each credited to its own source and the boundary marked as not yet seen by LeafPeek, the number shown is at
+   most 977,470, and below 10,000,000 through level 89. Its first sentence no longer says the percentage-only bar is read.
    The capability `reading/status-bar` lists, under gaps, EXP texts too long to end before the frame.
 8. The whole suite passes (`.venv/bin/pytest`), `.venv/bin/leafpeek check-rules leafpeek/` exits 0, and `tcw validate`
    passes.
@@ -183,18 +205,25 @@ Each is checked by running the tests named in the plan, with `.venv/bin/pytest`.
 ## Risks
 
 - **A wrong value.** The only way to get one would be a text the reader sees only in part that still matches the whole
-  pattern. A text that does not fit loses its closing `]` (cleared at columns 102 to 105, or outside the area from 106),
-  and the pattern needs it; criteria 1 and 2 sweep 810 texts with each of the two font sets for this. The risk left is a future change that
-  loosens the pattern or the clearing; the tests of criteria 1, 2 and 5 are there to catch it.
+  pattern. What protects against a short reading is two checks already in the code: the pattern asks for the closing `]`,
+  and `Font.read` asks the first letter to start at column 3 (so no letters can be missing on the left). A text that does
+  not fit loses its `]` (cleared at columns 102 to 105, or outside the area from 106). Even without the `]` check the
+  number could not come out short, since it sits left of the `%`, which must still be in view: making the `]` optional
+  (the deliberate break in plan step 1) makes the reader give the correct number, not a wrong one, and no change the
+  reviewers or this spec found makes a cut-off text read wrong. So the tests of criteria 1, 2 and 5 hold the refusal,
+  which is the promise this item makes; they are not themselves what stops a short reading.
 - **The reference project's boundary is wrong.** Then numbers of seven digits may appear at levels 57 to 89; they read
   (criterion 1). From level 90 a number of 10,000,000 or more with a two-digit percentage would be refused: EXP stops for
   that player, and the group check holds the last accepted value. That is the accepted cost of Decision 1, and the
   percentage-only item would bring it back up when it records a high character.
 - **The game moves or redraws its frame.** The tests use the committed pictures, so they would not notice. The four
-  committed pictures and the Windows frame of milestone 6 agree on the frame's place; a change would show first as
+  committed pictures and the 14 Windows recordings agree on the frame's place; a change would show first as
   unreadable EXP in a replay, never as a wrong one, since the clearing works on whatever reaches the top or bottom row.
 - **A Windows overlay for the numbers later.** Then the widths in the table above could change. The sweep runs with the
   `windows` set, so it would fail and the boundary would be measured again.
-- **A browser's colour spread.** In a browser's picture the frame's brightness could spread into column 101 and clear the
-  `]` of a text that ends at 98 three columns away; it does not in the browser-like pictures (criterion 5), and if it did
-  the text would be refused, not misread.
+- **A browser's colour spread.** In a browser's picture the frame's brightness could spread into column 101. Where it
+  reached the top or bottom row the column would be cleared, which takes nothing of a text ending at 98; where it showed
+  only in middle rows it would be ink no letter explains, and the text would be refused, not misread. At width 1366 the
+  area's columns 101 and 102 share a 2 x 2 colour block, so criterion 5 tests both that alignment and the one a column
+  in (`across=1`), and the doubled picture with `smooth=True`, where colour spreads past its own block. All read as at
+  normal size (measured).
