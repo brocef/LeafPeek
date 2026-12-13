@@ -13,6 +13,7 @@ from typing import Any
 
 import yaml
 
+from leafpeek.devtools.development.menu import Menu
 from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count
 from leafpeek.plugin import Button, Row
 
@@ -130,7 +131,7 @@ class Panel:
     """The Development plugin's panel: one task at a time. `send` passes a `collect` message to the host; `now` is the time of the
     newest state, on the clock of `state.time`, which the buttons use. `pictures_from` is the computer the game's pictures come
     from, "mac" or "windows": only the tasks that fit it are listed, and the others are counted. When it is None (not known),
-    or any other value, every task is listed."""
+    or any other value, every task is listed. With a results folder (the host lets it collect), the Report menu is the first row."""
 
     def __init__(self, folder: Path, results: Path | None, pictures_from: str | None = None) -> None:
         if pictures_from not in ("mac", "windows"):
@@ -152,6 +153,7 @@ class Panel:
         self.recording: str | None = None  # the task being recorded, from Start Recording until its answer
         self.since: float | None = None  # when it started, once the host said so
         self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
+        self.menu = Menu(lambda message: self.send(message), lambda: self.due is not None)
 
     @classmethod
     def from_hello(cls, folder: Path, message: Mapping[str, Any]) -> Panel:
@@ -169,20 +171,22 @@ class Panel:
         return self.due is not None or self.recording is not None
 
     def rows(self, now: float) -> list[Row]:
+        menu = self.menu.rows(now) if self.results is not None else []
+        answer = [Row(self.answer[0], colour=self.answer[1])] if self.answer is not None and now - self.answer[2] < SHOWN else []
         if self.missing:
-            return [Row(f"No tasks folder at {self.folder}")]
+            return [*menu, Row(f"No tasks folder at {self.folder}"), *answer]
         problems = [Row(text, colour=RED) for text in self.problems]
         not_shown = [Row(f"Not shown: {self.hidden[p]} task{'' if self.hidden[p] == 1 else 's'} for {COMPUTER[p]}")
                      for p in ("mac", "windows") if self.hidden.get(p)]
         if not self.tasks and not_shown:
-            return [Row(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *problems]
+            return [*menu, Row(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *problems, *answer]
         if not self.tasks:
-            return [Row("No collection tasks."), *problems]
+            return [*menu, Row("No collection tasks."), *problems, *answer]
         unknown = [Row("Where the pictures come from is not known: check which computer each task is for.")] \
             if self.pictures_from is None and any(t.platform != "any" for t in self.tasks) else []
         task, done = self.task, self.counts.get(self.task.id, 0)
         moving = [Button("Previous", self.previous), Button("Next", self.next)] if len(self.tasks) > 1 and not self.busy else []
-        rows = [Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *unknown, *problems,
+        rows = [*menu, Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *unknown, *problems,
                 Row(f"{task.heading}: {done} of {task.amount}", colour=GREEN if done >= task.amount else USUAL),
                 *(Row(line) for line in wrap(task.instructions))]
         if self.results is None:
@@ -190,15 +194,15 @@ class Panel:
         elif task.kind == "recording" and self.recording == task.id:
             shown = "starting the recording" if self.since is None else f"recording {_clock(now - self.since)} of {_clock(task.seconds)}"
             rows.append(Row(shown, Button("Stop Recording", self.stop)))
+        elif self.menu.busy:
+            pass  # one countdown at a time: a report counts down or is being saved
         elif task.kind == "recording":
             rows.append(Row(Button("Start Recording", self.start)))
         elif self.due is not None:
             rows.append(Row(f"Capture in {max(1, math.ceil(self.due - now))}", Button("Cancel", self.cancel)))
         else:
             rows.append(Row(Button("Capture", self.capture)))
-        if self.answer is not None and now - self.answer[2] < SHOWN:
-            rows.append(Row(self.answer[0], colour=self.answer[1]))
-        return rows
+        return rows + answer
 
     def previous(self) -> None:
         if not self.busy and self.tasks:
@@ -209,7 +213,7 @@ class Panel:
             self.index = (self.index + 1) % len(self.tasks)
 
     def start(self) -> None:
-        if self.recording is None and self.task.kind == "recording":
+        if self.recording is None and self.task.kind == "recording" and not self.menu.busy:
             self.recording, self.since = self.task.id, None
             self.send({"type": "collect", "task": self.task.id, "kind": "record", "seconds": self.task.seconds, "amount": self.task.amount})
 
@@ -218,7 +222,7 @@ class Panel:
             self.send({"type": "collect", "task": self.recording, "kind": "stop"})
 
     def capture(self) -> None:
-        if self.due is not None or self.task.kind != "capture":
+        if self.due is not None or self.task.kind != "capture" or self.menu.busy:
             return
         if self.task.delay:
             self.due = self.now + self.task.delay  # the countdown is the plugin's own, on the clock of state.time
@@ -229,8 +233,9 @@ class Panel:
         self.due = None
 
     def tick(self, now: float) -> None:
-        """Takes the counted-down picture once it is due. Called with each new state."""
+        """Takes the counted-down picture once it is due, and the counted-down report. Called with each new state."""
         self.now = now
+        self.menu.tick(now)
         if self.due is not None and now >= self.due:
             self.due = None
             self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
@@ -238,6 +243,10 @@ class Panel:
     def answered(self, message: Mapping[str, Any], now: float) -> None:
         """A `collected` from the host."""
         kind, status, task = message.get("kind"), message.get("status"), message.get("task")
+        if kind == "report":  # counts toward no task
+            self.menu.answered()
+            self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)
+            return
         if kind == "stop" and status == "refused":
             return  # the stop sent at start, with nothing left to end; or Stop pressed just as the recording ended by itself
         self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)

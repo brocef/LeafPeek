@@ -171,12 +171,12 @@ def test_the_panel_starts_on_the_first_unfinished_task_and_moves_between_tasks(t
     result(results, "a", "a-1")
     panel = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", CAPTURE), results=results)
     rows = panel.rows(0.0)
-    assert texts(rows)[0] == "Development: task 2 of 2 Previous Next" and texts(rows)[1] == "(Capture x5) Market-value item: 0 of 5"
+    assert texts(rows)[1] == "Development: task 2 of 2 Previous Next" and texts(rows)[2] == "(Capture x5) Market-value item: 0 of 5"
     press(rows, "Next").action()
     rows = panel.rows(0.0)
-    assert texts(rows)[0].startswith("Development: task 1 of 2") and texts(rows)[1] == "(Recording x1) Shop scrolling: 1 of 1"
+    assert texts(rows)[1].startswith("Development: task 1 of 2") and texts(rows)[2] == "(Recording x1) Shop scrolling: 1 of 1"
     press(rows, "Previous").action()
-    assert texts(panel.rows(0.0))[0].startswith("Development: task 2 of 2")
+    assert texts(panel.rows(0.0))[1].startswith("Development: task 2 of 2")
 
 
 # Which computer's pictures: a (Mac), b (Windows), c (any)
@@ -200,9 +200,9 @@ def test_only_the_tasks_that_fit_are_shown_with_a_count_of_the_others(tmp_path, 
     seen = []
     for _ in range(3):
         rows = panel.rows(0.0)
-        assert texts(rows)[:2] == ["Development: task %d of 2 Previous Next" % (panel.index + 1), not_shown]
+        assert texts(rows)[1:3] == ["Development: task %d of 2 Previous Next" % (panel.index + 1), not_shown]
         assert NOT_KNOWN not in texts(rows)
-        seen.append(texts(rows)[2].split(") ")[1].split(":")[0])
+        seen.append(texts(rows)[3].split(") ")[1].split(":")[0])
         press(rows, "Next").action()
     assert seen == [*shown, shown[0]]
 
@@ -213,18 +213,18 @@ def test_with_no_task_that_fits_the_panel_says_so_and_offers_no_button(tmp_path)
     write(folder, "b.yaml", MAC.replace("Task a", "Task b"))
     write(folder, "z.yaml", RECORDING + "platform: linux\n")
     rows = Panel(folder, tmp_path / "results", pictures_from="windows").rows(0.0)
-    assert texts(rows) == ["No collection tasks for pictures from Windows.", "Not shown: 2 tasks for Mac",
+    assert texts(rows) == ["Report", "No collection tasks for pictures from Windows.", "Not shown: 2 tasks for Mac",
                            "tasks/z.yaml: platform must be mac, windows or any"]
-    assert rows[2].colour == tasks.RED and buttons(rows) == []
+    assert rows[3].colour == tasks.RED and buttons(rows) == ["Report"]
     rows = Panel(folder, tmp_path / "results", pictures_from="mac").rows(0.0)
-    assert texts(rows)[0] == "Development: task 1 of 2 Previous Next" and "Not shown" not in " ".join(texts(rows))
+    assert texts(rows)[1] == "Development: task 1 of 2 Previous Next" and "Not shown" not in " ".join(texts(rows))
 
 
 def test_when_the_source_is_not_known_every_task_is_shown_with_a_warning(tmp_path):
     rows = Panel(three(tmp_path), tmp_path / "results").rows(0.0)
-    assert texts(rows)[:3] == ["Development: task 1 of 3 Previous Next", NOT_KNOWN, "(Capture x5, Mac only) Task a: 0 of 5"]
+    assert texts(rows)[1:4] == ["Development: task 1 of 3 Previous Next", NOT_KNOWN, "(Capture x5, Mac only) Task a: 0 of 5"]
     rows = panel_of(tmp_path / "plain", ("a.yaml", RECORDING), ("b.yaml", CAPTURE)).rows(0.0)
-    assert texts(rows) == ["Development: task 1 of 2 Previous Next", "(Recording x1) Shop scrolling: 0 of 1", "Scroll the list.",
+    assert texts(rows) == ["Report", "Development: task 1 of 2 Previous Next", "(Recording x1) Shop scrolling: 0 of 1", "Scroll the list.",
                            "Start Recording"]
 
 
@@ -236,7 +236,7 @@ def test_a_panel_given_a_computer_other_than_mac_or_windows_treats_it_as_not_kno
     folder = tmp_path / "mac-only"
     write(folder, "a.yaml", MAC)
     rows = Panel(folder, tmp_path / "results", pictures_from=source).rows(0.0)
-    assert texts(rows)[:3] == ["Development: task 1 of 1", NOT_KNOWN, "(Capture x5, Mac only) Task a: 0 of 5"]
+    assert texts(rows)[1:4] == ["Development: task 1 of 1", NOT_KNOWN, "(Capture x5, Mac only) Task a: 0 of 5"]
 
 
 def test_the_panel_starts_on_the_first_unfinished_task_that_fits(tmp_path):
@@ -257,7 +257,7 @@ def test_pictures_from_is_mac_or_windows_or_not_known(hello, expected):
 def test_the_panel_made_from_a_hello_shows_only_the_tasks_that_fit(tmp_path):
     folder, results = three(tmp_path), tmp_path / "results"
     panel = Panel.from_hello(folder, {"type": "hello", "tasks_folder": str(results), "pictures_from": "windows"})
-    assert panel.results == results and texts(panel.rows(0.0))[:2] == ["Development: task 1 of 2 Previous Next",
+    assert panel.results == results and texts(panel.rows(0.0))[1:3] == ["Development: task 1 of 2 Previous Next",
                                                                         "Not shown: 1 task for Mac"]
     panel = Panel.from_hello(folder, {"type": "hello"})
     assert panel.results is None and texts(panel.rows(0.0))[:2] == ["Development: task 1 of 3 Previous Next", NOT_KNOWN]
@@ -266,16 +266,16 @@ def test_the_panel_made_from_a_hello_shows_only_the_tasks_that_fit(tmp_path):
 
 def test_previous_and_next_are_shown_only_with_more_than_one_task(tmp_path):
     rows = panel_of(tmp_path, ("a.yaml", RECORDING)).rows(0.0)
-    assert texts(rows)[0] == "Development: task 1 of 1" and buttons(rows) == ["Start Recording"]
+    assert texts(rows)[1] == "Development: task 1 of 1" and buttons(rows) == ["Report", "Start Recording"]
 
 
 def test_a_collected_task_is_green_and_keeps_its_button(tmp_path):
     results = tmp_path / "results"
     result(results, "a", "a-1")
     rows = panel_of(tmp_path, ("a.yaml", RECORDING), results=results).rows(0.0)
-    assert rows[1].colour == tasks.GREEN and buttons(rows) == ["Start Recording"]
+    assert rows[2].colour == tasks.GREEN and buttons(rows) == ["Report", "Start Recording"]
     rows = panel_of(tmp_path / "other", ("a.yaml", RECORDING)).rows(0.0)
-    assert rows[1].colour != tasks.GREEN
+    assert rows[2].colour != tasks.GREEN
 
 
 def test_capture_with_a_delay_counts_down_and_then_asks_once(tmp_path):
@@ -288,11 +288,11 @@ def test_capture_with_a_delay_counts_down_and_then_asks_once(tmp_path):
         panel.tick(now)
         assert sent == []
     rows = panel.rows(102.5)
-    assert "Capture in 3" in texts(rows) [-1] and buttons(rows) == ["Cancel"]
+    assert "Capture in 3" in texts(rows) [-1] and buttons(rows) == ["Report", "Cancel"]
     panel.tick(105.0)
     panel.tick(105.5)
     assert sent == [{"type": "collect", "task": "b", "kind": "capture", "amount": 5}]
-    assert buttons(panel.rows(105.5)) == ["Capture"]
+    assert buttons(panel.rows(105.5)) == ["Report", "Capture"]
 
 
 def test_capture_without_a_delay_asks_at_once(tmp_path):
@@ -311,7 +311,7 @@ def test_cancel_during_the_countdown_asks_nothing(tmp_path):
     press(panel.rows(101.0), "Cancel").action()
     for now in (104.0, 106.0, 200.0):
         panel.tick(now)
-    assert sent == [] and buttons(panel.rows(200.0)) == ["Capture"]
+    assert sent == [] and buttons(panel.rows(200.0)) == ["Report", "Capture"]
 
 
 def test_start_recording_asks_and_the_panel_shows_the_time_and_stop(tmp_path):
@@ -320,17 +320,17 @@ def test_start_recording_asks_and_the_panel_shows_the_time_and_stop(tmp_path):
     panel.send, panel.now = sent.append, 10.0
     press(panel.rows(10.0), "Start Recording").action()
     assert sent == [{"type": "collect", "task": "a", "kind": "record", "seconds": 240, "amount": 1}]
-    assert buttons(panel.rows(10.0)) == ["Stop Recording"]  # Previous and Next are hidden while it records
+    assert buttons(panel.rows(10.0)) == ["Report", "Stop Recording"]  # Previous and Next are hidden while it records
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "started", "name": "a-1", "text": "recording a-1"}, 10.5)
     rows = panel.rows(52.5)
-    assert "recording 0:42 of 4:00 Stop Recording" in texts(rows) and buttons(rows) == ["Stop Recording"]
+    assert "recording 0:42 of 4:00 Stop Recording" in texts(rows) and buttons(rows) == ["Report", "Stop Recording"]
     press(rows, "Stop Recording").action()
     assert sent[-1] == {"type": "collect", "task": "a", "kind": "stop"}
     result(tmp_path / "results", "a", "a-1")
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "saved", "name": "a-1", "text": "saved a-1: 170 pictures"}, 53.0)
     rows = panel.rows(53.0)
-    assert texts(rows)[1] == "(Recording x1) Shop scrolling: 1 of 1" and "saved a-1: 170 pictures" in texts(rows)
-    assert buttons(rows) == ["Previous", "Next", "Start Recording"]
+    assert texts(rows)[2] == "(Recording x1) Shop scrolling: 1 of 1" and "saved a-1: 170 pictures" in texts(rows)
+    assert buttons(rows) == ["Report", "Previous", "Next", "Start Recording"]
 
 
 def test_a_recording_that_failed_part_way_is_counted_since_its_pictures_are_kept(tmp_path):
@@ -340,7 +340,7 @@ def test_a_recording_that_failed_part_way_is_counted_since_its_pictures_are_kept
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "started", "name": "a-1", "text": "recording a-1"}, 0.5)
     result(tmp_path / "results", "a", "a-1", frames=3)  # what was written before the disk filled
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "failed", "name": "a-1", "text": "a-1 could not be written"}, 9.0)
-    assert texts(panel.rows(9.0))[1] == "(Recording x1) Shop scrolling: 1 of 1"
+    assert texts(panel.rows(9.0))[2] == "(Recording x1) Shop scrolling: 1 of 1"
 
 
 def test_previous_and_next_are_hidden_during_a_countdown(tmp_path):
@@ -348,7 +348,7 @@ def test_previous_and_next_are_hidden_during_a_countdown(tmp_path):
     panel.send, panel.now = lambda m: None, 0.0
     press(panel.rows(0.0), "Next").action()
     press(panel.rows(0.0), "Capture").action()
-    assert buttons(panel.rows(1.0)) == ["Cancel"]
+    assert buttons(panel.rows(1.0)) == ["Report", "Cancel"]
 
 
 def test_a_refused_recording_gives_the_buttons_back(tmp_path):
@@ -357,7 +357,7 @@ def test_a_refused_recording_gives_the_buttons_back(tmp_path):
     press(panel.rows(0.0), "Start Recording").action()
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "refused", "name": "", "text": "another recording is being saved (x)"}, 1.0)
     rows = panel.rows(1.0)
-    assert buttons(rows) == ["Previous", "Next", "Start Recording"] and rows[-1].colour == tasks.RED
+    assert buttons(rows) == ["Report", "Previous", "Next", "Start Recording"] and rows[-1].colour == tasks.RED
 
 
 def test_an_answer_is_shown_for_ten_seconds_and_a_refusal_in_red(tmp_path):
@@ -407,15 +407,136 @@ def test_no_button_text_is_used_twice_in_any_state_of_the_panel(tmp_path):
 
 def test_a_missing_tasks_folder_is_said_in_the_panel(tmp_path):
     rows = Panel(tmp_path / "nowhere", tmp_path / "results").rows(0.0)
-    assert texts(rows) == [f"No tasks folder at {tmp_path / 'nowhere'}"]
+    assert texts(rows) == ["Report", f"No tasks folder at {tmp_path / 'nowhere'}"]
     (tmp_path / "empty").mkdir()
-    assert texts(Panel(tmp_path / "empty", tmp_path / "results").rows(0.0)) == ["No collection tasks."]
+    assert texts(Panel(tmp_path / "empty", tmp_path / "results").rows(0.0)) == ["Report", "No collection tasks."]
 
 
 def test_a_wrong_task_file_is_listed_in_red(tmp_path):
     rows = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", RECORDING + "amount: 0\n")).rows(0.0)
     (wrong,) = [r for r in rows if texts([r])[0].startswith("tasks/b.yaml")]
     assert wrong.colour == tasks.RED
+
+
+# The Report menu (docs/recordings.md, "Reports")
+
+def test_without_a_tasks_folder_the_panel_is_as_before(tmp_path):
+    """Criterion 1: a panel that may not collect has no Report row: these are the rows it drew before the menu."""
+    folder = tmp_path / "tasks"
+    write(folder, "a.yaml", RECORDING)
+    write(folder, "b.yaml", CAPTURE)
+    assert texts(Panel(folder, None).rows(0.0)) == [
+        "Development: task 1 of 2 Previous Next", "(Recording x1) Shop scrolling: 0 of 1", "Scroll the list.",
+        "LeafPeek gave this plugin no tasks folder, so it cannot collect"]
+    assert texts(Panel(tmp_path / "nowhere", None).rows(0.0)) == [f"No tasks folder at {tmp_path / 'nowhere'}"]
+    (tmp_path / "empty").mkdir()
+    assert texts(Panel(tmp_path / "empty", None).rows(0.0)) == ["No collection tasks."]
+
+
+def test_the_menu_is_first_even_with_no_tasks(tmp_path):
+    (tmp_path / "empty").mkdir()
+    for folder in (tmp_path / "empty", tmp_path / "nowhere"):
+        rows = Panel(folder, tmp_path / "results").rows(0.0)
+        assert texts(rows)[0] == "Report" and buttons(rows) == ["Report"]
+    rows = panel_of(tmp_path, ("b.yaml", CAPTURE)).rows(0.0)
+    assert texts(rows)[0] == "Report"
+
+
+KIND_ROWS = ["Item Map Level HP or MP", "EXP Mesos Job Name", "Gain message Something else"]
+
+
+def test_the_menu_steps_through_its_levels_with_back(tmp_path):
+    """Criterion 2."""
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    press(panel.rows(0.0), "Report").action()
+    assert texts(panel.rows(0.0))[0] == "Report: Unrecognized element Back"
+    press(panel.rows(0.0), "Unrecognized element").action()
+    rows = panel.rows(0.0)
+    assert texts(rows)[:4] == ["What was not recognized? Back", *KIND_ROWS] and all(len(r.parts) <= 4 for r in rows[1:4])
+    press(rows, "Back").action()
+    assert texts(panel.rows(0.0))[0] == "Report: Unrecognized element Back"
+    press(panel.rows(0.0), "Back").action()
+    assert texts(panel.rows(0.0))[0] == "Report"
+    assert texts(panel.rows(0.0))[1].startswith("Development: task 1 of 1")
+
+
+def choose(panel, kind, now):
+    panel.tick(now)
+    press(panel.rows(now), "Report").action()
+    press(panel.rows(now), "Unrecognized element").action()
+    press(panel.rows(now), kind).action()
+
+
+def test_a_report_is_asked_for_after_the_countdown(tmp_path):
+    """Criterion 3."""
+    sent = []
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    panel.send = sent.append
+    choose(panel, "Level", 100.0)
+    assert texts(panel.rows(100.0))[0] == "Report (Level) in 5 Cancel"
+    panel.tick(103.2)
+    assert texts(panel.rows(103.2))[0] == "Report (Level) in 2 Cancel" and sent == []
+    panel.tick(105.0)
+    panel.tick(105.5)
+    assert sent == [{"type": "collect", "kind": "report", "about": "level", "readers": ["level_badge"]}]
+    assert texts(panel.rows(105.5))[0] == "Saving the report…"
+
+
+def test_cancel_asks_for_nothing(tmp_path):
+    sent = []
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    panel.send = sent.append
+    choose(panel, "Map", 100.0)
+    press(panel.rows(101.0), "Cancel").action()
+    for now in (104.0, 106.0, 200.0):
+        panel.tick(now)
+    assert sent == [] and texts(panel.rows(200.0))[0] == "Report" and "Capture" in buttons(panel.rows(200.0))
+
+
+def test_no_capture_or_recording_button_while_a_report_counts_down_or_saves(tmp_path):
+    for task, button in ((("b.yaml", CAPTURE), "Capture"), (("a.yaml", RECORDING), "Start Recording")):
+        sent = []
+        panel = panel_of(tmp_path / button, task)
+        panel.send = sent.append
+        choose(panel, "Item", 100.0)
+        assert button not in buttons(panel.rows(100.0))
+        panel.tick(105.0)
+        assert texts(panel.rows(105.0))[0] == "Saving the report…" and button not in buttons(panel.rows(105.0))
+        assert sent == [{"type": "collect", "kind": "report", "about": "item", "readers": ["inventory", "shop", "player_shop", "descriptions"]}]
+    # A task capture counting down shows Report, which then does nothing.
+    panel = panel_of(tmp_path / "counting", ("b.yaml", CAPTURE))
+    panel.send, panel.now = (lambda m: None), 0.0
+    press(panel.rows(0.0), "Capture").action()
+    press(panel.rows(1.0), "Report").action()
+    assert texts(panel.rows(1.0))[0] == "Report" and buttons(panel.rows(1.0)) == ["Report", "Cancel"]
+
+
+@pytest.mark.parametrize(("status", "red"), [("saved", False), ("refused", True), ("failed", True)])
+def test_a_report_s_answer_is_shown_and_counts_nothing(tmp_path, status, red):
+    """Criterion 4."""
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    panel.send = lambda m: None
+    choose(panel, "Level", 100.0)
+    panel.tick(105.0)
+    counts = dict(panel.counts)
+    panel.answered({"type": "collected", "task": "", "kind": "report", "status": status, "name": "", "text": "the answer"}, 106.0)
+    rows = panel.rows(115.9)
+    assert texts(rows)[0] == "Report" and texts(rows)[-1] == "the answer" and (rows[-1].colour == tasks.RED) is red
+    assert "the answer" not in texts(panel.rows(116.1)) and panel.counts == counts
+    (tmp_path / "empty").mkdir()
+    empty = Panel(tmp_path / "empty", tmp_path / "results")
+    empty.answered({"type": "collected", "task": "", "kind": "report", "status": status, "name": "", "text": "the answer"}, 0.0)
+    assert texts(empty.rows(1.0)) == ["Report", "No collection tasks.", "the answer"]
+
+
+def test_every_reader_that_comes_with_leafpeek_is_named_by_a_kind():
+    """Criterion 5: a new reader fails this until a kind of the menu names it."""
+    from leafpeek.devtools.development.menu import KINDS
+    from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+    readers = {reader.name for extension in BUILT_IN_EXTENSIONS for reader in extension.readers}
+    assert {name for _, _, names in KINDS for name in names} == readers
+    assert [text for _, text, _ in KINDS] == ["Item", "Map", "Level", "HP or MP", "EXP", "Mesos", "Job", "Name", "Gain message",
+                                              "Something else"]
 
 
 # The plugin itself, run as the host runs it
@@ -456,6 +577,55 @@ def test_the_development_plugin_runs_draws_its_panel_and_ends_a_leftover_recordi
                 time.sleep(0.05)
     finally:
         plugins.close()
+
+
+class AnsweringCollector(FakeCollector):
+    """Answers a report as saved, as the real collector would once the report is written."""
+
+    def ask(self, message, answer):
+        super().ask(message, answer)
+        if message.get("kind") == "report":
+            answer({"type": "collected", "task": "", "kind": "report", "status": "saved", "name": "report-level-1",
+                    "text": "saved report-level-1: 14 values read, 6 not read"})
+
+
+def test_a_development_host_shows_report_and_passes_a_report_to_the_collector(tmp_path, monkeypatch):
+    """Criterion 14: the real Development plugin, run by a development host, files a report through its menu."""
+    import leafpeek
+    from leafpeek.engine.inputs import PushInput
+
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    collector = AnsweringCollector(tmp_path / "data" / "tasks")
+    built = leafpeek.Host(PushInput(), tmp_path / "data", development=REPOSITORY / "leafpeek" / "devtools", collector=collector)
+    later = [0.0]  # added to the clock: the countdown is on the clock of state.time, which is the host's
+
+    def panel():
+        (plugin,) = [p for p in built.view()["plugins"] if p["name"] == "development"]
+        return [part.get("button", part.get("text")) for row in plugin["panel"] for part in row["parts"]]
+
+    def until(seen, what):
+        end = time.monotonic() + 20
+        while not seen(panel()):
+            assert time.monotonic() < end, f"the panel never showed {what}: {panel()}"
+            built._step(time.monotonic() + later[0])
+            time.sleep(0.05)
+
+    try:
+        until(lambda shown: "Report" in shown, "Report")
+        built.send({"type": "click", "plugin": "development", "id": "Report"})
+        until(lambda shown: "Unrecognized element" in shown, "Unrecognized element")
+        built.send({"type": "click", "plugin": "development", "id": "Unrecognized element"})
+        until(lambda shown: "Level" in shown, "the kinds")
+        built.send({"type": "click", "plugin": "development", "id": "Level"})
+        until(lambda shown: any(str(p).startswith("Report (Level) in ") for p in shown), "the countdown")
+        assert not [m for m in collector.asked if m.get("kind") == "report"]
+        later[0] = 6.0
+        until(lambda shown: "saved report-level-1: 14 values read, 6 not read" in shown, "the answer")
+        assert [m for m in collector.asked if m.get("kind") == "report"] == [
+            {"type": "collect", "kind": "report", "about": "level", "readers": ["level_badge"]}]
+        assert "Report" in panel()
+    finally:
+        built.stop()
 
 
 # A packaged release
