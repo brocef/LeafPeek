@@ -1,5 +1,7 @@
 """Naming the computer this runs on as a collection task names it (docs/recordings.md, "Collection tasks")."""
 
+from __future__ import annotations
+
 from leafpeek.platform import here
 
 

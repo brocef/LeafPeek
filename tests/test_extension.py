@@ -1,5 +1,7 @@
 """The extension interface on one frame: the same way for a test extension as for the built-in status bar."""
 
+from __future__ import annotations
+
 import threading
 
 import numpy as np

@@ -7,6 +7,8 @@ unless it is listed in WINDOWS_CAPTURES. Each computer checks only its own, and 
 Example names in tests are built from parts, so that this search does not find them. A new example name written out whole goes on
 EXAMPLES."""
 
+from __future__ import annotations
+
 import os
 import re
 from pathlib import Path

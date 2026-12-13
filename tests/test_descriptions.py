@@ -1,5 +1,7 @@
 """The description reader: made pictures, and real ones (skipped without the recordings)."""
 
+from __future__ import annotations
+
 import cv2
 import numpy as np
 import pytest

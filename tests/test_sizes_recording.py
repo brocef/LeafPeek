@@ -3,6 +3,8 @@
 At each size the player picked up mesos and opened the same shop. The last three are full screen; the first of them has black bars left and right.
 """
 
+from __future__ import annotations
+
 import cv2
 import pytest
 

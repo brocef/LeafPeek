@@ -1,6 +1,8 @@
 """Shops other players run (`leafpeek.builtin.player_shop`). The captures show other players' names and stay in the owner's data
 folder, so these tests read them only where they are, and never write a seller's name or a shop's title here."""
 
+from __future__ import annotations
+
 from dataclasses import asdict
 
 import cv2

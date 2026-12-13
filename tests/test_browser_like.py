@@ -1,5 +1,7 @@
 """The simulated browser pictures are as hard to read as Chrome's own (spec criterion 8 of the inventory and shops item)."""
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
 

@@ -1,5 +1,7 @@
 """Getting the game's own pixels back from a capture on a Retina screen (milestone 0 part 2, findings question 3)."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

@@ -1,5 +1,7 @@
 """`leafpeek record` and `leafpeek doctor` against the fake platform."""
 
+from __future__ import annotations
+
 import io
 import queue
 

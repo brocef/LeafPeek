@@ -1,6 +1,8 @@
 """Where the Windows overlay lies among the other windows (part 3, acceptance criterion 4). Pure, with made-up records: runs on any
 computer."""
 
+from __future__ import annotations
+
 from leafpeek.platform.base import Rect
 from leafpeek.platform.win import stacking
 from leafpeek.platform.win.stacking import Above, Beneath, NotTopmost, Topmost

@@ -1,5 +1,7 @@
 """The collector: what the Development plugin asks for a collection task, checked, named and passed to Clips."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import threading

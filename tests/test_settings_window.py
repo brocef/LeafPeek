@@ -1,5 +1,7 @@
 """The settings window: its layout on its own (plan step 5), then as `Screen` draws it and what its buttons do (plan step 7)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import pytest

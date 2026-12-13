@@ -1,5 +1,7 @@
 """The investigation scripts of milestone 0 part 2, on pictures whose scale, position and sharpening are known."""
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

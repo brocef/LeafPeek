@@ -3,6 +3,8 @@
 BUILDING lists the frames the templates were built from. Every other labelled frame is checked.
 """
 
+from __future__ import annotations
+
 import time
 
 import cv2

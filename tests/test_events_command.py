@@ -1,5 +1,7 @@
 """`leafpeek events`: what changes, from a recording or from the running game."""
 
+from __future__ import annotations
+
 import io
 
 import pytest

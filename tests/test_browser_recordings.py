@@ -1,6 +1,8 @@
 """The inventory and shops in browser pictures, over the owner's data folder (skipped without it): Chrome's own pictures, and recorded
 frames as a browser would send them. Nothing from the data folder is written to the repository."""
 
+from __future__ import annotations
+
 import cv2
 import numpy as np
 import pytest

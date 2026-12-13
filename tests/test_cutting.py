@@ -1,5 +1,7 @@
 """Cutting recordings into parts, and their categories."""
 
+from __future__ import annotations
+
 import shutil
 
 import cv2

@@ -1,5 +1,7 @@
 """The status bar readers on two small committed pictures (the character's name is painted over), and `leafpeek read`."""
 
+from __future__ import annotations
+
 import io
 import time
 from pathlib import Path

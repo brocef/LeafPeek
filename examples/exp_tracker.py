@@ -1,5 +1,7 @@
 """Shows your level, EXP per hour and time to the next level in a small window. Run it with the game open, or give it a recording's name."""
 
+from __future__ import annotations
+
 import sys
 
 import leafpeek

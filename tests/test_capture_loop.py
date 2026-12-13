@@ -1,5 +1,7 @@
 """The capture loop shared by `record` and `collect`."""
 
+from __future__ import annotations
+
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.frames import recording
 from leafpeek.tools.capture_loop import CaptureLoop

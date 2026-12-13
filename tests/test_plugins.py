@@ -1,5 +1,7 @@
 """The bridge between the host and its plugins, with real programs, some of which misbehave (tests/plugins)."""
 
+from __future__ import annotations
+
 import errno
 import json
 import os

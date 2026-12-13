@@ -1,5 +1,7 @@
 """`leafpeek host-process`: one player's host behind standard input and output, as the LeafPeek server runs it."""
 
+from __future__ import annotations
+
 import json
 import os
 import shutil

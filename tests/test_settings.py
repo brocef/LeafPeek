@@ -1,5 +1,7 @@
 """Settings: declarations, values, and one owner's file (leafpeek/host/settings.py)."""
 
+from __future__ import annotations
+
 import errno
 import os
 import re

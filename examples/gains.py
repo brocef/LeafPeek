@@ -1,5 +1,7 @@
 """Prints every EXP, meso and item message. Run it with the game open, or give it a recording's name; Ctrl+C stops it."""
 
+from __future__ import annotations
+
 import sys
 
 import leafpeek

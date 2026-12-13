@@ -1,6 +1,8 @@
 """The Mac overlay's drawing, into a picture in memory, and the order of its windows. The game's window is never looked at: the
 canvas is told about a made-up one. The tests of the canvas put its windows on the screen for a moment, and close them."""
 
+from __future__ import annotations
+
 import sys
 
 import pytest

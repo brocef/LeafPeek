@@ -1,5 +1,7 @@
 """The font set a run starts with (design section 9): the setting, or the computer the pictures come from."""
 
+from __future__ import annotations
+
 import io
 import json
 import logging

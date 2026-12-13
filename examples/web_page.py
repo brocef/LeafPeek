@@ -4,6 +4,8 @@ A small example of a display of your own (docs/displays.md); the page itself is 
 accounts, encryption and limits.
 """
 
+from __future__ import annotations
+
 from leafpeek.host.web_page import serve
 from leafpeek.tools.run import play
 

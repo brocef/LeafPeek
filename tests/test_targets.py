@@ -1,5 +1,7 @@
 """What each button of the settings window opens, with the core here (`leafpeek run`) or elsewhere (`leafpeek overlay`)."""
 
+from __future__ import annotations
+
 import pytest
 
 import leafpeek

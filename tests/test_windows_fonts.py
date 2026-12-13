@@ -2,6 +2,8 @@
 the Windows letters and not with the shared ones. The crops hold only the player's own job and gains, and shop rows (an item's
 picture, name and price); no seller, title or other player's name."""
 
+from __future__ import annotations
+
 import fnmatch
 import json
 import tomllib

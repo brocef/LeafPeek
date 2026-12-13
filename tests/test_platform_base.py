@@ -1,5 +1,7 @@
 """The platform layer's shared types (design section 5)."""
 
+from __future__ import annotations
+
 import re
 import sys
 import types

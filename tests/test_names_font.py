@@ -8,6 +8,8 @@ Only single characters, pairs of two characters, "1 f" and numbers come from the
 they came from, which are other players' names and shops.
 """
 
+from __future__ import annotations
+
 import pytest
 
 from leafpeek.builtin.gain_messages import font

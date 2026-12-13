@@ -1,5 +1,7 @@
 """Drawing over the game, with a made window and a canvas that only remembers."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 
 import pytest

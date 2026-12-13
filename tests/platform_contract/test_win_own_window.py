@@ -6,6 +6,8 @@ The window is a Tk window with a title bar, its inside 1000 x 700 filled with on
 top-left. A small square in the middle blinks while a grab waits, because Windows sends a picture only when a window's
 contents change (plan step 1)."""
 
+from __future__ import annotations
+
 import ctypes
 import os
 import sys

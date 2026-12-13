@@ -13,6 +13,8 @@ platform interfaces emptied it: leafpeek.work/2026-12-01-milestone-6-windows/202
 It is an early warning, like the rules check (design section 2): a name built at run time slips past it.
 """
 
+from __future__ import annotations
+
 import ast
 import re
 from collections import Counter

@@ -4,6 +4,8 @@ The window-list entries below are the ones the probe printed on 2026-12-01 (step
 titles are hidden until Screen Recording is allowed.
 """
 
+from __future__ import annotations
+
 import sys
 
 import pytest

@@ -1,4 +1,7 @@
 """Counts the states and the clicks it is given, so that a test can see that a plugin hidden on the overlay still gets them."""
+
+from __future__ import annotations
+
 from leafpeek.plugin import Button, Plugin, Row, Text
 plugin, times, clicks = Plugin(), set(), [0]
 plugin.data(lambda: {"states": len(times), "clicks": clicks[0]})

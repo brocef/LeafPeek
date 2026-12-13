@@ -1,6 +1,8 @@
 """What the Windows capture session does with each picture (spec decision 1, review 1), with a fake frame pool and fake
 pictures, so it runs on any computer."""
 
+from __future__ import annotations
+
 import threading
 import time
 from types import SimpleNamespace

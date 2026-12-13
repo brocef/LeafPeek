@@ -1,5 +1,7 @@
 """`leafpeek build-templates --levels-only`: a new level digit is added from labelled frames, and nothing else changes."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import shutil

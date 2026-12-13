@@ -1,6 +1,8 @@
 """Windows' real text path for the overlay (part 3, acceptance criterion 14): GDI measures and draws text into memory. It makes no
 window and needs no game, so it runs on Windows without LEAFPEEK_LIVE; it is skipped elsewhere."""
 
+from __future__ import annotations
+
 import sys
 
 import pytest

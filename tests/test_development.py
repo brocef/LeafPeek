@@ -1,6 +1,8 @@
 """The Development plugin: collection task files, its panel, and that a packaged release leaves it out (docs/recordings.md,
 "Collection tasks"). Task files and results are made in tmp_path; the repository's own tasks/ is only read."""
 
+from __future__ import annotations
+
 import json
 import time
 import tomllib

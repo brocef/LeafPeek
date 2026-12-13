@@ -1,5 +1,7 @@
 """Prints your EXP whenever it changes, and your HP every 5 seconds. Run it with the game open; Ctrl+C stops it."""
 
+from __future__ import annotations
+
 import time
 
 import leafpeek

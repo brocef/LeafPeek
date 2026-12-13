@@ -1,5 +1,7 @@
 """The engine that programs embed, on made recordings and a fake game."""
 
+from __future__ import annotations
+
 import threading
 import time
 

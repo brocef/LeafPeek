@@ -1,5 +1,7 @@
 """`leafpeek run`: which folder each thing comes from, the values taken over from `overlay.json`, and the order of the first log lines."""
 
+from __future__ import annotations
+
 import json
 import logging
 import os

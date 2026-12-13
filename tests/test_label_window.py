@@ -1,6 +1,8 @@
 """The label window itself, built hidden and driven through its buttons' actions (spec acceptance criterion 7).
 Skipped where this Python has no Tk or there is no display; the live check is the project owner's."""
 
+from __future__ import annotations
+
 import os
 
 import pytest

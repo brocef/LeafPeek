@@ -12,6 +12,8 @@ so that a refusal, or a thread that does not end, fails that test or the whole r
 start cannot be joined and are passed over.
 """
 
+from __future__ import annotations
+
 import ntpath
 import os
 import shutil

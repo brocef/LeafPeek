@@ -1,5 +1,7 @@
 """The logs of the core and of each plugin (leafpeek/host/logs.py, and the logs item's spec)."""
 
+from __future__ import annotations
+
 import io
 import logging
 import re

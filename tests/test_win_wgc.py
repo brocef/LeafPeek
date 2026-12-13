@@ -1,6 +1,8 @@
 """The real Windows.Graphics.Capture session, on a Tk window this test makes itself (spec decision 1, plan step 6). It needs
 no game. It shows a window on the screen, so it runs only on Windows with LEAFPEEK_LIVE=1."""
 
+from __future__ import annotations
+
 import os
 import sys
 import threading

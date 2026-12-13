@@ -1,5 +1,7 @@
 """labels.jsonl (spec "Recording format", Labels)."""
 
+from __future__ import annotations
+
 import json
 
 from leafpeek.frames import labels

@@ -1,5 +1,7 @@
 """How programs receive events: their own queue, limits, and delivery to functions."""
 
+from __future__ import annotations
+
 import threading
 import time
 

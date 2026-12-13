@@ -1,6 +1,8 @@
 """The settings window in `leafpeek run` and `leafpeek overlay` (its plan's step 8): shutting down, and the remote overlay's message
 stream kept clean of whatever a started program prints. Nothing is really opened: `subprocess.Popen` is replaced by a recorder."""
 
+from __future__ import annotations
+
 import io
 import json
 import subprocess

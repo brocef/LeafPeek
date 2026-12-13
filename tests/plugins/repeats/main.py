@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from leafpeek.plugin import Button, Plugin, Row
 
 plugin = Plugin()

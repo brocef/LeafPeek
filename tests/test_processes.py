@@ -4,6 +4,8 @@ No fakes: small Python programs written by each test start, wait and stop. Every
 test, and every wait has a limit.
 """
 
+from __future__ import annotations
+
 import logging
 import os
 import subprocess

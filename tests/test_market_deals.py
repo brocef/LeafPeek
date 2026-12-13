@@ -2,6 +2,8 @@
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s).
 Every seller and title here is invented, never a real player's."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import pytest

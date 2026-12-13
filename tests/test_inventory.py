@@ -1,5 +1,7 @@
 """The inventory reader: made pictures, and the recording that was made for it (skipped without it)."""
 
+from __future__ import annotations
+
 import json
 from collections import Counter
 from pathlib import Path

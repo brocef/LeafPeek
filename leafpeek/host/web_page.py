@@ -1,6 +1,8 @@
 """A page that shows the plugins of one host on this computer (docs/displays.md): used by `leafpeek browser-app` and
 `examples/web_page.py`."""
 
+from __future__ import annotations
+
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread

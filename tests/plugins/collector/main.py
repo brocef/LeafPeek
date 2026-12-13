@@ -1,5 +1,7 @@
 """Asks the host to collect for the task `t` once, without the plugin kit, and writes down what it is told."""
 
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path

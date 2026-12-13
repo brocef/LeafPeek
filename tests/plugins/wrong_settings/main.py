@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 from leafpeek.plugin import Plugin, Row
 plugin, told, hello = Plugin(), [], []

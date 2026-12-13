@@ -1,5 +1,7 @@
 """The Windows overlay's hit test, mouse messages and drags (part 3, acceptance criterion 3). Pure: runs on any computer."""
 
+from __future__ import annotations
+
 import pytest
 
 from leafpeek.overlay import Box, Button, Dialog, Text

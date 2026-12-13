@@ -7,6 +7,8 @@ skipped when a window of the game's class is open: tests that make windows topmo
 business running beside the real game (review 1, finding 1).
 """
 
+from __future__ import annotations
+
 import ctypes
 import json
 import os

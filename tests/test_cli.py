@@ -1,5 +1,7 @@
 """The `leafpeek` command's top level."""
 
+from __future__ import annotations
+
 import io
 import os
 import subprocess

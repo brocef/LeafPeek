@@ -1,5 +1,7 @@
 """Near colours put onto the game's exact ones, for pictures from a browser."""
 
+from __future__ import annotations
+
 import numpy as np
 
 from leafpeek.builtin import shop

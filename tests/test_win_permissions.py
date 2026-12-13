@@ -1,6 +1,8 @@
 """What the user must allow for capture on Windows (spec decision 4). The check of Windows itself is replaced, so these run on
 any computer; the last test asks the real Windows."""
 
+from __future__ import annotations
+
 import sys
 
 import pytest

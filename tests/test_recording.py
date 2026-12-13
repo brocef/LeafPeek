@@ -1,5 +1,7 @@
 """The recording format (spec "Recording format"; design section 14.2)."""
 
+from __future__ import annotations
+
 import builtins
 import json
 import shutil

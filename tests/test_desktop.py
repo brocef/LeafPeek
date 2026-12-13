@@ -1,6 +1,8 @@
 """The helper that opens a place on this computer (criterion 15). Nothing is ever really opened: the functions that start programs
 are replaced by recorders, and the system is named by the test, so the Windows commands are checked on the Mac too."""
 
+from __future__ import annotations
+
 import logging
 import os
 import subprocess

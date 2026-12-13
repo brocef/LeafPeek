@@ -1,5 +1,7 @@
 """The host with settings files: made at start, followed while running, and changed from displays (the configuration item's spec)."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import time

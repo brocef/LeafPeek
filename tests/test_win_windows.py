@@ -3,6 +3,8 @@ borderless in full screen at (0, 0, 2560 x 1440) on the primary monitor, and a s
 
 The pure choice and reason logic runs on any computer; the last test needs Windows."""
 
+from __future__ import annotations
+
 import sys
 
 import pytest

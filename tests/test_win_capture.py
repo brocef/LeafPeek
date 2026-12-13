@@ -1,6 +1,8 @@
 """The Windows frame source's own logic (spec decisions 1 to 4), with a fake capture session and made-up pictures, so it
 runs on any computer."""
 
+from __future__ import annotations
+
 import threading
 import time
 

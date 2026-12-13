@@ -3,6 +3,8 @@
 See docs/design.md for the design.
 """
 
+from __future__ import annotations
+
 __version__ = "0.0.1"
 
 _PUBLIC = {"Engine": "leafpeek.engine.loop", "LocalCapture": "leafpeek.engine.inputs", "Replay": "leafpeek.engine.inputs", "PushInput": "leafpeek.engine.inputs",

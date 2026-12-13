@@ -2,6 +2,8 @@
 "child still here" on the plugin's standard error every 0.1 seconds. The plugin crashes with exit code 4 on the click `crash` and
 ends politely on `goodbye`; it ends by itself after 30 seconds. Every program here ends by itself within 30 seconds, whatever the host does."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess

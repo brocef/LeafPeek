@@ -1,5 +1,7 @@
 """Items on cooldown: a dark band over the lower part of the slot (Return Scroll to My Home, capture-20261208-122122)."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

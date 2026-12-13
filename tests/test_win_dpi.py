@@ -2,6 +2,8 @@
 
 These run on any computer: the setter is a fake, so no test here reaches a Windows system call."""
 
+from __future__ import annotations
+
 import logging
 
 from leafpeek import platform

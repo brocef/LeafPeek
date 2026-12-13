@@ -5,6 +5,8 @@ Its pictures also differ from the game's by a step or two from pixel to pixel, w
 `tools/measure_tolerant_reading.py`, with that noise added.
 """
 
+from __future__ import annotations
+
 import cv2
 import numpy as np
 

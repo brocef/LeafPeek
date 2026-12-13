@@ -2,6 +2,8 @@
 
 Capture names are built from parts (see tests/test_capture_names.py): `name(n)` is a capture of 1 December 2026 at second `n`."""
 
+from __future__ import annotations
+
 import json
 import logging
 import os

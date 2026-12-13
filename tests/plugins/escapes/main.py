@@ -3,6 +3,8 @@ job with CREATE_BREAKAWAY_FROM_JOB), so the host never ends it. That program wri
 seconds. The plugin crashes with exit code 4 on the click `crash` and ends politely on `goodbye`;
 it ends by itself after 30 seconds."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess

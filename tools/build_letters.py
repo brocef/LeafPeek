@@ -8,6 +8,8 @@ FreeType draws Windows' own Arial like the shared letters, so a windows overlay 
 by hand (design section 9). Letters drawn this way are a starting point that pictures correct, as the shared ones were.
 """
 
+from __future__ import annotations
+
 import string
 import sys
 from pathlib import Path

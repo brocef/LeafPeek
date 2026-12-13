@@ -1,5 +1,7 @@
 """`leafpeek browser-check`: the page's server reads pictures from the browser, and refuses what is not its own."""
 
+from __future__ import annotations
+
 import http.client
 import json
 import threading

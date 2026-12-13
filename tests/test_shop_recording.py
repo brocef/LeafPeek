@@ -1,5 +1,7 @@
 """The shop reader on real recordings (private tests: they need the recordings, and are skipped without them)."""
 
+from __future__ import annotations
+
 import time
 
 import cv2

@@ -1,5 +1,7 @@
 """Learning new items, on made pictures and on a recording with the table of pictures left out."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 
 import cv2

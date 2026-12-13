@@ -1,5 +1,7 @@
 """`leafpeek tables update`, on a small fixture shaped like OSMS Data Explorer's files (tests/osms). No test fetches anything."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import shutil

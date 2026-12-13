@@ -1,5 +1,7 @@
 """The host with no display, with an overlay that is connected by lines of text, and the overlay's layout."""
 
+from __future__ import annotations
+
 import io
 import json
 import runpy

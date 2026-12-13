@@ -1,5 +1,7 @@
 """The running state: accepting changes, visibility, gaps, stints and the identity check, with made-up readings."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 
 import pytest

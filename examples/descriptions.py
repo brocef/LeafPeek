@@ -1,5 +1,7 @@
 """Prints the description of the item under the mouse, whenever it changes. Run it with the game open, or give it a recording's name; Ctrl+C stops it."""
 
+from __future__ import annotations
+
 import sys
 
 import leafpeek

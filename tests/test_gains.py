@@ -1,5 +1,7 @@
 """Counting each gain message once, from made lines and on the project owner's recording."""
 
+from __future__ import annotations
+
 import pytest
 
 import leafpeek

@@ -1,5 +1,7 @@
 """Text drawn from templates reads back exactly, and anything hidden or damaged gives None, never another text."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

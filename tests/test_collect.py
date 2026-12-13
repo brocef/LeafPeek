@@ -1,5 +1,7 @@
 """`leafpeek collect` against the fake platform with scripted key presses (spec acceptance criterion 8)."""
 
+from __future__ import annotations
+
 import io
 import json
 import queue

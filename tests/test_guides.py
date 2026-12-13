@@ -1,5 +1,7 @@
 """Every collection guide in the repository can be run by `leafpeek collect`."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import pytest

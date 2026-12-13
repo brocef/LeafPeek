@@ -1,4 +1,7 @@
 """Draws made-up text from the game in a part that cannot be drawn. Which part depends on the folder it is copied to (`spills_<part>`)."""
+
+from __future__ import annotations
+
 import json
 import os
 import sys

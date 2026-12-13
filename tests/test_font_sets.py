@@ -3,6 +3,8 @@ text their font cannot draw, and the tools that write a set's letters.
 
 The tests write their own templates folder, a copy of the real one with overlays made here, and point the engine at it."""
 
+from __future__ import annotations
+
 import json
 import logging
 import shutil

@@ -2,6 +2,8 @@
 Needs the game open and LEAFPEEK_LIVE=1. The Windows rules that need no game are checked on a window the tests make
 themselves, in test_win_own_window.py."""
 
+from __future__ import annotations
+
 import os
 import threading
 import time

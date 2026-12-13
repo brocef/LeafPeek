@@ -1,5 +1,7 @@
 """The complete tables of the game's items and maps (docs/game-data.md), and the removable meowdb link table."""
 
+from __future__ import annotations
+
 import json
 import time
 from pathlib import Path

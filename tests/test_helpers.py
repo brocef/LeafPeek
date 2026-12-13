@@ -1,5 +1,7 @@
 """Level-ups, EXP progress, deaths and rates, with made-up readings."""
 
+from __future__ import annotations
+
 import runpy
 from pathlib import Path
 

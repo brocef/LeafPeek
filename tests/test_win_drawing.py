@@ -1,6 +1,8 @@
 """The Windows overlay's pictures, drawn by the pure module (part 3, acceptance criterion 2). Runs on any computer: text comes from
 fakes, each letter a cell 8 pixels wide and `size` tall, fully covered except a 1-pixel edge."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

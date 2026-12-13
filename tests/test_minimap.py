@@ -1,5 +1,7 @@
 """The minimap's title: made pictures of every title, and the project owner's recordings (skipped without them)."""
 
+from __future__ import annotations
+
 import time
 
 import cv2

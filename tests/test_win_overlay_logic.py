@@ -1,6 +1,8 @@
 """The Windows canvas's logic with fake Windows libraries that record every call (part 3, acceptance criterion 5). Runs on any
 computer: no window is made. The game's window is a number the fakes know; nothing here is ever sent anywhere."""
 
+from __future__ import annotations
+
 import contextlib
 import ctypes
 import logging

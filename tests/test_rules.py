@@ -1,5 +1,7 @@
 """The rules scan (design section 2): LeafPeek's own code must name no forbidden system function."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 from leafpeek import cli

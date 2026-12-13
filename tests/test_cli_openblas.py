@@ -2,6 +2,8 @@
 criterion 13). Each case runs in a fresh Python process, so that pytest's own environment is not changed and the test can show
 that importing `leafpeek.cli` does not import NumPy, which reads the setting once, when first imported."""
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess

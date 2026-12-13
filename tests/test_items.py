@@ -1,5 +1,7 @@
 """The table of items, and the list of those still to look up."""
 
+from __future__ import annotations
+
 import json
 from collections import Counter
 from pathlib import Path

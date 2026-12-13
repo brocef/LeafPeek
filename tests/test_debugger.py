@@ -1,5 +1,7 @@
 """The debugger plugin, with made states and on the project owner's recordings."""
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
 

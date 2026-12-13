@@ -1,5 +1,7 @@
 """Picture files through Python's own file calls (leafpeek/frames/pictures.py; spec decision 7, H)."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

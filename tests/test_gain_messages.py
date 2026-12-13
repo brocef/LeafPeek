@@ -1,5 +1,7 @@
 """Reading the EXP, meso and item messages, on made pictures."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

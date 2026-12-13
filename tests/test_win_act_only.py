@@ -2,6 +2,8 @@
 code's syntax trees, so it runs on any computer: no later change can call a window-changing function around `_act`, and none is
 declared anywhere but in `_own_windows.py`."""
 
+from __future__ import annotations
+
 import ast
 from pathlib import Path
 
