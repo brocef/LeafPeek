@@ -8,7 +8,7 @@ amount: 10
 delay: 3
 instructions: |
   Open the inventory. Press Capture, then within the 3 second countdown rest the pointer on an item so its description box
-  shows, and keep still. Do this for 10 items: weapons and armour with stats and requirements (one you can wear and one you
-  cannot), an improved item with (+N) after its name, an item for a gender, a Use item, an Etc item, and one equipped-item
-  comparison (pointer on an item of a kind you wear, so two boxes show side by side). Keep other players' chat off the
-  boxes if you can.
+  shows, and keep still. Do this for 10 items: a weapon whose attack speed says "Very Fast", other weapons and armour with
+  stats and requirements (one you can wear and one you cannot), an improved item with (+N) after its name, a Use item, an
+  Etc item, and one comparison (the pointer on an item of a kind you wear, so two boxes show side by side). Keep other
+  players' chat off the boxes.

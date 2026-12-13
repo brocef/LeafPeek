@@ -8,5 +8,5 @@ amount: 1
 seconds: 180
 instructions: |
   Go where you can fight monsters that drop mesos and items. Press Start Recording. Fight for about 2 minutes, picking up
-  the mesos and items they drop, so the lines "You received EXP", "You have gained mesos" and the item lines show at the
-  bottom right. If you are in a party, stay in it so "Bonus EXP for PARTY" shows too. Press Stop Recording.
+  the mesos and items they drop, so that the lines "You received EXP", "You have gained mesos" and the item lines show at
+  the bottom right. Party EXP is not needed. Press Stop Recording.

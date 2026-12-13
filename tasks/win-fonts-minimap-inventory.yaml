@@ -8,7 +8,7 @@ amount: 6
 delay: 3
 instructions: |
   For each picture, press Capture and move the pointer off the minimap and the inventory during the 3 second countdown.
-  Take 3 pictures with the minimap at full size (the map's name showing over it), each in a different map, one of them in
-  the Free Market. Then take 3 with the minimap minimized to its one grey bar, each in a different map. Keep the inventory
-  open in every picture, on the Use tab for 3 of them and the Etc tab for the others, so the item counts and your mesos
-  show.
+  Take 3 pictures with the minimap at full size (the map's name showing over it), each in a different map. Then take 3 with
+  the minimap minimized to its one grey bar, each in a different map; one of them must be in the Free Market, where the bar
+  shows a number like "<1>". Keep the inventory open in every picture, on the Use tab for 3 of them and the Etc tab for
+  the others, so the item counts and your mesos show.

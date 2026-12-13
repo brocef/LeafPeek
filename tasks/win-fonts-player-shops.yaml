@@ -7,7 +7,8 @@ platform: windows
 amount: 4
 delay: 3
 instructions: |
-  Open another player's shop, then move the pointer off the shop window (onto the scene, not over any row) before the
-  picture is taken. Press Capture; the panel counts down 3 seconds. Do this for 4 different shops, choosing shops with many
-  rows and long item names, ideally ones with "Very", "Axe", "Yellow", "Maple", "Zombie", "Mixed" or "Sword" in them, and
-  at least one sold row.
+  Open another player's shop, then move the pointer off the shop window (onto the scene, not over any row). Press Capture;
+  the panel counts down 3 seconds. Do this for 4 different shops. Between them, the pictures must show item names that hold
+  a capital A, a capital M and a capital V (for example "Arrows for Bows", "Mana Elixir", "Viking Sword"), a lowercase x (such
+  as "Elixir" or "Axe"), a lowercase y (such as "Holy Spear") and a lowercase z (such as "Pizza" or anything "Bronze"), and
+  at least one sold row. Look through shops until each of these shows in some picture.

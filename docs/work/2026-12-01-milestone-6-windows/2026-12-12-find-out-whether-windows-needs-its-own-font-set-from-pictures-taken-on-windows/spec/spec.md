@@ -1,22 +1,31 @@
 # Spec: Find out whether Windows needs its own font set, from pictures taken on Windows
 
-Written by the Windows session (`lp-win`) on 2026-12-12 from what could be learned without the owner: the readers run over the
-one Windows picture there is, `capture-20261212-133543` (the shop capture, comment of 2026-12-12T18:37, "the shop capture"), and
-this PC's own GDI drawing Arial into memory pictures of its own (nothing was sent to the game, which was closed). The probes are
-scratch scripts outside the repository. They print readings and measurements only, never a picture or another player's text.
-"The survey" is the Windows survey on the parent item (comment 20261212T155906Z), with its point number.
+Written by the Windows session (`lp-win`) on 2026-12-12 from what could be learned without the owner. Sources:
+- the readers run over the one Windows picture there is, `capture-20261212-133543` (comment of 2026-12-12T18:37, "the shop
+  capture");
+- this PC's own GDI and FreeType drawing Arial into memory pictures of their own. Nothing was sent to the game, which was
+  closed.
+
+The probes are scratch scripts outside the repository. They print readings and measurements only, never a picture or another
+player's text. "The survey" is the Windows survey on the parent item (comment 20261212T155906Z). This version takes in plan
+review 1 (comment 20261213T000132Z, "review 1", with its change number).
 
 ## Capability changes
 
-- **Changed** `leafpeek.capabilities/reading/status-bar`: the job is read on Windows. Level digit 7 is read, if the owner
-  confirms the label (step 2 of the plan). Gaps keep "Level digits 8 and 9 (not yet seen)".
+- **Changed** `leafpeek.capabilities/reading/status-bar`: the job is read on Windows. Level digit 7 is read once the owner
+  confirms the label (plan step 2). Gaps keep "Level digits 8 and 9 (not yet seen)" and gain "On Windows, a job, name or price
+  holding a letter not yet measured there is not read".
 - **Changed** `leafpeek.capabilities/reading/player-shops`: prices and the seller are read on Windows.
-- **Changed**, once their pictures are in (plan step 5): `reading/item-descriptions`, `reading/shops`, `reading/inventory`,
-  the gain messages and the minimap title on Windows. Each one's gaps either lose any Windows limit, or say which part
-  stays unread on Windows.
-- **Changed** `leafpeek.capabilities/plugins/progression-tracker`: "Mac only" goes from its gaps once a Windows recording reads
-  the level, EXP and job through a level-up or a session (plan step 6). Until then it stays, reworded to "On Windows, the level
-  reads only with digits already seen and the job only with the windows font set".
+- **Changed** `leafpeek.capabilities/helpers/gain-messages`: read on Windows once their letters are measured (plan step 2).
+- **Changed**, as their pictures decide (plan step 5): `reading/shops`, `reading/inventory` and `reading/more-panels` (the
+  minimap title). Each one's gaps either lose any Windows limit, or say which part stays unread on Windows.
+- **Changed** `leafpeek.capabilities/reading/item-descriptions`: gains "Not read on Windows: the bold letters are drawn
+  differently there and are not yet learned", naming the separate item for them (design 3).
+- **Changed** `leafpeek.capabilities/apps/frames` and `tools/browser-share`: gain "Pictures pushed from another computer, and a
+  browser's sharing, are read with the Mac's letters unless the `font_set` setting says otherwise" (design 2).
+- **Changed** `leafpeek.capabilities/plugins/progression-tracker`: "Mac only" goes only when a Windows run reads the level, EXP,
+  job, and meso and item gains (review 1, change 9; plan step 6). Until then it is reworded to say which of them do not read on
+  Windows.
 
 ## Problem
 
@@ -34,200 +43,253 @@ exact double and is read halved).
 | Player shop title | read | |
 | Player shop seller | not read | letter spacing |
 | Player shop rows | 0 of 6 | the item names read ("Orange Potion", "Blue Potion", "Sailor Outfit"); every price line fails: `m` and `s` are one column wider on Windows, so "mesos" does not match. Rows 3 to 5 are under the description box, so they are rightly unread. |
-| Item description (bold, smoothed) | not read | no letter of the name matches `bold14`: the fully covered pixels of smoothed text depend on how the text is smoothed |
+| Item description (bold, smoothed) | not read | no letter of the name matches `bold14` |
 | Gain messages, NPC shop, inventory mesos, minimap title | not in this picture | |
 
 So the game's own bitmap font and artwork read unchanged (EXP, HP, MP, the badge's 4, the shop's window and the tooltip's dot).
 What fails is system-drawn text, plus one artwork digit that has never been seen. **The level was not read because of the
 missing 7, not because of a font.**
 
-### What GDI shows
+### What GDI and FreeType show
 
-Windows' GDI drawing Arial at 12 pixels (`lfHeight -12`, not smoothed) gives:
+**GDI drawing Arial at 12 pixels** (`lfHeight -12`, not smoothed) gives the Windows picture almost exactly.
+- "Orange Potion" and "Bandit" match pixel for pixel.
+- "Sailor Outfit", "1 for 140 mesos" and "1 for 149,999 mesos" each differ by one pixel, the top right of an `f`. GDI draws
+  the hook over the next letter's place, but the game's pictures, on Windows and on the Mac alike, do not show it.
 
-- **The Windows picture, almost exactly.** "Orange Potion" and "Bandit" match pixel for pixel. "Sailor Outfit",
-  "1 for 140 mesos" and "1 for 149,999 mesos" each differ by one pixel, the top right of an `f`. GDI draws the hook over the
-  next letter's place, but the game's pictures (on Windows and on the Mac alike) do not show it.
-- **Against all 76 letters of `names.json`** (learned from CrossOver pictures on the Mac):
-  - 62 are the same.
-  - 12 differ only in their empty columns: `> A M V X Y m s v x y z`. Mostly one column fewer after the letter on Windows
-    (`m` and `s` one more after, `M` one fewer after, `A` one fewer each side).
-  - 2 differ in shape: `d` (the game shows GDI's) and `f` (the game shows the stored one).
+Against all 76 letters of the shared `names.json` (learned on the Mac):
+- 62 are the same;
+- 12 differ only in their empty columns: `> A M V X Y m s v x y z`;
+- 2 differ in shape: `d` (the game shows GDI's) and `f` (the game shows the stored one).
 
-  A trial set, the stored letters with GDI's values for the 12 and the `d`, read the shop capture to:
-  - the job: Bandit;
-  - the seller;
-  - 3 of 6 rows, with counts and prices, the other 3 rows rightly refused as covered;
-  - the name, still read.
-- **Not the bold letters.** No face, size, weight, smoothing or coverage level of GDI's bold Arial (nor Tahoma or Verdana) gives
-  the stored `bold14` letters or the Windows description's letters. The game's smoothed text is drawn some other way. Those
-  letters must be learned from Windows pictures.
-- **Not the NPC shop's digits.** No size gives `mesos.json`'s `0`, so they are not this Arial, and whether they change on
-  Windows is unknown.
+A trial set, the stored letters with GDI's values for those 13, reads the shop capture:
+- the job: Bandit;
+- the seller;
+- 3 of 6 rows, with counts and prices;
+- the name, still read.
 
-So **Windows needs a `windows` font set**. For the plain letters (`names`) it is certain, and the differences are known. For
-the bold letters it is likely, since none matched; the Windows pictures in step 5 settle it. For the others it is unknown until
-there are Windows pictures.
+**FreeType with Windows' own fonts** (review 1, change 8): `tools/build_letters.py`, run as a copy that writes to the scratch
+folder, with `C:\Windows\Fonts\arial.ttf` and `arialbd.ttf` (both version 7.07; Pillow 13.0.0), gives exactly the shared
+files:
+- `names`: only the `J` differs, by the hand correction of 2026-12-06;
+- `bold12`, `bold14` and `changes`: the same, letter for letter.
+
+So the shared letters are what FreeType draws from the same Arial outlines. With them, the Windows description still does not
+read.
+
+**The bold letters:**
+- No face, size, weight, smoothing or coverage level of GDI's bold Arial (nor Tahoma or Verdana) gives the Windows
+  description's letters.
+- FreeType gives the shared ones, which fail there.
+
+So the game on Windows smooths its bold text in a way neither predicts. Those letters can only be learned from Windows
+pictures.
+
+**The NPC shop's digits**: no GDI size gives `mesos.json`'s `0`. They are not this Arial, so whether they change on Windows
+is unknown.
+
+So **Windows needs a `windows` font set**.
+- For the plain letters (`names`) this is certain, and the differences are known.
+- For the bold letters it is certain too, but they cannot be predicted (design 3).
+- For the other files it is unknown until there are Windows pictures.
 
 ### What is still unknown
 
-1. The bold letters of descriptions (`bold12`, `bold14`) and the small change digits (`changes`) on Windows: how many differ.
-2. Whether the NPC shop's prices (`mesos`), the inventory's meso amount, the item counts (`counts`, artwork, expected
-   unchanged) and the requirement digits (`requirements`, artwork, expected unchanged) differ.
-3. Whether the minimap's smoothed title letters (`minimap.json`) differ. Smoothing differed for the bold letters, so they
-   probably do.
-4. The gain messages (names letters with a shadow, fading): the names changes should be all they need, but this is unchecked.
-5. The 10 differing letters not yet seen in a Windows picture (`> A M V X Y v x y z`; `m`, `s` and `d` are seen). The GDI
-   values are a prediction, not a measurement.
-6. Whether a game in a window, with its interface at 1x rather than doubled, draws the same letters. The 2x picture is an exact
+1. Which of `changes`, `mesos`, `counts`, `requirements` and `minimap` differ on Windows. The artwork ones (`counts`,
+   `requirements`) are expected to be unchanged.
+2. The gain messages (names letters with a shadow, fading): the names changes should be all they need, but this is unchecked.
+3. The 10 differing `names` letters not yet seen in a Windows picture: `> A M V X Y v x y z`. The `m`, `s` and `d` are seen.
+4. Whether a game in a window, with its interface at 1x rather than doubled, draws the same letters. The 2x picture is an exact
    double of 1x text, so this is expected, but unchecked.
-7. Whether Parallels on a Mac (real Windows) gives the windows set, and Whisky what it gives. Detection should cover them, but
-   that is out of scope here (request).
-8. Level digits 8 and 9: they cannot be collected on demand; `leafpeek run` records them as they appear (docs/recordings.md,
+5. The bold letters' full set: ten descriptions will not show every bold letter.
+6. Whether Parallels on a Mac (real Windows) gives the windows set, and Whisky what it gives. This is out of scope (request).
+7. Level digits 8 and 9: they cannot be collected on demand; `leafpeek run` records them as they appear (docs/recordings.md,
    "A new level digit").
 
 ## Goals
 
-1. A `windows` font set holding only the files whose letters differ on Windows: `names` for certain, and whichever of `bold12`,
-   `bold14`, `changes`, `mesos` and `minimap` the Windows pictures show to differ. Every other file, and all artwork, stays
-   shared.
-2. A windows file holds two kinds of letters:
-   - letters measured in a Windows picture;
-   - letters of the shared file whose drawing GDI reproduces exactly. Two independent drawings agree on them, and the
-     shop capture's lines, drawn with them, matched.
+1. A `windows` font set:
+   - `names` for certain;
+   - whichever of `changes`, `mesos`, `counts`, `requirements` and `minimap` the Windows pictures show to differ.
 
-   A letter where GDI and the shared file disagree is held only once a Windows picture measures it. Until then it is left
-   out, so a text that holds it is not read rather than misread (readers never guess). GDI's own drawing never supplies a
-   letter.
-3. The font set is chosen at run time from the frames, as design section 9 says, and ordinary reading on the Mac stays
-   identical: every test and recording that reads today reads the same, with the same values.
-4. The level's digit 7 from the shop capture, once the owner confirms the label.
-5. The progression tracker's "Mac only" gap goes when a Windows recording reads the level, EXP and job.
+   Every other file, and all artwork, stays shared.
+2. A windows file is an overlay. It holds only the letters that differ from the shared file (and the list of those left out),
+   merged over the shared file when loaded, so a later correction to the shared file reaches both sets (review 1, change 3).
+3. Its letters come from Windows pictures, with one exception: a letter whose ink equals the shared ink and that differs only
+   in spacing may take GDI's spacing, marked `"predicted": true`, until a Windows picture measures it (review 1, change 2).
+   - The shared letters themselves were drawn by FreeType and corrected against pictures, so a drawn starting point that
+     pictures correct is how they were made.
+   - A letter that differs in shape comes only from a Windows picture.
+   - A letter still unmeasured and not predictable is left out, and a test shows that a complete text holding it is neither
+     read nor misread.
+4. A reader never fails on a letter a font lacks: a text the font cannot draw is skipped (`Font.can_draw`), and analysis logs a
+   reader's exception once (review 1, change 1).
+5. The font set at run time is chosen by the setting or from where the pictures come from (`pictures_from`), with no
+   detection from the pictures in this part (review 1, changes 4 and 5).
+6. Ordinary reading on the Mac stays identical, frame by frame, over a named list of recordings. The one allowed difference is
+   a level with a 7 that now reads (review 1, change 7).
+7. The level's digit 7 from the shop capture, once the owner confirms the label.
+8. The tools that build templates take a font set and write to `templates/<set>/` (review 1, change 8).
 
 ## Non-goals
 
-- Font-set detection for Whisky or Parallels (request, out of scope). The mechanism allows a third set later.
-- Drawing letters with GDI at run time, or building a font file from GDI (goal 2).
-- New readers. Chat, name tags and quest text stay unread, as on the Mac.
-- Level digits 8 and 9.
+- Detecting the font set from the pictures. This is filed as its own item, after `names` is complete (review 1, change 5).
+  Design 19 keeps that decision.
+- Learning the bold letters: their own item (design 3).
+- Font-set detection for Whisky or Parallels (request, out of scope).
+- A task field naming the font set, and extensions' own system-text templates per set. These are separate; the second is a
+  gap in design 10.
+- Drawing letters with GDI at run time, or building a font file from GDI beyond goal 3's predicted spacing.
+- New readers, and level digits 8 and 9.
 
 ## Design
 
-### 1. Where a font set lives
+### 1. Font sets, and readers that do not fail
 
-`leafpeek/builtin/templates/` stays as it is: it is the `crossover` set and the shared files. A folder
-`leafpeek/builtin/templates/windows/` holds only the files that differ on Windows, each complete for the letters measured
-there. `Font.load(name)` gives the file of the current font set when that set has one, and the shared file otherwise. Readers
-keep calling `Font.load("names")` and the like. Their `@cache`d fonts become one per font set, keyed by the set's name, so that
-nothing a reader caches mixes sets.
+- **Where the files are.** `leafpeek/builtin/templates/` stays as it is: the `crossover` set and the shared files.
+  `leafpeek/builtin/templates/windows/<name>.json` holds an overlay:
+  - `letters`: only the letters that differ, each with `rows`, `before`, `after` and, when predicted, `"predicted": true`;
+  - `left_out`: the letters this set must not read with.
+- **`Font.load(name, font_set=None)`** reads the shared file, then, for a set other than `crossover` that has an overlay,
+  replaces its letters with the overlay's and removes those in `left_out`. `font_set=None` means the current set,
+  `leafpeek.extend.font_set()`, a context value like `extend._BROWSER` that `analysis.analyse(..., font_set="crossover")` sets
+  around the readers. The same overlay rule applies to the level, counts and requirements files, which hold digit pictures
+  rather than glyphs.
+- **`Font.can_draw(text)`** is true when every character of the text other than a space is in the font. Every reader that
+  draws a fixed text checks it first and skips the text otherwise:
+  - the job reader (`JOBS`, `status_bar.py:208`);
+  - the gain phrases (`gain_messages._layouts`), and `_digits`;
+  - the minimap's map names;
+  - any `draw` of a table's names.
 
-### 2. How a font set is chosen at run time
+  Today a missing letter raises `KeyError` in `Font.draw` (`glyphs.py:47`). The job reader draws every job in turn, so
+  `Wizard` without a `z` fails the whole reading, and `analysis._read` turns that into "failed" without a log. `analysis._read`
+  now logs a reader's exception once per reader and kind of error, with the traceback.
+- **Every cached or directly loaded template is keyed by the set** (review 1, change 6):
 
-The current font set is a context value, like `extend._BROWSER` (`leafpeek.extend.font_set()`), set by the engine around each
-`analyse`. Choosing it:
+  | Loader | Today |
+  |---|---|
+  | `Font.load` | reads the file each call |
+  | `status_bar._numbers`, `_names`, `_names_folded`, `_levels`, `_label` | `@cache` |
+  | `gain_messages.font`, `_layouts`, `_digits` | `@cache` |
+  | `descriptions._bold`, `_changes`, `_digits` (requirements), `_texts` | `@cache` / `lru_cache` |
+  | `shop` (`mesos` font, `_text`) | `@cache` / `lru_cache` |
+  | `slots` (`counts.json`) | `@cache` |
+  | `minimap.title_font` (`TITLE_FONT`, a fixed path) | `@cache` |
+  | `player_shop`, `minimap`, `descriptions` and `shop` through `gain_messages.font` | imported |
 
-1. **A setting** `font_set` in `settings/core.yaml`: `auto` (the default), `crossover` or `windows`. Anything but `auto` forces
-   that set, and no detection is done (design section 9: "A setting can force a particular font set").
-2. **The starting set** with `auto` comes from where the frames come from, through the platform layer rather than a
-   `sys.platform` test:
-   - the frame source says which set its game draws with: the Windows capture `windows`, the Mac's `crossover`;
-   - frames from elsewhere (a recording, remote frames, a browser's sharing) start with `crossover`, and a recording made
-     after this change starts with the set noted in its `about.json`.
+  Each takes the current set as part of its key; `TITLE_FONT` becomes a function of the set. Pictures of artwork (`*.png`)
+  stay shared and unkeyed, since artwork is the same everywhere (design section 9).
 
-   A Mac therefore starts exactly as today.
-3. **Evidence** comes only from text whose words are known in advance, read with each set while the set is not yet
-   confirmed:
-   - the status bar's job (one of 23 words, `JOBS`);
-   - a gain message's fixed phrase ("You received EXP (+", "Bonus EXP for PARTY (+", "You have gained mesos (+");
-   - a price line's " mesos".
+### 2. Choosing the font set at run time
 
-   A name is not evidence: it is any text, and may read with both sets (this capture's did). Of the 23 jobs, 13 hold a letter
-   that differs (Bandit, Assassin, Wizard, ...) and 10 do not (Beginner, Fighter, Page, ...). Every gain phrase holds one. So
-   a Fighter's set is decided by the first EXP gained, if not by the job.
-4. **Switching.**
-   - When the current set reads a known text, it is confirmed for the run.
-   - When it does not, and exactly one other set reads it (with the area not covered), that set becomes current and
-     confirmed, and the change is logged once ("the windows font set reads this game's text").
-   - When no set reads it, nothing changes: a hidden or covered text proves nothing.
-   - After confirmation, only the current set is used, so reading costs what it costs today.
-5. **A new game window**, as when the game is restarted, starts again from step 2, since the window could come from another
-   place. A stint (design section 7) keeps its set.
+1. **A setting** `font_set` in `settings/core.yaml`: `auto` (the default), `crossover` or `windows`. Anything but `auto`
+   forces that set. `leafpeek read`, `events`, `run` and `doctor` take `--font-set` to override it.
+2. **With `auto`**, the set follows the frame input's `pictures_from` (engine/inputs.py):
+   - `mac` gives `crossover`;
+   - `windows` gives `windows`;
+   - unknown gives `crossover`.
 
-A Mac's own pictures read their known texts with `crossover`, so they confirm it and never switch, and their reading is
-identical. The plan's step 4 checks this on every Mac recording and test that reads a job or a gain line.
+   `LocalCapture` already gives this computer. `Replay` sets `pictures_from` from its recording header's `platform`, which
+   every recording already has (`recording.py:64`, `"mac"` or `"windows"`). Clips and the collector already pass
+   `pictures_from` on.
+3. **Pictures pushed from elsewhere and a browser's sharing** cannot say where they come from. They keep `crossover` unless
+   the setting says otherwise. That gap goes in the frames and browser capabilities, and the detection item removes it.
+
+There is no detection, so nothing switches during a run, and a Mac reads with `crossover` exactly as today.
 
 ### 3. The windows letters
 
-- **`names`**: 66 letters at first.
-  - The 62 letters GDI reproduces, kept from the shared file.
-  - The `f`, also kept: GDI differs only in the hook the game's pictures do not show, and the shop capture's `f`s are the
-    stored one.
-  - The `d` (its shape), `m` and `s` (after 1), measured in the shop capture.
+- **`names`.** The overlay starts from the shop capture and the two tasks that ask for the missing letters by name
+  (`win-fonts-player-shops`, `win-fonts-gain-messages`). It is built once, from all three, after step 1 (review 1, change 2).
+  - Measured in the shop capture: `d` (shape), `m` and `s` (spacing).
+  - Each of `> A M V X Y v x y z` seen in a task result is measured from it.
+  - One still not seen is predicted from GDI only if its ink is the shared ink (all 10 are, by the probe), and is marked
+    predicted. It is replaced when a later picture measures it.
+  - The `f` stays the shared one, as the Windows pictures show.
+  - Any letter neither measured nor predictable goes in `left_out`.
+- **The bold letters** (`bold12`, `bold14`) cannot be predicted (GDI and FreeType both fail), so they must be learned from
+  labelled Windows pictures, and no tool does that today. A learning tool would:
+  - take descriptions whose names a person gives, as `leafpeek minimap-font` takes map titles;
+  - split each name's fully covered ink at the shared letters' advances;
+  - keep a letter only when two sightings agree.
 
-  The other 10 differing letters (`> A M V X Y v x y z`) are added as Windows pictures show them, and left out until then.
-  Step 5's tasks ask for views that hold them: "EXP", "Very Fast", item names. Until then a Windows text with an `A` or a
-  `y`, such as a gain line, does not read.
-- **The rest**: decided per file from the Windows pictures of step 5. A file gets a windows version only if the stored letters
-  fail on labelled Windows pictures where the measured windows letters read. Smoothed letters (`bold12`, `bold14`, `minimap`)
-  are learned from the Windows pictures as the Mac's were, `minimap` with `leafpeek minimap-font`.
+  Estimate: a tool about the size of `leafpeek/tools/minimap_font.py` with its tests, plus labelling 20 to 40 descriptions.
+  The ten of `win-fonts-descriptions` will not cover every bold letter. **This goes to its own item** ("Learn the bold
+  description letters from Windows pictures"), and here `reading/item-descriptions` gains the Windows gap.
+  `win-fonts-descriptions` stays in this part: it decides `changes` and `requirements` and gives the new item its first
+  pictures.
+- **The rest** (`changes`, `mesos`, `counts`, `requirements`, `minimap`) is decided per file from the Windows pictures of
+  step 5. A file gets an overlay only if the shared letters fail on labelled Windows pictures where the measured letters
+  read. The `minimap` title is learned with `leafpeek minimap-font --font-set windows`.
+- **Tools that build templates** (`tools/build_letters.py`, `leafpeek minimap-font`, `leafpeek build-templates`) take
+  `--font-set` and write overlays to `templates/<set>/`:
+  - on a Mac, the shared files, as today;
+  - on Windows they refuse to run without `--font-set`, so nothing writes over the shared files from Windows pictures.
+
+  `build-templates --levels-only` writes level digits to the shared `level.json`, since the badge is artwork.
 
 ### 4. Pictures and privacy
 
-The shop capture and every task result stay on the Windows PC. The repository gets only cropped areas, through
-`tests/fixtures`:
+The shop capture and every task result stay on the Windows PC. Only cropped areas enter the repository, in
+`tests/fixtures/windows/`:
 - the job area;
-- price lines and item names of shop rows (the game's item names), with the seller's line left out or blurred;
-- description boxes with nothing of another player;
+- shop rows' item-name and price lines, which hold the game's item names;
 - gain lines;
-- minimap titles.
+- minimap titles;
+- NPC shop rows.
 
-No template is built from the game's own JPEG screenshots. All the Windows pictures are captures and recordings made by LeafPeek
-(`leafpeek doctor --save` and tasks), which are PNG.
+The seller's line and the character's name are left out. All the Windows pictures are captures and recordings made by
+LeafPeek, which are PNG; no template is built from the game's own JPEG screenshots.
 
 ### 5. The level's 7
 
-The badge is artwork and the same everywhere, so the 7 is added to the shared `level.json` with
-`leafpeek build-templates --levels-only capture-20261212-133543:1`, which halves a doubled frame when the badge is an exact
-double. The level must be labelled and the label checked by a person (docs/recordings.md, "A new level digit"), so the owner
-checks it. On the Mac this makes level 47, 57 and the like read where they did not. That is the status-bar gap closing, not a
-change to anything read today.
+The badge is artwork and the same everywhere, so the 7 goes in the shared `level.json`. The steps:
+1. Label the capture's level with `leafpeek label`.
+2. The owner checks the label (docs/recordings.md, "A new level digit").
+3. Run `leafpeek build-templates --levels-only capture-20261212-133543:1`, which halves a doubled frame when the badge is an
+   exact double.
+
+As a cross-check, the Mac's next level-up to 47 is compared against the stored 7 when it happens.
 
 ## Acceptance criteria
 
-1. On the shop capture, with `auto`:
+1. On the shop capture, with `auto` (its header says `windows`):
    - the job reads "Bandit", the seller reads, and rows 0 to 2 read with their counts and prices;
    - rows 3 to 5 are refused as covered;
    - the level reads 47 once the 7 is in;
    - EXP, HP, MP and the name read as today.
-   Tested on committed crops: the job area, and the three rows' name and price lines, without the seller's line.
-2. `Font.load` gives the windows file only while the windows set is current, and the shared file for a name the windows folder
-   lacks. A reader's cached font never crosses sets.
-3. Detection:
-   - The Windows frame source starts with `windows`, and the Mac's and any other source with `crossover`.
-   - A frame whose job or gain phrase reads with the current set confirms it.
-   - Windows text read from a source that started with `crossover` switches to `windows` once, logged once.
-   - A covered or hidden text, or a name, changes nothing.
-   - `font_set: crossover` or `windows` forces that set, with no switch.
-   - A new game window starts again.
-4. Identical on the Mac: the whole suite passes unchanged on the Mac. Every committed Mac crop and test recording reads exactly
-   what it reads before the change, and none switches sets. Checked by running the readers over every Mac recording in the
-   Mac's data folder, before and after, and comparing.
-5. Each letter in a windows file that differs from the shared file is seen in a Windows picture, named in a test with the
-   crop it came from. Each letter kept from the shared file is one GDI reproduces exactly (a test on Windows checks this
-   with GDI, and is skipped elsewhere). A text holding a letter left out is not read with the windows set.
-6. Each of `bold12`, `bold14`, `changes`, `mesos`, `counts`, `requirements` and `minimap` either reads the labelled Windows
-   pictures with the shared file (and has no windows file), or has a windows file that does. A file whose Windows letters
-   cannot all be measured yet is recorded as a gap.
-7. The capabilities and design section 9 say what was found: which files differ on Windows, and how the set is chosen.
+
+   Tested on committed crops: the job area, and the three rows' lines, without the seller's line.
+2. `Font.load` with `windows` gives the shared letters with the overlay's letters replacing theirs and the left-out ones
+   removed; with `crossover`, the shared file. A correction to a shared letter not in the overlay reaches both sets.
+3. A font lacking a letter makes no reader fail. For each reader that draws fixed texts (job, gain phrases, minimap names),
+   a test removes one letter and checks the reader returns a reading without that text and logs no exception. A reader that
+   does raise is logged once.
+4. Switching the set reaches every loader in design 1's table: a test reads with one set, then the other, then the first, and
+   checks each loader's result belongs to the set asked for.
+5. The start set: `LocalCapture` on Windows and a replayed Windows recording read with `windows`; on a Mac, a replayed Mac
+   recording and an input that cannot tell read with `crossover`; the setting forces either.
+6. Identical on the Mac: `analyse` with `BUILT_IN_EXTENSIONS` (engine/loop.py:25) gives the same values and reasons, frame by
+   frame, before and after, over a named list of data-folder recordings written in the item when the check runs. The one
+   allowed difference, a level with a 7 that now reads, is listed frame by frame.
+7. Each overlay letter is named in a test:
+   - a measured letter, with the crop it came from;
+   - a predicted one, with its GDI check. That test runs on Windows only, and skips with a reason when the PC's Arial version
+     is not the one measured (version 7.07).
+   For each left-out letter, a complete text holding it is neither read nor misread with `windows`. The text is drawn with
+   the shared letter, and with the shared letter at GDI's spacing.
+8. Each of `changes`, `mesos`, `counts`, `requirements` and `minimap` either reads the labelled Windows pictures with the
+   shared file (and has no overlay), or has an overlay that does. A file that cannot yet be measured is recorded as a gap.
+9. Design section 9's sentence that the set is detected by trying each set on the character name is rewritten (not added
+   to): how the set is chosen now, and that detection is a later item. The capabilities say what was found.
 
 ## Risks
 
-- **No evidence yet.** A name gives none, and 10 jobs read the same in both sets. On Windows the start is already `windows`.
-  Frames from elsewhere stay on `crossover` until a gain line or a differing job shows; until then, Windows texts with a
-  differing letter are unread, never misread.
-- **Both sets reading a known text**: it then decides nothing, and the start stands. Step 4 checks, for each job and gain
-  phrase, whether its two drawings differ.
-- **A windows letter not yet measured** leaves some Windows texts unread until a picture shows it. That is accepted; the tasks
-  aim at the letters missing.
-- **Smoothed bold letters may vary with the background** (the description box is see-through). Only fully covered pixels are
-  compared, as on the Mac.
+- **Pictures from elsewhere** read Windows text with `crossover`: texts with a differing letter are unread, never misread,
+  until the setting or the detection item says otherwise.
+- **A predicted spacing that is wrong** makes its texts unread, never misread: a misread needs a whole text to match another
+  exactly. The I/l collision (status_bar.py:140-142) shows exact collisions exist, so criterion 7 tests each left-out and
+  predicted letter in whole texts.
+- **The bold letters** stay unread on Windows until their own item is done.
+- **The GDI test depends on the PC's Arial**; it skips when the version differs, and the whole suite on Windows accepts the skip.
