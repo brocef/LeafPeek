@@ -7,13 +7,13 @@ platform: windows      # mac, windows or any
 amount: 6              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
-  Open another player's shop with long item names (scrolls are good), with your inventory open beside it. For each
-  picture press Capture, then within 5 seconds put the pointer in place and keep it still:
-  1. On an inventory item, so that the left edge of its description lies over the right end of the shop's rows: over
-     names that end in "...", or at least a word's width to the right of the end of a whole name. (Closer than that, a
-     row is expected to stay unread.)
-  2. On an inventory item, so that its description covers the middle of the shop's item names.
-  3. Resting a little to the right of the word "mesos" on a shop row's price line, not touching it.
-  4. Resting on the last letters of a long item name in the shop.
-  5. With the fingertip on the second digit of a count of 10 or more in your inventory.
-  6. With the lower part of the hand (below the fingertip) over the second digit of a count of 10 or more in your inventory.
+  Setup: open another player's shop that sells scrolls (they have long names). Open your inventory and put it just to the
+  left of the shop, so an item's description box opens over the shop.
+  For each picture: press Capture, then within 5 seconds move the pointer into place and hold it still.
+  1. Point at an item in your inventory so its description box covers the right end of the shop's rows, past where the item
+     names end. The box should not touch any letters.
+  2. Point at an item in your inventory so its description box covers the middle of the shop's item names.
+  3. Point at a shop row just to the right of the word "mesos", without touching it.
+  4. Point at the last few letters of a long item name in the shop.
+  5. Find an inventory item with a count of 10 or more (for example 12). Put the fingertip on its second digit (the 2).
+  6. Same kind of item: put the pointer a little above the count, so the hand, not the fingertip, covers the second digit.
