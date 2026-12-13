@@ -7,16 +7,14 @@ platform: windows      # mac, windows or any
 amount: 6              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
-  Setup: open another player's shop that sells scrolls (they have long names). Open your inventory and put it just to the
-  left of the shop, so an item's description box opens over the shop.
-  For each picture: press Capture, then within 5 seconds move the pointer into place and hold it still.
-  Pictures 1 and 2: the pointer goes on an item in your INVENTORY; its description box is what covers the shop.
-  1. Choose an inventory item whose description box lands on the right end of the shop's rows, past where the item names
-     end. The box should not touch any letters.
-  2. Choose an inventory item whose description box lands on the middle of the shop's item names.
-  Pictures 3 and 4: the pointer goes on the SHOP; the hand itself covers the row.
-  3. Point at a shop row just to the right of the word "mesos", without touching it.
-  4. Point at the last few letters of a long item name in the shop.
-  Pictures 5 and 6: the pointer goes on a count in your INVENTORY.
-  5. Find an inventory item with a count of 10 or more (for example 12). Put the fingertip on its second digit (the 2).
-  6. Same kind of item: put the pointer a little above the count, so the hand, not the fingertip, covers the second digit.
+  Open a player's shop that sells scrolls. Put your inventory just left of it.
+  Each picture: press Capture, then within 5 seconds put the pointer in place and hold still.
+  Pictures 1-2: point at an INVENTORY item; its description box covers the shop.
+  1. The box covers the right end of the shop rows, past the names, touching no letters.
+  2. The box covers the middle of the shop's item names.
+  Pictures 3-4: point at the SHOP.
+  3. Just right of the word "mesos" on a row, not touching it.
+  4. On the last letters of a long item name.
+  Pictures 5-6: point at an INVENTORY count of 10 or more (like 12).
+  5. Fingertip on the second digit (the 2).
+  6. Pointer a little above the count, so the hand (not the fingertip) covers the second digit.
