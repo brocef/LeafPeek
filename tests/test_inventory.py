@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+from kept_pictures import kept
 
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.engine.analysis import analyse
@@ -130,12 +130,6 @@ def test_covered_counts_are_not_read_shorter_and_moved_shops_are_read():
 HAND = cv2.imread(str(Path(__file__).parent / "fixtures/pointer-hand.png"), cv2.IMREAD_UNCHANGED)  # cut from a recorded slot
 
 
-def kept(name):
-    table = json.loads(Path(items.__file__).with_name("pictures.json").read_text(encoding="utf-8"))["pictures"]
-    folder = Path(items.__file__).with_name("item-pictures")
-    return next(cv2.imread(str(folder / f"{f}.png")) for f, n in table.items() if n == name and (folder / f"{f}.png").exists())
-
-
 def with_items(contents, at=(100, 50)):
     """An open inventory. `contents` gives each filled slot's item and count."""
     pixels = window({}, at)
@@ -143,8 +137,7 @@ def with_items(contents, at=(100, 50)):
     for number, (name, count) in contents.items():
         row, column = divmod(number, 5)
         slot = pixels[y + 44 + 34 * row:y + 76 + 34 * row, x + 36 * column:x + 36 * column + 32]
-        slot[:] = kept(name)
-        slot[slots.DIGITS_TOP - 1:] = kept(name)[slots.DIGITS_TOP - 1:]
+        slot[:] = kept(name)  # its recorded count cleared
         if count:
             write_count(slot, count)
     tab = x + inventory.TABS["use"]
