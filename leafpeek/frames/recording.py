@@ -42,14 +42,22 @@ class RecordingWriter:
     """Writes one recording. Times are seconds on a monotonic clock, counted from the header's moment.
 
     `clock` must be the same clock whose readings are passed as `at` and as frame times; tests pass a fake one.
-    `start` is the clock reading that time 0 stands for, when that is earlier than now."""
+    `start` is the clock reading that time 0 stands for, when that is earlier than now.
+    `made`: `path` is a folder the caller has just made, empty; only `frames/` is made inside it. Without it, `path` must not exist."""
 
     def __init__(self, path: Path, notes: str = "", clock: Callable[[], float] = time.monotonic,
-                 start: float | None = None) -> None:
+                 start: float | None = None, made: bool = False) -> None:
         self.path = Path(path)
-        if self.path.exists():
-            raise FileExistsError(f"a recording already exists at {self.path}; choose another name")
-        (self.path / FRAMES_FOLDER).mkdir(parents=True)
+        if made:
+            if not self.path.is_dir():
+                raise FileExistsError(f"the folder for this recording was not made: {self.path}")
+            if any(self.path.iterdir()):
+                raise FileExistsError(f"the folder for this recording is not empty: {self.path}")
+            (self.path / FRAMES_FOLDER).mkdir()
+        else:
+            if self.path.exists():
+                raise FileExistsError(f"a recording already exists at {self.path}; choose another name")
+            (self.path / FRAMES_FOLDER).mkdir(parents=True)
         self._file = open(self.path / ENTRIES_FILE, "x", encoding="utf-8")
         try:
             self._clock = clock

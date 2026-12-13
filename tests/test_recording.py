@@ -146,3 +146,26 @@ def test_a_header_that_cannot_be_written_closes_the_file(tmp_path, monkeypatch):
         recording.RecordingWriter(tmp_path / "r", notes="test")
     assert len(opened) == 1 and opened[0].closed
     shutil.rmtree(tmp_path / "r")
+
+
+def test_a_writer_fills_a_folder_its_caller_made(tmp_path):
+    path = tmp_path / "r"
+    path.mkdir()
+    with recording.RecordingWriter(path, notes="made", start=0.0, made=True) as writer:
+        writer.frame(make_frame(seed=3, at=0.5))
+    entries = list(recording.read_entries(path))
+    assert entries[0]["notes"] == "made" and [e["type"] for e in entries[1:]] == ["frame"]
+
+
+@pytest.mark.parametrize("holds_a_file", [False, True])
+def test_a_made_folder_must_exist_and_be_empty(tmp_path, holds_a_file):
+    path = tmp_path / "r"
+    if holds_a_file:
+        path.mkdir()
+        (path / "theirs.txt").write_text("keep", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        recording.RecordingWriter(path, made=True)
+    if holds_a_file:
+        assert sorted(p.name for p in path.iterdir()) == ["theirs.txt"] and (path / "theirs.txt").read_text(encoding="utf-8") == "keep"
+    else:
+        assert not path.exists()
