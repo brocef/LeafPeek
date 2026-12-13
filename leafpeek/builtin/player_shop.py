@@ -6,7 +6,12 @@ The window is found by its coin beside the mesos alone. The player's own shop ha
 button to buy was dropped then: the game showed it in the owner's own shop as well, and while the pointer lit it the window was
 lost (capture-20261208-132232). Each row has the item's picture with the bundles in stock, its name, and "N for P mesos". A
 sold row is greyed and shows no stock. Its text is not smoothed, on one colour, so any other colour in a line means that the
-mouse or something else covers it, and the row is not read (None), as in NPC shops (`shop`). The title (black on white) and
+mouse or something else covers it. A row's line covered only where its text can no longer be is still read: its own text
+shows that it is complete when it is a name shortened with "..." (the game draws nothing after it, and no item name has two
+dots in a row), a whole "N for P mesos", or a whole name with more than `TEXT_GAP` empty columns between its last letter and
+the cover (no item name has a wider gap inside it). Otherwise the row is not read (None), as in NPC shops (`shop`). A
+cover's outline in the ink's colour, one column wide, just left of its other colours (the pointer's hand has one) is left
+out of the text, so a letter right against a cover leaves the line unread. The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
 background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
 `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
@@ -83,6 +88,10 @@ SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark 
 SELLER_BLUE = ((86, 57, 35), (85, 56, 34), (84, 55, 33), (83, 55, 32), (82, 54, 31), (81, 53, 30), (80, 51, 28), (79, 50, 27),
                (77, 49, 26), (77, 48, 25), (76, 47, 24))
 LINE = 11  # the font's rows
+# The widest run of empty columns inside any item name of the table, drawn with either font set ("Winter 2011 Moon Bunny
+# Gloves"; 39 of the 5,139 names have a character neither set has). A covered name with more empty columns than this between
+# its last letter and the cover is whole.
+TEXT_GAP = 7
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
@@ -232,12 +241,38 @@ def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[
     return _only((area == ink_colour).all(axis=-1), (area == background).all(axis=-1), end=end, start=start)
 
 
+def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
+    """A row's name line (or, with `price`, its price line): as `_line` when nothing covers it, "" included. With a cover (a
+    pixel of neither colour), the text before the cover when that text shows it is complete: a whole price; a name ending in
+    "..."; or a name followed by more than `TEXT_GAP` empty columns. Otherwise None, never "": a covered empty row is not the
+    end of the list."""
+    ink, plain = (area == ink_colour).all(axis=-1), (area == background).all(axis=-1)
+    other = ~(ink | plain)
+    if not other.any():
+        return _line(area, ink_colour, background)
+    edge = int(np.argmax(other.any(axis=0)))  # the cover's first column
+    if edge > 0 and ink[:, edge - 1].any():  # perhaps the cover's own outline, in the ink's colour
+        edge -= 1
+    before = ink[:, :edge]
+    if not before.any():
+        return None
+    found = _text(before)
+    text = with_capital_i(found[0]) if found else None
+    if text is None:
+        return None
+    if price:
+        return text if PRICE.fullmatch(text) else None
+    last = int(np.flatnonzero(before.any(axis=0))[-1])
+    return text if text.endswith("...") or edge - last - 1 > TEXT_GAP else None
+
+
 def _row(window: np.ndarray, row: int) -> PlayerShopRow | str | None:
     """A row's reading, "" past the last row, or None when it cannot be read for certain."""
     top = NAME_TOP + row * PITCH
     line, below = window[top:top + LINE, TEXT_X:TEXT_X + TEXT_WIDTH], window[top + PRICE_BELOW:top + PRICE_BELOW + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
     sold = bool((line == SOLD[1]).all(axis=-1).any())
-    name, price = _line(line, *(SOLD if sold else FOR_SALE)), _line(below, *(SOLD if sold else FOR_SALE))
+    colours = SOLD if sold else FOR_SALE
+    name, price = _row_line(line, *colours, price=False), _row_line(below, *colours, price=True)
     if name == "" and price == "":
         return ""
     found = PRICE.fullmatch(price or "")
