@@ -4,7 +4,7 @@ title: Shop rows with something over their end
 work: leafpeek.work/2026-12-13-player-shop-rows-read-rows-covered-only-beyond-their-text-and-counts-beside-icons-that-share-the-pointer-s
 kind: capture          # recording or capture
 platform: windows      # mac, windows or any
-amount: 6              # how many results finish the task
+amount: 4              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
   Open a player's shop that sells scrolls. Put your inventory just left of it, NOT overlapping the shop at all.
@@ -13,5 +13,3 @@ instructions: |
   2. Point at an item in the inventory's rightmost column, so its description box covers the shop's item names.
   3. Point at the SHOP, just right of the word "mesos" on a row, not touching it.
   4. Point at the SHOP, on the last letters of a long item name.
-  5. Point at an INVENTORY count of 10 or more (like 12): fingertip on the second digit (the 2).
-  6. Same kind of count: pointer a little above it, so the hand (not the fingertip) covers the second digit.
