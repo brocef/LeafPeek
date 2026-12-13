@@ -17,8 +17,14 @@ EMPTY = (213, 223, 225)
 DIGITS_TOP = 21
 # The digits' colour in each of their rows, as blue, green, red. Their outline is black.
 FILL = np.array([(255, 255, 255)] * 4 + [(255, 255, 238), (255, 238, 221), (255, 221, 187), (255, 204, 170), (255, 204, 153)], np.uint8)
-# The mouse pointer's hand, and how many pixels of its colours mean that it hides the next digit. Items have at most 14 there, and a hidden digit at least 26.
+# The mouse pointer's hand, and how many pixels of its colours mean that it hides the next digit (a hidden digit has at least
+# 26). An item's picture may have more than that there too: the Lesser scroll's has 23 (Windows, a shop row), all of them
+# (204, 187, 170) or (204, 204, 187). HAND_BODY tells them apart.
 HAND, HIDES = np.array([(255, 255, 221), (238, 238, 221), (221, 221, 187), (204, 187, 153), (204, 187, 170), (204, 204, 187)], np.uint8), 20
+# The fewest pixels of the hand's other four colours (HAND[:4]) among them when it is the hand. The test hand has at least 7
+# wherever 20 or more of its pixels fall in a digit's place (514 places); the Lesser scroll's picture has none; on the Mac's
+# recordings, the 102 places beside a count with 20 or more of the hand's colours have at least 4.
+HAND_BODY = 4
 
 # In a browser's pictures (`from_browser`) colours are near, not exact; measured on Chrome's pictures of a doubled interface, halved.
 NEAR_EMPTY = 8  # largest channel difference from EMPTY of an empty slot's pixels: 1 there; a filled slot's differ by 225
@@ -108,6 +114,16 @@ def hand_pixels(area: np.ndarray) -> int:
     return int((area[:, :, None] == HAND).all(-1).any(-1).sum())
 
 
+def _hand_hides(area: np.ndarray) -> bool:
+    """Whether the pointer's hand may hide a digit here: `HIDES` or more pixels of its colours, `HAND_BODY` of them of its colours
+    that item pictures beside a count have not been seen to share (`HAND[:4]`)."""
+    if hand_pixels(area) < HIDES:
+        return False
+    if from_browser():
+        area = snapped(area, [tuple(c) for c in HAND.tolist()], NEAR_HAND)
+    return int((area[:, :, None] == HAND[:4]).all(-1).any(-1).sum()) >= HAND_BODY
+
+
 def fingerprint(slot: np.ndarray) -> str:
     """The same for every slot with this item. It leaves out where the count, a time limit's clock and the frame of the chosen item are."""
     return hashlib.sha256(slot[2:18, 12:30].tobytes()).hexdigest()[:16]
@@ -129,7 +145,7 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False) -> int | None
             if cooldown:  # the checks below look for the digits' own colours, which the band darkens: here any of the pointer hides one
                 hidden = hand_pixels(after) > 0  # (darkened digits' colours are too near items' own darkened colours to look for)
             else:
-                hidden = hand_pixels(after) >= HIDES or _partly_hidden(slot, pen)
+                hidden = _hand_hides(after) or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
 
 

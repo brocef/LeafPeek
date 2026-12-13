@@ -240,11 +240,24 @@ The plan adds the task file. Implementation does not wait on it. Criterion 8 doe
    - The test hand at every place where 20 or more of its pixels fall inside a digit's place (514 places): the place counts
      as hidden.
    - The test hand, its see-through inside filled white, at every placement over a slot holding the Lesser scroll's
-     picture (from row-0's crop) and one other scroll's picture (row-1's), with a two-digit count drawn on it: the count
-     read is None or the true count, never shorter. The same for the real hand's fragment in row-2's crop (rows 24 to 35,
-     columns 183 to 198, its pixels that are not the row's background) over a digit's place. This answers mixed areas,
-     where the item's picture gives the hand's two shared colours and a fingertip gives few of the other four. If any
-     placement reads short, the rule in Design 2 changes before the implementation goes on.
+     picture (from row-0's crop) and one other scroll's picture (row-1's), with the counts "11" and "15" drawn on it. For
+     "11" the count read is None or the true count. For "15" it is None, the true count, or what the rule before this item
+     reads there (narrowed during implementation, below). The real hand's fragment in row-2's crop (rows 24 to 35, columns
+     183 to 198, its black, white and hand-coloured pixels; the line under the row in its last row is left out) over a
+     digit's place, for both counts: None or the true count. This answers mixed areas, where the item's picture gives the
+     hand's two shared colours and a fingertip gives few of the other four. If any placement reads short in a way the rule
+     before this item does not, the rule in Design 2 changes before the implementation goes on.
+
+     **Narrowed during implementation (2026-12-13).** The white-filled hand reads "15" as 1 at 5 places beside the Lesser
+     scroll and 2 beside the Intermediate one, and the rule before this item reads it as 1 at exactly the same places. At
+     the two places measured, the next digit's place holds only 16 and 17 pixels of the hand's colours (below `HIDES`, 20)
+     and 24 and 29 white ones. White is no colour of `HAND`, and it is the digits' own fill in their top rows. So
+     `HAND_BODY` never decides these; the test hand's white inside does. The same holds on the inventory tests' plain
+     picture: under the white-filled hand, 11, 14, 15, 17, 41, 42, 63, 79, 552 and 100 each read short at 3 to 9 places,
+     identically under both rules. That is the separate item
+     `2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the`,
+     which has these measurements in a comment. Here the sweep asks only that this item reads no count short that the rule
+     before it does not.
 4. **The hand tests stay.** `tests/test_inventory.py`'s hand sweeps (`test_a_count_whose_next_digit_the_hand_hides_is_never_read_short`,
    `test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot`) and `tests/test_shop.py`'s hand tests pass, on the
    Mac's colours and through the browser.
@@ -295,6 +308,9 @@ The plan adds the task file. Implementation does not wait on it. Criterion 8 doe
   would show white. This item's new sweeps (criteria 2 and 3) fill the holes white themselves, in each row between the
   hand's first and last solid pixel; the fixture is not changed here. This is older than this item, and is filed separately as
   `2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the`.
+  With the holes filled white, counts are read short at a few places with the rule before this item as with this item's
+  (criterion 3, narrowed): the real hand may do the same. That is a real risk of a count read short, older than this item,
+  and it stays open in that item.
 - **The tinted-digit item** (`2026-12-06-stop-the-mac-s-tinted-digit-check-losing-counts-beside-one-item-picture`) is about
   the same `hidden =` line in `slots.count`. This item lands first. If that item changes the line, it rebases on this one and
   reruns both items' sweeps.

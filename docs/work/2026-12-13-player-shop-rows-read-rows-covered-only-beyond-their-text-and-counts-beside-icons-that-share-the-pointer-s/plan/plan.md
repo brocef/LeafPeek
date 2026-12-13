@@ -65,8 +65,10 @@ Design 2 changes (the spec is revised and reviewed again) before the implementat
        overlaps the digits' place.
 
      Draw the count onto the slot with `tests/test_inventory.py`'s `write_count`, keeping the scroll's picture elsewhere.
-     Assert first that the clean slot reads the count, then that every placement reads None or the count. Report the
-     placements that read it, so the test shows it is not refusing everything.
+     Assert first that the clean slot reads the count, then that every placement reads None or the count; for "15" under
+     `white_hand()`, None, the count, or what the rule before this item reads there (narrowed during implementation: spec
+     criterion 3 gives the measurements). Report the placements that read it, so the test shows it is not refusing
+     everything.
 
 Done when `.venv/bin/pytest tests/test_shop_covers.py tests/test_inventory.py tests/test_shop.py tests/test_cooldown.py
 tests/test_windows_fonts.py tests/test_browser_recordings.py` passes, and then the whole suite (criteria 3, 4, 5).
