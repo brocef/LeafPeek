@@ -72,8 +72,12 @@ class Host:
         self.logs = self.folder / "logs"
         chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
         problems += problem
+        # The newest picture is kept only for development mode's reports, which only a collector saves.
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
-                             font_set=chosen if font_set is None else font_set)
+                             font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None)
+        read_from = getattr(collector, "read_from", None)
+        if read_from is not None:
+            read_from(self.engine)
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}

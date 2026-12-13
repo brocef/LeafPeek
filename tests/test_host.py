@@ -660,3 +660,35 @@ def test_a_step_released_after_the_plugins_were_closed_starts_and_ends_nothing(t
     assert done.wait(10)
     assert {p.manifest.name: p._process for p in host._plugins.all} == before
     assert not [r.getMessage() for r in caplog.records if any(w in r.getMessage() for w in ("crashed", "started", "failed"))]
+
+
+class _Reading(_Collector):
+    def __init__(self, folder):
+        super().__init__(folder)
+        self.engines = []
+
+    def read_from(self, engine):
+        self.engines.append(engine)
+
+
+def test_a_development_host_keeps_the_last_picture_and_gives_the_collector_its_engine(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    collector = _Reading(tmp_path / "tasks")
+    host = leafpeek.Host(PushInput(), tmp_path / "data", development=_development(tmp_path), collector=collector)
+    assert collector.engines == [host.engine] and collector.engines[0] is host.engine and host.engine._keep is True
+    assert leafpeek.Host(PushInput(), tmp_path / "player").engine._keep is False
+    assert leafpeek.Host(PushInput(), tmp_path / "old", development=_development(tmp_path / "o"),
+                         collector=_Collector(tmp_path / "tasks")).engine._keep is True  # a collector without read_from still works
+
+
+def test_a_renamed_copy_of_the_development_plugin_among_the_player_s_plugins_gets_no_leave(tmp_path, monkeypatch):
+    import shutil
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    devtools = Path(leafpeek.__file__).parent / "devtools"
+    copy = tmp_path / "plugins" / "devcopy"
+    shutil.copytree(devtools / "development", copy, ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "plugin.yaml").write_text((copy / "plugin.yaml").read_text(encoding="utf-8").replace("title: Development", "title: Tools"),
+                                      encoding="utf-8")
+    host = leafpeek.Host(PushInput(), tmp_path / "data", [tmp_path / "plugins"], development=devtools, collector=_Reading(tmp_path / "tasks"))
+    assert host._by_name["devcopy"].manifest.title == "Tools"
+    assert (host._by_name["devcopy"].manifest.collects, host._by_name["development"].manifest.collects) == (False, True)
