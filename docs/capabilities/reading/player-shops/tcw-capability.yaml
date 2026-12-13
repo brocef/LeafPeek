@@ -37,4 +37,8 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   read as its first words only; whether the game keeps two spaces in a row is not
   known. On Windows (the windows font set) the seller, the item names and the prices
   are read with the letters measured there; every letter of the names overlay is now
-  measured in a Windows picture.'
+  measured in a Windows picture. A cover over a row''s end whose left part is exactly
+  the row''s background colour cannot be seen; it could leave a name shorter than the
+  item''s, which is still read only when an item has that name. A cover is taken to
+  have at most one column of its own in the ink''s colour left of its other colours
+  (the pointer''s hand and an item''s description, as measured).'
