@@ -2,6 +2,10 @@
 
 Revised on 2026-12-13 after spec review round 1 (comment of that date). The first version put the menu in the Debugger with a
 reporter of its own; this one puts it in the Development plugin and reuses that plugin's collecting (decision 1 below).
+Revised again after spec review round 2 (Codex's re-review, comment of the same date): the kept picture's age is checked
+when it is asked for and it is dropped when the engine stops (decision 4); the report's folder is made with `os.mkdir` under
+the lock and everything else is written outside it (decision 11); paths are not cut (the events line); and the plan lists the
+existing panel tests that change.
 
 ## Capability changes
 
@@ -54,7 +58,9 @@ writes `tasks/events.jsonl`.
 5. An agent learns of each report from a line in `tasks/events.jsonl`, the file it already watches for collection tasks,
    and agents watch it whenever the owner plays in development mode.
 6. Outside development mode nothing changes: no Report button, no picture kept by the engine, nothing in any player's
-   settings. Releases and programs that embed the engine keep no extra picture.
+   settings. The engine keeps an extra picture only when the host has a collector, which needs `LEAFPEEK_DEVELOPMENT=1` and a
+   `tasks` folder beside the `leafpeek` package (leafpeek/tools/run.py:38-52); a packaged release has no such folder unless
+   someone makes one there by hand, and a program that embeds the engine keeps nothing unless it asks.
 
 ## Non-goals
 
@@ -98,8 +104,15 @@ writes `tasks/events.jsonl`.
    (both sessions have `tcw`).
 4. **The engine keeps its last picture only when asked, and privately.** `Engine(keep_last_picture=False)`; the host passes
    `True` only when it has a collector. No public `StateView` method: the collector reads it through the engine's private
-   `_kept_picture()`, documented as for the host's collector only. The picture is dropped when it is older than 2 seconds or
-   the game window is gone, so neither the engine nor a report holds a stale picture.
+   `_kept_picture()`, documented as for the host's collector only. The picture is kept with the moment it was processed.
+   `_kept_picture()` checks that moment every time it is asked: a picture older than the freshness limit (2 seconds) is
+   dropped then and None is returned, so a stalled engine never hands out an old picture. The engine also drops it when the
+   game window is gone, when a moment without a picture comes more than 2 seconds after it, and when the engine stops. While
+   the engine is stalled and nobody asks, the one picture stays held: that is accepted, since it is one picture (about 33 MB at
+   4K), in development mode only, and released at the next question or at the engine's stop. **Where this happens:** only
+   when the host has a collector, which `leafpeek run` makes only with `LEAFPEEK_DEVELOPMENT=1` and a `tasks` folder beside
+   the `leafpeek` package (leafpeek/tools/run.py:38-52). A packaged release has no such folder, so it keeps nothing extra,
+   unless someone makes that folder by hand and sets the variable, which turns development mode on as intended.
 5. **Where reports go:** `<data folder>/reports/<name>/`, one folder per report, named
    `report-<about>-<YYYYMMDD>-<HHMMSS>` (`-2`, `-3` … for more in the same second), `<about>` the kind's id. Each is a
    recording of one picture in the usual format (`recording.jsonl` and `frames/000001.png`, leafpeek/frames/recording.py:1-5)
@@ -138,6 +151,15 @@ writes `tasks/events.jsonl`.
 10. **Names.** New code avoids the bare name `report`, which already means other things: `Host._report` (host.py:291),
     `GameState.report` (leafpeek/engine/state.py:182) and the settings window's "Report issue". The protocol word is the
     `collect` kind `report`; the code says `KeptPicture`, `_kept_picture`, `_save_miss`, `readings_file`.
+11. **The collector's lock covers only choosing the name and making the folder.** Under `TaskCollector._lock` the report's
+    name is chosen and its top folder made with `os.mkdir` (no `exist_ok`). That call succeeding is the proof that this report
+    made the folder; only a folder proved this way is ever removed. A `FileExistsError` there means the folder is someone
+    else's: the request is refused and the folder is never touched. Everything slow (the recording's header, the PNG,
+    `readings.json`) is written outside the lock, on the report's own thread, into that folder, so a slow disk never holds
+    the lock that the task captures and the events line also take. `RecordingWriter` refuses a path that exists, so it gains a
+    keyword `made=False`: with `made=True`, `path` must be a folder that exists and is empty (the caller has just made it),
+    and the writer makes only `frames/` inside it; otherwise it raises `FileExistsError` as now. Every other caller keeps
+    today's behaviour, and no caller gets `exist_ok`.
 
 ### What the owner sees
 
@@ -189,15 +211,26 @@ is sent for a report.
 ### What the engine keeps of each picture
 
 With `keep_last_picture=True`, `Engine.process` keeps, for the newest observation that had a picture, one frozen
-`KeptPicture`: `at` (`time.monotonic()` when processed), `time`, `window`, `pixels` (the same array, not a copy), `font_set`
+`KeptPicture`: `at` (`time.monotonic()` when processed: the time it is kept with), `time`, `window`, `pixels` (the same array, not a copy), `font_set`
 (the one used), `pictures_from` (the frame input's), `readings` (what `analyse` returned, before learning), `completed` (only
 the readings learning changed, with their new value), `areas`, and `values` (the accepted snapshot made at the same point).
-It is set by one assignment at the end of `process`, after the snapshot, so another thread sees either the old record or the
-new one whole. An observation without a picture drops it (sets None) when its reason is `WINDOW_GONE`, `MINIMIZED`,
-`OFF_SCREEN` or `STREAM_LOST` (leafpeek/platform/base.py:72-81), or when it comes more than `KEPT_FOR = 2.0` seconds of
-game time after the kept picture; otherwise it leaves it. `_kept_picture()` returns it, or None. With the default `False`,
-nothing is kept and `_kept_picture()` is always None. The array is the one Clips and the capture source already hold
-(clips.py:58-72), so the cost is at most one picture held a little longer, in development mode only.
+It is set at the end of `process`, after the snapshot, in one assignment under a small lock of the engine's own
+(`_kept_lock`), so another thread sees either the old record or the new one whole. The engine also keeps `_picture_at`, the
+`at` of the newest picture it processed (a number, no pixels), so that a refusal can say how old that picture is.
+
+The record is dropped (set to None) in four cases:
+- in `process`, by an observation without a picture whose reason is `WINDOW_GONE`, `MINIMIZED`, `OFF_SCREEN` or
+  `STREAM_LOST` (leafpeek/platform/base.py:72-81), which also clears `_picture_at`;
+- in `process`, by an observation without a picture that comes more than `KEPT_FOR = 2.0` seconds of game time after the
+  kept picture (any other observation without a picture leaves it);
+- in `_kept_picture()`, which, under `_kept_lock`, drops the record and returns None when `time.monotonic() - at` is more
+  than `KEPT_FOR`, and otherwise returns it; this is what keeps a stalled engine, whose `process` no longer runs, from
+  handing out an old picture;
+- in `Engine.stop`, which drops it and clears `_picture_at`.
+
+With the default `False`, nothing is kept and `_kept_picture()` is always None. The array is the one Clips and the capture
+source already hold (clips.py:58-72), so the cost is at most one picture held a little longer, in development mode only; a
+stalled engine holds it until the collector next asks or the engine stops (decision 4).
 
 ### The collector's report
 
@@ -207,22 +240,27 @@ the task checks (a report names no task):
 - **Refused**, with these texts, in this order, nothing made: a bad `about` ("a report's kind must be lowercase letters and
   -, at most 20"); bad `readers` ("readers must be a list of at most 20 reader names"); no engine given ("this LeafPeek keeps
   no picture for reports"); a report still being saved ("a report is still being saved"); 100 folders already in `reports/`
-  ("100 reports are waiting in <folder>; process or delete some first"); no kept picture ("there is no picture of the game
-  from the last 2 seconds"); a kept picture processed more than 2 seconds ago by the monotonic clock ("the newest picture of
-  the game is <age, one decimal> seconds old; a report needs one from the last 2 seconds").
-- **Otherwise**, under `_lock`: the name, then the folder made at once by `RecordingWriter(path, notes=f"report {about}",
-  start=kept.time)`, as `Clips._writer_at` makes a task result's folder (clips.py:209-217). If that raises
-  `FileExistsError`, the folder is not this report's and is never removed; the request is refused with the error. Any other
-  `OSError` while making it: the folder is removed only if this report made it. The rest is done on a thread of its own
-  (`leafpeek report`): one `frame`, the writer closed, then `readings.json` written to `readings.json.new` and renamed
-  (`replace`), as `cutting.describe` writes `about.json` (leafpeek/frames/cutting.py:66-72); a rename that fails is tried once
-  more after about 0.1 seconds (Windows can refuse a replace while another program has the file open for a moment).
+  ("100 reports are waiting in <folder>; process or delete some first"); `_kept_picture()` None while `_picture_at` holds a
+  picture processed more than 2 seconds ago by the monotonic clock ("the newest picture of the game is <age, one decimal>
+  seconds old; a report needs one from the last 2 seconds"); `_kept_picture()` None otherwise ("there is no picture of the
+  game from the last 2 seconds").
+- **Otherwise**, under `_lock` (decision 11), and nothing more: `reports/` made if missing (`mkdir(parents=True,
+  exist_ok=True)`: it is shared and never removed), the name chosen, the report's folder made with `os.mkdir(path)`, and the
+  thread that saves it recorded in `_saving`. `FileExistsError` from `os.mkdir`: refused with the error; that folder is not
+  this report's and is never removed. Any other `OSError` from `os.mkdir`: `failed`; nothing was made. Then, outside the lock,
+  on the report's own thread (`leafpeek report`): `RecordingWriter(path, notes=f"report {about}", start=kept.time,
+  made=True)` (the header), one `frame` (the PNG), the writer closed, then `readings.json` written to `readings.json.new` and
+  renamed (`replace`), as `cutting.describe` writes `about.json` (leafpeek/frames/cutting.py:66-72); a rename that fails is
+  tried once more after about 0.1 seconds (Windows can refuse a replace while another program has the file open for a
+  moment).
 - **On success**: `saved`, text `saved <name>: <r> values read, <u> not read`.
-- **On any failure** after the folder was made: the writer is closed, then the folder is removed, tried up to 5 times about
+- **On any failure** after the folder was made (by this report, as `os.mkdir`'s success proved): the writer, if made, is
+  closed, then the folder is removed, tried up to 5 times about
   0.1 seconds apart (Windows Defender or the search indexer can hold `frames\000001.png` briefly); anything left is named in
   the core's log. The answer is `failed`, text `<name> could not be saved: <error>`; the core's log has the traceback.
 - The core's log says `the report <name> (<about>) was saved` or the failure; never a value.
-- `join(timeout)` waits for a report being saved, for tests and for the host's end.
+- `join(timeout)` waits up to `timeout` seconds for a report being saved, for tests and for the host's end. It cannot stop
+  a writer: a report still being written when it returns goes on, and ends whole or removed by the same rule.
 
 `readings.json` (UTF-8, `ensure_ascii=False`, indented by 1), built by `readings_file(kept, about, readers)` in a new
 `leafpeek/host/readings_file.py`, fields in this order:
@@ -255,7 +293,9 @@ Written through `_line` under `_lock` before the answer, for `saved`, `failed` a
 
 `folder` is the report's absolute path when that folder exists after the result (checked then, so a failed report whose
 removal left something names it), otherwise `""`. `text` is cut at 300 letters, as a result line's (collecting.py:100-101).
-A failure to write the line never changes the report or the answer.
+`folder` and any other path are **not** cut, on purpose: a cut path cannot be used to find the report, and the path is the
+data folder's own, not text from the game. `about` and `name` are short by their patterns, and `event` and `status` are fixed
+words. A failure to write the line never changes the report or the answer.
 
 ### The host
 
@@ -265,8 +305,10 @@ A failure to write the line never changes the report or the answer.
 - The leave is unchanged: only a plugin found in the development folder collects (host.py:89-102). A copy of the Development
   plugin in the player's own plugins folder, under any folder name, gets no `tasks_folder` and so no Report button, and its
   `collect` is dropped.
-- When the Development plugin ends, `TaskCollector.end` (collecting.py:157-164) also waits briefly (`join(2)`) for a report
-  being saved; a report's thread is never left to write after the host has stopped.
+- When the Development plugin ends, `TaskCollector.end` (collecting.py:157-164) also waits up to 2 seconds (`join(2)`) for
+  a report being saved. After those 2 seconds the plugin is told the outcome so far (the report's `collected`, if its thread
+  has finished, reaches the plugin's next run, as a task recording's does). A slow writer may still finish later; its folder
+  is then whole, or removed by the same rule as any failed report.
 
 ### Platforms
 
@@ -292,7 +334,9 @@ The picture saved is the one the engine read, which never holds the overlay's dr
    holding that pixel array (the same object), the readings `analyse` gives for it, its areas and the font set used; a
    following observation with no picture and reason `TIMED_OUT` 1 second later leaves it the same object; one with reason
    `MINIMIZED`, or one with no picture 2.5 seconds later, makes it None; before any picture it is None. An `Engine()` keeps
-   nothing (`_kept_picture()` is None after the same observation), and `StateView` has no new public attribute.
+   nothing (`_kept_picture()` is None after the same observation), and `StateView` has no new public attribute. With the
+   monotonic clock patched 2.5 seconds on and no further observation, `_kept_picture()` is None and the record is gone (a
+   later call with the clock back is still None); after `Engine.stop` it is None.
 7. A collector given a fresh kept picture and asked `{"kind": "report", "about": "level", "readers": ["level_badge"]}`
    answers `saved`; `reports/report-level-<time>` holds a recording that `read_entries` reads, with notes `report level` and
    one frame whose PNG equals the record's pixels, and `readings.json` with the fields of the table in that order,
@@ -304,17 +348,23 @@ The picture saved is the one the engine read, which never holds the overlay's dr
    request while the first is being saved; 100 report folders present; no kept picture; a picture processed 2.5 seconds ago,
    whose text says `2.5 seconds old`.
 10. A frame write that fails (`RecordingWriter.frame` raising `OSError`) answers `failed`, leaves no report folder, and logs
-    the failure; when removal fails at first (patched to raise `PermissionError` twice), it is retried and the folder is
-    gone; when it never succeeds, the log names what is left and the events line's `folder` is that folder's path. A
-    `FileExistsError` when the folder is made refuses the request and leaves that folder and its contents untouched. A
-    rename of `readings.json.new` that fails once is retried and the report is `saved`.
+    the failure; so does a header write that fails (`RecordingWriter` raising `OSError` on the report's thread). When removal
+    fails at first (patched to raise `PermissionError` twice), it is retried and the folder is gone; when it never succeeds,
+    the log names what is left and the events line's `folder` is that folder's path. A `FileExistsError` from `os.mkdir`
+    refuses the request and leaves that folder and its contents untouched. A rename of `readings.json.new` that fails once is
+    retried and the report is `saved`. While the report's thread is held in its frame write, another task capture's `ask`
+    returns without waiting for it (the lock is free). `RecordingWriter(path, made=True)` writes into an empty folder that
+    exists and raises `FileExistsError` for a missing folder or one with anything in it; without `made`, a folder that exists
+    still raises `FileExistsError`, as today.
 11. Each saved, failed and refused report with a valid `about` adds one line to `tasks/events.jsonl`; the test parses it and
     checks that its keys are exactly `time, event, about, status, name, folder, text` in that order and that each of
     `event`, `about`, `status`, `name`, `folder` and `text` equals its expected value (`time` parses as a local time with an
     offset). A `text` over 300 letters is cut to 300. An events file that cannot be written leaves the report saved and the
     answer `saved`. A bad `about` writes no line.
-12. All existing tests of tests/test_collecting.py and tests/test_development.py pass unchanged, and a report line written
-    between a task's result and its reaching the amount never lands between that task's result and complete lines.
+12. All existing tests of tests/test_collecting.py and tests/test_recording.py pass unchanged. In tests/test_development.py,
+    only the expectations the plan's step 5 lists change, each only by the Report row placed first or the `Report` button
+    added; every other existing test there passes unchanged. A report line written between a task's result and its reaching
+    the amount never lands between that task's result and complete lines.
 13. A Host with a development folder and a collector makes its engine with `keep_last_picture=True` and calls `read_from`
     once; a Host without a collector keeps no picture. A renamed copy of the Development plugin in the player's plugins
     folder gets no leave to collect, and so no `tasks_folder` in its `hello`.
@@ -336,8 +386,9 @@ The picture saved is the one the engine read, which never holds the overlay's dr
 ## Risks
 
 - **The owner wanted it under the Debugger.** Decision 1; the QA plan asks.
-- **The engine keeps one more picture**, in development mode only: at 4K about 33 MB, for at most 2 seconds of game time
-  after the last picture, and usually the same array Clips holds anyway.
+- **The engine keeps one more picture**, in development mode only: at 4K about 33 MB, usually the same array Clips holds
+  anyway. It is never handed out older than 2 seconds; while the engine is stalled it stays held until the collector next
+  asks or the engine stops (decision 4), which is accepted as one picture's worth.
 - **A picture changed after it was read.** The record keeps the array, not a copy. Checked on 2026-12-13 with
   `grep -rn "pixels\[.*\] *=\|pixels\.fill\|np\.copyto" leafpeek`: the only writes are into the Windows overlay's own surface
   (leafpeek/platform/win/overlay.py:201) and into a new array the replay source builds (leafpeek/frames/replay.py:44). The

@@ -1,6 +1,6 @@
 # Plan: a Report menu in the Development plugin that saves the picture with what LeafPeek read from it
 
-Revised on 2026-12-13 with the spec (spec review round 1). Five steps of code and tests, then the records, the documents and
+Revised on 2026-12-13 with the spec (spec review rounds 1 and 2). Five steps of code and tests, then the records, the documents and
 the checks. `.venv/bin/pytest` passes after every step. Every test makes its own pictures (`test_status_bar.frame_with`, or
 plain NumPy arrays) and writes only under `tmp_path`; none needs the game, and none is a live test. No code goes into
 `leafpeek/platform` (spec, "Platforms").
@@ -24,13 +24,17 @@ classification test and the panel's waiting timeout; neither blocks this one.
   engine's public interface.
 - `Engine.__init__` gains `keep_last_picture: bool = False` (docstring: "keeps the newest picture with what was read from it,
   for development mode's reports; off for every other program"); `self._keep = keep_last_picture`, `self._kept:
-  KeptPicture | None = None`. New method `_kept_picture(self) -> KeptPicture | None`.
+  KeptPicture | None = None`, `self._picture_at: float | None = None`, `self._kept_lock = threading.Lock()`.
+- New method `_kept_picture(self) -> KeptPicture | None`: under `_kept_lock`, when `self._kept` is not None and
+  `time.monotonic() - self._kept.at > KEPT_FOR`, sets `self._kept = None`; returns `self._kept`. New method
+  `_newest_picture_at(self) -> float | None` returns `_picture_at` (for the refusal's age).
+- `Engine.stop` sets `_kept` and `_picture_at` to None under `_kept_lock`.
 - `Engine.process`: `used = font_set or self.font_set()` passed to `analyse`; after the snapshot (loop.py:126), when
   `self._keep`: with a picture, `self._kept = KeptPicture(time.monotonic(), seen.time, seen.window, seen.pixels, used,
   self._frames.pictures_from, MappingProxyType(dict(readings_seen)), MappingProxyType({n: r for n, r in readings.items() if
-  readings_seen.get(n) != r}), MappingProxyType(areas), self.state._values)` in one assignment; without one, `self._kept =
-  None` when `seen.reason in GONE` or `self._kept` is older than `KEPT_FOR` by `seen.time`. Import `time`. `StateView` is
-  not changed.
+  readings_seen.get(n) != r}), MappingProxyType(areas), self.state._values)` and `self._picture_at` set to its `at`, in one
+  block under `_kept_lock`; without one, `self._kept = None` (and `_picture_at` None) when `seen.reason in GONE`, or
+  `self._kept = None` when it is older than `KEPT_FOR` by `seen.time`. Import `time`. `StateView` is not changed.
 
 Before writing it, repeat the spec's search (`grep -rn "pixels\[.*\] *=\|pixels\.fill\|np\.copyto" leafpeek`); if anything
 writes into an observation's pixels, store `seen.pixels.copy()` instead and say so in the implement round.
@@ -44,6 +48,11 @@ criterion 6:
   object; `MINIMIZED` makes it None; with a fresh picture again, no picture 2.5 s later makes it None.
 - `test_nothing_is_kept_before_the_first_picture_or_by_default`: None on a new engine; an `Engine()` keeps nothing after the
   same observation; `StateView` has the same public names as before (compare `dir` with a list in the test).
+- `test_a_stalled_engine_never_hands_out_an_old_picture`: after one picture, `leafpeek.engine.loop.time.monotonic` patched to
+  return 2.5 seconds later: `_kept_picture()` is None and `engine._kept` is None; with the clock put back it stays None;
+  `_newest_picture_at()` still gives the picture's `at`.
+- `test_stopping_the_engine_drops_the_kept_picture`: after one picture, `engine.stop()`: `_kept_picture()` and
+  `_newest_picture_at()` are None.
 
 Fails before the change: no `keep_last_picture`. Done when these and all of tests/test_engine.py pass.
 
@@ -70,7 +79,16 @@ Done when tests/test_readings_file.py passes with the rest.
 
 ## Step 3: the collector saves reports (the riskiest change, isolated)
 
-`leafpeek/host/collecting.py`:
+First, `leafpeek/frames/recording.py`: `RecordingWriter.__init__` gains the keyword `made: bool = False` (docstring: "`made`:
+`path` is a folder the caller has just made, empty; only `frames/` is made inside it"). Without it, nothing changes (a path
+that exists raises `FileExistsError`; `frames/` made with `parents=True`). With it: `path` must be a folder with nothing in
+it, else `FileExistsError` (a missing folder too: "the folder for this recording was not made"); then `(path /
+FRAMES_FOLDER).mkdir()` without `parents` or `exist_ok`. No other caller passes it. Tests, tests/test_recording.py:
+`test_a_writer_fills_a_folder_its_caller_made` (an empty `tmp_path / "r"` made first; `read_entries` reads the result);
+`test_a_made_folder_must_exist_and_be_empty` (missing, and one holding a file: both `FileExistsError`, the file untouched);
+the existing test at :105 (a path that exists, without `made`) passes unchanged.
+
+Then `leafpeek/host/collecting.py`:
 
 - Constants: `REPORTS = "reports"` (beside `tasks/` in the data folder), `MOST_REPORTS = 100`, `FRESH = KEPT_FOR` (from
   loop.py), `ABOUT = re.compile(r"[a-z][a-z-]{0,19}")`, `READER = re.compile(r"[a-z][a-z0-9_]{0,39}")`, `MOST_READERS = 20`,
@@ -79,17 +97,22 @@ Done when tests/test_readings_file.py passes with the rest.
   `self._saving: threading.Thread | None = None`. `read_from(engine)` sets `_engine`.
 - `ask`: right after the kind check, `if kind == "report": return self._save_miss(message, answer)`, so the task, amount and
   seconds checks are untouched.
-- `_save_miss(message, answer)`: every check uses `fullmatch`. The refusals of the spec, in its order and with its texts (the
-  age with one decimal: `f"{age:.1f}"`). Then, under `_lock`: the name (`report-<about>-<%Y%m%d-%H%M%S>`, `-2`, `-3` … while
-  the folder exists), and the writer made at once by `RecordingWriter(path, notes=f"report {about}", start=kept.time)`:
-  `FileExistsError` refuses with the error and removes nothing; another `OSError` removes the folder only if it did not exist
-  before this call, and answers `failed`. Then a thread `leafpeek report`: `with writer: writer.frame(Frame(...))`, then
-  `readings.json.new` written and `replace`d, the `replace` tried once more after `PAUSE` on `OSError`. On any exception:
-  the writer is closed (it is, by `with`), then `_remove(path)`, `log.exception`, `failed`. Every outcome with a valid
-  `about` writes its line through `_line` under `_lock` before `answer`; `text` cut as in `_note`.
+- `_save_miss(message, answer)`: every check uses `fullmatch`. The refusals of the spec, in its order and with its texts:
+  `kept = engine._kept_picture()`; when None, `at = engine._newest_picture_at()` gives the age text (`f"{age:.1f}"`) when
+  not None, else the no-picture text. Then, under `_lock` and nothing else there (spec decision 11): the "still being saved"
+  check (`_saving` alive), `self.reports.mkdir(parents=True, exist_ok=True)`, the name (`report-<about>-<%Y%m%d-%H%M%S>`,
+  `-2`, `-3` … while that path exists), `os.mkdir(path)`, and `_saving` set to the new thread (started after the lock is
+  released). `FileExistsError` from `os.mkdir`: refused with the error, nothing removed. Another `OSError`: `failed`,
+  nothing to remove. The thread `leafpeek report`, outside the lock: `with RecordingWriter(path, notes=f"report {about}",
+  start=kept.time, made=True) as writer: writer.frame(Frame(...))`, then `readings.json.new` written and `replace`d, the
+  `replace` tried once more after `PAUSE` on `OSError`. On any exception (the header's included): the writer, if made, is
+  closed (by `with`), then `_remove(path)`, since `os.mkdir`'s success proved the folder is this report's; `log.exception`;
+  `failed`. Every outcome with a valid `about` writes its line through `_line` under `_lock` before `answer`; `text` cut as
+  in `_note`; `folder` not cut (spec, "The events line").
 - `_remove(path)`: `shutil.rmtree(path)` tried up to `TRIES` times, `PAUSE` apart; after the last, if `path` still exists, a
   warning names it. Returns nothing; the line's `folder` is `str(path) if path.is_dir() else ""`, read afterwards.
-- `join(timeout)`: joins `_saving`. `end()` also calls `join(2)`.
+- `join(timeout)`: joins `_saving` for at most `timeout` seconds; it cannot stop a slow writer, which goes on and ends whole
+  or removed. `end()` also calls `join(2)`; its docstring says that after 2 seconds the plugin is told the outcome so far.
 - `_line`'s docstring: replace "another copy of LeafPeek appending at the same time cannot overwrite it" with the spec's
   decision 7 (whole lines, and a result kept with its complete line, within one program; no promise across programs, since
   `O_APPEND` is not atomic on Windows, CPython issue 86772; lines end in CRLF on Windows).
@@ -107,14 +130,18 @@ collector before it ends, since tests/conftest.py fails a test whose threads sti
 - `test_a_report_that_cannot_be_written_fails_and_leaves_nothing` (criterion 10, `caplog` has the traceback);
   `test_a_folder_that_resists_removal_is_retried` (`shutil.rmtree` patched to raise `PermissionError` twice, then the real
   one: the folder is gone); `test_a_folder_never_removed_is_named_in_the_log_and_the_line` (always raises: the warning names
-  it, the line's `folder` is its path); `test_a_folder_that_already_exists_is_refused_and_left_alone` (`FileExistsError`
-  from the writer: a file placed inside beforehand is still there); `test_a_rename_that_fails_once_is_retried` (`Path.replace`
-  patched to fail the first time: `saved`).
+  it, the line's `folder` is its path); `test_a_folder_that_already_exists_is_refused_and_left_alone` (`os.mkdir` patched
+  in `leafpeek.host.collecting` to make the folder with a file in it and then raise `FileExistsError`: refused, the file
+  still there); `test_a_header_that_cannot_be_written_fails_and_leaves_nothing` (`RecordingWriter` patched to raise
+  `OSError`: `failed`, no folder); `test_a_rename_that_fails_once_is_retried` (`Path.replace` patched to fail the first time:
+  `saved`); `test_a_slow_report_does_not_hold_the_lock` (hold `RecordingWriter.frame` on a `threading.Event`; meanwhile a
+  task capture `ask` answers without waiting; then release and join).
 - `test_each_report_adds_one_line_to_the_events_file` (criterion 11): for saved, failed and refused, parse the new line with
   `json.loads`; `list(line) == ["time", "event", "about", "status", "name", "folder", "text"]`; each of `event`, `about`,
   `status`, `name`, `folder`, `text` equals its expected value (name and folder from the answer and `tmp_path`, text from the
   answer); `datetime.fromisoformat(line["time"]).utcoffset() is not None`. No search for digits.
-  `test_a_report_s_long_text_is_cut` (a failure whose error is 400 letters: `len(text) == 300`);
+  `test_a_report_s_long_text_is_cut` (a failure whose error is 400 letters: `len(text) == 300`; `folder` is the whole path,
+  not cut, with the data folder under a `tmp_path` subfolder whose name makes the path longer than 300 letters);
   `test_a_report_is_saved_when_the_events_file_cannot_be_written` (the events path made a folder first);
   `test_a_bad_about_writes_no_line`.
 - `test_a_report_never_lands_between_a_result_and_its_complete_line` (criterion 12): hold a task capture's `told` callback
@@ -122,7 +149,7 @@ collector before it ends, since tests/conftest.py fails a test whose threads sti
   or report, result, complete.
 - `test_a_report_s_name_is_numbered_within_one_second` (two reports with a fixed `datetime`).
 
-Done when tests/test_collecting.py and tests/test_development.py pass.
+Done when tests/test_recording.py, tests/test_collecting.py and tests/test_development.py pass.
 
 ## Step 4: the host turns keeping on and hands over the engine
 
@@ -154,7 +181,37 @@ Done when these and all of tests/test_host.py, tests/test_plugins.py and tests/t
   `report` calls `menu.answered()`, sets `answer` (red for refused or failed) and returns before the task counts.
   `main.py`: `DevelopmentPlugin.receive` keeps the menu's `send` when it remakes the panel at `hello`. Nothing else.
 
-Tests, tests/test_development.py:
+Existing tests whose expectations change, updated in this same step so the suite passes after it. Every `Panel` these tests
+make has a results folder (`panel_of` always passes one), so each now draws the Report row first and the `Report` button.
+Each change is only that row inserted at index 0 (indices of the rows below move up by one) or `"Report"` put first in an
+exact list of buttons; nothing else in them changes. Found with `grep -n 'texts(\|rows\[[0-9]\]\|buttons(' tests/test_development.py`,
+then each read (line numbers as of a5e794f):
+
+| Test | Lines | What changes |
+|---|---|---|
+| `test_the_panel_starts_on_the_first_unfinished_task_and_moves_between_tasks` | 172, 175, 177 | `texts(rows)[0]`, `[1]` become `[1]`, `[2]` |
+| `test_only_the_tasks_that_fit_are_shown_with_a_count_of_the_others` | 201, 203 | `[:2]` becomes `[1:3]`, `[2]` becomes `[3]` |
+| `test_with_no_task_that_fits_the_panel_says_so_and_offers_no_button` | 214, 216, 218 | the exact list gains `"Report"` first; `rows[2]` becomes `rows[3]`; `buttons(rows) == []` becomes `["Report"]`; `[0]` becomes `[1]` |
+| `test_when_the_source_is_not_known_every_task_is_shown_with_a_warning` | 223, 225 | `[:3]` becomes `[1:4]`; the exact list gains `"Report"` first |
+| `test_a_panel_given_a_computer_other_than_mac_or_windows_treats_it_as_not_known` | 237 | `[:3]` becomes `[1:4]` (line 233 compares two panels alike and is unchanged) |
+| `test_the_panel_made_from_a_hello_shows_only_the_tasks_that_fit` | 258 | `[:2]` becomes `[1:3]` (line 261, a `hello` without `tasks_folder`, is unchanged: no menu) |
+| `test_previous_and_next_are_shown_only_with_more_than_one_task` | 267 | `[0]` becomes `[1]`; buttons `["Report", "Start Recording"]` |
+| `test_a_collected_task_is_green_and_keeps_its_button` | 274, 276 | `rows[1]` becomes `rows[2]`; buttons `["Report", "Start Recording"]` |
+| `test_capture_with_a_delay_counts_down_and_then_asks_once` | 289, 293 | buttons `["Report", "Cancel"]` (the menu shows `[Report]`, doing nothing, during a task countdown) and `["Report", "Capture"]` |
+| `test_cancel_during_the_countdown_asks_nothing` | 312 | buttons `["Report", "Capture"]` |
+| `test_start_recording_asks_and_the_panel_shows_the_time_and_stop` | 321, 324, 330, 331 | buttons `["Report", "Stop Recording"]` (twice); `texts(rows)[1]` becomes `[2]`; buttons `["Report", "Previous", "Next", "Start Recording"]` |
+| `test_a_recording_that_failed_part_way_is_counted_since_its_pictures_are_kept` | 341 | `texts(...)[1]` becomes `[2]` |
+| `test_previous_and_next_are_hidden_during_a_countdown` | 349 | buttons `["Report", "Cancel"]` |
+| `test_a_refused_recording_gives_the_buttons_back` | 358 | buttons `["Report", "Previous", "Next", "Start Recording"]` |
+| `test_a_missing_tasks_folder_is_said_in_the_panel` | 408, 410 | both exact lists gain `"Report"` first |
+
+Unchanged, checked: the tests that look only at the last row (`[-1]`), find a button by its text (`press`), compare two
+panels' rows with each other (233, 372-374), check that no button text repeats (392-403: `Report` appears once), find a row
+by its text (wrong task file), and the plugin process test (:428, which looks for "Development" anywhere in the panel). The
+implementer runs the grep again before editing, and any further match is updated the same way and named in the implement
+round. No other test file draws the Development panel (`grep -ln "panel_of\|Panel(" tests/`).
+
+New tests, tests/test_development.py:
 
 - `test_without_a_tasks_folder_the_panel_is_as_before` (criterion 1: rows for a panel without `results` equal today's,
   compared with the rows listed in the test); `test_the_menu_is_first_even_with_no_tasks`.
@@ -221,7 +278,7 @@ Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n 
 ## Verification beyond the tests
 
 - **Windows.** The Windows session (`lp-win`) pulls and runs `.venv\Scripts\pytest tests/test_collecting.py
-  tests/test_readings_file.py tests/test_engine.py tests/test_host.py tests/test_development.py tests/test_plugins.py
+  tests/test_readings_file.py tests/test_recording.py tests/test_engine.py tests/test_host.py tests/test_development.py tests/test_plugins.py
   tests/test_os_boundary.py tests/test_host_process.py`, for removing a half-written report folder, renaming
   `readings.json.new`, appending with CRLF, and the plugin process on Windows; noted in the implement round.
 - **The game**, by the owner at the end with the other QA: the QA plan's scenarios on the Mac and on Windows. Not testable
@@ -237,7 +294,8 @@ Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n 
 | 1-5, 14 | 5 |
 | 6 | 1 |
 | 7, 8 | 2, 3 |
-| 9-12 | 3 |
+| 9-11 | 3 |
+| 12 | 3, 5 |
 | 13 | 4 |
 | 15 | 3 (docstring), 7 |
 | 16 | 8 |
