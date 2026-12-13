@@ -28,7 +28,8 @@ Run `tcw validate` before committing.
   blurred panel areas may be committed (design section 14.5).
 - When a change needs the owner to record or capture something in the game, add a collection task in `tasks/`
   (docs/recordings.md, "Collection tasks") rather than asking in chat, and watch `tasks/events.jsonl` in the data folder to
-  process each result as it arrives (docs/recordings.md, "Watching for results").
+  process each result as it arrives, and each report the owner files, whenever the owner plays in development mode
+  (docs/recordings.md, "Watching for results" and "Reports").
 
 ## Development
 

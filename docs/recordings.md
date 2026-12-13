@@ -2,7 +2,7 @@
 
 Recordings are large (about 300 MB a minute), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
 
-Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another (README, "Where recordings go").
+Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"), and the reports filed from its panel are in `reports/` there (below, "Reports"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another (README, "Where recordings go").
 
 `leafpeek run` records by itself each level-up, death and level it cannot read while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
 
@@ -124,7 +124,7 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    capture or recording (saved, failed or refused), and one more when a task's count of results first reaches its `amount`. An
    agent waiting on a task watches that file instead of asking the owner or polling the results folder.
 
-   - **Watching.** While a task waits for the owner, run in the background `tail -n 0 -F ~/LeafPeekData/tasks/events.jsonl`
+   - **Watching.** While a task waits for the owner, and whenever the owner plays in development mode (below, "Reports"), run in the background `tail -n 0 -F ~/LeafPeekData/tasks/events.jsonl`
      (with the data folder as at the top of this file: `LEAFPEEK_DATA`, or the core's `data_folder`), as a watch that wakes the
      agent on each new line (in Claude Code, the Monitor tool). `-F` keeps following when the file does not exist yet. A tool
      that wakes only when a command ends uses a loop that ends once the file has more lines than were already handled, and then
@@ -141,7 +141,12 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      absolute path when that folder exists afterwards, otherwise `""`), `text` (what the panel was told, at most 300 letters),
      `count` (the task's results after this one, counted as the panel counts) and `amount` (the task's, as the panel sent it;
      `null` when the request was refused for it). A complete line holds `time`, `event` `complete`, `task`, `folder` (the task's
-     results folder), `count` and `amount`. No line holds a player's name or a picture.
+     results folder), `count` and `amount`. A report line (below, "Reports") holds exactly `time`, `event` `report`, `about`
+     (the kind reported, such as `level`), `status` (`saved`, `failed` or `refused`), `name` (the report's, `""` when refused),
+     `folder` (the report's absolute path when that folder exists afterwards, otherwise `""`; never cut) and `text` (what the
+     panel was told, at most 300 letters). No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
+     computer), every line is whole, and a task's result line and its complete line are never parted by another line; nothing
+     is promised between two programs writing at once. On Windows lines end in CRLF (`\r\n`): readers strip line ends.
    - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:
      - `result` `saved`: check the result (`.venv/bin/leafpeek recording moments <folder>`), follow "After each recording" for
        it, and note in the work item (`tcw work comment`) the result's name and what it shows.
@@ -150,16 +155,64 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      - `result` `refused`: nothing was made, and the owner saw the reason on the panel. Note it in the work item only if it
        shows the task file is wrong (for example its `amount`).
      - `complete`: the task has all its results. Go on with the work item that waits on it, and finish the task as in step 3.
+     - `report`: the owner filed a report; it names no task. Handle it as "Reports" below says: `saved` with its `folder`;
+       `failed` with a `folder` is a half-written report that could not be removed, to delete; `refused` made nothing, and the
+       owner saw the reason on the panel.
    - LeafPeek never trims or rewrites the file, only appends to it. Leave it as it is, so that watchers' line counts stay right.
      The first `complete` for a task is written once: a restart of LeafPeek does not write it again, since the count is read
      from the results on disk.
 
 How it works inside (design section 12.5): the plugin sends the host `collect` (`task`, `kind` `capture`, `record` with
-`seconds`, or `stop`; `amount`, 1 to 50, the task file's, with `capture` and `record`), and the host answers `collected` (`task`,
+`seconds`, or `stop`; `amount`, 1 to 50, the task file's, with `capture` and `record`; or `kind` `report` with `about` and
+`readers` and no task, below), and the host answers `collected` (`task`,
 `kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`); its `hello` holds `tasks_folder` and, when the
 host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. The host honours
 these only for the Development plugin. The host's collector also adds each result, and each task reaching its amount, to
 `tasks/events.jsonl` before it answers.
+
+## Reports
+
+When the owner sees LeafPeek fail to recognize something while playing (a level badge that is not read, an item without a
+name), they file a **report** from the Development plugin's panel: the game's picture saved together with everything LeafPeek
+read from that same picture, for an agent to look into.
+
+- **Development mode whenever the owner plays.** The Report button is there only in development mode, so the owner starts
+  LeafPeek this way on both computers whenever they play: on the Mac `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run`; on
+  Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`.
+- **Filing one.** The panel's first row is **Report** (above the tasks, also when there are none). Report, then **Unrecognized
+  element**, then what was not recognized: **Item**, **Map**, **Level**, **HP or MP**, **EXP**, **Mesos**, **Job**, **Name**,
+  **Gain message** or **Something else**; **Back** goes up one level. A countdown of 5 seconds follows, with **Cancel**, to put
+  the mouse where it should be (over an item, so its description shows). Then the panel says `Saving the report…`, and then
+  `saved report-<kind>-<time>: N values read, M not read`, or in red why it was refused or failed. While a report counts down
+  or is being saved, the task's Capture and Start Recording wait; while a task capture counts down, Report does nothing.
+- **Where it is.** `reports/report-<about>-<YYYYMMDD>-<HHMMSS>/` in the data folder (`-2`, `-3` … for more in the same
+  second), `<about>` the kind's id (`item`, `map`, `level`, `hp-mp`, `exp`, `mesos`, `job`, `name`, `gain`, `other`). It is a
+  recording of one picture (notes `report <about>`), which every recording tool reads by its path, with `readings.json` beside
+  it. The picture is the newest one LeafPeek read, at most 2 seconds old, without the overlay's drawings; with none that
+  recent (the game minimised, say), the report is refused.
+- **`readings.json`**, fields in this order: `format` (1); `about` and `readers` (the kind and the readers it concerns, as
+  the panel sent them); `created` (local time with its offset); `leafpeek` (the version); `font_set` and `pictures_from` (the
+  letters it was read with, and the computer the pictures come from, `null` when not known); `picture` (`width`, `height`);
+  `values` (every reading by value name: `value` and `reason`, the reason it has none); `completed` (the readings that
+  learning items changed, with their new `value`); `areas` (where each reader looked: `x`, `y`, `width`, `height`, `reason`,
+  `scale`); `accepted` (the values LeafPeek held at that moment: `value`, `seconds_old`, `visible`); `withheld` (the fields
+  left out, below).
+- **Other players' words are withheld.** A player shop's title and its seller's name are `"withheld"` in `readings.json`
+  (`WITHHELD` in leafpeek/host/readings_file.py; a reader of other players' text adds its fields there). The picture still
+  shows them, so a report folder never enters the repository: only crops cut from it, with names blurred (design 14.5).
+- **Kept until handled.** LeafPeek never deletes a report and the screenshot limit never counts one. At most 100 may wait: the
+  101st is refused until some are handled. A folder in `reports/` without `readings.json` is a failed report: delete it.
+- **What an agent does.** Agents watch `tasks/events.jsonl` (above, "Watching for results") whenever the owner plays in
+  development mode, not only while a task waits, and at the start of each session list `reports/` in their computer's data
+  folder and handle any report they missed. The session on the computer where the report was made handles it: look at the
+  picture and `readings.json`, find why the kind's readers did not read it, note it in the work item that covers that reader
+  (`tcw work comment`) or file a new one, cut any crop a test needs (names blurred), then delete the report's folder and say so.
+  A report to keep for later is moved into `recordings/` and given a category there instead.
+
+How it works inside (design section 12.5): in development mode the engine keeps its newest picture with what was read from it
+(`Engine(keep_last_picture=True)`), only because the host has a collector. The panel sends `collect` with `kind` `report`,
+`about` and `readers`; the collector (leafpeek/host/collecting.py) checks the request, makes the report's folder, writes it on
+a thread of its own, adds the report line to `tasks/events.jsonl` and answers `collected`.
 
 ## Categories
 

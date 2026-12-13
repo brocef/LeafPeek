@@ -163,5 +163,7 @@ it, they write in `C:\Temp\leafpeek-tests` instead, which they make and clear th
 $env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contract
 ```
  Work is tracked with TCW; see `AGENTS.md`. `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run` adds the Development plugin,
-which lists the collection tasks in `tasks/` and records or captures for them (docs/recordings.md, "Collection tasks"); a
-packaged release does not have it.
+which lists the collection tasks in `tasks/` and records or captures for them (docs/recordings.md, "Collection tasks"), and
+has a Report menu that saves the game's picture with what LeafPeek read from it, for something it failed to recognize
+(docs/recordings.md, "Reports"). The project owner starts it this way whenever they play, on both computers, so the menu is
+there when a miss is seen; a packaged release does not have it.
