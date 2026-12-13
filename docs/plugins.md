@@ -21,7 +21,7 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 - changes, adds, removes or, while running, reads the game's files;
 - reads the game's network traffic, or asks the operating system about its connections.
 
-`.venv/bin/leafpeek check-rules <your plugin's folder>` finds system functions that break them. It reads only the `.py` files in that folder: not the packages your plugin imports or the commands it runs, and not a name built while it runs. LeafPeek cannot stop a plugin that does, so only use plugins that you trust.
+`.venv/bin/leafpeek check-rules <your plugin's folder>` finds system functions that break them. It reads only the `.py` files in that folder: not packages installed outside it, nor the commands your plugin runs, and not a name built while it runs. LeafPeek cannot stop a plugin that does, so only use plugins that you trust.
 
 ## Writing one
 

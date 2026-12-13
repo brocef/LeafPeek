@@ -3,8 +3,8 @@
 Looks through Python source for the names of system functions LeafPeek must never use: functions that read or
 write another process's memory or attach to it, that ask about another process or its network connections, that
 send keystrokes, mouse input or messages to another program, or that watch its input. It is an early warning, not
-proof. It reads only the `.py` files in the folder it is given: never the packages they import or the commands they run, and
-a name built while the program runs slips past it.
+proof. It reads only the `.py` files in the folder it is given: not packages installed outside that folder, nor the commands
+they run, and a name built while the program runs slips past it.
 
 Windows functions that take text come in two forms whose names end in `A` or `W` (`PostMessageW`), and a program
 calling them through ctypes must name one of them, so each name also matches with one `A` or `W` after it, and a

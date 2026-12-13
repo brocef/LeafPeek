@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
-title: 'Rules checks: psutil, AppDiagnosticInfo, focus-changing and window-text functions,
-  and more forms of system-specific code'
-stage: review
+title: 'Rules checks: psutil, AppDiagnosticInfo and GetWindowTextLength; the boundary
+  test finds more system-specific forms'
+stage: qa
 priority: medium
 effort: low
 blocked-by:

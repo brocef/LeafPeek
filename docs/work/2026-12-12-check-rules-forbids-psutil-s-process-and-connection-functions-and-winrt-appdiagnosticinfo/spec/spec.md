@@ -31,8 +31,8 @@ test's new forms cut down; what check-rules can't see stated.)
    `request_info_for_package_async`, `GetWindowTextLength`.
 2. The boundary test reports, outside leafpeek/platform/: the new modules and names of the Problem; the asyncio Windows names
    (`asyncio.Windows*`); `__import__` and `import_module` (however imported) called with a constant naming a system module,
-   given by position or as `name=`; and `from os import *`, `from sys import *`, `from signal import *`, reported as that
-   module's own kind, as `from ctypes import *` already is.
+   given by position or as `name=`; and `from os import *`, `from sys import *`, `from signal import *`, each reported as a
+   kind of its own, "from os import *" (and likewise), since no kind names the whole module.
 3. Neither check reports code allowed today: leafpeek/ stays clean for both, and `multiprocessing.Process`, a comment with the
    word "connections", `self.process_iterator`, `import_module(name)` with a name built at run time, and
    `from importlib import import_module` alone are not reported.
@@ -69,8 +69,9 @@ test's new forms cut down; what check-rules can't see stated.)
     its own kind.
   - `visit_Call`: `__import__` or `importlib.import_module` (however imported) whose first argument, or `name=`, is a
     constant: the call is noted as an import of that module, so a system module is a site as if imported.
-  - `visit_ImportFrom`: a star import of `os`, `sys` or `signal` replaces the `os.*`-style note with the module's own kind
-    (as a star import of a system module already notes the module).
+  - `visit_ImportFrom`: a star import of `os`, `sys` or `signal` is a site of the kind "from os import *" (and likewise);
+    a star import of a system module already notes the module. (Changed in the implement round: the first wording, "the
+    module's own kind", named a kind that doesn't exist.)
   - Each new form gets an entry in `NEW_SITES`; the allowed forms of goal 3 join the existing
     `test_what_is_not_system_specific_is_not_a_site` (one place for what must report nothing).
 - **tests/test_rules.py**: each new name found in a line naming it; `multiprocessing.Process`, "connections" in a comment and
