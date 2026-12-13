@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-fonts-windowed/ in the data folder, named win-fonts-windowed-1, win-fonts-windowed-2, ...
+title: "Fonts: the game in a window"
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-find-out-whether-windows-needs-its-own-font-set-from-pictures-taken-on-windows
+kind: capture
+platform: windows
+amount: 2
+delay: 3
+instructions: |
+  In the game's settings, change to windowed mode at 1280x720 (or the smallest window size offered), so the interface is
+  not doubled. Press Capture with the status bar showing. Then open the inventory, rest the pointer on an item so its
+  description shows, and press Capture again (3 second countdown). Afterwards, set the game back to full screen.

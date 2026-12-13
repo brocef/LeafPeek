@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-fonts-descriptions/ in the data folder, named win-fonts-descriptions-1, win-fonts-descriptions-2, ...
+title: "Fonts: item descriptions"
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-find-out-whether-windows-needs-its-own-font-set-from-pictures-taken-on-windows
+kind: capture
+platform: windows
+amount: 10
+delay: 3
+instructions: |
+  Open the inventory. Press Capture, then within the 3 second countdown rest the pointer on an item so its description box
+  shows, and keep still. Do this for 10 items: a weapon whose attack speed says "Very Fast", other weapons and armour with
+  stats and requirements (one you can wear and one you cannot), an improved item with (+N) after its name, a Use item, an
+  Etc item, and one comparison (the pointer on an item of a kind you wear, so two boxes show side by side). Keep other
+  players' chat off the boxes.
