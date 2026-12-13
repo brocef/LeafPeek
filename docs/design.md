@@ -1166,6 +1166,11 @@ artwork, so it never depends on the font set.
   only in spacing, and the d and f in shape; the game's own f on Windows is the shared one. The game's smoothed bold text (item names in descriptions) matches neither GDI nor FreeType's
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
+- **The windows overlays so far** (2026-12-13): `names` (the d's shape and 12 letters' spacing), `mesos` (only the comma,
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone. Counts and the other
+  files read as shared. Windows draws some minimap title letter pairs touching (the W and a of Warning, a pair in Victoria),
+  and the title letters take a letter to be whole pieces of ink, so a title holding such a pair reads as no map on Windows:
+  a gap, until the item 2026-12-12-minimap-titles-on-windows-read-letter-pairs-that-touch-wa-in-warning-a-pair-in-victoria.
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title

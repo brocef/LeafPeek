@@ -168,3 +168,37 @@ def test_an_inventory_count_reads_with_either_set(font_set):
     from leafpeek.builtin import slots
 
     assert reading(font_set, slots.count, crop("slot-mithril-ore-28.png")) == 28
+
+
+
+def minimap_title(font_set, name):
+    from leafpeek.builtin import minimap
+
+    return reading(font_set, minimap.read_title, crop(f"minimap-{name}.png"))
+
+
+@pytest.mark.parametrize("name, title", [("hidden-street-free-market-entrance", "Free Market Entrance"),
+                                         ("hidden-street-free-market-2", "Free Market <2>")])
+def test_a_full_minimap_title_reads_with_the_windows_letters_only(name, title):
+    assert minimap_title("windows", name).value.name == title
+    assert minimap_title("crossover", name).value is None
+
+
+@pytest.mark.parametrize("name", ["victoria-road-perion-street-corner", "warning-street-the-swamp-of-despair-i"])
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_title_with_letters_that_touch_reads_as_nothing_and_never_as_another_map(name, font_set):
+    """On Windows the W and a of "Warning", and a pair in "Victoria", are one piece of ink, which the title letters can't split
+    yet (item "Minimap titles on Windows: read letter pairs that touch"). Such a title must read as no map at all."""
+    found = minimap_title(font_set, name)
+    assert found.value is None
+    assert found.reason == "unreadable"
+
+
+def test_the_minimap_overlay_is_learned_from_windows_pictures_alone():
+    """Every shared letter not seen in a Windows title is left out, so the overlay gives exactly what was learned."""
+    overlay = json.loads((glyphs.TEMPLATES / "windows" / "minimap.json").read_text(encoding="utf-8"))
+    shared = json.loads((glyphs.TEMPLATES / "minimap.json").read_text(encoding="utf-8"))
+    learned = set(overlay["letters"])
+    assert "W" not in learned and "V" not in learned
+    assert learned | set(overlay["left_out"]) >= set(shared["letters"])
+    assert not learned & set(overlay["left_out"])

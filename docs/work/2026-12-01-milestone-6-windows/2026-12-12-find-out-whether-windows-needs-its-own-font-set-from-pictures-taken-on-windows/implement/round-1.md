@@ -324,3 +324,16 @@ Mountain I to III, Kerning City, and The Swamp of Despair I and II.
 (`C:\...`) failed. It now takes a range only at the end, with a test.
 
 **Line ends.** `glyphs.write_letters` wrote CR LF on Windows, so 348c3d0's `mesos.json` went in with them. It, and the other writers of repository files (`build_templates`, which the 7 goes through, `tables` and `collect`), now write plain line ends; a test checks the letters. `mesos.json` is rewritten with the same content.
+
+**minimap: a partial windows overlay (decided by lp-mac, option c).** `templates/windows/minimap.json` holds the 32 letters
+learned from the 11 titles, with the words holding touching pairs ("Warning", "Victoria") set aside, and the gaps between
+letters (1, 2) and words (3, 4). Every shared letter not learned is left out, so the overlay gives exactly what was learned.
+It was written through `write_letters`, like `minimap-font`, by a scratch copy of `minimap-font`'s learning that sets
+aside a word no grouping fits rather than stopping. Touching pairs are a gap in the capability and design section 9, and the
+item 2026-12-12-minimap-titles-on-windows-read-letter-pairs-that-touch-wa-in-warning-a-pair-in-victoria.
+Tests, on four crops of the minimap panel (no players or names):
+- Free Market Entrance and Free Market <2> read with `windows` and not with `crossover`;
+- a Victoria Road and a Warning Street title read as no map ("unreadable") with either set;
+- the overlay leaves out every shared letter it hasn't learned, and holds no W or V.
+`test_minimap_font_learns_another_set_from_nothing_but_its_own_overlay` now removes its copy's windows overlay first, as it
+assumed none existed.

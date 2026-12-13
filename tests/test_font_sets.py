@@ -281,6 +281,7 @@ def test_writing_a_sets_letters_leaves_the_shared_file_as_it_is(templates):
 
 
 def test_minimap_font_learns_another_set_from_nothing_but_its_own_overlay(templates):
+    (templates / "windows" / "minimap.json").unlink(missing_ok=True)  # as before Windows' letters were first learned
     assert minimap_font.start("windows").letters == {}
     assert minimap_font.start("crossover").letters.keys() == minimap.title_font().letters.keys()
     learned = {"letters": {"A": ["#"]}, "letter_gaps": [1], "space_gaps": [4]}
