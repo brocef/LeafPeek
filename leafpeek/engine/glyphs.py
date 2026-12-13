@@ -105,7 +105,7 @@ def write_letters(name: str, font_set: str, learned: Mapping[str, Any], left_out
         shared = json.loads((TEMPLATES / f"{name}.json").read_text(encoding="utf-8"))
         path, content = overlay_path(name, font_set), overlay_for(shared, learned, left_out_missing)
         path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8", newline="\n")
     return path
 
 

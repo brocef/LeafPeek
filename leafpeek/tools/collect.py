@@ -172,7 +172,7 @@ def _list_in_collection(name: str, chosen_set: str) -> None:
     if name not in listed[chosen_set]:
         listed[chosen_set].append(name)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(listed, sort_keys=True), encoding="utf-8")
+    path.write_text(yaml.safe_dump(listed, sort_keys=True), encoding="utf-8", newline="\n")
 
 
 def collect(platform: Platform, guide_path: Path, name: str | None = None, set_override: str | None = None,

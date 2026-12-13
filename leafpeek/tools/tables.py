@@ -117,7 +117,7 @@ def write(items: dict, maps: dict, into: Path, items_name: str = "items.json") -
     written = [(into / f"{name}.new", into / name, doc) for name, doc in ((items_name, items), ("maps.json", maps))]
     try:
         for new, _, doc in written:
-            new.write_text(text(doc), encoding="utf-8")
+            new.write_text(text(doc), encoding="utf-8", newline="\n")
         for new, final, _ in written:
             new.replace(final)
     finally:

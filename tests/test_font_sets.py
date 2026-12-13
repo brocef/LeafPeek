@@ -318,3 +318,11 @@ def test_minimap_font_takes_a_range_only_at_the_end_so_that_a_windows_path_is_a_
     source = str(folder) if by_path else "rec"
     assert [p.stem for p in minimap_font.frames(source)] == ["000001", "000002", "000003"]
     assert [p.stem for p in minimap_font.frames(f"{source}:2-3")] == ["000002", "000003"]
+
+
+
+def test_letters_are_written_with_plain_line_ends_on_every_computer(templates):
+    """The letter files are kept in the repository, so a letter written on Windows must not end its lines with CR LF."""
+    shared = json.loads((templates / "mesos.json").read_text(encoding="utf-8"))
+    path = glyphs.write_letters("mesos", "windows", shared)
+    assert b"\r" not in path.read_bytes()

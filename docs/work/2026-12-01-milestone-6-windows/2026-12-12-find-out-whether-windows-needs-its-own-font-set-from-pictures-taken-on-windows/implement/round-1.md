@@ -322,3 +322,5 @@ Mountain I to III, Kerning City, and The Swamp of Despair I and II.
 
 **minimap-font on Windows.** It took `RECORDING:FIRST-LAST` at the first colon, so a recording given by its Windows path
 (`C:\...`) failed. It now takes a range only at the end, with a test.
+
+**Line ends.** `glyphs.write_letters` wrote CR LF on Windows, so 348c3d0's `mesos.json` went in with them. It, and the other writers of repository files (`build_templates`, which the 7 goes through, `tables` and `collect`), now write plain line ends; a test checks the letters. `mesos.json` is rewritten with the same content.

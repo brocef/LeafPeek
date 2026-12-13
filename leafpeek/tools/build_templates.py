@@ -80,7 +80,7 @@ def add_levels(frames: list[str]) -> int:
                 raise Refused(f"{name}: the {c!r} differs from the one already stored")
             (confirmed if c in levels else added).add(c)
             levels[c] = rows
-    path.write_text(json.dumps(dict(sorted(levels.items())), indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(dict(sorted(levels.items())), indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"level digits added: {', '.join(sorted(added)) or 'none'}; confirmed: {', '.join(sorted(confirmed - added)) or 'none'}")
     return 0
 
@@ -168,7 +168,7 @@ def _build(frames: list[str]) -> int:
     for label, picture in cut.items():
         pictures.write(TEMPLATES / f"{label}.png", picture)  # raises OSError rather than leave a template unwritten
     for file, content in (("numbers", numbers), ("level", dict(sorted(levels.items())))):
-        (TEMPLATES / f"{file}.json").write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
+        (TEMPLATES / f"{file}.json").write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(numbers)} number characters and level digits {', '.join(sorted(levels))} written to {TEMPLATES}")
     return 0
 
