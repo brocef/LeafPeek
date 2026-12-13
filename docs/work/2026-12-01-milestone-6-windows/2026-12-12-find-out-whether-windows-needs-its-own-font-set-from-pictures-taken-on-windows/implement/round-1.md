@@ -199,3 +199,51 @@ Orchestrator's rulings on this part (2026-12-13):
    - The font set is now checked before Pillow is loaded, so the refusal needs only LeafPeek's own packages.
    - `tests/test_font_sets.py` runs the script with `--font-set windows`: it exits with the reason, and writes nothing in the
      templates folder.
+
+# Step 2, under way: the first task results
+
+The owner ran `leafpeek run` from this branch in development mode on 2026-12-12 (data folder `~\LeafPeekData`). In:
+- `win-fonts-gain-messages`, 1 recording of 719 pictures;
+- `win-fonts-descriptions`, 10 captures;
+- `win-fonts-minimap-inventory`, 3 of 6;
+- `recordings/auto-new-level-digit-20261212-195503`, which `leafpeek run` made by itself, since level 47 could not be read.
+
+`win-fonts-player-shops` is still awaited; the names overlay is built once it arrives, as the plan says.
+
+**Gains, read with scratch probes** (nothing committed from them):
+- With the shared letters, no gain line read, and the job never read.
+- With a scratch overlay of GDI's letters where GDI differs from the shared ones (`>AMVXYdmsvxyz`, the f kept shared):
+  - the job read Bandit in 701 of 719 pictures;
+  - 219 EXP lines, 122 meso lines and 98 item lines read, in categories Use and Etc.
+
+  So the gains need no letter beyond those predicted.
+- 95 pictures still held a fresh line that did not read. Of the fresh lines unread, 88% lie over bright ground (mean grey
+  over 120), against 32% of those read. That is not about letters, and is the item
+  `2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows`
+  (orchestrator, 2026-12-13). Part 4's acceptance for gains counts the lines read, and does not expect every fresh line.
+
+**Crops.** `tests/fixtures/windows/` holds one gain line for each distinct text read fresh: EXP, mesos, and the items Tree
+Branch, Leaf, Firewood, Ligator Skin, Arrows for Cros... and Orange Potion. Each is 11 x 300, at the interface's own size, as
+the line readers see it. Each reads alone with the scratch overlay, and does not read with the shared letters. They hold only
+the player's own gains over the game's ground.
+
+**The 7.**
+- Frame `000050` of the auto recording shows the badge "47", an exact double.
+- Its label, drafted by this session, gives only the level (47), with the display settings unknown.
+- `build-templates --levels-only` refuses it until a person has checked it ("its label has not been checked by a person;
+  nothing was written").
+- Once the owner checks it, the 7 is added on a commit of its own, so that the orchestrator runs the Mac identity check on it
+  before it merges. The only difference allowed is levels with a 7.
+
+**Pictures used across tasks** (the owner asked for this, 2026-12-12). Every picture collected was run through every built-in
+reader with both sets:
+- **Player shops.** 8 of the 10 description captures show other players' shops. With the scratch overlay, the seller reads in
+  7 and 17 rows read. With the shared letters, no seller and no row reads.
+  - The rows read show a capital A, M, V and Y, a lowercase x and y, and sold rows.
+  - Only a lowercase z is missing, so `win-fonts-player-shops` is narrowed to one capture of a shop with a z.
+- **Minimap.** The full minimap shows six different maps across the pictures: Free Market Entrance, Free Market <2>, The
+  Swamp of Despair II, Dangerous Croko I and II, and Perion Street Corner. So the full-size half of `win-fonts-minimap-inventory`
+  is covered; its remaining 3 pictures are the minimized bar, as it asks.
+  - No title reads with either set yet. That is step 5's minimap overlay.
+- **Inventory.** Items and counts read with both sets. The mesos read in none, with either set (step 5).
+- **Descriptions.** Not read, as expected; the bold letters are their own item.
