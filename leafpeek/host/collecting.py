@@ -39,8 +39,10 @@ ABOUT = re.compile(r"[a-z][a-z-]{0,19}")  # a report's kind: no `/` or `.`, so i
 READER = re.compile(r"[a-z][a-z0-9_]{0,39}")
 MOST_READERS = 20
 READINGS = "readings.json"  # in a report's folder, beside the recording
-TRIES = 5  # times a report's folder is removed after a failure: Windows can hold a file that was just written for a moment
-PAUSE = 0.1  # seconds between those tries, and before a rename is tried again
+# Seconds waited before each further try to remove a failed report's folder, or to rename `readings.json.new`: Windows Defender
+# or the search indexer can hold a file that was just written for a moment. About 1.5 seconds in all, for each.
+WAITS = (0.1, 0.2, 0.4, 0.8)
+STOP_WAIT = 5.0  # seconds LeafPeek's stop waits for a report being saved: both sets of waits, and time to write the picture
 
 
 def count(results: Path | None, task: str) -> int:
@@ -181,10 +183,8 @@ class TaskCollector:
 
     def end(self) -> None:
         """Ends any task recording, as when the Development plugin ends (turned off, or crashed): it alone starts them. The
-        recording's `saved` or `failed` goes to the plugin's next run, if there is one by then. Also waits up to 2 seconds for a
-        report being saved; after those, the plugin is told the outcome so far, and a slower report goes on and ends whole or
-        removed."""
-        self.join(2)
+        recording's `saved` or `failed` goes to the plugin's next run, if there is one by then. A report being saved is not waited
+        for: it ends whole or removed on its own thread, and its line in the events file records it."""
         try:
             if self._clips.stop_recording():
                 log.info("the Development plugin ended, so its task recording was stopped")
@@ -245,10 +245,10 @@ class TaskCollector:
             tell("refused", refused)
 
     def join(self, timeout: float) -> None:
-        """Waits at most `timeout` seconds for a report being saved. It cannot stop it: one still being written goes on, and ends
-        whole or removed."""
+        """Waits at most `timeout` seconds for a report being saved: for LeafPeek's stop (`Host.stop`, with `STOP_WAIT`) and for
+        tests. It cannot stop it: one still being written goes on, and ends whole or removed."""
         saving = self._saving
-        if saving is not None:
+        if saving is not None and saving.ident is not None:  # started
             saving.join(timeout)
 
     def _save_miss(self, message: Mapping[str, Any], answer: Callable[[dict[str, Any]], object]) -> None:
@@ -261,7 +261,10 @@ class TaskCollector:
         def tell(status: str, text: str, name: str = "", path: Path | None = None) -> None:
             if valid:
                 self._report_line(about, status, name, path, text)
-            answer({"type": "collected", "task": "", "kind": "report", "status": status, "name": name, "text": text})
+            try:  # on the report's own thread, an error here would otherwise be lost with the thread
+                answer({"type": "collected", "task": "", "kind": "report", "status": status, "name": name, "text": text})
+            except Exception as error:
+                log.warning("the answer to the report %s could not be passed to the Development plugin: %s", name or about, error)
 
         if not valid:
             return tell("refused", "a report's kind must be lowercase letters and -, at most 20")
@@ -271,6 +274,7 @@ class TaskCollector:
         engine = self._engine
         if engine is None:
             return tell("refused", "this LeafPeek keeps no picture for reports")
+        not_started: tuple[Path, Exception] | None = None  # the folder made, and why its thread could not start
         try:
             with self._lock:  # only quick steps here: the slow writing is on the report's own thread
                 if self._saving is not None and self._saving.is_alive():
@@ -278,9 +282,9 @@ class TaskCollector:
                 elif self.reports.is_dir() and sum(1 for p in self.reports.iterdir() if p.is_dir()) >= MOST_REPORTS:
                     refused = f"{MOST_REPORTS} reports are waiting in {self.reports}; process or delete some first"
                 elif (kept := engine._kept_picture()) is None:
-                    at = engine._newest_picture_at()
-                    refused = (f"the newest picture of the game is {time.monotonic() - at:.1f} seconds old; a report needs one from "
-                               f"the last {FRESH:g} seconds" if at is not None else f"there is no picture of the game from the last {FRESH:g} seconds")
+                    age = engine._newest_picture_age()  # on the same clock as the kept picture's, so it is more than FRESH
+                    refused = (f"the newest picture of the game is {age:.1f} seconds old; a report needs one from the last {FRESH:g} "
+                               f"seconds" if age is not None and age > FRESH else f"there is no picture of the game from the last {FRESH:g} seconds")
                 else:
                     refused = ""
                     self.reports.mkdir(parents=True, exist_ok=True)  # shared, and never removed
@@ -295,13 +299,21 @@ class TaskCollector:
                     except FileExistsError as error:
                         refused = f"the report's folder is already there: {error}"
                     else:
-                        # Started under the lock, so that a second request sees it alive.
-                        self._saving = threading.Thread(target=self._write_report, args=(path, about, list(readers), kept, tell),
-                                                        name="leafpeek report", daemon=True)
-                        self._saving.start()
+                        try:  # started under the lock, so that a second request sees it alive
+                            self._saving = threading.Thread(target=self._write_report, args=(path, about, list(readers), kept, tell),
+                                                            name="leafpeek report", daemon=True)
+                            self._saving.start()
+                        except Exception as error:  # too many threads, say: the folder is this report's, and is removed below
+                            self._saving = None
+                            not_started = (path, error)
         except Exception as error:  # an OSError making a folder: nothing of this report was made
             log.exception("the report (%s) could not be started", about)
             return tell("failed", f"the report could not be saved: {error}")
+        if not_started is not None:
+            path, error = not_started
+            log.error("the report %s (%s) could not be started: %s", path.name, about, error)
+            self._remove(path)  # outside the lock, since it may wait
+            return tell("failed", f"{path.name} could not be saved: {error}", path.name, path)
         if refused:
             tell("refused", refused)
 
@@ -315,11 +327,14 @@ class TaskCollector:
             dump = readings_file(kept, about, readers)
             new = path / (READINGS + ".new")
             new.write_text(json.dumps(dump, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-            try:
-                new.replace(path / READINGS)
-            except OSError:  # Windows can refuse while another program has the file open for a moment
-                time.sleep(PAUSE)
-                new.replace(path / READINGS)
+            for wait in (*WAITS, None):
+                try:
+                    new.replace(path / READINGS)
+                    break
+                except OSError:  # Windows can refuse while another program has the file open for a moment
+                    if wait is None:
+                        raise
+                    time.sleep(wait)
         except Exception as error:
             log.exception("the report %s (%s) could not be saved", name, about)
             self._remove(path)
@@ -331,16 +346,16 @@ class TaskCollector:
 
     @staticmethod
     def _remove(path: Path) -> None:
-        """Removes a failed report's folder, tried `TRIES` times; what is left is named in the log."""
-        for attempt in range(TRIES):
+        """Removes a failed report's folder, tried again after each of `WAITS`; what is left is named in the log."""
+        for wait in (*WAITS, None):
             try:
                 shutil.rmtree(path)
                 return
             except FileNotFoundError:
                 return
             except OSError:
-                if attempt < TRIES - 1:
-                    time.sleep(PAUSE)
+                if wait is not None:
+                    time.sleep(wait)
         if path.exists():
             log.warning("the failed report's folder %s could not be removed; delete it by hand", path)
 

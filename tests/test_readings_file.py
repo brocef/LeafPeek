@@ -19,7 +19,7 @@ FIELDS = ["format", "about", "readers", "created", "leafpeek", "font_set", "pict
 
 def kept_picture(name="level-41", at=0.0):
     """The picture a real engine keeps after reading `frame_with(name)`."""
-    engine = leafpeek.Engine(frames=leafpeek.PushInput(), keep_last_picture=True)
+    engine = leafpeek.Engine(frames=leafpeek.PushInput(clock=lambda: at), keep_last_picture=True)  # asked at once
     frame = frame_with(name, at=at)
     engine.process(Observation(at, frame.window, frame.pixels, None))
     return engine._kept_picture()

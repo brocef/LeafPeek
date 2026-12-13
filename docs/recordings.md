@@ -201,7 +201,7 @@ read from that same picture, for an agent to look into.
   (`WITHHELD` in leafpeek/host/readings_file.py; a reader of other players' text adds its fields there). The picture still
   shows them, so a report folder never enters the repository: only crops cut from it, with names blurred (design 14.5).
 - **Kept until handled.** LeafPeek never deletes a report and the screenshot limit never counts one. At most 100 may wait: the
-  101st is refused until some are handled. A folder in `reports/` without `readings.json` is a failed report: delete it.
+  101st is refused until some are handled. A folder in `reports/` without `readings.json` that is more than a minute old is a failed report: delete it (a younger one may still be being saved).
 - **What an agent does.** Agents watch `tasks/events.jsonl` (above, "Watching for results") whenever the owner plays in
   development mode, not only while a task waits, and at the start of each session list `reports/` in their computer's data
   folder and handle any report they missed. The session on the computer where the report was made handles it: look at the

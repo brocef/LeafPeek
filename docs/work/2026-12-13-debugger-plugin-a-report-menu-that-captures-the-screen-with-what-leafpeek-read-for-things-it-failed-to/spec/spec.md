@@ -104,10 +104,12 @@ writes `tasks/events.jsonl`.
    (both sessions have `tcw`).
 4. **The engine keeps its last picture only when asked, and privately.** `Engine(keep_last_picture=False)`; the host passes
    `True` only when it has a collector. No public `StateView` method: the collector reads it through the engine's private
-   `_kept_picture()`, documented as for the host's collector only. The picture is kept with the moment it was processed.
-   `_kept_picture()` checks that moment every time it is asked: a picture older than the freshness limit (2 seconds) is
+   `_kept_picture()`, documented as for the host's collector only. Its age is counted from when it was taken, on the frame input's own clock
+   (`FrameInput.now()`; corrected in code review, so that one clock serves for dropping it and for saying how old it is).
+   `_kept_picture()` checks that age every time it is asked: a picture older than the freshness limit (2 seconds) is
    dropped then and None is returned, so a stalled engine never hands out an old picture. The engine also drops it when the
-   game window is gone, when a moment without a picture comes more than 2 seconds after it, and when the engine stops. While
+   game window is gone, when a moment without a picture comes more than 2 seconds after it, and when the engine stops (a reading
+   that ends after the stop keeps nothing). While
    the engine is stalled and nobody asks, the one picture stays held: that is accepted, since it is one picture (about 33 MB at
    4K), in development mode only, and released at the next question or at the engine's stop. **Where this happens:** only
    when the host has a collector, which `leafpeek run` makes only with `LEAFPEEK_DEVELOPMENT=1` and a `tasks` folder beside
@@ -211,22 +213,26 @@ is sent for a report.
 ### What the engine keeps of each picture
 
 With `keep_last_picture=True`, `Engine.process` keeps, for the newest observation that had a picture, one frozen
-`KeptPicture`: `at` (`time.monotonic()` when processed: the time it is kept with), `time`, `window`, `pixels` (the same array, not a copy), `font_set`
+`KeptPicture`: `time` (when the picture was taken, on the frame input's clock: its age is `FrameInput.now() - time`), `window`, `pixels` (the same array, not a copy), `font_set`
 (the one used), `pictures_from` (the frame input's), `readings` (what `analyse` returned, before learning), `completed` (only
 the readings learning changed, with their new value), `areas`, and `values` (the accepted snapshot made at the same point).
 It is set at the end of `process`, after the snapshot, in one assignment under a small lock of the engine's own
-(`_kept_lock`), so another thread sees either the old record or the new one whole. The engine also keeps `_picture_at`, the
-`at` of the newest picture it processed (a number, no pixels), so that a refusal can say how old that picture is.
+(`_kept_lock`), so another thread sees either the old record or the new one whole. The engine also keeps `_picture_time`, the
+`time` of the newest picture it processed (a number, no pixels), so that a refusal can say how old that picture is
+(`_newest_picture_age()`, on the same clock). Each frame input tells the time on its observations' clock with `now()`: the
+monotonic clock by default, the given clock for `LocalCapture` and `PushInput`, its source's for `Clips`, and for a `Replay` the
+time of the last observation it gave.
 
 The record is dropped (set to None) in four cases:
 - in `process`, by an observation without a picture whose reason is `WINDOW_GONE`, `MINIMIZED`, `OFF_SCREEN` or
-  `STREAM_LOST` (leafpeek/platform/base.py:72-81), which also clears `_picture_at`;
+  `STREAM_LOST` (leafpeek/platform/base.py:72-81), which also clears `_picture_time`;
 - in `process`, by an observation without a picture that comes more than `KEPT_FOR = 2.0` seconds of game time after the
   kept picture (any other observation without a picture leaves it);
-- in `_kept_picture()`, which, under `_kept_lock`, drops the record and returns None when `time.monotonic() - at` is more
+- in `_kept_picture()`, which, under `_kept_lock`, drops the record and returns None when `FrameInput.now() - time` is more
   than `KEPT_FOR`, and otherwise returns it; this is what keeps a stalled engine, whose `process` no longer runs, from
   handing out an old picture;
-- in `Engine.stop`, which drops it and clears `_picture_at`.
+- in `Engine.stop`, which drops it and clears `_picture_time`; `process` checks the engine's stop under `_kept_lock` and keeps
+  nothing once it is set.
 
 With the default `False`, nothing is kept and `_kept_picture()` is always None. The array is the one Clips and the capture
 source already hold (clips.py:58-72), so the cost is at most one picture held a little longer, in development mode only; a
@@ -240,8 +246,8 @@ the task checks (a report names no task):
 - **Refused**, with these texts, in this order, nothing made: a bad `about` ("a report's kind must be lowercase letters and
   -, at most 20"); bad `readers` ("readers must be a list of at most 20 reader names"); no engine given ("this LeafPeek keeps
   no picture for reports"); a report still being saved ("a report is still being saved"); 100 folders already in `reports/`
-  ("100 reports are waiting in <folder>; process or delete some first"); `_kept_picture()` None while `_picture_at` holds a
-  picture processed more than 2 seconds ago by the monotonic clock ("the newest picture of the game is <age, one decimal>
+  ("100 reports are waiting in <folder>; process or delete some first"); `_kept_picture()` None while the newest picture was
+  taken more than 2 seconds ago, on the frame input's clock ("the newest picture of the game is <age, one decimal>
   seconds old; a report needs one from the last 2 seconds"); `_kept_picture()` None otherwise ("there is no picture of the
   game from the last 2 seconds").
 - **Otherwise**, under `_lock` (decision 11), and nothing more: `reports/` made if missing (`mkdir(parents=True,
@@ -251,15 +257,18 @@ the task checks (a report names no task):
   on the report's own thread (`leafpeek report`): `RecordingWriter(path, notes=f"report {about}", start=kept.time,
   made=True)` (the header), one `frame` (the PNG), the writer closed, then `readings.json` written to `readings.json.new` and
   renamed (`replace`), as `cutting.describe` writes `about.json` (leafpeek/frames/cutting.py:66-72); a rename that fails is
-  tried once more after about 0.1 seconds (Windows can refuse a replace while another program has the file open for a
-  moment).
+  tried again after 0.1, 0.2, 0.4 and 0.8 seconds (Windows can refuse a replace while another program has the file open for a
+  moment). If the thread cannot be made or started after the folder was made, the folder (this report's) is removed outside
+  the lock, `_saving` is set back to None, and the answer and the events line are `failed`, the line's `folder` as for any
+  failure.
 - **On success**: `saved`, text `saved <name>: <r> values read, <u> not read`.
 - **On any failure** after the folder was made (by this report, as `os.mkdir`'s success proved): the writer, if made, is
-  closed, then the folder is removed, tried up to 5 times about
-  0.1 seconds apart (Windows Defender or the search indexer can hold `frames\000001.png` briefly); anything left is named in
+  closed, then the folder is removed, tried again after 0.1, 0.2, 0.4 and 0.8 seconds, about 1.5 seconds in all (Windows Defender or the search indexer can hold `frames\000001.png` briefly); anything left is named in
   the core's log. The answer is `failed`, text `<name> could not be saved: <error>`; the core's log has the traceback.
 - The core's log says `the report <name> (<about>) was saved` or the failure; never a value.
-- `join(timeout)` waits up to `timeout` seconds for a report being saved, for tests and for the host's end. It cannot stop
+- The answer is passed to the plugin inside a `try`: an error from the plugin's bridge is logged in one line, not lost with the
+  report's thread.
+- `join(timeout)` waits up to `timeout` seconds for a report being saved, for the host's stop and for tests. It cannot stop
   a writer: a report still being written when it returns goes on, and ends whole or removed by the same rule.
 
 `readings.json` (UTF-8, `ensure_ascii=False`, indented by 1), built by `readings_file(kept, about, readers)` in a new
@@ -305,10 +314,12 @@ words. A failure to write the line never changes the report or the answer.
 - The leave is unchanged: only a plugin found in the development folder collects (host.py:89-102). A copy of the Development
   plugin in the player's own plugins folder, under any folder name, gets no `tasks_folder` and so no Report button, and its
   `collect` is dropped.
-- When the Development plugin ends, `TaskCollector.end` (collecting.py:157-164) also waits up to 2 seconds (`join(2)`) for
-  a report being saved. After those 2 seconds the plugin is told the outcome so far (the report's `collected`, if its thread
-  has finished, reaches the plugin's next run, as a task recording's does). A slow writer may still finish later; its folder
-  is then whole, or removed by the same rule as any failed report.
+- When the Development plugin ends, `TaskCollector.end` does not wait for a report being saved (corrected in code review: the
+  plugin's run is already forgotten then, so an answer would be dropped anyway, and waiting would hold the host's thread). The
+  report's thread ends whole or removed on its own, and its events line records it.
+- When LeafPeek stops, `Host.stop` waits up to `STOP_WAIT` (5 seconds) for a report being saved, through the collector's `join`,
+  before it closes the plugins, so that quitting just after a countdown still finishes the report and its answer reaches the
+  plugin. 5 seconds covers the rename's waits and the removal's waits (about 1.5 seconds each) with time to write the picture.
 
 ### Platforms
 
@@ -335,7 +346,7 @@ The picture saved is the one the engine read, which never holds the overlay's dr
    following observation with no picture and reason `TIMED_OUT` 1 second later leaves it the same object; one with reason
    `MINIMIZED`, or one with no picture 2.5 seconds later, makes it None; before any picture it is None. An `Engine()` keeps
    nothing (`_kept_picture()` is None after the same observation), and `StateView` has no new public attribute. With the
-   monotonic clock patched 2.5 seconds on and no further observation, `_kept_picture()` is None and the record is gone (a
+   frame input's clock 2.5 seconds on and no further observation, `_kept_picture()` is None and the record is gone (a
    later call with the clock back is still None); after `Engine.stop` it is None.
 7. A collector given a fresh kept picture and asked `{"kind": "report", "about": "level", "readers": ["level_badge"]}`
    answers `saved`; `reports/report-level-<time>` holds a recording that `read_entries` reads, with notes `report level` and

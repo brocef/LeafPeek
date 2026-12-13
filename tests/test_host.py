@@ -692,3 +692,21 @@ def test_a_renamed_copy_of_the_development_plugin_among_the_player_s_plugins_get
     host = leafpeek.Host(PushInput(), tmp_path / "data", [tmp_path / "plugins"], development=devtools, collector=_Reading(tmp_path / "tasks"))
     assert host._by_name["devcopy"].manifest.title == "Tools"
     assert (host._by_name["devcopy"].manifest.collects, host._by_name["development"].manifest.collects) == (False, True)
+
+
+def test_stopping_leafpeek_waits_for_a_report_being_saved_before_closing_the_plugins(tmp_path, monkeypatch):
+    """A report whose countdown ended just before quitting is still finished, and its answer reaches the plugin first."""
+    from leafpeek.host import collecting
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    said = []
+
+    class Joining(_Reading):
+        def join(self, timeout):
+            said.append(("join", timeout))
+
+    host = leafpeek.Host(PushInput(), tmp_path / "data", development=_development(tmp_path), collector=Joining(tmp_path / "tasks"))
+    real = host._plugins.close
+    monkeypatch.setattr(host._plugins, "close", lambda: (said.append(("close",)), real())[1])
+    host.stop()
+    assert said == [("join", collecting.STOP_WAIT), ("close",)]
+    leafpeek.Host(PushInput(), tmp_path / "player").stop()  # without a collector there is nothing to wait for

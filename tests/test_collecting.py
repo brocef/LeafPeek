@@ -385,16 +385,16 @@ def test_a_text_longer_than_three_hundred_letters_is_cut(collector, tmp_path):
 # Reports (docs/recordings.md, "Reports")
 
 class FakeEngine:
-    """Hands out a kept picture as the engine's `_kept_picture` would, or None with the time of the newest picture."""
+    """Hands out a kept picture as the engine's `_kept_picture` would, or None with the age of the newest picture."""
 
-    def __init__(self, kept=None, newest=None):
-        self.kept, self.newest = kept, newest
+    def __init__(self, kept=None, age=None):
+        self.kept, self.age = kept, age
 
     def _kept_picture(self):
         return self.kept
 
-    def _newest_picture_at(self):
-        return self.newest
+    def _newest_picture_age(self):
+        return self.age
 
 
 @pytest.fixture
@@ -511,8 +511,7 @@ def test_no_kept_picture_is_refused(collector, tmp_path):
 
 
 def test_an_old_picture_is_refused_with_its_age(collector, tmp_path):
-    import time
-    collector.read_from(FakeEngine(newest=time.monotonic() - 2.5))
+    collector.read_from(FakeEngine(age=2.5))
     (answer,) = report(collector)
     assert (answer["status"], answer["text"]) == (
         "refused", "the newest picture of the game is 2.5 seconds old; a report needs one from the last 2 seconds")
@@ -668,6 +667,8 @@ def test_a_bad_about_writes_no_line(reporter, tmp_path):
 
 
 def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, reporter, tmp_path):
+    """A report refused at once writes its line as soon as it has the lock: while a task's result line is being written, it
+    must wait until the complete line is written too."""
     clips.run(1)
     real, in_result, go = reporter._line, threading.Event(), threading.Event()
 
@@ -680,15 +681,15 @@ def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, repo
     reporter._line = line
     ask(reporter, type="collect", task="t", kind="capture", amount=1)
     assert in_result.wait(5)
-    asking = threading.Thread(target=lambda: report(reporter, wait=False))
+    asking = threading.Thread(target=lambda: report(reporter, readers="not a list", wait=False))
     asking.start()
     asking.join(0.3)
-    waiting = asking.is_alive()  # the report waits for the lock that the result holds
+    waiting = asking.is_alive()  # the refusal waits for the lock that the result's lines hold
     go.set()
     asking.join(5)
     wait(clips)
-    reporter.join(10)
-    assert waiting and [e["event"] for e in events(tmp_path)] == ["result", "complete", "report"]
+    assert waiting and [(e["event"], e.get("status")) for e in events(tmp_path)] == [
+        ("result", "saved"), ("complete", None), ("report", "refused")]
 
 
 def test_a_report_s_name_is_numbered_within_one_second(reporter, tmp_path, monkeypatch):
@@ -703,3 +704,82 @@ def test_a_report_s_name_is_numbered_within_one_second(reporter, tmp_path, monke
     first, second = report(reporter)[0], report(reporter)[0]
     assert (first["name"], second["name"]) == ("report-level-20261213-150405", "report-level-20261213-150405-2")
     assert reports(tmp_path) == ["report-level-20261213-150405", "report-level-20261213-150405-2"]
+
+
+def test_an_age_within_the_limit_says_there_is_no_picture(collector, tmp_path):
+    """The refusal never says a picture is too old when its age is within the limit (one clock for both)."""
+    collector.read_from(FakeEngine(age=0.6))
+    (answer,) = report(collector)
+    assert answer["text"] == "there is no picture of the game from the last 2 seconds"
+
+
+def test_a_thread_that_cannot_start_fails_the_report_and_removes_its_folder(reporter, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+
+    class Refusing(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(collecting.threading, "Thread", Refusing)
+    (answer,) = report(reporter)
+    assert answer["status"] == "failed" and answer["text"] == f"{answer['name']} could not be saved: can't start new thread"
+    assert reports(tmp_path) == [] and reporter._saving is None
+    reporter.join(1)  # does not raise
+    (line,) = events(tmp_path)
+    assert (line["status"], line["name"], line["folder"]) == ("failed", answer["name"], "")
+    monkeypatch.undo()
+    assert report(reporter)[0]["status"] == "saved"  # the next one is not refused as "still being saved"
+
+
+def test_a_thread_that_cannot_start_names_a_folder_it_could_not_remove(reporter, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+
+    class Refusing(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(collecting.threading, "Thread", Refusing)
+    monkeypatch.setattr(collecting.shutil, "rmtree", lambda *_, **__: (_ for _ in ()).throw(PermissionError("in use")))
+    monkeypatch.setattr(collecting.time, "sleep", lambda seconds: None)
+    (answer,) = report(reporter)
+    (line,) = events(tmp_path)
+    assert line["status"] == "failed" and line["folder"] == str(tmp_path / "reports" / answer["name"])
+
+
+def test_removal_and_renaming_wait_longer_each_time(reporter, tmp_path, monkeypatch):
+    from pathlib import Path
+    from leafpeek.host import collecting
+    waited = []
+    monkeypatch.setattr(collecting.time, "sleep", waited.append)
+    monkeypatch.setattr(collecting.shutil, "rmtree", lambda *_, **__: (_ for _ in ()).throw(PermissionError("in use")))
+    monkeypatch.setattr(Path, "replace", lambda self, target: (_ for _ in ()).throw(PermissionError("held")))
+    (answer,) = report(reporter)
+    assert answer["status"] == "failed" and "held" in answer["text"]
+    assert waited == [0.1, 0.2, 0.4, 0.8, 0.1, 0.2, 0.4, 0.8]  # the rename's tries, then the removal's
+    assert sum(waited) < collecting.STOP_WAIT
+
+
+def test_an_answer_that_fails_is_logged_and_the_report_is_kept(collector, kept, tmp_path, caplog):
+    collector.read_from(FakeEngine(kept))
+
+    def broken(message):
+        raise BrokenPipeError("the plugin has gone")
+
+    collector.ask({"type": "collect", "kind": "report", "about": "level", "readers": []}, broken)
+    collector.join(10)
+    (name,) = reports(tmp_path)
+    assert (tmp_path / "reports" / name / "readings.json").exists()
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == [
+        f"the answer to the report {name} could not be passed to the Development plugin: the plugin has gone"]
+
+
+def test_the_plugin_s_end_does_not_wait_for_a_report(reporter, tmp_path, monkeypatch):
+    import time
+    held = hold_frames(monkeypatch)
+    report(reporter, wait=False)
+    started = time.monotonic()
+    reporter.end()
+    took = time.monotonic() - started
+    held.set()
+    reporter.join(10)
+    assert took < 0.5 and len(reports(tmp_path)) == 1
