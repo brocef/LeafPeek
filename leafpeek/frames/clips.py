@@ -55,6 +55,10 @@ class Clips(FrameInput):
     def open(self) -> None:
         self._source.open()
 
+    def now(self) -> float:
+        """Its source's clock: these are the same pictures."""
+        return self._source.now()
+
     def next(self, stopped: Stopped) -> Observation | None:
         seen = self._source.next(stopped)
         with self._lock:

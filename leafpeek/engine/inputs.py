@@ -58,6 +58,11 @@ class FrameInput(ABC):
     def open(self) -> None:
         """Called once, before the first observation. Raises an error that explains what is missing."""
 
+    def now(self) -> float:
+        """The time now on the clock of its observations' times, so that a picture's age can be told (the monotonic clock unless
+        the input says otherwise)."""
+        return time.monotonic()
+
     @abstractmethod
     def next(self, stopped: Stopped) -> Observation | None:
         """The next observation, or None at the end. Waits with `stopped.wait()`, so that stopping the engine ends the wait."""
@@ -77,6 +82,9 @@ class LocalCapture(FrameInput):
     @property
     def pictures_from(self) -> str | None:
         return here()  # the game is captured on this computer
+
+    def now(self) -> float:
+        return self._clock()
 
     def open(self) -> None:
         if self._platform is None:
@@ -115,6 +123,7 @@ class Replay(FrameInput):
         self._entries: Iterator[dict] | None = None
         self._started: float | None = None
         self._from: str | None = None
+        self._last = 0.0  # the time of the last observation given: a recording's own clock goes no further than that
 
     @property
     def pictures_from(self) -> str | None:
@@ -137,11 +146,16 @@ class Replay(FrameInput):
                 self._started = now - entry["t"] if self._started is None else self._started
                 if stopped.wait(max(0.0, self._started + entry["t"] - now)):
                     return None
+            self._last = entry["t"]
             if entry["type"] == "frame":
                 return Observation(entry["t"], replay.window_of(entry), replay.load_pixels(self._path, entry), None)
             reason = CaptureReason(entry["reason"]) if entry["type"] == "capture_failure" else CaptureReason.WINDOW_GONE
             return Observation(entry["t"], None, None, reason)
         return None
+
+    def now(self) -> float:
+        """A recording's times are its own: now is the last one given."""
+        return self._last
 
 
 class PushInput(FrameInput):
@@ -154,6 +168,9 @@ class PushInput(FrameInput):
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
         self._last: float | None = None  # when the last one arrived, or its absence was told
         self._window: GameWindow | None = None
+
+    def now(self) -> float:
+        return self._clock()
 
     def submit(self, picture: bytes | np.ndarray) -> None:
         """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped."""

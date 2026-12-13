@@ -175,6 +175,9 @@ class SharedInput(FrameInput):
     def next(self, stopped: Stopped) -> Observation | None:
         return self._frames.next(stopped)
 
+    def now(self) -> float:
+        return self._frames.now()
+
     def close(self) -> None:
         self._closed.set()  # the thread ends after its question; nobody waits for it
 

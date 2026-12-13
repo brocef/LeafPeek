@@ -309,3 +309,12 @@ Done when `grep -n "readings.json" docs/recordings.md docs/design.md`, `grep -n 
   during a task countdown; the panel's Capture and Start Recording actions wait while the menu is busy; the panels without tasks
   also draw a report's answer; `main.py` is unchanged, since the menu sends through the panel's `send`, which main.py already sets.
 - Step 5's process test moves the host's clock on rather than pushing observations: the countdown runs on the host's clock.
+
+## Corrected after the code reviews (implement round 2)
+
+- Step 1: `KeptPicture` has no `at`; its age is `FrameInput.now() - time`, on the frame input's own clock (new `now()` on each
+  input), and `_newest_picture_at()` became `_newest_picture_age()`. `process` keeps nothing once the engine is stopped. The
+  stalled-engine test moves a `PushInput`'s clock rather than patching `time.monotonic`.
+- Step 3: `end()` does not join; `Host.stop` joins for `STOP_WAIT` (5 s) before closing the plugins (step 4). Retries wait 0.1,
+  0.2, 0.4 and 0.8 s, for the removal and for the rename. A thread that cannot start fails the report and removes its folder.
+  The answer is passed inside a `try`. The criterion 12 test uses a report refused at once.

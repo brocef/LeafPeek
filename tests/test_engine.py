@@ -228,8 +228,9 @@ def test_host_process_passes_browser_to_its_host_and_engine(tmp_path):
     assert Host(leafpeek.Replay("unused"), tmp_path, browser=True).engine._browser is True
 
 
-def _keeping_engine(**more):
-    return leafpeek.Engine(frames=leafpeek.PushInput(), keep_last_picture=True, **more)
+def _keeping_engine(clock=None, **more):
+    frames = leafpeek.PushInput() if clock is None else leafpeek.PushInput(clock=lambda: clock[0])
+    return leafpeek.Engine(frames=frames, keep_last_picture=True, **more)
 
 
 def _seen(at=0.0, name="level-41"):
@@ -240,7 +241,8 @@ def _seen(at=0.0, name="level-41"):
 def test_the_kept_picture_holds_what_was_read_from_it():
     from leafpeek.engine.analysis import analyse
     from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
-    engine = _keeping_engine()
+    clock = [0.5]
+    engine = _keeping_engine(clock)
     seen = _seen()
     engine.process(seen)
     kept = engine._kept_picture()
@@ -249,45 +251,69 @@ def test_the_kept_picture_holds_what_was_read_from_it():
     assert kept.readings["level"].value == 41
     assert kept.areas["level_badge"] == engine.state.areas()["level_badge"]
     assert kept.font_set == engine.font_set() and kept.values is engine.state.snapshot()
-    assert engine._newest_picture_at() == kept.at
+    assert engine._newest_picture_age() == 0.5
 
 
 def test_a_moment_without_a_picture_keeps_it_until_the_window_goes_or_two_seconds_pass():
-    engine = _keeping_engine()
+    clock = [0.0]
+    engine = _keeping_engine(clock)
     engine.process(_seen(0.0))
     kept = engine._kept_picture()
+    clock[0] = 1.0
     engine.process(Observation(1.0, None, None, CaptureReason.TIMED_OUT))
     assert engine._kept_picture() is kept
     engine.process(Observation(1.2, None, None, CaptureReason.MINIMIZED))
-    assert engine._kept_picture() is None and engine._newest_picture_at() is None
+    assert engine._kept_picture() is None and engine._newest_picture_age() is None
+    clock[0] = 3.0
     engine.process(_seen(3.0))
     assert engine._kept_picture() is not None
     engine.process(Observation(5.5, None, None, CaptureReason.TIMED_OUT))
-    assert engine._kept_picture() is None and engine._newest_picture_at() is not None
+    assert engine._kept is None and engine._newest_picture_age() == 0.0  # the clock of the test stayed at 3
 
 
 def test_nothing_is_kept_before_the_first_picture_or_by_default():
     assert _keeping_engine()._kept_picture() is None
     engine = leafpeek.Engine(frames=leafpeek.PushInput())
     engine.process(_seen())
-    assert engine._kept_picture() is None and engine._newest_picture_at() is None
+    assert engine._kept_picture() is None and engine._newest_picture_age() is None
     assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "picture", "snapshot"]
 
 
-def test_a_stalled_engine_never_hands_out_an_old_picture(monkeypatch):
-    import leafpeek.engine.loop as loop
-    engine = _keeping_engine()
-    engine.process(_seen())
-    at = engine._newest_picture_at()
-    real = time.monotonic
-    monkeypatch.setattr(loop.time, "monotonic", lambda: real() + 2.5)
+def test_a_stalled_engine_never_hands_out_an_old_picture():
+    """The age is counted on the frame input's clock from when the picture was taken, for dropping it and for saying how old."""
+    clock = [10.0]
+    engine = _keeping_engine(clock)
+    engine.process(_seen(10.0))
+    clock[0] = 12.0
+    assert engine._kept_picture() is not None  # exactly 2 seconds old is still fresh
+    clock[0] = 12.5
     assert engine._kept_picture() is None and engine._kept is None
-    monkeypatch.setattr(loop.time, "monotonic", real)
-    assert engine._kept_picture() is None and engine._newest_picture_at() == at
+    clock[0] = 10.0
+    assert engine._kept_picture() is None and engine._newest_picture_age() == 0.0
 
 
 def test_stopping_the_engine_drops_the_kept_picture():
     engine = _keeping_engine()
     engine.process(_seen())
     engine.stop()
-    assert engine._kept_picture() is None and engine._newest_picture_at() is None
+    assert engine._kept_picture() is None and engine._newest_picture_age() is None
+
+
+def test_an_analysis_that_ends_after_stop_keeps_nothing():
+    """Stop may come while a picture is being read: what that reading ends with is not kept."""
+    engine = _keeping_engine()
+    engine.stop()
+    engine.process(_seen())
+    assert engine._kept_picture() is None and engine._kept is None and engine._newest_picture_age() is None
+
+
+def test_each_input_tells_the_time_on_its_own_clock(tmp_path):
+    from leafpeek.engine.inputs import LocalCapture
+    from leafpeek.frames.clips import Clips
+    assert leafpeek.PushInput(clock=lambda: 7.0).now() == 7.0
+    assert LocalCapture(clock=lambda: 8.0).now() == 8.0 and Clips(LocalCapture(clock=lambda: 9.0)).now() == 9.0
+    replay = leafpeek.Replay(record(tmp_path / "rec", "level-40", "level-41"))
+    replay.open()
+    replay.next(threading.Event())
+    replay.next(threading.Event())
+    assert replay.now() == 0.25

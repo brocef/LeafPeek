@@ -20,6 +20,7 @@ from leafpeek.frames.data import chosen_data_folder
 from leafpeek.helpers import BUILT_IN
 from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
+from leafpeek.host.collecting import STOP_WAIT
 from leafpeek.host import settings as declared
 
 log = logging.getLogger("leafpeek")
@@ -78,6 +79,7 @@ class Host:
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)
+        self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector)
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
@@ -169,12 +171,24 @@ class Host:
             log.warning("the host's own thread was still busy %g seconds after it was asked to stop; stopping anyway", STOP_WAIT)
         else:
             self._handle_messages()
+        self._finish_report()
         self._plugins.close()
         self.engine.stop()
         log.info("LeafPeek shut down")
         if self._detach is not None:
             self._detach()
             self._detach = None
+
+    def _finish_report(self) -> None:
+        """Waits a little for a report being saved, so that quitting just after its countdown still finishes it, and its answer
+        reaches the Development plugin before the plugins are closed."""
+        join = getattr(self._collector, "join", None)
+        if join is None:
+            return
+        try:
+            join(STOP_WAIT)
+        except Exception:
+            log.exception("a report being saved could not be waited for")
 
     def view(self) -> dict[str, Any]:
         """What every display shows now, as JSON can hold it. Places are in pixels of the picture."""

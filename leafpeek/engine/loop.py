@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +29,7 @@ log = logging.getLogger("leafpeek")
 BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, player_shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION,
                        minimap.EXTENSION)
 FAILING = 3.0  # seconds without pictures, for no visible reason, before saying so
-KEPT_FOR = 2.0  # seconds a kept picture lasts without a newer one
+KEPT_FOR = 2.0  # seconds a kept picture lasts, counted from when it was taken on the clock of the frame input
 GONE = {CaptureReason.WINDOW_GONE, CaptureReason.MINIMIZED, CaptureReason.OFF_SCREEN, CaptureReason.STREAM_LOST}
 
 
@@ -39,8 +38,7 @@ class KeptPicture:
     """The newest picture the engine read, with everything read from it. Only for the host's collector, which saves it as a report
     in development mode (design 12.5); not part of the engine's public interface, and plugins never see it."""
 
-    at: float  # time.monotonic() when it was processed: how old it is is counted from this
-    time: float  # the picture's own time
+    time: float  # when the picture was taken, on the clock of the frame input (`FrameInput.now`): its age is counted from this
     window: GameWindow | None
     pixels: np.ndarray  # the same array the input gave, not a copy
     font_set: str  # the one it was read with
@@ -98,7 +96,7 @@ class Engine:
         self._explained = False
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
-        self._picture_at: float | None = None  # when the newest picture was processed, by the monotonic clock
+        self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
         self._kept_lock = threading.Lock()
 
     def start(self) -> None:
@@ -119,20 +117,22 @@ class Engine:
         if self._thread.is_alive():
             self._thread.join(0.8)
         self._subscriptions.close(0.8)
-        with self._kept_lock:
-            self._kept = self._picture_at = None
+        with self._kept_lock:  # `_stopped` is set: no later picture is kept (`_keep_picture`)
+            self._kept = self._picture_time = None
 
     def _kept_picture(self) -> KeptPicture | None:
-        """The newest picture with what was read from it, when it was processed less than `KEPT_FOR` seconds ago; otherwise None,
+        """The newest picture with what was read from it, when it was taken at most `KEPT_FOR` seconds ago; otherwise None,
         and an older one is dropped. For the host's collector only."""
         with self._kept_lock:
-            if self._kept is not None and time.monotonic() - self._kept.at > KEPT_FOR:
+            if self._kept is not None and self._frames.now() - self._kept.time > KEPT_FOR:
                 self._kept = None
             return self._kept
 
-    def _newest_picture_at(self) -> float | None:
-        """When the newest picture was processed, by the monotonic clock, even when it is too old to be kept: for saying how old."""
-        return self._picture_at
+    def _newest_picture_age(self) -> float | None:
+        """How many seconds ago the newest picture was taken, on the frame input's clock, even when it is too old to be kept; None
+        when there is none (or the window went away since). For saying how old in a refusal."""
+        with self._kept_lock:
+            return None if self._picture_time is None else self._frames.now() - self._picture_time
 
     def subscribe(self, kinds: Iterable[str]) -> Subscription:
         """Events to fetch with `poll()`, on the program's own thread."""
@@ -180,14 +180,16 @@ class Engine:
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any]) -> None:
         """Keeps this picture with what was read from it, or drops the kept one when the window is gone or it is too old."""
         with self._kept_lock:
+            if self._stopped.is_set():  # an analysis that ends after `stop` keeps nothing
+                return
             if seen.pixels is not None:
-                self._kept = KeptPicture(time.monotonic(), seen.time, seen.window, seen.pixels, used, self._frames.pictures_from,
+                self._kept = KeptPicture(seen.time, seen.window, seen.pixels, used, self._frames.pictures_from,
                                          MappingProxyType(dict(readings_seen)),
                                          MappingProxyType({n: r for n, r in readings.items() if readings_seen.get(n) != r}),
                                          self.state._areas, self.state._values)
-                self._picture_at = self._kept.at
+                self._picture_time = seen.time
             elif seen.reason in GONE:
-                self._kept = self._picture_at = None
+                self._kept = self._picture_time = None
             elif self._kept is not None and seen.time - self._kept.time > KEPT_FOR:
                 self._kept = None
 
