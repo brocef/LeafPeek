@@ -70,7 +70,7 @@ plugin.run()
 
 Under `leafpeek run` (and `leafpeek browser-app`) your plugin starts with `OPENBLAS_NUM_THREADS=1`, unless the player set
 another value before starting LeafPeek. NumPy's OpenBLAS (on Windows and Linux, and on a Mac with macOS before 14 or NumPy
-before 2.0) reserves memory for each thread it starts: about 30 MB per logical processor, on the computer the game runs on, as
+before 2.0) reserves memory for each thread it starts (about 30 MB per logical processor, measured on Windows), on the computer the game runs on, as
 soon as NumPy is imported. NumPy 2.0 or later on macOS 14 or later uses Accelerate, and the setting does nothing there.
 
 A plugin doing heavy number work can raise it for itself, by assigning it before its first import of NumPy, of anything that
@@ -84,8 +84,9 @@ if os.environ.get("OPENBLAS_NUM_THREADS") == "1":  # LeafPeek's default; a value
 from leafpeek.plugin import Plugin
 ```
 
-OpenCV has its own thread pool, set with `cv2.setNumThreads`, which this setting does not control. A program that builds a
-`leafpeek.Host` itself (as `examples/web_page.py` does) gets no limit, for itself or its plugins, unless it sets one.
+OpenCV has its own thread pool, set with `cv2.setNumThreads`, which this setting does not control. A program that starts
+LeafPeek's host without the `leafpeek` command (building `leafpeek.Host`, or calling `leafpeek.tools.run.play` as
+`examples/web_page.py` does) gets no limit, for itself or its plugins, unless it sets one.
 
 ## Settings
 

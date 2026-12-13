@@ -68,7 +68,8 @@ print(json.dumps(seen))
 """
 
 
-@pytest.mark.parametrize("arguments, expected", [(["run", "--help"], "1"), (["record", "--help"], "1"), (["info", "--help"], None)])
+@pytest.mark.parametrize("arguments, expected", [(["run", "--help"], "1"), (["record", "--help"], "1"), (["browser-app", "--help"], "1"),
+                                                 (["info", "--help"], None)])
 def test_through_main_numpy_is_first_imported_after_the_setting(arguments, expected):
     environment = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
     done = subprocess.run([sys.executable, "-c", THROUGH_MAIN, json.dumps(arguments)], capture_output=True, timeout=120,
