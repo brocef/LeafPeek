@@ -1,5 +1,7 @@
 """What a report's readings.json holds, from a picture a real engine read."""
 
+from __future__ import annotations
+
 import dataclasses
 import json
 from datetime import datetime
