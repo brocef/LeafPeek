@@ -21,7 +21,7 @@ review 1 (comment 20261213T000132Z, "review 1", with its change number).
   minimap title). Each one's gaps either lose any Windows limit, or say which part stays unread on Windows.
 - **Changed** `leafpeek.capabilities/reading/item-descriptions`: gains "Not read on Windows: the bold letters are drawn
   differently there and are not yet learned", naming the separate item for them (design 3).
-- **Changed** `leafpeek.capabilities/apps/frames` and `tools/browser-share`: gain "Pictures pushed from another computer, and a
+- **Changed** `leafpeek.capabilities/frames/push` and `tools/browser-share`: gain "Pictures pushed from another computer, and a
   browser's sharing, are read with the Mac's letters unless the `font_set` setting says otherwise" (design 2).
 - **Changed** `leafpeek.capabilities/plugins/progression-tracker`: "Mac only" goes only when a Windows run reads the level, EXP,
   job, and meso and item gains (review 1, change 9; plan step 6). Until then it is reworded to say which of them do not read on
@@ -227,7 +227,9 @@ There is no detection, so nothing switches during a run, and a Mac reads with `c
 - **Tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`) take `--font-set` and write overlays to
   `templates/<set>/`:
   - on a Mac, the shared files, as today;
-  - on Windows they refuse to run without `--font-set`, so nothing writes over the shared letters from Windows pictures.
+  - on Windows they refuse to run without `--font-set`, so nothing writes over the shared letters from Windows pictures;
+  - `build_letters.py` refuses `--font-set windows`, saying why: FreeType draws Windows' Arial like the shared letters, so
+    its overlay would only undo the shared J's correction by hand (orchestrator, 2026-12-13).
 
   `minimap-font --font-set windows` learns from Windows pictures alone: the overlay lists every shared letter not learned as
   left out, and its gaps replace the shared ones.

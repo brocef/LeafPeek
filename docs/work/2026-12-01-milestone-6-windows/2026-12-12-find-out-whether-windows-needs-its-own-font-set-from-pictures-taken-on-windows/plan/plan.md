@@ -54,7 +54,8 @@ and `>`, and party EXP, are not needed for step 2: a letter not seen by then is 
 6. **Tools that learn letters** take `--font-set`: `tools/build_letters.py` and `leafpeek minimap-font`. For a set other
    than `crossover` they write an overlay to `templates/<set>/` and leave the shared file as it is. On Windows they refuse
    without `--font-set`. `minimap-font --font-set windows` learns from Windows pictures alone: its overlay lists every shared
-   letter not learned as left out, and its gaps replace the shared ones.
+   letter not learned as left out, and its gaps replace the shared ones. `build_letters.py` refuses `--font-set windows`,
+   saying why (FreeType draws Windows' Arial like the shared letters; orchestrator, 2026-12-13), with a test.
 
    `leafpeek build-templates` writes only artwork (the status bar's digits and labels, the level's digits), so it writes the
    shared files from any computer and takes no font set (orchestrator's decision of 2026-12-13). Its help and
@@ -85,8 +86,8 @@ Done when the whole suite passes on both computers with no overlay present.
    - predicted, with `"predicted": true`: any of those 10 not yet seen, with GDI's spacing (their ink equals the shared ink);
    - `left_out`: none expected.
 
-   It is written by `tools/build_letters.py --font-set windows` from the crops, or by hand from the probe's measurements with
-   each value checked against its crop, whichever the step's record shows is simpler.
+   It is written by a scratch script through `glyphs.write_letters("names", "windows", ...)` from the crops and the probe's
+   measurements, each value checked against its crop (`build_letters.py` refuses the windows set, step 1.6).
 3. **Tests** (`tests/test_windows_fonts.py`):
    - the job crop reads "Bandit" with `windows` and not with `crossover`;
    - each row crop reads with `windows` (names "Orange Potion", "Blue Potion", "Sailor Outfit"; prices 140, 210, 149,999),

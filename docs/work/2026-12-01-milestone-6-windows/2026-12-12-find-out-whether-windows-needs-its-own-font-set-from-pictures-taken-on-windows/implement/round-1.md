@@ -191,3 +191,11 @@ Started while the task results are awaited, as the orchestrator agreed (2026-12-
   the `predicted` mark, how a recording's computer chooses the set, and shared files reaching every set.
   - It says not to run `build_letters.py` for Windows. FreeType gives the shared letters even from Windows' Arial (step 1's
     finding), so its overlay would hold only FreeType's J and undo the shared J's correction by hand.
+
+Orchestrator's rulings on this part (2026-12-13):
+1. `frames/push` is right for the gap, and the spec's capability id is corrected to match.
+2. `tools/build_letters.py` refuses `--font-set windows` itself, saying why, since a warning in the docs alone is too easy to
+   miss; the docs' sentence stays.
+   - The font set is now checked before Pillow is loaded, so the refusal needs only LeafPeek's own packages.
+   - `tests/test_font_sets.py` runs the script with `--font-set windows`: it exits with the reason, and writes nothing in the
+     templates folder.

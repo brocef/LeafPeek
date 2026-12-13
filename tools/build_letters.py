@@ -3,21 +3,19 @@
     uv run --no-project --with pillow --with numpy python tools/build_letters.py "/System/Library/Fonts/Supplemental/Arial.ttf" "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 
 Writes names.json, bold12.json, bold14.json and changes.json in leafpeek/builtin/templates. Only needed again if the game changes its font.
-With `--font-set windows` (after the two font files), it writes instead an overlay of the letters that differ from the shared ones,
-in leafpeek/builtin/templates/windows (design section 9), and leaves the shared files as they are. On Windows a font set must be
-given. Letters drawn this way are a starting point that pictures correct, as the shared ones were.
+It writes only the shared letters (`--font-set crossover`, which must be given on Windows), and refuses `--font-set windows`:
+FreeType draws Windows' own Arial like the shared letters, so a windows overlay from it would only undo the shared J's correction
+by hand (design section 9). Letters drawn this way are a starting point that pictures correct, as the shared ones were.
 """
 
 import string
 import sys
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
 sys.path.insert(0, str(Path(__file__).parent.parent))  # for leafpeek.engine.glyphs, which needs only numpy
-from leafpeek.engine.glyphs import tool_font_set, write_letters  # noqa: E402
+from leafpeek.engine.glyphs import SHARED, tool_font_set, write_letters  # noqa: E402
 
+# The font set is checked before Pillow is loaded, so that a refusal needs nothing beyond LeafPeek's own packages.
 arguments = sys.argv[1:]
 given = None
 if "--font-set" in arguments:
@@ -28,7 +26,15 @@ try:
     FONT_SET = tool_font_set(given)
 except ValueError as refusal:
     raise SystemExit(f"build_letters: {refusal}; nothing was written")
+if FONT_SET != SHARED:  # decided 2026-12-13: a warning in docs/recordings.md alone is too easy to miss
+    raise SystemExit(f"build_letters: it does not write the {FONT_SET} letters. It draws with FreeType, which draws Windows' own Arial"
+                     " like the shared letters (checked 2026-12-12), so its overlay would only undo the shared J's correction by hand."
+                     " Letters that differ on Windows are measured from Windows pictures (docs/recordings.md, \"Letters measured on"
+                     " Windows\"); nothing was written")
 REGULAR, BOLD = arguments[:2]
+
+import numpy as np  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 font = ImageFont.truetype(REGULAR, 12, layout_engine=ImageFont.Layout.BASIC)
 drawn = {}

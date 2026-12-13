@@ -1154,8 +1154,10 @@ artwork, so it never depends on the font set.
   (`leafpeek.extend.font_set()`).
 - **A reader never fails on a missing letter**: a fixed text (a job, a gain message's phrase) that the set cannot draw
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
-- **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`) take `--font-set` and write an
-  overlay for any set but `crossover`; on Windows they refuse without it. `leafpeek build-templates` writes only artwork,
+- **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`) take `--font-set`, and on Windows
+  refuse without it. `minimap-font` writes an overlay for any set but `crossover`. `build_letters.py` refuses `windows`
+  (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
+  undo the shared J's correction by hand. `leafpeek build-templates` writes only artwork,
   shared by every set, so it takes none; a change to a shared artwork file made from Windows pictures must pass the Mac
   identity check before it is merged (docs/recordings.md).
 - **What Windows draws** (2026-12-12): Windows' own GDI, asked for Arial at the game's size without smoothing, draws the

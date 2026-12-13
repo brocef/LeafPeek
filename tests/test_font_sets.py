@@ -6,6 +6,9 @@ The tests write their own templates folder, a copy of the real one with overlays
 import json
 import logging
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -284,3 +287,20 @@ def test_minimap_font_learns_another_set_from_nothing_but_its_own_overlay(templa
     glyphs.write_letters("minimap", "windows", learned, left_out_missing=True)
     font = minimap_font.start("windows")
     assert font.letters.keys() == {"A"} and font.letter_gaps == {1} and font.space_gaps == {4}
+
+
+
+def test_build_letters_refuses_the_windows_set_and_writes_nothing():
+    """FreeType draws Windows' own Arial like the shared letters, so a windows overlay from it would only undo the shared J's
+    correction by hand (decided 2026-12-13). The set is checked before Pillow is loaded, which the tests' environment lacks."""
+    def state():
+        return {p: p.stat().st_mtime_ns for p in REAL.rglob("*")}
+
+    before = state()
+    script = Path(__file__).parents[1] / "tools" / "build_letters.py"
+    done = subprocess.run([sys.executable, str(script), "Arial.ttf", "Arial Bold.ttf", "--font-set", "windows"],
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 1
+    assert "does not write the windows letters" in done.stderr and "undo the shared J's correction" in done.stderr
+    assert "nothing was written" in done.stderr
+    assert state() == before
