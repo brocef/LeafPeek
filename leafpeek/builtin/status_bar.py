@@ -5,7 +5,6 @@ It is an extension like any other. Positions are relative to the top-left corner
 
 from __future__ import annotations
 
-import json
 import re
 from functools import cache
 
@@ -13,7 +12,7 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import pictures
-from leafpeek.engine.glyphs import TEMPLATES, Font, columns
+from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 
 LABELS = {"lv": (0, 0, 27, 13), "hp": (207, -6, 18, 9), "mp": (316, -6, 19, 9), "exp": (428, -6, 21, 9)}  # x, y, width, height
@@ -125,26 +124,26 @@ class _Numbers(Reader):
         return [int(part) for part in found.groups()]
 
 
-@cache
+@per_set
 def _numbers() -> Font:
     return Font.load("numbers")
 
 
-@cache
+@per_set
 def _names() -> Font:
     letters = Font.load("names")
     return Font({c: g for c, g in letters.glyphs.items() if c.isalnum()})
 
 
-@cache
+@per_set
 def _names_folded() -> Font:
     """The names' letters without the capital I, which has exactly the pixels of a lowercase l: every I is read as l."""
     return Font({c: g for c, g in _names().glyphs.items() if c != "I"})
 
 
-@cache
+@per_set
 def _levels() -> dict[str, np.ndarray]:
-    stored = json.loads((TEMPLATES / "level.json").read_text(encoding="utf-8"))
+    stored = overlaid("level")
     return {c: np.array([[p == "#" for p in row] for row in rows]) for c, rows in stored.items()}
 
 
@@ -205,7 +204,8 @@ class Job(Reader):
         ink = _text_ink(area, "job")
         if ink is None:
             return {"job": Reading.none("covered")}
-        found = [job for job in JOBS if np.array_equal(_names().draw(job, ink.shape[1], start=4), ink)]
+        letters = _names()  # a job the font set cannot draw is not among those it can read
+        found = [job for job in JOBS if letters.can_draw(job) and np.array_equal(letters.draw(job, ink.shape[1], start=4), ink)]
         return {"job": Reading.of(found[0]) if len(found) == 1 else Reading.none("unreadable")}
 
 

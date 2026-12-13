@@ -129,7 +129,9 @@ So **Windows needs a `windows` font set**.
 6. Ordinary reading on the Mac stays identical, frame by frame, over a named list of recordings. The one allowed difference is
    a level with a 7 that now reads (review 1, change 7).
 7. The level's digit 7 from the shop capture, once the owner confirms the label.
-8. The tools that build templates take a font set and write to `templates/<set>/` (review 1, change 8).
+8. The tools that learn letters take a font set and write overlays to `templates/<set>/`. `build-templates`, which writes only
+   artwork, writes the shared files, and a change to them from Windows pictures passes the Mac identity check first (review 1,
+   change 8; the orchestrator, 2026-12-13).
 
 ## Non-goals
 
@@ -222,12 +224,17 @@ There is no detection, so nothing switches during a run, and a Mac reads with `c
 - **The rest** (`changes`, `mesos`, `counts`, `requirements`, `minimap`) is decided per file from the Windows pictures of
   step 5. A file gets an overlay only if the shared letters fail on labelled Windows pictures where the measured letters
   read. The `minimap` title is learned with `leafpeek minimap-font --font-set windows`.
-- **Tools that build templates** (`tools/build_letters.py`, `leafpeek minimap-font`, `leafpeek build-templates`) take
-  `--font-set` and write overlays to `templates/<set>/`:
+- **Tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`) take `--font-set` and write overlays to
+  `templates/<set>/`:
   - on a Mac, the shared files, as today;
-  - on Windows they refuse to run without `--font-set`, so nothing writes over the shared files from Windows pictures.
+  - on Windows they refuse to run without `--font-set`, so nothing writes over the shared letters from Windows pictures.
 
-  `build-templates --levels-only` writes level digits to the shared `level.json`, since the badge is artwork.
+  `minimap-font --font-set windows` learns from Windows pictures alone: the overlay lists every shared letter not learned as
+  left out, and its gaps replace the shared ones.
+- **`leafpeek build-templates`** writes only artwork: the status bar's digits and labels, and the level's digits. Artwork is
+  the same however the game is run, so it writes the shared files from any computer and takes no font set. Any change to a
+  shared artwork file made from Windows pictures (the 7 now, anything later) must pass the Mac identity check of criterion 6
+  before it is merged; its help and docs/recordings.md say so.
 
 ### 4. Pictures and privacy
 

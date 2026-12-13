@@ -21,7 +21,7 @@ import numpy as np
 from leafpeek.frames import pictures
 from leafpeek.builtin import minimap
 from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
-from leafpeek.engine.glyphs import columns
+from leafpeek.engine.glyphs import SHARED, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import data
 from leafpeek.tables import maps
 
@@ -138,11 +138,27 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--title", nargs=3, action="append", required=True, metavar=("RECORDING", "STREET", "NAME"),
                         help="a recording (or RECORDING:FIRST-LAST) whose frames show this title on the full minimap")
     parser.add_argument("--dry-run", action="store_true", help="say what would be learned, and write nothing")
+    parser.add_argument("--font-set", choices=("crossover", "windows"), default=None,
+                        help="which computer's letters these titles show (design section 9): the shared ones (crossover, the default on"
+                             " a Mac) or an overlay for windows, learned from Windows pictures alone; required on Windows")
+
+
+def start(font_set: str) -> minimap.TitleFont:
+    """What the learning starts from: the letters already known for this font set. Another set's letters are learned from its own
+    pictures alone, so the shared letters are not assumed to hold there; its overlay, once written, lists every shared letter
+    not learned as left out, so it gives exactly what was learned."""
+    if font_set != SHARED and not overlay_path("minimap", font_set).exists():
+        return minimap.TitleFont({}, frozenset(), frozenset())
+    return minimap.TitleFont.parse(overlaid("minimap", font_set))
 
 
 def _run(args: argparse.Namespace) -> int:
+    try:
+        font_set = tool_font_set(args.font_set)
+    except ValueError as refusal:
+        raise SystemExit(f"minimap-font: {refusal}; nothing was written")
     lines = [line for source, street, name in args.title for line in titled_lines(source, street, name)]
-    before = minimap.title_font()
+    before = start(font_set)
     font, unsettled = learn(lines, before)
     new = sorted(set(font.letters) - set(before.letters))
     print(f"letters: {len(font.letters)} ({len(new)} new: {''.join(new)})")
@@ -150,9 +166,8 @@ def _run(args: argparse.Namespace) -> int:
     if unsettled:
         print(f"not settled yet, for want of other titles: {', '.join(unsettled)}")
     if not args.dry_run:
-        import json
-        minimap.TITLE_FONT.write_text(json.dumps(font.dump(), indent=1) + "\n", encoding="utf-8")
-        print(f"wrote {minimap.TITLE_FONT}")
+        path = write_letters("minimap", font_set, font.dump(), left_out_missing=True)
+        print(f"wrote {path}")
     return 0
 
 

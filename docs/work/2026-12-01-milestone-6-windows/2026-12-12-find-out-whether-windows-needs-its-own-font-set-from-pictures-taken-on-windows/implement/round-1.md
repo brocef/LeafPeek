@@ -1,0 +1,88 @@
+# Implement, round 1: step 1, font sets in the engine, and readers that do not fail
+
+On the Windows PC. The two names tasks (`win-fonts-player-shops`, `win-fonts-gain-messages`) are being collected meanwhile;
+none of their results had arrived when this step was pushed.
+
+## What was built
+
+1. **`leafpeek/engine/glyphs.py`**
+   - `FONT_SETS = ("crossover", "windows")` and `SHARED = "crossover"`.
+   - `overlaid(name, font_set=None)`: the shared file, with `templates/<set>/<name>.json` merged over it. The overlay's
+     `letters` replace the shared ones and its `left_out` letters are removed. For a file whose letters sit under a
+     `letters` key (the minimap title), the merge happens there, and the overlay's other keys (the gaps) replace the shared
+     ones. With no set given, it uses the current set.
+   - `Font.load(name, font_set=None)` uses `overlaid`. `Font.can_draw(text)`.
+   - `per_set` is `functools.cache` (or `lru_cache(maxsize)`) with the current font set as part of the key.
+     `clear_caches()` clears them all, for tests that write their own templates.
+   - For the tools: `overlay_for` (the overlay that turns the shared file into learned letters), `write_letters` (the shared
+     file for `crossover`, an overlay otherwise, never touching the shared file then) and `tool_font_set` (refuses on Windows
+     without a set, through `leafpeek.platform.here()`).
+2. **`leafpeek/extend.py`**: `_FONT_SET`, defaulting to `crossover`, and `font_set()`, beside `from_browser()`.
+3. **`leafpeek/engine/analysis.py`**:
+   - `analyse(..., font_set="crossover")` sets the set around the readers and refuses an unknown one.
+   - A reader's exception is logged once per reader and kind of error, with the traceback ("the reader X failed (KeyError);
+     its values are given as failed, and this is said once"). The readings are still "failed".
+4. **Every loader of spec design 1's table is keyed by the set** with `per_set`:
+   - `status_bar`: `_numbers`, `_names`, `_names_folded`, `_levels` (through `overlaid("level")`);
+   - `gain_messages`: `font`, `_layouts`, `_digits`;
+   - `descriptions`: `_bold`, `_changes`, `_digits` (through `overlaid("requirements")`), `_texts`;
+   - `shop`: `digits`, `_text`;
+   - `slots`: `_digits` (through `overlaid("counts")`);
+   - `minimap`: `title_font` (through `overlaid("minimap")`).
+
+   `player_shop` and the minimap's bar reach the letters through `gain_messages.font`. The pictures of artwork (`*.png`:
+   `status_bar._label`, the finders of the shop, player shop, inventory, minimap and descriptions) stay shared and on a plain
+   `cache`.
+5. **Readers that draw a fixed text check `can_draw`.** A search for `.draw(` in `leafpeek/builtin` finds only these:
+   - `status_bar.Job`: each job word;
+   - `gain_messages._layouts`: each phrase with its `)` and digits;
+   - `gain_messages._digits`;
+   - `gain_messages._item` and `_unread`: the `)`.
+
+   A phrase or job the set cannot draw is skipped, and so it is not read. A missing digit makes no gain amount read.
+   `gain_messages.font` removes the capital I with `pop`, so a set that leaves out I does not fail.
+   - The minimap's map names are not drawn: titles are matched against the map table through the title font's letters
+     (`fitting`), and the bar's through `font().texts`. So a missing letter there gives no reading rather than an error, and
+     needs no check.
+6. **Tools.**
+   - `tools/build_letters.py` and `leafpeek minimap-font` take `--font-set`. They write through `write_letters`, and refuse on
+     Windows without a set. On Windows, `build_letters.py` without `--font-set` refused with "nothing was written", run with
+     only Pillow and NumPy.
+   - `minimap-font --font-set windows` starts from that set's own overlay, or from nothing; the overlay lists every shared
+     letter not learned as left out.
+   - **`leafpeek build-templates` takes no font set** (orchestrator's decision of 2026-12-13, asked from this step). It writes
+     only artwork (the status bar's digits and labels, the level's digits), which is the same however the game is run, so it
+     writes the shared files from any computer. Its help and docs/recordings.md ("A new level digit", step 4) say that any
+     change to a shared artwork file made from Windows pictures, the 7 included, must pass the Mac identity check before it is
+     merged. Plan step 1.6, spec design 3 and spec goal 8 now say this.
+
+## Tests
+
+`tests/test_font_sets.py`, 24 tests, using a copy of the templates folder with overlays made by each test:
+- merging, and the overlay made from learned letters, both ways;
+- loading per set, a shared correction reaching both sets, the current set as the default;
+- `can_draw`; an unknown set refused;
+- **switching reaches every loader:** an overlay changing one letter of each of `names`, `numbers`, `level`, `bold12`,
+  `bold14`, `changes`, `requirements`, `mesos`, `counts` and `minimap`. Reading crossover, windows, then crossover gives
+  every loader's own result each time;
+- the text caches (`shop._text`, `descriptions._texts`) kept apart by set;
+- the job with `z` left out (Wizard is skipped and Bandit still reads) and with `d` left out (no job, no error, nothing
+  logged) on the committed `level-41` crop;
+- the gain phrases without `v`, without `)`, and without a `7`;
+- a failing reader logged once over three frames;
+- the set visible to a reader only during `analyse`;
+- the tools' refusal on Windows, `write_letters` leaving the shared file alone, and `minimap-font`'s start for windows.
+
+Each was checked against a change that should make it fail:
+- the counts cache back on a plain `cache`: the switching test fails;
+- the job reader without `can_draw`: both job tests fail;
+- the gain layouts without `can_draw`: the phrase test fails.
+
+## Checks
+
+- **The whole suite** on Windows, in a hidden console of its own: 2081 passed, 247 skipped (4 minutes 19 seconds). The one
+  OpenCV message ("IHDR chunk shall be first") comes from a test that reads a broken PNG on purpose, as before.
+- **check-rules**: exits 0.
+- **`leafpeek read` on the shop capture** reads as before, with the level and job unknown. Nothing chooses the windows set
+  yet (step 3), and there is no overlay (step 2).
+- **The Mac identity check's "before" run** is the orchestrator's, at the commit before this one (61f5afe), on the Mac.

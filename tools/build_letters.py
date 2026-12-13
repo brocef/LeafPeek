@@ -3,9 +3,11 @@
     uv run --no-project --with pillow --with numpy python tools/build_letters.py "/System/Library/Fonts/Supplemental/Arial.ttf" "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 
 Writes names.json, bold12.json, bold14.json and changes.json in leafpeek/builtin/templates. Only needed again if the game changes its font.
+With `--font-set windows` (after the two font files), it writes instead an overlay of the letters that differ from the shared ones,
+in leafpeek/builtin/templates/windows (design section 9), and leaves the shared files as they are. On Windows a font set must be
+given. Letters drawn this way are a starting point that pictures correct, as the shared ones were.
 """
 
-import json
 import string
 import sys
 from pathlib import Path
@@ -13,7 +15,22 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-font = ImageFont.truetype(sys.argv[1], 12, layout_engine=ImageFont.Layout.BASIC)
+sys.path.insert(0, str(Path(__file__).parent.parent))  # for leafpeek.engine.glyphs, which needs only numpy
+from leafpeek.engine.glyphs import tool_font_set, write_letters  # noqa: E402
+
+arguments = sys.argv[1:]
+given = None
+if "--font-set" in arguments:
+    at = arguments.index("--font-set")
+    given = arguments[at + 1] if at + 1 < len(arguments) else ""
+    del arguments[at:at + 2]
+try:
+    FONT_SET = tool_font_set(given)
+except ValueError as refusal:
+    raise SystemExit(f"build_letters: {refusal}; nothing was written")
+REGULAR, BOLD = arguments[:2]
+
+font = ImageFont.truetype(REGULAR, 12, layout_engine=ImageFont.Layout.BASIC)
 drawn = {}
 for c in string.ascii_letters + string.digits + "()+.,'-:&%!/":
     picture = Image.new("1", (40, 30))
@@ -33,15 +50,13 @@ for c, d in drawn.items():
 out["A"].update(before=1, after=1)  # the game's spacing (checked on "PARTY", "Avenger" and "Avarice", 2026-12-03)
 out["V"].update(before=0, after=1)  # the game draws it a column further right, same advance (checked on "Bronze Viking Helm", 2026-12-06)
 out["f"]["rows"][0] = "..#."  # the game draws one pixel here, not two (checked on "for", 2026-12-03)
-TEMPLATES = Path(__file__).parent.parent / "leafpeek/builtin/templates"
-target = TEMPLATES / "names.json"
-target.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+target = write_letters("names", FONT_SET, out)
 print(f"{len(out)} characters, {rows[-1] - rows[0] + 1} rows tall, written to {target}")
 
 # The bold letters are smoothed, in 17 steps. Only the pixels that a letter covers fully have exactly the text's colour, so only those are kept.
 for name, file, size, characters in (("bold12", 2, 12, string.ascii_letters + string.digits + "()+.,'-:&%!/"), ("bold14", 2, 14, string.ascii_letters + string.digits + "()+.,'-:&%!/"),
                                      ("changes", 1, 11, string.digits + "+-")):
-    font = ImageFont.truetype(sys.argv[file], size, layout_engine=ImageFont.Layout.BASIC)
+    font = ImageFont.truetype((REGULAR, BOLD)[file - 1], size, layout_engine=ImageFont.Layout.BASIC)
     drawn = {}
     for c in characters:
         picture = Image.new("L", (50, 40))
@@ -57,4 +72,4 @@ for name, file, size, characters in (("bold12", 2, 12, string.ascii_letters + st
             left, right = columns[0], columns[-1] + 1
             out[c] = {"rows": ["".join("#" if p else "." for p in row[left:right]) for row in d[rows[0]:rows[-1] + 1]],
                       "before": int(left - 10), "after": round(font.getlength(c)) - int(right - 10)}
-    (TEMPLATES / f"{name}.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    write_letters(name, FONT_SET, out)

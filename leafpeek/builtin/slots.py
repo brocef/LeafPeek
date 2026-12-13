@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-import json
-from functools import cache
 
 import cv2
 import numpy as np
 
 from leafpeek.engine.colours import brightness, snapped
-from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.glyphs import overlaid, per_set
 from leafpeek.extend import from_browser
 
 SIZE = 32  # of a slot in the inventory
@@ -36,11 +34,11 @@ NEAR_FILL = 32  # part of a digit beside a count: each pixel this near its row's
 COOLDOWN_TIMES, COOLDOWN_PLUS, EDGE = 0.468, np.array([0, 18, 27]), 2
 
 
-@cache
+@per_set
 def _digits() -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """Each digit's inside, and its outline, which is a pixel larger on every side."""
     found = {}
-    for digit, rows in json.loads((TEMPLATES / "counts.json").read_text(encoding="utf-8")).items():
+    for digit, rows in overlaid("counts").items():
         inside = np.pad(np.array([[p == "#" for p in row] for row in rows]), 1)
         around = np.roll(inside, 1, 0) | np.roll(inside, -1, 0) | np.roll(inside, 1, 1) | np.roll(inside, -1, 1)
         found[digit] = inside, around & ~inside

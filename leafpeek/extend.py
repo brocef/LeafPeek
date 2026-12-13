@@ -26,6 +26,16 @@ def from_browser() -> bool:
     return _BROWSER.get()
 
 
+_FONT_SET: ContextVar[str] = ContextVar("leafpeek_font_set", default="crossover")
+
+
+def font_set() -> str:
+    """The font set for the text the operating system draws in the picture being read: "crossover" (the Mac's) or "windows"
+    (design section 9). The program that supplies the pictures says so (`analyse(..., font_set=...)`); outside a call of
+    `analyse` it is "crossover". A cached function must not depend on it unless it is part of the cache's key."""
+    return _FONT_SET.get()
+
+
 @dataclass(frozen=True)
 class Reading:
     """A value read from a frame, or None and the reason there is none. Readers never guess.

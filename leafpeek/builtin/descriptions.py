@@ -5,16 +5,15 @@ The background is dark but see-through, so only pixels that have exactly a text'
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
-from functools import cache, lru_cache
+from functools import cache
 
 import numpy as np
 
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine.find import Finder
-from leafpeek.engine.glyphs import TEMPLATES, Font, Glyph, columns
+from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 from leafpeek.tables import items
 
@@ -71,21 +70,21 @@ def _dot() -> Finder:
     return Finder(np.where(shape[..., None], DOT, 0).astype(np.uint8), shape)
 
 
-@cache
+@per_set
 def _bold(size: int) -> Font:
     letters = Font.load(f"bold{size}")
     letters.glyphs[" "] = Glyph(np.zeros((next(iter(letters.glyphs.values())).ink.shape[0], 0), bool), 0, {12: 3, 14: 4}[size])
     return letters
 
 
-@cache
+@per_set
 def _changes() -> Font:
     return Font.load("changes")
 
 
-@cache
+@per_set
 def _digits() -> dict[bytes, str]:
-    stored = json.loads((TEMPLATES / "requirements.json").read_text(encoding="utf-8"))
+    stored = overlaid("requirements")
     shapes = {digit: np.array([[p == "#" for p in row] for row in rows]) for digit, rows in stored.items()}
     return {shape[:, shape.any(axis=0)].tobytes(): digit for digit, shape in shapes.items()}
 
@@ -94,7 +93,7 @@ def _is(area: np.ndarray, *colours: tuple[int, int, int]) -> np.ndarray:
     return np.any([(area == colour).all(axis=-1) for colour in colours], axis=0)
 
 
-@lru_cache(maxsize=256)
+@per_set(maxsize=256)
 def _texts(which: int, ink: bytes, width: int) -> tuple[str, ...]:
     """Every text with this ink, in the bold letters of this size (12 or 14), the small digits (11) or the plain letters (0). Descriptions stay for many pictures, so the last texts are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)

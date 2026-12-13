@@ -11,7 +11,6 @@ A title is given only when it is read exactly and is in the table of the game's 
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -23,7 +22,7 @@ import numpy as np
 from leafpeek.frames import pictures
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.find import Finder
-from leafpeek.engine.glyphs import TEMPLATES, columns
+from leafpeek.engine.glyphs import TEMPLATES, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 from leafpeek.tables import maps
 
@@ -229,14 +228,14 @@ class TitleFont:
                 "letters": {c: ["".join("#" if p else "." for p in row) for row in g] for c, g in sorted(self.letters.items())}}
 
 
-TITLE_FONT = TEMPLATES / "minimap.json"
+TITLE_FONT = TEMPLATES / "minimap.json"  # the shared title letters; a font set's overlay is merged over them (engine/glyphs.py)
 
 
-@cache
+@per_set
 def title_font() -> TitleFont:
     if not TITLE_FONT.exists():
         return TitleFont({}, frozenset(), frozenset())
-    return TitleFont.parse(json.loads(TITLE_FONT.read_text(encoding="utf-8")))
+    return TitleFont.parse(overlaid("minimap"))
 
 
 def title_lines(area: np.ndarray, x: int, y: int) -> tuple[np.ndarray, np.ndarray] | None:

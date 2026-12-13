@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from functools import cache, lru_cache
+from functools import cache
 from itertools import pairwise
 
 import cv2
@@ -19,7 +19,7 @@ from leafpeek.builtin import slots
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
-from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns
+from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import items
 
@@ -69,7 +69,7 @@ def _coin() -> Finder:
     return Finder(pictures.read(str(TEMPLATES / "shop.png")))
 
 
-@cache
+@per_set
 def digits() -> Font:
     return Font.load("mesos")
 
@@ -85,7 +85,7 @@ class ShopWindow(PanelDefinition):
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1]) if len(found) == 1 else Reading.none("not_open")
 
 
-@lru_cache(maxsize=256)
+@per_set(maxsize=256)
 def _text(ink: bytes, width: int) -> str | None:
     """The only text with this ink, or None. The rows rarely change, so the last texts are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)

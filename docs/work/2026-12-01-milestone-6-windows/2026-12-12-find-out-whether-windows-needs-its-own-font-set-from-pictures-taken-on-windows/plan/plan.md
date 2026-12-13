@@ -51,9 +51,15 @@ and `>`, and party EXP, are not needed for step 2: a letter not seen by then is 
    the step's record).
 5. **`analysis._read`** logs a reader's exception once per reader and kind of error, with the traceback, and still returns
    "failed".
-6. **Tools that build templates** take `--font-set`: `tools/build_letters.py`, `leafpeek minimap-font` and
-   `leafpeek build-templates` (all but `--levels-only`). For a set other than `crossover` they write an overlay to
-   `templates/<set>/`; on Windows they refuse without `--font-set`.
+6. **Tools that learn letters** take `--font-set`: `tools/build_letters.py` and `leafpeek minimap-font`. For a set other
+   than `crossover` they write an overlay to `templates/<set>/` and leave the shared file as it is. On Windows they refuse
+   without `--font-set`. `minimap-font --font-set windows` learns from Windows pictures alone: its overlay lists every shared
+   letter not learned as left out, and its gaps replace the shared ones.
+
+   `leafpeek build-templates` writes only artwork (the status bar's digits and labels, the level's digits), so it writes the
+   shared files from any computer and takes no font set (orchestrator's decision of 2026-12-13). Its help and
+   docs/recordings.md say that any change to a shared artwork file made from Windows pictures, the 7 included, must pass the
+   Mac identity check (step 4) before it is merged.
 7. **Tests**, in `tests/test_font_sets.py` and the readers' own tests:
    - the overlay merge: replaced, left out, and a shared correction reaching both sets;
    - `can_draw`;

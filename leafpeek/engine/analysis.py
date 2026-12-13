@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -9,7 +10,11 @@ import cv2
 import numpy as np
 
 from leafpeek import extend
+from leafpeek.engine.glyphs import FONT_SETS
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading
+
+log = logging.getLogger("leafpeek")
+_told: set[tuple[str, str]] = set()  # (reader, kind of error) already logged: a reader that fails does so on every frame
 
 
 def _locate(panel: PanelDefinition, pixels: np.ndarray) -> PanelPlace | Reading:
@@ -45,7 +50,11 @@ def _read(reader: Reader, panels: dict[str, PanelDefinition], places: dict[str, 
         if x < 0 or y < 0 or y + height > pixels.shape[0] or x + width > pixels.shape[1]:
             return {name: Reading.none("off_screen") for name in reader.produces}
         found = dict(reader.read(pixels[y:y + height, x:x + width]))
-    except Exception:  # an extension's mistake must not stop the others
+    except Exception as error:  # an extension's mistake must not stop the others
+        told = (str(getattr(reader, "name", type(reader).__name__)), type(error).__name__)
+        if told not in _told:
+            _told.add(told)
+            log.exception("the reader %s failed (%s); its values are given as failed, and this is said once", *told)
         found = {}
     return {name: found[name] if isinstance(found.get(name), Reading) else Reading.none("failed") for name in reader.produces}
 
@@ -141,14 +150,19 @@ def panels_by_name(extensions: Iterable[Extension]) -> dict[str, PanelDefinition
     return panels
 
 
-def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False) -> dict[str, Reading]:
+def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None = None, browser: bool = False,
+            font_set: str = "crossover") -> dict[str, Reading]:
     """Every value the extensions produce. All of them describe this one frame. `areas` is filled with where each reader looked, when its panel was found.
     Extensions always see the interface at its normal size. The areas are at the given picture's own coordinates. `browser` says that the
-    picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it."""
-    token = extend._BROWSER.set(browser)
+    picture came through a browser's screen sharing; extensions can ask `leafpeek.extend.from_browser()` while they read it. `font_set`
+    is the letters of the text the operating system draws there (design section 9); extensions ask `leafpeek.extend.font_set()`."""
+    if font_set not in FONT_SETS:
+        raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
+    token, letters = extend._BROWSER.set(browser), extend._FONT_SET.set(font_set)
     try:
         return _analyse(pixels, extensions, areas, browser)
     finally:
+        extend._FONT_SET.reset(letters)
         extend._BROWSER.reset(token)
 
 

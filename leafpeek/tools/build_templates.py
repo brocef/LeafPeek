@@ -173,7 +173,14 @@ def _build(frames: list[str]) -> int:
     return 0
 
 
+ARTWORK = ("Everything this writes is the game's artwork (the status bar's digits, its labels and the level badge's digits), which is"
+           " the same however the game is run, so it writes the shared files from any computer and takes no font set (design section"
+           " 9). A change to these files made from Windows pictures must pass the Mac identity check (docs/recordings.md, \"A new"
+           " level digit\") before it is merged.")
+
+
 def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.epilog = ARTWORK
     parser.add_argument("--levels-only", action="store_true",
                         help="only add the level digits these frames show to the stored ones; frames of a doubled interface are halved")
     parser.add_argument("frames", nargs="+", metavar="RECORDING:FRAME", help="labelled frames, for example m0-smoke:000001")

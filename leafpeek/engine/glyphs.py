@@ -7,15 +7,137 @@ check how it ends (for example with a closing bracket), and give `start` so that
 
 from __future__ import annotations
 
+import functools
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from leafpeek import extend
+
 TEMPLATES = Path(__file__).parent.parent / "builtin" / "templates"
+
+# Text the operating system draws looks different depending on how the game is run (design section 9). The files in TEMPLATES
+# are the `crossover` set (the Mac's, learned from CrossOver pictures) and everything shared. Another set keeps, in
+# TEMPLATES / <set> / <name>.json, an overlay of only the letters that differ there:
+#     {"letters": {letter: entry, ...}, "left_out": [letter, ...]}
+# Its letters replace the shared file's, and the left-out ones are removed, so a later correction to the shared file reaches
+# every set. An entry may carry "predicted": true, for spacing taken from Windows' own drawing until a picture measures it.
+# A file whose letters sit under a "letters" key (the minimap title) is overlaid there, and the overlay's other keys
+# replace the shared file's.
+FONT_SETS = ("crossover", "windows")
+SHARED = "crossover"
+
+
+def current_set() -> str:
+    """The font set of the picture being read (`leafpeek.extend.font_set`)."""
+    return extend.font_set()
+
+
+def overlay_path(name: str, font_set: str) -> Path:
+    return TEMPLATES / font_set / f"{name}.json"
+
+
+def overlaid(name: str, font_set: str | None = None) -> dict[str, Any]:
+    """The template file `name` for a font set: the shared file, with the set's overlay merged over it when it has one."""
+    font_set = current_set() if font_set is None else font_set
+    if font_set not in FONT_SETS:
+        raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
+    data = json.loads((TEMPLATES / f"{name}.json").read_text(encoding="utf-8"))
+    path = overlay_path(name, font_set)
+    if font_set == SHARED or not path.exists():
+        return data
+    overlay = json.loads(path.read_text(encoding="utf-8"))
+    return merged(data, overlay)
+
+
+def merged(shared: dict[str, Any], overlay: Mapping[str, Any]) -> dict[str, Any]:
+    """`shared` with an overlay's letters in place of its own and its left-out letters removed."""
+    nested = "letters" in shared
+    letters = dict(shared["letters"] if nested else shared)
+    letters.update(overlay.get("letters", {}))
+    for c in overlay.get("left_out", ()):
+        letters.pop(c, None)
+    if not nested:
+        return letters
+    rest = {key: value for key, value in overlay.items() if key not in ("letters", "left_out")}
+    return {**shared, **rest, "letters": letters}
+
+
+def overlay_for(shared: Mapping[str, Any], learned: Mapping[str, Any], left_out_missing: bool) -> dict[str, Any]:
+    """The overlay that turns `shared` into `learned`: the letters that differ, and, with `left_out_missing`, the shared letters
+    that `learned` lacks as left out. For a file whose letters sit under a "letters" key, `learned`'s other keys go in the
+    overlay as they are. `merged(shared, overlay_for(shared, learned, True))` is `learned`."""
+    nested = "letters" in shared
+    old, new = (shared["letters"], learned["letters"]) if nested else (shared, learned)
+    overlay: dict[str, Any] = {"letters": {c: entry for c, entry in new.items() if old.get(c) != entry}}
+    if left_out_missing:
+        overlay["left_out"] = sorted(c for c in old if c not in new)
+    if nested:
+        overlay.update({key: value for key, value in learned.items() if key != "letters"})
+    return overlay
+
+
+def write_letters(name: str, font_set: str, learned: Mapping[str, Any], left_out_missing: bool = False) -> Path:
+    """Writes a font's letters for a font set: the shared file itself for the shared set, and otherwise that set's overlay
+    against the shared file, which is never changed then. Returns the path written."""
+    if font_set not in FONT_SETS:
+        raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
+    if font_set == SHARED:
+        path, content = TEMPLATES / f"{name}.json", dict(learned)
+    else:
+        shared = json.loads((TEMPLATES / f"{name}.json").read_text(encoding="utf-8"))
+        path, content = overlay_path(name, font_set), overlay_for(shared, learned, left_out_missing)
+        path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
+    return path
+
+
+def tool_font_set(given: str | None) -> str:
+    """The font set a tool that learns letters writes: the one given, or on a Mac the shared set. On Windows a set must be
+    given, so that letters measured from Windows pictures never replace the shared ones by mistake."""
+    if given is not None:
+        if given not in FONT_SETS:
+            raise ValueError(f"unknown font set {given!r}; known: {', '.join(FONT_SETS)}")
+        return given
+    from leafpeek import platform  # only the tools need to know where they run
+
+    if platform.here() == "windows":
+        raise ValueError("on Windows, say which font set the letters are for with --font-set (windows, for letters measured"
+                         " from Windows pictures)")
+    return SHARED
+
+
+def per_set(function: Callable | None = None, *, maxsize: int | None = None) -> Callable:
+    """Like `functools.cache` (or `lru_cache(maxsize)`), but with the current font set as part of the key, for anything made
+    from templates that a font set can change. Inside, `Font.load` and `overlaid` use the same current set."""
+
+    def wrap(function: Callable) -> Callable:
+        @functools.lru_cache(maxsize=maxsize)
+        def of(font_set: str, *args: Any) -> Any:
+            return function(*args)
+
+        @functools.wraps(function)
+        def cached(*args: Any) -> Any:
+            return of(current_set(), *args)
+
+        cached.cache_clear = of.cache_clear  # type: ignore[attr-defined]
+        _CACHES.append(of)
+        return cached
+
+    return wrap(function) if function is not None else wrap
+
+
+_CACHES: list = []  # every cache `per_set` made
+
+
+def clear_caches() -> None:
+    """Forgets everything `per_set` caches, for when the template files change (tests that write their own)."""
+    for cache in _CACHES:
+        cache.cache_clear()
 
 
 SPACE = 3  # columns, for Arial at 12 pixels
@@ -39,8 +161,14 @@ class Font:
                     for c, g in data.items()})
 
     @classmethod
-    def load(cls, name: str) -> Font:
-        return cls.parse(json.loads((TEMPLATES / f"{name}.json").read_text(encoding="utf-8")))
+    def load(cls, name: str, font_set: str | None = None) -> Font:
+        """The font `name` of a font set (by default the current one), with the set's overlay merged over the shared file."""
+        return cls.parse(overlaid(name, font_set))
+
+    def can_draw(self, text: str) -> bool:
+        """Whether every character of the text other than a space is in the font. A reader that draws a fixed text checks
+        this first: a font set may leave a letter out, and drawing it would fail."""
+        return all(c == " " or c in self.glyphs for c in text) and any(c != " " for c in text)
 
     def draw(self, text: str, width: int | None = None, start: int | None = None) -> np.ndarray:
         """The text's ink. Letters may overlap or touch, as the game's do. A space is 3 columns, unless the font has its own. With `width`, the picture is

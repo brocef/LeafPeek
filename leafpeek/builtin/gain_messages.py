@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from functools import cache
 from itertools import product
 
 import numpy as np
 
 from leafpeek.builtin.status_bar import MATCH, NEAR, _find, expected_place, find_above_black_bar
-from leafpeek.engine.glyphs import SPACE, Font, Glyph
+from leafpeek.engine.glyphs import SPACE, Font, Glyph, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 from leafpeek.tables import items
 
@@ -62,12 +61,12 @@ def _right_edge(pixels: np.ndarray) -> int:
     return width
 
 
-@cache
+@per_set
 def font() -> Font:
     """The letters with a space, and without the capital I, which looks exactly like a lowercase l."""
     letters = Font.load("names")
     letters.glyphs[" "] = Glyph(np.zeros((ROWS, 0), bool), 0, SPACE)
-    del letters.glyphs["I"]
+    letters.glyphs.pop("I", None)
     return letters
 
 
@@ -126,10 +125,13 @@ class _Layout:
     first_digit: int
 
 
-@cache
+@per_set
 def _layouts() -> tuple[_Layout, ...]:
+    """Each phrase's place for each number of digits. A phrase the font set cannot draw is left out, so its lines are not read."""
     found = []
     for kind, phrase in PHRASES.items():
+        if not font().can_draw(phrase + ")0"):
+            continue
         for digits in range(1, 8):
             first = WIDTH - font().advance(")") - digits * font().advance("0")
             ink = font().draw(phrase, width=WIDTH, start=first - font().advance(phrase)) | font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
@@ -137,9 +139,9 @@ def _layouts() -> tuple[_Layout, ...]:
     return tuple(found)
 
 
-@cache
+@per_set
 def _digits() -> dict[str, np.ndarray]:
-    return {c: font().draw(c, width=font().advance(c), start=0) for c in "0123456789"}
+    return {c: font().draw(c, width=font().advance(c), start=0) for c in "0123456789" if font().can_draw(c)}
 
 
 def _in_range(pixels: np.ndarray, colour: np.ndarray, strength: float) -> np.ndarray:
@@ -166,7 +168,7 @@ def _phrase(line: np.ndarray) -> GainLine | None:
     for i in range(layout.digits):
         cell = ink[:, layout.first_digit + i * wide:layout.first_digit + (i + 1) * wide]
         costs = sorted((2 * int((d & ~cell).sum()) + int((cell & ~d).sum()), c) for c, d in _digits().items())
-        if costs[0][0] > 6 or costs[1][0] - costs[0][0] < 3:
+        if len(costs) < 10 or costs[0][0] > 6 or costs[1][0] - costs[0][0] < 3:  # a digit the font set lacks could be any
             return None
         amount += costs[0][1]
     return GainLine(layout.kind, int(amount), strength=float(strength))
@@ -174,6 +176,8 @@ def _phrase(line: np.ndarray) -> GainLine | None:
 
 def _item(line: np.ndarray) -> GainLine | None:
     """An item line, read letter by letter. Every pixel of its ink must be explained."""
+    if not font().can_draw(")"):
+        return None
     bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
     top = line[bracket][:, 1:].min() / 255
     for colour in COLOURS if top >= FAINTEST else ():
@@ -195,6 +199,8 @@ def _item(line: np.ndarray) -> GainLine | None:
 def _unread(line: np.ndarray) -> bool:
     """Whether a line that was not read ends in a fresh bracket, as every message LeafPeek reads does: a message of another kind, or one
     it could not read."""
+    if not font().can_draw(")"):
+        return False
     bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
     top = line[bracket][:, 1:].min() / 255
     return top >= FRESH and any(_in_range(line, colour, top)[bracket].all() and not _in_range(line, colour, top)[_shadow(bracket)].any() for colour in COLOURS)

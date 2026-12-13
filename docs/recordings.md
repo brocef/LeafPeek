@@ -205,3 +205,8 @@ When the level shows a digit LeafPeek has no picture of yet, the level cannot be
    when the badge is an exact double. It refuses a digit that differs from one already stored, and when anything is wrong it
    says what in one line and writes nothing.
 3. Keep the recording, with the category `new-level-digit`, since the template came from it.
+4. The level's digits are artwork, the same however the game is run, so `build-templates` writes the shared files from any
+   computer and takes no font set. A digit added from Windows pictures (or any other change to a shared artwork file made from
+   them) must pass the Mac identity check before it is merged: the readers, run with every built-in extension over the Mac's
+   named recordings before and after, give the same values and reasons frame by frame, except levels that now read with the
+   new digit.
