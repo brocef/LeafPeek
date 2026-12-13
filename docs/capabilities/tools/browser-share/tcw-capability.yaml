@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 name: Share the game from a browser once, and read it with LeafPeek's readers started and stopped as often as needed
 Status: Supported
-Gaps: This computer only, and tried with Chrome on Mac. No overlay is drawn from a browser's pictures.
+Gaps: This computer only, and tried with Chrome on Mac. No overlay is drawn from a browser's pictures. A browser's pictures cannot say which computer they come from, so text the operating system draws is read with the Mac's letters unless the font_set setting says otherwise.
 Subject:
 - leafpeek.taxonomy/frame-streaming

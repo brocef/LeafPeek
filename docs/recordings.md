@@ -210,3 +210,31 @@ When the level shows a digit LeafPeek has no picture of yet, the level cannot be
    them) must pass the Mac identity check before it is merged: the readers, run with every built-in extension over the Mac's
    named recordings before and after, give the same values and reasons frame by frame, except levels that now read with the
    new digit.
+
+## Letters measured on Windows
+
+The text the operating system draws (names, jobs, prices, gain messages, the minimap's title) looks different when the game
+runs on Windows, so LeafPeek keeps a `windows` font set beside the shared one (design section 9). Its files are overlays in
+`leafpeek/builtin/templates/windows/`. Each holds only the letters that differ from the shared file, and those that Windows
+does not have.
+
+- **Measure them only from Windows pictures**: recordings or captures made on Windows, losslessly, never the game's JPEG
+  screenshots. A collection task for them says `platform: windows`.
+- **The tools that learn letters say which set they write.** On Windows they refuse without `--font-set`, so that Windows
+  pictures never change the Mac's letters by mistake:
+
+  ```bash
+  .venv/bin/leafpeek minimap-font --font-set windows ...
+  ```
+
+  With `--font-set windows`, `minimap-font` starts from the windows overlay alone (or from nothing), and lists every shared
+  letter it did not learn as left out. On a Mac without `--font-set`, or anywhere with `--font-set crossover`, they write the
+  shared files as before. `build_letters.py` draws with FreeType, which gives the shared letters even from Windows' own Arial
+  (checked 2026-12-12). Its windows overlay would hold only the J, undoing the shared J's correction by hand, so do not run it
+  for Windows: the differing letters are measured from pictures.
+- **A letter whose spacing was predicted** (from Windows' own drawing of Arial) rather than seen in a picture is marked
+  `"predicted": true` in the overlay, until a picture shows it.
+- **Reading a recording** uses the letters of the computer it was made on (its header's `platform`). `--font-set` on
+  `leafpeek read` or `events` forces a set, for example to compare the two.
+- **Shared files.** A change to a shared file (such as a corrected letter) reaches every set. Artwork has no Windows copy:
+  see "A new level digit", step 4.

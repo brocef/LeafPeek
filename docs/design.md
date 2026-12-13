@@ -1138,10 +1138,32 @@ This matters for every text reader. It was found by looking at the installed Mac
    the game is run**, not just on which operating system the player uses. Mac players also use Whisky (another
    Wine-based tool, font substitutions not yet checked) or Parallels (real Windows, so real Arial).
 
-The framework therefore keeps several **font sets** for system-drawn text, such as `crossover` and `windows`,
-and **detects which one applies from the frames**: it tries each font set on the character name in the status
-bar and keeps the one that reads it cleanly. A setting can force a particular font set. Artwork templates are
-shared by every font set. Display-mode detection uses only artwork, so it never depends on the font set.
+The framework therefore keeps several **font sets** for system-drawn text: `crossover` (the shared files, measured on a
+Mac) and `windows` (decided 2026-12-13). Artwork templates are shared by every font set. Display-mode detection uses only
+artwork, so it never depends on the font set.
+
+- **Which set reads a picture** follows the computer the pictures come from (`pictures_from`, section 5.5): a Mac's or an
+  unknown computer's are read with `crossover`, Windows' with `windows`. The core's `font_set` setting (`auto`, `crossover`
+  or `windows`) can force one, and `leafpeek read`, `events`, `run` and `doctor` take `--font-set`. Nothing is detected from
+  the pictures yet, so pushed pictures and a browser's sharing are read with `crossover`. Detecting the set from text known
+  in advance is a later item (2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew).
+- **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
+  (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a
+  shared letter so reaches every set. A letter may be marked `predicted` when its spacing comes from a prediction rather than
+  a picture. Every cache of letters is kept per set, and `analyse(..., font_set=...)` says which set a picture is read with
+  (`leafpeek.extend.font_set()`).
+- **A reader never fails on a missing letter**: a fixed text (a job, a gain message's phrase) that the set cannot draw
+  (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
+- **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`) take `--font-set` and write an
+  overlay for any set but `crossover`; on Windows they refuse without it. `leafpeek build-templates` writes only artwork,
+  shared by every set, so it takes none; a change to a shared artwork file made from Windows pictures must pass the Mac
+  identity check before it is merged (docs/recordings.md).
+- **What Windows draws** (2026-12-12): Windows' own GDI, asked for Arial at the game's size without smoothing, draws the
+  plain letters as the game shows them on Windows, except the `f`'s hook. So GDI predicts a letter's spacing, never its
+  shape: shapes are measured from pictures. Of GDI's letters against the shared `names` letters, 62 are the same, 12 differ
+  only in spacing, and the d and f in shape; the game's own f on Windows is the shared one. The game's smoothed bold text (item names in descriptions) matches neither GDI nor FreeType's
+  Arial on Windows, so its letters are learned from pictures in their own item
+  (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
@@ -1175,7 +1197,8 @@ look wider.
   screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
   they are **never** used to build templates.
 - **Extensions ship their own templates** inside their own package, in the same format, and refer to built-in
-  templates (digits, letters) by name rather than copying them.
+  templates (digits, letters) by name rather than copying them. Gap: an extension's own templates for text the operating
+  system draws are not kept per font set (section 9); only the built-in ones are.
 - Templates are kept as small as possible: single characters and small anchors. They are pieces of Nexon's
   artwork, so the repository holds only what is needed to read the screen.
 
@@ -1346,10 +1369,13 @@ under `settings:` in its `plugin.yaml`, each with a type, default and descriptio
 defaults when first made and a comment above each setting: `settings/core.yaml` and `settings/plugins/<name>.yaml` in the LeafPeek
 folder for `leafpeek run`, or in the player's folder for a host on a server, where settings marked `local` are left out. The host
 checks every value, notices a player's change to a file within about 3 seconds, passes a plugin its settings, and takes a display's
-`setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. Every plugin has
+`setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. A file missing a
+setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
+is reset to its default then. Every plugin has
 `started` (whether it starts with LeafPeek, written only when the player turns it on or off) and `shown`. The text size and the
 Capture delay are the core's settings, and so are `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
-recordings and debug pictures by itself. The core's `data_folder` setting can put the data folder (what is collected) somewhere
+recordings and debug pictures by itself, and `font_set`, which chooses the letters for the text the operating system draws
+(section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its

@@ -155,3 +155,39 @@ step 2, from the committed crops: a whole frame of the capture cannot be committ
 - **check-rules**: exits 0.
 - **`leafpeek read` on the shop capture**: the same line with `auto` (windows, from its header) and with `--font-set crossover`,
   as there is no overlay yet.
+
+## The settings file is saved again at the first start
+
+A settings file that lacks a setting is saved again at start, with valid values for all of them. That is existing behaviour
+(`settings.File.open`). Adding `font_set` makes every player's `core.yaml` lack one, so on the first start after this change,
+any unusable value in it (say `text_size: "big"`) is reset to its default rather than left in the file and reported each
+time. It is reported once, at that start. Design section 12.5 now says this (orchestrator, 2026-12-13), and that `font_set`
+is a core setting.
+
+# Step 7, the parts that need no results
+
+Started while the task results are awaited, as the orchestrator agreed (2026-12-13).
+
+- **Design section 9**: the sentence saying the set is detected by trying each on the character name is rewritten. The set
+  follows the computer the pictures come from, or the setting, and detection is the later item
+  `2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew`.
+  It then adds:
+  - the overlays, `can_draw`, and the tools' `--font-set`;
+  - what GDI showed (spacing yes, shape no; 62, 12 and 2 letters);
+  - that the smoothed bold text matches neither GDI nor FreeType, with the bold letters' item.
+
+  The list of overlays that exist, and what each changes, is added when step 5 is done.
+- **Design section 10**: the gap that an extension's own templates for system-drawn text are not kept per font set.
+- **Design section 12.5**: the settings file saved again at start (above), and `font_set` among the core's settings.
+- **Capabilities**:
+  - `frames/push` and `tools/browser-share` gain "read with the Mac's letters unless the `font_set` setting says otherwise".
+    The spec names `apps/frames`, which is "Missing" (receiving whole frames from an app), so the gap goes to `frames/push`,
+    the supported way to push pictures into an engine.
+  - `reading/item-descriptions` gains "not read on Windows", naming the bold letters' item.
+
+  The others (status bar, player shops, gain messages, shops, inventory, the minimap, the progression tracker) wait for the
+  results.
+- **docs/recordings.md** gains "Letters measured on Windows": overlays only from Windows pictures, the tools' `--font-set`,
+  the `predicted` mark, how a recording's computer chooses the set, and shared files reaching every set.
+  - It says not to run `build_letters.py` for Windows. FreeType gives the shared letters even from Windows' Arial (step 1's
+    finding), so its overlay would hold only FreeType's J and undo the shared J's correction by hand.

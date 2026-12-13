@@ -1,6 +1,8 @@
 tcw-version: 4.1.2
 name: Push frames into an engine
 Status: Supported
+Gaps: Pushed pictures cannot say which computer they come from, so text the operating system draws (names, prices, gain
+  messages) is read with the Mac's letters unless the font_set setting says otherwise.
 Subject:
 - leafpeek.taxonomy/engine-embedding
 - leafpeek.taxonomy/frame-streaming
