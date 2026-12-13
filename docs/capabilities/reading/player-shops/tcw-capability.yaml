@@ -36,5 +36,5 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   A title with two or more spaces in a row where the part read ends could still be
   read as its first words only; whether the game keeps two spaces in a row is not
   known. On Windows (the windows font set) the seller, the item names and the prices
-  are read with the letters measured there; a name holding a letter not yet measured
-  there (only > is still predicted) is not read.'
+  are read with the letters measured there; every letter of the names overlay is now
+  measured in a Windows picture.'

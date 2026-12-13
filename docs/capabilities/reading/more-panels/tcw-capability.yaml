@@ -12,3 +12,5 @@ Gaps: The party size is not read. The compact minimap shows no name, and a faded
   32 letters so far. Windows draws some letter pairs touching, such as the W and a of
   Warning and a pair in Victoria, which the title letters cannot split yet, so a title
   holding one reads as no map (the item on reading letter pairs that touch, on Windows).
+  The minimized bar reads on Windows with the names overlay (checked on three Free
+  Market titles, among them <3> and <20>).

@@ -7,7 +7,6 @@ Gaps: Only with UI Size Ideal or an unenlarged interface, only the visible rows,
   sharing only at double size. A count partly under the mouse pointer is left unread;
   from a browser's screen sharing a few such counts are still read short. On Windows
   (the windows font set) the names, prices, counts and mesos total are read with the
-  letters measured there (checked on two tabs of one weapon shop); a name holding a
-  letter not yet measured there (only > is still predicted) is not read.
+  letters measured there (checked on two tabs of one weapon shop).
 Subject:
 - leafpeek.taxonomy/panel-finding

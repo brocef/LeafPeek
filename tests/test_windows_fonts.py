@@ -72,6 +72,7 @@ def test_each_gain_line_reads_with_the_windows_letters_only(name, expected):
 ROWS = {  # name, count, per bundle, price, sold
     "row-blue-calas.png": ("Blue Calas", 1, 1, 1799999, False),
     "row-blue-potion-sold.png": ("Blue Potion", 0, 1, 210, True),
+    "row-bazlud.png": ("Bazlud", 1, 1, 66666, False),  # the only z seen in an item name
     "row-bunny-earmuffs.png": ("Bunny Earmuffs", 1, 1, 244444, False),
     "row-cherub-s-bow.png": ("Cherub's Bow", 1, 1, 194433, False),
     "row-king-slime-balloon.png": ("King Slime Balloon", 2, 1, 4799, False),
@@ -112,13 +113,13 @@ def overlay():
     return json.loads((glyphs.TEMPLATES / "windows" / "names.json").read_text(encoding="utf-8"))
 
 
-def test_the_overlay_holds_only_letters_that_differ_and_marks_those_not_yet_seen():
+def test_the_overlay_holds_only_letters_that_differ_and_none_is_still_predicted():
     shared = json.loads((glyphs.TEMPLATES / "names.json").read_text(encoding="utf-8"))
     letters = overlay()["letters"]
     assert set(letters) == set(">AMVXYdmsvxyz")
     for c, entry in letters.items():
         assert {k: entry[k] for k in ("rows", "before", "after")} != {k: shared[c][k] for k in ("rows", "before", "after")}
-    assert [c for c, entry in letters.items() if entry.get("predicted")] == [">"]  # seen nowhere yet: the minimized bar's <1>
+    assert not [c for c, entry in letters.items() if entry.get("predicted")]  # > was measured in the minimized bar's "<3>"
     assert "left_out" not in overlay()
 
 
@@ -184,6 +185,19 @@ def test_a_full_minimap_title_reads_with_the_windows_letters_only(name, title):
     assert minimap_title("windows", name).value.name == title
     assert minimap_title("crossover", name).value is None
 
+
+
+@pytest.mark.parametrize("name, title", [("hidden-street-free-market-3", "Free Market <3>"),
+                                         ("hidden-street-free-market-20", "Free Market <20>")])
+def test_a_minimized_minimap_bar_reads_with_the_windows_letters_only(name, title):
+    """The bar alone, pasted into an empty minimap area. Its > is the one measured in these pictures."""
+    from leafpeek.builtin import minimap
+
+    bar = crop(f"minimap-bar-{name}.png")
+    area = np.zeros((minimap.AREA.height, minimap.AREA.width, 3), np.uint8)
+    area[2:2 + bar.shape[0], :bar.shape[1]] = bar
+    assert reading("windows", minimap.read_title, area).value.name == title
+    assert reading("crossover", minimap.read_title, area).value is None
 
 @pytest.mark.parametrize("name", ["victoria-road-perion-street-corner", "warning-street-the-swamp-of-despair-i"])
 @pytest.mark.parametrize("font_set", ["windows", "crossover"])

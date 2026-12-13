@@ -376,8 +376,8 @@ assumed none existed.
 | Task | Decides |
 |---|---|
 | The owner's check of the level-47 label | The 7: `build-templates --levels-only` on its own commit, for the Mac identity check. It removes "a level with a 7" from `reading/status-bar` and the tracker. Done-when: the shop capture reads level 47 with `auto`. |
-| `win-fonts-player-shops` (1 shop with a lowercase z) | z's committed crop and test. z is already measured, from sellers' names, so no letter changes unless this z differs, which would make it a finding. |
-| `win-fonts-minimap-inventory` 4 to 6 (minimized bar only) | `>`, measured from "<1>": its `predicted` mark goes, with a crop and a test. Also whether the minimized bar's name reads with `windows`; if not, a gap in `reading/more-panels`. The inventory is no longer asked for: the counts are decided. |
+| `win-fonts-player-shops` (done, 1 picture) | Decided: the z of "Bazlud" is the z already measured; its row is committed with a test (step 5.7, below). |
+| `win-fonts-minimap-inventory` (done, 6 pictures) | Decided: `>` is measured and no longer predicted, and the minimized bar reads with `windows` (step 5.7, below). |
 | `win-fonts-npc-shop` (done, 2 pictures) | Decided: every row and the mesos total read with `windows`, none with `crossover` (step 5.6, below). |
 | `win-fonts-windowed` (done, 1 picture at 1x) | Decided: the 1x status bar, mesos and minimap title read with the same files as the halved 2x pictures (step 5.5, below). |
 | `win-fonts-descriptions` (done) | Kept for the bold-letters item. `requirements` and `changes` are moved into that item's scope (orchestrator, 2026-12-13; a comment there lists them) and are a gap on `reading/item-descriptions`: every description stops at the bold name with either set. If the windowed description's name reads, that is a finding for the bold item, not a decision here. |
@@ -419,3 +419,15 @@ Two pictures of a weapon shop in Kerning City: the Equip tab of what the player 
 - The second picture also shows an item's description beside the equipped item's, with the requirement rows and a
   comparison: the descriptions reader stops at the bold name with either set, as before. The result is kept for the
   bold-letters item, and the first result's folder is deleted after the checks of "After each recording".
+
+## Step 5.7: the minimized bar and the z (win-fonts-minimap-inventory-4 to -6, win-fonts-player-shops-1)
+
+- The three minimized bars (Free Market Entrance, Free Market <3>, Free Market <20>) read with `windows`, none with
+  `crossover`. The `>` drawn in "<3>" and "<20>" is the predicted `>` row for row, and the gap before it is the predicted one;
+  the gap after it can't be measured, as `>` always ends a title. So its `predicted` mark is dropped, and the names overlay
+  holds no predicted letter. The two numbered bars are committed, cut to the bar alone (no scene), with a test that pastes
+  each into an empty minimap area. `reading/more-panels` says the minimized bar reads on Windows.
+- The z shop: all six rows read with `windows`, none with `crossover`. Its z (in "Bazlud") is the z already measured from
+  sellers' names, so no letter changes. The Bazlud row is committed with the other row crops.
+- The capability gaps no longer say "> is still predicted" (`reading/player-shops`, `reading/shops`, `reading/status-bar`).
+- Both task files are deleted. The results' folders are deleted after the checks of "After each recording".

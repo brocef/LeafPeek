@@ -10,5 +10,4 @@ Gaps: Only where the interface is drawn at 1x, or doubled (exactly, or as near c
   docs/recordings.md says),
   the percentage-only EXP bar, and names with a capital I or a lowercase l are not
   read (only the name with every I written as l is given for them). On Windows (the windows font set) the job
-  and name are read with the letters measured there; a job or name holding a letter not yet measured there is not
-  read (only > is still predicted), and a level with a 7 waits for its label to be checked.
+  and name are read with the letters measured there, and a level with a 7 waits for its label to be checked.
