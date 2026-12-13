@@ -1,0 +1,13 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/shop-identical-pages/ in the data folder.
+title: A shop whose pages look the same
+work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+instructions: |
+  In the shop whose pages all show the same items, with nothing over the shop window:
+  1. Scroll the shop's list to the top.
+  2. Press Start Recording.
+  3. Wait 3 seconds, then scroll down one page at a time to the bottom, waiting 3 seconds on each page.
+  4. Scroll back up the same way, then press Stop.
