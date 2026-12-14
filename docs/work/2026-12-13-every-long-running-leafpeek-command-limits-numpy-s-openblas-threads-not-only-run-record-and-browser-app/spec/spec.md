@@ -128,7 +128,7 @@ environment and can check that NumPy is not yet imported):
 - Many tests call `leafpeek.cli.main` in pytest's own process (tests/test_rules.py, test_tables.py, test_items.py,
   test_replay.py, test_cutting.py, test_cli.py, test_win_dpi.py, test_task_folders.py). After this change the first of them
   would leave `OPENBLAS_NUM_THREADS=1` in pytest's environment for every later test and every program a test starts. An
-  automatic fixture in tests/conftest.py saves the variable before each test and puts it back after (through `monkeypatch`).
+  automatic fixture in tests/conftest.py saves the variable before each test and puts it back after (a plain fixture, not `monkeypatch`, which records nothing when it removes a variable that is not set).
 
 **Documents.** design.md section 12 (now docs/design.md:1535-1538): "For every `leafpeek` command except `host-process`,
 NumPy's OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: ...", keeping the rest of the sentence (the
