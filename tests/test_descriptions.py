@@ -9,6 +9,7 @@ import pytest
 from leafpeek.builtin import descriptions as d
 from leafpeek.builtin.descriptions import Equipment, Stat
 from leafpeek.engine.analysis import analyse
+from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import data
 
 MAIN = "auto-session-20261204-105026"
@@ -108,3 +109,75 @@ def test_the_worn_item_is_never_taken_for_the_one_under_the_mouse():
         x, y = sorted(d._dot().places(pixels))[0]
         pixels[y:y + 5, x:x + 5] = (221, 221, 187)  # the mouse's hand on the first dot
         assert read(pixels).reason == "covered"
+
+
+# The line and its item (`name_line`), on made pictures: a player shop whose rows hold only their name line, and a description
+# below and right of the mouse, as the game draws them.
+SHOP_AT = (300, 100)  # the player shop window's corner
+TINT = (124, 74, 68)  # the description's see-through box over the shop's background
+
+
+def shop_frame(rows, name="Blue Axe", colour=d.WHITE, row=1, box=(260, 70), size=(720, 1280)):
+    """A frame with a player shop whose rows show `rows`, and a description of `name` whose dot puts the mouse on `row`'s line."""
+    from leafpeek.builtin import player_shop as ps
+    from leafpeek.builtin.gain_messages import font
+    from leafpeek.frames import pictures
+
+    pixels = np.random.default_rng(3).integers(0, 120, (*size, 3), np.uint8)
+    wx, wy = SHOP_AT
+    coin = pictures.read(str(TEMPLATES / "player-shop.png"))
+    pixels[wy + ps.COIN[1]:wy + ps.COIN[1] + coin.shape[0], wx + ps.COIN[0]:wx + ps.COIN[0] + coin.shape[1]] = coin
+    for i, text in enumerate(rows):
+        top = wy + ps.NAME_TOP + i * ps.PITCH
+        line = pixels[top:top + ps.LINE, wx + ps.TEXT_X:wx + ps.TEXT_X + ps.TEXT_WIDTH]
+        line[:] = ps.FOR_SALE[1]
+        if text:
+            ink = font().draw(text, ps.TEXT_WIDTH, start=0)
+            line[ink] = ps.FOR_SALE[0]
+    x, y = wx + 150 + 9, wy + ps.NAME_TOP + row * ps.PITCH + 4 + 38  # the dot, from the point under the mouse
+    pixels[y - 12:y - 12 + box[1], x - 7:x - 7 + box[0]] = TINT
+    dot = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
+    pixels[y:y + 5, x:x + 5][dot] = d.DOT
+    ink = d._bold(14).draw(name, 220, start=0)
+    pixels[y - 2:y - 2 + ink.shape[0], x - 3 + d.NAME:x - 3 + d.NAME + 220][ink] = colour
+    return pixels
+
+
+def line_of(pixels):
+    from leafpeek.builtin import player_shop
+
+    areas = {}
+    readings = analyse(pixels, [d.EXTENSION, player_shop.EXTENSION], areas=areas)
+    return d.name_line(pixels, readings, areas)
+
+
+def test_the_name_line_comes_with_the_text_of_the_row_under_the_mouse():
+    pixels = shop_frame(["Opal", "Blue Axe", "Niam"])
+    ink, text = line_of(pixels)
+    assert text == "Blue Axe"
+    assert ink.shape[0] == 13 and ink.dtype == bool
+    drawn = d._bold(14).draw("Blue Axe", 220, start=0)  # from where the name begins, as the reader cuts it
+    assert (ink == drawn[:, :ink.shape[1]]).all() and not drawn[:, ink.shape[1]:].any() and ink[:, -1].any()
+
+
+def test_a_shortened_row_gives_its_text():
+    assert line_of(shop_frame(["Opal", "Earring Crit. Damage Scr..."]))[1] == "Earring Crit. Damage Scr..."
+
+
+def test_a_row_the_pointer_covers_gives_nothing():
+    pixels = shop_frame(["Opal", "Blue Axe Blue Axe"])
+    from leafpeek.builtin import player_shop as ps
+
+    top = SHOP_AT[1] + ps.NAME_TOP + ps.PITCH
+    pixels[top:top + 11, SHOP_AT[0] + ps.TEXT_X + 30:SHOP_AT[0] + ps.TEXT_X + 40] = (221, 221, 187)  # over a letter
+    assert line_of(pixels) is None
+
+
+def test_no_dot_an_orange_name_or_a_box_at_the_frame_s_edge_give_nothing():
+    pixels = shop_frame(["Opal", "Blue Axe"])
+    pixels[(pixels == d.DOT).all(axis=-1)] = 0
+    assert line_of(pixels) is None
+    assert line_of(shop_frame(["Opal", "Blue Axe"], colour=d.ORANGE)) is None
+    assert line_of(shop_frame(["Opal", "Blue Axe"], box=(1280, 70))) is None  # pushed against the right edge
+    assert line_of(shop_frame(["Opal", "Blue Axe"], box=(260, 720))) is None  # and the bottom
+    assert line_of(shop_frame(["Opal", "Blue Axe"], box=(260, 70))) is not None
