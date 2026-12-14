@@ -133,12 +133,41 @@ def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
     assert (reading.value, reading.reason) == (None, "covered")
 
 
+def test_lines_without_a_jobs_row_do_not_hide_a_moved_up_box():
+    """Codex's case in review round 2: the picture of the test above, plus seven white lines with a mark below them but no jobs
+    row. They are not boxes, so they must not count towards MOST_BOXES; round 2 counted them, took nothing, and read the worn
+    item ("Iron Ore") for the hovered "Steel Shield"."""
+    pixels = picture(("Iron Ore", d.WHITE), at=(538, 200))
+    left = picture(("Steel Shield", d.WHITE), at=(300, 160), seed=2)
+    pixels[150:200, 290:530] = left[150:200, 290:530]
+    pixels = covered_dot(equipment(equipment(pixels, 538, 200), 300, 160), 300, 160, *HAND_PLACES[0])
+    for i in range(7):
+        pixels = equipment(pixels, 1000, 250 + 30 * i, jobs=None)
+    assert len(d._dot().places(pixels)) == 1
+    reading = read(pixels)
+    assert (reading.value, reading.reason) == (None, "covered")
+    assert sorted(d._white_line_boxes(pixels)) == [(300, 275), (538, 315)]  # the two boxes, each found by its parts
+
+
+def test_a_search_that_cannot_finish_within_its_bound_reads_nothing():
+    """More places than MOST_PLACES that look like a box (a line, its ends and the mark) are not looked at further; the whole
+    reading is then covered, even beside a dot, since one of them could be the box under the pointer."""
+    pixels = picture(("Iron Ore", d.WHITE), at=(538, 200))
+    for i in range(d.MOST_PLACES + 1):
+        pixels = equipment(pixels, 1000 if i % 2 else 20, 230 + 7 * (i // 2), jobs=None)
+    assert len(d._dot().places(pixels)) == 1
+    assert d._white_line_boxes(pixels) is None
+    reading = read(pixels)
+    assert (reading.value, reading.reason) == (None, "covered")
+
+
 def white_and_marks(kind):
     """Pictures no game draws, in which the white line and the mark below it fit almost everywhere: every other row white and
     the rest CAN; white rows with a CAN row 15 below them, every 16 to 20 rows; and the alternating rows again, but with the
     white rows cut into pieces of exactly WIDTH, so that every part of a box fits, the jobs row included (all CAN), 1,725
-    times (no real picture holds more than two boxes, so so many are taken as nothing); and the alternating rows with only every
-    third pixel of the white rows white, so that a line's first pixel and both its ends fit at about 122,000 places."""
+    times (no real picture holds more than two boxes, so the search gives up and nothing is read); and the alternating rows
+    with only every third pixel of the white rows white, so that a line's first pixel and both its ends fit at about 122,000
+    places."""
     pixels = np.zeros((720, 1280, 3), np.uint8)
     if kind == "striped":
         y, k = 0, 0
@@ -155,14 +184,20 @@ def white_and_marks(kind):
     return pixels
 
 
-@pytest.mark.parametrize("kind", ["alternating", "striped", "cut", "sparse"])
-def test_the_search_for_a_box_without_its_dot_stays_quick_on_any_picture(kind):
-    """Criterion 10 on pictures made to be slow: the limit is 5 ms per picture on real ones, so this bound is generous."""
+@pytest.mark.parametrize("kind, boxes, reason", [("alternating", [], "not_open"), ("striped", [], "not_open"), ("cut", None, "covered"), ("sparse", [], "not_open")])
+def test_the_search_for_a_box_without_its_dot_stays_quick_on_any_picture(kind, boxes, reason):
+    """Criterion 10 on pictures made to be slow: the limit is 5 ms per picture on real ones, so 50 ms is generous. The best of
+    five runs is timed, so that a slow or busy machine does not fail it by chance; round 1's code took 103 to 1,008 ms on these.
+    In `cut` the search gives up, so the picture reads as covered: nothing is read from a picture the game cannot draw."""
     pixels = white_and_marks(kind)
     d._dot().places(pixels)  # as `locate` does first, which converts the picture once for both searches
-    start = time.perf_counter()
-    assert d._white_line_boxes(pixels) == []
-    assert time.perf_counter() - start < 0.05
+    times = []
+    for _ in range(5):
+        start = time.perf_counter()
+        assert d._white_line_boxes(pixels) == boxes
+        times.append(time.perf_counter() - start)
+    assert min(times) < 0.05
+    assert read(pixels).reason == reason
 
 
 ALL = ("beginner", "warrior", "magician", "bowman", "thief")

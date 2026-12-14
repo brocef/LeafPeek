@@ -40,7 +40,8 @@ JOBS = {"beginner": (8, 46), "warrior": (57, 96), "magician": (102, 145), "bowma
 STATS, PITCH, HEIGHT = 11, 16, 11  # the first stat below the line
 JOB_ROWS = (-16, -9)  # the jobs row, above the line
 MARK = (4, 4, 7)  # the mark before each stat: its row below the stat's top, and its first and last columns (the last not included)
-MOST_BOXES = 8  # a picture in which more places than this look like a box without its dot is not one the game drew: none is taken
+MOST_PLACES = 64  # places that look like a box's line and mark, at most, whose jobs rows are looked at; with more, the search gives up
+MOST_BOXES = 8  # a picture with more boxes than this is not one the game drew (it draws two at most); the search gives up
 # Some bold letters look alike, so these texts are compared with a list. One that is missing here is read as None.
 TYPES = {"Hat", "Top", "Bottom", "Outfit", "Shoes", "Gloves", "Cape", "Shield", "Earrings", "Claw", "Dagger", "Bow", "Crossbow", "Wand", "Staff", "Spear", "Polearm",
          *(f"{hands}-handed {weapon}" for hands in ("One", "Two") for weapon in ("Sword", "Axe", "Blunt Weapon"))}
@@ -222,13 +223,13 @@ def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
 
 
 @cache
-def _packed_colours() -> tuple[int, int]:
-    """WHITE and CAN as `_packed` gives them: one number per pixel."""
-    white, can = _packed(np.array([[WHITE, CAN]], np.uint8))[0]
-    return int(white), int(can)
+def _packed_colours() -> tuple[int, int, int]:
+    """WHITE, CAN and CANNOT as `_packed` gives them: one number per pixel."""
+    white, can, cannot = _packed(np.array([[WHITE, CAN, CANNOT]], np.uint8))[0]
+    return int(white), int(can), int(cannot)
 
 
-def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]]:
+def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]] | None:
     """The left edge and the white line's row of every equipment description, found by its own parts, not by its dot: the
     line of exactly WIDTH white pixels, the jobs row above it and the first stat's mark below it, all opaque and of exact
     colours (the box's frame is see-through and has no colour of its own). Nothing is read from what this finds.
@@ -236,11 +237,15 @@ def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]]:
     The mark's first pixel is the rarest colour, so it and the line's first pixel rule out nearly every place at once (a search
     for the white line alone would be far too slow: a white area holds thousands of such rows). The line's two ends come next:
     on a picture full of long white rows, they rule out every place. Then a running count of white pixels along each row that
-    is left says whether the whole line is white, without comparing it place by place. Every step is one pass over the picture
-    at most, and only MOST_BOXES places reach the jobs row, so the cost is bounded on any picture. The picture is packed as
-    `Finder` packs it; `_dot` has packed it already."""
+    is left says whether the whole line is white, without comparing it place by place. Then the jobs row of every place left, all
+    at once, as `_jobs` reads it. Every step is one pass over the picture at most, and the jobs rows are looked at only when at
+    most MOST_PLACES places are left, so the cost is bounded on any picture.
+
+    None when the search gives up: more than MOST_PLACES places left before the jobs row, or more than MOST_BOXES boxes found.
+    No picture the game draws comes near either, and one of those places could be the box under the pointer, so the caller must
+    then read nothing. The picture is packed as `Finder` packs it; `_dot` has packed it already."""
     packed = _packed(pixels)
-    white, can = _packed_colours()
+    white, can, cannot = _packed_colours()
     height, width = packed.shape
     mark, top = STATS + MARK[0], -JOB_ROWS[0]  # the mark's row below the line, and the first row the line can be in
     rows, columns = height - mark - top, width - WIDTH + 1
@@ -260,9 +265,18 @@ def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]]:
     line = whites[row, xs + WIDTH] - whites[row, xs] == WIDTH
     marks = (packed[ys[:, None] + mark, xs[:, None] + np.arange(MARK[1], MARK[2])] == can).all(axis=1)
     ys, xs = ys[line & marks], xs[line & marks]
+    if len(ys) > MOST_PLACES:
+        return None
+    # The jobs row: each job's columns hold CAN or CANNOT, not both and not neither (as `_jobs` says), for every place at once.
+    rows = packed[ys[:, None, None] + np.arange(*JOB_ROWS)[:, None], xs[:, None, None] + np.arange(WIDTH)]
+    yes, no = (rows == can).any(axis=1), (rows == cannot).any(axis=1)
+    jobs = np.ones(len(ys), bool)
+    for a, b in JOBS.values():
+        jobs &= yes[:, a:b].any(axis=1) != no[:, a:b].any(axis=1)
+    ys, xs = ys[jobs], xs[jobs]
     if len(ys) > MOST_BOXES:
-        return []
-    return [(int(x), int(y)) for x, y in zip(xs, ys) if _jobs(pixels[y + JOB_ROWS[0]:y + JOB_ROWS[1], x:x + WIDTH]) is not None]
+        return None
+    return [(int(x), int(y)) for x, y in zip(xs, ys)]
 
 
 def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
@@ -287,7 +301,8 @@ class DescriptionPanel(PanelDefinition):
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         found = _dot().places(pixels)
-        if any(not _has_its_dot(x, y, found) for x, y in _white_line_boxes(pixels)):  # a box whose dot the pointer covers
+        boxes = _white_line_boxes(pixels)
+        if boxes is None or any(not _has_its_dot(x, y, found) for x, y in boxes):  # a box whose dot the pointer covers, or a search that gave up
             return Reading.none("covered")
         if not found:
             return Reading.none("not_open")
