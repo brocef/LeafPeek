@@ -1,11 +1,15 @@
-"""`leafpeek recording`: what a recording holds, what there are, and cutting out the parts worth keeping."""
+"""`leafpeek recording`: what a recording holds, what there are, cutting out the parts worth keeping, and the collection tasks'
+results folders (`task-folders`)."""
 
 from __future__ import annotations
 
 import argparse
+import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
+import leafpeek
 from leafpeek.frames import cutting, data, recording
 from leafpeek.frames import labels as labels_module
 from leafpeek.tools import moments
@@ -77,9 +81,88 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
     for action, needed in ((cut, True), (describe, True)):
         action.add_argument("--category", required=needed, help="what it is for, for example level-up or shop")
         action.add_argument("--notes", default="" if action is cut else None, help="what it shows")
+    folders = actions.add_parser("task-folders", help="list the collection tasks' results folders in the data folder, with the space "
+                                 "each uses, and those with no task file in this checkout")
+    folders.add_argument("--task-files", type=Path, default=None,
+                         help="the repository's tasks folder (default: the one beside this leafpeek package)")
+
+
+GIT = "git"  # the program asked which checkout and branches the task files are in; a test names one that is not there
+
+
+def _git(folder: Path, *words: str) -> str | None:
+    """What git prints for `words` in `folder`, stripped, when it ends well; None without git, outside a checkout, or after 10
+    seconds. It only reads."""
+    try:
+        done = subprocess.run([GIT, "-C", str(folder), *words], capture_output=True, text=True, encoding="utf-8", timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _branches_with(folder: Path) -> dict[str, list[str]]:
+    """For each task file on some branch (local or remote-tracking) as it is today, casefolded without `.yaml`: the branches
+    that have it. Not `git log --all`, which also names every task file deleted when its task was finished, as a true
+    leftover's was."""
+    found: dict[str, list[str]] = {}
+    for ref in (_git(folder, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes") or "").splitlines():
+        if not ref or ref.endswith("/HEAD"):  # `origin/HEAD` only points at another branch
+            continue
+        branch = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+        # `./` with `-C folder`: the same folder, relative to the checkout's top, on each branch.
+        for path in (_git(folder, "ls-tree", "--name-only", branch, "--", "./") or "").splitlines():
+            name = path.rsplit("/", 1)[-1]
+            if name.casefold().endswith(".yaml"):
+                found.setdefault(name[:-len(".yaml")].casefold(), []).append(branch)
+    return found
+
+
+def _size(size: int | None) -> str:
+    if size is None:
+        return "size unknown"
+    return f"{size / 1e6:.0f} MB" if size < 1e9 else f"{size / 1e9:.1f} GB"
+
+
+def _task_folders(task_files: Path | None) -> int:
+    """`leafpeek recording task-folders`: lists; changes nothing (docs/recordings.md, "Collection tasks", step 3)."""
+    from leafpeek.host.collecting import task_folders  # here: only this action needs the host's module
+
+    task_files = task_files or Path(leafpeek.__file__).resolve().parents[1] / "tasks"  # as `leafpeek run` finds them
+    results = data.data_folder() / "tasks"
+    if not task_files.is_dir():
+        print(f"No task files at {task_files}: run it in a copy of the repository, or name the folder with --task-files", file=sys.stderr)
+        return 2
+    found = task_folders(results, task_files)
+    if not found:
+        print(f"No task results in {results}.")
+        return 0
+    top, branch = _git(task_files, "rev-parse", "--show-toplevel"), _git(task_files, "rev-parse", "--abbrev-ref", "HEAD")
+    known = top is not None and branch is not None
+    print(f"Task results in {results}")
+    print(f"Task files from {task_files} " + (f"(checkout {Path(top)}, branch {branch})" if known else "(not a git checkout)"))
+    left = [f for f in found if not f.has_task_file]
+    elsewhere = _branches_with(task_files) if known and left else {}
+    for f in found:
+        marks = [] if f.has_task_file else ["no task file in this checkout"]
+        if not f.has_task_file and (branches := elsewhere.get(f.name.casefold())):
+            marks.append(f"on branch{'' if len(branches) == 1 else 'es'} {', '.join(branches)}")
+        if not f.made_by_leafpeek:
+            marks.append("not made by LeafPeek")
+        disc = f"{f.discarded} discarded" if f.discarded else ""
+        print(f"  {f.name:<20} {f.counted:>3} counted  {disc:<11} {_size(f.size):>8}" + (f"  {'; '.join(marks)}" if marks else ""))
+    if not left:
+        print("Every folder has a task file in this checkout.")
+    else:
+        n = len(left)
+        total = "size unknown" if any(f.size is None for f in left) else _size(sum(f.size or 0 for f in left))
+        print(f"{n} folder{'' if n == 1 else 's'} {'has' if n == 1 else 'have'} no task file in this checkout ({total}). Check the "
+              "branches named, then delete as docs/recordings.md, \"Collection tasks\", step 3 says, once not needed.")
+    return 0
 
 
 def _run(args: argparse.Namespace) -> int:
+    if args.action == "task-folders":
+        return _task_folders(args.task_files)
     if args.action == "list":
         for category, name, seconds, frames, size, notes in cutting.listing():
             print(f"{category or '-':14} {name:38} {seconds:6.0f} s {frames:5} frames {size / 1e6:6.0f} MB  {notes}")
@@ -104,4 +187,4 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
-COMMAND = ("recording", "work with recordings (info, list, moments, cut, describe)", _add_arguments, _run)
+COMMAND = ("recording", "work with recordings (info, list, moments, cut, describe, task-folders)", _add_arguments, _run)

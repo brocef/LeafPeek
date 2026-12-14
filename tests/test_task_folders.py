@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 
 import pytest
 
 from conftest import make_frame
+from leafpeek import cli
 from leafpeek.frames.recording import RecordingWriter
 from leafpeek.host import collecting
 from leafpeek.host.collecting import newest, task_folders
+from leafpeek.tools import info
 
 
 def result(folder, task, name, frames=1):
@@ -76,3 +80,114 @@ def test_task_folders_counts_the_space_deleting_would_free(tmp_path, monkeypatch
 def test_task_folders_with_no_results_folder_is_empty(tmp_path):
     (tmp_path / "files").mkdir()
     assert task_folders(tmp_path / "nowhere", tmp_path / "files") == []
+
+
+# `leafpeek recording task-folders`
+
+def git(folder, *words):
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                    *words], check=True, capture_output=True)
+
+
+@pytest.fixture
+def repository(tmp_path):
+    """A git checkout of its own: `tasks/a.yaml` on `main`, and a branch `other` that adds `tasks/old.yaml`."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not here")
+    repo = tmp_path / "repo"
+    (repo / "tasks").mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    write(repo / "tasks" / "a.yaml", 10)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "a")
+    git(repo, "checkout", "-q", "-b", "other")
+    write(repo / "tasks" / "old.yaml", 10)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "old")
+    git(repo, "checkout", "-q", "main")
+    return repo
+
+
+def run(capsys, task_files):
+    code = cli.main(["recording", "task-folders", "--task-files", str(task_files)])
+    out, err = capsys.readouterr()
+    return code, out.splitlines(), err
+
+
+def results_folder(tmp_path):
+    return tmp_path / "data" / "tasks"
+
+
+def three(tmp_path):
+    results = results_folder(tmp_path)
+    write(results / "a" / "x", 2_000_000)
+    write(results / "old" / "x", 3_000_000)
+    write(results / "Old-Stuff" / "x", 1_000_000)
+    write(results / "events.jsonl", 10)
+    return results
+
+
+def test_the_command_lists_each_folder_with_its_size_and_marks(tmp_path, capsys, repository):
+    results = three(tmp_path)
+    code, lines, err = run(capsys, repository / "tasks")
+    assert (code, err) == (0, "")
+    assert lines == [
+        f"Task results in {results}",
+        f"Task files from {repository / 'tasks'} (checkout {repository.resolve()}, branch main)",
+        f"  {'Old-Stuff':<20}   0 counted  {'':<11} {'1 MB':>8}  no task file in this checkout; not made by LeafPeek",
+        f"  {'a':<20}   0 counted  {'':<11} {'2 MB':>8}",
+        f"  {'old':<20}   0 counted  {'':<11} {'3 MB':>8}  no task file in this checkout; on branch other",
+        '2 folders have no task file in this checkout (4 MB). Check the branches named, then delete as docs/recordings.md, '
+        '"Collection tasks", step 3 says, once not needed.',
+    ]
+
+
+def test_the_command_without_git_says_not_a_checkout(tmp_path, capsys, monkeypatch):
+    three(tmp_path)
+    write(tmp_path / "files" / "a.yaml", 1)
+    monkeypatch.setattr(info, "GIT", "no-such-git-program")
+    code, lines, _ = run(capsys, tmp_path / "files")
+    assert code == 0 and lines[1] == f"Task files from {tmp_path / 'files'} (not a git checkout)"
+    assert lines[4].endswith("no task file in this checkout")
+
+
+def snapshot(*folders):
+    return sorted((str(p), p.stat().st_mtime_ns, p.stat().st_size) for folder in folders for p in [folder, *folder.rglob("*")])
+
+
+def test_the_command_changes_nothing(tmp_path, capsys, repository):
+    results = three(tmp_path)
+    before = snapshot(results.parent, repository)
+    run(capsys, repository / "tasks")
+    assert snapshot(results.parent, repository) == before
+
+
+def test_the_command_without_task_files_exits_two(tmp_path, capsys):
+    three(tmp_path)
+    code, lines, err = run(capsys, tmp_path / "nowhere")
+    assert code == 2 and lines == []
+    assert err.strip() == (f"No task files at {tmp_path / 'nowhere'}: run it in a copy of the repository, or name the folder with "
+                           "--task-files")
+
+
+def test_the_command_with_no_results_says_so(tmp_path, capsys):
+    (tmp_path / "files").mkdir()
+    code, lines, _ = run(capsys, tmp_path / "files")
+    assert code == 0 and lines == [f"No task results in {results_folder(tmp_path)}."]
+
+
+def test_every_folder_with_a_task_file_says_so(tmp_path, capsys):
+    write(results_folder(tmp_path) / "a" / "x", 10)
+    write(tmp_path / "files" / "a.yaml", 1)
+    code, lines, _ = run(capsys, tmp_path / "files")
+    assert code == 0 and lines[-1] == "Every folder has a task file in this checkout."
+
+
+def test_sizes_are_in_megabytes_below_a_gigabyte():
+    assert [info._size(n) for n in (None, 12_400_000, 2_140_000_000)] == ["size unknown", "12 MB", "2.1 GB"]
+
+
+def test_the_recording_command_names_task_folders_in_its_help(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert "describe, task-folders)" in " ".join(capsys.readouterr().out.split())
