@@ -66,7 +66,7 @@ to start from (a region closed by black holding white and the hand's cream colou
 `tests/test_pointer_hand.py` (`from __future__ import annotations` after the docstring, like every test module):
 - `test_each_form_is_a_whole_hand`: for every picture in the folder, read with `pictures.read(path, cv2.IMREAD_UNCHANGED)`:
   32 by 32 by 4; every solid pixel black, white, one of `slots.HAND[:5]` or one of the five shading colours (blue, green,
-  red: (170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (102, 119, 136)); the see-through pixels all
+  red: (170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102)); the see-through pixels all
   connected to the picture's border (`cv2.floodFill` from the border over see-through pixels reaches all of them); every
   solid pixel next to a see-through one is black. Seven pictures, `open.png` with 511 solid pixels and `pointing.png` with
   396.

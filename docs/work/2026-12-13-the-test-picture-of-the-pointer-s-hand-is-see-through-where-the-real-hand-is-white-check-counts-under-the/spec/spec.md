@@ -54,7 +54,11 @@ hand (a fist) over a count in `auto-session-20261204-105026` frame 608. The sear
 Found: 3,507 candidates in 30 groups; 14 groups were seen at 3 or more places. Of these, 5 are not the hand (an icon of the
 game's interface with 261 pixels of colours the hand never has, seen in 3 groups of 357, 22 and 14, and two item pictures
 seen 4 times each); 9 are the hand. The cutting tool names these five pictures as not the hand and leaves them out, before
-writing pictures and in `--check` **(decided after the re-review)**:
+writing pictures and in `--check` **(decided after the re-review)**. (Implement round 1: the committed tool reads every
+frame whose colours are exact, also the 768-tall and doubled frames of other widths in `sizes-lg-2026-12-03` and
+`m0-p2-sizes-2026-12-03`, so it finds 3,603 candidates in 30 groups; the "icon" is Pet Food's item picture, and the five
+groups it leaves out are Pet Food's picture in two groups, a white top's in two and a white curled item's. The forms'
+numbers below are the first search's; the round gives the tool's.)
 
 | Form (file name) | What it looks like | Seen | Places | Recordings | Solid pixels |
 | --- | --- | --- | --- | --- | --- |
@@ -72,7 +76,7 @@ The two covered groups are a form with something the game drew over the pointer 
 hand, so probably the item description that follows the pointer); they are not forms of their own and are not kept (Risks).
 Each kept form's picture is the per-pixel colour that at least 97% of its sightings share (up to 300 sightings); the
 open and pointing pictures are pixel for pixel the pictures the first search cut. `closed.png` has a fifth shading colour,
-(102, 119, 136) as blue, green, red, in 3 pixels, besides the four of the first spec ((170, 153, 136), (119, 102, 85),
+(136, 119, 102) as blue, green, red, in 3 pixels, besides the four of the first spec ((170, 153, 136), (119, 102, 85),
 (221, 204, 170), (153, 136, 102)).
 
 **Every form reads counts short on `main`.** Each placed 1 pixel apart at every place where it overlaps one slot (3,969
