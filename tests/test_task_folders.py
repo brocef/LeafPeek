@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -13,12 +15,12 @@ from conftest import make_frame
 from leafpeek import cli
 from leafpeek.frames.recording import RecordingWriter
 from leafpeek.host import collecting
-from leafpeek.host.collecting import newest, task_folders
+from leafpeek.host.collecting import newest, task_folders, without_task_file
 from leafpeek.tools import info
 
 
-def result(folder, task, name, frames=1):
-    with RecordingWriter(folder / task / name, notes=f"task {task}", start=0) as writer:
+def result(folder, task, name, frames=1, notes=None):
+    with RecordingWriter(folder / task / name, notes=notes or f"task {task}", start=0) as writer:
         for n in range(frames):
             writer.frame(make_frame(seed=n, at=float(n)))
 
@@ -80,6 +82,27 @@ def test_task_folders_counts_the_space_deleting_would_free(tmp_path, monkeypatch
 def test_task_folders_with_no_results_folder_is_empty(tmp_path):
     (tmp_path / "files").mkdir()
     assert task_folders(tmp_path / "nowhere", tmp_path / "files") == []
+
+
+def test_a_folder_spelled_differently_is_counted_under_its_task(tmp_path):
+    """The collector writes task `b`'s results into `tasks/b`, which on a disk that ignores case may be a folder spelled `B`."""
+    files, results = tmp_path / "files", tmp_path / "results"
+    write(files / "b.yaml", 10)
+    result(results, "B", "b-1", notes="task b")
+    (folder,) = task_folders(results, files)
+    assert (folder.name, folder.counted) == ("B", 1)
+
+
+def test_without_task_file_names_the_folders_task_folders_marks(tmp_path):
+    files, results = tmp_path / "files", tmp_path / "results"
+    write(files / "a.yaml", 10)
+    write(files / "b.yaml", 10)
+    for name in ("a", "B", "old", "My Stuff"):
+        (results / name).mkdir(parents=True)
+    write(results / "events.jsonl", 5)
+    marked = [f.name for f in task_folders(results, files) if not f.has_task_file]
+    assert without_task_file(results, files) == marked == ["My Stuff", "old"]
+    assert without_task_file(tmp_path / "nowhere", files) == []
 
 
 # `leafpeek recording task-folders`
@@ -149,6 +172,59 @@ def test_the_command_without_git_says_not_a_checkout(tmp_path, capsys, monkeypat
     code, lines, _ = run(capsys, tmp_path / "files")
     assert code == 0 and lines[1] == f"Task files from {tmp_path / 'files'} (not a git checkout)"
     assert lines[4].endswith("no task file in this checkout")
+
+
+def test_the_header_on_a_detached_head_names_the_commit(tmp_path, capsys, repository):
+    three(tmp_path)
+    git(repository, "checkout", "-q", "--detach")
+    code, lines, _ = run(capsys, repository / "tasks")
+    assert code == 0
+    assert re.fullmatch(re.escape(f"Task files from {repository / 'tasks'} (checkout {repository.resolve()}, detached at ") +
+                        r"[0-9a-f]{7,}\)", lines[1])
+
+
+def test_the_header_in_a_checkout_with_no_commits_names_its_branch(tmp_path, capsys):
+    if shutil.which("git") is None:
+        pytest.skip("git is not here")
+    three(tmp_path)
+    repo = tmp_path / "new"
+    write(repo / "tasks" / "a.yaml", 10)
+    git(repo, "init", "-q", "-b", "main")
+    code, lines, _ = run(capsys, repo / "tasks")
+    assert code == 0 and lines[1] == f"Task files from {repo / 'tasks'} (checkout {repo.resolve()}, branch main)"
+
+
+def unreadable(monkeypatch, folder):
+    """Listing `folder` raises PermissionError, as a folder with no read access does; no chmod, so it is the same on Windows."""
+    real = Path.iterdir
+
+    def iterdir(self):
+        if self == folder:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+
+
+@pytest.mark.parametrize("which", ["results", "task files"])
+def test_a_folder_that_cannot_be_read_gives_one_line(tmp_path, capsys, monkeypatch, which):
+    results = three(tmp_path)
+    write(tmp_path / "files" / "a.yaml", 1)
+    folder = results if which == "results" else tmp_path / "files"
+    unreadable(monkeypatch, folder)
+    code, lines, err = run(capsys, tmp_path / "files")
+    assert code == 1 and lines == []
+    assert err.splitlines() == [f"Cannot read {folder}: Permission denied"]
+    assert "Traceback" not in err
+
+
+def test_the_command_counts_a_folder_spelled_differently(tmp_path, capsys):
+    results = results_folder(tmp_path)
+    result(results, "B", "b-1", notes="task b")
+    write(tmp_path / "files" / "b.yaml", 1)
+    code, lines, _ = run(capsys, tmp_path / "files")
+    assert code == 0
+    assert [line for line in lines if line.startswith("  B ")][0].split()[:3] == ["B", "1", "counted"]
 
 
 def snapshot(*folders):

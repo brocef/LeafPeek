@@ -1030,19 +1030,87 @@ def test_reaching_the_amount_again_after_a_discard_writes_complete_again(clips, 
     assert [e["event"] for e in events(tmp_path)].count("complete") == 2
 
 
-def test_a_result_saved_during_a_discard_still_writes_complete(clips, collector, tmp_path, held_move):
+def test_a_capture_of_a_task_being_discarded_is_refused(clips, collector, tmp_path, held_move):
+    """While a discard of `t` is being done no result of `t` is started, so none can be saved during the move and write a
+    `complete` that the move's outcome makes false (spec decision 5). Another task is not affected."""
     two(clips, collector)
-    answers = discard(collector, wait=False)
-    capture(clips, collector)  # t-3, saved while the move is held
+    folder = tmp_path / "tasks" / "t"
+    discarded = discard(collector, wait=False)
+    lines = len(events(tmp_path))
+    (answer,) = capture(clips, collector)
+    assert (answer["status"], answer["name"]) == ("refused", "")
+    assert answer["text"] == "a discard of t is being done; try again when it ends"
+    assert not (folder / "t-3").exists() and (folder / ".last").read_text(encoding="utf-8").strip() == "2"
+    (line,) = events(tmp_path)[lines:]
+    assert (line["event"], line["task"], line["status"]) == ("result", "t", "refused")
+    other = ask(collector, type="collect", task="u", kind="capture")
+    wait(clips)
+    assert [a["status"] for a in other] == ["saved"]
     held_move.set()
     collector._discarding.join(5)
-    lines = events(tmp_path)
-    assert [e["event"] for e in lines].count("complete") == 2
-    assert [(e["event"], e.get("name")) for e in lines if e["event"] in ("result", "complete")][-2:] == [("result", "t-3"), ("complete", None)]
-    assert lines[-1]["event"] == "discard" and lines[-1]["count"] == 2 and answers[0]["status"] == "discarded"
+    assert [a["status"] for a in discarded] == ["discarded"]
+    assert capture(clips, collector)[0]["status"] == "saved"
 
 
-def test_a_failed_move_puts_the_count_back(clips, collector, tmp_path, monkeypatch):
+def test_a_discard_is_refused_while_any_result_of_its_task_is_written(clips, collector, tmp_path, monkeypatch):
+    two(clips, collector)
+    held = hold_frames(monkeypatch)
+    ask(collector, type="collect", task="t", kind="capture", amount=2)  # t-3, being written
+    (answer,) = discard(collector, name="t-2")
+    assert (answer["status"], answer["text"]) == ("refused", "a result of t is still being written; discard once it is saved")
+    held.set()
+    wait(clips)
+
+
+class CountedLock:
+    """A lock that counts how often it has been taken, to tell whether two things happened while it was held once."""
+
+    def __init__(self):
+        self.lock, self.taken = threading.Lock(), 0
+
+    def __enter__(self):
+        self.lock.acquire()
+        self.taken += 1
+
+    def __exit__(self, *exc):
+        self.lock.release()
+
+    def locked(self):
+        return self.lock.locked()
+
+
+class SeenSet(set):
+    """A set that notes how often the lock had been taken when each item left it."""
+
+    def __init__(self, lock, left):
+        super().__init__()
+        self.lock, self.left = lock, left
+
+    def discard(self, item):
+        self.left.append((item, self.lock.locked(), self.lock.taken))
+        super().discard(item)
+
+
+def test_a_result_leaves_writing_in_the_block_that_writes_its_line(clips, collector, tmp_path, monkeypatch):
+    """The capture leaves the set of results being written while the lock is held once, together with its result line, so no
+    discard can pass its checks between the two (spec decision 5)."""
+    from leafpeek.host import collecting
+    clips.run(1)
+    lock, left, written, real = CountedLock(), [], [], collecting.TaskCollector._line
+    collector._lock, collector._writing = lock, SeenSet(lock, left)
+
+    def line(self, fields):
+        if fields.get("event") == "result":
+            written.append(lock.taken)
+        real(self, fields)
+
+    monkeypatch.setattr(collecting.TaskCollector, "_line", line)
+    assert capture(clips, collector)[0]["status"] == "saved"
+    assert left == [(("t", "t-1"), True, written[0])] and len(written) == 1
+
+
+def test_a_failed_move_leaves_the_count_and_writes_no_complete(clips, collector, tmp_path, monkeypatch):
+    """The count is never lowered before a move, so a failed one leaves it as it was, and no `complete` follows from it."""
     from leafpeek.host import collecting
     two(clips, collector)
     _no_waiting(monkeypatch)
@@ -1058,8 +1126,7 @@ def test_a_slow_move_does_not_hold_the_lock(clips, collector, tmp_path, held_mov
     two(clips, collector)
     discard(collector, wait=False)
     answers = []
-    asked = threading.Thread(target=lambda: answers.extend(capture(clips, collector)) or answers.extend(
-        ask(collector, type="collect", task="u", kind="capture")))
+    asked = threading.Thread(target=lambda: answers.extend(ask(collector, type="collect", task="u", kind="capture")))
     asked.start()
     asked.join(2)
     still = asked.is_alive()

@@ -124,6 +124,20 @@ def _size(size: int | None) -> str:
     return f"{size / 1e6:.0f} MB" if size < 1e9 else f"{size / 1e9:.1f} GB"
 
 
+def _checkout(task_files: Path) -> tuple[str, bool]:
+    """Which checkout and branch the task files are from, for the listing's header, and whether they are in a checkout at all. `symbolic-ref` names the branch also in a
+    checkout with no commits yet, where `rev-parse --abbrev-ref HEAD` fails, and fails on a detached HEAD, where the commit is
+    named instead."""
+    top = _git(task_files, "rev-parse", "--show-toplevel")
+    if top is None:
+        return "not a git checkout", False
+    if (branch := _git(task_files, "symbolic-ref", "--short", "-q", "HEAD")) is not None:
+        return f"checkout {Path(top)}, branch {branch}", True
+    if (commit := _git(task_files, "rev-parse", "--short", "HEAD")) is not None:
+        return f"checkout {Path(top)}, detached at {commit}", True
+    return f"checkout {Path(top)}, branch unknown", True
+
+
 def _task_folders(task_files: Path | None) -> int:
     """`leafpeek recording task-folders`: lists; changes nothing (docs/recordings.md, "Collection tasks", step 3)."""
     from leafpeek.host.collecting import task_folders  # here: only this action needs the host's module
@@ -133,14 +147,17 @@ def _task_folders(task_files: Path | None) -> int:
     if not task_files.is_dir():
         print(f"No task files at {task_files}: run it in a copy of the repository, or name the folder with --task-files", file=sys.stderr)
         return 2
-    found = task_folders(results, task_files)
+    try:
+        found = task_folders(results, task_files)
+    except OSError as error:  # the results folder or the task files folder cannot be listed: say which, without a traceback
+        print(f"Cannot read {error.filename or results}: {error.strerror or type(error).__name__}", file=sys.stderr)
+        return 1
     if not found:
         print(f"No task results in {results}.")
         return 0
-    top, branch = _git(task_files, "rev-parse", "--show-toplevel"), _git(task_files, "rev-parse", "--abbrev-ref", "HEAD")
-    known = top is not None and branch is not None
     print(f"Task results in {results}")
-    print(f"Task files from {task_files} " + (f"(checkout {Path(top)}, branch {branch})" if known else "(not a git checkout)"))
+    checkout, known = _checkout(task_files)
+    print(f"Task files from {task_files} ({checkout})")
     left = [f for f in found if not f.has_task_file]
     elsewhere = _branches_with(task_files) if known and left else {}
     for f in found:

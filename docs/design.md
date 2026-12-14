@@ -1491,7 +1491,10 @@ result into `<data folder>/tasks/<task>/discarded/`, where it is never counted a
 deletes a result. The host moves it, not the plugin, since the host is the only writer of results and of the events file and
 alone knows which results are still being written; and it does so on a thread of its own, one at a time, as for a report,
 since the host's reading thread sleeps four times as long as each message took, and a move retried on a Windows lock would
-stall the plugin near the time after which it is ended as hung. A minimum length for recordings was not built: Discard covers
+stall the plugin near the time after which it is ended as hung. While a discard of a task is being done, a capture or
+recording of that task is refused, and a discard is refused while any result of its task is being written, so that no
+result is saved during the move and the count a `complete` line reports is never one a failed move made false (decided
+2026-12-14). A minimum length for recordings was not built: Discard covers
 both an accidental short recording and one that shows the wrong thing. `leafpeek recording task-folders` lists the folders in
 `<data folder>/tasks/` with the space each would free, and marks those with no task file in the checkout it reads (matched
 without regard to case, as the Mac's and Windows' disks are); the panel counts them in one row.

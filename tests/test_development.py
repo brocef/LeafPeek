@@ -14,6 +14,7 @@ from conftest import make_frame
 from leafpeek.devtools.development import tasks
 from leafpeek.devtools.development.tasks import Panel, Task, TaskError, count, load, load_all, wrap
 from leafpeek.frames.recording import RecordingWriter
+from leafpeek.host import collecting
 from leafpeek.host import plugins as host
 from leafpeek.plugin import Button
 
@@ -681,6 +682,21 @@ def test_the_panel_counts_result_folders_with_no_task_file(tmp_path):
         "Report", "No collection tasks.", "Results with no task file: 4 folders in the data folder (leafpeek recording task-folders lists them)"]
     assert texts(Panel(tmp_path / "empty", None).rows(0.0)) == ["No collection tasks."]
 
+
+
+def test_the_panel_s_start_opens_no_result_to_count_leftovers(tmp_path, monkeypatch):
+    results = tmp_path / "results"
+    result(results, "old", "old-1")
+    result(results, "gone", "gone-1")
+    (results / "a").mkdir(parents=True)
+
+    def opened(*args):
+        pytest.fail("a result was opened to count the folders with no task file")
+
+    monkeypatch.setattr(collecting, "_counts", opened)
+    panel = panel_of(tmp_path, ("a.yaml", CAPTURE), results=results)
+    assert "Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)" in texts(
+        panel.rows(0.0))
 
 # The plugin itself, run as the host runs it
 
