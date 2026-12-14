@@ -1,13 +1,14 @@
-"""A fake platform for testing tools without the game: it plays a script of window states, one per grab. Also the test pointer hand, for pasting over pictures."""
+"""A fake platform for testing tools without the game: it plays a script of window states, one per grab. Also the pointer's hand, for pasting over pictures."""
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import cv2
 import numpy as np
 
 from conftest import make_frame, make_window
+from leafpeek.builtin import pointer
+from leafpeek.frames import pictures
 from leafpeek.platform import Platform
 from leafpeek.platform.base import CaptureReason, CaptureResult, FrameSource, Permissions, StopRequests, WindowFinder
 
@@ -96,24 +97,16 @@ class FakeStopRequests(StopRequests):
             self.handler()
 
 
-# The game's pointer hand, as tests paste it over pictures (fixtures/pointer-hand.png, see-through where the real hand is white).
-POINTER_HAND = cv2.imread(str(Path(__file__).parent / "fixtures" / "pointer-hand.png"), cv2.IMREAD_UNCHANGED)
+# The game's pointer hand, as tests paste it over pictures: every form the game draws, as the readers know it
+# (leafpeek/builtin/templates/pointer-hand, cut from the Mac's recordings by tools/cut_pointer_hand.py).
+HAND_FORMS = {path.stem: pictures.read(path, cv2.IMREAD_UNCHANGED) for path in sorted(pointer.FOLDER.glob("*.png"))}
+POINTER_HAND = HAND_FORMS["open"]  # finger up, thumb held out: the form that reads counts short at the most places
 
 
-def white_pointer_hand():
-    """The test hand with its see-through inside filled white, as the real hand is: in each row, every see-through pixel
-    between the row's first and last solid pixel. The colours, and where the hand is."""
-    shown = POINTER_HAND[..., 3] > 0
-    colours, filled = POINTER_HAND[..., :3].copy(), shown.copy()
-    for row in range(POINTER_HAND.shape[0]):
-        solid = np.flatnonzero(shown[row])
-        if len(solid):
-            gap = np.zeros(POINTER_HAND.shape[1], bool)
-            gap[solid[0]:solid[-1] + 1] = True
-            gap &= ~shown[row]
-            colours[row, gap] = 255
-            filled[row, gap] = True
-    return colours, filled
+def hand(form="open"):
+    """A form of the hand: its colours, and where it is."""
+    picture = HAND_FORMS[form]
+    return picture[..., :3].copy(), picture[..., 3] > 0
 
 
 def pasted(canvas, colours, where, top, left):

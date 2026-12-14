@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections import Counter
-from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+import fakes
 from kept_pictures import kept
 
 from leafpeek.builtin import inventory, shop, slots
@@ -127,7 +127,7 @@ def test_covered_counts_are_not_read_shorter_and_moved_shops_are_read():
 
 # Pictures from a browser's screen sharing: near colours, never exact (`leafpeek.extend.from_browser`).
 
-HAND = cv2.imread(str(Path(__file__).parent / "fixtures/pointer-hand.png"), cv2.IMREAD_UNCHANGED)  # cut from a recorded slot
+HAND = fakes.POINTER_HAND  # the open hand, as the game draws it
 
 
 def with_items(contents, at=(100, 50)):
@@ -199,31 +199,40 @@ def test_a_count_under_the_pointer_is_not_read_short(browser):
 
 
 SWEEP = dict(CONTENTS) | {4: ("Orange Potion", "100"), 5: ("Dexterity Potion", "79"), 6: ("White Potion", "72"), 10: ("Kumbi Throwing Stars", "700"), 11: ("Pet Food", "55")}
-# Where the pointer's top left was when the hand hid a count's next digit and the count was read short: 63 as 6, 700 as 7
-# or 70, 100 as 1 or 10, 552 as 5 or 55, 79 as 7, 72 as 7, 55 as 5 (sweeps of the hand over this inventory, at even and at
-# odd pixels, found them; the last five, at odd pixels, show only the right part or the bottom row of a 3, 7, 2 or 5)
-SHORT = [(216, 110), (188, 110), (258, 110), (178, 114), (186, 114), (248, 114), (256, 114), (106, 148), (142, 148), (178, 148),
-         (180, 148), (186, 148), (214, 148), (106, 182), (114, 182), (142, 182), (144, 182),
-         (213, 115), (105, 149), (141, 149), (177, 149), (141, 183)]
+# Where a form of the hand, its top left there, hid a count's next digit and the count was read short by the colour checks
+# alone (as before the hand was found by its pictures): each form pasted at every place over this inventory, 1 pixel apart,
+# with the Mac's exact colours (43 places) and through a browser (the last two of closed-thumb-out, 552 read as 55). For
+# example the open hand at (212, 114) read 63 as 6; the closed hand at (137, 242) read 150 as 1.
+SHORT = [("closed", 103, 141), ("closed", 104, 140), ("closed", 104, 141), ("closed", 137, 242), ("closed", 140, 174), ("closed", 176, 140),
+         ("closed", 211, 107), ("closed", 212, 107), ("closed-thumb-out", 103, 142), ("closed-thumb-out", 103, 176), ("closed-thumb-out", 104, 142),
+         ("closed-thumb-out", 104, 176), ("closed-thumb-out", 111, 176), ("closed-thumb-out", 112, 176), ("closed-thumb-out", 136, 244),
+         ("closed-thumb-out", 139, 142), ("closed-thumb-out", 139, 176), ("closed-thumb-out", 144, 244), ("closed-thumb-out", 145, 244),
+         ("closed-thumb-out", 175, 108), ("closed-thumb-out", 175, 142), ("closed-thumb-out", 176, 108), ("closed-thumb-out", 183, 108),
+         ("closed-thumb-out", 183, 142), ("closed-thumb-out", 184, 108), ("closed-thumb-out", 211, 108), ("closed-thumb-out", 211, 142),
+         ("closed-thumb-out", 212, 108), ("closed-thumb-out", 212, 142), ("closed-thumb-out", 244, 108), ("closed-thumb-out", 245, 108),
+         ("closed-thumb-out", 252, 108), ("closed-thumb-out", 253, 108), ("leaning", 107, 146), ("leaning-far", 106, 143), ("open", 104, 148),
+         ("open", 104, 149), ("open", 140, 182), ("open", 176, 148), ("open", 212, 114), ("open", 212, 115), ("pointing", 106, 147),
+         ("pointing-thumb", 106, 147), ("closed-thumb-out", 142, 137), ("closed-thumb-out", 186, 137)]
 
 
 @pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
 def test_a_count_whose_next_digit_the_hand_hides_is_never_read_short(browser):
+    """Through the reader, which finds the hand itself."""
     clean = with_items(SWEEP)
     truth = [s.count for s in analyse(through_browser(clean) if browser else clean, [inventory.EXTENSION], browser=browser)["inventory"].value.slots]
-    shown = HAND[..., 3] > 0
-    for x, y in SHORT:
-        pixels = clean.copy()
-        pixels[y:y + 32, x:x + 32][shown] = HAND[..., :3][shown]
+    for form, x, y in SHORT:
+        colours, where = fakes.hand(form)
+        pixels = fakes.pasted(clean, colours, where, y, x)
         found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value
-        assert all(s.count in (None, t) for s, t in zip(found.slots, truth)), (x, y, [(s.count, t) for s, t in zip(found.slots, truth) if s.count not in (None, t)])
+        assert all(s.count in (None, t) for s, t in zip(found.slots, truth)), (form, x, y, [(s.count, t) for s, t in zip(found.slots, truth) if s.count not in (None, t)])
 
 
 # Counts whose last digit is a 1, 2, 4 or 7: with the hand over that digit's lower stroke, little or none of its fill shows
 # (a review's sweep over one slot found them read short, 17 as 1, 44 as 4, 554 as 55)
 @pytest.mark.parametrize("browser, texts", [(False, ("11", "14", "17", "41", "42")), (True, ("11", "17", "44", "554"))], ids=["mac", "browser"])
 def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser, texts):
-    """The hand at every place, 1 pixel apart, where it overlaps one slot."""
+    """The open hand at every place, 1 pixel apart, where it overlaps one slot, its shape over the slot given as the reader
+    gives it (widened by a pixel in a browser's pictures)."""
     from leafpeek import extend
     shown, margin = HAND[..., 3] > 0, 8  # the inventory's background round the slot, for the browser's blur at its edges
     token = extend._BROWSER.set(browser)
@@ -243,7 +252,10 @@ def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser,
                     mask = shown[rows.start - top:rows.start - top + pixels[rows, cols].shape[0], cols.start - left:cols.start - left + pixels[rows, cols].shape[1]]
                     pixels[rows, cols][mask] = HAND[..., :3][rows.start - top:, cols.start - left:][:mask.shape[0], :mask.shape[1]][mask]
                     seen = through_browser(pixels) if browser else pixels
-                    got = slots.count(seen[margin:margin + 32, margin:margin + 32])
+                    hand = fakes.pasted(np.zeros((*pixels.shape[:2], 1), bool), np.ones((32, 32, 1), bool), shown, top, left)[..., 0]
+                    if browser:
+                        hand = cv2.dilate(hand.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+                    got = slots.count(seen[margin:margin + 32, margin:margin + 32], hand=hand[margin:margin + 32, margin:margin + 32])
                     if got not in (None, int(text)):
                         wrong.append((x, y, got))
             assert not wrong, (text, wrong[:10])

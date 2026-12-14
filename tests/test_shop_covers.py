@@ -14,13 +14,12 @@ import pytest
 from leafpeek import extend
 from leafpeek.builtin import player_shop, slots
 from leafpeek.engine import glyphs
-from fakes import pasted, white_pointer_hand as white_hand
+from fakes import HAND_FORMS, hand, pasted
 from test_inventory import write_count
 
 COVERS = Path(__file__).parent / "fixtures" / "windows" / "shop-covers"
 LESSER = "row-0-lesser-scroll-count-1-icon-in-hand-colours.png"
 INTERMEDIATE = "row-1-reads.png"
-HAND = cv2.imread(str(Path(__file__).parent / "fixtures" / "pointer-hand.png"), cv2.IMREAD_UNCHANGED)
 PLACE = (11, 8)  # a digit's place beside a count: its rows and columns (`slots.count`)
 
 
@@ -64,49 +63,41 @@ def test_the_scroll_s_count_is_read():
     assert reading("windows", slots.count, slot_of(LESSER)) == 1
 
 
-def test_the_hand_hides_a_digit_s_place_wherever_it_could():
-    """Criterion 3: the test hand at every place where 20 or more of its pixels fall in a digit's place."""
-    shown = HAND[..., 3] > 0
+# Where 20 or more of a form's pixels fall in a digit's place, with the fewest of the hand's other four colours there.
+HIDING = {"open": (439, 7), "pointing": (406, 4), "pointing-thumb": (403, 4), "closed": (363, 4), "closed-thumb-out": (388, 4),
+          "leaning": (394, 4), "leaning-far": (378, 4)}
+
+
+@pytest.mark.parametrize("form", sorted(HAND_FORMS))
+def test_the_hand_hides_a_digit_s_place_wherever_it_could(form):
+    """Criterion 3: each form of the hand at every place where 20 or more of its pixels fall in a digit's place; `HAND_BODY` (4)
+    of them are always of the other four colours."""
+    colours, shown = hand(form)
     place = np.empty((*PLACE, 3), np.uint8)
     place[:] = slots.EMPTY
-    found = 0
-    for top in range(-HAND.shape[0] + 1, PLACE[0]):
-        for left in range(-HAND.shape[1] + 1, PLACE[1]):
-            area = pasted(place, HAND[..., :3], shown, top, left)
+    found, fewest = 0, None
+    for top in range(-31, PLACE[0]):
+        for left in range(-31, PLACE[1]):
+            area = pasted(place, colours, shown, top, left)
             if slots.hand_pixels(area) >= slots.HIDES:
                 found += 1
                 assert slots._hand_hides(area), (top, left)
-    assert found == 514
+                body = int((area[:, :, None] == slots.HAND[:4]).all(-1).any(-1).sum())
+                fewest = body if fewest is None else min(fewest, body)
+    assert (found, fewest) == HIDING[form]
 
 
 MARGIN = 8  # the row's background round the slot
 
 
-def old_count(slot):
-    """The count as read before `HAND_BODY`: 20 or more of the hand's colours alone hid a digit."""
-    saved = slots._hand_hides
-    slots._hand_hides = lambda area: slots.hand_pixels(area) >= slots.HIDES
-    try:
-        return slots.count(slot)
-    finally:
-        slots._hand_hides = saved
-
-
-# "15" under the white-filled hand is read as 1 at a few places beside either scroll, with the rule before HAND_BODY as well
-# (at the same places): there only 16 or 17 of the place's pixels have the hand's colours, below HIDES, and the rest of the
-# hand there is white, which is no colour of HAND and is the digits' own fill in their top rows. That is the test hand's
-# see-through problem, older than this item (2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-...), so this
-# sweep asks only that HAND_BODY reads no count short that the old rule did not.
-SAME_AS_BEFORE = {("white hand", "15")}
-
-
 @pytest.mark.parametrize("picture", [LESSER, INTERMEDIATE])
 @pytest.mark.parametrize("text", ["11", "15"])
-@pytest.mark.parametrize("hand", ["white hand", "row-2's piece"])
-def test_a_count_beside_a_scroll_is_never_read_short_under_the_hand(picture, text, hand):
-    """Criterion 3: a hand over a count beside a picture that has two of the hand's colours. The white-filled test hand is
-    placed 1 pixel apart wherever it overlaps the slot; the real hand's piece wherever it overlaps the digits' rows. Each
-    reading is None or the true count; for "15" under the white hand, or the same as the old rule's (SAME_AS_BEFORE)."""
+@pytest.mark.parametrize("cover", [*sorted(HAND_FORMS), "row-2's piece"])
+def test_a_count_beside_a_scroll_is_never_read_short_under_the_hand(picture, text, cover):
+    """Criterion 3: a hand over a count beside a picture that has two of the hand's colours. Each form of the hand is placed
+    1 pixel apart wherever it overlaps the slot, its shape over the slot given as the reader gives it; the real hand's piece
+    in row-2's crop, which is no whole form, wherever it overlaps the digits' rows, for the colour checks alone. Each reading
+    is None or the true count."""
     token = extend._FONT_SET.set("windows")
     try:
         canvas = np.empty((slots.SIZE + 2 * MARGIN, slots.SIZE + 2 * MARGIN, 3), np.uint8)
@@ -115,29 +106,27 @@ def test_a_count_beside_a_scroll_is_never_read_short_under_the_hand(picture, tex
         slot[:] = slot_of(picture)
         write_count(slot, text)
         assert slots.count(canvas[MARGIN:MARGIN + slots.SIZE, MARGIN:MARGIN + slots.SIZE]) == int(text)
-        if hand == "white hand":
-            colours, where = white_hand()
+        if cover in HAND_FORMS:
+            colours, where = hand(cover)
             places = [(y, x) for y in range(-31, 32) for x in range(-31, 32)]
         else:
             colours, where = hand_fragment()
             height, width = where.shape
             top = slots.DIGITS_TOP - 1
             places = [(y, x) for y in range(top - height + 1, top + PLACE[0]) for x in range(-width + 1, slots.SIZE)]
-        wrong, read, as_before = [], 0, 0
+        wrong, read = [], 0
         for y, x in places:
             pixels = pasted(canvas, colours, where, MARGIN + y, MARGIN + x)
-            seen = pixels[MARGIN:MARGIN + slots.SIZE, MARGIN:MARGIN + slots.SIZE]
-            got = slots.count(seen)
+            shape = pasted(np.zeros((*canvas.shape[:2], 1), bool), np.ones((*where.shape, 1), bool), where, MARGIN + y, MARGIN + x)[..., 0]
+            inside = slice(MARGIN, MARGIN + slots.SIZE)
+            got = slots.count(pixels[inside, inside], hand=shape[inside, inside] if cover in HAND_FORMS else None)
             if got == int(text):
                 read += 1
             elif got is not None:
-                if (hand, text) in SAME_AS_BEFORE and got == old_count(seen):
-                    as_before += 1
-                else:
-                    wrong.append((x, y, got))
+                wrong.append((x, y, got))
         assert not wrong, wrong[:10]
         assert read > 0  # it is not refusing everything
-        print(f"{picture} {text} {hand}: read at {read} of {len(places)} places, short as before at {as_before}")
+        print(f"{picture} {text} {cover}: read at {read} of {len(places)} places")
     finally:
         extend._FONT_SET.reset(token)
 
@@ -281,7 +270,7 @@ def shortened(text, within):
 
 def real_covers(line, column, hand_too):
     """The line covered from this column by a block, by a block with a black outline 1 and 2 columns wide on its left, and
-    (with `hand_too`) by the white-filled hand, its first column one left of this one, at heights from 30 rows above the line
+    (with `hand_too`) by the open hand, its first column one left of this one, at heights from 30 rows above the line
     to 10 below in steps of 3."""
     out = [covered(line, column)]
     for wide in (1, 2):
@@ -289,7 +278,7 @@ def real_covers(line, column, hand_too):
         b[:, max(column - wide, 0):column] = INK
         out.append(b)
     if hand_too:
-        colours, where = white_hand()
+        colours, where = hand()
         out += [pasted(line, colours, where, top, column - 1) for top in range(-30, 11, 3)]
     return out
 

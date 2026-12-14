@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import cv2
 import numpy as np
 import pytest
 
+import fakes
 from browser_like import browser_like
 from leafpeek.builtin import shop as shop_module
 from leafpeek.builtin.gain_messages import font
@@ -155,7 +154,7 @@ def test_a_name_that_is_cut_off_is_never_read_as_a_shorter_one():
 
 # Pictures from a browser's screen sharing: near colours, never exact (`leafpeek.extend.from_browser`).
 
-HAND = cv2.imread(str(Path(__file__).parent / "fixtures/pointer-hand.png"), cv2.IMREAD_UNCHANGED)  # cut from a recorded slot
+HAND = fakes.POINTER_HAND  # the open hand, as the game draws it
 
 
 def through_browser(pixels, down=0, across=0, seed=0):
