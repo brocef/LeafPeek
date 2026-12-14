@@ -194,9 +194,9 @@ Every criterion is checked by a test on committed crops or on pictures the test 
   two-names rule and the two-endings refusal guard it, as for the bold letters. The measurement had no disagreement in 102 rows.
 - **A cover over the icon only.** The pointer over the icon changes its fingerprint, so the row stays dropped (or, in
   learning, adds an icon seen with one name, never written).
-- **The request's memory of the DEX scroll.** The request says the Overall Armor DEX row was Greater; its icon is the one six
-  Intermediate scrolls share, so it will read Intermediate. If the owner saw it as Greater in the description, the assumption
-  that one icon is one tier fails and qa will show it; the Earring Crit. Damage row's description agrees with its icon.
+- **One icon, one tier.** Settled for the DEX scroll: the Greater listing (gold icon) and the Intermediate one (copper red)
+  were different rows, and each description, where seen, agrees with its icon. An icon shared by two tiers would make the
+  tool refuse to write (two endings for one icon), never a wrong name.
 - **Selected or lit rows.** No picture shows a player-shop row lit or chosen; if the game tints the slot then, its fingerprint
   differs and the row stays dropped.
 - **The Mac.** The icons were measured on Windows only. If the Mac's capture gives the same pixels (as `pictures.json`
