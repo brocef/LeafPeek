@@ -5,12 +5,17 @@ that hides it."""
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
+from leafpeek.helpers import covered
 from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, same_name
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
+# What is shown from the Debugger's memory of earlier pictures, never read in this one: a colour used for nothing else (not
+# green, red or blue, nor the host's yellow for rows, #ffe060, nor the Market Analyzer's white). Not called "held", which is
+# the game state's word for an unusual change waiting to be confirmed (design 7.2).
+REMEMBERED = "#e080ff"
 OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
 # What is printed above a reader's area, from its values, and how far above: fixed pixels and lines of text. The name is below the job in the game, so both are
 # printed above the job.
@@ -27,6 +32,58 @@ LABELS = {
 
 # Readers whose area is another's, already outlined and labelled: not drawn again. The folded name is shown by the name's label.
 SAME_PLACE = {"name_folded_text"}
+
+
+class Remembered:
+    """The Debugger's own memory of the lists it drew, one per list (`player_shop`, `shop.stock`, `shop.own`, `inventory`), so
+    that a place the mouse covers now can be drawn as it was read before (leafpeek.helpers.covered). It is the plugin's memory,
+    not the game state's, which keeps whole values only."""
+
+    def __init__(self) -> None:
+        self.memories: dict[str, covered.Memory] = {}
+
+    def keep(self, name: str, key: tuple, picture: list, read_at: float, shifts: Iterable[int] | None = None) -> list[covered.Kept]:
+        self.memories[name], kept = covered.remember(self.memories.get(name), key, picture, read_at, _same, _complete, shifts)
+        return kept
+
+    def forget(self, value: str) -> None:
+        """Drops the memories of one value, whenever it is not drawn: so that no other shop or inventory takes them."""
+        for name in [n for n in self.memories if n == value or n.startswith(value + ".")]:
+            del self.memories[name]
+
+    def clear(self) -> None:
+        self.memories.clear()
+
+
+def _fields(entry: Mapping[str, Any]) -> dict[str, Any]:
+    return {name: v for name, v in entry.items() if name != "place"}
+
+
+def _same(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    """Two entries are the same where both are known: a field None on either side (a count the pointer hides) is no difference."""
+    a, b = _fields(a), _fields(b)
+    return a.keys() == b.keys() and all(a[n] is None or b[n] is None or a[n] == b[n] for n in a)
+
+
+def _complete(now: Mapping[str, Any], then: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
+    """An entry read now with the fields it lacks taken from the one remembered, and whether any was."""
+    filled = {n: then.get(n) if v is None and n != "place" else v for n, v in now.items()}
+    return filled, filled != dict(now)
+
+
+def _age(now: float, read_at: float) -> str:
+    return f"{max(0.0, now - read_at):.0f} s ago"
+
+
+def _since(raw: Mapping[str, Any] | None, entry: Mapping[str, Any], now: float, read_at: float) -> str:
+    """What is added to a remembered entry's row: its age, and which of its fields are remembered when it is read in part now."""
+    fields = [n for n, v in entry.items() if n != "place" and raw is not None and raw.get(n) is None and v is not None]
+    return f", {' and '.join(fields) + ' ' if fields else ''}from {_age(now, read_at)}"
+
+
+def _as_read(raw: list) -> list[covered.Kept]:
+    """A list's places as read now, with nothing remembered: how the drawing functions are called without a memory."""
+    return [(entry, entry.get("place") if entry else None, 0.0, False) for entry in raw]
 
 
 def _outline(area: Area, place: tuple[int, int, int, int], colour: str, number: int | None = None) -> Iterator[Box | Text]:
@@ -70,7 +127,8 @@ PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "s
               (False, True): "end of the list shown", (False, False): "middle of the list shown"}
 
 
-def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None) -> Iterator[Box | Text | Row]:
+def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None, kept: list[covered.Kept] | None = None,
+                now: float = 0.0) -> Iterator[Box | Text | Row]:
     """Rows that cannot be read have a number and no outline. The player's own shop (its seller is `player`, the character's
     name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
     colour. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
@@ -80,14 +138,15 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None)
     mine = same_name(value["seller"], player) is True
     colour = OWN if mine else GREEN
     yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)
-    for number, row in enumerate(value["rows"], 1):
+    for number, (raw, (row, place, read_at, remembered)) in enumerate(zip(value["rows"], kept or _as_read(value["rows"])), 1):
         if row is None:
             yield Row(f"{number:3}. unreadable or covered", colour=RED)
         else:
-            yield from _outline(area, row["place"], colour, number)
+            shown = REMEMBERED if remembered else colour
+            yield from _outline(area, place, shown, number)
             state = "sold" if row["sold"] else f"{row['count']} left"
             yield Row(f"{number:3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
-                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}", colour=colour)
+                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (_since(raw, row, now, read_at) if remembered else ""), colour=shown)
 
 
 def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
@@ -123,17 +182,40 @@ def chosen(settings: Mapping[str, Any]) -> frozenset[str]:
     return frozenset(name for name in SETTINGS if settings.get(name, True))
 
 
-def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text | Row]:
-    """An outline around each item, and what is known about it in the panel; only the kinds whose setting is in `shown`."""
+def _picture(raw: list, read: Callable[[Mapping[str, Any]], bool] = bool) -> list[tuple[Any, Any]]:
+    """A list's places for the memory: each entry read (or None), and where it is."""
+    return [(entry if entry and read(entry) else None, entry.get("place") if entry else None) for entry in raw]
+
+
+def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Remembered) -> dict[str, list[covered.Kept]]:
+    """What each list of a value keeps from the memory, as the drawing function of `name` takes it."""
+    if name == "player_shop":
+        key = tuple(value.get(n) for n in ("title", "seller", "first_row_visible", "last_row_visible", "scroll_position"))
+        return {"kept": memory.keep("player_shop", key, _picture(value["rows"]), read_at)}
+    return {}
+
+
+def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: Remembered | None = None) -> Iterator[Box | Text | Row]:
+    """An outline around each item, and what is known about it in the panel; only the kinds whose setting is in `shown`. With
+    `memory`, a place the mouse covers is drawn as it was read before while its list has surely not moved, in `REMEMBERED`
+    with its age; a value not drawn is forgotten."""
     for name, show in ITEMS.items():
-        if AREA_SETTINGS[name] in shown and name in state.areas and not state.areas[name].reason and name in state.values and state.time - state.values[name].read_at < OLD:
-            if name == "player_shop":  # it tells the player's own shop by the character's name
-                # the last name read, also while the status bar is hidden: it changes only with the character, and the core
-                # forgets it then. The Market Analyzer takes it the same way, so the two agree.
-                me = state.values.get("character_name_folded")
-                yield from show(state.areas[name], state.values[name].value, me.value if me is not None else None)
-            else:
-                yield from show(state.areas[name], state.values[name].value)
+        if not (AREA_SETTINGS[name] in shown and name in state.areas and not state.areas[name].reason and name in state.values
+                and state.time - state.values[name].read_at < OLD):
+            if memory is not None:
+                memory.forget(name)
+            continue
+        found = state.values[name]
+        given = {} if memory is None else _remembered(name, found.value, found.read_at, memory)
+        if given:
+            given["now"] = state.time
+        if name == "player_shop":  # it tells the player's own shop by the character's name
+            # the last name read, also while the status bar is hidden: it changes only with the character, and the core
+            # forgets it then. The Market Analyzer takes it the same way, so the two agree.
+            me = state.values.get("character_name_folded")
+            yield from show(state.areas[name], found.value, me.value if me is not None else None, **given)
+        else:
+            yield from show(state.areas[name], found.value, **given)
 
 
 def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text]:
@@ -171,7 +253,7 @@ def noticed(events: deque[Event], now: float) -> list[Row]:
     return rows
 
 
-plugin, last = Plugin(), deque(maxlen=5)
+plugin, last, seen = Plugin(), deque(maxlen=5), Remembered()
 for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "stint_ended", "identity_check_started", "identity_check_ended",
              "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item"):
     plugin.on(kind)(last.append)
@@ -181,7 +263,7 @@ for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "s
 def draw(state: State) -> list[Box | Text | Row]:
     """Read where it is drawn, so that a changed setting shows at the next drawing. The events are kept also while their list is hidden."""
     shown = chosen(plugin.settings)
-    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown)]
+    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown, memory=seen)]
 
 
 if __name__ == "__main__":
