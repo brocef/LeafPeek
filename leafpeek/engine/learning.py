@@ -103,13 +103,16 @@ class Learner:
 
     def _inventory(self, pixels: np.ndarray, corner: tuple[int, int], value: inventory.Inventory, free: bool) -> inventory.Inventory:
         """With the names that were learned. Unknown pictures are recorded, but not told: they are told when their name is seen. The
-        counts of the items named here are read as the reader reads them, with the pointer's hand found once in the window."""
+        counts of the items named here are read as the reader reads them, with the pointer's hand found once in the window, the
+        first time a count needs it."""
         done = []
         spec = inventory.InventoryWindow.areas["window"]
-        over = pointer.hand_over(pixels[corner[1] + spec.y:corner[1] + spec.y + spec.height, corner[0] + spec.x:corner[0] + spec.x + spec.width])
+        masks: list[np.ndarray | None] = []  # the hand's mask, worked out the first time a slot needs it
 
         def hand(slot: inventory.Slot) -> np.ndarray | None:
-            x, y = slot.place[0] - spec.x, slot.place[1] - spec.y
+            if not masks:  # the window from the corner, as the reader is given it; a slot's place is from the same corner
+                masks.append(pointer.hand_over(pixels[corner[1]:corner[1] + spec.y + spec.height, corner[0]:corner[0] + spec.x + spec.width]))
+            over, (x, y) = masks[0], slot.place[:2]
             return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
 
         for slot in value.slots:

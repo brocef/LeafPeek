@@ -2,8 +2,10 @@
 game draws: finger up or curled, thumb in or out, finger leaning), so that a count it partly covers is left unread.
 
 A reader calls `hand_over` once on its window and gives each slot the part of the shape over it (`slots.count(..., hand=)`). A
-hand cut by the window's edge is found by the part inside. A hand with something drawn over it (an item's description beside
-the pointer) is not found: the colour checks in `slots` remain for that, and for any other cover. Work item
+hand cut by the window's edge is found by the part inside. The game sometimes draws a small picture of a mouse at the hand's
+lower right, covering part of it: in the game's own pictures, where every pixel must match exactly, that hand is not found, and
+the colour checks in `slots` remain for it, and for any other cover; in a browser's pictures, where a share of the pixels is
+enough, it is usually found. Work item
 2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the.
 """
 
@@ -26,6 +28,10 @@ HAND_SEEN = 8  # the fewest of a form's own pixels (not black, not white) inside
 # shops): where the hand is, 0.992 to 1.000 of a form's pixels inside a window are within NEAR_HAND_PICTURE of its colour in each
 # channel; anywhere else at most 0.500.
 HAND_SHARE, NEAR_HAND_PICTURE = 0.75, 24
+# A flat pale area (grey about 231 to 247) is near enough to the hand's light colours to pass HAND_SHARE with no outline at all,
+# so in a browser's pictures a placement also needs this share of its black outline pixels inside the area to be near black.
+# Measured on browser copies of the forms pasted over a slot: at least 0.33 where the hand is; 0.0 for the pale area's finds.
+OUTLINE_SHARE = 0.25
 DARK_LIMIT = 2 * NEAR_HAND_PICTURE  # a browser's outline pixels: every channel at most this (the first, rough test)
 # The hand's shading colours, which `slots.HAND` does not list (blue, green, red); `closed`'s last one is its own.
 HAND_SHADES = ((170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102))
@@ -54,13 +60,15 @@ def _padded(mask: np.ndarray) -> np.ndarray:
 
 
 @lru_cache(maxsize=32)  # window sizes are few; a size from elsewhere must not grow it without end
-def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray]]:
-    """Per form and placement, how many of its own pixels, and of all its pixels, fall inside an area of this size."""
+def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
+    """Per form and placement, how many of its own pixels, of all its pixels, and of its black outline pixels fall inside an
+    area of this size."""
     inside = _padded(np.ones((height, width), bool))
     forms, _ = _forms()
     own = [cv2.matchTemplate(inside, form[3].astype(np.float32), cv2.TM_CCORR) for form in forms]
     every = [cv2.matchTemplate(inside, form[1].astype(np.float32), cv2.TM_CCORR) for form in forms]
-    return own, every
+    outline = [cv2.matchTemplate(inside, form[4][BLACK], cv2.TM_CCORR) for form in forms]
+    return own, every, outline
 
 
 def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndarray:
@@ -72,7 +80,7 @@ def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndar
 
 def hand_over(area: np.ndarray) -> np.ndarray | None:
     """Where the pointer's hand is over this area (blue, green, red), as a true/false mask of its size, or None when it is not:
-    every form placed where `finds` found it, widened by a pixel all round in a browser's pictures, for the blur."""
+    the form placed where `finds` found it (in a browser's pictures, only the best-fitting of placements that overlap), widened by a pixel all round in a browser's pictures, for the blur."""
     found = finds(area)
     if not found:
         return None
@@ -91,9 +99,11 @@ def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     """Each placement of a form that fits this area: the form's name, and its top and left in the area (up to 31 pixels outside).
 
     A placement fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every pixel of
-    it inside the area has exactly its colour; in a browser's pictures, HAND_SHARE of them are within NEAR_HAND_PICTURE of it.
-    Two stages: one correlation per form of where the area has the forms' own colours gives the candidates; each candidate is
-    then compared in full."""
+    it inside the area has exactly its colour; in a browser's pictures, HAND_SHARE of them are within NEAR_HAND_PICTURE of it,
+    OUTLINE_SHARE of its black outline pixels are near black, and of placements whose 32 by 32 boxes overlap only the one with
+    the largest share is kept (another form fits the blurred hand nearly as well a few pixels away, and its outline would
+    reach past the hand). Two stages: one correlation per form of where the area has the forms' own colours gives the
+    candidates; each candidate is then compared in full."""
     area = np.ascontiguousarray(area)
     height, width = area.shape[:2]
     forms, own_colours = _forms()
@@ -102,15 +112,16 @@ def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
     if int(own.sum()) < HAND_SEEN:
         return []
-    own_inside, every_inside = _inside(height, width)
+    own_inside, every_inside, outline_inside = _inside(height, width)
     found: list[tuple[str, int, int]] = []
+    shared: list[tuple[float, str, int, int]] = []  # a browser's placements, with their share
     if browser:
         palette = sorted({c for form in forms for c in form[4]})
         near = {c: _padded(_near(area, c, limit)) for c in palette}
         rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
     else:
         exact = _padded(own)
-    for (name, solid, colours, mine, by_colour), own_in, every_in in zip(forms, own_inside, every_inside):
+    for (name, solid, colours, mine, by_colour), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
         if browser:
             black, white = by_colour.get(BLACK), by_colour.get(WHITE)
             parts = [cv2.matchTemplate(mask, part, cv2.TM_CCORR) for mask, part in zip(rough, (black, white, mine.astype(np.float32)))
@@ -127,16 +138,22 @@ def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
             top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
             hits = np.zeros((bottom - top, right - left), np.float32)
             for colour, where in by_colour.items():
-                hits += cv2.matchTemplate(np.ascontiguousarray(near[colour][top:bottom + OUT, left:right + OUT]), where, cv2.TM_CCORR)
-            fits = [(y, x) for y, x in zip(ys, xs) if hits[y - top, x - left] >= HAND_SHARE * every_in[y, x] - 0.5]
-        else:
-            fits = []
-            for y, x in zip(ys, xs):
-                (y0, y1), (x0, x1) = _overlap(y - OUT, height), _overlap(x - OUT, width)
-                part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
-                if (area[y0:y1, x0:x1][part] == colours[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT][part]).all():
-                    fits.append((y, x))
-        found += [(name, int(y) - OUT, int(x) - OUT) for y, x in fits]
+                these = cv2.matchTemplate(np.ascontiguousarray(near[colour][top:bottom + OUT, left:right + OUT]), where, cv2.TM_CCORR)
+                hits += these
+                if colour == BLACK:
+                    outline = these
+            shared += [(float(hits[y - top, x - left] / every_in[y, x]), name, int(y) - OUT, int(x) - OUT) for y, x in zip(ys, xs)
+                       if hits[y - top, x - left] >= HAND_SHARE * every_in[y, x] - 0.5
+                       and outline[y - top, x - left] >= OUTLINE_SHARE * outline_in[y, x] - 0.5]
+            continue
+        for y, x in zip(ys, xs):  # the game's pictures: every pixel inside the area exactly the form's
+            (y0, y1), (x0, x1) = _overlap(y - OUT, height), _overlap(x - OUT, width)
+            part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
+            if (area[y0:y1, x0:x1][part] == colours[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT][part]).all():
+                found.append((name, int(y) - OUT, int(x) - OUT))
+    for share, name, top, left in sorted(shared, key=lambda placement: (-placement[0], placement[1:])):
+        if all(abs(top - other[1]) >= SIZE or abs(left - other[2]) >= SIZE for other in found):
+            found.append((name, top, left))
     return found
 
 

@@ -223,7 +223,8 @@ No file changes in the repository. With scratch scripts (as the spec's `replay2.
   counts are compared, the NPC shop's included **(decided after the re-review)**.
 - the browser-against-Mac comparison (spec criterion 8, and the main test of `HAND_SHARE`): for each browser copy of a
   recorded frame, `hand_over` on each reader's window in the copy and in the original exact frame (the same window, as the
-  engine places it in each); every browser find (form, top, left) lies within 3 pixels of a Mac find, and every count the
+  engine places it in each); every browser find (form, top, left) lies on the hand as spec criterion 8 says (within 3
+  pixels of a Mac find, or within the hand's 32 by 32 box where the Mac cannot match it exactly, each listed), and every count the
   browser copy leaves unread that `main` read is in a slot where the Mac's search found the hand. Write the number of
   browser finds, Mac finds and any browser find with no Mac find near into the implement round. A browser find away from the
   hand: stop and return to spec with `HAND_SHARE`.

@@ -13,7 +13,7 @@ import kept_pictures
 import numpy as np
 import pytest
 from fakes import pasted
-from test_inventory import PICTURE, through_browser, write_count
+from test_inventory import PICTURE, through_browser, window, write_count
 
 from leafpeek import extend
 from leafpeek.builtin import pointer, slots
@@ -142,6 +142,35 @@ def test_nothing_is_found_in_the_kept_item_pictures(browser):
             picture = np.full((32 + 2 * MARGIN, 32 + 2 * MARGIN, 3), 221, np.uint8)
             picture[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32] = pictures.read(path)
             assert pointer.hand_over(through_browser(picture) if browser else picture) is None, path.name
+
+
+def test_in_a_browser_s_pictures_only_the_best_fitting_of_overlapping_placements_is_kept():
+    """The closed hand pasted below a slot of 14 (Codex's case): other forms fit the blurred hand nearly as well at the same
+    place, and their outlines together reached into the slot's next digit's place, so the count was left unread."""
+    picture = np.full((80, 80, 3), 221, np.uint8)
+    write_count(picture[:32, :32], "14")
+    closed = form("closed")
+    with browser_pictures(True):
+        seen = through_browser(pasted(picture, closed[..., :3], closed[..., 3] > 0, 23, 1))
+        assert pointer.finds(seen) == [("closed", 23, 1)]
+        found = pointer.hand_over(seen)
+        assert found is not None
+        assert slots.count(seen[:32, :32], hand=found[:32, :32]) == 14
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+def test_a_flat_pale_area_is_not_the_hand(browser):
+    """A flat grey of 240 is near the hand's light colours, but has none of its black outline."""
+    flat = np.full((80, 80, 3), 240, np.uint8)
+    with browser_pictures(browser):
+        assert pointer.hand_over(flat) is None
+        assert pointer.hand_over(through_browser(flat)) is None
+
+
+def test_an_empty_inventory_from_a_browser_has_no_hand():
+    pixels = through_browser(window({}), seed=0)
+    with browser_pictures(True):
+        assert pointer.hand_over(pixels[50:326, 100:274]) is None
 
 
 # The rule (`slots.count(..., hand=)`): the pasted form's own shape given, at every place over one slot, 1 pixel apart.

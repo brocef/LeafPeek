@@ -164,7 +164,8 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
   inside within 24 of its colour (each channel). The real hand is in 9 windows; its share there is 0.992 to 1.000. The
   nearest placement that is not the hand (more than 3 pixels from it) has at most 0.500, in any window. Another form placed
   on the real hand has up to 0.901. So `HAND_SHARE = 0.75`, halfway between 0.50 and 1.00 **(decided after review)**;
-  another form found on the real hand only adds its outline, near the hand, to what is refused. This rests on about 11
+  another form found on the real hand only adds its outline, near the hand, to what is refused (after the first code review,
+  of overlapping placements only the best-fitting one is kept, so another form no longer adds its outline at all). This rests on about 11
   different windows (the hand in 9 of 41, several of them the same window in successive pictures), so its main test is
   the comparison of criterion 8 over browser copies of every 5th recorded frame: every browser find near a Mac find.
 - **Time**, with all seven forms, best of 5 runs per window, in one process (other test suites were running on the Mac at
@@ -224,7 +225,12 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
    own pixels (not black, not white) fall inside the area and:
    - in the game's pictures, every pixel of the form inside the area has exactly its colour;
    - in a browser's pictures (`from_browser()`), at least `HAND_SHARE` (0.75) of them are within `NEAR_HAND_PICTURE` (24) of
-     its colour in each channel; the found shape is then widened by 1 pixel all round, for the blur.
+     its colour in each channel, and at least `OUTLINE_SHARE` (0.25) of its black outline pixels inside the area are within
+     24 of black (a flat pale area, grey about 231 to 247, passes `HAND_SHARE` with no outline at all); of placements whose
+     32 by 32 boxes overlap, only the one with the largest share is kept, and only its form's shape is used (other forms fit
+     the blurred hand nearly as well a few pixels away, and their outlines together reached into a neighbouring slot's next
+     digit's place); the found shape is then widened by 1 pixel all round, for the blur **(both decided after the first
+     code review)**.
    It works in two stages: one correlation per form of "the area has one of the forms' own colours here" (exact, or within
    24) with the form's own pixels gives the candidates (all of the form's own pixels inside the area land on such colours,
    or `HAND_SHARE` of them in a browser's pictures); each candidate is then compared directly. With fewer than `HAND_SEEN`
@@ -306,8 +312,12 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
    copies of every 5th frame and Chrome's own pictures, the same, the NPC shop included (measured for the prototype, the
    inventory and player shops only: 10 of 6,675). For the browser copies of recorded frames, also **(decided after the
    re-review)**: each count lost is in a slot where the Mac's exact search on the original frame found the hand, and every
-   find of the browser's search lies within 3 pixels (its top left, the same form or another) of a find of the Mac's
-   search on the original frame. Chrome's own pictures have no exact original, and are held to the first part only.
+   find of the browser's search lies on the hand **(reworded after the first code review)**: within 3 pixels (its top left,
+   the same form or another) of a find of the Mac's search on the original frame, or, where the Mac cannot match the hand
+   exactly, within the hand's 32 by 32 box there (a sighting of the cutting tool's covered groups, the hand with the small
+   mouse picture drawn over it, or a window the Mac's engine does not place), each such find listed in the implement round;
+   and no browser find lies in a frame, or a window, where the hand is not. Chrome's own pictures have no exact original,
+   and are held to the first part only.
 9. **Time:** `pointer.hand_over` with all seven forms, best of 5 runs per window in one process, summed over the windows a
    frame has open: on the Mac's recordings (every 20th frame with an inventory or shop open) at most 15 ms a frame at the
    95th percentile and 20 ms at the largest; on Chrome's own pictures at most 45 ms at the 95th percentile and 60 ms at the
