@@ -145,9 +145,10 @@ def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
         if ink is None:
             continue
         texts = _all(14, ink)
-        if len(texts) > 1:  # a point and a comma look alike
-            texts = tuple(t for t in texts if items.known(t))
-        if extend.font_set() == "windows":  # its letters are learned from few pictures: a misread name would be learned as a new item
+        # Only real names are kept when a point and a comma look alike (several readings), and always with the windows letters,
+        # which are learned from few pictures (a misread name would be learned as a new item). The name is checked without its
+        # (M), (F) and (+N), which no item's name has.
+        if len(texts) > 1 or extend.font_set() == "windows":
             texts = tuple(t for t in texts if (parsed := re.fullmatch(NAME_FORM, t)) and items.known(parsed[1]))
         found = re.fullmatch(NAME_FORM, texts[0]) if len(texts) == 1 else None
         if found and (found[3] is not None) == (colour == ORANGE):
