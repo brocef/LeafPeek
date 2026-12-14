@@ -285,7 +285,15 @@ def test_a_second_stop_request_ends_the_program_at_once(tmp_path):
 def test_a_detached_program_outlives_the_group_of_the_program_that_started_it(tmp_path):
     """An editor opened from a plugin's settings window must outlive the plugin, and LeafPeek: its parent here is in a group of
     LeafPeek's (on Windows, a job that ends everything in it), and ending that group leaves the detached program running, while
-    a program the parent started in the ordinary way ends with it."""
+    a program the parent started in the ordinary way ends with it. On Windows the editor once died with the parent's hidden
+    console in most runs, but not all, so there it is tried 10 times: stress coverage, while the flags test below is the exact
+    check (item "Windows: a detached program dies with the job of the program that started it")."""
+    for round_ in range(10 if os.name == "nt" else 1):
+        _outlives_round(tmp_path / f"round-{round_}")
+
+
+def _outlives_round(tmp_path):
+    tmp_path.mkdir()
     numbers, release = tmp_path / "numbers.txt", tmp_path / "release.txt"
     waits = f"import os, time\nend = time.monotonic() + 60\nwhile not os.path.exists(r'{release}') and time.monotonic() < end: time.sleep(0.05)"
     command = program(tmp_path, "opener", f"""
@@ -305,7 +313,10 @@ def test_a_detached_program_outlives_the_group_of_the_program_that_started_it(tm
         child.end_all()
         assert child.wait(5) is not None
         assert until(lambda: not alive(plain), 10)  # the control: an ordinary program ends with the group
-        assert alive(editor)
+        end = time.monotonic() + 1
+        while time.monotonic() < end:  # not one look: it must keep running a while after its parent's group ended
+            assert alive(editor)
+            time.sleep(0.1)
     finally:
         release.write_text("done", encoding="utf-8")  # the editor ends by itself, so nothing is left behind
         child.end_all()
@@ -373,8 +384,9 @@ def test_on_windows_a_detached_start_refused_by_an_outer_job_is_tried_once_more_
     with caplog.at_level(logging.WARNING, "leafpeek"):
         child = win.WinProcesses().start(["editor", "file"], detached=True)
     assert "ends with that job" in caplog.text  # the player's program may end with LeafPeek after all: a warning says so
-    assert seen == [win.CREATE_NEW_PROCESS_GROUP | win.CREATE_BREAKAWAY_FROM_JOB, win.CREATE_NEW_PROCESS_GROUP]
-    assert not seen[1] & win.CREATE_NO_WINDOW  # the player's program shows its own windows
+    assert seen == [win.CREATE_NEW_PROCESS_GROUP | win.CREATE_BREAKAWAY_FROM_JOB | win.DETACHED_PROCESS,
+                    win.CREATE_NEW_PROCESS_GROUP | win.DETACHED_PROCESS]  # no console of the parent's: it would end with its job
+    assert not any(flags & win.CREATE_NO_WINDOW for flags in seen)  # the player's program shows its own windows
     with pytest.raises(ValueError):
         child.end_all()
     seen.clear()
