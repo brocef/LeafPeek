@@ -166,36 +166,38 @@ class TitleFont:
             found.setdefault((g.shape, g.tobytes()), []).append(c)
         return {group[0]: group for group in found.values()}
 
-    def readings(self, ink: np.ndarray) -> list[tuple[str, tuple[int, ...]]] | None:
+    def readings(self, ink: np.ndarray) -> list[tuple[str, tuple[int | None, ...]]] | None:
         """Every way the line's ink can be letters, up to MOST, each with the gaps between its letters. Spaces are not decided here: a
         gap can be one between letters or between words, and the table decides (`fitting`). Letters with the same ink are given as the
-        first of them (`alike`). None when there are more than MOST: the true one may be among those left out."""
+        first of them (`alike`). An entry can be two letters that touch, such as Windows' "Wa": the gap inside it is None, as there is
+        no space there. None when there are more than MOST: the true one may be among those left out."""
         runs = columns(ink)
         if not runs:
             return []
         by_width: dict[int, list[tuple[str, np.ndarray]]] = {}
         for c in self.alike():
             by_width.setdefault(self.letters[c].shape[1], []).append((c, self.letters[c]))
-        rests: dict[int, list[tuple[str, tuple[int, ...]]]] = {}  # every reading from each run to the end, worked out once
+        rests: dict[int, list[tuple[str, tuple[int | None, ...]]]] = {}  # every reading from each run to the end, worked out once
         too_many = False
 
-        def rest(i: int) -> list[tuple[str, tuple[int, ...]]]:
+        def rest(i: int) -> list[tuple[str, tuple[int | None, ...]]]:
             nonlocal too_many
             if i in rests:
                 return rests[i]
-            found: list[tuple[str, tuple[int, ...]]] = []
+            found: list[tuple[str, tuple[int | None, ...]]] = []
             start = runs[i][0]
             for j in range(i, len(runs)):
                 end = runs[j][1]
                 for c, g in by_width.get(end - start, ()):
                     if not (ink[:, start:end] == g).all():
                         continue
+                    inside = (None,) * (len(c) - 1)
                     if j + 1 == len(runs):
-                        found.append((c, ()))
+                        found.append((c, inside))
                         continue
                     gap = runs[j + 1][0] - end
                     if gap in self.letter_gaps | self.space_gaps:
-                        found += [(c + text, (gap, *gaps)) for text, gaps in rest(j + 1)]
+                        found += [(c + text, (*inside, gap, *gaps)) for text, gaps in rest(j + 1)]
             too_many |= len(found) > MOST
             rests[i] = found[:MOST]
             return rests[i]
@@ -203,18 +205,22 @@ class TitleFont:
         found = rest(0)
         return None if too_many else found
 
-    def fitting(self, readings: list[tuple[str, tuple[int, ...]]], texts: Iterable[str]) -> list[str]:
+    def fitting(self, readings: list[tuple[str, tuple[int | None, ...]]], texts: Iterable[str]) -> list[str]:
         """The texts that one of the readings can be: the same letters, a gap between words wherever a text has a space, and a gap
-        between letters everywhere else."""
-        same = {c: group[0] for group in self.alike().values() for c in group}
+        between letters everywhere else. The gap inside an entry of two letters (None) fits only where the text has no space."""
+        same = {c: group[0] for group in self.alike().values() for c in group if len(c) == 1}
+
+        def letters_of(text: str) -> str:
+            return "".join(same.get(c, c) for c in text if c != " ")
+
         by_letters: dict[str, list[str]] = {}
         for text in texts:
-            by_letters.setdefault("".join(same.get(c, c) for c in text if c != " "), []).append(text)
+            by_letters.setdefault(letters_of(text), []).append(text)
         found = []
         for letters, gaps in readings:
-            for text in by_letters.get(letters, ()):
+            for text in by_letters.get(letters_of(letters), ()):
                 spaced = [text[i + 1] == " " for i, c in enumerate(text[:-1]) if c != " "]
-                if all(g in (self.space_gaps if space else self.letter_gaps) for g, space in zip(gaps, spaced)):
+                if all(not space if g is None else g in (self.space_gaps if space else self.letter_gaps) for g, space in zip(gaps, spaced)):
                     found.append(text)
         return found
 
