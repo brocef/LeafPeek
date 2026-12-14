@@ -87,6 +87,23 @@ line `# The check-rules item (...)` at line 212, the new entries go below a new 
    - On the Windows PC (the peer session, or whoever has it): `.venv\Scripts\pytest tests/test_os_boundary.py` passes. The
      test reads syntax only, so this is expected to match the Mac; record the result in the implement round.
 
+7. **After code review round 1: scoped names** (review/round-1.md, decisions 1 to 4).
+   - `_Finder` gains scopes: `visit_FunctionDef` (and the async one), `visit_Lambda`, `visit_ClassDef` and the four
+     comprehensions each visit their body from a copy of the names around them, with parameters forgotten and the scope's
+     own imports read first (`_own_imports`, which does not look inside a nested function or class), and put the names back
+     afterwards. Defaults, decorators, annotations and base classes are visited in the scope around. A `def` or `class`
+     forgets an assigned name of the same name in the scope around.
+   - One rule for every binding (`_bind`): a name an import made is kept; otherwise a resolved value makes an alias and an
+     unresolved one forgets it. `visit_Assign`, `visit_AnnAssign` (with a value), `visit_For`, comprehension variables and
+     tuple targets (each name given something unresolved) go through it. `_visit` reads only the module's own imports
+     first; each scope reads its own as the visit enters it.
+   - Tests: the reviewer's must-report cases in `NEW_SITES` and the start, console-event and picture tests; its
+     must-report-nothing cases in the not-a-site test, against a module-level `sep` so each form must forget it by itself;
+     one `NEW_SITES` entry for each of the five unpinned rules. Each entry is checked to fail when its rule is broken.
+   - Done when: the file passes; a comparison with origin/main's copy over the reviewer's cases, this file's own cases and
+     every file in leafpeek/ and tests/ finds nothing origin/main found and the new copy does not, outside the decided
+     exception (an import inside a function is local to it).
+
 ## Documentation Sync
 
 None fires. The project's agent guide has no documentation entries (`tcw work docs`: none declared), and the rule "keep
