@@ -49,6 +49,9 @@ ink each, by learning each touching pair as one entry of two characters. The Mac
 4. The windows `minimap.json` overlay, written by the tool from the Windows pictures, holds "Vi" and "Wa". The two
    fixtures read "Victoria Road" / "Perion Street Corner" and "Warning Street" / "The Swamp of Despair I" with the windows
    set (the test that expects nothing flips) and nothing with crossover.
+   *Amended in implement round 1:* the Warning Street fixture's name, "The Swamp of Despair I", cannot read on Windows yet:
+   T and h are unknown and no Windows picture settles how "The" falls into them (the non-goal below). Its street line reads
+   "Warning Street" with the windows set, and the title as a whole stays no map; the Victoria Road fixture reads whole.
 5. The shared `minimap.json` is unchanged, and every crossover minimap test passes (with no entry longer than one
    character, the internal gaps add nothing).
 

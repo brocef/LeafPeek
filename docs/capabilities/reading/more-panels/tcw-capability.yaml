@@ -9,8 +9,9 @@ Gaps: The party size is not read. The compact minimap shows no name, and a faded
   need a Y, but that map's minimap cannot be expanded, and one title has *); the minimized
   bar reads all but the one title with *. Not from a browser's screen sharing.
   On Windows (the windows font set) the title letters are learned from 11 Windows titles,
-  32 letters so far. Windows draws some letter pairs touching, such as the W and a of
-  Warning and a pair in Victoria, which the title letters cannot split yet, so a title
-  holding one reads as no map (the item on reading letter pairs that touch, on Windows).
+  32 letters so far, and the touching pairs Vi and Wa as one entry each, so Victoria Road
+  and Warning Street titles read where their other letters are known. Another pair that
+  touches reads as no map until a picture shows it; "The" (T and h) is not learned yet, so
+  The Swamp of Despair titles do not read.
   The minimized bar reads on Windows with the names overlay (checked on three Free
   Market titles, among them <3> and <20>).
