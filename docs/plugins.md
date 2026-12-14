@@ -67,8 +67,10 @@ plugin.run()
 - `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
   now can be shown as it was read before: `remember(memory, key, places, read_at, same)` gives each place, with when it was last read
   and whether it comes from the memory, and the memory to keep; `unmoved` is its rule (the list has surely not moved). The memory is
-  the plugin's, not the game state's, which keeps whole values only (design 7.3). Show what comes from it as remembered, with its
-  age. The Debugger and the Market Analyzer use it.
+  the plugin's, not the game state's, which keeps whole values only (design 7.3). A key field unknown on either side is no
+  difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
+  remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
+  a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## NumPy's threads

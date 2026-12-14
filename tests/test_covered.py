@@ -124,3 +124,19 @@ def test_without_a_memory_everything_is_as_read_now():
 def test_every_plugin_can_reach_it():
     import leafpeek.helpers
     assert leafpeek.helpers.covered is covered and "covered" in leafpeek.helpers.__all__
+
+
+def test_a_caller_can_take_an_unknown_key_field_as_a_change():
+    """The Market Analyzer's labels are unmarked, so it asks for an unread scroll bar to count as a move (implement round 2)."""
+    now = picture(["a", "b", None, "d", "e", "f"])
+    assert unmoved(memory(SIX), (True, False, None), now, _eq)
+    assert not unmoved(memory(SIX), (True, False, None), now, _eq, unknown_differs=True)
+    assert unmoved(memory(SIX, key=(True, False, None)), (True, False, None), now, _eq, unknown_differs=True)
+
+
+def test_the_weak_case_scrolled_by_one_is_kept_by_the_relaxed_rule():
+    """Written down, not wanted: with nothing of the key known, S, S, S, S, S, T scrolled down one to S, S, S, S, T, T with rows 1
+    to 5 covered is kept, row 5 as S. Whoever uses the relaxed rule must show what it keeps as remembered."""
+    before, now = ["S"] * 5 + ["T"], [None] * 5 + ["T"]
+    _, kept = remember(memory(before, key=(None, None, None)), (None, None, None), picture(now), 4.0, _eq)
+    assert kept[4][0] == "S" and kept[4][3]

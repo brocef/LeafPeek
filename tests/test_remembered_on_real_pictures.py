@@ -63,16 +63,20 @@ def _key(value: dict, key: str) -> dict:
     return {**value, "title": "Made-up wares", "seller": "Seller"}
 
 
-def remembered(before: str, after: str, key: str = "bar only") -> tuple[list[int], list[int]]:
-    """The places the Debugger draws from its memory when `after` is shown after `before`: wholly, and only their count."""
+def remembered(before: str | dict, after: str, key: str = "bar only") -> tuple[list[int], list[int]]:
+    """The places the Debugger draws from its memory when `after` is shown after `before` (a crop, or a value made up): wholly,
+    and in part (a field of the entry, such as its count). Every row drawn in `REMEMBERED` counts, whatever its text says; one
+    that is not one of the two kinds fails the test."""
     panel = CROPS[after]["panel"]
     memory = main.Remembered()
-    for time, crop in ((1.0, before), (4.0, after)):
-        state = State(time, {panel: Value(_key(reading(crop), key), time, True)}, {panel: AREAS[panel]}, 2)
+    for time, value in ((1.0, before if isinstance(before, dict) else reading(before)), (4.0, reading(after))):
+        state = State(time, {panel: Value(_key(value, key), time, True)}, {panel: AREAS[panel]}, 2)
         drawing = list(items(state, memory=memory))
-    rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED]
-    return ([int(text.split(".")[0]) for text in rows if text.endswith(", from 3 s ago")],
-            [int(text.split(".")[0]) for text in rows if text.endswith(", count from 3 s ago")])
+    rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and r.parts[0][:4].strip().rstrip(".").isdigit()]
+    whole = [text for text in rows if text.endswith(", from 3 s ago")]
+    part = [text for text in rows if text.endswith(" from 3 s ago") and not text.endswith(", from 3 s ago")]
+    assert len(whole) + len(part) == len(rows), rows
+    return [int(text.split(".")[0]) for text in whole], [int(text.split(".")[0]) for text in part]
 
 
 @pytest.mark.parametrize("crop", CROPS)
@@ -180,3 +184,25 @@ def test_an_npc_shop_on_the_mac_keeps_its_covered_rows():
     stock = {frame: len(npc_reading(frame)["stock"]) for frame in (49, 50, 51)}
     expected.update({50: [stock[50] + 1], 51: [stock[51] + n for n in (2, 3, 4, 5)]})  # own rows 1, and 2 to 5
     assert found == expected
+
+
+def _made_up_clear_before(crop: str) -> dict:
+    """The crop's own reading with each row not read filled with a made-up row at its place, the same bar fields: a picture of
+    the same shop with nothing covered, which no real picture gives for these shops."""
+    value = reading(crop)
+    rows = [row if row is not None else {"name": f"Made-up {n}", "id": None, "category": "Etc", "count": 1, "per_bundle": 1,
+                                          "price": 1000 + n, "sold": False, "place": [5, 156 + 40 * n, 199, 36]}
+            for n, row in enumerate(value["rows"])]
+    return {**value, "rows": rows}
+
+
+MADE_UP = [c for c in CROPS if "kept_against_a_made_up_clear_before" in CROPS[c]]
+
+
+@pytest.mark.parametrize("crop", MADE_UP)
+def test_each_covered_shop_picture_keeps_its_rows_against_a_clear_picture_of_it(crop):
+    """Criterion 16 for the covered pictures that have no earlier real picture with those rows read (184541 row 6, 184311, t10
+    and t11 among them): against a clear picture made from their own reading, every covered row is remembered, as the Windows
+    session's simulation found (`kept_against_a_made_up_clear_before`)."""
+    assert len(MADE_UP) == 14
+    assert remembered(_made_up_clear_before(crop), crop) == (CROPS[crop]["kept_against_a_made_up_clear_before"], [])

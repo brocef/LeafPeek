@@ -641,26 +641,34 @@ def test_an_item_value_not_visible_is_drawn_as_remembered():
 
 
 def _every_remembered_case():
-    """One drawing for each way something is drawn from memory or from an older value (steps 2 to 5 of the plan)."""
+    """One drawing for each way something is drawn from memory or from an older value (steps 2 to 5 of the plan), with the area
+    and place of each outline that must be drawn as remembered."""
     own = {**KEY, "seller": "Me"}
-    yield "player shop row", _shown(_covered(SIX_ROWS, 2))
+    yield "player shop row", _shown(_covered(SIX_ROWS, 2)), [(SHOP_AREA, SIX_ROWS[2]["place"])]
     yield "the player's own shop", _in_turn(State(1.0, {"player_shop": Value({**own, "rows": SIX_ROWS}, 1.0, True), "character_name_folded": Value("Me", 1.0, True)},
                                                   {"player_shop": SHOP_AREA}, 2),
                                             State(2.0, {"player_shop": Value({**own, "rows": _covered(SIX_ROWS, 2)}, 2.0, True),
-                                                        "character_name_folded": Value("Me", 2.0, True)}, {"player_shop": SHOP_AREA}, 2))
-    yield "NPC shop row", _in_turn(_npc(STOCK, OWN, 1.0), _npc([STOCK[0], None, STOCK[2]], OWN, 2.0))
-    yield "inventory slot", _in_turn(_inventory(SLOTS, 1.0), _inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 3.0))
-    yield "hidden count", _in_turn(_inventory(SLOTS, 1.0), _inventory([{**SLOTS[0], "count": None}, *SLOTS[1:]], 3.0))
-    yield "covered label", list(boxes(_bar({"mp": 5, "mp_max": 20}, {"mp_text": Area(335, 93, 90, 12, "covered", 1)}, 4.0)))
-    yield "label not visible", list(boxes(_bar({"hp": 13, "hp_max": 20}, {"hp_text": Area(224, 93, 90, 12, "", 1)}, 3.0, visible=False)))
-    yield "value not visible", list(items(State(2.0, {"player_shop": Value({**KEY, "rows": SIX_ROWS[:2]}, 1.0, False)}, {"player_shop": SHOP_AREA}, 2)))
+                                                        "character_name_folded": Value("Me", 2.0, True)}, {"player_shop": SHOP_AREA}, 2)), \
+        [(SHOP_AREA, SIX_ROWS[2]["place"])]
+    yield "NPC shop row", _in_turn(_npc(STOCK, OWN, 1.0), _npc([STOCK[0], None, STOCK[2]], OWN, 2.0)), [(NPC_AREA, [4, 166, 157, 36])]
+    yield "inventory slot", _in_turn(_inventory(SLOTS, 1.0), _inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 3.0)), [(INVENTORY_AREA, SLOTS[1]["place"])]
+    yield "hidden count", _in_turn(_inventory(SLOTS, 1.0), _inventory([{**SLOTS[0], "count": None}, *SLOTS[1:]], 3.0)), [(INVENTORY_AREA, SLOTS[0]["place"])]
+    yield "covered label", list(boxes(_bar({"mp": 5, "mp_max": 20}, {"mp_text": Area(335, 93, 90, 12, "covered", 1)}, 4.0))), []
+    yield "label not visible", list(boxes(_bar({"hp": 13, "hp_max": 20}, {"hp_text": Area(224, 93, 90, 12, "", 1)}, 3.0, visible=False))), []
+    yield "value not visible", list(items(State(2.0, {"player_shop": Value({**KEY, "rows": SIX_ROWS[:2]}, 1.0, False)}, {"player_shop": SHOP_AREA}, 2))), \
+        [(SHOP_AREA, row["place"]) for row in SIX_ROWS[:2]]
 
 
 def test_nothing_remembered_is_drawn_as_read_now(fresh):
     """Criteria 14 and 15. Whatever comes from memory or from an older value is violet and carries its age (an outline's number
     is drawn with its row, which does); nothing violet is drawn when nothing is covered; and a place drawn violet is not also
-    drawn in another colour."""
-    for case, drawing in _every_remembered_case():
+    drawn in another colour: every shape at a remembered place's outline (its box and its number) is violet."""
+    for case, drawing, places in _every_remembered_case():
+        for area, place in places:
+            box = (area.x + place[0] * area.scale, area.y + place[1] * area.scale)
+            number = (box[0] + area.scale, box[1] + area.scale)
+            there = [s for s in _shapes(drawing) if (s.x, s.y) in (box, number)]
+            assert len(there) >= 2 and {s.colour for s in there} == {main.REMEMBERED}, (case, there)
         violet = [d for d in drawing if d.colour == main.REMEMBERED]
         assert violet, case
         for d in violet:
