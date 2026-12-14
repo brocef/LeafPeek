@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/pointer-hand-windows/ in the data folder, named pointer-hand-windows-1, ...
+title: Pointer's hand on Windows
+work: leafpeek.work/2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 90            # the longest one recording may last; it stops by itself then
+instructions: |
+  Open the inventory on the Use tab, with some stacks of potions in it, and leave a few empty slots showing.
+  1. Press Start Recording.
+  2. Rest the pointer still over an empty slot for about 10 seconds.
+  3. Rest it still over a stack of potions for about 10 seconds.
+  4. Move it slowly across the row of slots, then press and hold the mouse button on an empty slot for a few seconds.
+  5. Rest it on the inventory window's plain background for about 10 seconds.
+  6. Press Stop Recording.
