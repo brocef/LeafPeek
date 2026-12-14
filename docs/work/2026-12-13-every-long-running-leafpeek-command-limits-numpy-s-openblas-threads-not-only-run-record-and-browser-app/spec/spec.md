@@ -69,8 +69,8 @@ for every new command.
 
 ## Non-goals
 
-- `host-process` (decided by the plugins item: it runs on a server; how many threads its plugins get there is for whoever
-  builds the server).
+- `host-process`: it runs on a server, and this item's request left it out. The plugins item left the server's memory, and
+  how many threads its plugins get there, to whoever builds the server; that item decides whether to limit it too.
 - Setting the variable when the `leafpeek` package is imported, so that programs building `leafpeek.Host` themselves get it
   too. A library that changes its caller's environment on import is surprising, and docs/plugins.md already tells such
   programs that they get no limit.
@@ -89,9 +89,11 @@ for every new command.
   perhaps `label` and the font commands). Leaves short commands at 500 MB for a few seconds; needs judging and remembering
   for every new command, and `read`/`events` are long or short depending on their arguments.
 - B. Every command except `host-process`. One rule; new commands are covered; no command loses anything (fact 5).
-- C. Every command, `host-process` included. Reverses the plugins item's decision without new evidence about servers.
+- C. Every command, `host-process` included. Cheap, and `host-process` uses no matrix arithmetic either.
 
-Chosen: B. *Assumption: the owner would accept limiting the short commands too; the request itself raised it ("a short
+Chosen: B. Keeping `host-process` unlimited is only to stay inside this item's request, which left it out. The plugins item did
+not decide that a server wants many threads: it left the server's memory to whoever builds the server. Limiting it too
+(option C) would cost one word in `UNLIMITED`, and is for the server item to decide (see Risks). *Assumption: the owner would accept limiting the short commands too; the request itself raised it ("a short
 command loses nothing from one thread either"), and fact 5 shows it costs nothing.*
 
 **Decision 2: where it lives.** It stays in `leafpeek/cli.py`, not behind `leafpeek/platform`: it is a plain environment
@@ -105,8 +107,8 @@ every command but `host-process`; why (each thread reserves memory on the game's
 command uses NumPy's matrix arithmetic); plugins inherit it; a value already set is kept; it must run before NumPy is first
 imported. `main` is unchanged.
 
-**Tests** (tests/test_cli_openblas.py, every system; each case in a fresh Python, as today, so pytest's own environment is
-not changed):
+**Tests** (tests/test_cli_openblas.py, every system; each case in a fresh Python, as today, so the cases see a clean
+environment and can check that NumPy is not yet imported):
 
 - Every registered command: one fresh Python imports `leafpeek.cli`, checks that NumPy is not yet imported, reads the
   registered names from `leafpeek.cli._commands()` (after that check, since it imports NumPy), and for each name, with the
@@ -121,6 +123,12 @@ not changed):
   at NumPy's first import) and `host-process --help` (expecting nothing); `info --help` (not a command name, so argparse
   exits with an error after NumPy is imported) moves from `None` to `"1"`.
 - `test_other_commands_leave_it_alone` is replaced by the `host-process` cases above.
+- No top-level option takes a value: every option of the parser itself (not of a command) is `--help` or `--version`, or
+  at least takes no value, so the guess in `limit_threads` stays right (see Risks).
+- Many tests call `leafpeek.cli.main` in pytest's own process (tests/test_rules.py, test_tables.py, test_items.py,
+  test_replay.py, test_cutting.py, test_cli.py, test_win_dpi.py, test_task_folders.py). After this change the first of them
+  would leave `OPENBLAS_NUM_THREADS=1` in pytest's environment for every later test and every program a test starts. An
+  automatic fixture in tests/conftest.py saves the variable before each test and puts it back after (through `monkeypatch`).
 
 **Documents.** design.md section 12 (now docs/design.md:1535-1538): "For every `leafpeek` command except `host-process`,
 NumPy's OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: ...", keeping the rest of the sentence (the
@@ -140,8 +148,10 @@ NumPy's OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set:
 6. `grep -n "LIMITED" leafpeek tests` finds no use of the old name; `UNLIMITED` is `("host-process",)`.
 7. design.md section 12's sentence names every command except `host-process`; `limit_threads`' docstring says the same.
    docs/plugins.md "NumPy's threads" is unchanged and still true (only `run` and `browser-app` start plugins).
-8. The whole suite passes; `.venv/bin/leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports no errors.
-9. **Waits for a Windows session:** criteria 1-5 pass on Windows (`.venv\Scripts\pytest tests/test_cli_openblas.py`); and
+8. A test fails if a top-level option takes a value; the guess in `limit_threads` has a comment saying why. A test that
+   calls `main` in pytest's own process leaves `OPENBLAS_NUM_THREADS` as it found it.
+9. The whole suite passes; `.venv/bin/leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports no errors.
+10. **Waits for a Windows session:** criteria 1-5 pass on Windows (`.venv\Scripts\pytest tests/test_cli_openblas.py`); and
    `leafpeek browser-share`, started with the variable unset, commits tens of MB after 20 seconds (`Get-Process`
    `PagedMemorySize64` of LeafPeek's own Python, not the launcher), against hundreds with `OPENBLAS_NUM_THREADS=16` set in
    the console.
@@ -154,6 +164,12 @@ NumPy's OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set:
   it ever matters.
 - **A developer command that someday does heavy matrix arithmetic** runs with one thread. The developer can set the variable
   in the console, which is kept; design.md says so.
+- **`host-process` still reserves about 480 MB on Windows for threads it does not use.** Left so on purpose (decision 1):
+  the server item decides whether to limit it as well, which is a one-word change.
+- **The command is found by a guess**: the first argument not starting with `-`. That holds only while no top-level option
+  (one before the command) takes a value: `leafpeek --some-option value run` would take `value` as the command. Today the
+  only top-level options are `--help` and `--version`. A comment at the guess says so, and a test fails if a top-level option
+  that takes a value is added.
 - **The Windows check waits** for a Windows session; the rule itself has no Windows-specific code, and fact 3 shows setting
   it from Python works there.
 
@@ -162,7 +178,7 @@ NumPy's OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set:
 The owner is away (2026-12-14); decided here, each to be confirmed by the spec review:
 
 - Decision 1 (every command but `host-process`) and decision 2 (stays in cli.py).
-- `host-process` stays as the plugins item decided.
+- `host-process` stays unlimited, only to stay inside this item's request; limiting it is for the server item.
 - The opened-programs side effect is accepted, not fixed here.
 - The item's title still says "every long-running command"; the rule chosen is wider (every command but one). The title is
   kept so references to the item stay valid.

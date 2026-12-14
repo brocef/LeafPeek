@@ -1532,10 +1532,12 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
 `leafpeek run` stops gracefully, as with its Shut down button, when Ctrl+C is pressed in its console or another program asks
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
-be ended from its console. Once stopped, requests are ignored. For `leafpeek run`, `leafpeek record` and `leafpeek browser-app`, NumPy's OpenBLAS starts one thread
-unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory committed in the core, and as much
-again in each plugin, which inherits the setting (a plugin can raise it for itself: docs/plugins.md, "NumPy's threads").
-`leafpeek host-process` runs on a server and is left alone.
+be ended from its console. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
+OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
+committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
+docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a
+developer who needs more threads sets the variable before starting the command. `leafpeek host-process` runs on a server and
+is left alone.
 
 Each plugin has a small **manifest**: its name, version, the command that starts it, the helpers it needs, whether it
 wants frames, and its settings (each with a name, type, default and description). The host starts the plugin's

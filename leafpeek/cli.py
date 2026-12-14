@@ -41,17 +41,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-LIMITED = ("run", "record", "browser-app")  # the commands that run beside the game for a long time
+UNLIMITED = ("host-process",)  # runs on a server, not beside the game: left alone (the plugins-on-Windows item)
 
 
 def limit_threads(argv: Sequence[str]) -> None:
-    """For `leafpeek run`, `leafpeek record` and `leafpeek browser-app`, NumPy's OpenBLAS starts one thread, not one per processor
-    core (spec decision 10): its work in the core is small, and each of its threads reserves memory on the computer the game runs
-    on. Plugins inherit it, since the host starts them with a copy of this environment (docs/plugins.md, "NumPy's threads"). A
-    value already set is kept. It must run before NumPy is first imported, which reads it then. `leafpeek host-process` is left
-    alone: it runs on a server, not beside the game."""
+    """For every `leafpeek` command but `host-process`, NumPy's OpenBLAS starts one thread instead of one per logical processor:
+    each of its threads reserves memory on the computer the game runs on as soon as NumPy is imported (about 480 MB in all on a
+    Windows PC with 16), and no command uses NumPy's matrix arithmetic, which is all the extra threads would speed up. This
+    includes `leafpeek` alone, `leafpeek --version` and any command added later. Plugins inherit it, since the host starts them
+    with a copy of this environment (docs/plugins.md, "NumPy's threads"). A value already set is kept. It must run before NumPy
+    is first imported, which reads it then. `leafpeek host-process` is left alone: it runs on a server, not beside the game."""
+    # The command is guessed as the first argument not starting with "-". That is right only while no option of the parser
+    # itself (one before the command) takes a value: `leafpeek --option value run` would take "value" for the command.
+    # tests/test_cli_openblas.py, test_no_top_level_option_takes_a_value, fails if such an option is added.
     command = next((word for word in argv if not word.startswith("-")), None)
-    if command in LIMITED:
+    if command not in UNLIMITED:
         os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 

@@ -2,9 +2,13 @@
 
 One code step (tests first, seen failing, then the rule) and one document step. Each leaves the suite passing. No new files; no platform-specific code (spec decision 2).
 
+The cases that check the setting each run in a fresh Python, so they see a clean environment and can check that NumPy is not
+yet imported. That does not keep pytest's own environment unchanged: other tests call `main` in pytest's process, and after
+this change `main` sets the variable there; step 1a' puts it back after each test.
+
 ## Step 1: the tests, then the rule in cli.py
 
-Files: `tests/test_cli_openblas.py` and `leafpeek/cli.py` (changed). The tests are written first and seen failing; the
+Files: `tests/test_cli_openblas.py`, `tests/conftest.py` and `leafpeek/cli.py` (changed). The tests are written first and seen failing; the
 rule follows in the same step, so the step ends with the suite passing.
 
 **1a. Tests** (`tests/test_cli_openblas.py`). Its module docstring says every command but `host-process`.
@@ -30,6 +34,20 @@ rule follows in the same step, so the step ends with the suite passing.
   (not a command; argparse exits after NumPy is imported), and `["host-process", "--help"]` expecting `None`
   (criterion 4). The script already catches `SystemExit`, which `--version` and `--help` raise.
 - `test_a_plugin_starts_with_the_core_s_setting_and_without_numpy` is unchanged.
+- `test_no_top_level_option_takes_a_value`: every action of `leafpeek.cli.build_parser()` itself, other than the
+  subcommands, has `nargs == 0` (`--help` and `--version` do), so the first word not starting with `-` is the command
+  (spec Risks; criterion 8). It runs in pytest's own process: building the parser imports NumPy, which is harmless there.
+
+**1a'. The fixture** (`tests/conftest.py`). An automatic fixture `_openblas_put_back` that saves `OPENBLAS_NUM_THREADS`
+before each test and puts it back after: its old value, or no variable when there was none. It is a plain fixture that
+yields, not `monkeypatch`: `monkeypatch.delenv(..., raising=False)` on a variable that is not set records nothing, so it
+would not remove a `1` that `main` later set with `os.environ.setdefault`. Pytest's process itself loaded NumPy long before, so the
+variable no longer matters to it; what matters is that later tests and the programs they start do not inherit a `1` that
+an earlier test's `main` left behind. A test in `tests/test_cli_openblas.py` checks it:
+`test_main_in_pytest_s_process_sets_the_setting` calls `leafpeek.cli.main(["--version"])` (catching `SystemExit`) with the
+variable removed by `monkeypatch` and finds it `"1"`, and `test_after_main_the_setting_is_put_back`, run after it, finds it
+as it was when the file was collected. (The
+second test relies on file order, which pytest keeps.)
 
 Seen failing: `.venv/bin/pytest tests/test_cli_openblas.py` fails only in the new or changed cases that expect `"1"` for a
 command outside today's `LIMITED` (for example `browser-share`, `overlay`, `--version`, `[]`), and every `host-process` case
@@ -45,6 +63,8 @@ and every case for `run`, `record` and `browser-app` passes. Record that failing
   as NumPy is imported and no command uses NumPy's matrix arithmetic; plugins inherit it (docs/plugins.md, "NumPy's
   threads"); a value already set is kept; it must run before NumPy is first imported.
 - `main` unchanged (its comment "first: before anything imports NumPy" stays true).
+- A comment at the guess (`command = next(...)`) says it holds only while no top-level option takes a value, and names
+  `test_no_top_level_option_takes_a_value`.
 
 Done when: `.venv/bin/pytest tests/test_cli_openblas.py` passes; `grep -rn "LIMITED\b" leafpeek tests` shows only
 `UNLIMITED` (criterion 6); the whole suite `.venv/bin/pytest` passes; `.venv/bin/leafpeek check-rules leafpeek/` exits 0

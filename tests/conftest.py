@@ -76,6 +76,21 @@ def _without_development_mode(monkeypatch):
     monkeypatch.delenv("LEAFPEEK_DEVELOPMENT", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _openblas_put_back():
+    """Many tests call `leafpeek.cli.main` in pytest's own process, and `main` sets OPENBLAS_NUM_THREADS there (cli.py,
+    `limit_threads`). Pytest's own NumPy was loaded long before, so it changes nothing here; but without this, a 1 left by one
+    test would reach every later test and every program a test starts. Put back as found: its old value, or no variable. A
+    plain fixture rather than `monkeypatch`, which records nothing when it removes a variable that is not set, so it would not
+    remove a 1 that `main` set later."""
+    found = os.environ.get("OPENBLAS_NUM_THREADS")
+    yield
+    if found is None:
+        os.environ.pop("OPENBLAS_NUM_THREADS", None)
+    else:
+        os.environ["OPENBLAS_NUM_THREADS"] = found
+
+
 class OwnerDataTouched(BaseException):
     """A change refused by the guard. Not an Exception, so that none of the code's own `except Exception` or `except OSError`
     handlers can swallow it."""
