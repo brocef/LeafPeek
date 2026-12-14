@@ -1,0 +1,7 @@
+tcw-version: 4.3.0
+title: 'The pointer''s colours in slots.HAND: one is not the hand''s, four of its
+  shading colours are missing'
+stage: request
+priority: low
+blocked-by:
+- leafpeek.work/2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the
