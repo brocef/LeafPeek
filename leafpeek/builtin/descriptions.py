@@ -70,7 +70,7 @@ class Description:
     name: str  # without (F), (M) and (+N), as in lists
     improved: int = 0  # the N of (+N)
     gender: str | None = None  # "F" or "M" when only they can wear it
-    id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
+    id: int | None = None  # the game's ID; None when several items have the name and the gender shown does not pick one (docs/game-data.md)
     equipment: Equipment | None = None  # None for other items, and when a part of it could not be read
     place: tuple[int, int, int, int] | None = None  # x, y, width and height of what was read, in the reader's area, in pixels of the interface
 
@@ -326,7 +326,9 @@ class DescriptionReader(Reader):
             item = items.named(name[0], among={"Equip"} if equipment or name[1] or name[2] else None)
             *name, end = name
             place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
-            found.append(Description(*name, item.id if item else None, equipment, place))
+            # A gender picks one version when a male and a female one share the name (docs/game-data.md)
+            item_id = (item.of_gender(name[2]) if name[2] else item.id) if item else None
+            found.append(Description(*name, item_id, equipment, place))
         return {"descriptions": Reading.of(tuple(found))}
 
 
