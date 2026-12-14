@@ -1,5 +1,4 @@
-new:
-  - leafpeek.capabilities/tools/tier-icons
+new: []
 changed:
   - leafpeek.capabilities/reading/player-shops
 removed: []
