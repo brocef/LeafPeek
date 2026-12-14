@@ -128,6 +128,9 @@ def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: d
                 if ref is not None and not _same(ref, piece):
                     fits = False
                     break
+                if ref is None and len(c) == 1 and any(len(k) == 2 and _same(piece, g) for k, g in known.items()):
+                    fits = False  # a new letter with a pair's ink: the other way round of a pair with a letter's ink
+                    break
                 inks[c] = piece
             if fits:
                 yield inks, [runs[b][0] - runs[b - 1][1] for b in cuts]

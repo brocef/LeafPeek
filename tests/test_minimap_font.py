@@ -83,6 +83,15 @@ def test_a_pair_no_wider_than_a_known_letter_of_it_is_not_taken():
         minimap_font.learn([(ink, "Wm")], known_but("W", "V"))
 
 
+@pytest.mark.parametrize("order", ["pair first", "letter first"])
+def test_a_letter_and_a_pair_never_share_ink_whatever_the_order(order):
+    """A title named "West" whose first piece is the touching Wa: in either order the run stops, never giving W the pair's ink
+    (which would make W and Wa alike and stop Warning Street reading)."""
+    lines = [(touching("Warning Street", "Wa"), "Warning Street"), (drawn(["Wa", "e", "s", "t"]), "West")]
+    with pytest.raises(SystemExit):
+        minimap_font.learn(lines if order == "pair first" else lines[::-1], known_but("W", "V"))
+
+
 def test_a_word_nothing_fits_even_with_a_pair_still_stops_and_names_it():
     """A wrongly named title: nothing is written. A lasting check (the run stopped on such a word before pairs too)."""
     with pytest.raises(SystemExit, match="'Street'"):
