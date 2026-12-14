@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: Learn the bold description letters from Windows pictures
-stage: plan
+stage: implement
 priority: medium
 effort: high
 parent: leafpeek.work/2026-12-01-milestone-6-windows
