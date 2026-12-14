@@ -341,6 +341,15 @@ def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapp
         extend._FONT_SET.reset(token)
 
 
+def candidates(text: str) -> list[str]:
+    """The table's names a row's text can be: a whole name gives itself, a name shortened with "..." every name that begins with
+    its text before the "...", in the table's order (sorted). A text the table does not know gives none."""
+    if not text.endswith("..."):
+        return [text] if items.known(text) else []
+    prefix = text[:-3]
+    return sorted({item.name for item in items.table() if item.name.startswith(prefix)})
+
+
 def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any]) -> tuple[np.ndarray, str] | str:
     if "descriptions" not in areas:
         return "no description"

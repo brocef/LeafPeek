@@ -73,9 +73,11 @@ class Host:
         self.logs = self.folder / "logs"
         chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
         problems += problem
-        # The newest picture is kept only for development mode's reports, which only a collector saves.
+        # The newest picture is kept only for development mode's reports, which only a collector saves; so are the samples of
+        # the bold letters (`leafpeek description-font`).
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
-                             font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None)
+                             font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None,
+                             keep_samples=self.folder / "samples" if collector is not None else None)
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)

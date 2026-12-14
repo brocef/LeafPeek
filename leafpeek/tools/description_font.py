@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from leafpeek.builtin import descriptions, inventory, player_shop, shop
+from leafpeek.builtin.descriptions import candidates
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.glyphs import SHARED, Font, Glyph, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import pictures
@@ -54,15 +55,6 @@ class Line:
 
 class Clash(Exception):
     """What the pictures teach does not agree with itself; nothing may be written."""
-
-
-def candidates(text: str) -> list[str]:
-    """The table's names a row's text can be: a whole name gives itself, a name shortened with "..." every name that begins with
-    its text before the "...", in the table's order (sorted). A text the table does not know gives none."""
-    if not text.endswith("..."):
-        return [text] if items.known(text) else []
-    prefix = text[:-3]
-    return sorted({item.name for item in items.table() if item.name.startswith(prefix)})
 
 
 def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
