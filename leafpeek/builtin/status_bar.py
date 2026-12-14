@@ -93,7 +93,13 @@ def brightness(area: np.ndarray) -> np.ndarray:
 
 def number_ink(area: np.ndarray) -> np.ndarray:
     """White characters and green brackets. The EXP area also holds the bright edge at the end of the EXP bar; it spans every row,
-    while characters never reach the area's top or bottom row, so columns whose ink does are left out."""
+    while characters never reach the area's top or bottom row, so columns whose ink does are left out.
+
+    That edge is at the EXP area's columns 102 to 105. An EXP text whose ink ends at column 98 or before (up to seven digits, or
+    eight with a one-digit percentage) is read whole; a longer one loses its closing bracket there, or past the area, and is
+    refused. What keeps a cut-off text from reading short is the closing bracket the pattern asks for and the check that the
+    first letter starts at column 3; and since the number sits left of the "%", which must also be in view, a loss at the right
+    end cannot shorten it (spec of 2026-12-05-read-exp-texts-of-ten-or-more-digits)."""
     ink = brightness(area) > INK
     ink[:, ink[0] | ink[-1]] = False
     return ink

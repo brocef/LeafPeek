@@ -144,6 +144,206 @@ def test_a_character_already_dead_at_the_start_is_not_announced():
     assert kinds(of(die(p), "died")) == ["died"]
 
 
+# Deaths across an identity check (design 8.3). Each test reads the name wrong once, which starts a check.
+
+def misread_name(p, **values):
+    """One frame with a misread name, which starts a check; the next frame reads the stint's name again."""
+    assert "identity_check_started" in kinds(p.see(character_name="Snov", **values))
+    p.values["character_name"] = "Snow"
+
+
+def deaths_of(p):
+    return [(e.kind, e.data.get("exp_lost"), e.data.get("across_gap")) for e in of(p.events, *DEATHS)]
+
+
+def fall(p):
+    """EXP falls by 100, and a later reading confirms it."""
+    p.settle(exp=900, exp_percent=45.0)
+    p.settle()
+
+
+def lose_hp_by_cover(p):
+    p.see(hp=None)
+    p.see(hp=100)
+
+
+def lose_hp_by_no_pictures(p):
+    for _ in range(12):
+        p.running.run(p.time, p.fail())
+    p.see()
+
+
+@pytest.mark.parametrize("lose_hp", [lose_hp_by_cover, lose_hp_by_no_pictures])
+def test_hp_out_of_sight_before_an_identity_check_still_counts(lose_hp):
+    p = Played("deaths")
+    p.see()
+    lose_hp(p)
+    misread_name(p)
+    fall(p)
+    assert [(kind, lost) for kind, lost, _ in deaths_of(p)] == [("died", 100), ("revived", None)]
+
+
+def test_a_death_during_an_identity_check_with_hp_still_0_after_it():
+    p = Played("deaths")
+    p.see()
+    misread_name(p, hp=0)
+    fall(p)
+    p.settle(hp=50)
+    assert deaths_of(p) == [("died", 100, False), ("revived", None, None)]
+
+
+def switch(p, **values):
+    p.see(character_name="Frost", level=14, **values)
+    p.settle()
+
+
+def test_a_character_dead_when_switched_to_is_not_announced():
+    p = Played("deaths")
+    p.see()
+    switch(p, exp=7, exp_percent=1.0, hp=0)
+    p.settle(hp=30)
+    assert deaths_of(p) == []
+    assert [e.data["reason"] for e in of(p.events, "stint_ended")] == ["character_changed"]
+
+
+def test_a_death_right_after_a_switch_is_announced_once_in_the_new_stint():
+    p = Played("deaths")
+    p.see()
+    switch(p, exp=700, exp_percent=10.0, hp=150)
+    p.settle(hp=0, exp=650, exp_percent=9.0)
+    p.settle(hp=30)
+    assert [(e.kind, e.data.get("exp_lost"), e.stint) for e in of(p.events, *DEATHS)] == [("died", 50, 2), ("revived", None, 2)]
+
+
+def test_a_level_up_across_an_identity_check_is_no_death():
+    p = Played("deaths", "level_ups")
+    p.see()
+    misread_name(p)
+    p.settle(level=42, exp=5, exp_percent=0.1)
+    p.settle(exp=3, exp_percent=0.05)
+    assert [(e.data["old"], e.data["new"]) for e in of(p.events, "level_up")] == [(41, 42)]
+    assert deaths_of(p) == []
+
+
+def test_a_death_while_the_name_cannot_be_read_ends_the_stint_without_a_death():
+    """A death missed on purpose: after 30 seconds without the name, the lower EXP says it may be another character."""
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    p.values["character_name"] = None
+    for _ in range(130):
+        p.see(hp=0, exp=900, exp_percent=45.0)
+    p.settle(hp=30)
+    assert [e.data["reason"] for e in of(p.events, "stint_ended")] == ["character_unknown"]
+    assert deaths_of(p) == []
+
+
+def away_without_pictures(p):
+    for _ in range(48):  # 12 seconds
+        p.running.run(p.time, p.fail())
+
+
+def away_without_the_status_bar(p):
+    for _ in range(80):  # 20 seconds
+        p.running.run(p.time, p.hide())
+
+
+def name_unreadable(dead, alive):
+    def unreadable(p):
+        p.values["character_name"] = None
+        for _ in range(dead):
+            p.see(hp=0)
+        for _ in range(alive):
+            p.see(hp=100)
+        p.values["character_name"] = "Snow"
+    return unreadable
+
+
+@pytest.mark.parametrize("hidden", [away_without_pictures, away_without_the_status_bar, name_unreadable(8, 8), name_unreadable(20, 8)],
+                         ids=["u_pause", "u_hidden", "u_long", "u_long_probe"])
+def test_a_death_hidden_in_a_long_identity_check_is_announced(hidden):
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    hidden(p)
+    fall(p)
+    assert deaths_of(p) == [("died", 100, True), ("revived", None, None)]
+
+
+def test_a_level_up_and_a_death_in_one_identity_check_show_only_the_level_up():
+    """Given up on purpose: only the net change across the check is seen, and it is a gain (design 8.3)."""
+    p = Played("deaths", "level_ups")
+    p.see()
+    misread_name(p)
+    p.values["character_name"] = None
+    for _ in range(8):
+        p.see(level=42, exp=50, exp_percent=1.0)
+    for _ in range(8):
+        p.see(hp=0, exp=20, exp_percent=0.4)
+    for _ in range(8):
+        p.see(hp=100)
+    p.settle(character_name="Snow")
+    p.settle()
+    assert len(of(p.events, "level_up")) == 1
+    progress, = of(p.events, "exp_progress")
+    assert progress.data["amount"] > 0
+    assert deaths_of(p) == []
+
+
+@pytest.mark.parametrize("frames_before_the_fall", [0, 480])
+def test_an_exp_fall_after_a_misread_name_with_hp_shown_throughout_is_no_death(frames_before_the_fall):
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    assert "identity_check_ended" in kinds(p.see())
+    for _ in range(frames_before_the_fall):
+        p.see()
+    fall(p)
+    assert [e.data["amount"] for e in of(p.events, "exp_progress")] == [-100]
+    assert deaths_of(p) == []
+
+
+@pytest.mark.parametrize("frames, length, died", [(6, 1.75, False), (7, 2.0, False), (8, 2.25, True)])
+def test_an_identity_check_of_up_to_two_seconds_hides_no_death(frames, length, died):
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    p.values["character_name"] = None
+    for _ in range(frames):
+        p.see()
+    p.values["character_name"] = "Snow"
+    fall(p)
+    started, ended = of(p.events, "identity_check_started", "identity_check_ended")
+    assert ended.time - started.time == pytest.approx(length)
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
+
+
+@pytest.mark.parametrize("hp, expected", [(100, []), (0, [("died", 100, False), ("revived", None, None)])])
+def test_an_exp_fall_held_before_a_check_and_confirmed_as_it_ends(hp, expected):
+    p = Played("deaths")
+    p.see()
+    p.see(exp=900, exp_percent=45.0)  # held: an EXP fall waits for a later reading
+    misread_name(p)
+    ending = p.see(hp=hp)
+    assert kinds(of(ending, "identity_check_ended", "exp_progress")) == ["identity_check_ended", "exp_progress"]
+    p.settle(hp=100)
+    assert deaths_of(p) == expected
+
+
+def test_a_death_after_a_window_lost_during_a_check_is_announced_in_the_new_stint():
+    """A regression pin: it cannot fail if the reset in `Deaths._start()` is removed, since every check's end follows its own
+    start in the same stint."""
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    p.running.run(p.time, p.fail(CaptureReason.WINDOW_GONE))
+    p.see()
+    p.see(hp=None)
+    p.settle(hp=100, exp=900, exp_percent=45.0)
+    p.settle()
+    assert [(e.kind, e.data.get("exp_lost"), e.stint) for e in of(p.events, *DEATHS)] == [("died", 100, 2), ("revived", None, 2)]
+
+
 @pytest.mark.parametrize("asked", [("deaths",), ("deaths", "exp_progress", "level_ups"), (LevelUps, Deaths, ExpProgress)])
 def test_order_and_numbers(asked):
     p = Played(*asked)

@@ -722,8 +722,15 @@ area changes, or every 30 seconds. Not built yet: no reader has the check, and t
 
 These ship with the framework and are added through the same extension interface as any other:
 
-- **Status bar**: EXP (number and percentage, or percentage only, because the game can show either format),
-  level, HP (current/max), MP (current/max), character name and job. A name with a capital I or a lowercase l is not read
+- **Status bar**: EXP (the number and percentage; the game shows the percentage alone from about level 57, which is not
+  read yet, see the capability's gaps), level, HP (current/max), MP (current/max), character name and job. The EXP text is
+  read only when it ends before the EXP bar's frame: its ink must end by the area's column 98 (up to seven digits, or eight
+  with a one-digit percentage); a longer text runs into the frame, whose look under text no picture shows, and is refused
+  (`unreadable`), never read short. The EXP each level needs comes from the reference project's table, taken from
+  meowdb.com: 977,471 at level 56, 5,684,790 at level 89. That the game shows only the percentage from about level 57 comes
+  from players' reports in the reference project's CHANGELOG (0.9.12-beta); LeafPeek has not seen that boundary. Together
+  they put the number shown at most at 977,470, and even if the boundary were later, the number stays below 10,000,000
+  through level 89 (work item `2026-12-05-read-exp-texts-of-ten-or-more-digits`). A name with a capital I or a lowercase l is not read
   as `character_name` (the two letters have the same pixels); `character_name_folded` gives every name with each I written
   as l, read for such names too, for plugins that compare the name with another written the same way (the Market
   Analyzer's own shop); the plugin library's `same_name` does that comparison, so every plugin uses one rule. It makes no
@@ -1101,11 +1108,18 @@ anything being announced, and returns to alive without `revived`.
 |---|---|---|---|
 | alive | possibly dead | HP shows 0 | none |
 | possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations | `died`, once |
-| alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed | `died`, once |
+| alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed (a check of 2 seconds or less that finds the same character does not count, see below) | `died`, once |
 | possibly dead | alive | HP shows more than 0 | none |
 | dead | alive | HP shows more than 0 | `revived` |
 
 - An EXP fall while HP was readable and above 0 all the time is **not** a death: the EXP had been misread.
+- An identity check (7.4) holds HP back. When it lasts 2 seconds or less and finds the same character, its frames count
+  neither as HP seen nor as HP out of sight: a death then would still show HP 0 once it ends, since a death and its revival
+  take longer (HP stays 0 until the death dialog is answered, then the move to town). A longer check counts as HP out of
+  sight, so a fall after it is a death with `across_gap = True`. The limit is twice `GAP` on purpose (1 second without a
+  reading, after which a change counts as crossing a gap, 7.3): a fall after a check of 1 to 2 seconds is marked
+  `across_gap`, but is still taken as a misread. Given up: a death and its revival inside 2 seconds, and a level-up and a
+  death in the same check or gap, where only the net gain is seen.
 - `died` carries the EXP lost, when the fall was seen (the size of the negative `exp_progress` step). The
   helper does not need the game's death-penalty rules: it measures the fall.
 - Otherwise `exp_lost` is `None`, and an EXP fall accepted later, while dead or after the revival and before any EXP gain, belongs to the same death and is

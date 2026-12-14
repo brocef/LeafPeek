@@ -1,0 +1,10 @@
+new:
+  - leafpeek.capabilities/tools/description-font
+changed:
+  - leafpeek.capabilities/reading/item-descriptions
+  - leafpeek.capabilities/tools/development-reports
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

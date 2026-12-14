@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Minimap titles on Windows: read letter pairs that touch (Wa in Warning, a
   pair in Victoria)'
-stage: request
+stage: spec
 priority: low
 effort: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows

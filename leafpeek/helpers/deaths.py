@@ -6,6 +6,9 @@ from leafpeek.helpers import Helper
 from leafpeek.helpers.exp import ExpProgress
 
 PATIENCE = 3  # observations with no HP for which a death waits for the EXP loss
+# Seconds. An identity check this short that finds the same character hid no death: a death and its revival take longer (HP
+# stays 0 until the death dialog is answered, then the move to town). Twice GAP on purpose (design 8.3).
+SHORT_CHECK = 2.0
 
 
 class Deaths(Helper):
@@ -14,6 +17,7 @@ class Deaths(Helper):
     produces = {"died": False, "death_updated": False, "revived": False}
 
     def __init__(self) -> None:
+        self._check_began: tuple[float, bool] | None = None  # when an identity check began, and whether HP was out of sight then
         self._start()
 
     def _start(self) -> None:
@@ -23,11 +27,20 @@ class Deaths(Helper):
         self._lost = 0
         self._loss_to_come = False  # the last death was announced without its EXP loss
         self._hp_unseen = False  # HP was out of sight at some time since the EXP last changed
+        self._check_began = None
 
     def on_observation(self, events, state, emit) -> None:
         for e in events:
             if e.kind == "stint_started":
                 self._start()
+            elif e.kind == "identity_check_started":
+                self._check_began = (e.time, self._hp_unseen)
+            elif e.kind == "identity_check_ended":
+                began = self._check_began
+                if e.data["outcome"] == "same_character" and began is not None and e.time - began[0] <= SHORT_CHECK:
+                    # A short check held HP back, but a death in it would still show HP 0 now, so its frames count for nothing.
+                    self._hp_unseen = began[1]
+                self._check_began = None
             elif e.kind == "value_changed" and e.data["first"] and e.data["new"].get("hp") == 0:
                 self._state = "dead"  # it died before the stint started
         hp = state.get("hp")
