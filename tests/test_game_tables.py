@@ -111,3 +111,26 @@ def test_without_the_meowdb_table_only_the_links_go(monkeypatch, tmp_path):
 def test_a_name_is_a_cash_item_when_any_of_its_ids_is():
     headband = items.named("Red Headband", among={"Equip"})
     assert headband.ids == (1002003, 1007248) and headband.cash
+
+
+# The names that a male and a female version of a piece of equipment share, with the male ID first (docs/game-data.md).
+GENDERED = {"Red Cloth Vest": (1040010, 1041011), "Blue Cloth Vest": (1040011, 1041012), "Black Cloth Vest": (1040012, 1041013),
+            "Green Bennis Chainmail": (1040033, 1041040), "Blue Bennis Chainmail": (1040034, 1041041),
+            "Red Bennis Chainmail": (1040035, 1041042), "Dark Shadow": (1040067, 1041073), "Red Cloth Pants": (1060008, 1061009),
+            "Blue Cloth Pants": (1060009, 1061010), "Black Cloth Pants": (1060010, 1061011), "Dark Shadow Pants": (1060059, 1061068)}
+
+
+def test_an_ids_gender():
+    assert (items.gender(1040010), items.gender(1041011), items.gender(1002003), items.gender(2000000)) == ("M", "F", None, None)
+
+
+def test_the_male_and_female_versions_of_a_name_are_told_apart():
+    for name, (male, female) in GENDERED.items():
+        item = items.named(name, among={"Equip"})
+        assert item.ids == (male, female) and item.id is None
+        assert (item.of_gender("M"), item.of_gender("F")) == (male, female)
+    shared = {item.name for item in items.table() if item.category == "Equip" and {items.gender(i) for i in item.ids} == {"M", "F"}}
+    assert shared == set(GENDERED)
+    for item in items.table():
+        genders = [items.gender(i) for i in item.ids if items.gender(i)]
+        assert len(genders) == len(set(genders)), item.name  # never two IDs of one name with one gender
