@@ -395,3 +395,10 @@ def test_a_touching_pair_and_its_two_letters_apart_each_read_only_as_themselves(
     assert letters.fitting(letters.readings(apart), ["Warning"]) == ["Warning"]
     assert pair_font("Wa", without="Wa").readings(apart) == []
     assert pair_font(without="").readings(touching) == []
+
+
+def test_a_pair_s_letters_are_compared_through_alike():
+    """I and l have the same ink in the title letters, so I stands for both; a pair holding l is compared the same way."""
+    letters = pair_font("Wl", without="W")
+    ink = drawn("Wl Street", letters.letters)
+    assert letters.fitting(letters.readings(ink), ["Wl Street"]) == ["Wl Street"]

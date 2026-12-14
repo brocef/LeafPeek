@@ -208,7 +208,7 @@ class TitleFont:
     def fitting(self, readings: list[tuple[str, tuple[int | None, ...]]], texts: Iterable[str]) -> list[str]:
         """The texts that one of the readings can be: the same letters, a gap between words wherever a text has a space, and a gap
         between letters everywhere else. The gap inside an entry of two letters (None) fits only where the text has no space."""
-        same = {c: group[0] for group in self.alike().values() for c in group if len(c) == 1}
+        same = {c: group[0] for group in self.alike().values() for c in group}
 
         def letters_of(text: str) -> str:
             return "".join(same.get(c, c) for c in text if c != " ")
