@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ from leafpeek.builtin import descriptions, inventory, player_shop, shop
 from leafpeek.builtin.descriptions import candidates
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.glyphs import SHARED, Font, columns, overlaid, overlay_path, tool_font_set, write_letters
-from leafpeek.frames import pictures
+from leafpeek.frames import data, pictures
 from leafpeek.tables import items
 from leafpeek.tools.minimap_font import frames
 
@@ -309,12 +310,15 @@ def committed(font_set: str) -> list[Line]:
 
 def kept_samples(folder: Path, said: list[tuple[str, str]] | None = None) -> list[Line]:
     """The samples LeafPeek kept while the owner played (`samples/bold14/` in the data folder). One that cannot be read (its
-    description cut short, its picture missing) is skipped and added to `said`."""
+    description cut short or not as `leafpeek.engine.samples` writes it, its picture missing) is skipped and added to `said`."""
     found = []
     for path in sorted(folder.glob("*.json"), key=lambda p: (len(p.stem), p.stem)):
         try:
             about = json.loads(path.read_text(encoding="utf-8"))
-            names, text = tuple(about["candidates"]), about["text"]
+            names, text = about["candidates"], about["text"]
+            if not (isinstance(names, list) and names and all(isinstance(n, str) for n in names) and isinstance(text, str)):
+                raise TypeError("not a sample's description")
+            names = tuple(names)
         except (OSError, ValueError, KeyError, TypeError):
             about = None
         ink = ink_of(path.with_suffix(".png")) if about is not None else None
@@ -328,18 +332,54 @@ def kept_samples(folder: Path, said: list[tuple[str, str]] | None = None) -> lis
 
 def from_pictures(source: str, font_set: str, said: list[tuple[str, str]]) -> list[Line]:
     """The name lines of a recording's, task result's or report's frames (or of `NAME:FIRST-LAST`); see `lines_of_frames`."""
-    return lines_of_frames(frames(source), Path(source).name, font_set, said)
+    paths = frames(source)
+    return lines_of_frames(paths, Path(source).name, font_set, said, after_failure(source, paths))
 
 
-def lines_of_frames(paths: Sequence[Path], name: str, font_set: str, said: list[tuple[str, str]]) -> list[Line]:
+def after_failure(source: str, paths: Sequence[Path]) -> set[Path]:
+    """The frames that the recording says came after a picture that could not be taken (a `capture_failure` since the frame
+    before): they do not follow the frame before. Empty when the recording has no events that can be read."""
+    events = data.recording_path(re.fullmatch(r"(.+?)(?::\d+-\d+)?", source)[1]) / "recording.jsonl"
+    found: set[Path] = set()
+    failed = False
+    try:
+        lines = events.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return found
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("type") == "capture_failure":
+            failed = True
+        elif entry.get("type") == "frame" and isinstance(entry.get("file"), str):
+            if failed:
+                found.add(Path(entry["file"]).name)
+            failed = False
+    return {path for path in paths if path.name in found}
+
+
+def lines_of_frames(paths: Sequence[Path], name: str, font_set: str, said: list[tuple[str, str]],
+                    after_failure: Iterable[Path] = ()) -> list[Line]:
     """The name lines of these frames of one source, each with the candidates of the row under the mouse; what became of each
     frame with no line is added to `said`. With several frames, a line counts only when the frame before showed the same line
-    over the same row's text: the description follows the pointer one frame late."""
+    over the same row's text: the description follows the pointer one frame late. A frame that cannot be read, or one that
+    came after a picture that could not be taken (`after_failure`), breaks that chain."""
     found = []
     before = None
+    broken = set(after_failure)
     for path in paths:
         label = f"{name}/{path.stem}"
+        if path in broken:
+            before = None
         pixels = pictures.read(str(path))
+        if pixels is None:
+            said.append((label, "the picture cannot be read"))
+            before = None
+            continue
         areas: dict[str, ReadArea] = {}
         readings = analyse(pixels, EXTENSIONS, areas=areas, font_set=font_set)
         line = descriptions.why_no_line(pixels, readings, areas, font_set)

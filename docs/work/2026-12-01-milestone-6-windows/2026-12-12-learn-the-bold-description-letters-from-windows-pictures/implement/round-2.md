@@ -93,6 +93,25 @@ and `EDGE = 4`.
 - `leafpeek check-rules leafpeek/`: "No forbidden names found.", exit 0. `tcw validate`: 0 errors. `git diff --check`:
   clean.
 
+## After Codex's re-review of b4dfee0
+
+Codex accepted findings 1, 2 and 4 to 6. It rejected finding 3 on one point: the tool could still crash on bad input. Fixed
+test first; each test failed on b4dfee0's code.
+
+1. **A sample whose names are not texts** (for example `"candidates": [[]]`, a text in place of the list, an empty list, or a
+   `text` that is not a text) passed the check and raised TypeError later. `kept_samples` now accepts only what
+   `leafpeek.engine.samples` writes (a non-empty list of texts, and a text), and skips and names anything else as unreadable
+   (`test_a_sample_whose_names_are_not_texts_is_skipped_and_said`).
+2. **A recording frame that cannot be decoded** went to `analyse` as None. It is now skipped and named ("the picture cannot
+   be read"), and it breaks the two-frame chain
+   (`test_a_frame_that_cannot_be_read_is_skipped_said_and_breaks_the_chain`).
+3. **A capture failure between two frames** now breaks the chain too. `after_failure` reads the recording's
+   `recording.jsonl` and marks each frame that follows a `capture_failure` event
+   (`test_a_capture_failure_between_two_frames_breaks_the_chain`). A recording without events that can be read keeps the
+   frames' order alone.
+
+The dry run over the 17 pictures is unchanged: 20 letters, none new, none lost.
+
 ## Autonomous decisions
 
 1. **`EDGE` is 8, not 4.** The reviewer asked for at least 4. The pushed box in win-fonts-descriptions-10 ends 5 rows above

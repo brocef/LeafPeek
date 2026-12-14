@@ -332,3 +332,44 @@ def test_an_empty_row_is_parsed_as_bool():
     """A space's rows are empty strings; they must give a bool picture with no columns, as every other letter's."""
     space = Font.parse({" ": {"rows": [""] * 13, "before": 0, "after": 4}}).glyphs[" "]
     assert space.ink.dtype == bool and space.ink.shape == (13, 0)
+
+
+def test_a_sample_whose_names_are_not_texts_is_skipped_and_said(templates, tmp_path, capsys):
+    """The engine writes "candidates" as a list of texts and "text" as a text; anything else is named, never read."""
+    folder = samples(tmp_path / "samples", NAMES)
+    for i, about in enumerate(({"text": "Iron Ore", "candidates": [[]]}, {"text": "Iron Ore", "candidates": "Iron Ore"},
+                               {"text": 7, "candidates": ["Iron Ore"]}, {"text": "Iron Ore", "candidates": []}), 80):
+        pictures.write(folder / f"{i}.png", np.where(drawn("Iron Ore")[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
+        (folder / f"{i}.json").write_text(json.dumps(about), encoding="utf-8", newline="\n")
+    assert run("--font-set", "windows", "--dry-run", str(folder)) == 0
+    out = capsys.readouterr().out
+    assert all(f"sample {i}: unreadable" in out for i in range(80, 84))
+
+
+def test_a_frame_that_cannot_be_read_is_skipped_said_and_breaks_the_chain(tmp_path):
+    from test_descriptions import shop_frame
+
+    pixels = shop_frame(["Opal", "Pink Bow"], name="Pink Bow")
+    paths = recorded(tmp_path, pixels, pixels, pixels)
+    paths[1].write_bytes(b"not a picture")
+    said = []
+    assert df.lines_of_frames(paths, "recording", "windows", said) == []
+    assert [outcome for _, outcome in said] == ["not in the frame before too", "the picture cannot be read",
+                                                "not in the frame before too"]
+
+
+def test_a_capture_failure_between_two_frames_breaks_the_chain(tmp_path):
+    """A recording says when a picture could not be taken; the frames on either side of that are not one after the other."""
+    from test_descriptions import shop_frame
+
+    pixels = shop_frame(["Opal", "Pink Bow"], name="Pink Bow")
+    paths = recorded(tmp_path, pixels, pixels, pixels)
+    folder = tmp_path / "recording"
+    entries = [{"type": "header", "format": 1}, {"type": "frame", "t": 0.0, "file": "frames/000001.png"},
+               {"type": "capture_failure", "t": 0.1, "reason": "timed_out", "detail": ""},
+               {"type": "frame", "t": 0.2, "file": "frames/000002.png"}, {"type": "frame", "t": 0.3, "file": "frames/000003.png"}]
+    (folder / "recording.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8", newline="\n")
+    said = []
+    found = df.from_pictures(str(folder), "windows", said)
+    assert [line.label for line in found] == ["recording/000003 (Pink Bow)"]
+    assert [outcome for _, outcome in said] == ["not in the frame before too"] * 2
