@@ -82,25 +82,31 @@ function: `def a(parts):` / `sep = os.sep` / `return sep.join(parts)` followed b
 - An f-string or bytes module name (`__import__(f"ctypes")`, `__import__(b"ctypes")`): Python refuses a bytes name
   (`TypeError: module name must be a string`, measured), and an f-string with nothing to fill in is a form nobody writes;
   one with something to fill in is a name built at run time.
-- Following anything but a plain `name = value` assignment (or `name: type = value`): not attribute targets
-  (`self.o = os`), `:=`, function return values, or a name rebound in another function through `global` or `nonlocal`.
+- Following anything but a plain `name = value` assignment (or `name: type = value`, or `(name := value)`): not
+  attribute targets (`self.o = os`), function return values, or a name assigned in another function through `global` or
+  `nonlocal` (an import of a name the function declares `global` is followed: it is the module's, review round 2).
   Names are scoped (review round 1, decisions 2 and 3): a function, a lambda, a comprehension and a class body start from
-  the names around them, and what they assign or import is forgotten when they end. Inside a scope, an assignment of
-  something unresolved, a parameter, a loop's or comprehension's variable, a name in a tuple target and a `def` or `class`
-  of that name each forget a name an assignment made. A name an import made is kept against all of these, in its scope and
+  the names around them, and what they assign or import is forgotten when they end. A function written in a class body
+  starts from the names around the class, not the class body's, but knows the names the class body's own imports made
+  (review round 2). Inside a scope, an assignment of something unresolved, a parameter, a loop's or comprehension's
+  variable, a name in a tuple target, a `with ... as` or `except ... as` name, a name a `case` pattern captures and a `def`
+  or `class` of that name each forget a name an assignment made. A name an import made is kept against all of these, in its scope and
   every scope inside it (`from cv2 import imread` / `imread = None` / `imread(p)` is still reported), so that the test
   finds every use the version before assignments were followed found (decision 1).
   *What this still misses, and where it still reports portable code:*
-  - an alias used in a function written above the assignment that makes it, or made in a function through `global` and
-    used elsewhere (`def setup(): global run; run = subprocess.run`), or held in an attribute (`self.run = subprocess.run`);
+  - an alias used in a function written above the assignment that makes it, or assigned in a function through `global`
+    and used elsewhere (`def setup(): global run; run = subprocess.run`), or held in an attribute
+    (`self.run = subprocess.run`);
   - an alias forgotten in one branch is forgotten after it, whichever branch runs (`s = signal` / `if x: s = None` /
     `s.SIGTERM` is not reported);
-  - a name made by an import inside a function is not known in another function that uses the same name, even when that
-    name holds the same module there (`Quartz = _quartz()`, where `_quartz` imports Quartz, is not followed; the version
-    before scopes found it by the name alone, and the file is still reported at the import);
+  - a name made by an import inside a function (one it does not declare `global`) is not known in another function that
+    uses the same name, even when that name holds the same module there (`Quartz = _quartz()`, where `_quartz` imports
+    Quartz, is not followed; the version before scopes found it by the name alone, and the file is still reported at the
+    import);
   - a name an import made is still followed after a parameter, loop variable or assignment reuses it, so code that reuses
     an imported name for something portable is reported (`from os import sep` / `def f(sep): sep == ";"`); errs towards
-    reporting.
+    reporting;
+  - `+=` and `del` do not forget an alias an assignment made (`sep = os.sep` / `sep += ","` / `sep == ";"` is reported).
   The measured run of leafpeek/ outside platform/ is clean.
 - Separators compared with something other than a constant, and the separators of `ntpath` and `posixpath` (both modules
   import on either system).
@@ -225,3 +231,9 @@ new cases of 2, are checked by the tests written in implement.)
   five rules gain a test each (4); `os.sep in ("\\",)` and `multiprocessing.get_start_method() == "fork"` go to a new
   low-priority item (5). The implementer added: a `def` or `class` of a name forgets it too, and a name an import made in
   an enclosing scope is kept against parameters and assignments, as one made in the same scope is.
+- After code review round 2 (the adversarial code reviewer: NOT DONE), decided by the orchestrator on 2026-12-14
+  (review/round-2.md): a method starts from the names around its class plus the class body's import-made names (1);
+  `with ... as`, `except ... as` and `case` names forget an assigned name (2); three rules gain a test each, the class
+  body as a scope, a comprehension variable not leaking, and function defaults being visited (3). The implementer added:
+  `:=` is an assignment, and an import of a name a function declares `global` is read as the module's, which origin/main's
+  copy found and round 2 missed (implement/round-3.md).
