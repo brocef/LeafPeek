@@ -5,6 +5,12 @@ Revised after review round 1 (two reviews, 2026-12-14; what was accepted, narrow
 the clean price is a low figure; the solver's reachability test and starting guess are fixed; the hovered row is paired
 through the edge guard; the overlay's lines go below the description; the table refresh is its own item.
 
+Revised again after review round 2 (Codex, 2026-12-14; `comments/20261214T145934Z.md`): a remembered row's price is used
+only when the shop's scroll bar was read and unchanged in both pictures (decision 1); the solver works out the chance of
+finishing directly, so a very unlikely item gets an exact figure rather than an error (decision 5); the command refuses a
+database in WAL mode, the one case where a read-only connection could make files (decision 7); one generation id, from
+every OSMS file the update reads, ties all three tables together (decision 3).
+
 ## Capability changes
 
 - `plugins/market-analyzer` changes: hovering a scrolled piece of equipment in another player's shop shows, below its
@@ -135,6 +141,19 @@ letters:
   mouse covers them (`covered.remember`, `main.py:165`), exactly one must hold the point (rows are 36 pixels tall with 4
   between them, `player_shop.ROW_PLACE`, `PITCH`); none or several gives no verdict. It must be for sale, an Equip row, and
   its name the description's name or a cut-short beginning of it.
+- **A remembered row only under a strict key.** A merged row may be one remembered from an earlier picture rather than read
+  in this one (`covered.remember` marks it so). The plugin calls `remember` with `unknown_differs=True`, but its
+  `_same_key` still takes None and None as the same (`leafpeek/helpers/covered.py:65-68`), so when the scroll bar is
+  unread in both pictures, the rows alone decide, and a list scrolled by one can keep a wrong row: rows S, S, S, S, S, T
+  (all read) scrolled to S, S, S, S, T, T with only the last row readable keeps row 5 as S (the module's own "weak case").
+  If S and T have the same name at 100k and 4M, the verdict would price the T now under the mouse at S's 100k. So the
+  verdict uses a remembered row only when every field of the shop's key was known in both pictures and is unchanged:
+  `first_row_visible`, `last_row_visible` and `scroll_position` each read (not None) in this picture and in the memory,
+  and equal, and the seller the same (the key's seller is never None, since the plugin gives no labels without one; it may
+  come from the open visit while the seller is covered, which is fine, because the seller does not say where the list is).
+  Otherwise the verdict uses only rows read in this picture: a hovered row not read now gives no verdict, and for the
+  boundary check below a place next to the paired row that is not read now counts as one whose name fits. The row labels
+  keep the module's present rule; this is the verdict's own, since a wrong price here names a deal.
 - **Near a row's boundary.** When the shop has another for-sale row whose name also fits the description, and the point
   is within 4 interface pixels of the paired row's top or bottom, there is no verdict: an offset a few pixels off, on the
   Mac for example, would put the point on the neighbour at another price.
@@ -172,11 +191,17 @@ written by the same run as `items.json` and `maps.json`, from the same downloade
 
 **Three files are not replaced at once.** Each is written to a temporary name beside its place first; only when all three
 are written are they moved in, one after another in a fixed order (items, maps, equipment). A failure between two moves
-(the disk filling, the process killed) can leave a new items table with an old equipment table, and a file system offers
-no way to replace three files as one. So every table's `about` holds the sha256 of the OSMS `items.json` it was made from,
-and `leafpeek.tables.equipment` refuses to load (an error naming both sums) when its sum differs from the item table's:
-mixed tables are never used together. A failed run is put right by running the update again; the tables are committed
-files, so `git status` shows a half-finished one.
+(the disk filling, the process killed) can leave a new items table with an old equipment or map table, and a file system
+offers no way to replace three files as one. So one run's tables carry one **generation id**: the sha256 of the lines
+`<file name> <sha256 of its bytes>`, one per OSMS file the update reads, in name order (today `cash_shop.json`,
+`items.json`, `maps.json` and `meta.json`, `tools/tables.py`'s `FILES` and the `meta.json` it checks them against; a file
+the builder comes to read later joins the list). It is written as `generation` into the `about` of all three tables,
+items, maps and equipment alike, although each table is built from only some of the files. On first load of any of the
+three, `leafpeek.tables` reads all three tables' `generation` and raises an error naming each table's id when they are
+not all present and equal; every loader (`items`, `maps`, `equipment`) makes that check before giving a record. So the
+three tables are used together only when one run made them from one set of OSMS files. The other files in
+`leafpeek/tables` (`meowdb.json`, `pictures.json`) are not made from OSMS and are not covered. A failed run is put right
+by running the update again; the tables are committed files, so `git status` shows a half-finished one.
 
 **What the update checks, refusing the whole run with an error naming the record (no table is written then):**
 
@@ -262,9 +287,13 @@ New module `leafpeek/plugins/market_analyzer/scrolling.py`, pure (no store, no p
   the answer is "can't be made". (Taking C as infinite instead, as round 1 had it, calls the Blue Avenger unreachable,
   since every scroll under 100% then leads to an infinite value, and gives NaN from 0 x infinity for a 100% scroll.)
 - **The restart rule:** C = clean price + value(start). C appears on both sides, so it is found as the fixed point by
-  policy iteration: for a guess of C, solve every state by memoised recursion, keeping for each state both its value and
-  the chance-weighted number of restarts it leads to (its slope in C); the start's value is then a + s * C under that
-  policy, and the next guess is (clean + a) / (1 - s). Let f(C) = clean + value(start) for a guess C: it is the least of
+  policy iteration: for a guess of C, solve every state by memoised recursion, keeping for each state its value's two
+  parts under the policy chosen there: a, the mesos it spends before it finishes or starts again, and q, the chance that
+  it finishes without starting again; its value is a + (1 - q) * C. The start's value is then a + s * C with s = 1 - q,
+  and the next guess is (clean + a) / q. **q is worked out directly, never as 1 - s**: 1 at a state where nothing is
+  needed, 0 at one with no slots left or that starts again, and for a scroll p * q(success) + (1 - p) * (1 - d) *
+  q(failure). Every term is a product or a sum of numbers from 0 to 1, so nothing is lost to cancellation, and a q as small
+  as 1e-13 keeps its digits; 1 - s in floating point would keep about three of them, or none. Let f(C) = clean + value(start) for a guess C: it is the least of
   straight lines a + s * C, one per policy, so it is concave and increasing, and the answer is where f(C) = C.
 - **The starting guess is above the answer.** C0 = (clean + the summed prices of an all-success sequence found by the
   reachability check) / (the product of those scrolls' success chances): at least the expected cost of the policy "buy a
@@ -273,9 +302,14 @@ New module `leafpeek/plugins/market_analyzer/scrolling.py`, pure (no store, no p
   guess C above the answer, f(C) < C; a policy with s = 1 would give f(C) = clean + a + C > C, so the policy chosen there
   has s < 1, and its line meets f's own fixed point from above: each next guess is between the answer and the last guess,
   and the guesses stop when a policy repeats or C changes by less than 1e-9 of itself (a few rounds; 4 for the Blue
-  Avenger). **When s = 1** (or within 1e-12 of it) all the same, which the argument rules out but floating point might
-  not, the solver raises an error rather than divide: it is a defect, never a figure. A guess below the answer is never
-  used, since there a policy that starts again at every state has s = 1.
+  Avenger). **When q = 0** all the same, which the argument rules out (the policy chosen above the answer always has
+  q > 0), the solver raises an error rather than divide: it is a defect, never a figure. There is no tolerance near 0:
+  a small q is a real, very unlikely item, priced exactly. For example one +3 scroll at 10%, a need of 39 and 13 slots
+  must succeed 13 times in a row, q = 1e-13, and the cost is about ten million million clean items and their scrolls;
+  that is the right answer, and a price below it is reported as below it (the round-1 revision had the solver refuse any 1 - s under
+  1e-12, which called this case a defect). q could reach 0 in floating point only below about 1e-308, more than 300
+  scrolls at 10% in a row, which no item's slots allow. A guess below the answer is never used, since there a policy that
+  starts again at every state has q = 0.
 - **Exactness and limits:** exact up to floating point. Work is (slots + 1) x product of (need + 1) over the target stats x
   the allowed scrolls, per round. The prototype solved the Blue Avenger (11 x 11 x 4 states, 6 scrolls) in 6 ms, and 3
   stats with needs 10, 6 and 8 over 15 slots with 9 scrolls in 0.16 s. Above 2,000,000 state-scroll pairs it refuses:
@@ -298,6 +332,9 @@ New module `leafpeek/plugins/market_analyzer/scrolling.py`, pure (no store, no p
     1,052,631.58, so a solver that ignored destruction fails this case (the one-slot case cannot tell, since a failure
     there ends the item either way);
   - the refusal above the limit;
+  - a very unlikely item, where 1 - s would lose its digits: one scroll (p 0.1, d 0, +3, price 1,000; clean 10,000), need
+    39, 13 slots. Only 13 successes in a row make it, and a failure leaves it unable to, so C = (clean + price x (1 -
+    0.1^13) / 0.9) / 0.1^13, about 1.111 x 10^17; the solver gives it within 1e-9 of itself, with no error;
   - timing, reproducible: three stats A, B and C, each with three scrolls (10% +3, 60% +2, 100% +1) at A 49,000 / 675,700 /
     70,000, B 27,000 / 420,000 / 65,000 and C 30,000 / 500,000 / 80,000, no destruction; clean 12,000; needs A 10, B 6, C
     8; 15 slots (16 x 693 states x 9 scrolls, about 100,000 pairs). It must finish in under 2 seconds.
@@ -317,7 +354,7 @@ look-back has no price.
   most players scroll; requiring them would leave almost every verdict without a figure, since they are rarely sold.
 
 **The clean price is a low figure.** Each meso of clean price adds about 15 mesos to the Blue Avenger's cost (C is about
-(clean + a) / (1 - s), and restarts are many), so the clean price matters far more than its size suggests. Shop rows do not
+(clean + a) / q, and restarts are many), so the clean price matters far more than its size suggests. Shop rows do not
 show stats, so the listings of a name mix clean and scrolled items; if scrolled listings make the usual price 500k rather
 than 12k, the Blue Avenger's 2.16M becomes 6.10M (both by the prototype solver), and the 4M asking price looks cheap.
 `prices.middle`'s rule that leaves out prices beyond ten times the first median fails too when most listings are scrolled:
@@ -346,7 +383,8 @@ and none more than a minute after its listings left the look-back.
 ### Decision 7: wording and display
 
 Money is written as the owner writes it: below 10,000 in full with commas ("9,500"), then thousands ("676k", "12k"), then
-millions to three figures ("2.16M", "4.00M"). The command also prints every figure in full.
+millions to three figures ("2.16M", "4.00M"), and from 1,000M up the millions rounded to whole ones with commas
+("1,234M"; the very unlikely item of decision 5 is "111,111,111,111M"). The command also prints every figure in full.
 
 The judgement compares the asking price A with the figure F of decision 4 (the cost from a clean item of standard stats),
 p = `prices.percent(A, F)`, and the plugin's own thresholds (`good_deal_percent`, `bad_deal_percent`):
@@ -415,6 +453,19 @@ The `show_deals` setting turns these off with the row labels; its description in
   with a plain message ("The Market Analyzer's database needs LeafPeek to open it once after a crash; start LeafPeek, or
   try again while it runs"), not a traceback; so does a damaged file ("... is damaged; LeafPeek moves it aside when it
   next starts").
+- **Read-only must not make files, which holds only outside WAL mode.** `mode=ro` stops SQLite writing the database, but on
+  a database in WAL mode (write-ahead logging, where changes go first to a `-wal` file with a `-shm` index beside it) a
+  read-only connection makes the `-wal` and `-shm` files when they are missing and the folder can be written
+  (sqlite.org/wal.html, "Read-Only Databases"); checked on 2026-12-14 with the virtual environment's SQLite 3.54.1, which
+  made both and left them after closing. The Market Analyzer's store never chooses a journal mode (`store.py` has no
+  `journal_mode` pragma), so its database is in SQLite's default rollback mode, where a read-only connection makes no file:
+  it reads, and takes only locks, which are not files. A database's mode is written in its first 100 bytes (bytes 18
+  and 19 are 1 for rollback mode and 2 for WAL mode). So before connecting, the command reads those bytes with a plain
+  file read: both 1, it opens the database read-only as above; anything else (WAL mode, which LeafPeek never sets, or a
+  later format) exits 2 with a plain message ("The Market Analyzer's database is in a mode this command does not read
+  (WAL); LeafPeek did not make it so"), and nothing is opened. A file shorter than 100 bytes is "no database" when empty
+  and damaged otherwise. Opening read-only only while the `-wal` and `-shm` files already exist was considered and not
+  chosen: a reader still writes into the `-shm` index, so the folder's contents would change all the same.
 - Output:
 
   ```
@@ -454,14 +505,17 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
 2. The update refuses, naming the cause, and writes no table then: a scroll whose ID does not map to an equipment kind
    other than pet equipment; a record with an equipment scroll's ID and no `scroll` block, and a `scroll` block on another
    record; a scroll effect key or an equipment stat key in neither list of decision 3; a success rate, destroy rate, effect,
-   slot count or standard stat outside decision 3's bounds; and two scrolls of one name with different effects. Loading an
-   equipment table whose source sum differs from the item table's raises an error naming both.
+   slot count or standard stat outside decision 3's bounds; and two scrolls of one name with different effects. All three
+   tables written by one run carry the same `generation`, which changes when any one OSMS input file changes (`items.json`,
+   `maps.json`, `cash_shop.json` or `meta.json`, each tested). Loading any of the three (items, maps or equipment) when
+   their `generation` ids are not all present and equal raises an error naming each table's id.
 3. For every equipment description pinned in `tests/test_descriptions.py`, `total - added` equals the table's standard
    for each stat, and the clean ones' enhancements equal the table's slots. "Blue Moon" with no gender and no type gives two
    differing records, and the verdict says "several items have this name"; with the type "Earrings" it gives the earring.
 4. The solver gives 2,162,633 (within 1) for the Blue Avenger case of decision 5 with LUK Greater first, 1,230,000 (within
    1) with DEX 2, and 3,572,119 (within 1) with DEX 4; agrees within 1 meso with the owner's method on at least 20 small
-   random cases; and passes the other cases listed in decision 5 (reachability, the two Chaos cases, the limit, the timing).
+   random cases; and passes the other cases listed in decision 5 (reachability, the two Chaos cases, the limit, the very
+   unlikely item of 13 successes in a row at 10%, priced within 1e-9 of its exact figure with no error, the timing).
 5. Scrolled amounts: DEX added 3 on standard 6 gives 3 for the figure and 2 to 4 for the range; LUK added 10 on standard 0
    gives 10 for both; DEX added -1 on standard 6 gives 0 for the figure and 0 to 0 for the range; a stat no scroll can add
    with `added` 1 on standard 5 gives 0; with `added` 3 on standard 5 there is no verdict.
@@ -482,12 +536,19 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
    (a duplicate name at a different price); the item is clean; or the shop is the player's own. With the duplicate row
    present and the point in the middle of the hovered row, the verdict uses the hovered row's asking price, not the other's.
    With `equipment` None, the panel's "its stats were not read" appears on the first hover of a name and not on the second.
+   Codex's case of decision 1: rows S, S, S, S, S, T all read (S and T one name, at 100,000 and 4,000,000), then the list
+   scrolled to S, S, S, S, T, T with rows 1 to 5 covered and the scroll bar unread in both pictures, the pointer on row 5:
+   no verdict (row 5 is remembered and the key is not wholly read); the same with the scroll bar read and unchanged in
+   both pictures and the list not scrolled uses the remembered row's price.
 9. `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999` on a temporary data folder with those prices
    prints the lines of decision 7 and exits 0; with a scroll's listings removed it lists that scroll, prints no cost and
-   exits 1; with `--stats FOO+1` it exits 2 and lists the stat names; the database file's bytes and modification time are
-   unchanged afterwards, also while a `Store` holds it open with a visit open. With `LEAFPEEK_DATA` naming a folder that
-   does not exist, it exits 2 and the folder still does not exist. A database made without `visits.own` is read (and
-   unchanged); one with a leftover journal from an interrupted write gives the plain message and exit 2, no traceback.
+   exits 1; with `--stats FOO+1` it exits 2 and lists the stat names. After every run, the database's folder holds the
+   same files as before, with the same bytes and modification times (the whole folder's list and contents compared, not
+   only the database file), also while a `Store` holds it open with a visit open. With `LEAFPEEK_DATA` naming a folder
+   that does not exist, it exits 2 and the folder still does not exist. A database made without `visits.own` is read (and
+   its folder unchanged); one with a leftover journal from an interrupted write gives the plain message and exit 2, no
+   traceback, folder unchanged; one switched to WAL mode (by the test, then closed, its `-wal` and `-shm` files removed)
+   exits 2 with the WAL message, and its folder still holds only the database file, unchanged.
 10. A usual price kept by the plugin is worked out again once 60 seconds have passed, with no write to the store between.
 11. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` (exit 0) and `tcw validate` pass.
 12. In play on the Mac (qa), hovering a scrolled item in another player's shop shows the verdict below its description,
@@ -522,8 +583,9 @@ Other risks:
   today's tables) lands first; then the table refresh item (2,353 to 2,451 records), which re-runs the icon item's
   dropped-row check (its criterion 3) and its criteria 4 and 5 on the new table; then this item's table (plan step 2) from
   the same downloaded files. This item is blocked by both.
-- **Three table files are replaced one after another.** A failure part way leaves mixed tables, which the source sum
-  check refuses to load together (decision 3); the update is run again.
+- **Three table files are replaced one after another.** A failure part way leaves mixed tables, which the generation
+  check refuses to load (decision 3); the update is run again. A table refused this way stops every user of the item or
+  map tables, not only this item's code: the safe way to be wrong, and only after an interrupted update.
 - **Solver time in the overlay** for an item with three or more scrolled stats: bounded by the limit and the cache; a
   0.2 s pause at the first hover is possible.
 - **OSMS's data may differ from the live game** after a patch; `leafpeek tables update` follows OSMS.
