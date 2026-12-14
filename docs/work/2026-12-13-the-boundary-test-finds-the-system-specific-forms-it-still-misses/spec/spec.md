@@ -48,8 +48,8 @@ The test reports, outside leafpeek/platform/:
    is `os.killpg`. The kind is the kind of the resolved name; the assignment line itself is a site only if its right-hand
    side already is one. The bare `__import__("os.path")` returns the top-level module `os`, so a name assigned from it
    stands for the top-level name only (`importlib.import_module("os.path")` returns `os.path` and stands for that). When an
-   assignment's right-hand side does not resolve, a name that an earlier assignment set is forgotten; a name made by an
-   import is kept. Every check in the file that resolves names (`sites_in`, `starts_in`, `picture_calls_in` and
+   assignment's right-hand side does not resolve, a name that an earlier assignment set is forgotten in that scope; a
+   name made by an import is kept (names are scoped; see the non-goals). Every check in the file that resolves names (`sites_in`, `starts_in`, `picture_calls_in` and
    `console_events_in`) follows assignments the same way, so `w = cv2.imwrite` then `w(p, x)`, and
    `run = subprocess.run` then `run(["x"])` with no timeout, are found.
 2. A comparison (`==`, `!=`, `in`, `is` and the rest) in which one side is `os.sep`, `os.pathsep`, `os.linesep`,
@@ -82,13 +82,26 @@ function: `def a(parts):` / `sep = os.sep` / `return sep.join(parts)` followed b
 - An f-string or bytes module name (`__import__(f"ctypes")`, `__import__(b"ctypes")`): Python refuses a bytes name
   (`TypeError: module name must be a string`, measured), and an f-string with nothing to fill in is a form nobody writes;
   one with something to fill in is a name built at run time.
-- Following anything but a plain `name = value` assignment: not attribute targets (`self.o = os`), tuple targets, annotated
-  assignments, `:=`, function arguments or return values. An alias is not scoped: an assignment anywhere in a file counts
-  for the rest of the file (in the order the test visits it), and a use in a function written above the assignment is not
-  resolved. An assignment of something unresolved forgets a name an earlier assignment set, but not a name an import
-  made (`from cv2 import imread` / `imread = None` / `imread(p)` is still reported). *Assumption: this errs towards reporting,
-  which the measured clean run of leafpeek/ shows is harmless today (11 assignments in leafpeek/ outside platform/ are
-  followed, none to anything system-specific).*
+- Following anything but a plain `name = value` assignment (or `name: type = value`): not attribute targets
+  (`self.o = os`), `:=`, function return values, or a name rebound in another function through `global` or `nonlocal`.
+  Names are scoped (review round 1, decisions 2 and 3): a function, a lambda, a comprehension and a class body start from
+  the names around them, and what they assign or import is forgotten when they end. Inside a scope, an assignment of
+  something unresolved, a parameter, a loop's or comprehension's variable, a name in a tuple target and a `def` or `class`
+  of that name each forget a name an assignment made. A name an import made is kept against all of these, in its scope and
+  every scope inside it (`from cv2 import imread` / `imread = None` / `imread(p)` is still reported), so that the test
+  finds every use the version before assignments were followed found (decision 1).
+  *What this still misses, and where it still reports portable code:*
+  - an alias used in a function written above the assignment that makes it, or made in a function through `global` and
+    used elsewhere (`def setup(): global run; run = subprocess.run`), or held in an attribute (`self.run = subprocess.run`);
+  - an alias forgotten in one branch is forgotten after it, whichever branch runs (`s = signal` / `if x: s = None` /
+    `s.SIGTERM` is not reported);
+  - a name made by an import inside a function is not known in another function that uses the same name, even when that
+    name holds the same module there (`Quartz = _quartz()`, where `_quartz` imports Quartz, is not followed; the version
+    before scopes found it by the name alone, and the file is still reported at the import);
+  - a name an import made is still followed after a parameter, loop variable or assignment reuses it, so code that reuses
+    an imported name for something portable is reported (`from os import sep` / `def f(sep): sep == ";"`); errs towards
+    reporting.
+  The measured run of leafpeek/ outside platform/ is clean.
 - Separators compared with something other than a constant, and the separators of `ntpath` and `posixpath` (both modules
   import on either system).
 - Process settings reached any other way: `kw.get("creationflags")`, `kw.setdefault(...)`, `dict.update` with a dictionary.
@@ -121,10 +134,11 @@ All in tests/test_os_boundary.py; nothing else changes.
 - **`visit_Import`**: notes an `import asyncio.…` line too, so `import asyncio.windows_events` is a site; `import asyncio`
   and `import asyncio.events` resolve to no kind.
 - **`_Finder`**: a helper that gives the module a call imports, if the call is an importer with a constant name (used by
-  `visit_Call` and `visit_Assign`); `visit_Assign` (goal 1), which records which names it set so that an unresolved
-  assignment forgets only those; `visit_Compare` (goal 2); `visit_Dict` and `visit_Subscript` (goal 3); the start-method
+  `visit_Call` and `visit_Assign`); `visit_Assign` and `visit_AnnAssign` (goal 1), which record which names they set so
+  that an unresolved assignment forgets only those; scopes for functions, lambdas, comprehensions and classes, each
+  starting from a copy of the names around it and reading its own imports first (non-goals, after review round 1); `visit_Compare` (goal 2); `visit_Dict` and `visit_Subscript` (goal 3); the start-method
   check in `visit_Call` (goal 5).
-- **One way of resolving names for every check**: a function that reads a file's imports first and then visits the whole
+- **One way of resolving names for every check**: a function that reads the module's own imports first and then visits the whole
   tree in order with a `_Finder` (as `sites_in` does today). `starts_in`, `picture_calls_in` and `console_events_in` each
   become a small `_Finder` subclass run through it, so they follow assignments exactly as `sites_in` does, in place of
   their own `ast.walk` loops.
@@ -204,3 +218,10 @@ new cases of 2, are checked by the tests written in implement.)
   - B7 (accepted): `set_start_method("spawn")` and `get_context(method="spawn")` are must-report-nothing cases.
   - B2 (separate): system-specific command words run as a subprocess go to a new item,
     leafpeek.work/2026-12-14-the-boundary-test-finds-system-specific-commands-run-outside-the-platform-layer.
+- After code review round 1 (the adversarial code reviewer: REJECT), decided by the orchestrator on 2026-12-14
+  (review/round-1.md): an assignment never replaces a name an import made (1); names are scoped by function, lambda,
+  comprehension and class, parameters, loop and comprehension variables, annotated assignments and tuple targets forget an
+  assigned name, and an import inside a function is local to it (2 and 3); the non-goal above says what is still missed;
+  five rules gain a test each (4); `os.sep in ("\\",)` and `multiprocessing.get_start_method() == "fork"` go to a new
+  low-priority item (5). The implementer added: a `def` or `class` of a name forgets it too, and a name an import made in
+  an enclosing scope is kept against parameters and assignments, as one made in the same scope is.

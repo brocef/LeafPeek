@@ -2,8 +2,8 @@
 
 Everything outside leafpeek/platform/ reaches the operating system through the interfaces there, so that each system has
 one implementation of each and no branches spread through the code. This test reads each file's syntax tree, follows its
-imports (aliases and from-imports included) and plain assignments (`s = signal`), and fails when code outside
-leafpeek/platform/ asks which system it runs on or uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
+imports (aliases and from-imports included) and plain assignments (`s = signal`), each in its own function or class
+(`_Finder`), and fails when code outside leafpeek/platform/ asks which system it runs on or uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
 
 ALLOWED held the sites that existed when the rule was made. The parts of the Windows milestone that moved them behind
 platform interfaces emptied it: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
@@ -90,7 +90,34 @@ def _kind(name: str) -> str | None:
     return None
 
 
+def _own_imports(nodes: list[ast.AST]) -> list[ast.Import | ast.ImportFrom]:
+    """The import statements of one scope, in the order they are written: those in `nodes` and in the blocks inside them
+    (`if`, `try` and its `except` blocks, `with`, `match`, ...), but not those in a function or class written inside them,
+    which have their own scope."""
+    found = []
+    for node in nodes:
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            found.append(node)
+        elif not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            found.extend(_own_imports([child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.expr)]))
+    return found
+
+
+def _parameters(arguments: ast.arguments) -> list[str]:
+    every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs, arguments.vararg, arguments.kwarg]
+    return [argument.arg for argument in every if argument is not None]
+
+
 class _Finder(ast.NodeVisitor):
+    """Visits a file in order and knows, at each point, what each name stands for.
+
+    Imports and plain assignments make names. Names are scoped: a function, a lambda, a comprehension and a class body each
+    start from the names around them, and what they make is forgotten when they end. A name an import made is kept,
+    whatever is assigned to it afterwards and in whatever scope, as the visit before assignments were followed did; so is
+    one an import in an enclosing scope made. A name an assignment made is replaced by a later assignment, and forgotten by
+    an assignment of something unresolved, a parameter, a loop's or comprehension's variable, a tuple target or a `def` or
+    `class` of that name; only in that scope."""
+
     def __init__(self) -> None:
         self.names: dict[str, str] = {}  # what each local name stands for: "p" -> "platform", "s" -> "platform.system"
         self.assigned: set[str] = set()  # the names in `names` that an assignment set, rather than an import
@@ -101,12 +128,99 @@ class _Finder(ast.NodeVisitor):
         if name is not None and (kind := _kind(name)) is not None:
             self.sites.add((node.lineno, kind))
 
+    def _imported_as(self, local: str, full: str) -> None:
+        """An import makes `local` stand for `full`: from here on it is an import's name, which assignments do not change."""
+        self.names[local] = full
+        self.assigned.discard(local)
+
+    def _bind(self, target: ast.expr, stands_for: str | None) -> None:
+        """An assignment to `target` of something that stands for `stands_for` (None: something unresolved). Only a plain
+        name is followed; each name in a tuple or list target is given something unresolved."""
+        if isinstance(target, ast.Tuple | ast.List):
+            for element in target.elts:
+                self._bind(element, None)
+        elif isinstance(target, ast.Starred):
+            self._bind(target.value, None)
+        elif isinstance(target, ast.Name):
+            self._bind_name(target.id, stands_for)
+
+    def _bind_name(self, name: str, stands_for: str | None) -> None:
+        if name in self.names and name not in self.assigned:
+            return  # an import made it: kept
+        if stands_for is None:
+            self.names.pop(name, None)
+            self.assigned.discard(name)
+        else:
+            self.names[name] = stands_for
+            self.assigned.add(name)
+
+    def _in_scope(self, imports_of: list[ast.AST], parameters: list[str], visit_body) -> None:
+        """Visits a new scope: from a copy of the names around it, with its parameters forgotten and its own imports known
+        first (so that a use above an import in the same scope is resolved), and back to the names around it afterwards."""
+        saved = dict(self.names), set(self.assigned)
+        try:
+            for parameter in parameters:
+                self._bind_name(parameter, None)
+            for node in _own_imports(imports_of):
+                self.visit(node)
+            visit_body()
+        finally:
+            self.names, self.assigned = saved
+
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        self.visit(node.args)  # defaults and annotations belong to the scope around the function
+        if node.returns is not None:
+            self.visit(node.returns)
+        self._bind_name(node.name, None)
+        self._in_scope(node.body, _parameters(node.args), lambda: [self.visit(statement) for statement in node.body])
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        self.visit(node.args)
+        self._in_scope([], _parameters(node.args), lambda: self.visit(node.body))
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        for outside in (*node.decorator_list, *node.bases, *node.keywords):
+            self.visit(outside)
+        self._bind_name(node.name, None)
+        self._in_scope(node.body, [], lambda: [self.visit(statement) for statement in node.body])
+
+    def _comprehension(self, node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp, results: list[ast.expr]) -> None:
+        def visit_body() -> None:
+            for generator in node.generators:
+                self.visit(generator.iter)
+                self.visit(generator.target)
+                self._bind(generator.target, None)
+                for condition in generator.ifs:
+                    self.visit(condition)
+            for result in results:
+                self.visit(result)
+        self._in_scope([], [], visit_body)
+
+    def visit_ListComp(self, node: ast.ListComp | ast.SetComp | ast.GeneratorExp) -> None:
+        self._comprehension(node, [node.elt])
+
+    visit_SetComp = visit_GeneratorExp = visit_ListComp
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._comprehension(node, [node.key, node.value])
+
+    def visit_For(self, node: ast.For | ast.AsyncFor) -> None:
+        self.visit(node.iter)
+        self.visit(node.target)
+        self._bind(node.target, None)
+        for statement in (*node.body, *node.orelse):
+            self.visit(statement)
+
+    visit_AsyncFor = visit_For
+
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
             top = alias.name.split(".")[0]
-            local = alias.asname or top
-            self.names[local] = alias.name if alias.asname else top
-            self.assigned.discard(local)
+            self._imported_as(alias.asname or top, alias.name if alias.asname else top)
             if _system_module(top) or top == "asyncio":  # `import asyncio.windows_events` is a site; `import asyncio` is not
                 self._note(node, alias.name)
 
@@ -117,8 +231,7 @@ class _Finder(ast.NodeVisitor):
             self.sites.add((node.lineno, f"from {node.module} import *"))
         for alias in node.names:
             full = f"{node.module}.{alias.name}"
-            self.names[alias.asname or alias.name] = full
-            self.assigned.discard(alias.asname or alias.name)
+            self._imported_as(alias.asname or alias.name, full)
             self._note(node, full if not _system_module(node.module.split(".")[0]) else node.module)
 
     def _dotted(self, node: ast.AST) -> str | None:
@@ -153,20 +266,16 @@ class _Finder(ast.NodeVisitor):
         return module
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        """`s = signal`: from here on `s` stands for signal. Only a plain name is followed, and not by scope: an assignment
-        counts for the rest of the file, in the order the visit meets it. A name an earlier assignment set is forgotten when
-        it is assigned something unresolved (`sep = ","`); a name an import made is kept."""
+        """`s = signal`: from here on, in this scope, `s` stands for signal (see `_Finder` and `_bind`)."""
         self.generic_visit(node)
         stands_for = self._stands_for(node.value)
         for target in node.targets:
-            if not isinstance(target, ast.Name):
-                continue
-            if stands_for is not None:
-                self.names[target.id] = stands_for
-                self.assigned.add(target.id)
-            elif target.id in self.assigned:
-                del self.names[target.id]
-                self.assigned.discard(target.id)
+            self._bind(target, stands_for)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        self.generic_visit(node)
+        if node.value is not None:  # `sep: str` with no value assigns nothing
+            self._bind(node.target, self._stands_for(node.value))
 
     def visit_Compare(self, node: ast.Compare) -> None:
         sides = [node.left, *node.comparators]
@@ -213,15 +322,13 @@ class _Finder(ast.NodeVisitor):
 
 
 def _visit(finder: _Finder, source: str) -> _Finder:
-    """Visits a file with `finder`, the one way every check here resolves names: the imports first, wherever they are in the
-    file, so that a name used in a function above its import is still known; then the whole file in order, following
-    assignments as the visit meets them."""
+    """Visits a file with `finder`, the one way every check here resolves names: the module's own imports first, wherever
+    they are in it, so that a name used in a function above its import is still known (a function's and a class's own
+    imports are read first in the same way when the visit enters it); then the whole file in order, following assignments
+    as the visit meets them. A site an import makes is noted twice, which a set of (line, kind) counts once."""
     tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            finder.visit(node)
-    finder.sites.clear()
-    finder.found.clear()
+    for node in _own_imports(tree.body):
+        finder.visit(node)
     finder.visit(tree)
     return finder
 
@@ -327,6 +434,24 @@ NEW_SITES = {
     "import multiprocessing\nmultiprocessing.set_start_method(\"fork\")\n": {"start method other than spawn": 1},
     "from multiprocessing import set_start_method\nset_start_method(method=\"forkserver\")\n": {"start method other than spawn": 1},
     "import multiprocessing as mp\nctx = mp.get_context(\"fork\")\n": {"start method other than spawn": 1},
+    # Review round 1 of the boundary-test forms item. Rules that no test pinned (finding 4):
+    "p = __import__(\"os.path\", fromlist=[\"sep\"])\np.altsep\n": {"os.path.altsep": 1},  # a fromlist gives os.path itself
+    "import _win32sysloader\n": {"_win32sysloader": 1},
+    "from importlib import import_module\np = import_module(\"os.path\")\np.altsep\n": {"os.path.altsep": 1},
+    "f(creationflags=0, kw={\n    \"timeout\": 5,\n    \"creationflags\": 8,\n})\n": {"creationflags=": 2},  # the key's own line
+    # an import makes a name an import's again, so an unresolved assignment after it keeps it
+    "import signal\ns = signal\ndef f():\n    import os as s\n    s = None\n    s.killpg(1, 9)\n": {"os.killpg": 1},
+    # An assignment never replaces a name an import made, in its own scope or an inner one (finding 1):
+    "from os import killpg\nimport functools\ndef f():\n    killpg = functools.partial\ndef g():\n    killpg(1, 9)\n":
+        {"os.killpg": 2},
+    "from os import killpg\nimport functools\nkillpg = functools.partial\nkillpg(1, 9)\n": {"os.killpg": 2},
+    # Names are scoped (findings 2 and 3): what a function assigns does not change the name outside it, a name the module
+    # assigned is known in a function that does not assign it, and an import in a function is known in the functions inside
+    # it, even above it.
+    "import signal\ns = signal\ndef f():\n    s = None\ns.SIGTERM\n": {"signal.SIG*": 1},
+    "import signal\ns = signal\ndef f():\n    return s.SIGTERM\n": {"signal.SIG*": 1},
+    "def f():\n    from os import killpg\n    def g():\n        killpg(1, 9)\n": {"os.killpg": 2},
+    "def f():\n    killpg(1, 9)\n    from os import killpg\n": {"os.killpg": 2},
 }
 
 
@@ -359,6 +484,19 @@ def test_what_is_not_system_specific_is_not_a_site():
     # A name reused for ordinary text in another function is forgotten (review finding B1).
     assert sites_in("import os\ndef a(parts):\n    sep = os.sep\n    return sep.join(parts)\n"
                     "def b(line):\n    sep = \",\"\n    if sep == \";\":\n        pass\n") == Counter()
+    # Its close variants (review round 1, finding 2): every other way a function makes its own `sep`. The module's `sep`
+    # below is known in every function, so each form must forget it by itself.
+    a = "import os\nsep = os.sep\nsep.join(parts)\n"
+    for source in ("def a(parts):\n    from os import sep\n    return sep.join(parts)\n"
+                   "def b(line):\n    sep = \",\"\n    if sep == \";\":\n        pass\n",  # an import in a function is its own
+                   "import os\nsep = os.sep\ndef b(line, sep):\n    if sep == \";\":\n        pass\n",  # a parameter
+                   "import os\nsep = os.sep\nf = lambda sep: sep == \";\"\n",  # a lambda's parameter
+                   a + "def b():\n    for sep in \",;\":\n        if sep == \";\":\n            pass\n",  # a loop's target
+                   a + "def b():\n    sep: str = \",\"\n    if sep == \";\":\n        pass\n",  # an annotated assignment
+                   a + "def b(xs):\n    return [sep for sep in xs if sep == \";\"]\n",  # a comprehension's variable
+                   a + "def b():\n    sep, end = \",\", \";\"\n    if sep == \";\":\n        pass\n",  # a tuple target
+                   "import os\nsep = os.sep\nsep.join([])\ndef f():\n    def sep():\n        return \",\"\n    return sep() == \";\"\n"):
+        assert sites_in(source) == Counter(), source
 
 
 # The start rule (spec decision 2 of "LeafPeek's tests pass on Windows"): every program LeafPeek starts goes through the
@@ -409,6 +547,13 @@ def test_every_form_of_a_start_is_found():
     assert starts_in("import subprocess\nsubprocess.PIPE\n") == Counter()
     assert starts_in("import subprocess\nrun = subprocess.run\nrun(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
     assert starts_in("import subprocess\nrun = subprocess.run\nrun(['x'], timeout=5)\n") == Counter()
+    # Review round 1: an assignment in another function neither replaces an imported name nor forgets an assigned one.
+    assert starts_in("from subprocess import run\nimport shlex\ndef parse(t):\n    run = shlex.split\n    return run(t)\n"
+                     "def go():\n    run(['x'])\n") == Counter({"subprocess.run without timeout=": 2})
+    assert starts_in("import subprocess\nrun = subprocess.run\ndef helper():\n    run = make_runner()\n    return run\n"
+                     "def go():\n    run(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
+    assert starts_in("import subprocess\nrun = subprocess.run\ndef go():\n    def run(command):\n        return command\n"
+                     "    run(['x'])\n") == Counter()  # a function's own `def run` hides the module's
 
 
 def test_starts_in_the_platform_layer_are_not_counted(tmp_path):
@@ -485,6 +630,9 @@ def test_every_form_of_a_console_event_is_found_and_words_are_not():
         == Counter()
     assert console_events_in("import os\nos.killpg\nprogram.kill()\nprogram.terminate()\n") == Counter()
     assert console_events_in("import os\nk = os.kill\nk(1, 0)\n") == Counter({"os.kill": 2})
+    # Review round 1: an assignment in another function does not replace an imported name.
+    assert console_events_in("from os import kill\nimport signal\ndef f():\n    kill = signal.SIGTERM\n    return kill\n"
+                             "def g():\n    kill(1, 0)\n") == Counter({"os.kill": 3})
 
 
 # The encoding rule (spec decision 7): every text read or write in leafpeek/ and tests/ names its encoding, so that nothing
@@ -625,3 +773,6 @@ def test_the_picture_rule_finds_opencv_s_file_calls_however_imported_and_nothing
     assert picture_calls_in("import cv2\ncv2.imdecode(data, 1)\ncv2.imencode('.png', p)\npictures.read(p)\n") == []
     assert picture_calls_in("imread = None\nimread(p)\n") == []  # not OpenCV's
     assert picture_calls_in("import cv2\nw = cv2.imwrite\nw(p, x)\n") == [2, 3]
+    # Review round 1: an assignment in another function does not replace an imported name.
+    assert picture_calls_in("from cv2 import imwrite\nimport numpy as np\ndef f():\n    imwrite = np.save\n    return imwrite\n"
+                            "def g(p, x):\n    imwrite(p, x)\n") == [1, 4, 5, 7]
