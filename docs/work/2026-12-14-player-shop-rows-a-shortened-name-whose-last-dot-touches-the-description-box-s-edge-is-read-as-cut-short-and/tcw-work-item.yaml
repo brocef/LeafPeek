@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: 'Player shop rows: a shortened name whose last dot touches the description
+  box''s edge is read as cut short and the row is lost'
+stage: request
+priority: medium
