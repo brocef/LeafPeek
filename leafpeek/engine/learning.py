@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from leafpeek.builtin import inventory, shop, slots
+from leafpeek.builtin import inventory, pointer, shop, slots
 from leafpeek.engine.analysis import ReadArea, interface
 from leafpeek.engine.analysis import corner as corner_of  # `corner` names the corners below
 from leafpeek.engine.state import Event
@@ -102,8 +102,16 @@ class Learner:
                         self.seen.picture(slots.fingerprint(picture), picture, item.name)
 
     def _inventory(self, pixels: np.ndarray, corner: tuple[int, int], value: inventory.Inventory, free: bool) -> inventory.Inventory:
-        """With the names that were learned. Unknown pictures are recorded, but not told: they are told when their name is seen."""
+        """With the names that were learned. Unknown pictures are recorded, but not told: they are told when their name is seen. The
+        counts of the items named here are read as the reader reads them, with the pointer's hand found once in the window."""
         done = []
+        spec = inventory.InventoryWindow.areas["window"]
+        over = pointer.hand_over(pixels[corner[1] + spec.y:corner[1] + spec.y + spec.height, corner[0] + spec.x:corner[0] + spec.x + spec.width])
+
+        def hand(slot: inventory.Slot) -> np.ndarray | None:
+            x, y = slot.place[0] - spec.x, slot.place[1] - spec.y
+            return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
+
         for slot in value.slots:
             if slot.name is None and not slot.empty:
                 x, y = corner[0] + slot.place[0], corner[1] + slot.place[1]
@@ -114,7 +122,7 @@ class Learner:
                     if len(found) == 1 and (name := found.pop()):
                         item = items.named(name, among=items.in_tab(value.tab))
                         under = top <= slots.DIGITS_TOP - 1 - slots.EDGE
-                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under), id=item.id if item else None)
+                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None)
                     done.append(slot)
                     continue
                 if free and value.tab and _framed(pixels, x, y, FRAME) and self._often(fingerprint, None):
@@ -124,7 +132,7 @@ class Learner:
                     self._matched.update(shown if len(shown) == 1 else ())
                 if name := self.seen.named(fingerprint):
                     item = items.named(name, among=items.in_tab(value.tab))
-                    slot = replace(slot, name=name, count=slots.count(picture), id=item.id if item else None)
+                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None)
             done.append(slot)
         return replace(value, slots=tuple(done))
 

@@ -9,7 +9,7 @@ from functools import cache
 import numpy as np
 
 from leafpeek.frames import pictures
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
 from leafpeek.builtin.shop import digits
 from leafpeek.engine.colours import snapped
 from leafpeek.engine.find import Finder
@@ -62,7 +62,8 @@ class InventoryWindow(PanelDefinition):
         return PanelPlace(*found[0]) if len(found) == 1 else Reading.none("not_open")
 
 
-def _slot(picture: np.ndarray, tab: str | None) -> Slot:
+def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None) -> Slot:
+    """`hand`: where the pointer's hand is over the slot (`slots.count`)."""
     if slots.is_empty(picture):
         return Slot(empty=True)
     known = items.pictured(slots.fingerprint(picture))
@@ -80,7 +81,7 @@ def _slot(picture: np.ndarray, tab: str | None) -> Slot:
         return Slot()
     item = items.named(known, among=items.in_tab(tab))
     under = cooldown is not None and cooldown <= slots.DIGITS_TOP - 1 - slots.EDGE  # the count wholly under the band
-    return Slot(known, slots.count(picture, cooldown=under), item.id if item else None)
+    return Slot(known, slots.count(picture, cooldown=under, hand=hand), item.id if item else None)
 
 
 def _tab(window: np.ndarray) -> str | None:
@@ -110,7 +111,9 @@ class InventoryReader(Reader):
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         places = [(FIRST[0] + c * PITCH[0], FIRST[1] + r * PITCH[1]) for r in range(ROWS) for c in range(COLUMNS)]
         tab = _tab(area)
-        found = tuple(replace(_slot(area[y:y + slots.SIZE, x:x + slots.SIZE], tab), place=(x, y, slots.SIZE, slots.SIZE)) for x, y in places)
+        over = pointer.hand_over(area)  # once for the window; each slot gets its part
+        found = tuple(replace(_slot(area[y:y + slots.SIZE, x:x + slots.SIZE], tab, None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]),
+                              place=(x, y, slots.SIZE, slots.SIZE)) for x, y in places)
         return {"inventory": Reading.of(Inventory(tab, found, _mesos(area)))}
 
 

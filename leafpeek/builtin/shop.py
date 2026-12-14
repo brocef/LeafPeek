@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import pictures
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
@@ -149,7 +149,8 @@ def slot(window: np.ndarray, side: int, row: int) -> np.ndarray:
     return window[y + row * PITCH:y + row * PITCH + 36, x:x + 36]
 
 
-def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None) -> tuple[ShopItem | None, ...]:
+def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over: np.ndarray | None = None) -> tuple[ShopItem | None, ...]:
+    """`over`: where the pointer's hand is over the window (`pointer.hand_over`), or None."""
     found: list[ShopItem | None] = []
     for row in range(ROWS):
         top = FIRST + row * PITCH
@@ -165,7 +166,7 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None) -> tu
         item = items.named(name, among)
         left, first = PICTURE[x]
         place = (left, first + row * PITCH, x + WIDTH - left, 36)
-        found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row)), item.id if item else None, place))
+        found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row)), item.id if item else None, place))
     return tuple(found)
 
 
@@ -202,10 +203,12 @@ class ShopReader(Reader):
     name, panel, area, produces = "shop", "shop", "window", ("shop",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
+        over = pointer.hand_over(area)  # in the picture as given; the snapped copy below has its size, so the mask fits it too
         if from_browser():  # then the exact colours below are found in a copy with the near ones put onto them
             area = snapped(area, COLOURS, NEAR)
         own_tab = _own_tab(area)  # what the player can sell is of that tab's category; the stock may be of any
-        return {"shop": Reading.of(Shop(_rows(area, STOCK), _rows(area, OWN, items.in_tab(own_tab)), own_tab, _buy_back(area), _mesos(area)))}
+        return {"shop": Reading.of(Shop(_rows(area, STOCK, over=over), _rows(area, OWN, items.in_tab(own_tab), over), own_tab, _buy_back(area),
+                                        _mesos(area)))}
 
 
 EXTENSION = Extension("shop", panels=[ShopWindow()], readers=[ShopReader()], values=[ValueDefinition("shop", announced=False)])

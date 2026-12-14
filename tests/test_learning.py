@@ -222,3 +222,23 @@ def test_a_learned_picture_is_named_within_the_inventory_s_tab(tmp_path):
         readings = {"inventory": Reading.of(Inventory(tab, (Slot(place=(10, 50, 32, 32)),), None)), "shop": CLOSED, "descriptions": CLOSED}
         done, _ = learner.complete(screen(in_inventory=art(3)), readings, AREAS)
         assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].id) == ("Leaf", expected)
+
+
+def test_a_learned_item_under_the_hand_is_never_counted_short(tmp_path):
+    """The learner counts the items it names itself, so it finds the pointer's hand too: here the open hand hides the 4 of 14,
+    which the colour checks alone read as 1 (found by a sweep of the hand over this slot)."""
+    from fakes import pasted
+    from test_inventory import write_count
+    from test_pointer_hand import form
+
+    item = art(6)
+    learner = Learner(SeenItems(tmp_path))
+    learner.seen.picture(slots.fingerprint(item), item, "Odd Leaf")
+    write_count(item, "14")
+    assert look(learner, screen(in_inventory=item), inventory=True, times=1) == ("Odd Leaf", [])
+    hand = form("open")
+    pixels = pasted(screen(in_inventory=item), hand[..., :3], hand[..., 3] > 0, 50 + 20, 10 + 1)
+    assert slots.count(pixels[50:82, 10:42]) == 1  # read short without the hand's shape
+    readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)), "shop": CLOSED, "descriptions": CLOSED}
+    done, _ = learner.complete(pixels, readings, AREAS)
+    assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].count) == ("Odd Leaf", None)
