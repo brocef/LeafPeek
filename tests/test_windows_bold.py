@@ -137,3 +137,32 @@ def test_a_space_the_set_learned_replaces_the_mac_s(tmp_path, monkeypatch, windo
         assert d._bold(14).glyphs[" "].after == 4  # the shared file has no space: the Mac's
     finally:
         extend._FONT_SET.reset(token)
+
+
+def test_a_suffix_inside_a_name_is_not_taken_as_the_name_s_end(monkeypatch, windows):
+    """On Windows the name checked against the table is the one returned: "Iron (+1) Ore" is not the known "Iron Ore"."""
+    line = around(d._bold(14).draw("Chaos"))
+    monkeypatch.setattr(d, "_all", lambda size, ink: ("Iron (+1) Ore",))
+    assert d._name(line) is None
+    monkeypatch.setattr(d, "_all", lambda size, ink: ("Iron Ore",))
+    assert d._name(line)[0] == "Iron Ore"
+
+
+def test_a_learned_space_of_no_width_is_never_used(tmp_path, monkeypatch, windows):
+    """A space that does not move the pen would let reading go round forever: the Mac's width is used instead, and the tool never
+    learns one."""
+    from leafpeek.engine import glyphs
+
+    assert min(description_font.SPACES) >= 1
+    folder = tmp_path / "templates"
+    (folder / "windows").mkdir(parents=True)
+    (folder / "bold14.json").write_bytes((TEMPLATES / "bold14.json").read_bytes())
+    overlay = {"letters": {" ": {"rows": [""] * 13, "before": 0, "after": 0}}, "left_out": []}
+    (folder / "windows" / "bold14.json").write_text(json.dumps(overlay), encoding="utf-8", newline="\n")
+    monkeypatch.setattr(glyphs, "TEMPLATES", folder)
+    glyphs.clear_caches()
+    try:
+        assert d._bold(14).glyphs[" "].after == 4
+        assert "a b" in d._bold(14).texts(d._bold(14).draw("a b"))
+    finally:
+        glyphs.clear_caches()

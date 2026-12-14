@@ -121,6 +121,8 @@ class Engine:
         if self._thread.is_alive():
             self._thread.join(0.8)
         self._subscriptions.close(0.8)
+        if self._samples is not None:
+            self._samples.wait(0.8)  # a sample being written is finished, not cut off
         with self._kept_lock:  # `_stopped` is set: no later picture is kept (`_keep_picture`)
             self._kept = self._picture_time = None
 

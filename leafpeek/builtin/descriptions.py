@@ -81,7 +81,9 @@ def _bold(size: int) -> Font:
     """The bold letters with a space: the font set's own, when it learned one (the windows set's name letters), else the Mac's."""
     letters = Font.load(f"bold{size}")
     height = next(iter(g for c, g in letters.glyphs.items() if c != " ")).ink.shape[0]
-    width = letters.glyphs[" "].after if " " in letters.glyphs else {12: 3, 14: 4}[size]
+    width = letters.glyphs[" "].after if " " in letters.glyphs else 0
+    if width < 1:  # a space that does not move the pen would let reading go round forever
+        width = {12: 3, 14: 4}[size]
     letters.glyphs[" "] = Glyph(np.zeros((height, 0), bool), 0, width)  # an empty row of a letters file is not read as bool
     return Font(letters.glyphs)
 
@@ -130,6 +132,9 @@ def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> 
     return ink[:, :filled[ends[0] if len(ends) else -1] + 1]
 
 
+NAME_FORM = r"(.+?)(?: \(([FM])\))?(?: \(\+(\d+)\))?"  # the name, its gender and its +N, at the end only
+
+
 def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
     """The name, its +N, the gender, and where the name ends."""
     for colour in (ORANGE, WHITE):
@@ -140,8 +145,8 @@ def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
         if len(texts) > 1:  # a point and a comma look alike
             texts = tuple(t for t in texts if items.known(t))
         if extend.font_set() == "windows":  # its letters are learned from few pictures: a misread name would be learned as a new item
-            texts = tuple(t for t in texts if items.known(re.sub(r" \((?:[FM]|\+\d+)\)", "", t)))
-        found = re.fullmatch(r"(.+?)(?: \(([FM])\))?(?: \(\+(\d+)\))?", texts[0]) if len(texts) == 1 else None
+            texts = tuple(t for t in texts if (parsed := re.fullmatch(NAME_FORM, t)) and items.known(parsed[1]))
+        found = re.fullmatch(NAME_FORM, texts[0]) if len(texts) == 1 else None
         if found and (found[3] is not None) == (colour == ORANGE):
             return found[1], int(found[3] or 0), found[2], NAME + ink.shape[1]
     return None

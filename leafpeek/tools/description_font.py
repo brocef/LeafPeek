@@ -41,7 +41,7 @@ EXTENSIONS = (descriptions.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inv
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 HEIGHT = 13  # the rows of every bold14 letter
-SPACES = range(0, 16)  # the widths of the space the solver tries
+SPACES = range(1, 16)  # the widths of the space the solver tries; one of 0 would not move the pen, and reading would go round forever
 DEFAULT_SPACE = 4  # the Mac's, taken when the pictures do not settle the space's width
 MOST_GROUPINGS = 2  # a line is taken only with exactly one; looking further is not needed
 
