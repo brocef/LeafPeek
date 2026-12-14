@@ -11,6 +11,7 @@ instructions: |
   1. Press Start Recording.
   2. Rest the pointer still over an empty slot for about 10 seconds.
   3. Rest it still over a stack of potions for about 10 seconds.
-  4. Move it slowly across the row of slots, then press and hold the mouse button on an empty slot for a few seconds.
+  4. Move it slowly across the row of slots, then press and hold the mouse button on a stack of potions for a few seconds,
+     moving it slowly over the stack's count while holding; release on the same stack.
   5. Rest it on the inventory window's plain background for about 10 seconds.
   6. Press Stop Recording.

@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/pointer-hand-mac/ in the data folder, named pointer-hand-mac-1, pointer-hand-mac-2, ...
+title: Pointer's hand over counts
+work: leafpeek.work/2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the
+kind: recording        # recording or capture
+platform: mac          # mac, windows or any
+amount: 2              # how many results finish the task
+seconds: 120           # the longest one recording may last; it stops by itself then
+instructions: |
+  Recording 1, the inventory: open it on the Use tab, with stacks of 2 and 3 digits (for example 63 potions, 150 potions).
+  1. Press Start Recording.
+  2. Move the pointer slowly from left to right across each stack's count, over the digits and just past the last one.
+  3. Press and hold the mouse button on a stacked item, and while holding it move slowly across its count; release on the same item.
+  4. Do the same on two more stacks, one with 2 digits and one with 3.
+  5. Press Stop Recording.
+  - Recording 2, an NPC shop: do the same over the counts in the list of your own items, then press Stop Recording.
