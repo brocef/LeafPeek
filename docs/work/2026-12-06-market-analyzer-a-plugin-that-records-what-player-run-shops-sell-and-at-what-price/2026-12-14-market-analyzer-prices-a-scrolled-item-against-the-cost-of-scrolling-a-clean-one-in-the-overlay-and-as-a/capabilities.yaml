@@ -1,0 +1,13 @@
+new:
+  - leafpeek.capabilities/tools/price
+  - leafpeek.capabilities/game-data/equipment-and-scrolls
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/tools/items
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/cost-to-make
+  changed:
+    - leafpeek.taxonomy/fixed-game-table
+  removed: []
