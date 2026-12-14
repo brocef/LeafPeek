@@ -76,7 +76,7 @@ What the kept pictures show (a read-only survey of the 17 Windows pictures with 
 3. **Samples kept in play.** In development mode only, when a frame's description name is not read but its hovered item is
    known as in goal 1, LeafPeek keeps the name line: the exact-white ink of the description's first line only, as a picture of two
    colours (the box is see-through, so a colour crop could carry other players' words), with the hovered row's text and candidates, under `samples/bold14/` in the
-   data folder; at most one per distinct name, and at most 500. The tool takes that folder as a source. The owner does
+   data folder; at most one per distinct set of candidates and line ink (a hash), and at most 500. The tool takes that folder as a source. The owner does
    nothing for this.
 
 ## Non-goals
@@ -128,7 +128,7 @@ What the kept pictures show (a read-only survey of the 17 Windows pictures with 
 
 1. (Run by hand on the Windows PC, since the pictures are the owner's data, not the suite's.)
    `leafpeek description-font --font-set windows --dry-run` over the 17 kept pictures (the request's list) prints the
-   letters learned, at least the 43 above, names each picture's item or why it was not taken (pointer on the dot; touching
+   letters learned, as many as step 4 records (the survey's 43 came from a looser rule, so no floor is set), names each picture's item or why it was not taken (pointer on the dot; touching
    letters; several candidates fit; not in the table), and writes nothing. Without `--font-set` on Windows it refuses.
 2. Without `--dry-run` it writes `templates/windows/bold14.json`, and the overlay lists every shared letter not learned as
    left out.

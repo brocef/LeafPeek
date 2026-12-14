@@ -13,14 +13,16 @@ learner it feeds exists and is tested on drawn lines.
     pieces at its own spaces (minimap_font's `_words`), and each word into ink pieces; a
     candidate fits when its words have the same count and each word's pieces group into its letters with every letter
     either already known with the same ink or new (minimap_font `_groupings`' approach). Spacing: each pair of neighbours
-    gives `after[a] + before[b] = gap`; the learner keeps these equations, solves them per group of linked letters (one
-    free offset per group, fixed by `before = 0` for the group's first letter), reports any pair seen with two gaps or a group with no solution (naming the pictures and the letter or pair), and
-    learns the space's width from word gaps (`after + space + before`). A new letter's ink is taken only when two lines with different names agree. A
+    gives `after[a] + before[b] = gap`; each word gap gives `after[a] + S + before[b] = gap`, with the space's width
+    S an unknown of the same system (so word gaps also link groups). The learner solves the whole system together (one
+    free offset per group of letters it links, fixed by `before = 0` for the group's first letter), and reports any pair
+    seen with two gaps or a system with no solution (naming the pictures and the letter or pair). A new letter's ink is taken only when two lines with different names agree. A
     line is taken only when exactly one candidate fits; learning repeats over
     the lines left until nothing changes. Two inks for one letter raises (nothing written). The report lists, per line, the
     name taken or why not: `several fit`, `none fits`, `touching letters` (no grouping of any candidate), `not in the table`.
 - **Create** `tests/test_description_font.py`: lines drawn with the shared `bold14` inks but spacing unlike the Mac's
-  (each letter given its own `before`/`after`, a space of 5) as stand-in truth: learning from an empty start over a set of
+  (each letter given its own `before`/`after`, a space of 5), including words whose neighbouring letters are linked only
+  through a space (S must come out the same), as stand-in truth: learning from an empty start over a set of
   drawn names, then reading the same names back with the learned letters, gives the names (letters are compared by ink,
   spacing by reading, since a group's offset is free); a pair drawn with two different gaps in two lines writes nothing; a line two candidates fit equally is not taken; two letters drawn touching are reported `touching letters`;
   a letter drawn with a changed pixel in a second line raises; a candidate not in the table is never taken; `candidates`
@@ -74,7 +76,9 @@ learner it feeds exists and is tested on drawn lines.
 - **Create** `tests/test_windows_bold.py`: each crop read through `descriptions._name` (on an area built around it) with the
   windows set gives its name; with the crossover set gives None; the shared `bold14.json`'s SHA-256 equals the one stored in
   the test (taken before this item); every glyph in the windows overlay is 13 rows high.
-- **Change** `leafpeek/builtin/descriptions.py`: `_bold` keeps a `" "` the font has (else 3 or 4 as today), and the tool
+- **Change** `leafpeek/builtin/descriptions.py`: `_bold` keeps the width of a `" "` the font has, rebuilding it as
+  `Glyph(np.zeros((h, 0), bool), 0, font.glyphs[" "].after)` (Font.parse makes an empty float64 array of it, and
+  `float & bool` raises in Font.texts), else 3 or 4 as today; and the tool
   writes the learned space as a `" "` letter; on the windows set `_name` takes a name only when `items.known` holds.
 - **Tests**: each fixture holds two values only; on the windows set a line drawn with one wrong letter gives
   `unreadable`, and `Learner.complete` on it records no new item; crossover reads as before.
