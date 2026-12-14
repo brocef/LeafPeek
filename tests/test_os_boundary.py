@@ -2,8 +2,8 @@
 
 Everything outside leafpeek/platform/ reaches the operating system through the interfaces there, so that each system has
 one implementation of each and no branches spread through the code. This test reads each file's syntax tree, follows its
-imports (aliases and from-imports included), and fails when code outside leafpeek/platform/ asks which system it runs on or
-uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
+imports (aliases and from-imports included) and plain assignments (`s = signal`), and fails when code outside
+leafpeek/platform/ asks which system it runs on or uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
 
 ALLOWED held the sites that existed when the rule was made. The parts of the Windows milestone that moved them behind
 platform interfaces emptied it: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
@@ -26,14 +26,20 @@ TESTS = Path(__file__).resolve().parent
 # Modules that exist, or work, on one system only; importing them at all is a site.
 SYSTEM_MODULES = {"ctypes", "_ctypes", "winreg", "msvcrt", "_winapi", "winsound", "fcntl", "termios", "tty", "pty", "pwd", "grp",
                   "resource", "objc", "AppKit", "Foundation", "Quartz", "ScreenCaptureKit", "winrt", "win32api", "pywintypes",
-                  "posix", "nt", "curses", "_curses", "win32gui", "win32con", "win32process", "pythoncom", "comtypes"}
+                  "posix", "nt", "curses", "_curses", "win32gui", "win32con", "win32process", "pythoncom", "comtypes",
+                  "winerror", "servicemanager", "winxpgui"}
+# pywin32's other modules all begin `win32` or `_win32` (`_system_module`). Its modules with ordinary names (timer, odbc, dde,
+# perfmon, shell, ...) are left out: a top-level module of that name could be another package's.
 # Names whose use is a site, as `module.name` (whatever the module is called locally).
 SYSTEM_NAMES = {
     "sys.platform", "sys.getwindowsversion",
     "os.name", "os.uname", "os.killpg", "os.setsid", "os.setpgrp", "os.setpgid", "os.getpgid", "os.getpgrp", "os.startfile",
     "os.geteuid", "os.getuid", "os.fork", "os.forkpty", "os.kill", "os.lchmod", "os.chflags", "os.waitid", "os.add_dll_directory",
     "os.O_BINARY", "os.getloadavg", "sysconfig.get_platform", "sys.winver", "time.tzset",
+    "os.altsep", "os.path.altsep",  # None on the Mac and "/" on Windows, so every use of it differs by system
 }
+# Separators that, compared with text, ask "is this Windows?" without naming the system: a "separator comparison".
+SEPARATORS = {"os.sep", "os.pathsep", "os.linesep", "os.path.sep", "os.path.pathsep"}
 # Modules a star import of which is a site: it brings in their system-specific names without naming them.
 STARRED = {"os", "sys", "signal"}
 # The functions that import a module named by a string.
@@ -44,6 +50,13 @@ PROBED = {"os", "sys", "signal"}
 WHOLE_MODULES = {"platform"}  # the standard library's, not leafpeek.platform
 # Process settings that differ between systems.
 KEYWORDS = {"preexec_fn", "start_new_session", "process_group", "creationflags", "startupinfo"}
+# The functions that choose how multiprocessing starts a process. Windows has only "spawn"; any other method is a site.
+START_METHODS = {"multiprocessing.set_start_method", "multiprocessing.get_context"}
+
+
+def _system_module(top: str) -> bool:
+    """Whether a top-level module name is a module of one system only."""
+    return top in SYSTEM_MODULES or top.startswith(("win32", "_win32"))
 
 
 def _signal_kind(name: str) -> str | None:
@@ -57,7 +70,7 @@ def _signal_kind(name: str) -> str | None:
 def _kind(name: str) -> str | None:
     """The kind of site a fully named thing is, or None. `name` is dotted, as imported: "os.killpg", "signal.SIGKILL"."""
     top = name.split(".")[0]
-    if top in SYSTEM_MODULES:
+    if _system_module(top):
         return top
     if top in WHOLE_MODULES:
         return f"{top} module"
@@ -67,7 +80,10 @@ def _kind(name: str) -> str | None:
         return "os.P_*/os.W*"
     if top == "signal":
         return _signal_kind(name)
-    if top == "asyncio" and name.split(".")[-1].startswith("Windows"):  # WindowsSelectorEventLoopPolicy and the others
+    parts = name.split(".")
+    # WindowsSelectorEventLoopPolicy and the others, ProactorEventLoop, and the two modules that import only on Windows
+    if top == "asyncio" and (parts[-1].startswith("Windows") or parts[-1] == "ProactorEventLoop"
+                             or (len(parts) > 1 and parts[1] in ("windows_events", "windows_utils"))):
         return "asyncio Windows names"
     if top == "subprocess" and name.split(".")[-1].startswith(("CREATE_", "STARTF_", "STARTUPINFO", "SW_", "CTRL_")):
         return "subprocess Windows flags"
@@ -77,7 +93,9 @@ def _kind(name: str) -> str | None:
 class _Finder(ast.NodeVisitor):
     def __init__(self) -> None:
         self.names: dict[str, str] = {}  # what each local name stands for: "p" -> "platform", "s" -> "platform.system"
+        self.assigned: set[str] = set()  # the names in `names` that an assignment set, rather than an import
         self.sites: set[tuple[int, str]] = set()  # (line, kind): a line counts once for each kind
+        self.found: set[tuple[int, str]] = set()  # what a subclass's own check finds, (line, kind)
 
     def _note(self, node: ast.AST, name: str | None) -> None:
         if name is not None and (kind := _kind(name)) is not None:
@@ -85,8 +103,11 @@ class _Finder(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
-            self.names[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
-            if alias.name.split(".")[0] in SYSTEM_MODULES:
+            top = alias.name.split(".")[0]
+            local = alias.asname or top
+            self.names[local] = alias.name if alias.asname else top
+            self.assigned.discard(local)
+            if _system_module(top) or top == "asyncio":  # `import asyncio.windows_events` is a site; `import asyncio` is not
                 self._note(node, alias.name)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
@@ -97,7 +118,8 @@ class _Finder(ast.NodeVisitor):
         for alias in node.names:
             full = f"{node.module}.{alias.name}"
             self.names[alias.asname or alias.name] = full
-            self._note(node, full if node.module.split(".")[0] not in SYSTEM_MODULES else node.module)
+            self.assigned.discard(alias.asname or alias.name)
+            self._note(node, full if not _system_module(node.module.split(".")[0]) else node.module)
 
     def _dotted(self, node: ast.AST) -> str | None:
         """`os.path.join` -> "os.path.join", with the first name resolved through the imports; None if it is not a name."""
@@ -107,6 +129,61 @@ class _Finder(ast.NodeVisitor):
             base = self._dotted(node.value)
             return f"{base}.{node.attr}" if base else None
         return None
+
+    def _imported(self, node: ast.AST) -> str | None:
+        """The module a call imports when it is an importer given a constant name (`__import__("ctypes")` -> "ctypes")."""
+        if not isinstance(node, ast.Call):
+            return None
+        called = "__import__" if isinstance(node.func, ast.Name) and node.func.id == "__import__" else self._dotted(node.func)
+        if called not in IMPORTERS:
+            return None
+        return _text_constant(node.args[0] if node.args else _keyword(node, "name"))
+
+    def _stands_for(self, value: ast.expr) -> str | None:
+        """What a name assigned from `value` stands for: a name the imports resolve, or the module an importer returns."""
+        if (dotted := self._dotted(value)) is not None:
+            return dotted
+        module = self._imported(value)
+        if module is not None and isinstance(value.func, ast.Name) and value.func.id == "__import__":
+            fromlist = value.args[3] if len(value.args) > 3 else _keyword(value, "fromlist")
+            empty = fromlist is None or (isinstance(fromlist, ast.List | ast.Tuple) and not fromlist.elts) \
+                or (isinstance(fromlist, ast.Constant) and not fromlist.value)
+            if empty:
+                return module.split(".")[0]  # __import__("os.path") returns os itself
+        return module
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        """`s = signal`: from here on `s` stands for signal. Only a plain name is followed, and not by scope: an assignment
+        counts for the rest of the file, in the order the visit meets it. A name an earlier assignment set is forgotten when
+        it is assigned something unresolved (`sep = ","`); a name an import made is kept."""
+        self.generic_visit(node)
+        stands_for = self._stands_for(node.value)
+        for target in node.targets:
+            if not isinstance(target, ast.Name):
+                continue
+            if stands_for is not None:
+                self.names[target.id] = stands_for
+                self.assigned.add(target.id)
+            elif target.id in self.assigned:
+                del self.names[target.id]
+                self.assigned.discard(target.id)
+
+    def visit_Compare(self, node: ast.Compare) -> None:
+        sides = [node.left, *node.comparators]
+        if any(self._dotted(side) in SEPARATORS for side in sides) and any(_text_constant(side) is not None for side in sides):
+            self.sites.add((node.lineno, "separator comparison"))
+        self.generic_visit(node)
+
+    def visit_Dict(self, node: ast.Dict) -> None:
+        for key in node.keys:  # a key is None for `**other`
+            if (setting := _text_constant(key)) in KEYWORDS:
+                self.sites.add((key.lineno, f"{setting}="))
+        self.generic_visit(node)
+
+    def visit_Subscript(self, node: ast.Subscript) -> None:
+        if (setting := _text_constant(node.slice)) in KEYWORDS:
+            self.sites.add((node.lineno, f"{setting}="))
+        self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         self._note(node, self._dotted(node))
@@ -124,28 +201,34 @@ class _Finder(ast.NodeVisitor):
             probing = node.func.id == "hasattr" or len(node.args) >= 3 or any(k.arg == "default" for k in node.keywords)
             if owner in PROBED and probing:
                 self.sites.add((node.lineno, f"probe of {owner}"))
-        called = "__import__" if isinstance(node.func, ast.Name) and node.func.id == "__import__" else self._dotted(node.func)
-        if called in IMPORTERS:  # importing a module named by a constant is importing it
-            named = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
-            if isinstance(named, ast.Constant) and isinstance(named.value, str):
-                self._note(node, named.value)
+        self._note(node, self._imported(node))  # importing a module named by a constant is importing it
+        if self._dotted(node.func) in START_METHODS:
+            method = _text_constant(node.args[0] if node.args else _keyword(node, "method"))
+            if method is not None and method != "spawn":
+                self.sites.add((node.lineno, "start method other than spawn"))
         for keyword in node.keywords:
             if keyword.arg in KEYWORDS:
                 self.sites.add((node.lineno, f"{keyword.arg}="))
         self.generic_visit(node)
 
 
-def sites_in(source: str) -> Counter:
-    """How many lines of a file use each kind of system-specific thing."""
-    finder = _Finder()
+def _visit(finder: _Finder, source: str) -> _Finder:
+    """Visits a file with `finder`, the one way every check here resolves names: the imports first, wherever they are in the
+    file, so that a name used in a function above its import is still known; then the whole file in order, following
+    assignments as the visit meets them."""
     tree = ast.parse(source)
-    # Imports first, wherever they are in the file, so that a name used in a function above its import is still known.
     for node in ast.walk(tree):
         if isinstance(node, ast.Import | ast.ImportFrom):
             finder.visit(node)
     finder.sites.clear()
+    finder.found.clear()
     finder.visit(tree)
-    return Counter(kind for _, kind in finder.sites)
+    return finder
+
+
+def sites_in(source: str) -> Counter:
+    """How many lines of a file use each kind of system-specific thing."""
+    return Counter(kind for _, kind in _visit(_Finder(), source).sites)
 
 
 def sites(root=LEAFPEEK) -> Counter:
@@ -224,6 +307,26 @@ NEW_SITES = {
     "from os import *\n": {"from os import *": 1},
     "from sys import *\n": {"from sys import *": 1},
     "from signal import *\n": {"from signal import *": 1},
+    # The boundary-test forms item (leafpeek.work/2026-12-13-the-boundary-test-finds-the-system-specific-forms-it-still-misses):
+    "import win32com.client, win32file, win32event\n": {"win32com": 1, "win32file": 1, "win32event": 1},
+    "from win32com.client import Dispatch\nimport winerror, servicemanager, winxpgui\n":
+        {"win32com": 1, "winerror": 1, "servicemanager": 1, "winxpgui": 1},
+    "from importlib import import_module\no = import_module(\"os\")\no.killpg(1, 9)\n": {"os.killpg": 1},
+    "import signal\ns = signal\ns.SIGTERM\n": {"signal.SIG*": 1},
+    "o = __import__(\"os.path\")\no.killpg(1, 9)\n": {"os.killpg": 1},  # the bare __import__ gives the top-level module
+    "from os import killpg\nkillpg = None\nkillpg(1, 9)\n": {"os.killpg": 2},  # a name an import made is kept
+    "import os\nif os.path.sep == \"\\\\\":\n    pass\n": {"separator comparison": 1},
+    "from os import sep, linesep, pathsep\nsep != \"/\"\nlinesep == \"\\r\\n\"\n\";\" in pathsep\n": {"separator comparison": 3},
+    "import os\nos.altsep\nos.path.altsep is None\n": {"os.altsep": 1, "os.path.altsep": 1},
+    "kw = {}\nkw[\"creationflags\"] = 8\n": {"creationflags=": 1},
+    "kw = {\"start_new_session\": True}\nf(**kw)\n": {"start_new_session=": 1},
+    "import asyncio\nasyncio.ProactorEventLoop()\n": {"asyncio Windows names": 1},
+    "import asyncio.windows_events\n": {"asyncio Windows names": 1},
+    "from asyncio import windows_events\n": {"asyncio Windows names": 1},
+    "from asyncio.windows_utils import pipe\n": {"asyncio Windows names": 1},
+    "import multiprocessing\nmultiprocessing.set_start_method(\"fork\")\n": {"start method other than spawn": 1},
+    "from multiprocessing import set_start_method\nset_start_method(method=\"forkserver\")\n": {"start method other than spawn": 1},
+    "import multiprocessing as mp\nctx = mp.get_context(\"fork\")\n": {"start method other than spawn": 1},
 }
 
 
@@ -245,6 +348,17 @@ def test_what_is_not_system_specific_is_not_a_site():
     assert sites_in("__import__(\"json\")\n") == Counter()
     assert sites_in("import asyncio\nasyncio.new_event_loop()\n") == Counter()
     assert sites_in("from json import *\n") == Counter()
+    # The boundary-test forms item:
+    assert sites_in("import os\nos.sep.join(parts)\n\"a\" + os.sep + \"b\"\ntext.split(os.linesep)\nc == os.sep\n") == Counter()
+    assert sites_in("import multiprocessing\nmultiprocessing.get_context(\"spawn\")\nmultiprocessing.get_context(method=\"spawn\")\n"
+                    "multiprocessing.set_start_method(\"spawn\")\nmultiprocessing.get_context()\n") == Counter()
+    assert sites_in("import os\np = os.path\np.join(\"a\", \"b\")\n") == Counter()
+    assert sites_in("{\"timeout\": 5}\nkw[\"env\"] = 1\nx = \"creationflags\"\n") == Counter()
+    assert sites_in("import asyncio\nasyncio.SelectorEventLoop()\n") == Counter()
+    assert sites_in("import asyncio.events\n") == Counter()
+    # A name reused for ordinary text in another function is forgotten (review finding B1).
+    assert sites_in("import os\ndef a(parts):\n    sep = os.sep\n    return sep.join(parts)\n"
+                    "def b(line):\n    sep = \",\"\n    if sep == \";\":\n        pass\n") == Counter()
 
 
 # The start rule (spec decision 2 of "LeafPeek's tests pass on Windows"): every program LeafPeek starts goes through the
@@ -255,22 +369,19 @@ RUNNERS = {"subprocess.run", "subprocess.call", "subprocess.check_call", "subpro
 STARTS_ALLOWED: dict[tuple[str, str], int] = {}
 
 
+class _Starts(_Finder):
+    def visit_Call(self, node: ast.Call) -> None:
+        name = self._dotted(node.func)
+        if name == "subprocess.Popen":
+            self.found.add((node.lineno, name))
+        elif name in RUNNERS and not any(keyword.arg == "timeout" for keyword in node.keywords):
+            self.found.add((node.lineno, f"{name} without timeout="))
+        super().visit_Call(node)
+
+
 def starts_in(source: str) -> Counter:
     """How many lines of a file start a program with `subprocess.Popen`, or run one with no `timeout=`."""
-    finder = _Finder()
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            finder.visit(node)
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            name = finder._dotted(node.func)
-            if name == "subprocess.Popen":
-                found.add((node.lineno, name))
-            elif name in RUNNERS and not any(keyword.arg == "timeout" for keyword in node.keywords):
-                found.add((node.lineno, f"{name} without timeout="))
-    return Counter(kind for _, kind in found)
+    return Counter(kind for _, kind in _visit(_Starts(), source).found)
 
 
 def starts(root=LEAFPEEK) -> Counter:
@@ -296,6 +407,8 @@ def test_every_form_of_a_start_is_found():
         Counter({"subprocess.check_output without timeout=": 1, "subprocess.call without timeout=": 1})
     assert starts_in("import subprocess\nsubprocess.run(['x'], timeout=5)\n") == Counter()
     assert starts_in("import subprocess\nsubprocess.PIPE\n") == Counter()
+    assert starts_in("import subprocess\nrun = subprocess.run\nrun(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
+    assert starts_in("import subprocess\nrun = subprocess.run\nrun(['x'], timeout=5)\n") == Counter()
 
 
 def test_starts_in_the_platform_layer_are_not_counted(tmp_path):
@@ -322,23 +435,33 @@ def test_files_in_the_platform_layer_are_not_counted(tmp_path):
 KILL_ALLOWED_IN = {"system_help.py"}
 
 
+class _ConsoleEvents(_Finder):
+    def __init__(self, allow_kill: bool) -> None:
+        super().__init__()
+        self.allow_kill = allow_kill
+
+    def _check(self, node: ast.Name | ast.Attribute) -> None:
+        if (node.id if isinstance(node, ast.Name) else node.attr) == "CTRL_C_EVENT":
+            self.found.add((node.lineno, "CTRL_C_EVENT"))
+        if not self.allow_kill and self._dotted(node) == "os.kill":
+            self.found.add((node.lineno, "os.kill"))
+
+    def visit_Name(self, node: ast.Name) -> None:
+        self._check(node)
+        super().visit_Name(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        self._check(node)
+        super().visit_Attribute(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "send_signal":
+            self.found.add((node.lineno, "send_signal"))
+        super().visit_Call(node)
+
+
 def console_events_in(source: str, allow_kill: bool = False) -> Counter:
-    finder = _Finder()
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            finder.visit(node)
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name | ast.Attribute):
-            name = node.id if isinstance(node, ast.Name) else node.attr
-            if name == "CTRL_C_EVENT":
-                found.add((node.lineno, "CTRL_C_EVENT"))
-            if not allow_kill and finder._dotted(node) == "os.kill":
-                found.add((node.lineno, "os.kill"))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "send_signal":
-            found.add((node.lineno, "send_signal"))
-    return Counter(kind for _, kind in found)
+    return Counter(kind for _, kind in _visit(_ConsoleEvents(allow_kill), source).found)
 
 
 def test_no_test_can_send_a_console_control_event():
@@ -361,6 +484,7 @@ def test_every_form_of_a_console_event_is_found_and_words_are_not():
     assert console_events_in("# os.kill(1, 0), CTRL_C_EVENT and send_signal in a comment\nx = 'os.kill CTRL_C_EVENT send_signal'\n") \
         == Counter()
     assert console_events_in("import os\nos.killpg\nprogram.kill()\nprogram.terminate()\n") == Counter()
+    assert console_events_in("import os\nk = os.kill\nk(1, 0)\n") == Counter({"os.kill": 2})
 
 
 # The encoding rule (spec decision 7): every text read or write in leafpeek/ and tests/ names its encoding, so that nothing
@@ -457,23 +581,30 @@ def test_what_names_its_encoding_or_is_binary_is_not_found():
 PICTURE_CALLS = {"imread", "imwrite", "imreadmulti", "imwritemulti", "imcount"}
 
 
+class _Pictures(_Finder):
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module == "cv2" and any(alias.name in PICTURE_CALLS for alias in node.names):
+            self.found.add((node.lineno, "picture"))
+        super().visit_ImportFrom(node)
+
+    def _check(self, node: ast.Name | ast.Attribute) -> None:
+        name = self._dotted(node)
+        if name and name.split(".")[0] == "cv2" and name.split(".")[-1] in PICTURE_CALLS:
+            self.found.add((node.lineno, "picture"))
+
+    def visit_Name(self, node: ast.Name) -> None:
+        self._check(node)
+        super().visit_Name(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        self._check(node)
+        super().visit_Attribute(node)
+
+
 def picture_calls_in(source: str) -> list[int]:
     """The lines that read or write a picture file with OpenCV, however cv2 was imported (`import cv2 as cv`, `from cv2 import
-    imwrite`): names are resolved through the imports as `sites_in` resolves them."""
-    finder = _Finder()
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            finder.visit(node)
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "cv2" and any(a.name in PICTURE_CALLS for a in node.names):
-            found.add(node.lineno)
-        elif isinstance(node, ast.Attribute | ast.Name):
-            name = finder._dotted(node)
-            if name and name.split(".")[0] == "cv2" and name.split(".")[-1] in PICTURE_CALLS:
-                found.add(node.lineno)
-    return sorted(found)
+    imwrite`) or named again (`w = cv2.imwrite`): names are resolved as `sites_in` resolves them."""
+    return sorted({line for line, _ in _visit(_Pictures(), source).found})
 
 
 PICTURES_MODULE = "leafpeek/frames/pictures.py"  # the one file that may, named by its whole path
@@ -493,3 +624,4 @@ def test_the_picture_rule_finds_opencv_s_file_calls_however_imported_and_nothing
     assert picture_calls_in("from cv2 import imread as load\nload(p)\n") == [1, 2]
     assert picture_calls_in("import cv2\ncv2.imdecode(data, 1)\ncv2.imencode('.png', p)\npictures.read(p)\n") == []
     assert picture_calls_in("imread = None\nimread(p)\n") == []  # not OpenCV's
+    assert picture_calls_in("import cv2\nw = cv2.imwrite\nw(p, x)\n") == [2, 3]
