@@ -216,8 +216,10 @@ Must not change (regression guards, passing before and after; kept in their own 
 - **A cover over the icon only.** The row stays dropped (criterion 7).
 - **Selected or lit rows.** No picture shows a player-shop row lit or chosen; if the game tints the slot then, its fingerprint
   differs and the row stays dropped.
-- **Order with the scroll-price item.** This item lands first. The scroll-price item updates the tables (2,353 to 2,451 records;
-  208 to 218 scrolls, two of which share a name) and then re-runs this item's dropped-row check (criterion 3) and criterion 5.
+- **Order with the table refresh.** This item lands first. The refresh item
+  (2026-12-14-bring-the-item-and-map-tables-up-to-osms-s-current-files-after-the-scroll-icon-item-and-before-the-scroll,
+  blocked by this one and blocking the scroll-price item) updates the tables (2,353 to 2,451 records; 208 to 218 scrolls, two
+  of which share a name) and then re-runs this item's criteria 3, 4 and 5.
   A new scroll that shares a kind's beginning but is not one of the four tiers, or two scrolls sharing a name, make that kind's
   rows fall back to None under rule 1 until checked.
 
@@ -229,4 +231,4 @@ Must not change (regression guards, passing before and after; kept in their own 
 - The Mac's three rows in `ROWS` are the Mac's real-pixel check; the deferred Mac dry run and the Mac gap are gone.
 - Criteria for Chaos and Lesser rows, the 45 rows, the Market Analyzer's storage and realistic covers; regression guards apart.
 - Provenance in the table; the shared-icon risk with its evidence and an audit step; the NPC-shop wording; section 11 for the
-  records; the order with the scroll-price item.
+  records; the order with the table refresh.
