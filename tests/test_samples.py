@@ -73,3 +73,10 @@ def test_the_host_keeps_samples_only_with_a_collector(tmp_path):
     assert leafpeek.Host(leafpeek.PushInput(), tmp_path / "data").engine._samples is None
     collected = leafpeek.Host(leafpeek.PushInput(), tmp_path / "data", collector=object()).engine._samples
     assert collected is not None and collected.folder == (tmp_path / "data").absolute() / "samples" / "bold14"
+
+
+def test_an_unread_name_on_the_shared_set_is_not_kept(tmp_path, monkeypatch):
+    """Even when the Mac's letters leave a name unread, nothing is kept: the samples are of the windows set's letters."""
+    monkeypatch.setattr(d, "_name", lambda area: None)  # the name unread on crossover, as it would be with a letter not yet known
+    engine(tmp_path, font_set="crossover").process(Observation(0.0, WINDOW, frame(), None))
+    assert kept(tmp_path) == []
