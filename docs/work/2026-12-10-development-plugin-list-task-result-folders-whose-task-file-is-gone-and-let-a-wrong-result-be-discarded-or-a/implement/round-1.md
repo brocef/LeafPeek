@@ -57,9 +57,6 @@ Answers no rejection: this is the first round. It follows the plan as revised af
   output's words and looks for `describe, task-folders)`.
 - **`next_name`** in the plan used only folders; the old code counted any name `<task>-<n>`, folder or file. The code keeps
   that for `next_name` (a file of that name would block the folder anyway) and uses folders only for `newest`.
-- **Spec decision 2's checks** say the name check runs before the "already running" refusal; in the code the "already running"
-  refusal is on the reading thread (check 2) and the name check on the discard's thread (check 3), as the spec's numbering
-  says; nothing differs, noted only because the plan's step 2 text lists them in one place.
 - **`test_a_late_discard_answer_changes_no_state`** could not fail before the change (see step 4); kept as a guard.
 
 ## Records changed
