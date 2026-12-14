@@ -4,10 +4,13 @@ title: Scrolled item hover
 work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a
 kind: capture          # recording or capture
 platform: mac          # mac, windows or any
-amount: 5              # how many results finish the task
+amount: 7              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
   Open another player's shop that sells equipment, at least one piece scrolled (with a "(+N)" after its name), in the
   Free Market. Press Capture, then within 5 seconds rest the pointer on an equipment row of the shop's list, and keep it
-  still until the picture is taken, with the item's description showing. Take five: at least two on scrolled items, one
-  on a row near the top of the list and one near the bottom, each with the pointer on a different row.
+  still until the picture is taken, with the item's description showing. Take seven, each with the pointer on a
+  different row: at least two on scrolled items; one on a row near the top of the list and one near the bottom; one on a
+  wand or a staff (to see how the game writes Magic Attack); and one on a pair of shoes, a scrolled pair if the shop has
+  one (to see how it writes Speed and Jump). The wand or staff and the shoes may be in another shop; if none is for sale,
+  take another equipment row in their place.

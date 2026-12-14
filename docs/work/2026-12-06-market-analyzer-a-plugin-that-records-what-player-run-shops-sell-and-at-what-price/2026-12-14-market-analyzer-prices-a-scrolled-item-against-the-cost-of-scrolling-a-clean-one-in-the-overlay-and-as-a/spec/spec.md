@@ -1,10 +1,15 @@
 # Market Analyzer prices a scrolled item against the cost of scrolling a clean one
 
+Revised after review round 1 (two reviews, 2026-12-14; what was accepted, narrowed and rejected is in
+`comments/20261214T142409Z.md`): the verdict is judged against one figure, the cost from a clean item of standard stats;
+the clean price is a low figure; the solver's reachability test and starting guess are fixed; the hovered row is paired
+through the edge guard; the overlay's lines go below the description; the table refresh is its own item.
+
 ## Capability changes
 
-- `plugins/market-analyzer` changes: hovering a scrolled piece of equipment in another player's shop shows, above its
-  description, what it would cost on average to buy a clean one and scroll it to the same stats, the asking price, and
-  whether that is a good or a bad deal and by how much. Its gap "Equipment gets no percent, since its stats are not read"
+- `plugins/market-analyzer` changes: hovering a scrolled piece of equipment in another player's shop shows, below its
+  description, what it would cost on average to buy a clean one and scroll it to the same stats, the clean price used,
+  the asking price, and how far the asking price is from that cost (a bad deal when far above it). Its gap "Equipment gets no percent, since its stats are not read"
   becomes narrower (below).
 - New `tools/price`: `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3` gives the same judgement by hand, from the
   Market Analyzer's scans.
@@ -24,11 +29,11 @@ That check should be routine, in the overlay and as a command.
 What exists today, checked in the code:
 
 - **The stats are read.** The descriptions reader gives each stat as `Stat(name, total, added)`, where `added` is how far
-  it differs from a normal item of its kind (`leafpeek/builtin/descriptions.py:47-50`), the item's `(+N)` as `improved`,
-  and the scrolls still usable as `enhancements` (`:60`). The parentheses the game draws, "DEX: +9 (6 + 3)", are checked
-  to add up (`_line`, `:193`).
+  it differs from a normal item of its kind (`leafpeek/builtin/descriptions.py:52-55`), the item's `(+N)` as `improved`,
+  and the scrolls still usable as `enhancements` (`:65`). The parentheses the game draws, "DEX: +9 (6 + 3)", are checked
+  to add up (`_line`, `:174`).
 - **The game's "normal item" is the table's standard.** For all 12 equipment descriptions pinned in
-  `tests/test_descriptions.py:66-77`, `total - added` equals OSMS's standard value for that stat (checked by hand on
+  `tests/test_descriptions.py:212-223`, `total - added` equals OSMS's standard value for that stat (checked by hand on
   2026-12-14 against OSMS's `items.json` of 2026-12-09: Steel Shield Weapon Def. 79 - (-1) = 80, Dark Avenger LUK 9 - 3 =
   6, Weapon Def. 86 - 3 = 83, and so on), and every clean one shows as many enhancements as OSMS's slot count (`tuc`: 7,
   and 5 for Weighted Earrings).
@@ -51,8 +56,12 @@ What exists today, checked in the code:
   amount (+4 where Greater gives +3), and "Upon failure, the item has a 50% chance to be destroyed".
 - **Prices.** `prices.usual` gives an item's market price from the scans: the median of its sales once it has 10 in the
   look-back, else the median of each shop's newest listing from 3 or more shops, with prices beyond ten times either way
-  of the first median left out (`prices.py:51-67`). Shop rows show only the name, so the scans cannot tell a clean
-  Blue Avenger's listing from a scrolled one's.
+  of the first median left out (`prices.py:35-67`). Shop rows show only the name, so the scans cannot tell a clean
+  Blue Avenger's listing from a scrolled one's; when most listings of a name are scrolled, the first median is a scrolled
+  price and the ten-times rule leaves out the clean ones (12,000 is below a tenth of 2M). The plugin keeps each usual
+  price until the store's next write (`main.py:111-118`), with no limit in time.
+- **Two pieces of equipment can share a name.** "Blue Moon" is both an earring (1032011, no gender) and a female top
+  (1041078) in the item table and in OSMS's file.
 - **Overall stat scrolls are mostly missing from the scans.** Their names are cut short in shop rows ("Overall Armor DEX
   Scroll:...") and such rows are dropped (`leafpeek/builtin/player_shop.py:279-281`, through `items.shown_anywhere`).
   Work item `2026-12-14-name-a-shop-row-whose-shortened-name-could-be-several-scrolls-by-its-icon-...` fixes that.
@@ -68,22 +77,27 @@ What exists today, checked in the code:
 2. An exact solver for the expected cost of making an item: buy a clean one at its price and scroll it until it has at
    least the wanted stats, starting again with a clean one whenever that can no longer happen.
 3. In the Market Analyzer, while the mouse is on a scrolled piece of equipment in another player's shop and its
-   description is read, a verdict above the description, and the same in words on the panel.
+   description is read, a verdict below the description, and the same in words on the panel.
 4. `leafpeek price NAME --stats STAT+N ...` giving the same verdict, with every price it used and where it came from.
 5. When a price that is needed has not been seen in the look-back, both forms say which, and give no figure.
 
 ## Non-goals
 
 - **Prices from anywhere but the Market Analyzer's own scans.** Nothing is fetched; no price can be typed in.
-- **Telling clean listings from scrolled ones in the scans.** The clean price is the usual price of all listings of the
-  name (decision 6). Recording a hovered listing's stats with it is a later item.
+- **Telling clean listings from scrolled ones in the scans.** The clean price is a low figure from all listings of the
+  name (decision 6). Recording a hovered listing's stats with it is a later item, filed at low priority
+  (`2026-12-14-market-analyzer-records-a-hovered-listing-s-stats-with-the-scan-...`).
+- **Calling a price a good deal.** Every known error in the cost raises it (Risks), so a price below the cost is reported
+  as "N% less than making one", never as a good deal.
 - **The NPC shop, the inventory and the player's own shop.** NPC shops sell clean items; the inventory while setting up a
   shop is work item `2026-12-08-market-analyzer-overlay-the-market-value-of-the-inventory-item-under-the-mouse-...`.
 - **Clean items.** An item with `(+0)` and nothing added beyond what a clean one can roll gets no verdict.
 - **Using `(+N)` to narrow the answer.** How many scrolls succeeded rarely settles how much of a stat came from the clean
-  roll (the Blue Avenger's 6 successes fit both readings below), so it is not used.
+  variation (the Blue Avenger's 6 successes fit more than one reading of its DEX), so it is not used.
 - **Resale of failed attempts.** An item set aside is taken as worth nothing, so the cost is a little high, never low.
-- **Learning Windows' `bold12` letters** (its own item) and **naming cut-short scroll rows** (the icon item).
+- **Learning Windows' `bold12` letters** (its own item), **naming cut-short scroll rows** (the icon item), and
+  **bringing the item and map tables up to OSMS's current files** (its own item, which lands between the icon item and this
+  item's table, decision 3).
 - **The web page.** It does not show verdicts in this item.
 
 ## Design
@@ -91,23 +105,47 @@ What exists today, checked in the code:
 ### Decision 1: the hovered item's stats come from the descriptions reader
 
 The verdict uses the first description in `descriptions` (the item under the mouse; the worn item comes second). It needs
-`equipment` read whole, which the reader gives only when every line is read (`descriptions.py:211-216`). For each stat,
+`equipment` read whole, which the reader gives only when every line is read (`descriptions.py:216-220`). For each stat,
 `total - added` must equal the table's standard for that stat (0 when the table has none); otherwise the description or
 the item was not what we think, and there is no verdict. A stat the description names that the table's names do not
 include, with a positive scrolled amount (decision 4), also gives no verdict.
 
-The asking price is the shop row under the mouse. The point the mouse is on is 9 columns left of and 38 rows above the
-description's dot (`descriptions.py:262`, `HOVERED`), and the dot is `DOT_AT` (3, 2) inside the description's `place`;
-this was measured on Windows pictures and is the game's own placement, so the plan checks it on the Mac before relying on
-it (a collection task, plan step 6). The row is the one of `player_shop`'s rows, as the deal labels already merge them with
-the rows remembered while the mouse covers them (`covered.remember`, `main.py:165`), whose place holds that point. It must
-be for sale, an Equip row, and its name must be the description's name or a cut-short beginning of it. The description
-follows the pointer one picture late (design section 9), so a verdict is shown only once two drawings in a row pair the
-same description with the same row; the first shows nothing.
+**Which piece of equipment.** The description's name, narrowed by its gender when it shows one, and by its type
+(`equipment.type`, such as "Earrings" or "Top", turned into the equipment ID's first three digits by a fixed list in
+`leafpeek.tables.equipment`). If more than one record is left and they differ in standard stats, slots or kind, there is
+no verdict ("several items have this name"); the first match is never taken. The command does the same, and takes
+`--id N` to name one.
 
-**Windows meanwhile.** There the description comes with `equipment` None, so the Market Analyzer shows no verdict, and its
-panel says "Can't price <name>: its stats were not read". The command works the same on Windows, since it needs no
-pictures. When the `bold12` item lands, the overlay works there with no change here.
+**The asking price is the shop row under the mouse.** The point the mouse is on is 9 columns left of and 38 rows above the
+description's dot (`descriptions.py:335`, `HOVERED`), and the dot is `DOT_AT` (3, 2) inside the description's `place`; so
+the point is 6 columns left of and 36 rows above the place's corner. This was measured on Windows pictures and is the
+game's own placement, so the plan checks it on the Mac before relying on it (the collection task, plan step 7). Pairing
+uses the same guards as `descriptions._name_line`, the code that already pairs a description with a row for learning
+letters:
+
+- **The edge guard.** The game moves a box that would leave the picture away from the pointer, and then the point no
+  longer lies on the hovered row (a pushed box can point at another row selling the same item at another price). The
+  descriptions reader marks each description whose box reaches near the picture's right or bottom edge, with
+  `_box_touches_edge` (`descriptions.py:355`, which also allows for the pointer lying over one margin of the box), as a new
+  field `Description.at_edge`. The reader's area is cut at the picture's edge (`AreaSpec(..., cut=True)`,
+  `engine/analysis.py:35-38`), so wherever a box can come near the picture's edge the area's edge is the picture's; an
+  area that is not cut is 480 x 380 interface pixels from the box's corner, wider than any box. A description with
+  `at_edge` gets no verdict.
+- **Exactly one row.** Of `player_shop`'s rows, as the deal labels already merge them with the rows remembered while the
+  mouse covers them (`covered.remember`, `main.py:165`), exactly one must hold the point (rows are 36 pixels tall with 4
+  between them, `player_shop.ROW_PLACE`, `PITCH`); none or several gives no verdict. It must be for sale, an Equip row, and
+  its name the description's name or a cut-short beginning of it.
+- **Near a row's boundary.** When the shop has another for-sale row whose name also fits the description, and the point
+  is within 4 interface pixels of the paired row's top or bottom, there is no verdict: an offset a few pixels off, on the
+  Mac for example, would put the point on the neighbour at another price.
+
+The description follows the pointer one picture late (design section 9), so a verdict is shown only once two drawings in
+a row pair the same description with the same row; the first shows nothing.
+
+**Windows meanwhile.** There the description comes with `equipment` None, so the Market Analyzer draws no verdict. Its
+panel says "Can't price <name>: its stats were not read" once per item name in a run (the first hover), not at every
+hover, and never on the game. The command works the same on Windows, since it needs no pictures. When the `bold12` item
+lands, the overlay works there with no change here.
 
 ### Decision 2: until cut-short scroll rows are named
 
@@ -121,8 +159,10 @@ Avenger, cannot be checked in play before it.
 ### Decision 3: where scroll effects, success rates, slot kinds and slot counts come from
 
 From OSMS's `items.json`, the same complete, licensed source as the item table (design section 11), fetched only by
-`leafpeek tables update`, which a developer runs. A new table, `leafpeek/tables/equipment.json`, written by the same run as
-`items.json` and `maps.json` (all three or none):
+`leafpeek tables update`, which a developer runs. The item and map tables are first brought up to OSMS's current files by
+their own work item (`2026-12-14-bring-the-item-and-map-tables-up-to-osms-s-current-files-...`), which lands after the
+icon item and before this item's table; this item is blocked by it. A new table, `leafpeek/tables/equipment.json`, is
+written by the same run as `items.json` and `maps.json`, from the same downloaded files:
 
 - `equipment`: one record per equipment ID: `id`, `name`, `gender` ("F", "M" or null, from OSMS's `gender`), `slots`
   (OSMS's `tuc`, null when missing) and `stats`, the standard stats under the names the description uses.
@@ -130,42 +170,69 @@ From OSMS's `items.json`, the same complete, licensed source as the item table (
   `tier`, `success` (a fraction), `destroy` (a fraction, 0 when not given) and `adds` (stat name to amount).
 - `about`: the source, licence, credit, client build and file's sha256 and date, as the other tables.
 
+**Three files are not replaced at once.** Each is written to a temporary name beside its place first; only when all three
+are written are they moved in, one after another in a fixed order (items, maps, equipment). A failure between two moves
+(the disk filling, the process killed) can leave a new items table with an old equipment table, and a file system offers
+no way to replace three files as one. So every table's `about` holds the sha256 of the OSMS `items.json` it was made from,
+and `leafpeek.tables.equipment` refuses to load (an error naming both sums) when its sum differs from the item table's:
+mixed tables are never used together. A failed run is put right by running the update again; the tables are committed
+files, so `git status` shows a half-finished one.
+
+**What the update checks, refusing the whole run with an error naming the record (no table is written then):**
+
+- every record whose ID is an equipment scroll's (`id // 10000 == 204`; all 218 in the file of 2026-12-09 have one) has a
+  `scroll` block, and every `scroll` block is on such a record;
+- each scroll's `success_rate` is a whole number from 1 to 100, its `destroy_rate` absent or a whole number from 0 to 100,
+  and each effect a whole number above 0;
+- each scroll effect key and each equipment stat key is either in the list below or in a fixed list of keys known not to be
+  description stats (equipment: `tuc`, the `req*` requirements, `attackSpeed`, `knockback`, `recovery`; scrolls:
+  `accountSharable`). An unknown key stops the update rather than being dropped, so a new kind of stat or effect is seen;
+- `tuc`, when present, is a whole number from 0 up, and each standard stat a whole number.
 OSMS's stat keys are turned into the description's names by a fixed list: `incSTR` STR, `incDEX` DEX, `incINT` INT,
 `incLUK` LUK, `incMHP` MaxHP, `incMMP` MaxMP, `incWAT` Weapon Attack, `incPDD` Weapon Def., `incMDD` Magic Def., `incACC`
-Accuracy, `incEVA` Evasion (all seen in descriptions, `tests/test_descriptions.py:66-77`), and `incMAD` Magic Attack,
+Accuracy, `incEVA` Evasion (all seen in descriptions, `tests/test_descriptions.py:212-223`), and `incMAD` Magic Attack,
 `incSpeed` Speed, `incJump` Jump, `incCRT` Crit. Rate, `incCRD` Crit. Damage (the scrolls' own wording in OSMS's
-descriptions; not yet seen in an equipment description). A wrong name among the last five can only fail to match, which
-gives no verdict (decision 1), never a wrong one. Other keys (`accountSharable`, requirements, `attackSpeed`) are not kept.
-A scroll key outside the list stops the update with an error naming it, so a new kind of effect is never dropped silently.
+descriptions; not yet seen in an equipment description; the collection task asks for a wand or staff and for shoes to
+see them). A wrong name among the last five can only fail to match, which gives no verdict (decision 1), never a wrong
+one.
 
 Two scrolls can share a name (an account-sharable copy of a Lesser scroll); they must have the same effect, success and
 destroy rates, or the update refuses. Prices are by name, so they are one scroll to the solver.
 
-`leafpeek.tables.equipment` gives `of(name, gender)` (the equipment records with that name, narrowed by gender when
-given), `scrolls_for(kind)` and `stat_names()`.
+`leafpeek.tables.equipment` gives `of(name, gender, kind)` (every equipment record with that name, narrowed by gender
+and kind when given; the caller refuses when more than one differing record is left, decision 1), `kind_of_type(type)`
+(the description's type to the ID's first three digits), `scrolls_for(kind)` and `stat_names()`.
 
-### Decision 4: how a clean item's stats vary, and what "over its clean base" means
+### Decision 4: one figure from a clean item of standard stats, and a range for luck as information
 
-The game's "(6 + 3)" is measured from the standard item, so `added` holds the clean roll and the scrolls together. How far
-a clean item can roll is taken as the game's long-known drop rule: a stat whose standard is S > 0 can differ by up to
-R = min(ceil(S / 10), 5) either way, and a stat whose standard is 0 never appears on a clean item. This is an
-assumption, not a table: it fits every clean description pinned in the tests (largest seen: Blue Axe +2 on 50, R = 5;
-Steel Shield -1 on 80; Blue Bamboo Hat +1 on 2, R = 1), and the request's Blue Avenger Weapon Def. 79 to 87 on 83 (R = 5).
+The game's "(6 + 3)" is measured from the standard item, so `added` holds the clean item's own variation and the scrolls
+together; nothing in the description says how much is which.
 
-So each stat's **scrolled amount** is a range: at most `added`, and at least `max(0, added - R)`. A stat with standard 0
-has one value. The verdict prices both ends:
+**The verdict's figure.** The verdict is judged against one figure: the cost when the clean item's stats are exactly the
+standard, so each stat's **scrolled amount** is `max(0, added)`. This is the owner's own method on 2026-12-14, and needs no
+assumption about how clean items vary. For the Blue Avenger (LUK +10 on standard 0, DEX +3 on standard 6) it is
+2,162,633.
 
-- **High end:** everything added came from scrolls (a clean item of standard stats).
-- **Low end:** the clean item rolled as high as it can, and scrolls did the rest.
+**The range, as information only.** How far a clean item can vary is taken as the game's long-known drop rule: a stat whose
+standard is S > 0 can differ by up to R = min(ceil(S / 10), 5) either way, and a stat whose standard is 0 never appears on a
+clean item. This is an assumption, not a table: it fits every clean description pinned in the tests (largest seen: Blue Axe
++2 on 50, R = 5; Steel Shield -1 on 80; Blue Bamboo Hat +1 on 2, R = 1), and the request's Blue Avenger Weapon Def. 79 to 87
+on 83 (R = 5). A clean item that varied by -R needs R more from scrolls, and one that varied by +R needs R less, so a stat
+with S > 0 has a scrolled amount from `max(0, added - R)` (a lucky clean one) to `max(0, added + R)` (an unlucky one); a stat
+with standard 0 has one value. For the Blue Avenger, DEX +3 over a standard 6 can need +2 to +4, and the range is 1,230,000
+(DEX +2) to about 3.57M (DEX +4, 3,572,119 by the prototype solver). The panel and the command show this range, labelled as
+resting on the assumed variation; the overlay does not, and the verdict never uses it. An end that cannot be reached in the
+slots is shown as such ("an unlucky one could not be made").
 
-For the Blue Avenger: LUK 10 on standard 0 is all scrolls; DEX 3 on standard 6 (R = 1) is 2 or 3 from scrolls. With the
-request's prices, the high end is 2,162,633 and the low end 1,230,000. It is shown as one figure when both ends agree.
+**Stats no scroll can add.** A stat that no scroll for the item's kind can add has a scrolled amount of 0 in every figure;
+it must lie within the variation (`-R <= added <= R`, so `added` 0 when the standard is 0), and beyond it the item cannot
+have come from a clean one and the known scrolls: no verdict ("can't be made from a clean one with known scrolls").
+Negative `added` on a stat scrolls can add means nothing to scroll (0). Stats whose scrolled amount is 0 in the figure are
+not targets. If the figure's target cannot be reached in the slots, there is no verdict ("can't be made from a clean one
+of standard stats"), and the panel and the command give the lucky end alone, as information, when it can be reached.
 
-A stat that no scroll for the item's kind can add must lie within its roll (`added <= R`), and its scrolled amount is 0 at
-both ends; beyond R, the item cannot have come from a clean one and the known scrolls, and there is no verdict ("can't be
-made from a clean one with known scrolls"). Negative `added` means nothing to scroll (0). Stats with a scrolled amount of
-0 at the low end and the high end are not targets. If the high end cannot be reached in the slots but the low end can, the
-high end is not shown: the verdict says "at least <low>".
+**A clean item.** `improved` 0 and every stat within the variation (and every scrolled amount 0) is a clean item: no
+verdict.
 
 **Slots.** The item's slot count is the table's (none: no verdict). If the hovered item still has K enhancements, an equal
 item is one that reaches the target with at least K slots to spare, so the solver gets `slots - K` slots to use. K greater
@@ -189,13 +256,26 @@ New module `leafpeek/plugins/market_analyzer/scrolling.py`, pure (no store, no p
   need lowered by its amounts) + (1 - p) * ((1 - d) * (value with one slot fewer, same need) + d * C). With no slots left
   and something still needed, the value is C. At the start state starting again is not offered (it would only begin the
   same state again). The best choice is the scroll to use next, so the solver also says which scroll to use first.
+- **Reachability, checked first.** The target can be made when some choice of at most `slots` allowed scrolls, every one
+  succeeding, adds at least the target on every stat: a recursion over (slots left, need) that takes only successes
+  (equivalently, the largest amounts the slots can give, each stat's need met together). No C enters it. When it fails,
+  the answer is "can't be made". (Taking C as infinite instead, as round 1 had it, calls the Blue Avenger unreachable,
+  since every scroll under 100% then leads to an infinite value, and gives NaN from 0 x infinity for a 100% scroll.)
 - **The restart rule:** C = clean price + value(start). C appears on both sides, so it is found as the fixed point by
   policy iteration: for a guess of C, solve every state by memoised recursion, keeping for each state both its value and
   the chance-weighted number of restarts it leads to (its slope in C); the start's value is then a + s * C under that
-  policy, and the next guess is (clean + a) / (1 - s). The function is concave and increasing in C with slope below 1
-  whenever the target can be reached, so the guesses fall to the fixed point and stop when a policy repeats (a few rounds;
-  4 for the Blue Avenger). When no sequence of successes in the slots reaches the target (checked first, with C infinite),
-  the answer is "can't be made".
+  policy, and the next guess is (clean + a) / (1 - s). Let f(C) = clean + value(start) for a guess C: it is the least of
+  straight lines a + s * C, one per policy, so it is concave and increasing, and the answer is where f(C) = C.
+- **The starting guess is above the answer.** C0 = (clean + the summed prices of an all-success sequence found by the
+  reachability check) / (the product of those scrolls' success chances): at least the expected cost of the policy "buy a
+  clean one, use that sequence, start again at any failure", which can be carried out, so C0 is at least the answer (the
+  check keeps the sequence with the smallest such figure, which only saves rounds). From a
+  guess C above the answer, f(C) < C; a policy with s = 1 would give f(C) = clean + a + C > C, so the policy chosen there
+  has s < 1, and its line meets f's own fixed point from above: each next guess is between the answer and the last guess,
+  and the guesses stop when a policy repeats or C changes by less than 1e-9 of itself (a few rounds; 4 for the Blue
+  Avenger). **When s = 1** (or within 1e-12 of it) all the same, which the argument rules out but floating point might
+  not, the solver raises an error rather than divide: it is a defect, never a figure. A guess below the answer is never
+  used, since there a policy that starts again at every state has s = 1.
 - **Exactness and limits:** exact up to floating point. Work is (slots + 1) x product of (need + 1) over the target stats x
   the allowed scrolls, per round. The prototype solved the Blue Avenger (11 x 11 x 4 states, 6 scrolls) in 6 ms, and 3
   stats with needs 10, 6 and 8 over 15 slots with 9 scrolls in 0.16 s. Above 2,000,000 state-scroll pairs it refuses:
@@ -203,82 +283,153 @@ New module `leafpeek/plugins/market_analyzer/scrolling.py`, pure (no store, no p
   drawing.
 - **Tests:** the Blue Avenger with the request's prices (LUK Greater 49,000, Intermediate 675,700, Lesser 70,000; DEX
   Greater 27,000, Intermediate 420,000, Lesser 65,000; clean 12,000; 10 slots; need LUK 10, DEX 3) gives 2,162,633 within
-  1 meso, and the first scroll is the LUK Greater; with DEX 2 it gives 1,230,000 within 1. Both figures match the request's
-  method (the owner's script, run to a tight tolerance), which is copied into the test as an independent check on a few
-  small random cases. Also: a target met at the start costs 0 above the clean price; Lesser alone (100%) costs clean +
-  need x its price when the slots allow; an unreachable target says so; a Chaos scroll with d = 0.5 is checked against a
-  hand-worked one-slot case; the refusal above the limit.
+  1 meso, and the first scroll is the LUK Greater; with DEX 2 it gives 1,230,000 within 1; with DEX 4, 3,572,119 within 1.
+  The figures match the request's method (the owner's script, run to a tight tolerance), which is copied into the test as
+  an independent check on a few small random cases. Also:
+  - a target met at the start costs 0 above the clean price; Lesser alone (100%) costs clean + need x its price when the
+    slots allow;
+  - reachability: the Blue Avenger case is reachable, although no way to it is certain (13 points in 10 slots need some
+    Greater or Intermediate scrolls, and none of them is certain); need 4 with 3 slots and only +1 scrolls is unreachable;
+    with Greater (+3) and Chaos (+4) only and 2 slots, need 7 and need 8 are reachable and need 9 is not;
+  - Chaos, one slot (p 0.1, d 0.5, +4, price 100,000; clean 10,000; need 4): C = (10,000 + 100,000) / 0.1 = 1,100,000;
+  - Chaos, two slots, where destruction stops a second try (same scroll and prices, need 4, 2 slots): after a failure the
+    item survives half the time and can be tried once more, so V1 = price + 0.9 C, V2 = price + 0.45 V1 + 0.45 C, and
+    C = (clean + 1.45 x price) / 0.145 = 1,068,965.52; with d = 0 instead it is (clean + 1.9 x price) / 0.19 =
+    1,052,631.58, so a solver that ignored destruction fails this case (the one-slot case cannot tell, since a failure
+    there ends the item either way);
+  - the refusal above the limit;
+  - timing, reproducible: three stats A, B and C, each with three scrolls (10% +3, 60% +2, 100% +1) at A 49,000 / 675,700 /
+    70,000, B 27,000 / 420,000 / 65,000 and C 30,000 / 500,000 / 80,000, no destruction; clean 12,000; needs A 10, B 6, C
+    8; 15 slots (16 x 693 states x 9 scrolls, about 100,000 pairs). It must finish in under 2 seconds.
 
 ### Decision 6: which prices, and how old
 
-Every price is `prices.usual` over the plugin's `lookback_days` (default 7), with the hovered shop's seller left out, the
-same price the deal labels use. That is the median of sales once there are 10, otherwise the median of the newest listing
-of each of 3 or more shops; never the lowest listing, which is one shop's choice, often a misread or a joke, and for
-equipment often a clean item with a poor roll. Nothing older than the look-back is used, and nothing is carried over from
-earlier: an item with too few scans in the look-back has no price.
+Every **scroll's** price is `prices.usual` over the plugin's `lookback_days` (default 7), with the hovered shop's seller
+left out, the same price the deal labels use. That is the median of sales once there are 10, otherwise the median of the
+newest listing of each of 3 or more shops; never the lowest listing, which is one shop's choice, often a misread or a joke.
+Nothing older than the look-back is used, and nothing is carried over from earlier: an item with too few scans in the
+look-back has no price.
 
 - **Needed prices:** the clean item, and every allowed scroll that cannot destroy the item. If any is missing, there is no
   figure; the verdict names what is missing.
 - **Chaos scrolls** are used when priced and left out when not, and the verdict then says "Chaos scrolls not counted (no
   price seen)". Leaving out a choice can only raise the cost, never lower it, and making an item without them is how
   most players scroll; requiring them would leave almost every verdict without a figure, since they are rarely sold.
-- **The clean price** is the usual price of the item's name. Scrolled listings of the same name are in it, since rows
-  do not show stats; the median, and the rule that leaves out prices beyond ten times the first median, keep a few out.
-  This is a stated gap.
+
+**The clean price is a low figure.** Each meso of clean price adds about 15 mesos to the Blue Avenger's cost (C is about
+(clean + a) / (1 - s), and restarts are many), so the clean price matters far more than its size suggests. Shop rows do not
+show stats, so the listings of a name mix clean and scrolled items; if scrolled listings make the usual price 500k rather
+than 12k, the Blue Avenger's 2.16M becomes 6.10M (both by the prototype solver), and the 4M asking price looks cheap.
+`prices.middle`'s rule that leaves out prices beyond ten times the first median fails too when most listings are scrolled:
+the first median is then a scrolled price, and the clean ones are left out as lowballs.
+
+So the clean price is **the lower quartile of each shop's newest listing** of the name over the look-back, with the
+hovered shop's seller left out: each shop's lowest price in its newest visit that had the name (as `prices.usual` takes
+them), sorted, and the one at position floor((n - 1) / 4) counting from 0; at least 3 shops (`ENOUGH_SHOPS`), otherwise no
+price. No ten-times rule, and sales are not used (a sale of a name is as mixed as a listing). It is `prices.low`, next to
+`prices.usual`, with `Usual.how` "lowest quarter of N shops".
+
+Why the lower quartile and not the lowest: the lowest is one shop's choice, and a single misread or 1-meso joke listing
+would make it; the lower quartile is the lowest for 3 or 4 shops and leaves out the single lowest from 5 shops, and the
+lowest two from 9. Why not the median: it is a clean price only while more than half the listings are clean, the lower
+quartile while more than a quarter are. A clean price that is still wrong is made visible: the overlay's first line and
+the panel's row show the clean price used ("clean 12k"), and the command lists it with how it was found. Telling clean
+listings from scrolled ones properly needs each hovered listing's stats recorded with the scan, a follow-up item
+(`2026-12-14-market-analyzer-records-a-hovered-listing-s-stats-with-the-scan-...`, low priority).
+
+**Prices expire by time as well as by writes.** The plugin keeps each usual price until the store's next write
+(`main.py:111-118`); a quiet stretch with no shop open would keep a price whose listings have since passed out of the
+look-back. The kept prices (the row labels' and the verdict's alike, and the verdicts built on them) are also dropped
+once 60 seconds have passed since they were worked out, so no price is used more than a minute after it was worked out,
+and none more than a minute after its listings left the look-back.
 
 ### Decision 7: wording and display
 
 Money is written as the owner writes it: below 10,000 in full with commas ("9,500"), then thousands ("676k", "12k"), then
 millions to three figures ("2.16M", "4.00M"). The command also prints every figure in full.
 
-The judgement compares the asking price A with the cost to make, low end L and high end H: above H it is
-`prices.percent(A, H)` more; below L it is `prices.percent(A, L)` less; between them it is "within the cost to make". The
-plugin's own thresholds (`good_deal_percent`, `bad_deal_percent`) decide "a good deal" or "a bad deal", and
-`deal_colour` colours it, as the row labels.
+The judgement compares the asking price A with the figure F of decision 4 (the cost from a clean item of standard stats),
+p = `prices.percent(A, F)`, and the plugin's own thresholds (`good_deal_percent`, `bad_deal_percent`):
 
-**Overlay.** Two lines on the white backing the labels use, just above the description's box (below it when there is no
-room above inside the game's picture):
+- p at or above the bad threshold: "N% more than making one: a bad deal", in the bad colour (`deal_colour`, as the row
+  labels).
+- p at or below the good threshold: "N% less than making one", in black. It is not called a good deal: the known errors in
+  F raise it (Chaos left out when unpriced, set-aside items valued at nothing, a clean price still raised by scrolled
+  listings; Risks), so a price that looks cheap against F leans towards being wrong, and one that looks dear leans the
+  safe way. The one error that lowers F, a clean price from a joke listing, shows on the line ("clean ...").
+- between them: "about the cost to make", in black.
 
-- `Cost to make: about 2.16M` (or `Cost to make: 1.23M to 2.16M`, or `Cost to make: at least 1.23M`)
-- `Asking 4.00M: 85% more, a bad deal` (or `Asking 1.90M: within the cost to make`, or `Asking 900k: 27% less, a good
-  deal`, or `Asking 2.30M: 6% more`), in the deal colour.
+The range of decision 4 never changes the judgement.
+
+**Overlay.** On the white backing the labels use, below the description's box, starting 2 interface pixels under its
+bottom (`place` y + height), left at the box's left:
+
+- `Cost to make: 2.16M (clean 12k)`
+- `Asking 4.00M: 85% more than making one: a bad deal` (or `Asking 1.90M: 12% less than making one`, or `Asking 2.30M:
+  about the cost to make`).
+
+Lines are broken between words to the box's width (224 interface pixels, so 37 letters at text size 1 with the labels'
+letter width), so the second line above takes two; nothing reaches past the box's right edge, where the worn item's box
+can stand (`BESIDE`, 238 pixels on). Why below: the point the mouse is on is 36 pixels above the box's top, so lines above
+the box (round 1's place, 36 to 12 pixels above it) lay over the hovered row itself; to the right stands the worn item's
+description; below the box there is only the game's world or rows of the list below the hovered one, and never the
+description's own text. The descriptions area reaches the picture's bottom when it is cut there (`AreaSpec(cut=True)`,
+and the plugin is given that area's place and size in `state.areas`), so when the lines would end below the area's
+bottom, nothing is drawn on the game and the panel alone says it (a box that low is usually also `at_edge`, decision 1).
+An area that is not cut ends 380 interface pixels below the box's top, so a very tall box can lose its lines although the
+picture had room: the safe way to be wrong.
 
 When a figure cannot be given, one line only, in grey: `Cost to make: no price seen yet for 6 items`, `Cost to make: can't
 be made from a clean one with known scrolls`, or `Cost to make: too many stats to work out`. Nothing is drawn when the
 item's stats were not read, the item is clean, or no row pairs with the description.
 
-**Panel.** One row in words, under the shop's row: `Blue Avenger (+6), LUK +10, DEX +3: costs 1.23M to 2.16M to make from
-a clean one; asking 4.00M, 85% more, a bad deal.` A missing price: `Blue Avenger (+6): no price seen yet for Overall Armor
+**Panel.** One row in words, under the shop's row: `Blue Avenger (+6), LUK +10, DEX +3: costs 2.16M to make from a clean one
+of standard stats (clean 12k); asking 4.00M, 85% more than making one: a bad deal. From a lucky to an unlucky clean one,
+if clean stats vary as assumed: 1.23M to 3.57M.` A missing price: `Blue Avenger (+6): no price seen yet for Overall Armor
 LUK Scroll: Lesser, Overall Armor LUK Scroll: Intermediate, Overall Armor LUK Scroll: Greater and 3 more.` A stat read
-that could not be matched: `Can't price Blue Avenger: its stats were not read` or `... its stats don't match the item
-table`. When Chaos scrolls were left out, the row ends `(Chaos scrolls not counted: no price seen)`.
+that could not be matched: `Can't price Blue Avenger: its stats were not read` (once per name in a run, decision 1) or
+`... its stats don't match the item table`, or `... several items have this name`. When Chaos scrolls were left out, the
+row ends `(Chaos scrolls not counted: no price seen)`.
 
 The `show_deals` setting turns these off with the row labels; its description in `plugin.yaml` says so.
 
-**Command.** `leafpeek price NAME --stats STAT+N [STAT+N ...] [--slots-left K] [--asking PRICE] [--gender F|M] [--days N]
+**Command.** `leafpeek price NAME --stats STAT+N [STAT+N ...] [--slots-left K] [--asking PRICE] [--gender F|M] [--id N] [--days N]
 [--good P] [--bad P] [--data FOLDER]`:
 
-- `NAME` as the item table has it, any case. `--stats` gives what the description shows as added, "the +3 in (6 + 3)":
+- `NAME` as the item table has it, any case; when several pieces of equipment have it and differ (decision 1), the command
+  lists their IDs and kinds and exits 2, and `--id N` names one. `--stats` gives what the description shows as added, "the +3 in (6 + 3)":
   each `STAT+N` with STAT one of the description's names (any case, spaces and dots optional: `WeaponDef`) or a short form
   (STR, DEX, INT, LUK, HP, MP, WATT, MATT, WDEF, MDEF, ACC, AVOID, SPEED, JUMP). `--slots-left` defaults to 0. `--gender`
   is needed only when the item's versions differ in standard stats or slots. `--days` defaults to 7, `--good` and `--bad`
   to -10 and 10, as the plugin's defaults.
 - It reads the Market Analyzer's database (`plugin-data/market_analyzer/scans.sqlite3` in the data folder) read-only, so
   it is safe while LeafPeek runs and never changes it (opening it normally would mark an open visit finished,
-  `store.py:91`).
+  `store.py:91`). **It creates nothing:** the data folder is found as the other tools find it (`LEAFPEEK_DATA` or
+  `~/LeafPeekData`, then the core's `data_folder` setting), but without `chosen_data_folder`'s `mkdir`
+  (`frames/data.py:35`): a folder or database that does not exist is "no database" (exit 2), and nothing is made. The
+  read-only store checks every column its queries read, including `visits.own`, which `listings()` reads
+  (`store.py:30`) but `REQUIRED` leaves out as a later addition (`store.py:28`, `:46-57`); an older database without it is
+  read with `own` taken as not known (null), never migrated. A database left with a journal by a crash cannot be rolled
+  back by a read-only connection (SQLite refuses the first read with `SQLITE_READONLY_ROLLBACK`, checked with SQLite
+  3.54.0, and changes neither file); the command then exits 2
+  with a plain message ("The Market Analyzer's database needs LeafPeek to open it once after a crash; start LeafPeek, or
+  try again while it runs"), not a traceback; so does a damaged file ("... is damaged; LeafPeek moves it aside when it
+  next starts").
 - Output:
 
   ```
   Blue Avenger (F): 10 slots; standard DEX 6, MaxMP 5, Weapon Def. 83
-  Wanted from scrolls: LUK +10, DEX +2 to +3 (a clean one's DEX can be up to 1 higher by itself)
+  Wanted from scrolls, from a clean one of standard stats: LUK +10, DEX +3
   Prices, from the Market Analyzer's scans of the last 7 days:
-    Blue Avenger                              12,000  listed by 5 shops
+    Blue Avenger (clean)                      12,000  lowest quarter of 5 shops
     Overall Armor LUK Scroll: Greater         49,000  sold, last 3 days
     ...
     Overall Armor LUK Scroll: Chaos          no price seen (not counted)
-  Cost to make from a clean one: 1.23M to 2.16M (1,230,000 to 2,162,633)
+  Cost to make from a clean one of standard stats: 2.16M (2,162,633)
   First scroll to use: Overall Armor LUK Scroll: Greater
-  Asking 3,999,999: 85% more than the most it should cost, a bad deal.
+  Asking 3,999,999: 85% more than making one: a bad deal.
+  If clean stats vary as assumed (up to 1 DEX either way), from a lucky to an unlucky clean one: 1.23M to 3.57M
+  (1,230,000 to 3,572,119)
   ```
 
 - With a needed price missing it lists every missing name under `No price seen yet for:` and prints no cost. Exit codes:
@@ -300,43 +451,79 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
    OSMS file of 2026-12-09 the Blue Avenger (1051014) has `slots` 10, `gender` "F" and `stats` {"DEX": 6, "Weapon Def.":
    83, "MaxMP": 5}, and "Overall Armor DEX Scroll: Greater" (2040510) has `kind` 105, `success` 0.1, `destroy` 0 and
    `adds` {"DEX": 3}; the Chaos one has `destroy` 0.5 and `adds` {"DEX": 4}.
-2. The update refuses, naming the cause, a scroll whose ID does not map to an equipment kind other than pet equipment, a
-   scroll effect key outside the list, and two scrolls of one name with different effects; and writes no table then.
+2. The update refuses, naming the cause, and writes no table then: a scroll whose ID does not map to an equipment kind
+   other than pet equipment; a record with an equipment scroll's ID and no `scroll` block, and a `scroll` block on another
+   record; a scroll effect key or an equipment stat key in neither list of decision 3; a success rate, destroy rate, effect,
+   slot count or standard stat outside decision 3's bounds; and two scrolls of one name with different effects. Loading an
+   equipment table whose source sum differs from the item table's raises an error naming both.
 3. For every equipment description pinned in `tests/test_descriptions.py`, `total - added` equals the table's standard
-   for each stat, and the clean ones' enhancements equal the table's slots.
-4. The solver gives 2,162,633 (within 1) for the Blue Avenger case of decision 5 with LUK Greater first, and 1,230,000
-   (within 1) with DEX 2; agrees within 1 meso with the owner's method on at least 20 small random cases; and passes the
-   other cases listed in decision 5.
-5. The scrolled-amount range: DEX added 3 on standard 6 gives 2 to 3; LUK added 10 on standard 0 gives 10; a stat no scroll
-   can add with `added` 1 on standard 5 gives 0; with `added` 3 on standard 5 there is no verdict.
+   for each stat, and the clean ones' enhancements equal the table's slots. "Blue Moon" with no gender and no type gives two
+   differing records, and the verdict says "several items have this name"; with the type "Earrings" it gives the earring.
+4. The solver gives 2,162,633 (within 1) for the Blue Avenger case of decision 5 with LUK Greater first, 1,230,000 (within
+   1) with DEX 2, and 3,572,119 (within 1) with DEX 4; agrees within 1 meso with the owner's method on at least 20 small
+   random cases; and passes the other cases listed in decision 5 (reachability, the two Chaos cases, the limit, the timing).
+5. Scrolled amounts: DEX added 3 on standard 6 gives 3 for the figure and 2 to 4 for the range; LUK added 10 on standard 0
+   gives 10 for both; DEX added -1 on standard 6 gives 0 for the figure and 0 to 0 for the range; a stat no scroll can add
+   with `added` 1 on standard 5 gives 0; with `added` 3 on standard 5 there is no verdict.
 6. In the plugin, with a store holding the request's prices and a picture state of a Blue Avenger (F) (+6), 0
-   enhancements left, under the mouse at a row asking 3,999,999: the second drawing (not the first) shows the two overlay
-   lines `Cost to make: 1.23M to 2.16M` and `Asking 4.00M: 85% more, a bad deal` above the description, and the panel row
-   of decision 7.
+   enhancements left, under the mouse at a row asking 3,999,999: the second drawing (not the first) shows below the
+   description `Cost to make: 2.16M (clean 12k)` and `Asking 4.00M: 85% more than making one: a bad deal` (broken to the
+   box's width, in the bad colour), nothing above the description's top, and the panel row of decision 7 with the range
+   1.23M to 3.57M. An asking price of 1,900,000 gives "12% less than making one" in black and no "good deal"; 2,300,000
+   gives "about the cost to make".
 7. With any needed price missing, the overlay shows only `Cost to make: no price seen yet for N items` with the right N,
    and the panel names them; with a Chaos scroll unpriced, the figure is the same as without Chaos in the table, and the
-   panel says Chaos was not counted.
-8. No verdict is drawn when: the description's equipment is None; a stat's `total - added` differs from the table; the
-   row under the mouse has another name, is sold or is not Equip; the item is clean; or the shop is the player's own.
+   panel says Chaos was not counted. The clean price is the lower quartile of the shops' newest listings: with clean
+   listings at 11,000, 12,000 and 13,000 and scrolled ones at 500,000 and 2,000,000 (five shops), it is 12,000.
+8. No verdict is drawn when: the description's equipment is None; it is `at_edge` (a box pushed against the picture's
+   right or bottom edge, built from the fixture pictures the edge guard's tests use); a stat's `total - added` differs from
+   the table; no row, or more than one, holds the point; the row under the mouse has another name, is sold or is not Equip;
+   the shop has a second for-sale row of the same name and the point is within 4 pixels of the paired row's top or bottom
+   (a duplicate name at a different price); the item is clean; or the shop is the player's own. With the duplicate row
+   present and the point in the middle of the hovered row, the verdict uses the hovered row's asking price, not the other's.
+   With `equipment` None, the panel's "its stats were not read" appears on the first hover of a name and not on the second.
 9. `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999` on a temporary data folder with those prices
    prints the lines of decision 7 and exits 0; with a scroll's listings removed it lists that scroll, prints no cost and
    exits 1; with `--stats FOO+1` it exits 2 and lists the stat names; the database file's bytes and modification time are
-   unchanged afterwards, also while a `Store` holds it open with a visit open.
-10. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` (exit 0) and `tcw validate` pass.
-11. In play on the Mac (qa), hovering a scrolled item in another player's shop shows the verdict above its description,
+   unchanged afterwards, also while a `Store` holds it open with a visit open. With `LEAFPEEK_DATA` naming a folder that
+   does not exist, it exits 2 and the folder still does not exist. A database made without `visits.own` is read (and
+   unchanged); one with a leftover journal from an interrupted write gives the plain message and exit 2, no traceback.
+10. A usual price kept by the plugin is worked out again once 60 seconds have passed, with no write to the store between.
+11. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` (exit 0) and `tcw validate` pass.
+12. In play on the Mac (qa), hovering a scrolled item in another player's shop shows the verdict below its description,
     or which prices are missing.
 
 ## Risks
 
-- **The roll rule is an assumption.** If a clean item can roll further than R, the low end is too high; if less, too
-  low. It decides only the low end, the high end does not depend on it, and every clean description seen fits it.
-- **Scrolled listings in the clean price.** The median keeps a few out; if most of an item's listings are scrolled, the
-  clean price is too high and the cost to make with it.
-- **The hovered point on the Mac.** `HOVERED` was measured on Windows pictures. If the Mac differs, no row pairs and
-  nothing is shown (never a wrong row, as the name must match). Plan step 6 checks it with the owner's captures.
-- **Five stat names not yet seen** in an equipment description (decision 3) fail closed.
-- **Updating the tables also brings OSMS's newer items** (2,451 records against the 2,353 the table was made from), which
-  can change how cut-short names are named. The plan updates the tables in their own step, with the whole test suite.
+**Which way each known error moves the figure.** Every one raises the cost to make, or leaves it alone; none known lowers
+it, except a clean price taken from a joke listing. This is why a price below the figure is never called a good deal:
+
+- **Chaos scrolls left out when unpriced:** a choice removed can only raise the cost.
+- **Set-aside items valued at nothing:** an item that can no longer reach the target still sells for something; counting
+  it as nothing raises the cost.
+- **Scrolled listings in the clean price:** the lower quartile is a clean price while more than a quarter of the listings
+  are clean; with fewer, it is too high, and each meso of it adds about 15 to the Blue Avenger's cost. The line shows the
+  clean price used, and the follow-up item records hovered listings' stats.
+- **A clean price too low** (a misread or joke listing in the lowest quarter, possible with 3 or 4 shops) lowers the
+  cost; it makes a dear price look dearer, the safe way for a buyer, and shows on the line.
+- **The variation rule is an assumption.** It decides only the range shown as information, never the figure or the
+  verdict.
+- **Scroll prices** are usual prices (medians), so neither high nor low by design.
+
+Other risks:
+
+- **The hovered point on the Mac.** `HOVERED` was measured on Windows pictures. If the Mac differs, no row pairs or the
+  wrong one does; the name must match, a pushed box is refused, and a point near a boundary with a second row of the same
+  name is refused (decision 1), so a wrong asking price needs a same-named row and an offset of more than 4 pixels. Plan
+  step 7 checks the offset with the owner's captures.
+- **Five stat names not yet seen** in an equipment description (decision 3) fail closed; the collection task asks for a
+  wand or staff and shoes to see Magic Attack, Speed and Jump.
+- **Order of three items.** The icon item (branch `scroll-icon`, which names cut-short scroll rows and was measured on
+  today's tables) lands first; then the table refresh item (2,353 to 2,451 records), which re-runs the icon item's
+  dropped-row check (its criterion 3) and its criteria 4 and 5 on the new table; then this item's table (plan step 2) from
+  the same downloaded files. This item is blocked by both.
+- **Three table files are replaced one after another.** A failure part way leaves mixed tables, which the source sum
+  check refuses to load together (decision 3); the update is run again.
 - **Solver time in the overlay** for an item with three or more scrolled stats: bounded by the limit and the cache; a
   0.2 s pause at the first hover is possible.
 - **OSMS's data may differ from the live game** after a patch; `leafpeek tables update` follows OSMS.
