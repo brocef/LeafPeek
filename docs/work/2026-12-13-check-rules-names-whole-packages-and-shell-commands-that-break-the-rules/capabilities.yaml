@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/tools/check-rules
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/rules-check
+  removed: []
