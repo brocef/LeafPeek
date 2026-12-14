@@ -11,7 +11,8 @@ part, whenever a row seen at the top of its list changes (`visits.Visits`).
 Each label is the percent between a row's price for one item and the market price (`prices.usual`, looking back
 `lookback_days`, without the shop's own listings and sales), in the white chat box beside the row. While the mouse covers
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read); while it
-covers a row, the row keeps its last label as long as the list has surely not moved (`_unmoved`). Work item:
+covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
+rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s."""
 
 from __future__ import annotations
@@ -19,9 +20,9 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
 from typing import Any
 
+from leafpeek.helpers import covered
 from leafpeek.plugin import Area, Plugin, Row, State, Text
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.store import Store
@@ -69,44 +70,8 @@ def _deals(n: int, kind: str) -> str:
     return f"{n} {kind} deal{'s' * (n != 1)}"
 
 
-Place = tuple[ShopRow | None, Any]  # a row of the list as read (None where it is not) and where it is in the window
-
-
-@dataclass
-class Memory:
-    """The rows of the shop on screen as last read, so that a row the mouse covers keeps its label while the list has not
-    moved (work item spec, "A row under the mouse")."""
-    seller: str
-    first: Any  # `first_row_visible` and `last_row_visible`, None when not given
-    last: Any
-    scroll: Any  # `scroll_position`, None when not given
-    places: list[Place]
-
-
 def _same(a: ShopRow, b: ShopRow) -> bool:
     return (a.name, a.price, a.per_bundle, a.count, a.sold) == (b.name, b.price, b.per_bundle, b.count, b.sold)
-
-
-def _matches(memory: list[Place], picture: list[Place], shift: int) -> bool:
-    """Whether every row read now is the same as the row remembered `shift` places further on, where that one was read too.
-    A shift that compares no pair matches: nothing rules it out."""
-    return all(_same(row, memory[at + shift][0]) for at, (row, _) in enumerate(picture)
-               if row is not None and 0 <= at + shift < len(memory) and memory[at + shift][0] is not None)
-
-
-def _unmoved(memory: Memory | None, seller: str, first: Any, last: Any, scroll: Any, picture: list[Place]) -> bool:
-    """Whether the list has surely not moved since the memory was taken. The scroll values and the scroll bar thumb's
-    position are compared (None is a value too: None and 93 differ), so any move the thumb shows counts, in the middle of a
-    long list as well. The scroll values often do not show a scroll (both False in the middle of a long list), and a scroll
-    that does not move the thumb has not been ruled out (the wheel and the arrows are not recorded), so the rows read must
-    also not match the memory at any other shift."""
-    if memory is None or ((memory.seller, memory.first, memory.last, memory.scroll, len(memory.places))
-                          != (seller, first, last, scroll, len(picture))):
-        return False
-    if not any(row is not None and memory.places[at][0] is not None for at, (row, _) in enumerate(picture)):
-        return False
-    n = len(picture)
-    return _matches(memory.places, picture, 0) and not any(_matches(memory.places, picture, k) for k in range(-(n - 1), n) if k)
 
 
 class Analyzer:
@@ -116,7 +81,7 @@ class Analyzer:
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
         self._usual: tuple[int, dict[tuple[str, str | None, int], prices.Usual | None]] = (-1, {})
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
-        self._memory: Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
+        self._memory: covered.Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
         self.notice = ""  # what happened to the database at start, shown on the panel
 
     def open(self, store: Store, notice: str = "") -> None:
@@ -194,11 +159,9 @@ class Analyzer:
         picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
         first, last = shop.value.get("first_row_visible"), shop.value.get("last_row_visible")
         scroll = shop.value.get("scroll_position")
-        if _unmoved(memory, seller, first, last, scroll, picture):  # a covered place stands in for the row remembered there
-            judged = [now if now[0] is not None else then for now, then in zip(picture, memory.places)]
-        else:
-            judged = picture
-        self._memory = Memory(seller, first, last, scroll, judged)
+        # a covered place stands in for the row remembered there, while the list has surely not moved
+        self._memory, merged = covered.remember(memory, (seller, first, last, scroll), picture, state.time, _same)
+        judged = [(row, place) for row, place, _, _ in merged]
         counts = [0, 0]
         for row, place in judged:
             if (found := self._label(row, place, seller, given["lookback_days"], good, bad, area, state)) is None:
