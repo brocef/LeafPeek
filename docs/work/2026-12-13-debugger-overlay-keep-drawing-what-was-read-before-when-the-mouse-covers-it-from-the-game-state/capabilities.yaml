@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/tools/overlay
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/game-state/remembered-part
+  changed: []
+  removed: []
