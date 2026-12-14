@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: One pointer finder per frame shared by slots, shop rows, descriptions' covered
+  dot and the level reader
+stage: request
+priority: low
