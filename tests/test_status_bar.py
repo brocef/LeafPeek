@@ -13,7 +13,7 @@ import pytest
 from browser_like import browser_like
 from conftest import make_window
 from fakes import FakeClock, FakeGame, fake_platform
-from leafpeek.builtin.status_bar import EXTENSION, Level, StatusBar, level_tiles, number_ink
+from leafpeek.builtin.status_bar import EXTENSION, INK, Level, StatusBar, brightness, level_tiles, number_ink
 from leafpeek.engine.analysis import analyse, corner, interface
 from leafpeek.engine.glyphs import Font, columns
 from leafpeek.extend import Extension
@@ -72,6 +72,92 @@ def write(pixels, area, font, text, start):
         part[:] = 60
     part[ink] = 255
     return part
+
+
+FRAME = 102  # the EXP area's first column of the bar's frame; it reaches the area's top and bottom rows
+
+
+def exp_area(pixels):
+    spec = StatusBar.areas["exp"]
+    place = StatusBar().locate(pixels)
+    return pixels[place.y + spec.y:place.y + spec.y + spec.height, place.x + spec.x:place.x + spec.x + spec.width]
+
+
+def exp_on_the_bar(text, font_set, width=1366, height=768):
+    """An EXP text on the real bar with the bar's frame kept (unlike `write`, which paints the whole area and so removes it):
+    the old text's rows are set to the bar's own colour up to the frame, then the text is drawn in the font set under test."""
+    pixels = frame_with("level-41", width, height).pixels.copy()
+    part = exp_area(pixels)
+    for row in range(1, part.shape[0] - 1):
+        part[row, :FRAME] = part[row, FRAME - 1]
+    ink = Font.load("numbers", font_set).draw(text, 200, start=3)[:, :part.shape[1]]
+    part[ink] = 255
+    return pixels
+
+
+def ink_end(text, font_set):
+    """The last column of the EXP area that the text's ink reaches."""
+    return int(np.flatnonzero(Font.load("numbers", font_set).draw(text, 300, start=3).any(axis=0))[-1])
+
+
+def test_the_exp_pictures_keep_the_bar_s_frame():
+    ink = brightness(exp_area(exp_on_the_bar("1,234,567[88.88%]", "crossover"))) > INK
+    assert ink[:, FRAME:FRAME + 3].all()
+    assert ink[0, FRAME:FRAME + 4].all()
+    assert not ink[0, :FRAME].any() and not ink[-1, :FRAME].any()
+
+
+@pytest.mark.parametrize("font_set", ["crossover", "windows"])
+def test_an_exp_text_is_read_when_it_ends_before_the_frame_and_refused_when_it_does_not(font_set):
+    """Spec of 2026-12-05-read-exp-texts-of-ten-or-more-digits: ink ending by column 98 is read exactly, ink from column 104 on
+    loses its closing bracket to the frame (or past the area) and is refused, and no text ends in between."""
+    texts = [(int(first + rest * (count - 1)), percentage) for count in range(1, 11) for first in "123456789" for rest in "018"
+             for percentage in ("9.99", "10.00", "99.99")]
+    texts += [(977_470, "99.99"), (99_999_999, "9.99")]  # the largest number the game shows, and the longest text that fits
+    read, refused, wrong = set(), set(), []
+    for number, percentage in texts:
+        text = f"{number:,}[{percentage}%]"
+        end = ink_end(text, font_set)
+        found = analyse(exp_on_the_bar(text, font_set), [EXTENSION], font_set=font_set)
+        got = tuple(found[name].value for name in ("exp", "exp_percent", "exp_format"))
+        reasons = {found[name].reason for name in ("exp", "exp_percent", "exp_format")}
+        if end <= 98 and got == (number, float(percentage), "number_and_percent"):
+            read.add(text)
+        elif end >= 104 and got == (None, None, None) and reasons == {"unreadable"}:
+            refused.add(text)
+        else:
+            wrong.append((text, end, got, reasons))
+    assert wrong == []
+    assert {"977,470[99.99%]", "99,999,999[9.99%]"} <= read and "10,000,000[10.00%]" in refused
+
+
+EXP_READ = ["977,470[99.99%]", "1,234,567[88.88%]", "9,999,999[99.99%]", "18,888,888[8.88%]", "99,999,999[9.99%]"]
+EXP_REFUSED = ["10,000,000[10.00%]", "18,888,888[88.88%]", "88,888,888[88.88%]", "100,000,000[1.00%]", "100,000,000[10.00%]",
+               "999,999,999[99.99%]"]
+
+
+def _doubled(text, font_set):
+    return exp_on_the_bar(text, font_set, 1280, 720).repeat(2, 0).repeat(2, 1)
+
+
+# At width 1366 the area's columns 101 and 102 share one 2 x 2 block, so the frame's colour reaches column 101; one column in,
+# column 101 shares its block with 100 and 102 with 103. Smoothing spreads colour past its own block.
+BROWSER_PICTURES = {"normal": lambda text, font_set: browser_like(exp_on_the_bar(text, font_set)),
+                    "normal, one column in": lambda text, font_set: browser_like(exp_on_the_bar(text, font_set), across=1),
+                    "doubled": lambda text, font_set: browser_like(_doubled(text, font_set)),
+                    "doubled, smoothed": lambda text, font_set: browser_like(_doubled(text, font_set), smooth=True)}
+
+
+@pytest.mark.parametrize("kind", BROWSER_PICTURES)
+@pytest.mark.parametrize("font_set", ["crossover", "windows"])
+def test_long_exp_texts_in_a_browser_s_pictures(font_set, kind):
+    got = {}
+    for text in EXP_READ + EXP_REFUSED:
+        found = analyse(BROWSER_PICTURES[kind](text, font_set), [EXTENSION], browser=True, font_set=font_set)
+        got[text] = (found["exp"].value, found["exp_percent"].value, found["exp"].reason)
+    expected = {text: (int(text.split("[")[0].replace(",", "")), float(text.split("[")[1][:-2]), "") for text in EXP_READ}
+    expected.update({text: (None, None, "unreadable") for text in EXP_REFUSED})
+    assert got == expected
 
 
 @pytest.mark.parametrize("text, expected", [("[919/1359]", (919, 1359)), ("[1359/919]", (None, None))])
