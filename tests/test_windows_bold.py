@@ -1,0 +1,117 @@
+"""The windows set's bold name letters (templates/windows/bold14.json), learned by `leafpeek description-font` from the owner's
+Windows pictures. The committed crops are the name lines of those pictures: only their exact-white ink, two colours."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from leafpeek import extend
+from leafpeek.builtin import descriptions as d
+from leafpeek.builtin.inventory import Inventory, Slot
+from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.glyphs import TEMPLATES, Font
+from leafpeek.engine.learning import Learner
+from leafpeek.extend import Reading
+from leafpeek.frames import pictures
+from leafpeek.tables.seen import SeenItems
+from leafpeek.tools import description_font
+
+CROPS = Path(__file__).parent / "fixtures" / "windows" / "bold14"
+NAMES = json.loads((CROPS / "names.json").read_text(encoding="utf-8"))
+SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
+
+
+def reading(font_set):
+    token = extend._FONT_SET.set(font_set)
+    try:
+        yield
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+@pytest.fixture
+def windows():
+    yield from reading("windows")
+
+
+@pytest.fixture
+def crossover():
+    yield from reading("crossover")
+
+
+def around(ink: np.ndarray) -> np.ndarray:
+    """A description's top, as the reader cuts it from its dot, with this name line in white."""
+    area = np.full((40, d.NAME + ink.shape[1] + 30, 3), (124, 74, 68), np.uint8)
+    area[:ink.shape[0], d.NAME:d.NAME + ink.shape[1]][ink] = d.WHITE
+    return area
+
+
+def test_each_crop_holds_only_its_line_s_ink_in_two_colours():
+    for file in NAMES:
+        pixels = pictures.read(str(CROPS / file))
+        assert pixels.shape[0] == d.NAME_HEIGHT, file
+        assert {tuple(p) for p in pixels.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}, file
+
+
+def test_with_the_windows_letters_each_crop_reads_as_its_name_or_not_at_all(windows):
+    letters = set(Font.load("bold14").glyphs)
+    read = []
+    for file, name in NAMES.items():
+        found = d._name(around(description_font.ink_of(CROPS / file)))
+        if set(name) <= letters:
+            assert found is not None and found[0] == name, file
+            read.append(name)
+        else:
+            assert found is None, file  # a letter not learned yet leaves the name unread, never misread
+    assert "Earring Crit. Damage Scroll: Chaos" in read
+
+
+def test_with_the_shared_letters_no_crop_reads(crossover):
+    for file in NAMES:
+        assert d._name(around(description_font.ink_of(CROPS / file))) is None, file
+
+
+def test_the_shared_letters_are_as_they_were():
+    assert hashlib.sha256((TEMPLATES / "bold14.json").read_bytes()).hexdigest() == SHARED_SHA256
+
+
+def test_every_windows_letter_is_13_rows_high_and_none_falls_back_to_a_mac_letter():
+    overlay = json.loads((TEMPLATES / "windows" / "bold14.json").read_text(encoding="utf-8"))
+    assert all(len(entry["rows"]) == 13 for entry in overlay["letters"].values())
+    shared = json.loads((TEMPLATES / "bold14.json").read_text(encoding="utf-8"))
+    assert set(shared) - set(overlay["letters"]) <= set(overlay["left_out"])
+
+
+def test_the_learned_space_is_used(windows):
+    space = json.loads((TEMPLATES / "windows" / "bold14.json").read_text(encoding="utf-8"))["letters"][" "]["after"]
+    assert d._bold(14).glyphs[" "].after == space and d._bold(14).glyphs[" "].ink.dtype == bool
+
+
+def test_a_name_not_in_the_table_is_unreadable_on_windows_and_learning_records_nothing(tmp_path, windows):
+    drawn = d._bold(14).draw("Earring Crit. Damage Scroll: Chaoss")  # one letter wrong: every letter learned, not a table name
+    assert d._name(around(drawn)) is None
+    pixels = np.random.default_rng(1).integers(0, 120, (720, 1280, 3), np.uint8)
+    x, y = 300, 200
+    dot = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
+    pixels[y + 2:y + 7, x + 3:x + 8][dot] = d.DOT
+    pixels[y:y + 13, x + d.NAME:x + d.NAME + drawn.shape[1]][drawn] = d.WHITE
+    areas = {}
+    readings = analyse(pixels, [d.EXTENSION], areas=areas, font_set="windows")
+    assert readings["descriptions"].reason == "unreadable"
+    readings["inventory"] = Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None))
+    areas["inventory"] = ReadArea(0, 0, 170, 276, "")
+    learner = Learner(SeenItems(tmp_path))
+    for _ in range(3):
+        _, new = learner.complete(pixels, readings, areas)
+        assert new == []
+
+
+def test_the_shared_set_still_reads_a_name_the_table_lacks(crossover):
+    """Unchanged on the Mac: a single reading is taken even when the table lacks it."""
+    drawn = d._bold(14).draw("Iron Oreo")
+    assert d._name(around(drawn))[0] == "Iron Oreo"
