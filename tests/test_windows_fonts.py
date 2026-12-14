@@ -202,13 +202,30 @@ def test_a_minimized_minimap_bar_reads_with_the_windows_letters_only(name, title
     assert reading("crossover", minimap.read_title, area).value is None
 
 @pytest.mark.parametrize("name", ["victoria-road-perion-street-corner", "warning-street-the-swamp-of-despair-i"])
-@pytest.mark.parametrize("font_set", ["windows", "crossover"])
-def test_a_title_with_letters_that_touch_reads_as_nothing_and_never_as_another_map(name, font_set):
-    """On Windows the W and a of "Warning", and a pair in "Victoria", are one piece of ink, which the title letters can't split
-    yet (item "Minimap titles on Windows: read letter pairs that touch"). Such a title must read as no map at all."""
-    found = minimap_title(font_set, name)
-    assert found.value is None
-    assert found.reason == "unreadable"
+def test_a_title_with_letters_that_touch_reads_as_nothing_with_the_shared_letters(name):
+    """On Windows the W and a of "Warning", and the V and i of "Victoria", are one piece of ink each. The shared letters read
+    such a title as no map at all, never as another."""
+    found = minimap_title("crossover", name)
+    assert found.value is None and found.reason == "unreadable"
+
+
+def test_a_title_with_touching_letters_reads_with_the_windows_letters():
+    """The windows letters hold each touching pair as one entry of two characters."""
+    found = minimap_title("windows", "victoria-road-perion-street-corner").value
+    assert (found.street, found.name) == ("Victoria Road", "Perion Street Corner")
+
+
+def test_warning_street_reads_but_the_name_waits_for_t_and_h():
+    """The street line reads with the pair Wa. "The Swamp of Despair I" does not yet: no Windows picture so far settles how
+    "The" falls into T and h (both unknown), so the title as a whole is no map rather than a guess."""
+    from leafpeek.builtin import minimap
+
+    area = crop("minimap-warning-street-the-swamp-of-despair-i.png")
+    street, name = minimap.title_lines(area, *minimap._button(area))
+    font = reading("windows", minimap.title_font)
+    assert font.fitting(font.readings(street), {m.street for m in minimap.maps.table()}) == ["Warning Street"]
+    assert not font.readings(name)
+    assert minimap_title("windows", "warning-street-the-swamp-of-despair-i").value is None
 
 
 def test_the_minimap_overlay_is_learned_from_windows_pictures_alone():
@@ -216,7 +233,8 @@ def test_the_minimap_overlay_is_learned_from_windows_pictures_alone():
     overlay = json.loads((glyphs.TEMPLATES / "windows" / "minimap.json").read_text(encoding="utf-8"))
     shared = json.loads((glyphs.TEMPLATES / "minimap.json").read_text(encoding="utf-8"))
     learned = set(overlay["letters"])
-    assert "W" not in learned and "V" not in learned
+    assert {"Vi", "Wa"} <= learned  # touching pairs, learned as one entry each
+    assert "W" not in learned and "V" not in learned  # never seen apart on Windows yet
     assert learned | set(overlay["left_out"]) >= set(shared["letters"])
     assert not learned & set(overlay["left_out"])
 
