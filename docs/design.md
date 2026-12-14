@@ -1101,11 +1101,18 @@ anything being announced, and returns to alive without `revived`.
 |---|---|---|---|
 | alive | possibly dead | HP shows 0 | none |
 | possibly dead | dead | an EXP fall is accepted, or HP still shows 0 after 3 more observations | `died`, once |
-| alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed | `died`, once |
+| alive | dead | an EXP fall is accepted, and HP was out of sight at some time since the EXP last changed (a check of 2 seconds or less that finds the same character does not count, see below) | `died`, once |
 | possibly dead | alive | HP shows more than 0 | none |
 | dead | alive | HP shows more than 0 | `revived` |
 
 - An EXP fall while HP was readable and above 0 all the time is **not** a death: the EXP had been misread.
+- An identity check (7.4) holds HP back. When it lasts 2 seconds or less and finds the same character, its frames count
+  neither as HP seen nor as HP out of sight: a death then would still show HP 0 once it ends, since a death and its revival
+  take longer (HP stays 0 until the death dialog is answered, then the move to town). A longer check counts as HP out of
+  sight, so a fall after it is a death with `across_gap = True`. The limit is twice `GAP` on purpose (1 second without a
+  reading, after which a change counts as crossing a gap, 7.3): a fall after a check of 1 to 2 seconds is marked
+  `across_gap`, but is still taken as a misread. Given up: a death and its revival inside 2 seconds, and a level-up and a
+  death in the same check or gap, where only the net gain is seen.
 - `died` carries the EXP lost, when the fall was seen (the size of the negative `exp_progress` step). The
   helper does not need the game's death-penalty rules: it measures the fall.
 - Otherwise `exp_lost` is `None`, and an EXP fall accepted later, while dead or after the revival and before any EXP gain, belongs to the same death and is
