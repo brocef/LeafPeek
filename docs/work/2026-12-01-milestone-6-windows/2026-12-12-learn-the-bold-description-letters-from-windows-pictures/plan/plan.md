@@ -7,15 +7,16 @@ learner it feeds exists and is tested on drawn lines.
 
 - **Create** `leafpeek/tools/description_font.py` with the pure parts:
   - `candidates(text: str) -> list[str]`: a whole row name gives itself when `items.known`; a shortened one
-    ("Earring Crit. Damage Scr...", or a prefix read up to a cover) gives every table name that starts with its text before
+    ("Earring Crit. Damage Scr...") gives every table name that starts with its text before
     the "...", in table order.
-  - `learn(lines, letters) -> (letters, report)`: `lines` are (name-line ink, candidates). Each line's ink is split into
-    words at gaps of 5 or more columns (the survey: spaces 5 to 7, letters 1 to 3), and each word into ink pieces; a
+  - `learn(lines, letters) -> (letters, report)`: `lines` are (name-line ink, candidates). Each candidate cuts the line's ink
+    pieces at its own spaces (minimap_font's `_words`), and each word into ink pieces; a
     candidate fits when its words have the same count and each word's pieces group into its letters with every letter
     either already known with the same ink or new (minimap_font `_groupings`' approach). Spacing: each pair of neighbours
     gives `after[a] + before[b] = gap`; the learner keeps these equations, solves them per group of linked letters (one
-    free offset per group, fixed by `before = 0` for the group's first letter), reports any pair seen with two gaps, and
-    learns the space's width from word gaps (`after + space + before`). A line is taken only when exactly one candidate fits; learning repeats over
+    free offset per group, fixed by `before = 0` for the group's first letter), reports any pair seen with two gaps or a group with no solution (naming the pictures and the letter or pair), and
+    learns the space's width from word gaps (`after + space + before`). A new letter's ink is taken only when two lines with different names agree. A
+    line is taken only when exactly one candidate fits; learning repeats over
     the lines left until nothing changes. Two inks for one letter raises (nothing written). The report lists, per line, the
     name taken or why not: `several fit`, `none fits`, `touching letters` (no grouping of any candidate), `not in the table`.
 - **Create** `tests/test_description_font.py`: lines drawn with the shared `bold14` inks but spacing unlike the Mac's
@@ -42,15 +43,18 @@ learner it feeds exists and is tested on drawn lines.
 - **Tests** in `tests/test_descriptions.py`, on generated frames (the existing frame builders in tests, such as those of
   tests/test_descriptions.py and tests/test_player_shop.py): a description drawn beside a shop row gives that row's text; a
   "..." row gives its text; a row whose name the pointer covers gives None; no dot gives None; an orange name gives None;
-  a box touching the frame's edge gives None.
+  a box touching the frame's edge gives None. The box's edge: from the dot, its right edge is where the box's background
+  colour ends along its top line, and its bottom where it ends down its left side; touching is within 2 pixels of the
+  frame's (or game area's) right or bottom edge, which is where the game pushes a box.
 - Done when: the tests pass, and a dry `python -c` over the 17 kept pictures (scratch, not committed) names the same items
-  as the survey (12 named; 184541 and task 6 without a dot; task 1 and task 2's worn item without a row).
+  as the survey, less any it named from a covered row's prefix (recount and write it in the round; 184541 and task 6 without a dot; task 1 and task 2's worn item without a row).
 
 ## Step 3: the command
 
 - **Add** `COMMAND`, `_arguments`, `_run` to `leafpeek/tools/description_font.py` like minimap_font's: sources are
   recordings (by name or path, `NAME:FIRST-LAST`), task result folders, report folders and the samples folder (step 5's);
-  `--font-set` through `tool_font_set` (refuses without it on Windows); `start` from the set's own bold14 overlay only;
+  `--font-set` through `tool_font_set` (refuses without it on Windows); each run starts empty and always reads `tests/fixtures/windows/bold14/` too, so the spacing is solved from every line
+  each time; a run that takes no line writes nothing;
   `--dry-run`; writes with `write_letters("bold14", font_set, ..., left_out_missing=True)`. Prints the letters (count, new
   ones), and one line per picture: the name taken, or the reason.
 - **Change** `leafpeek/cli.py`: register `description_font.COMMAND` beside `minimap_font`.
@@ -65,13 +69,15 @@ learner it feeds exists and is tested on drawn lines.
   (recordings report-item-20261213-184020, -184209, -184227, -184236, -184311, -184541, -184550; tasks
   win-fonts-descriptions-1 to -10), check each named item by eye against the picture, then without `--dry-run`.
 - **Create** `leafpeek/builtin/templates/windows/bold14.json` (written by the tool).
-- **Create** `tests/fixtures/windows/bold14/` with the name-line crops (1x PNG, the first line only, cut by `name_line`'s
-  bounds) of every picture taken, and `names.json` (crop file to name).
+- **Create** `tests/fixtures/windows/bold14/` with the name lines' exact-white ink (1x PNG of two colours, the first line
+  only, cut by `name_line`'s bounds) of every picture taken, and `names.json` (crop file to name).
 - **Create** `tests/test_windows_bold.py`: each crop read through `descriptions._name` (on an area built around it) with the
   windows set gives its name; with the crossover set gives None; the shared `bold14.json`'s SHA-256 equals the one stored in
   the test (taken before this item); every glyph in the windows overlay is 13 rows high.
-- **Change** `leafpeek/builtin/descriptions.py` `_bold`: the space's width comes from the font's `space` entry when the
-  overlay gives one, else 3 or 4 as today; the tool writes `space` into the overlay.
+- **Change** `leafpeek/builtin/descriptions.py`: `_bold` keeps a `" "` the font has (else 3 or 4 as today), and the tool
+  writes the learned space as a `" "` letter; on the windows set `_name` takes a name only when `items.known` holds.
+- **Tests**: each fixture holds two values only; on the windows set a line drawn with one wrong letter gives
+  `unreadable`, and `Learner.complete` on it records no new item; crossover reads as before.
 - Count again how many table names the learned letters and pairs can read (the spec's 2,460 counted any gap), and write
   the number in the implement round.
 - Done when: criteria 1, 2, 3 and 5 pass; the whole suite passes on Windows.
@@ -82,7 +88,7 @@ learner it feeds exists and is tested on drawn lines.
   the windows font set only, when `descriptions` is `unreadable` and `descriptions.name_line` (from this pass's readings
   and areas) gives a row text with
   candidates, write `<keep_samples>/bold14/<n>.png` (the line's ink as a 1x black-and-white picture) and `<n>.json`
-  (`text`, `candidates`, `time`); skip when a sample with the same candidates exists; stop at 500. Errors are logged, never
+  (`text`, `candidates`, `time`); skip when a sample with the same candidates and the same ink (hash) exists; stop at 500. Errors are logged, never
   raised (as learning's).
 - **Change** `leafpeek/host/host.py` (77-78): build the engine with `keep_samples=self.folder / "samples"` when there is a
   collector, as `keep_last_picture` is decided there; `run.py` needs no change.

@@ -20,3 +20,9 @@ Found by the survey for leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-
 
 Blocked by leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-learn-the-bold-description-letters-from-windows-pictures:
 the item behind a description must be known from its name first.
+
+## Added 2026-12-13
+
+Moved here from the bold-letters item (its comment 20261213T020531Z): whether an item description's requirements
+(the requirement digits) and its stat changes (changes.json) read on Windows is decided with this item's pictures, since
+the win-fonts-descriptions captures stop reading at the name. The bold-letters item leaves them out.
