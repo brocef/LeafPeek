@@ -1,0 +1,166 @@
+"""`leafpeek description-font`'s learner, on lines drawn here: the shared bold letters' ink with spacing unlike the Mac's, so that
+what is learned can be told from what was there before."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from leafpeek.engine.glyphs import Font, Glyph
+from leafpeek.tools import description_font as df
+from leafpeek.tools.description_font import Clash, Line
+
+SHARED = Font.load("bold14", "crossover")
+SPACE = 5
+
+
+def truth() -> Font:
+    """The shared letters' ink, each letter with its own empty columns (1 or 2 on each side), and a space of 5."""
+    glyphs = {c: Glyph(g.ink, 1 + ord(c) % 2, 1 + ord(c) // 2 % 2) for c, g in SHARED.glyphs.items()}
+    glyphs[" "] = Glyph(np.zeros((13, 0), bool), 0, SPACE)
+    return Font(glyphs)
+
+
+TRUTH = truth()
+
+
+def drawn(text: str, font: Font = TRUTH) -> np.ndarray:
+    return font.draw(text)
+
+
+def line(text: str, *candidates: str, ink: np.ndarray | None = None) -> Line:
+    return Line(drawn(text) if ink is None else ink, tuple(candidates or (text,)), text)
+
+
+NAMES = ("Iron Ore", "Gold Ore", "Silver Ore", "Red Viper", "Blue Axe", "Blood Avarice", "Dark Avenger",
+         "Steel Shield", "Forked Dagger", "Bone Helm", "Water of Life", "Piece of Ice")
+
+
+def twice_seen(names) -> set[str]:
+    """The letters that lines of at least two different names show."""
+    return {c for c in set("".join(names)) - {" "} if sum(c in n for n in names) >= 2}
+
+
+def outcomes(report) -> dict[str, str]:
+    return {label: outcome for label, outcome in report}
+
+
+def test_letters_learned_from_drawn_names_read_those_names_back():
+    letters, report = df.learn([line(n) for n in NAMES])
+    assert outcomes(report) == {n: f"taken: {n}" for n in NAMES}
+    learned = df.font(letters)
+    assert set(learned.glyphs) - {" "} == twice_seen(NAMES)
+    for c in twice_seen(NAMES):  # letters are compared by their ink; the spacing by reading
+        assert (learned.glyphs[c].ink == SHARED.glyphs[c].ink).all(), c
+    # "of" begins with a letter also seen inside words, which links the space to the letters' spacing
+    assert learned.glyphs[" "].after == SPACE
+    readable = [n for n in NAMES if set(n) - {" "} <= twice_seen(NAMES)]
+    assert len(readable) >= 4
+    for name in readable:
+        assert name in learned.texts(drawn(name)), name
+    once = next(n for n in NAMES if n not in readable)
+    assert once not in learned.texts(drawn(once))  # a letter seen in one name only is not learned
+
+
+def test_a_letter_is_learned_only_when_two_names_agree_on_it():
+    letters, _ = df.learn([line("Iron Ore"), line("Iron Ore")])
+    assert set(letters) - {" "} == set()
+    letters, _ = df.learn([line("Iron Ore"), line("Gold Ore")])
+    assert set(letters) - {" "} == {"O", "r", "e", "o"}
+
+
+def test_the_learner_can_start_from_letters_already_known():
+    start = {c: SHARED.glyphs[c].ink for c in "Iron"}
+    letters, report = df.learn([line("Iron Ore"), line("Gold Ore")], start)
+    assert {"I", "n", "O", "r", "e", "o"} <= set(letters)
+
+
+def _spaced(observed, space):
+    """A font of the shared ink whose spacing `df.spacing` solved from observed gaps."""
+    before, after, width = df.spacing(observed, space)
+    glyphs = {c: Glyph(SHARED.glyphs[c].ink, before[c], after[c]) for c in before}
+    glyphs[" "] = Glyph(np.zeros((13, 0), bool), 0, width)
+    return Font(glyphs)
+
+
+def gap(a, b):
+    return TRUTH.glyphs[a].after + TRUTH.glyphs[b].before
+
+
+def test_a_pair_never_seen_reads_inside_one_linked_group_and_not_across_two():
+    # e after a, e after c, d after c: a, c, e and d are one group, so "ad" is placed right although never seen
+    linked = _spaced({("a", "e"): {gap("a", "e")}, ("c", "e"): {gap("c", "e")}, ("c", "d"): {gap("c", "d")}}, {})
+    assert "ad" in linked.texts(drawn("ad"))
+    # e after a, and d after c only: two groups, each with its own free offset, so "ad" is never read (not read wrongly either)
+    assert TRUTH.glyphs["e"].before != TRUTH.glyphs["d"].before  # so the offsets the solver picks give a wrong gap
+    apart = _spaced({("a", "e"): {gap("a", "e")}, ("c", "d"): {gap("c", "d")}}, {})
+    assert apart.texts(drawn("ad")) == []
+    assert "ae" in apart.texts(drawn("ae")) and "cd" in apart.texts(drawn("cd"))
+
+
+def test_the_space_is_solved_with_the_letters():
+    observed = {("a", "e"): {gap("a", "e")}, ("c", "e"): {gap("c", "e")}, ("c", "d"): {gap("c", "d")}}
+    spaces = {("a", "d"): {gap("a", "d") + SPACE}}
+    assert df.spacing(observed, spaces)[2] == SPACE
+    font = _spaced(observed, spaces)
+    assert "a d" in font.texts(drawn("a d")) and "c e" in font.texts(drawn("c e"))
+
+
+def test_a_space_no_gap_settles_is_the_mac_s_and_reads_the_same():
+    """Words that begin only with letters never seen inside a word leave the space's width free: it trades with their
+    `before`, so any width reads the seen names alike."""
+    observed = {("a", "e"): {gap("a", "e")}}
+    spaces = {("a", "D"): {gap("a", "D") + SPACE}}
+    assert df.spacing(observed, spaces)[2] == df.DEFAULT_SPACE
+    assert "a D" in _spaced(observed, spaces).texts(drawn("a D"))
+
+
+def test_a_pair_seen_with_two_gaps_writes_nothing():
+    other = Font({**TRUTH.glyphs, "r": Glyph(TRUTH.glyphs["r"].ink, TRUTH.glyphs["r"].before, TRUTH.glyphs["r"].after + 1)})
+    with pytest.raises(Clash, match="'re'"):
+        df.learn([line("Iron Ore"), line("Gold Ore", ink=drawn("Gold Ore", other))])
+
+
+def test_gaps_that_no_spacing_explains_write_nothing():
+    observed = {("a", "e"): {2}, ("c", "e"): {3}, ("c", "o"): {3}, ("a", "o"): {4}}  # a-e minus c-e plus c-o must be a-o
+    with pytest.raises(Clash, match="no spacing"):
+        df.spacing(observed, {})
+
+
+def test_a_line_two_candidates_fit_equally_is_not_taken():
+    _, report = df.learn([line("Red Hat", "Fur Hat", "Red Hat")])
+    assert outcomes(report) == {"Red Hat": "several fit"}
+    # once other names teach R, e and d (and F, u, r differ), only one fits
+    _, report = df.learn([line("Red Hat", "Fur Hat", "Red Hat"), line("Red Viper"), line("Dark Avenger"), line("Emerald Ore"),
+                          line("Forked Dagger")])
+    assert outcomes(report)["Red Hat"] == "taken: Red Hat"
+
+
+def test_letters_that_touch_are_set_aside():
+    ink = drawn("Iron Ore")
+    first, second = df.columns(ink)[1:3]  # r and o
+    ink = np.concatenate([ink[:, :first[1]], ink[:, second[0]:]], axis=1)  # o moved left against r
+    _, report = df.learn([line("Iron Ore", ink=ink)])
+    assert outcomes(report) == {"Iron Ore": "touching letters"}
+
+
+def test_a_letter_with_two_inks_writes_nothing():
+    ink = drawn("Gold Ore")
+    left, right = df.columns(ink)[-1]  # the e
+    column = ink[:, left]
+    ink[int(np.flatnonzero(column)[0]), left] = False  # one pixel of it changed
+    with pytest.raises(Clash, match="'e'.*Iron Ore.*Gold Ore|'e'.*Gold Ore.*Iron Ore"):
+        df.learn([line("Iron Ore"), line("Gold Ore", ink=ink), line("Silver Ore")])
+
+
+def test_a_name_not_in_the_table_is_never_taken():
+    _, report = df.learn([Line(drawn("Iron Oreo"), df.candidates("Iron Oreo"), "made up"),
+                          Line(drawn("Iron Oreo"), ("Iron Oreo",), "made up, given")])
+    assert outcomes(report) == {"made up": "not in the table", "made up, given": "not in the table"}
+
+
+def test_candidates():
+    assert df.candidates("Iron Ore") == ["Iron Ore"]
+    assert df.candidates("Earring Crit. Damage Scr...") == [f"Earring Crit. Damage Scroll: {tier}" for tier in
+                                                            ("Chaos", "Greater", "Intermediate", "Lesser")]
+    assert df.candidates("Iron Oreo") == [] and df.candidates("Zzz...") == []

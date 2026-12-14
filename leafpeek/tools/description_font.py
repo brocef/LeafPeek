@@ -1,0 +1,277 @@
+"""`leafpeek description-font`: learns the bold letters of item descriptions' names (bold14) from pictures that name their own item.
+
+A description's first line is the item's name, in bold. In most pictures of a description LeafPeek already knows the item from
+something it reads with the letters it has: the player-shop or NPC-shop row, or the inventory slot, under the mouse. That row's
+text gives the names the line can show (one, or several when the row shortens the name with "..."), so the line labels itself
+and nobody has to name it (`leafpeek.builtin.descriptions.name_line` finds the line and its row).
+
+A line is cut at the gaps of each candidate name: its words at the widest gaps, each word's pieces of ink grouped into its
+letters. A candidate fits when every letter it already knows has the same ink and each new letter has one ink throughout. A
+line is taken only when exactly one candidate fits, in exactly one way; lines left are tried again after the others have
+taught more letters. A letter's ink is learned only when lines of two different names agree on it, since a picture can name
+the wrong item and a wrong label is rarely repeated with another name. The spacing is learned from the gaps between
+neighbouring letters: a gap is the `after` of one letter plus the `before` of the next, and a word gap adds the space's width,
+so all of them are solved together (`spacing`). Nothing is written when a letter would get two inks, a pair two gaps, or the
+gaps no spacing at all; then `Clash` names the pictures and the letter or pair.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from itertools import combinations
+
+import numpy as np
+
+from leafpeek.engine.glyphs import Font, Glyph, columns
+from leafpeek.tables import items
+
+HEIGHT = 13  # the rows of every bold14 letter
+SPACES = range(0, 16)  # the widths of the space the solver tries
+DEFAULT_SPACE = 4  # the Mac's, taken when the pictures do not settle the space's width
+MOST_GROUPINGS = 2  # a line is taken only with exactly one; looking further is not needed
+
+
+@dataclass(frozen=True)
+class Line:
+    ink: np.ndarray  # the name line's exact-white ink, HEIGHT rows
+    candidates: tuple[str, ...]  # the names it can show
+    label: str  # where it came from, for the report
+
+
+class Clash(Exception):
+    """What the pictures teach does not agree with itself; nothing may be written."""
+
+
+def candidates(text: str) -> list[str]:
+    """The table's names a row's text can be: a whole name gives itself, a name shortened with "..." every name that begins with
+    its text before the "...", in the table's order (sorted). A text the table does not know gives none."""
+    if not text.endswith("..."):
+        return [text] if items.known(text) else []
+    prefix = text[:-3]
+    return sorted({item.name for item in items.table() if item.name.startswith(prefix)})
+
+
+def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
+    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps or a word has
+    fewer pieces than letters (letters that touch)."""
+    runs = columns(ink)
+    words = text.split(" ")
+    gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
+    spaces = len(words) - 1
+    order = sorted(range(len(gaps)), key=lambda i: -gaps[i])
+    if len(gaps) < spaces or (spaces and len(gaps) > spaces and gaps[order[spaces - 1]] <= gaps[order[spaces]]):
+        return None
+    cuts = sorted(order[:spaces])
+    found, start = [], 0
+    for cut in [*cuts, len(runs) - 1]:
+        found.append(runs[start:cut + 1])
+        start = cut + 1
+    if any(len(pieces) < len(word) for pieces, word in zip(found, words)):
+        return None
+    return found, [gaps[c] for c in cuts]
+
+
+Placed = tuple[str, int, int]  # a letter and its ink's columns: first, one past the last
+
+
+def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: Mapping[str, np.ndarray]) -> Iterator[list[Placed]]:
+    """Every way to group a word's pieces into its letters that fits the known letters and gives a letter one ink."""
+    for cuts in combinations(range(1, len(runs)), len(word) - 1):
+        bounds = [0, *cuts, len(runs)]
+        inks: dict[str, np.ndarray] = {}
+        placed: list[Placed] = []
+        for c, a, b in zip(word, bounds, bounds[1:]):
+            left, right = runs[a][0], runs[b - 1][1]
+            piece = ink[:, left:right]
+            ref = known.get(c, inks.get(c))
+            if ref is not None and (ref.shape != piece.shape or not (ref == piece).all()):
+                break
+            inks[c] = piece
+            placed.append((c, left, right))
+        else:
+            yield placed
+
+
+def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray]) -> list[list[list[Placed]]] | None:
+    """Up to `MOST_GROUPINGS` ways the text fits the line (each a grouping of every word), or None when it cannot be cut so at all."""
+    split = _words(ink, text)
+    if split is None:
+        return None
+    found: list[list[list[Placed]]] = []
+
+    def extend(done: list[list[Placed]], inks: dict[str, np.ndarray], left: list[tuple[list[tuple[int, int]], str]]) -> None:
+        if len(found) >= MOST_GROUPINGS:
+            return
+        if not left:
+            found.append(done)
+            return
+        (runs, word), rest = left[0], left[1:]
+        for placed in _groupings(ink, runs, word, {**inks, **known}):
+            more = {c: ink[:, a:b] for c, a, b in placed}
+            if all(c not in inks or (inks[c].shape == more[c].shape and (inks[c] == more[c]).all()) for c in more):
+                extend([*done, placed], {**inks, **more}, rest)
+
+    extend([], {}, list(zip(split[0], text.split(" "))))
+    return found
+
+
+def _settle(line: Line, known: Mapping[str, np.ndarray]) -> tuple[str, list[list[Placed]]] | str:
+    """The name the line shows and how its letters lie, or why it cannot be taken (yet)."""
+    names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
+    if not names:
+        return "not in the table"
+    fits = {name: _fits(line.ink, name, known) for name in names}
+    if all(found is None for found in fits.values()):
+        return "touching letters"
+    fitting = {name: found for name, found in fits.items() if found}
+    if not fitting:
+        return "none fits"
+    if len(fitting) > 1:
+        return "several fit"
+    (name, found), = fitting.items()
+    return (name, found[0]) if len(found) == 1 else "several fit"
+
+
+def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+    """The letters the lines teach, as a bold14 letters file (with the space as a letter " "), and what became of each line
+    ("taken: NAME" or why not), in order. `letters` are inks known before. Raises `Clash` when the lines disagree."""
+    known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
+    taken: dict[int, tuple[str, list[list[Placed]]]] = {}
+    why: dict[int, str] = {}
+    while True:
+        before = (len(taken), len(known))
+        for i, line in enumerate(lines):
+            if i not in taken:
+                outcome = _settle(line, known)
+                if isinstance(outcome, str):
+                    why[i] = outcome
+                else:
+                    taken[i] = outcome
+                    why.pop(i, None)
+        known.update(_agreed(lines, taken, known))
+        if (len(taken), len(known)) == before:
+            break
+    observed, spaces = _gaps(lines, taken, known)
+    befores, afters, width = spacing(observed, spaces)
+    written = {c: {"rows": ["".join("#" if p else "." for p in row) for row in ink], "before": befores.get(c, 0),
+                   "after": afters.get(c, 0)} for c, ink in sorted(known.items())}
+    if written:
+        written[" "] = {"rows": [""] * HEIGHT, "before": 0, "after": width}
+    report = [(line.label, f"taken: {taken[i][0]}" if i in taken else why[i]) for i, line in enumerate(lines)]
+    return written, report
+
+
+def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """The letters the taken lines agree on: the ink of each letter that lines of two different names show (or that was known).
+    Raises `Clash` when lines show two inks for one letter."""
+    shown: dict[str, dict[bytes, tuple[np.ndarray, set[str], list[str]]]] = defaultdict(dict)
+    for i, (name, grouping) in taken.items():
+        for c, a, b in (one for word in grouping for one in word):
+            ink = lines[i].ink[:, a:b]
+            key = ink.tobytes() + bytes(str(ink.shape), "ascii")
+            entry = shown[c].setdefault(key, (ink, set(), []))
+            entry[1].add(name)
+            if lines[i].label not in entry[2]:
+                entry[2].append(lines[i].label)
+    agreed = {}
+    for c, inks in shown.items():
+        if c in known:
+            inks = {key: entry for key, entry in inks.items()
+                    if entry[0].shape != known[c].shape or not (entry[0] == known[c]).all()}
+            if inks:
+                labels = [label for entry in inks.values() for label in entry[2]]
+                raise Clash(f"the letter {c!r} has another ink than the one known in {', '.join(labels)}")
+            continue
+        if len(inks) > 1:
+            raise Clash(f"the letter {c!r} has {len(inks)} inks: " + "; ".join(", ".join(entry[2]) for entry in inks.values()))
+        ink, names, _ = next(iter(inks.values()))
+        if len(names) >= 2:
+            agreed[c] = ink
+    return agreed
+
+
+Gaps = dict[tuple[str, str], set[int]]
+
+
+def _gaps(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray]) -> tuple[Gaps, Gaps]:
+    """The gaps between neighbouring known letters in the taken lines: within words, and across a space."""
+    observed: Gaps = defaultdict(set)
+    spaces: Gaps = defaultdict(set)
+    where: dict[tuple[str, str, bool], list[str]] = defaultdict(list)
+    for i, (_, grouping) in taken.items():
+        for word in grouping:
+            for (a, _, end), (b, start, _) in zip(word, word[1:]):
+                if a in known and b in known:
+                    observed[a, b].add(start - end)
+                    where[a, b, False].append(lines[i].label)
+        for first, second in zip(grouping, grouping[1:]):
+            (a, _, end), (b, start, _) = first[-1], second[0]
+            if a in known and b in known:
+                spaces[a, b].add(start - end)
+                where[a, b, True].append(lines[i].label)
+    for (pairs, word_gap) in ((observed, False), (spaces, True)):
+        for (a, b), seen in pairs.items():
+            if len(seen) > 1:
+                pair = f"{a} {b}" if word_gap else a + b
+                raise Clash(f"the pair {pair!r} shows {len(seen)} gaps ({', '.join(map(str, sorted(seen)))}) in "
+                            f"{', '.join(dict.fromkeys(where[a, b, word_gap]))}")
+    return dict(observed), dict(spaces)
+
+
+def spacing(observed: Mapping[tuple[str, str], Iterable[int]], spaces: Mapping[tuple[str, str], Iterable[int]]) -> tuple[dict[str, int], dict[str, int], int]:
+    """Each letter's `before` and `after`, and the space's width, that give every gap seen: `after[a] + before[b]` between
+    neighbours a and b, and `after[a] + space + before[b]` across a space. The gaps fix only sums, so each group of letters they
+    link has one free offset; it is chosen so that the group's smallest `before` is 0 (the reader needs none below -1). When
+    no word gap settles the space's width, `DEFAULT_SPACE` is taken. Raises `Clash` when no spacing gives every gap."""
+    edges = [(a, b, single(gaps), False) for (a, b), gaps in observed.items()] + \
+            [(a, b, single(gaps), True) for (a, b), gaps in spaces.items()]
+    solutions = {width: solved for width in SPACES if (solved := _solve(edges, width)) is not None}
+    if not solutions:
+        raise Clash("no spacing of the letters gives every gap seen")
+    width = next(iter(solutions)) if len(solutions) == 1 else DEFAULT_SPACE if DEFAULT_SPACE in solutions else min(solutions)
+    befores, afters = solutions[width]
+    return befores, afters, width
+
+
+def single(gaps: Iterable[int]) -> int:
+    (gap,) = set(gaps)
+    return gap
+
+
+def _solve(edges: list[tuple[str, str, int, bool]], width: int) -> tuple[dict[str, int], dict[str, int]] | None:
+    """`before` and `after` for a space this wide, or None when no values give every gap."""
+    links: dict[tuple[str, str], list[tuple[tuple[str, str], int]]] = defaultdict(list)  # ("after", a) or ("before", b)
+    for a, b, gap, word_gap in edges:
+        total = gap - width if word_gap else gap
+        links["after", a].append((("before", b), total))
+        links["before", b].append((("after", a), total))
+    value: dict[tuple[str, str], int] = {}
+    for start in sorted(links):
+        if start in value:
+            continue
+        group, todo = [start], [start]
+        value[start] = 0
+        while todo:
+            node = todo.pop()
+            for other, total in links[node]:
+                if other not in value:
+                    value[other] = total - value[node]
+                    group.append(other)
+                    todo.append(other)
+                elif value[other] != total - value[node]:
+                    return None
+        shift = min(value[node] for node in group if node[0] == "before")
+        for node in group:  # befores down by the shift, afters up by it: every sum stays
+            value[node] += -shift if node[0] == "before" else shift
+    letters = {c for _, c in value}
+    return ({c: value.get(("before", c), 0) for c in letters}, {c: value.get(("after", c), 0) for c in letters})
+
+
+def font(letters: Mapping[str, Mapping]) -> Font:
+    """The letters of a bold14 letters file as a font that reads, the space included."""
+    found = Font.parse(letters)
+    if " " in found.glyphs:
+        found.glyphs[" "] = Glyph(np.zeros((HEIGHT, 0), bool), 0, found.glyphs[" "].after)
+    return Font(found.glyphs)
