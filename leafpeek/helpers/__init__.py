@@ -26,7 +26,8 @@ from leafpeek.helpers.deaths import Deaths  # noqa: E402
 from leafpeek.helpers.exp import ExpProgress, LevelUps  # noqa: E402
 from leafpeek.helpers.gains import Gains  # noqa: E402
 from leafpeek.helpers.rates import RateTracker  # noqa: E402
+from leafpeek.helpers import covered  # noqa: E402  # a module of its own: its names are too general for this namespace
 
 BUILT_IN: tuple[type[Helper], ...] = (LevelUps, ExpProgress, Deaths, Gains)  # in the order in which they run
 
-__all__ = ["BUILT_IN", "Deaths", "ExpProgress", "Gains", "Helper", "LevelUps", "RateTracker"]
+__all__ = ["BUILT_IN", "Deaths", "ExpProgress", "Gains", "Helper", "LevelUps", "RateTracker", "covered"]

@@ -12,9 +12,11 @@ import yaml
 from leafpeek.host import settings as declared
 from leafpeek.plugin import Area, Box, Text
 from leafpeek.plugin import Row as PanelRow
+from leafpeek.helpers import covered
 from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.main import DEFAULTS, deal_colour
 from leafpeek.plugins.market_analyzer.store import Store
+from leafpeek.plugins.market_analyzer.visits import JOIN
 from test_market_analyzer import Game, listed, row, shop, sold
 
 DAY = prices.DAY
@@ -377,12 +379,15 @@ def test_a_page_further_on_that_repeats_the_rows_is_caught_by_the_scroll_positio
     assert [d.text for d in drawn if d.y == PLACE_2] == (["0%"] if kept else []) and len(drawn) == (6 if kept else 5)
 
 
-def test_a_position_that_is_no_longer_known_is_a_change():
-    """Criterion 8: None and a number differ, with both scroll values unchanged."""
+def test_a_position_no_longer_known_lets_the_rows_decide():
+    """Was "a position that is no longer known is a change" (criterion 8 of the scroll-position item). The owner's Windows
+    pictures showed the scroll bar unread in almost every picture with a covered row (the description box and the pointer's
+    hand cover it), so the old rule kept nothing there. The shared rule (leafpeek.helpers.covered, item
+    2026-12-13-debugger-overlay-keep-drawing-...) takes a field unknown on either side as no difference; the rows decide."""
     game = game_with_opal()
-    game.show(_value(SIX, scroll=40))
+    shown = labels(game.show(_value(SIX, scroll=40)))
     drawn = labels(game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=None)))
-    assert PLACE_2 not in [d.y for d in drawn] and len(drawn) == 5
+    assert drawn == shown and PLACE_2 in [d.y for d in drawn]
 
 
 def test_the_mouse_moving_from_one_row_to_the_next_keeps_the_covered_row_s_label():
@@ -413,11 +418,15 @@ def test_nothing_read_both_now_and_before_keeps_no_label():
     assert [d.text for d in labels(drawn)] == ["+5%", "+10%", "+15%"]
 
 
-def test_a_shift_that_compares_no_rows_is_not_ruled_out():
+def test_a_shift_that_compares_no_rows_neither_keeps_nor_refuses():
+    """Was "a shift that compares no rows is not ruled out": the old rule took a shift comparing nothing as a match, so it
+    refused whenever the first or last place was covered, and the owner's Windows pictures kept nothing. Now only shifts
+    comparing at least one pair of read rows count (leafpeek.helpers.covered, condition (e)); here every other shift compares
+    row 1 with another, different row, so the five covered rows keep their labels."""
     game = game_with_opal()
-    game.show(_value(SIX))
-    drawn = game.show(_value(SIX[:1] + [None] * 5))
-    assert [d.text for d in labels(drawn)] == ["-10%"]
+    shown = labels(game.show(_value(SIX)))
+    drawn = labels(game.show(_value(SIX[:1] + [None] * 5)))
+    assert drawn == shown and len(drawn) == 6
 
 
 def test_the_memory_of_rows_does_not_cross_shops():
@@ -439,3 +448,34 @@ def test_the_page_says_its_usual_price_is_from_the_last_7_days():
     """Criterion 16's label, so that it is not taken for the market price beside a row, which can look back otherwise."""
     page = (Path(main.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
     assert '["Usual, last 7 days", money(s.usual)]' in page and '["Usual", money(s.usual)]' not in page
+
+
+def test_the_market_analyzer_has_no_copy_of_the_rule(monkeypatch):
+    """It asks the rule it shares with the Debugger (leafpeek.helpers.covered): with that rule answering "not moved" every
+    time (once there is a memory), a covered row keeps its label even after another row changed."""
+    assert not hasattr(main, "_unmoved") and not hasattr(main, "_matches") and not hasattr(main, "Memory")
+    monkeypatch.setattr(covered, "unmoved", lambda memory, *given, **named: memory is not None)
+    game = game_with_opal()
+    game.show(_value(SIX))
+    drawn = labels(game.show(_value(SIX[:2] + [None] + SIX[3:5] + [row("Opal", 1200)])))
+    assert PLACE_2 in [d.y for d in drawn]
+
+
+def _tables(store):
+    return {table: store._db.execute(f"select * from {table} order by rowid").fetchall() for table in ("visits", "listings", "sales")}
+
+
+def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
+    """Visits compare and count only rows actually read, never the labels' merged rows: a picture with the first row covered
+    and the scroll bar unread, kept by the shared rule, leaves the visits, listings and sales as they are without it."""
+    def run(covered_picture):
+        game = game_with_opal()
+        for visit in ([[row("Opal", 900, 5), *SIX[1:]]] * 3, [[row("Opal", 900, 2), *SIX[1:]], covered_picture, [row("Opal", 900, 2), *SIX[1:]]]):
+            for rows in visit:
+                game.show(_value(placed(*rows), scroll=None))
+            game.show(None, JOIN + 1)  # the shop closed long enough for the next visit to be a new one
+            game.show(None)
+        return _tables(game.store)
+    with_cover = run([None, *SIX[1:]])
+    without = run([row("Opal", 900, 2), *SIX[1:]])
+    assert with_cover == without and with_cover["sales"]
