@@ -56,8 +56,10 @@ Armor LUK Scroll:... (3), Overall Armor DEX Scroll:... (1), Overall Armor INT Sc
 count read, so the name alone dropped it. With the six icons above learned, 44 of the 45 have one tier: the one left is the
 sold Overall Armor INT row, whose icon is the unlearned sold Lesser. One of them, an Earring Crit. Damage Scr... row with the
 gold icon, was under the pointer, and its description's name, read by eye in the same frame, is "Earring Crit. Damage Scroll:
-Greater", as the icon says. The request's Overall Armor DEX row (report-item-20261214-081847) has the copper red icon, so it
-is Intermediate, not Greater as the request remembers it (see Risks).
+Greater", as the icon says. Two different Overall Armor DEX listings agree too: the 450,000 row in report-item-20261214-081847
+has the copper red icon (Intermediate, near the ~420,000 the Mac session found for that tier), and the 29,888 row the Windows
+session captured later the same morning (a single picture, not kept) had the gold icon and a description reading
+"Overall Armor DEX Scroll: Greater". The request's Greater row is that second listing.
 
 **Names that do not end in a tier.** 27 of the table's 235 names holding "Scroll" have no tier: AP Reset Scroll, SP Reset
 Scroll, Return Scroll - Nearest Town and the eleven Return Scroll to ..., Life Scroll, Ancient Scroll and its three pieces,
