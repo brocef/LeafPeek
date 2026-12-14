@@ -1,5 +1,7 @@
 tcw-version: 4.3.0
 title: 'Development plugin: stop waiting for an answer that never comes (a time limit
   for Capture, Start Recording and Report)'
-stage: request
+stage: plan
 priority: low
+blocked-by:
+- leafpeek.work/2026-12-13-task-folders-and-discard-last-small-leftovers-from-the-code-review
