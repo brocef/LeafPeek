@@ -1,15 +1,17 @@
 # Plan: on Windows, a detached program outlives the program that started it
 
-## Step 1: the tests (they fail now)
+## Step 1: the tests
 
-- **Change** `tests/test_processes.py`: the outlives test repeats its scenario 10 times (one opener and one editor per
-  round, released at the end of each), asserting the control ended and the editor lives in every round. Windows only,
-  like the test it replaces; on POSIX it stays as it is.
-- **Add** a Windows-only test that monkeypatches `subprocess.Popen` in `leafpeek.platform.win.processes` to record
-  `creationflags`. It starts a detached program and checks that `DETACHED_PROCESS` is among the flags. It then makes the
-  first call raise `OSError(winerror=5)` and checks the fallback's flags too.
-- **Add** a test that a detached child's printed line reaches the pipe it was given (criterion 3).
-- Done when the new tests fail on main (the repeated test fails in at least one round in a run) for the reason expected.
+- **Change** the flags test in `tests/test_processes.py` (357-380): it records every `subprocess.Popen` attempt, with the
+  existing `Refusal(5)` helper for the refused breakaway, and expects
+  `CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS`, then `CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS`,
+  and never `CREATE_NO_WINDOW`. It fails on main: the deterministic guard.
+- **Change** the outlives test (285-310): on Windows, 10 rounds, each with fresh ready and release files and its own opener.
+  Each wait is bounded (the ready file, the control's end, and `alive`, whose tasklist can take long, under a time limit).
+  The editor must be alive at every check over 1 s after the job ends. Every round's editor is released at the end of the
+  round, and also in a `finally`. On POSIX it runs as one round, as today.
+- **Add** a test that a detached child's printed line reaches the pipe it was given (criterion 4).
+- Done when the flags test fails on main for the reason expected; the stress test should fail on main in most runs.
 
 ## Step 2: the fix
 

@@ -3,7 +3,8 @@
 ## Goal
 
 A program LeafPeek starts for the player with `detached=True` (an editor or the file browser, `leafpeek/desktop.py:55-65`)
-keeps running when the program that started it, and that program's job, end. Today on Windows it often ends with them.
+keeps running when the program that started it, and that program's job, end, except in the fallback below. Today on
+Windows it often ends with them.
 
 ## What was measured (2026-12-13, Windows PC, comment 20261214T040500Z)
 
@@ -18,38 +19,47 @@ A scratch probe repeated the failing test's scenario (`tests/test_processes.py:2
 - The breakaway itself works: with logging on inside the opener, `_detached`'s "refused" warning never appears.
 - So the launcher is not the cause.
 
-## Why
+## Why (the suspected mechanism)
 
-- The opener (a plugin, in the test the program the test starts) runs with `CREATE_NO_WINDOW` (processes.py:98).
-  - That flag still gives it a console, only a hidden one.
-  - The console's host process (conhost.exe) is started for the opener, and it lands in the opener's job when the opener is
-    put in it (about 1.5 ms after start, processes.py module docstring). That timing is why some runs pass.
-- `_detached` starts the editor with `CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB` (processes.py:130).
-  - It leaves the job, but still attaches to the opener's console, as any console program inherits its parent's console.
-- When the job ends, its kill-on-close ends conhost with it.
-  - The console closes, and Windows closes every program still attached to it, the editor included.
+What the probe shows: the editor leaves the job (no "refused" warning), and it survives every time once it has no console.
+What it does not show: which process ends the editor. The mechanism below fits every result, but is suspected, not observed:
+conhost's job membership and the timing were not measured.
+
+- The opener (a plugin; in the test, the program the test starts) runs with `CREATE_NO_WINDOW` (processes.py:98). That
+  flag still gives it a console, only a hidden one, served by a console host process (conhost.exe).
+- `_detached` starts the editor with `CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB` (processes.py:130). It leaves
+  the job, but attaches to the opener's console, as a console program inherits its parent's.
+- Suspected: the console host ends with the opener's job, the console closes, and Windows closes the programs still
+  attached to it, the editor included. Some runs pass, perhaps because the host is not always in the job, or not always
+  ended first.
+- The base-interpreter row rules the launcher out as the only cause; it does not show the launcher plays no part.
 
 ## Acceptance criteria
 
 1. `_detached` starts the program with `DETACHED_PROCESS` as well, in both its starts: the breakaway one and the fallback
    when breakaway is refused (processes.py:130 and :136).
-2. A test fails reliably without the flag and passes with it.
-   - `test_a_detached_program_outlives_the_group_of_the_program_that_started_it` is run 10 times in one test (a loop
-     inside the test, each with its own opener), and every run must keep the editor.
-   - Without the flag, the editor survived 9 of 20 runs, so the chance that 10 runs all pass by luck is about 0.45^10, below
-     1 in 1,000. The current single run passes by chance about half the time.
-   - A second test checks the flag itself: the creation flags `_detached` passes to `subprocess.Popen` (monkeypatched)
-     include `DETACHED_PROCESS`, for both starts.
-3. Everything that starts detached programs still works: `desktop._start`'s tests pass, and the program's output still
-   reaches the pipe `desktop._start` gives it (a test reads a line a detached child prints).
-4. POSIX is unchanged: the change is in `leafpeek/platform/win/processes.py` only.
+2. The deterministic guard: the existing flags test (test_processes.py:357-380, with its `Refusal(5)` helper) records
+   every `subprocess.Popen` attempt and expects `DETACHED_PROCESS` in both, and never `CREATE_NO_WINDOW`.
+3. Stress coverage, not a proof (the rounds are not shown to be independent): on Windows the outlives test runs 10 rounds,
+   each with fresh ready and release files and its own opener. Every wait is bounded. In each round the editor must still
+   run over a short bounded interval (1 s) after the opener's job ends, not at one check. The POSIX case keeps its single
+   round. Without the flag, 9 of 20 probe runs survived, so 10 rounds all passing by luck would be rare.
+4. Everything that starts detached programs still works: `desktop._start`'s tests pass, and a detached child's printed
+   line still reaches the pipe it was given.
+5. POSIX is unchanged: the change is in `leafpeek/platform/win/processes.py` only.
+
+## The fallback
+
+When breakaway is refused, the program stays in the job LeafPeek was started in, as today. `DETACHED_PROCESS` removes the
+console there too, but the program can still end with that outer job, if that job ends its programs. This is the one
+case where the goal does not hold; `_detached`'s warning already says so in the log, and it is not a job of LeafPeek's.
 
 ## What the starts lose
 
 - Editors and the file browser are GUI programs, which have no console to lose. Their standard streams are still the pipes
   and the empty input `desktop._start` passes, since `DETACHED_PROCESS` does not touch handles given explicitly.
-- A console program started this way runs with no console at all. It writes to the pipes it was given, and cannot open a
-  window of its own.
+- A console program started this way starts without a console. It writes to the pipes it was given (it may still make
+  windows, or a console of its own, if it asks for one).
 
 ## Non-goals
 
