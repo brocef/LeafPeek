@@ -185,3 +185,42 @@ def test_the_worn_item_is_never_taken_for_the_one_under_the_mouse():
         x, y = sorted(d._dot().places(pixels))[0]
         pixels[y:y + 5, x:x + 5] = (221, 221, 187)  # the mouse's hand on the first dot
         assert read(pixels).reason == "covered"
+
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
+@pytest.mark.parametrize("frame", SEEN)
+def test_a_recorded_description_with_its_dots_hidden_is_covered(frame):
+    """Criterion 5a: real equipment descriptions, the test hand over every dot. A few of a dot's pixels can stay in view, as when
+    the real hand covers it in part: the dot is then not found, which is the case to handle."""
+    pixels = np.ascontiguousarray(cv2.imread(str(data.recording_path(MAIN) / f"frames/{frame:06}.png"))[::2, ::2])
+    colours, where = white_pointer_hand()
+    for x, y in d._dot().places(pixels):
+        pixels = pasted(pixels, colours, where, y - 2, x - 2)
+    assert d._dot().places(pixels) == []
+    reading = read(pixels)
+    assert (reading.value, reading.reason) == (None, "covered")
+
+
+# Every recording with an equipment description, and the two where a search for white rows alone is slowest.
+WITH_EQUIPMENT = (MAIN, "gameplay-2026-12-03", "gains-bright", "gains-bright-2", "sweatbottom-shop", "m0-p2-dell-2-2026-12-03",
+                  "sizes-lg-2026-12-03", "m0-p2-dell-2026-12-03", "game-restart", "m0-interruptions-3-2026-12-02")
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.parametrize("name", WITH_EQUIPMENT)
+def test_no_recorded_picture_without_a_dot_is_taken_for_a_covered_description(name):
+    """Criterion 5b: only frame 414 of sizes-lg shows an equipment description without its dot (the hand is on it, and the worn
+    item's box beside it shows its own), and it is covered today already."""
+    if not data.recording_path(name).exists():
+        pytest.skip("needs the project owner's recordings")
+    covered, frames = [], data.recording_path(name) / "frames"
+    for path in sorted({*sorted(frames.iterdir())[::2], *([frames / "000414.png"] if name == "sizes-lg-2026-12-03" else [])}):
+        pixels = cv2.imread(str(path))
+        reading = read(pixels)
+        if reading.reason == "covered":
+            covered.append(path.name)
+        elif not d._dot().places(pixels):
+            assert reading.reason == "not_open", path.name
+    assert covered == (["000414.png"] if name == "sizes-lg-2026-12-03" else [])
