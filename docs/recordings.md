@@ -67,8 +67,8 @@ Previous and Next, its title with the kind and amount, and "Mac only" or "Window
 (`(Recording x1, Mac only) Shop scrolling: 0 of 1`, green once collected), its
 instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
 delay). A recording runs from the moment Start Recording is pressed until Stop Recording or the task's longest time. It is
-refused while another recording is being saved, and with `--record` (cut the part you need from that recording instead); while
-it runs, a level-up or death starts no recording of its own. To reread the task files, turn the plugin off and on in the
+refused while another recording is running (one that has ended can still be being written as the next one starts), and with
+`--record` (cut the part you need from that recording instead); while it runs, a level-up or death starts no recording of its own. To reread the task files, turn the plugin off and on in the
 settings window. The panel lists only the tasks that fit where the game's pictures come from (the computer LeafPeek captures
 the game on); a task for the other computer is not listed, and a row such as `Not shown: 1 task for Windows` counts them.
 When LeafPeek cannot tell where the pictures come from, every task is listed, and if any of them is for one computer, a row
@@ -80,8 +80,8 @@ data folder, where it no longer counts, and shows `Discarding <name>…` until L
 recording to start, the task's longest time, then as long again and at least 2 minutes more, for a running recording, 60
 seconds for a discard), the panel stops waiting, shows a red line beginning `No answer from LeafPeek` with what to check, and
 gives its buttons back; an answer that comes later is still shown and counted. An answer meant for an earlier run of the
-plugin is shown, and ends a wait of the current run only when it is for the same task and result (a report's, only while
-a report is being saved). LeafPeek never deletes a result.
+plugin is shown, and ends a wait of the current run only when it is for the same task (and, for a recording or discard, the
+same result); a report's ends one only while a report is being saved. LeafPeek never deletes a result.
 A row such as `Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)` counts the
 result folders left behind by finished tasks; it is worked out when the plugin starts, so it changes only when the plugin is
 turned off and on.
@@ -176,8 +176,8 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      `.../tasks/<task>/discarded/<name>`, when it was moved, otherwise `""`), `text` (what the panel was told, at most 300
      letters, never a path), `count` (the task's results after it) and `amount` (as the panel sent it; `null` when refused for
      it). A capture or recording of a task asked for while a discard of that task is being done is refused, and a discard is
-     refused while a result of its task is still being written, so no result line comes between a discard's checks and its
-     line. No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
+     refused while a result of its task is still being written, so no saved or failed result line comes between a discard's
+     checks and its line. No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
      computer), every line is whole, and a task's result line and its complete line are never parted by another line; nothing
      is promised between two programs writing at once. On Windows lines end in CRLF (`\r\n`): readers strip line ends.
    - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:

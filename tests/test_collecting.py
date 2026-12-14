@@ -1052,6 +1052,24 @@ def test_a_capture_of_a_task_being_discarded_is_refused(clips, collector, tmp_pa
     assert capture(clips, collector)[0]["status"] == "saved"
 
 
+def test_a_capture_asked_for_as_soon_as_the_discard_answers_is_saved(clips, collector, tmp_path):
+    """The discard's mark is cleared before its answer, not only afterwards: a capture of the same task asked for the moment
+    `discarded` arrives is started, not refused as "a discard of t is being done"."""
+    two(clips, collector)
+    answers = []
+
+    def answer(message):
+        answers.append(message)
+        if message["status"] == "discarded":
+            collector.ask({"type": "collect", "task": "t", "kind": "capture", "amount": 2}, answers.append)
+
+    collector.ask({"type": "collect", "kind": "discard", "task": "t", "name": "t-2", "amount": 2}, answer)
+    collector._discarding.join(5)
+    wait(clips)
+    assert [(a["kind"], a["status"]) for a in answers] == [("discard", "discarded"), ("capture", "saved")]
+    assert answers[1]["name"] == "t-3"
+
+
 def test_a_discard_is_refused_while_any_result_of_its_task_is_written(clips, collector, tmp_path, monkeypatch):
     two(clips, collector)
     held = hold_frames(monkeypatch)
