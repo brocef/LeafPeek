@@ -1,0 +1,101 @@
+"""`leafpeek minimap-font`'s learning (leafpeek/tools/minimap_font.py), on drawn lines: words whose letters touch on Windows."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from leafpeek.builtin import minimap
+from leafpeek.engine.glyphs import columns
+from leafpeek.tools import minimap_font
+
+LETTER_GAP, SPACE_GAP = 2, 5
+
+
+def known_but(*unknown):
+    """The shared title letters, less those named: what the learning starts from."""
+    font = minimap.title_font()
+    return minimap.TitleFont({c: g for c, g in font.letters.items() if c not in unknown}, font.letter_gaps, font.space_gaps)
+
+
+def drawn(pieces):
+    """A line from a list of entries, each a string of letters drawn touching (one piece of ink), or " " for a space."""
+    letters = minimap.title_font().letters
+    out = []
+    for piece in pieces:
+        if piece == " ":
+            out.append(np.zeros((minimap.LINE_ROWS, SPACE_GAP - LETTER_GAP), bool))
+            continue
+        out += [np.hstack([letters[c] for c in piece]), np.zeros((minimap.LINE_ROWS, LETTER_GAP), bool)]
+    return np.hstack(out)[:, :-LETTER_GAP]
+
+
+def touching(text, *pairs):
+    """The text's ink, with each of the pairs drawn as one piece."""
+    found, i = [], 0
+    while i < len(text):
+        n = 2 if text[i:i + 2] in pairs else 1
+        found.append(text[i:i + n])
+        i += n
+    return drawn(found)
+
+
+def test_warning_learns_the_pair_wa_not_ar():
+    font, unsettled = minimap_font.learn([(touching("Warning Street", "Wa"), "Warning Street")], known_but("W", "V"))
+    assert "Wa" in font.letters and "ar" not in font.letters and "W" not in font.letters
+    assert (font.letters["Wa"] == np.hstack([minimap.title_font().letters[c] for c in "Wa"])).all()
+    assert unsettled == []
+
+
+def test_victoria_learns_the_pair_vi_not_ic():
+    font, unsettled = minimap_font.learn([(touching("Victoria Road", "Vi"), "Victoria Road")], known_but("W", "V"))
+    assert "Vi" in font.letters and "ic" not in font.letters and "V" not in font.letters
+    assert unsettled == []
+
+
+def test_a_learned_pair_reads_its_title_back():
+    font, _ = minimap_font.learn([(touching("Warning Street", "Wa"), "Warning Street")], known_but("W", "V"))
+    ink = touching("Warning Street", "Wa")
+    assert font.fitting(font.readings(ink), ["Warning Street"]) == ["Warning Street"]
+
+
+def test_a_word_two_pair_placements_fit_stays_unsettled():
+    """With V and W unknown, a "VW" piece then a "V" piece can be the pair VW then V, or V then the pair WV."""
+    font, unsettled = minimap_font.learn([(drawn(["VW", "V"]), "VWV")], known_but("W", "V"))
+    assert unsettled == ["VWV"]
+    assert not {"VW", "WV", "V", "W"} & set(font.letters)
+
+
+def test_a_pair_with_a_known_letter_s_ink_is_not_taken():
+    """A piece drawn as the known w, named as two unknown letters: no single-letter grouping fits, and the only pair has w's ink."""
+    with pytest.raises(SystemExit, match="'VW'"):
+        minimap_font.learn([(drawn(["w"]), "VW")], known_but("W", "V"))
+
+
+def test_a_pair_no_wider_than_a_known_letter_of_it_is_not_taken():
+    """A piece drawn as the unknown V (8 columns), named as the unknown W and the known m (9 columns): the pair would be no wider
+    than its m, so it is not taken."""
+    with pytest.raises(SystemExit, match="'Wm'"):
+        minimap_font.learn([(drawn(["V"]), "Wm")], known_but("W", "V"))
+
+
+def test_a_word_nothing_fits_even_with_a_pair_still_stops_and_names_it():
+    """A wrongly named title: nothing is written."""
+    with pytest.raises(SystemExit, match="'Street'"):
+        minimap_font.learn([(touching("Warning", "Wa"), "Street")], known_but("W", "V"))
+
+
+def test_a_line_with_one_piece_fewer_than_its_letters_is_split_into_words():
+    ink = drawn(["Wa", " ", "Vi"])
+    assert len(columns(ink)) == 2
+    words, spaces = minimap_font._words(ink, "Wa Vi")
+    assert [len(w) for w in words] == [1, 1] and spaces == [SPACE_GAP]
+    assert minimap_font._words(drawn(["Wa"]), "Wai") is None  # two pieces fewer
+
+
+def test_a_pair_already_known_is_learned_again_from_the_same_title():
+    """Learning again from a font that holds the pair, as a second run over the same pictures does."""
+    lines = [(touching("Warning Street", "Wa"), "Warning Street")]
+    font, _ = minimap_font.learn(lines, known_but("W", "V"))
+    again, unsettled = minimap_font.learn(lines, font)
+    assert again.letters.keys() == font.letters.keys() and unsettled == []

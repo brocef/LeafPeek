@@ -6,8 +6,14 @@ of the game's maps is refused too.
 
 A letter can fall apart into several pieces of ink, such as the two strokes of an H, so each word's pieces are grouped into its letters.
 A grouping is taken only when exactly one fits the letters already known and gives the same ink for a letter each time it appears. Words
-that cannot be settled yet are tried again after the others have taught more letters. Nothing is written when a letter would get two
-different inks.
+that cannot be settled yet are tried again after the others have taught more letters, and those still unsettled at the end are reported.
+Nothing is written when a letter would get two different inks.
+
+Two letters can also touch, with no empty column between them, as the W and a of "Warning" do on Windows. A word that no grouping of
+single letters fits is tried with one adjacent pair of its letters as one piece, learned as an entry of two characters. The pair must be
+exactly one piece, must not have the ink of any known letter, and must be wider than each of its letters that is known; it is taken only
+when exactly one grouping fits. A word that nothing fits even then stops the run, and nothing is written: the title was named wrongly,
+or a letter's ink is unlike the one known.
 """
 
 from __future__ import annotations
@@ -73,11 +79,12 @@ def titled_lines(source: str, street: str, name: str) -> list[Line]:
 
 
 def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
-    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps."""
+    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps. Each word may have
+    one piece fewer than its letters, for two that touch; `_groupings` decides."""
     runs = columns(ink)
     spaces = text.count(" ")
     gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
-    if len(runs) < len(text.replace(" ", "")):
+    if len(runs) < len(text.replace(" ", "")) - (spaces + 1):
         return None
     order = sorted(range(len(gaps)), key=lambda i: -gaps[i])
     cuts = sorted(order[:spaces])
@@ -91,21 +98,39 @@ def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], lis
     return words, [gaps[c] for c in cuts]
 
 
-def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: dict[str, np.ndarray]):
-    """Every way to group the word's pieces into its letters that fits the known letters, as (letter inks, gaps between letters)."""
-    for cuts in combinations(range(1, len(runs)), len(word) - 1):
-        bounds = [0, *cuts, len(runs)]
-        inks: dict[str, np.ndarray] = {}
-        fits = True
-        for c, a, b in zip(word, bounds, bounds[1:]):
-            piece = ink[:, runs[a][0]:runs[b - 1][1]]
-            ref = known.get(c, inks.get(c))
-            if ref is not None and (ref.shape != piece.shape or not (ref == piece).all()):
-                fits = False
-                break
-            inks[c] = piece
-        if fits:
-            yield inks, [runs[b][0] - runs[b - 1][1] for b in cuts]
+def _same(a: np.ndarray, b: np.ndarray) -> bool:
+    return a.shape == b.shape and bool((a == b).all())
+
+
+def _units(word: str, pairs: bool) -> list[list[str]]:
+    """The ways to cut the word into its entries: its letters, or with `pairs` its letters with one adjacent pair as one entry."""
+    if not pairs:
+        return [list(word)]
+    return [[*word[:i], word[i:i + 2], *word[i + 2:]] for i in range(len(word) - 1)]
+
+
+def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: dict[str, np.ndarray], pairs: bool = False):
+    """Every way to group the word's pieces into its letters that fits the known letters, as (letter inks, gaps between letters).
+    With `pairs`, one adjacent pair of letters is one entry instead: it must be exactly one piece, must not have the ink of any known
+    letter, and must be wider than each of its letters that is known."""
+    for units in _units(word, pairs):
+        for cuts in combinations(range(1, len(runs)), len(units) - 1):
+            bounds = [0, *cuts, len(runs)]
+            inks: dict[str, np.ndarray] = {}
+            fits = True
+            for c, a, b in zip(units, bounds, bounds[1:]):
+                piece = ink[:, runs[a][0]:runs[b - 1][1]]
+                if len(c) == 2 and (b - a != 1 or any(_same(piece, g) for k, g in known.items() if k != c)
+                                    or any(piece.shape[1] <= known[k].shape[1] for k in c if k in known)):
+                    fits = False
+                    break
+                ref = known.get(c, inks.get(c))
+                if ref is not None and not _same(ref, piece):
+                    fits = False
+                    break
+                inks[c] = piece
+            if fits:
+                yield inks, [runs[b][0] - runs[b - 1][1] for b in cuts]
 
 
 def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont, list[str]]:
@@ -124,8 +149,11 @@ def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont
         left = []
         for ink, runs, word in pending:
             found = list(_groupings(ink, runs, word, known)) if len(runs) >= len(word) else []
+            if not found and len(runs) >= len(word) - 1:  # two of its letters may touch
+                found = list(_groupings(ink, runs, word, known, pairs=True))
             if not found:
-                raise SystemExit(f"{word!r}: no grouping of its {len(runs)} pieces fits the letters already known")
+                raise SystemExit(f"{word!r}: no grouping of its {len(runs)} pieces fits the letters already known, even with two letters"
+                                 " touching; nothing was written")
             if len(found) == 1:
                 inks, gaps = found[0]
                 known.update(inks)
@@ -161,11 +189,19 @@ def _run(args: argparse.Namespace) -> int:
         font_set = tool_font_set(args.font_set)
     except ValueError as refusal:
         raise SystemExit(f"minimap-font: {refusal}; nothing was written")
-    lines = [line for source, street, name in args.title for line in titled_lines(source, street, name)]
+    lines, sources = [], {}
+    for source, street, name in args.title:
+        found = titled_lines(source, street, name)
+        lines += found
+        for _, text in found:
+            sources.setdefault(text, source)
     before = start(font_set)
     font, unsettled = learn(lines, before)
     new = sorted(set(font.letters) - set(before.letters))
-    print(f"letters: {len(font.letters)} ({len(new)} new: {''.join(new)})")
+    print(f"letters: {len(font.letters)} ({len(new)} new: {' '.join(new)})")
+    for pair in (c for c in new if len(c) == 2):
+        texts = [t for t in sources if pair in t]
+        print(f"two letters that touch, learned as one entry: {pair!r}, in {', '.join(f'{t!r} ({sources[t]})' for t in texts)}")
     print(f"gaps between letters: {sorted(font.letter_gaps)}; between words: {sorted(font.space_gaps)}")
     if unsettled:
         print(f"not settled yet, for want of other titles: {', '.join(unsettled)}")
