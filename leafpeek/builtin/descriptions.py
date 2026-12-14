@@ -317,11 +317,19 @@ def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
 
 def name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any],
               font_set: str = "crossover") -> tuple[np.ndarray, str] | None:
-    """The white ink of the name of the description under the mouse, `NAME_HEIGHT` rows, and the text of the shop row or inventory
-    slot under the mouse, from what `analyse` read in one frame (with the descriptions, player shop, shop and inventory
-    extensions) with the letters of `font_set`, which rows are read with here too; None when there is no such description, its
-    name is not white (an improved item's is orange), its box reaches the frame's edge (the game may have pushed it away from the
-    mouse), another description's covered dot is beside it, or not exactly one row or slot under the mouse shows a text."""
+    """The white ink of the name of the description under the mouse, `NAME_HEIGHT` rows from where the name begins, and the text
+    of the shop row or inventory slot under the mouse, from what `analyse` read in one frame (with the descriptions, player shop,
+    shop and inventory extensions) with the letters of `font_set`, which rows are read with here too; None when `why_no_line`
+    gives a reason."""
+    found = why_no_line(pixels, readings, areas, font_set)
+    return None if isinstance(found, str) else found
+
+
+def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any],
+                font_set: str = "crossover") -> tuple[np.ndarray, str] | str:
+    """`name_line`'s line and text, or why there are none: no description (its dot may be under the mouse), a name that is not
+    white (an improved item's is orange), another description's covered dot beside it, a box at the frame's edge (the game may
+    have pushed it away from the mouse), or not exactly one row or slot under the mouse that shows a text."""
     token = extend._FONT_SET.set(font_set)
     try:
         return _name_line(pixels, readings, areas)
@@ -329,24 +337,28 @@ def name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappin
         extend._FONT_SET.reset(token)
 
 
-def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any]) -> tuple[np.ndarray, str] | None:
+def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any]) -> tuple[np.ndarray, str] | str:
     if "descriptions" not in areas:
-        return None
+        return "no description"
     area = areas["descriptions"]
     picture = interface(pixels, area)
     left, top = corner(area)
     dots = sorted(_dot().places(picture[top:top + area.height // area.scale, left:left + area.width // area.scale]))
     if not dots:
-        return None
+        return "no description"
     x, y = left + dots[0][0], top + dots[0][1]
     one = picture[y - DOT_AT[1]:, x - DOT_AT[0]:]
     ink = _first_line(one, WHITE, NAME_HEIGHT)
     if ink is None or ink.shape[0] != NAME_HEIGHT or _first_line(one, ORANGE, NAME_HEIGHT) is not None:
-        return None
-    if _line_left(picture, x - DOT_AT[0] - BESIDE, y - DOT_AT[1]) or _box_touches_edge(picture, x, y):
-        return None
+        return "the name is not white"
+    if _line_left(picture, x - DOT_AT[0] - BESIDE, y - DOT_AT[1]):
+        return "another description beside it"
+    if _box_touches_edge(picture, x, y):
+        return "the box is at the frame's edge"
     texts = [text for text in _row_text(picture, readings, areas, x + HOVERED[0], y + HOVERED[1]) if text]
-    return (ink, texts[0]) if len(texts) == 1 else None
+    if not texts:
+        return "no row or slot under the mouse shows its text"
+    return (ink, texts[0]) if len(texts) == 1 else "several rows or slots under the mouse"
 
 
 EXTENSION = Extension("descriptions", panels=[DescriptionPanel()], readers=[DescriptionReader()], values=[ValueDefinition("descriptions", announced=False)])

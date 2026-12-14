@@ -17,15 +17,27 @@ gaps no spacing at all; then `Clash` names the pictures and the letter or pair.
 
 from __future__ import annotations
 
+import argparse
+import json
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
+from pathlib import Path
 
 import numpy as np
 
-from leafpeek.engine.glyphs import Font, Glyph, columns
+from leafpeek.builtin import descriptions, inventory, player_shop, shop
+from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.engine.glyphs import SHARED, Font, Glyph, columns, overlaid, overlay_path, tool_font_set, write_letters
+from leafpeek.frames import pictures
 from leafpeek.tables import items
+from leafpeek.tools.minimap_font import frames
+
+EXTENSIONS = (descriptions.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inventory.EXTENSION)
+# The name lines of the pictures learned from, committed (only their white ink), read by every run with `names.json` (file to
+# name), so that each run solves the spacing from every line again
+FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 HEIGHT = 13  # the rows of every bold14 letter
 SPACES = range(0, 16)  # the widths of the space the solver tries
@@ -275,3 +287,102 @@ def font(letters: Mapping[str, Mapping]) -> Font:
     if " " in found.glyphs:
         found.glyphs[" "] = Glyph(np.zeros((HEIGHT, 0), bool), 0, found.glyphs[" "].after)
     return Font(found.glyphs)
+
+
+def ink_of(path: Path) -> np.ndarray:
+    """A name line kept as a black-and-white picture: its white."""
+    return (pictures.read(str(path)) == 255).all(axis=-1)
+
+
+def committed(font_set: str) -> list[Line]:
+    folder = FIXTURES / font_set / "bold14"
+    if not (folder / "names.json").exists():
+        return []
+    names = json.loads((folder / "names.json").read_text(encoding="utf-8"))
+    return [Line(ink_of(folder / file), (name,), f"committed {file}") for file, name in sorted(names.items())]
+
+
+def kept_samples(folder: Path) -> list[Line]:
+    """The samples LeafPeek kept while the owner played (`samples/bold14/` in the data folder)."""
+    found = []
+    for path in sorted(folder.glob("*.json"), key=lambda p: (len(p.stem), p.stem)):
+        about = json.loads(path.read_text(encoding="utf-8"))
+        found.append(Line(ink_of(path.with_suffix(".png")), tuple(about["candidates"]), f"sample {path.stem} ({about['text']})"))
+    return found
+
+
+def from_pictures(source: str, font_set: str, said: list[tuple[str, str]]) -> list[Line]:
+    """The name lines of a recording's, task result's or report's frames (or of `NAME:FIRST-LAST`), each with the candidates of
+    the row under the mouse; what became of each picture with no line is added to `said`."""
+    found = []
+    for path in frames(source):
+        label = f"{Path(source).name}/{path.stem}"
+        pixels = pictures.read(str(path))
+        areas: dict[str, ReadArea] = {}
+        readings = analyse(pixels, EXTENSIONS, areas=areas, font_set=font_set)
+        line = descriptions.why_no_line(pixels, readings, areas, font_set)
+        if isinstance(line, str):
+            said.append((label, line))
+            continue
+        ink, text = line
+        found.append(Line(ink, tuple(candidates(text)), f"{label} ({text})"))
+    return found
+
+
+def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tuple[str, str]]]:
+    """Every source's name lines, the committed ones first, each distinct line once; and the pictures that gave none, with why."""
+    said: list[tuple[str, str]] = []
+    found = committed(font_set)
+    for source in sources:
+        path = Path(source).expanduser()
+        if path.is_dir() and not (path / "frames").is_dir():
+            found += kept_samples(path)
+        else:
+            found += from_pictures(source, font_set, said)
+    distinct: dict[tuple, Line] = {}
+    for line in found:
+        distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates), line)
+    return list(distinct.values()), said
+
+
+def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("sources", nargs="*", metavar="SOURCE",
+                        help="a recording (by name or path, or RECORDING:FIRST-LAST), a task result's or report's folder, or a folder of"
+                             " kept samples (samples/bold14 in the data folder); the committed name lines are always read too")
+    parser.add_argument("--dry-run", action="store_true", help="say what would be learned, and write nothing")
+    parser.add_argument("--font-set", choices=("crossover", "windows"), default=None,
+                        help="which computer's letters the pictures show (design section 9); only another set than the shared one"
+                             " (windows) is written, as an overlay learned from its own pictures alone; required on Windows")
+
+
+def _run(args: argparse.Namespace) -> int:
+    try:
+        font_set = tool_font_set(args.font_set)
+    except ValueError as refusal:
+        raise SystemExit(f"description-font: {refusal}; nothing was written")
+    if font_set == SHARED and not args.dry_run:
+        raise SystemExit("description-font: the shared bold letters are not rewritten from pictures; give --font-set windows,"
+                         " or --dry-run; nothing was written")
+    lines, said = lines_of(args.sources, font_set)
+    try:
+        letters, report = learn(lines)
+    except Clash as clash:
+        print(f"nothing was written: {clash}")
+        return 1
+    before = set(overlaid("bold14", font_set)) if font_set == SHARED or overlay_path("bold14", font_set).exists() else set()
+    learned = sorted(set(letters) - {" "})
+    print(f"letters: {len(learned)} ({''.join(learned)}); new: {''.join(sorted(set(learned) - before)) or 'none'}")
+    if " " in letters:
+        print(f"space: {letters[' ']['after']} columns")
+    for label, outcome in [*report, *said]:
+        print(f"{label}: {outcome}")
+    if not any(outcome.startswith("taken: ") for _, outcome in report) or not learned:
+        print("no line was taken; nothing was written")
+        return 1
+    if not args.dry_run:
+        print(f"wrote {write_letters('bold14', font_set, letters, left_out_missing=True)}")
+    return 0
+
+
+COMMAND = ("description-font", "learn the bold letters of item descriptions' names from pictures that name their own item",
+           _arguments, _run)
