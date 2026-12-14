@@ -11,6 +11,7 @@ from leafpeek.builtin.descriptions import Equipment, Stat
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import data
+from fakes import pasted, white_pointer_hand
 
 MAIN = "auto-session-20261204-105026"
 
@@ -52,6 +53,82 @@ def test_a_covered_name_is_never_read_as_another():
 
 def test_a_name_at_the_edge_of_the_picture():
     assert read(picture(("Iron Ore", d.WHITE), at=(1040, 690))).value[0].name == "Iron Ore"
+
+
+LINE_BELOW = 115  # how far below the name's top every recorded description has its white line
+
+
+def equipment(pixels, x, y, width=d.WIDTH, mark=True, jobs="ok"):
+    """The parts of an equipment description below its name, for a box whose left edge is x and name's top is y: the white
+    line, the jobs row (jobs "ok"; "both" gives the first job both colours; None draws none) and the first stat's mark."""
+    line = y + LINE_BELOW
+    pixels[line, x:x + width] = d.WHITE
+    pixels[line, [x - 1, x + width]] = 0  # so that the scenery cannot lengthen the line
+    if jobs is not None:
+        for i, (a, b) in enumerate(d.JOBS.values()):
+            pixels[line - 16:line - 14, x + a:x + a + 2] = d.CAN if i < 2 else d.CANNOT
+        if jobs == "both":
+            a = d.JOBS["beginner"][0]
+            pixels[line - 12:line - 10, x + a + 4:x + a + 6] = d.CANNOT
+    if mark:
+        pixels[line + d.STATS + 4, x + 4:x + 7] = d.CAN
+    return pixels
+
+
+HAND_PLACES = ((-20, -5), (-12, -10), (-6, -2))  # the hand's top left, from the box's top left; each hides the dot
+
+
+def covered_dot(pixels, x, y, top, left):
+    colours, where = white_pointer_hand()
+    return pasted(pixels, colours, where, y + top, x + left)
+
+
+def moved_up(seed, place):
+    return covered_dot(equipment(picture(("Iron Ore", d.WHITE), seed=seed), 300, 200), 300, 200, *place)
+
+
+@pytest.mark.parametrize("place", HAND_PLACES)
+@pytest.mark.parametrize("seed", range(5))
+def test_an_equipment_description_whose_dot_the_hand_covers_is_covered(seed, place):
+    """Criterion 1: the game moved the box up under the pointer, whose hand covers the dot."""
+    pixels = moved_up(seed, place)
+    assert d._dot().places(pixels) == []
+    reading = read(pixels)
+    assert (reading.value, reading.reason) == (None, "covered")
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_same_description_in_full_view_is_read(seed):
+    """Criterion 2."""
+    reading = read(equipment(picture(("Iron Ore", d.WHITE), seed=seed), 300, 200))
+    assert reading.value[0].name == "Iron Ore" and reading.reason != "covered"
+
+
+@pytest.mark.parametrize("width, mark, jobs", [(d.WIDTH, False, None), (d.WIDTH + 1, True, "ok"), (d.WIDTH, False, "ok"), (d.WIDTH, True, "both")])
+def test_a_line_without_the_rest_of_a_description_is_not_taken_for_one(width, mark, jobs):
+    """Criterion 3: no dot, and a white line that lacks one of the other parts."""
+    for seed in range(3):
+        assert read(equipment(picture(seed=seed), 300, 200, width, mark, jobs)).reason == "not_open"
+
+
+def test_nothing_is_read_from_a_box_found_without_its_dot():
+    """Criterion 4: the name is all in view, but the dot is not."""
+    pixels = equipment(picture(("Iron Ore", d.WHITE)), 300, 200)
+    pixels[202:207, 303:308] = 40
+    reading = read(pixels)
+    assert (reading.value, reading.reason) == (None, "covered")
+
+
+def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
+    """Criterion 12: the hovered box (left) was moved 40 rows higher than the worn item's (right), so its line is 75 rows below
+    the worn item's dot, outside the rows `_line_left` looks at."""
+    pixels = picture(("Iron Ore", d.WHITE), at=(538, 200))
+    left = picture(("Steel Shield", d.WHITE), at=(300, 160), seed=2)
+    pixels[150:200, 290:530] = left[150:200, 290:530]
+    pixels = covered_dot(equipment(equipment(pixels, 538, 200), 300, 160), 300, 160, *HAND_PLACES[0])
+    assert len(d._dot().places(pixels)) == 1
+    reading = read(pixels)
+    assert (reading.value, reading.reason) == (None, "covered")
 
 
 ALL = ("beginner", "warrior", "magician", "bowman", "thief")

@@ -14,6 +14,7 @@ import pytest
 from leafpeek import extend
 from leafpeek.builtin import player_shop, slots
 from leafpeek.engine import glyphs
+from fakes import pasted, white_pointer_hand as white_hand
 from test_inventory import write_count
 
 COVERS = Path(__file__).parent / "fixtures" / "windows" / "shop-covers"
@@ -47,41 +48,12 @@ def slot_of(name):
     return crop(name)[3:3 + slots.SIZE, 0:slots.SIZE].copy()
 
 
-def white_hand():
-    """The test hand with its see-through inside filled white, as the real hand is: in each row, every see-through pixel
-    between the row's first and last solid pixel. The colours, and where the hand is."""
-    shown = HAND[..., 3] > 0
-    colours, filled = HAND[..., :3].copy(), shown.copy()
-    for row in range(HAND.shape[0]):
-        solid = np.flatnonzero(shown[row])
-        if len(solid):
-            gap = np.zeros(HAND.shape[1], bool)
-            gap[solid[0]:solid[-1] + 1] = True
-            gap &= ~shown[row]
-            colours[row, gap] = 255
-            filled[row, gap] = True
-    return colours, filled
-
-
 def hand_fragment():
     """The real hand's piece in row-2's crop (rows 24 to 35, columns 183 to 198): its pixels of black, white or the hand's
     colours. That leaves out the row's background and the line under the row (row 35, columns 183 to 191)."""
     piece = crop("row-2-hand-over-price-end.png")[24:36, 183:199]
     ours = (piece == 0).all(-1) | (piece == 255).all(-1) | (piece[:, :, None] == slots.HAND).all(-1).any(-1)
     return piece, ours
-
-
-def pasted(canvas, colours, where, top, left):
-    """`canvas` with these colours over it where `where` says, their top left at (top, left); parts outside are cut off."""
-    out = canvas.copy()
-    height, width = where.shape
-    y0, x0 = max(top, 0), max(left, 0)
-    y1, x1 = min(top + height, canvas.shape[0]), min(left + width, canvas.shape[1])
-    if y0 >= y1 or x0 >= x1:
-        return out
-    mask = where[y0 - top:y1 - top, x0 - left:x1 - left]
-    out[y0:y1, x0:x1][mask] = colours[y0 - top:y1 - top, x0 - left:x1 - left][mask]
-    return out
 
 
 # Step 1: the hand beside a count needs some of its body colours (spec Design 2)
