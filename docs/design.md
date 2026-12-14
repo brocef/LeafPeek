@@ -899,7 +899,7 @@ The built-in rules (EXP keeps rising during play, so "the same EXP again" cannot
 | everything else built-in | no | — | — |
 
 **When only the level cannot be read**, because it has a digit that was never seen or the mouse pointer is on it, the group's `complete` rule works it out: the EXP and its percentage tell how much EXP the level needs.
-Each level needs more than the one before (10% at levels 41 to 43). Below 0.5% they are not exact enough, so after such a level-up the EXP waits until then. Two level-ups in that time can count as one until the level is read again. Without it, the first level with a new digit stopped the EXP too. It needs an accepted level, so LeafPeek cannot start at such a level.
+Each level needs more than the one before (10% at levels 41 to 43). Below 0.5% they are not exact enough, so after such a level-up the EXP waits until then. Two level-ups in that time can count as one until the level is read again. Without it, the first level with a new digit stopped the EXP too. It needs an accepted level, so LeafPeek cannot start at such a level; the Progression Tracker then says that EXP is not counted, and after a level-up that it waits.
 
 These rules belong to the status bar's group check and value definitions, not to the core. The core only applies
 whatever rules each value or group supplies.

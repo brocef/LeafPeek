@@ -36,8 +36,10 @@ on 2026-12-14 but this change does not depend on it. Not split: one plugin file,
      last drawing's time at which the EXP read).
    - A method `Tracker._level_unread(state) -> str | None` that applies the spec's rule and returns the line's text, or
      None. It notes `state.time` in `self._exp_read` when `EXP_AREA` reads. If the session is not running, or
-     `LEVEL_AREA` is missing or has no reason, or the EXP is not read now and either no stretch has begun or the EXP last
-     read more than `EXP_GAP` seconds ago, it sets `self._unread = None` and returns None. Otherwise `read_at` is
+     `LEVEL_AREA` has no reason, or `LEVEL_AREA` is missing while the EXP reads, or the EXP is not read now and either no
+     stretch has begun or the EXP last read more than `EXP_GAP` seconds ago, it sets `self._unread = None` and returns
+     None. (Corrected in implement: a picture with neither area, the status bar not found, is within the allowance, as a
+     picture with the EXP unread is.) Otherwise `read_at` is
      `state.values["exp"].read_at` when `"level"` (and `"exp"`) is in `state.values`, else None; when `self._unread` is
      None or its `read_at` differs, the stretch begins again at `(state.time, read_at)` if the EXP reads now, and ends
      (None) if not. It returns `WAITS` if a level is accepted, else `NOT_COUNTED`, once
