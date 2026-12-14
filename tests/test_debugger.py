@@ -594,3 +594,34 @@ def test_a_hidden_count_is_remembered(kind):
     else:
         drawing = _in_turn(_npc(STOCK, OWN, 1.0), _npc(STOCK, [{**OWN[0], "count": None}, None, OWN[2]], 3.0))
         assert _remembered_rows(drawing) == ["  4. 14 × Red Potion, 25 mesos, count from 2 s ago", "  5. 4 × Blue Potion, 50 mesos, from 2 s ago"]
+
+
+def _bar(values, areas, time, visible=True):
+    return State(time, {n: Value(v, 1.0, visible) for n, v in values.items()}, areas)
+
+
+def test_a_covered_value_shows_its_last_accepted_value_with_its_age():
+    """Criterion 12: the game state keeps a covered value's last accepted value (design 7.3), drawn violet with its age and the
+    reason, in the red box; without it, the red reason as before."""
+    area = {"mp_text": Area(335, 93, 90, 12, "covered", 1)}
+    drawing = list(boxes(_bar({"mp": 5, "mp_max": 20}, area, 4.0)))
+    assert drawing == [Box(335, 93, 90, 12, main.RED), Text(335, 79, "5/20, 3 s ago (covered)", main.REMEMBERED, 10)]
+    assert list(boxes(_bar({}, area, 4.0))) == [Box(335, 93, 90, 12, main.RED), Text(335, 79, "covered", main.RED, 10)]
+
+
+def test_a_value_not_visible_is_drawn_as_remembered():
+    """Criterion 12: during an identity check nothing read is accepted, so the accepted value is not the one read now."""
+    area = {"hp_text": Area(224, 93, 90, 12, "", 1)}
+    assert list(boxes(_bar({"hp": 13, "hp_max": 20}, area, 3.0, visible=False))) == [
+        Box(224, 93, 90, 12, main.GREEN), Text(224, 79, "13/20, 2 s ago", main.REMEMBERED, 10)]
+
+
+@pytest.mark.parametrize("name", LABELS)
+def test_every_label_names_the_values_it_uses(name):
+    names, label, _, _ = LABELS[name]
+    sample = {"level": 42, "character_name": "Somebody", "job": "Bandit", "hp": 1, "hp_max": 2, "mp": 3, "mp_max": 4, "exp": 5,
+              "exp_percent": 6.0, "map": {"street": "Street", "name": "Map", "id": None}}
+    label({n: sample[n] for n in names})
+    for missing in names:
+        with pytest.raises(KeyError):
+            label({n: sample[n] for n in names if n != missing})

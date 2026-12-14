@@ -18,17 +18,17 @@ GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 REMEMBERED = "#e080ff"
 COLUMNS = 5  # the inventory's slots in a row: it scrolls by whole rows
 OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
-# What is printed above a reader's area, from its values, and how far above: fixed pixels and lines of text. The name is below the job in the game, so both are
-# printed above the job.
+# What is printed above a reader's area: the values it uses, how it is made from them, and how far above: fixed pixels and lines of
+# text. The name is below the job in the game, so both are printed above the job.
 LABELS = {
-    "level_badge": (lambda v: v["level"], 0, 1),
-    "name_text": (lambda v: v["character_name"], 14, 1),
-    "job_text": (lambda v: v["job"], 0, 2),
-    "hp_text": (lambda v: f"{v['hp']}/{v['hp_max']}", 0, 1),
-    "mp_text": (lambda v: f"{v['mp']}/{v['mp_max']}", 0, 1),
-    "exp_text": (lambda v: f"{v['exp']} {v['exp_percent']}%", 0, 1),
+    "level_badge": (("level",), lambda v: v["level"], 0, 1),
+    "name_text": (("character_name",), lambda v: v["character_name"], 14, 1),
+    "job_text": (("job",), lambda v: v["job"], 0, 2),
+    "hp_text": (("hp", "hp_max"), lambda v: f"{v['hp']}/{v['hp_max']}", 0, 1),
+    "mp_text": (("mp", "mp_max"), lambda v: f"{v['mp']}/{v['mp_max']}", 0, 1),
+    "exp_text": (("exp", "exp_percent"), lambda v: f"{v['exp']} {v['exp_percent']}%", 0, 1),
     # below the minimap, which is at the top of the picture
-    "minimap": (lambda v: f"{v['map']['street']}: {v['map']['name']}" + (f" #{v['map']['id']}" if v["map"]["id"] else ""), -80, 0),
+    "minimap": (("map",), lambda v: f"{v['map']['street']}: {v['map']['name']}" + (f" #{v['map']['id']}" if v["map"]["id"] else ""), -80, 0),
 }
 
 # Readers whose area is another's, already outlined and labelled: not drawn again. The folded name is shown by the name's label.
@@ -242,7 +242,10 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
 
 
 def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text]:
-    """A box around each area that is read, and what was read there; only the areas whose setting is in `shown`."""
+    """A box around each area that is read, and what was read there; only the areas whose setting is in `shown`. A label is the
+    game state's accepted value (design 7.3): when its area is not read now, or a value it uses was not read in the last picture
+    (during an identity check), it is drawn in `REMEMBERED` with its age, and the reason when there is one; the box keeps its
+    colour, which says whether the area was read now."""
     values = {name: v.value for name, v in state.values.items()}
     for name, area in state.areas.items():
         if (name in ITEMS and not area.reason) or name in SAME_PLACE:  # each item has an outline of its own
@@ -250,15 +253,20 @@ def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Itera
         if setting_for(name) not in shown:  # an item area that was not read goes with its item's setting
             continue
         yield Box(area.x, area.y, area.width, area.height, RED if area.reason else GREEN)
-        label, fixed, lines = LABELS.get(name, (None, 0, 1))
+        names, label, fixed, lines = LABELS.get(name, ((), None, 0, 1))
         above, size = area.y - (fixed + 14 * lines * state.text_size) * area.scale, 10 * state.text_size * area.scale
+        known = bool(label) and all(n in state.values for n in names)
+        age = _age(state.time, min(state.values[n].read_at for n in names)) if known else ""
         if area.reason:
-            yield Text(area.x, above, area.reason, RED, size)
-        elif label:
-            try:
+            if known:  # the last value accepted, from the game state
+                yield Text(area.x, above, f"{label(values)}, {age} ({area.reason})", REMEMBERED, size)
+            else:
+                yield Text(area.x, above, area.reason, RED, size)
+        elif known:
+            if all(state.values[n].visible for n in names):
                 yield Text(area.x, above, str(label(values)), GREEN, size)
-            except KeyError:  # read, but not accepted yet
-                pass
+            else:
+                yield Text(area.x, above, f"{label(values)}, {age}", REMEMBERED, size)
         elif name == "gain_lines":
             for place, line in enumerate(values.get("gain_lines") or ()):
                 if line:
