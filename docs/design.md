@@ -722,8 +722,15 @@ area changes, or every 30 seconds. Not built yet: no reader has the check, and t
 
 These ship with the framework and are added through the same extension interface as any other:
 
-- **Status bar**: EXP (number and percentage, or percentage only, because the game can show either format),
-  level, HP (current/max), MP (current/max), character name and job. A name with a capital I or a lowercase l is not read
+- **Status bar**: EXP (the number and percentage; the game shows the percentage alone from about level 57, which is not
+  read yet, see the capability's gaps), level, HP (current/max), MP (current/max), character name and job. The EXP text is
+  read only when it ends before the EXP bar's frame: its ink must end by the area's column 98 (up to seven digits, or eight
+  with a one-digit percentage); a longer text runs into the frame, whose look under text no picture shows, and is refused
+  (`unreadable`), never read short. The EXP each level needs comes from the reference project's table, taken from
+  meowdb.com: 977,471 at level 56, 5,684,790 at level 89. That the game shows only the percentage from about level 57 comes
+  from players' reports in the reference project's CHANGELOG (0.9.12-beta); LeafPeek has not seen that boundary. Together
+  they put the number shown at most at 977,470, and even if the boundary were later, the number stays below 10,000,000
+  through level 89 (work item `2026-12-05-read-exp-texts-of-ten-or-more-digits`). A name with a capital I or a lowercase l is not read
   as `character_name` (the two letters have the same pixels); `character_name_folded` gives every name with each I written
   as l, read for such names too, for plugins that compare the name with another written the same way (the Market
   Analyzer's own shop); the plugin library's `same_name` does that comparison, so every plugin uses one rule. It makes no

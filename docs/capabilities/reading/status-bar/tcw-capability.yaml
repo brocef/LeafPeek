@@ -8,6 +8,8 @@ Gaps: Only where the interface is drawn at 1x, or doubled (exactly, or as near c
   screen sharing (tested with Chrome on Mac only) everything is read doubled; at normal size the name and job
   are reported covered (or now and then read right, never wrong). Level digits 7 to 9 (not yet seen; each is added as
   docs/recordings.md says),
-  the percentage-only EXP bar, and names with a capital I or a lowercase l are not
+  the percentage-only EXP bar, an EXP text too long to end before the EXP bar's frame (eight digits with a two-digit
+  percentage, or more; by the EXP table and the level-57 boundary players reported, no level that shows the number reaches
+  it), and names with a capital I or a lowercase l are not
   read (only the name with every I written as l is given for them). On Windows (the windows font set) the job
   and name are read with the letters measured there, and a level with a 7 waits for its label to be checked.
