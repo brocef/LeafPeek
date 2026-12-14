@@ -323,6 +323,11 @@ does not have.
   shared files as before. `build_letters.py` draws with FreeType, which gives the shared letters even from Windows' own Arial
   (checked 2026-12-12). Its windows overlay would hold only the J, undoing the shared J's correction by hand, so do not run it
   for Windows: the differing letters are measured from pictures.
+- **Letters that touch.** Windows draws some title letters with no empty column between them (the W and a of "Warning").
+  `minimap-font` learns such a pair as one entry of two characters, when no grouping of single letters fits the word and
+  exactly one pair does, and says which pair it learned from which title. A word that more than one grouping fits is
+  reported as not settled yet: name another title that holds its letters. A word that nothing fits even with a pair stops
+  the run, and nothing is written: check the title you named.
 - **A letter whose spacing was predicted** (from Windows' own drawing of Arial) rather than seen in a picture is marked
   `"predicted": true` in the overlay, until a picture shows it.
 - **Reading a recording** uses the letters of the computer it was made on (its header's `platform`). `--font-set` on

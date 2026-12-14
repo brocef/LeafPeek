@@ -32,6 +32,7 @@
 - **Change** `tests/test_windows_fonts.py`: the touching-letters test now expects the two titles on windows and nothing on
   crossover; the overlay test expects "Vi" and "Wa" learned (no lone W or V).
 - Done when: criterion 4 passes; the whole suite passes on Windows.
+- *Amended in implement round 1:* the Warning Street fixture's test checks its street line only, as criterion 4 now says.
 
 ## Documentation Sync
 

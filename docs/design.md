@@ -1185,9 +1185,12 @@ artwork, so it never depends on the font set.
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 12 letters' spacing), `mesos` (only the comma,
   whose next digit starts a column further on) and `minimap`, learned from Windows titles alone. Counts and the other
-  files read as shared. Windows draws some minimap title letter pairs touching (the W and a of Warning, a pair in Victoria),
-  and the title letters take a letter to be whole pieces of ink, so a title holding such a pair reads as no map on Windows:
-  a gap, until the item 2026-12-12-minimap-titles-on-windows-read-letter-pairs-that-touch-wa-in-warning-a-pair-in-victoria.
+  files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
+  and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
+  2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
+  `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
+  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
+  pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
