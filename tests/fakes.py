@@ -1,6 +1,11 @@
-"""A fake platform for testing tools without the game: it plays a script of window states, one per grab."""
+"""A fake platform for testing tools without the game: it plays a script of window states, one per grab. Also the test pointer hand, for pasting over pictures."""
 
 from __future__ import annotations
+
+from pathlib import Path
+
+import cv2
+import numpy as np
 
 from conftest import make_frame, make_window
 from leafpeek.platform import Platform
@@ -89,3 +94,36 @@ class FakeStopRequests(StopRequests):
     def ask(self):
         if self.handler is not None:
             self.handler()
+
+
+# The game's pointer hand, as tests paste it over pictures (fixtures/pointer-hand.png, see-through where the real hand is white).
+POINTER_HAND = cv2.imread(str(Path(__file__).parent / "fixtures" / "pointer-hand.png"), cv2.IMREAD_UNCHANGED)
+
+
+def white_pointer_hand():
+    """The test hand with its see-through inside filled white, as the real hand is: in each row, every see-through pixel
+    between the row's first and last solid pixel. The colours, and where the hand is."""
+    shown = POINTER_HAND[..., 3] > 0
+    colours, filled = POINTER_HAND[..., :3].copy(), shown.copy()
+    for row in range(POINTER_HAND.shape[0]):
+        solid = np.flatnonzero(shown[row])
+        if len(solid):
+            gap = np.zeros(POINTER_HAND.shape[1], bool)
+            gap[solid[0]:solid[-1] + 1] = True
+            gap &= ~shown[row]
+            colours[row, gap] = 255
+            filled[row, gap] = True
+    return colours, filled
+
+
+def pasted(canvas, colours, where, top, left):
+    """`canvas` with these colours over it where `where` says, their top left at (top, left); parts outside are cut off."""
+    out = canvas.copy()
+    height, width = where.shape
+    y0, x0 = max(top, 0), max(left, 0)
+    y1, x1 = min(top + height, canvas.shape[0]), min(left + width, canvas.shape[1])
+    if y0 >= y1 or x0 >= x1:
+        return out
+    mask = where[y0 - top:y1 - top, x0 - left:x1 - left]
+    out[y0:y1, x0:x1][mask] = colours[y0 - top:y1 - top, x0 - left:x1 - left][mask]
+    return out
