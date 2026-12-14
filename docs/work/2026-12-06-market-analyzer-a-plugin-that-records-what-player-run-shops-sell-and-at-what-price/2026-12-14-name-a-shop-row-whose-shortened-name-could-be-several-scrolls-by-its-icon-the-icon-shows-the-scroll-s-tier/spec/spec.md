@@ -1,14 +1,17 @@
 # Spec: Name a shop row whose shortened name could be several scrolls by its icon
 
+Revised after review round 1 (the Mac session's reviewer and Codex, 2026-12-14): the learning tool is dropped; four for-sale
+tier icons are committed, the sold ones are computed by an exact rule, and the rule is limited to the four scroll tiers. The
+changes are listed at the end.
+
 ## Capability changes
 
 | Capability | Now | After | Why |
 |---|---|---|---|
-| `leafpeek.capabilities/reading/player-shops` | Partial | Partial | a row whose shortened name could be several items is read when the candidates differ only in their ending (the tier of an equipment scroll) and the row's icon is a learned icon of exactly one candidate's ending; otherwise it stays unread, as now |
-| `leafpeek.capabilities/tools/tier-icons` (new) | - | Partial | `leafpeek tier-icons` learns which icon shows which ending from player-shop rows whose own text names one item, with no labelling by hand |
+| `leafpeek.capabilities/reading/player-shops` | Partial | Partial | a row whose shortened name could be several equipment scrolls of one kind is read when its icon is one of the four tiers' icons (for sale or sold) and exactly one candidate has that tier; otherwise it stays unread, as now |
 
-The Market Analyzer takes the player-shop value as it is (`leafpeek/plugins/market_analyzer`), so it records these rows with
-no change of its own; its capability record does not change. No taxonomy terms change.
+The Market Analyzer takes the player-shop value as it is (`leafpeek/plugins/market_analyzer/visits.py:69-71`, `rows_of`), so it
+records these rows with no change of its own; its capability record does not change. No taxonomy terms change.
 
 ## Problem
 
@@ -26,14 +29,15 @@ them before the tier, or inside the tier's first letters, so the four are left.
 A script in the session's scratch folder read every frame of `~/LeafPeekData/recordings` and `~/LeafPeekData/reports` in place
 (842 frames, 22 recordings and 3 reports, 2560 x 1440, 1366 x 768 and 1280 x 720; it wrote nothing there and printed no
 seller's name or title), with `analyse(frame, [descriptions, player_shop, shop, inventory], font_set="windows")`. 269 frames
-show a player shop; none shows an NPC shop. For each row it took the row's own name text (`_row_line`) and the slot's
-fingerprint (`slots.fingerprint`, `leafpeek/builtin/slots.py:132-134`: a hash of rows 2-17, columns 12-29 of the 32 x 32
-slot, which leaves out the count).
+show a player shop; none of these frames shows an NPC shop (the committed Windows NPC-shop crops, `tests/fixtures/windows/npc-row-*.png`,
+came from other pictures). For each row it took the row's own name text (`_row_line`) and the slot's fingerprint
+(`slots.fingerprint`, `leafpeek/builtin/slots.py:132-134`: a hash of rows 2-17, columns 12-29 of the 32 x 32 slot, which leaves
+out the count).
 
 **Every scroll of one tier has one icon, and the tiers' icons differ.** 102 rows (counted once per frame) were read by the
 reader with a full name ending in a tier, whole or shortened so that only one name fits ("Gloves Accuracy Scroll: G..."):
 
-| Icon (fingerprint) | Looks | Rows | Different scrolls | Tier |
+| Icon (fingerprint) | Looks | Rows | Different kinds | Tier |
 |---|---|---|---|---|
 | `300c00f90de4636f` | gold | 17 | 6 (Bow Attack, Claw Attack, Earring Evasion, Gloves Accuracy, Shoes Evasion, Shoes Speed) | Greater |
 | `3cb8aa807af1b781` | copper red | 17 | 6 (Bottomwear MP, Claw Attack, Gloves Crit. Rate, Hat Accuracy, Shoes Speed, Topwear HP) | Intermediate |
@@ -42,40 +46,59 @@ reader with a full name ending in a tier, whole or shortened so that only one na
 | `de6374fdd91c0a77` | pale gold (sold row) | 36 | 3 (Bottomwear MP, Earring LUK, Hat Accuracy) | Greater |
 | `810d59d04c8da053` | pale red (sold row) | 27 | 3 (Bottomwear DEF, Cape LUK, Gloves Attack) | Intermediate |
 
-No icon was seen with two tiers, and no tier with two icons except that a sold row's icon is greyed, a fingerprint of its
-own (`player_shop.py:273`, a sold row's other colours). Only 3 of the 23 scrolls read whole (Bow Attack and Claw Attack
-Greater, Earring LUK Greater); the rest are shortened inside the tier so that only one tier fits. The sold Lesser icon
-(`1bf48ef904801fbc`, pale blue grey) was seen once, on a dropped row, and a sold Chaos icon never. Each icon is the same
-scroll picture in another colour, so "Lesser is light grey" in the request is the sold rows' paleness; Lesser for sale is
-blue grey.
+No icon was seen with two tiers. 16 of the 52 kinds were seen with a known tier on Windows: Bottomwear DEF, Bottomwear MP,
+Bow Attack, Cape Accuracy, Cape LUK, Claw Attack, Dagger Attack, Earring Evasion, Earring LUK, Gloves Accuracy, Gloves Attack,
+Gloves Crit. Rate, Hat Accuracy, Shoes Evasion, Shoes Speed, Topwear HP. The Mac session reports that the owner's Mac captures
+(capture-20261208-123008 to -123018) give the same fingerprints for Chaos, Intermediate, sold Intermediate and Greater; their
+rows (`tests/test_player_shop.py` `ROWS`) add 8 kinds with a tier read (Shield Accuracy, Topwear DEF, Spear Attack, Polearm
+Attack, Pet Equip Jump, and the three dropped rows' One-Handed Blunt Weapon Attack, Overall Armor DEF and Overall Armor STR).
+This session cannot read the Mac's captures and takes the fingerprints from that report. The Overall Armor DEX listings agree too: the 450,000
+row in report-item-20261214-081847 has the copper red icon (Intermediate), and the 29,888 row the Windows session captured later
+the same morning (a single picture, not kept) had the gold icon and a description reading "Overall Armor DEX Scroll: Greater".
+
+**A sold row's icon is its for-sale icon blended over white.** The game greys a sold row (`player_shop.py:273`), and its icon
+with it. Every channel of every pixel of the fingerprint part follows
+
+    sold = (68 * c + 187 * 255 + 127) // 255        (that is, round(c * 68/255 + 187): 68/255 of the colour over white)
+
+exactly: checked on every pixel (18 x 16 x 3) of the three pairs seen (Greater `300c...` to `de63...`, Intermediate `3cb8...` to
+`810d...`, Lesser `0255...` to `1bf48ef904801fbc`, the last from the committed crop
+`tests/fixtures/windows/shop-covers/row-0-lesser-scroll-count-1-icon-in-hand-colours.png` and from a recorded row alike). The
+pixels take 19 values (0, 17, ..., 255 and the slot's 213, 221, 223, 225, 238), each mapping to one value with no conflict; among
+integer rules `(A * c + B) >> 8` only A = 68 fits. The Chaos icon has no value outside those 19, so its sold icon,
+`19c229d4f69c9e11`, rests on observed mappings only, though no sold Chaos row has been seen. The reviewer's
+`round(0.2653 * c + 187.15)` gives the same values on all 19.
 
 **Dropped rows.** 45 rows (once per frame), in 9 recordings, were dropped because `items.known` accepts their "..." text and
 `shown_anywhere` returns None. All are equipment scrolls, 8 names: Staff Magic Attack Scroll:... (11), Gloves Magic Attack
 Scrol... (12), One-Handed Axe Attack S... (11), Wand Magic Attack Scroll:... (3), Earring Crit. Damage Scr... (3), Overall
 Armor LUK Scroll:... (3), Overall Armor DEX Scroll:... (1), Overall Armor INT Scroll:... (1). In every one the price and the
-count read, so the name alone dropped it. With the six icons above learned, 44 of the 45 have one tier: the one left is the
-sold Overall Armor INT row, whose icon is the unlearned sold Lesser. One of them, an Earring Crit. Damage Scr... row with the
-gold icon, was under the pointer, and its description's name, read by eye in the same frame, is "Earring Crit. Damage Scroll:
-Greater", as the icon says. Two different Overall Armor DEX listings agree too: the 450,000 row in report-item-20261214-081847
-has the copper red icon (Intermediate, near the ~420,000 the Mac session found for that tier), and the 29,888 row the Windows
-session captured later the same morning (a single picture, not kept) had the gold icon and a description reading
-"Overall Armor DEX Scroll: Greater". The request's Greater row is that second listing.
+count read, so the name alone dropped it. With the four for-sale icons and the four computed sold ones, all 45 have exactly one
+tier (the sold Overall Armor INT row has the computed sold Lesser icon). One Earring Crit. Damage Scr... row with the gold icon
+was under the pointer; its description's name, read by eye in the same frame, is "Earring Crit. Damage Scroll: Greater". The Mac
+session adds three rows of `tests/test_player_shop.py` `ROWS` (`:59-75`) that read None today and would be named:
+capture-20261208-123013 row 2, "One-Handed Blunt Weapon Attack Scroll: Intermediate", 1 for 29,999; row 5, "Overall Armor DEF
+Scroll: Intermediate", sold, 19,999; capture-20261208-123018 row 6, "Overall Armor STR Scroll: Greater", 1 for 31,999 (rows
+counted from 1).
 
 **Names that do not end in a tier.** 27 of the table's 235 names holding "Scroll" have no tier: AP Reset Scroll, SP Reset
 Scroll, Return Scroll - Nearest Town and the eleven Return Scroll to ..., Life Scroll, Ancient Scroll and its three pieces,
 Eos Rock Scroll, Orbis Rock Scroll, Pet Ability Transfer Scroll, Myen's Ward Scrolls, Scorched Arcon Scroll, Scroll Crafting
 Catalyst, Scroll of Secrets, Tongue Twister Scroll, Treasure Scroll. Their pictures are their own, and none begins like a
-tiered scroll. 17 other names hold ": " (Black Sack: Mano, GM Black Sack: Mano Level 20, Omok Piece: Slime, Cashier: Teddy
-Bear Clerk ...); each family's endings are different items with their own pictures.
+tiered scroll. 17 other names hold ": " (Black Sack: Mano, Omok Piece: Slime, Cashier: Teddy Bear Clerk ...); the rule leaves
+them alone (Design).
+
+**The item table carries no picture.** `leafpeek/tables/items.json` keeps only ID, name, category, sub-category and whether it is
+sold for cash, so it cannot show which scrolls share a picture.
 
 ### Other places that shorten names
 
 - **NPC shop** (`leafpeek/builtin/shop.py`): the game shortens its names too (`ShopItem.name`, `shop.py:49`); the reader keeps
   the shortened text and looks it up with `items.named` (`:165`), which takes only whole names, so a shortened row has no ID
-  (`docs/capabilities/reading/shops`). No Windows picture shows an NPC shop, so how wide its rows are before "..." on Windows
-  is not measured. Its rows show the same slot (`slot`, `:146-149`, the picture 2 pixels inside).
-- **Inventory** (`leafpeek/builtin/inventory.py`): shows no names, only pictures, named through `pictures.json`
-  (`:65-83`). A tier icon gives only the tier, never which scroll, so it names nothing there.
+  (`docs/capabilities/reading/shops`). Its rows show the same slot (`slot`, `:146-149`). None of the measured frames shows an
+  NPC-shop row of a shortened scroll.
+- **Inventory** (`leafpeek/builtin/inventory.py`): shows no names, only pictures, named through `pictures.json` (`:65-83`). A
+  tier icon gives only the tier, never which scroll, so it names nothing there.
 - **Gain messages** (`items.identify`, `items.py:94-101`): a shortened name there has no icon beside it.
 - **Descriptions**: the name line is never shortened; it is read whole or not at all.
 
@@ -83,25 +106,21 @@ So the player shop is the only place where an icon can settle a shortened name a
 
 ## Goals
 
-1. A player-shop row whose shortened name could be several items is read, with its full name and ID, when all its candidates
-   are one name family differing only in the text after their last ": " (their ending), and the row's icon is a learned icon of
-   an ending that exactly one candidate has.
-2. The icons are learned, with no labelling by hand, by a tool `leafpeek tier-icons` from player-shop rows whose own text names
-   one such item (whole, or shortened so that only one name fits), as `leafpeek description-font` learns the bold letters.
-3. What it learns is committed as small crops of the icon only (the fingerprint's 18 x 16 part of the slot, no count, no text,
-   no player), with a table of each icon's ending and the names that taught it.
-4. From the owner's Windows recordings it learns the six icons measured above, and with them the reader reads 44 of the 45
-   dropped rows.
+1. A player-shop row whose shortened name could be several items is read, with its full name and ID, when every candidate is
+   "<kind> Scroll: <tier>" of one kind with a tier among Lesser, Intermediate, Greater and Chaos, and the row's icon is the icon
+   of exactly one candidate's tier, for sale or sold.
+2. The four for-sale icons are committed as crops of the fingerprint part only (18 x 16, no count, no text, no player), with a
+   table giving each its tier, source, date and game build; the four sold icons are computed from them when the table loads.
+3. All 45 measured rows and the Mac's three rows are named; nothing read today reads otherwise.
 
 ## Non-goals
 
-- The NPC shop: no Windows picture shows one, and its rows keep their text without an ID already. A later item can use the same
-  icons there once a picture shows a shortened scroll row in one.
+- A learning tool: the four tiers are all there are, and learning through the reader would learn from its own output (review
+  round 1). A fifth icon, or a changed one after a game update, is added by hand from a committed crop.
+- Any other "base: ending" family (Black Sack, Omok Piece ...): nothing shows that their icons mean their ending.
+- The NPC shop: none of the measured frames shows a shortened scroll row in one, and its rows keep their text without an ID
+  already. A later item can use the same icons there.
 - The inventory and descriptions: the inventory shows no names; a tier names no scroll alone.
-- Naming any other shortened row by its icon, such as through `pictures.json` (an item whose own picture is known): no dropped
-  row of that kind was seen.
-- Keeping icon samples while playing, as the host keeps name lines for the bold letters (design section 12.5): the tool reads
-  recordings, captures and reports; samples are a later item if recordings prove too few.
 - Changing `items.shown_anywhere` for callers that pass no icon, `items.known`, `identify`, or how covered rows are refused.
 - A browser's pictures: the player-shop window is not found in them (`player_shop.py:196-197`).
 
@@ -109,96 +128,105 @@ So the player shop is the only place where an icon can settle a shortened name a
 
 ### The icon table
 
-`leafpeek/tables/tier-icons/` holds one PNG per learned icon, named by its fingerprint (`300c00f90de4636f.png`): the slot's
-rows 2-17 and columns 12-29 (`items.FINGERPRINT`, `items.py:164`), 18 x 16 pixels, exactly the part `slots.fingerprint` hashes.
-`leafpeek/tables/tier-icons.json` gives each icon its ending and the names that taught it:
+`leafpeek/tables/tier-icons/` holds four PNGs, `lesser.png`, `intermediate.png`, `greater.png`, `chaos.png`: the slot's rows 2-17
+and columns 12-29 (`items.FINGERPRINT`, `items.py:164`), 18 x 16 pixels, exactly the part `slots.fingerprint` hashes, cut from
+the owner's Windows pictures. `leafpeek/tables/tier-icons.json` gives, as design section 11 asks of every table:
 
 ```json
-{"icons": {"300c00f90de4636f": {"ending": "Greater", "names": ["Bow Attack Scroll: Greater", "Claw Attack Scroll: Greater"]}}}
+{"about": {"source": "the owner's Windows recordings, read by LeafPeek (no game file)", "taken": "2026-12-14",
+           "game": "client build 697c569e0500f56b6cc53e329dcc57bda728c862 (items.json's), not checked against the pictures' own",
+           "sold": "a sold row's icon is computed: (68 * c + 187 * 255 + 127) // 255 per channel"},
+ "icons": {"lesser": {"fingerprint": "0255e2739811e37c", "sold_fingerprint": "1bf48ef904801fbc",
+                      "from": "report-item-20261214-081847 frame 1, row 2", "kinds_seen": ["Gloves Attack", "Shoes Speed"]}, ...}}
 ```
 
-The table is the game's art, not text the system draws, so it holds no font set: one table for every set. An icon whose
-pixels differ on another machine has another fingerprint and is simply not in the table until learned there.
-
-The ending is the text after a name's last ": ". It is not tied to the four tiers or to scrolls: any family of names that
-differ only there and whose icon shows the ending is learned the same way, and only families seen in pictures are.
+Loading reads each crop, checks that its fingerprint and its computed sold fingerprint are the ones the table states (a mismatch
+is an error, so a changed crop cannot pass silently), and gives fingerprint to tier for the eight. The pictures are the game's
+art, not text the system draws, so the table holds no font set.
 
 ### Reading a row by its icon
 
 `items.shown_anywhere(shown, icon=None)` gains an optional fingerprint. With it, when the shortened text could be several
-names, the row is named when all of the following hold:
+names, it takes every name beginning with the shown text (all of them, not two per category) and names the row when:
 
-1. every name beginning with the shown text (all of them, not two per category) has the form "base: ending" with one and the
-   same base;
-2. the icon is in the table;
-3. exactly one of those names has the icon's ending.
+1. every candidate is "<kind> Scroll: <tier>" with one and the same kind and a tier among the four;
+2. the icon is one of the eight;
+3. exactly one candidate has the icon's tier.
 
-Otherwise it returns None, as now. A whole name, or a shortened one that only one name fits, is found as now, whatever the
-icon. `_row` passes the fingerprint of its slot (the same slot it counts, `player_shop.py:283-285`), for sold rows too.
+Otherwise it returns None, as now. A whole name, or a shortened one that only one name fits, is found as now, whatever the icon.
+`_row` passes the fingerprint of its slot (the slot it counts, `player_shop.py:283-285`), for sold rows too.
 
-### Learning: `leafpeek tier-icons`
-
-`leafpeek tier-icons SOURCE... [--font-set SET] [--dry-run]` takes recordings (whole or `NAME:FIRST-LAST`), captures and report
-recordings, as `leafpeek description-font` does (`leafpeek/tools/minimap_font.py:53`, `frames`). It reads each frame with the
-player-shop reader as it is (the font set given, required on Windows as for the bold letters, `glyphs.tool_font_set`), and
-takes every row that reads with a full name of the form "base: ending" whose family (the names with that base) has two or more
-endings. From such a row it keeps the slot's fingerprint part, its ending and its name.
-
-An icon is learned when rows of two or more different names agree on its ending and no row shows it with another ending; a
-covered icon has another fingerprint and is rarely repeated with a second name, as with the bold letters (design section 9).
-Each run starts from the committed table and adds to it: an icon the table has keeps its ending and gains names. Nothing is
-written when any icon would get two endings (it names the frames and the names); an icon seen with one name only is reported,
-not written. It prints each icon learned or waiting, its ending and its names, and writes the crops and the table unless
-`--dry-run` is given. It writes only inside the repository's `leafpeek/tables/`, never in the data folder.
-
-The first run, on the owner's Windows recordings, writes the six icons of the measurement.
+A covered icon (the pointer, a description) changes the fingerprint, so the row stays dropped.
 
 ### Records
 
-`docs/items.md` says that equipment scrolls' pictures are left out of `pictures.json` because each tier shares one, and that
-`tier-icons` names a shortened scroll row in a player shop by its tier's icon; design section 6.5 (player shop) and section 9
-(after the bold letters, as another table learned from pictures that name themselves) say the same in short.
+`docs/items.md` says that equipment scrolls are left out of `pictures.json` because every scroll of a tier shares one picture,
+and that `leafpeek/tables/tier-icons` names a shortened scroll row in a player shop by its tier's icon. Design section 11 (with
+the item pictures) and the player shop's line in section 6.5 say the same in short.
 
 ## Acceptance criteria
 
-Every criterion is checked by a test on committed crops or on pictures the test draws; none needs a recording.
+Every criterion is checked by a test on committed crops or on pictures the test draws; the Mac rows of criterion 6 are checked
+on the owner's captures (tests marked `owner_data`, skipped where the captures are missing).
 
-1. `leafpeek/tables/tier-icons/` holds exactly the six icons of the measurement, each 18 x 16, and `tier-icons.json` gives
-   `300c00f90de4636f` and `de6374fdd91c0a77` Greater, `3cb8aa807af1b781` and `810d59d04c8da053` Intermediate,
-   `89475af393cad2ab` Chaos and `0255e2739811e37c` Lesser, each with two or more names, every name ending in ": " and its
-   icon's ending. A test checks that each crop, placed into an empty slot's fingerprint part, gives its file's fingerprint.
-2. A player-shop window the test draws, with a row "Overall Armor DEX Scroll:..." and a price, and the Intermediate crop in its
-   slot (for sale, with a count), reads as "Overall Armor DEX Scroll: Intermediate" with that item's ID. With the Greater crop
-   it reads "...: Greater"; with the sold Greater crop on a sold row, "...: Greater", sold.
-3. The same row with a slot whose fingerprint is not in the table (an empty slot, or a crop with one pixel changed) reads as
-   None, as now.
-4. `items.shown_anywhere("Overall Armor DEX Scroll:...", icon)` gives the Intermediate name for the Intermediate icon, None
-   without an icon, and None for an unknown icon. `items.shown_anywhere("Return Scroll to...", greater)`, whose candidates
-   have no ": ", gives None. A test table where an icon's ending is shared by two candidates, or a candidate of another base
-   begins with the shown text, gives None.
-5. A whole name, and a shortened one only one name fits ("Gloves Accuracy Scroll: G..."), read as before whatever icon is in
-   the slot, including another tier's.
-6. `tier-icons` run on test frames it draws (rows of two different scrolls of one tier with the same icon) learns that icon;
-   with one name only it reports it as waiting and writes nothing for it; with the icon drawn beside two different endings it
-   writes nothing, exits non-zero and names both endings. With `--dry-run` it writes nothing. With a committed table it keeps
-   every icon the table has.
-7. On Windows, `tier-icons` without `--font-set` refuses, as `description-font` does.
-8. `.venv\Scripts\pytest` passes, `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
+New behaviour:
+
+1. `leafpeek/tables/tier-icons/` holds exactly four crops, each 18 x 16; pasted into a slot's fingerprint part each gives its
+   table fingerprint (Lesser `0255e2739811e37c`, Intermediate `3cb8aa807af1b781`, Greater `300c00f90de4636f`, Chaos
+   `89475af393cad2ab`), and the sold rule gives `1bf48ef904801fbc`, `810d59d04c8da053`, `de6374fdd91c0a77` and
+   `19c229d4f69c9e11`. The three sold ones seen are pinned in the test as observed values. Every icon entry has `from`, and
+   the table's `about` has source, date and game build.
+2. Committed real rows read with their tier: "Overall Armor DEX Scroll:..." (copper red, for sale) as "Overall Armor DEX
+   Scroll: Intermediate" with its ID, count 1, 450,000; "Earring Crit. Damage Scr..." (dark grey) as "...: Chaos"; "Overall
+   Armor LUK Scroll:..." (blue grey) as "...: Lesser"; "Staff Magic Attack Scroll:..." (gold) as "...: Greater"; sold "Overall
+   Armor INT Scroll:..." as "...: Lesser", sold; sold "Overall Armor LUK Scroll:..." as "...: Greater", sold.
+3. All 45 measured rows: a committed list of the 45 (recording, frame, row, expected name; no crop) is checked against the
+   owner's recordings where present (`owner_data`), and the committed crops of criterion 2 stand for it everywhere.
+4. A newly named row reaches the Market Analyzer: the reading of a window holding the committed DEX row, shown to the plugin
+   through the test `Game` of `tests/test_market_analyzer.py`, is stored as a listing of "Overall Armor DEX Scroll:
+   Intermediate" with its ID and 450,000; a later picture with the same row sold (its icon by the rule) counts one sale.
+5. `items.shown_anywhere("Overall Armor DEX Scroll:...", icon)` gives Intermediate for the Intermediate icon and for the sold
+   Intermediate icon; None for an unknown icon; and None when a test table makes two candidates share the icon's tier, when a
+   candidate of another kind begins with the shown text, or for a "base: ending" family outside the four tiers ("Black Sack:...",
+   any icon).
+6. The Mac's three rows read as named in the Measurement; `ROWS` in `tests/test_player_shop.py` is updated to expect them.
+
+Must not change (regression guards, passing before and after; kept in their own test functions):
+
+7. A covered icon leaves the row unread: the pointer's hand (`tests/fixtures/pointer-hand.png`, filled white as in
+   `tests/test_shop_covers.py` `white_hand`, and the real hand's piece of `row-2-hand-over-price-end.png`) and the description's
+   part of `row-3-description-over-row-end.png`, pasted over the DEX row's icon wherever it overlaps the fingerprint part, give
+   None or the Intermediate name, never another name.
+8. A whole name, and a shortened one only one name fits, read as before whatever icon is in the slot (another tier's
+   included): the `tests/fixtures/windows/shop-covers` rows read as `CROPS` there says.
+9. Every other row of `ROWS` reads as before.
+10. `.venv\Scripts\pytest` passes, `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
 
 ## Risks
 
-- **An icon not learned yet** (the sold Lesser and Chaos icons today, or any icon whose pixels differ on another machine):
-  the row stays dropped, as now. It is never given another name: an unknown fingerprint names nothing, and a known one names a
-  row only when exactly one candidate has its ending.
-- **A wrong label.** A row whose text the reader misreads into another tier's name could teach an icon the wrong ending; the
-  two-names rule and the two-endings refusal guard it, as for the bold letters. The measurement had no disagreement in 102 rows.
-- **A cover over the icon only.** The pointer over the icon changes its fingerprint, so the row stays dropped (or, in
-  learning, adds an icon seen with one name, never written).
-- **One icon, one tier.** Settled for the DEX scroll: the Greater listing (gold icon) and the Intermediate one (copper red)
-  were different rows, and each description, where seen, agrees with its icon. An icon shared by two tiers would make the
-  tool refuse to write (two endings for one icon), never a wrong name.
+- **An icon shared with an unseen kind's other tier.** If some kind's Chaos scroll had the Greater picture, its shortened row
+  would be named Greater, a wrong name. Seen: 16 of 52 kinds on Windows with their tier's icon, and 8 more on the Mac's
+  captures (by the Mac session's report); no icon was seen with two tiers. The rule cannot catch it, so the plan has an
+  audit of every scroll's picture (step 7), waiting for the owner's approval to download OSMS's item pictures (an audit only,
+  never the fingerprint source).
+- **A game update** that redraws the icons gives unknown fingerprints: the rows are dropped again, never misnamed. The table's
+  game build says what was checked.
+- **The sold rule** is exact on three tiers' pairs; the sold Chaos icon is computed from values all seen in those pairs but no
+  sold Chaos row has been seen. If it is wrong, a sold Chaos row stays dropped.
+- **A cover over the icon only.** The row stays dropped (criterion 7).
 - **Selected or lit rows.** No picture shows a player-shop row lit or chosen; if the game tints the slot then, its fingerprint
   differs and the row stays dropped.
-- **The Mac.** The icons were measured on Windows only. If the Mac's capture gives the same pixels (as `pictures.json`
-  assumes for items), the table works there too; if not, the Mac learns its own fingerprints with the same tool, and until then
-  its rows stay dropped.
+- **Order with the scroll-price item.** This item lands first. The scroll-price item updates the tables (2,353 to 2,451 records;
+  208 to 218 scrolls, two of which share a name) and then re-runs this item's dropped-row check (criterion 3) and criterion 5.
+  A new scroll that shares a kind's beginning but is not one of the four tiers, or two scrolls sharing a name, make that kind's
+  rows fall back to None under rule 1 until checked.
+
+## Changes after review round 1
+
+- Dropped the `tier-icons` command, its capability and its docs (it would learn from the reader's own icon naming).
+- The sold icons are computed by an exact rule; only four for-sale crops are committed.
+- The rule applies to the four scroll tiers only, not to any "base: ending" family.
+- The Mac's three rows in `ROWS` are the Mac's real-pixel check; the deferred Mac dry run and the Mac gap are gone.
+- Criteria for Chaos and Lesser rows, the 45 rows, the Market Analyzer's storage and realistic covers; regression guards apart.
+- Provenance in the table; the shared-icon risk with its evidence and an audit step; the NPC-shop wording; section 11 for the
+  records; the order with the scroll-price item.
