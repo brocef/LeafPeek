@@ -5,7 +5,8 @@
     "529": "_box_touches_edge is False: along the row 3 above the dot, the box's colour ends at x 1277 of 1280. why_no_line: no row or slot under the mouse shows its text.",
     "721": "_box_touches_edge is False (the colour ends at x 1277 of 1280), and name_line gives Mithril Maul, the wrong row: the description is of Sky Sneak Pants.",
     "129": "name_line gives Pure Water, the description's own item.",
-    "130": "name_line gives Unagi while the description is still of Pure Water: the description lags one frame behind the row under the mouse."
+    "130": "name_line gives Unagi while the description is still of Pure Water: the description lags one frame behind the row under the mouse.",
+    "624": "_box_touches_edge is False although the box's bottom is at about y 716 of 720: the pointer covers the column x-5 that measures the bottom, at about y 418, so the box's colour seems to end there. name_line gives Blue Bamboo Hat, the wrong row: the description is of Red Sauna Robe. The worn item's description beside it (Dark Avenger) is not in the crops; it is not needed."
   },
   "crops": [
     {
@@ -17,7 +18,21 @@
       "height": 116,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the description box of Aquamarine Ore, pushed against the right edge"
+      "shows": "the description box of Aquamarine Ore, pushed against the right edge",
+      "painted": [
+        {
+          "x": 1074,
+          "y": 447,
+          "width": 44,
+          "height": 12,
+          "colour_bgr": [
+            132,
+            85,
+            83
+          ],
+          "why": "the owner's meso total, seen through the box"
+        }
+      ]
     },
     {
       "file": "721-box.png",
@@ -28,7 +43,8 @@
       "height": 225,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the description box of Sky Sneak Pants (F), pushed against the right edge"
+      "shows": "the description box of Sky Sneak Pants (F), pushed against the right edge",
+      "painted": []
     },
     {
       "file": "721-inventory-title.png",
@@ -39,7 +55,8 @@
       "height": 9,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the inventory's title, by which the inventory is found"
+      "shows": "the inventory's title, by which the inventory is found",
+      "painted": []
     },
     {
       "file": "721-slot.png",
@@ -50,7 +67,8 @@
       "height": 32,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the inventory slot under the point name_line takes as the mouse's (Mithril Maul)"
+      "shows": "the inventory slot under the point name_line takes as the mouse's (Mithril Maul)",
+      "painted": []
     },
     {
       "file": "129-box.png",
@@ -61,7 +79,8 @@
       "height": 116,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the description box of Pure Water"
+      "shows": "the description box of Pure Water",
+      "painted": []
     },
     {
       "file": "129-shop-coin.png",
@@ -72,7 +91,8 @@
       "height": 16,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the shop's coin, by which the shop is found"
+      "shows": "the shop's coin, by which the shop is found",
+      "painted": []
     },
     {
       "file": "129-shop-row.png",
@@ -83,7 +103,8 @@
       "height": 11,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the name line of the shop's sixth stock row (Pure Water), under the mouse"
+      "shows": "the name line of the shop's sixth stock row (Pure Water), under the mouse",
+      "painted": []
     },
     {
       "file": "130-box.png",
@@ -94,7 +115,8 @@
       "height": 116,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the description box, still of Pure Water"
+      "shows": "the description box, still of Pure Water",
+      "painted": []
     },
     {
       "file": "130-shop-coin.png",
@@ -105,7 +127,8 @@
       "height": 16,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the shop's coin, by which the shop is found"
+      "shows": "the shop's coin, by which the shop is found",
+      "painted": []
     },
     {
       "file": "130-shop-row.png",
@@ -116,7 +139,45 @@
       "height": 11,
       "frame_width": 1280,
       "frame_height": 720,
-      "shows": "the name line of the shop's sixth stock row, now Unagi after scrolling"
+      "shows": "the name line of the shop's sixth stock row, now Unagi after scrolling",
+      "painted": []
+    },
+    {
+      "file": "624-box.png",
+      "frame": 624,
+      "x": 656,
+      "y": 380,
+      "width": 237,
+      "height": 338,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the description box of Red Sauna Robe (F), pushed up against the bottom edge, with the pointer inside it over the column x-5",
+      "painted": []
+    },
+    {
+      "file": "624-shop-coin.png",
+      "frame": 624,
+      "x": 752,
+      "y": 237,
+      "width": 17,
+      "height": 16,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the shop's coin, by which the shop is found",
+      "painted": []
+    },
+    {
+      "file": "624-shop-row.png",
+      "frame": 624,
+      "x": 687,
+      "y": 344,
+      "width": 157,
+      "height": 11,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the name line of the second row of the player's own side of the shop (Blue Bamboo Hat), under the point name_line takes as the mouse's",
+      "painted": []
     }
-  ]
+  ],
+  "painted_note": "Every crop was looked at. Only the owner's meso total in 529-box.png is painted (see its `painted`); no crop shows a player's name or chat. The game's own pointer is left as it is."
 }
