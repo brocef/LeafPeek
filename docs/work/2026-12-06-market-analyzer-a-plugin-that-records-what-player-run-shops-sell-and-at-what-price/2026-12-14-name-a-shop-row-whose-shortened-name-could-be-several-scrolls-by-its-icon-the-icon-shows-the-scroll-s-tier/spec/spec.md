@@ -205,10 +205,10 @@ Must not change (regression guards, passing before and after; kept in their own 
 ## Risks
 
 - **An icon shared with an unseen kind's other tier.** If some kind's Chaos scroll had the Greater picture, its shortened row
-  would be named Greater, a wrong name. Seen: 16 of 52 kinds on Windows with their tier's icon, and 8 more on the Mac's
-  captures (by the Mac session's report); no icon was seen with two tiers. The rule cannot catch it, so the plan has an
-  audit of every scroll's picture (step 7), waiting for the owner's approval to download OSMS's item pictures (an audit only,
-  never the fingerprint source).
+  would be named Greater, a wrong name. Checked on 2026-12-14 (plan step 7, with the owner's approval): OSMS's pictures of
+  all 218 IDs of the 208 equipment scrolls fall into exactly four pictures, one per tier, each holding all 52 kinds; no
+  picture is shared by two tiers and no tier has two. Seen in play as well: 16 of 52 kinds on Windows and 8 more on the
+  Mac. The risk left is a game update that changes this, which gives unknown fingerprints (below).
 - **A game update** that redraws the icons gives unknown fingerprints: the rows are dropped again, never misnamed. The table's
   game build says what was checked.
 - **The sold rule** is exact on three tiers' pairs; the sold Chaos icon is computed from values all seen in those pairs but no

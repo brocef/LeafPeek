@@ -74,12 +74,11 @@ seller: only a row's item name, price and icon, or an icon's fingerprint part. T
 6. **Records** (Documentation Sync below), then `.venv\Scripts\pytest`, `.venv\Scripts\leafpeek check-rules leafpeek/` (exit 0)
    and `tcw validate` (0 errors).
 
-7. **Audit of every scroll's picture: waits for the owner's approval to download.** Not run until the owner approves in chat.
-   Then a scratch script downloads `osmsdataexplorer.com/data/current/images/items/<id>.png` for the 208 equipment scrolls' IDs
-   (from `items.json`) into the scratch folder, groups them by exact pixels, and reports whether they fall into exactly four
-   pictures, one per tier (the 10 names with two IDs counted per ID). The images are never committed and never the source of a
-   fingerprint. The result goes into a comment on this item and the spec's Risks; a kind whose picture is not its tier's is
-   excluded from rule 1 in `items.py`, with a test. If the owner declines, the risk stays as written.
+7. **Audit of every scroll's picture: done, 2026-12-14, with the owner's approval.** A scratch script downloaded
+   `osmsdataexplorer.com/data/current/images/items/<8-digit id>.png` for all 218 IDs of the 208 equipment scrolls (10 Lesser
+   names have two IDs) and grouped them by decoded pixels: exactly four pictures, one per tier, each holding all 52 kinds
+   (Lesser 62 IDs, the others 52 each); none failed. The images were deleted and never committed, and are not the source of
+   any fingerprint. No kind is excluded from rule 1.
 
 ## Documentation Sync
 
@@ -102,4 +101,3 @@ Not covered by tests:
 - The owner's next player-shop visits with such rows read with the icon's tier (QA plan scenarios 1 and 2), and the Market
   Analyzer then lists overall armor stat scrolls.
 - The Mac's three `ROWS` rows: the Mac session runs `tests/test_player_shop.py` there.
-- The audit (step 7), when the owner approves.
