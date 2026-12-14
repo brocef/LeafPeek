@@ -13,7 +13,7 @@ from functools import cache
 import numpy as np
 
 from leafpeek.builtin.gain_messages import font, with_capital_i
-from leafpeek.engine.find import Finder
+from leafpeek.engine.find import Finder, _packed
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 from leafpeek.tables import items
@@ -32,6 +32,9 @@ LINE = range(112, 190)  # rows in which the white line can be, below "Untradable
 REQUIREMENTS, ROW, NUMBER = ("level", "str", "dex", "int", "luk", "fame"), (-96, 12), (142, 165)  # rows above the line, and where the numbers are
 JOBS = {"beginner": (8, 46), "warrior": (57, 96), "magician": (102, 145), "bowman": (149, 190), "thief": (195, 222)}
 STATS, PITCH, HEIGHT = 11, 16, 11  # the first stat below the line
+JOB_ROWS = (-16, -9)  # the jobs row, above the line
+MARK = (4, 4, 7)  # the mark before each stat: its row below the stat's top, and its first and last columns (the last not included)
+MOST_BOXES = 8  # a picture in which more places than this look like a box without its dot is not one the game drew: none is taken
 # Some bold letters look alike, so these texts are compared with a list. One that is missing here is read as None.
 TYPES = {"Hat", "Top", "Bottom", "Outfit", "Shoes", "Gloves", "Cape", "Shield", "Earrings", "Claw", "Dagger", "Bow", "Crossbow", "Wand", "Staff", "Spear", "Polearm",
          *(f"{hands}-handed {weapon}" for hands in ("One", "Two") for weapon in ("Sword", "Axe", "Blunt Weapon"))}
@@ -182,10 +185,10 @@ def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
         return None
     line = LINE.start + int(np.argmax(white))
     requirements = [_requirement(area[line + ROW[0] + ROW[1] * i:line + ROW[0] + ROW[1] * i + 7, NUMBER[0]:NUMBER[1]]) for i in range(len(REQUIREMENTS))]
-    jobs = _jobs(area[line - 16:line - 9])
+    jobs = _jobs(area[line + JOB_ROWS[0]:line + JOB_ROWS[1]])
     lines = []
     top = line + STATS
-    while top + HEIGHT <= area.shape[0] and _is(area[top + 4, 4:7], CAN).all():  # the mark before each stat
+    while top + HEIGHT <= area.shape[0] and _is(area[top + MARK[0], MARK[1]:MARK[2]], CAN).all():  # the mark before each stat
         lines.append(_line(area[top:top + HEIGHT, 8:WIDTH]))
         top += PITCH
     if None in lines or None in requirements or jobs is None:
@@ -198,27 +201,47 @@ def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
 
 
 @cache
-def _white_line_finder() -> Finder:
-    """The white line below an equipment description's jobs, with the mark before its first stat: only those pixels count. The
-    finder compares its rarest colours first, so the mark's three pixels rule out nearly every place before any white is
-    compared. A search for the white line alone would be far too slow: a white area holds thousands of such rows."""
-    picture = np.zeros((STATS + 5, WIDTH, 3), np.uint8)
-    only = np.zeros(picture.shape[:2], bool)
-    picture[0], only[0] = WHITE, True
-    picture[STATS + 4, 4:7], only[STATS + 4, 4:7] = CAN, True
-    return Finder(picture, only)
+def _packed_colours() -> tuple[int, int]:
+    """WHITE and CAN as `_packed` gives them: one number per pixel."""
+    white, can = _packed(np.array([[WHITE, CAN]], np.uint8))[0]
+    return int(white), int(can)
 
 
 def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]]:
     """The left edge and the white line's row of every equipment description, found by its own parts, not by its dot: the
     line of exactly WIDTH white pixels, the jobs row above it and the first stat's mark below it, all opaque and of exact
-    colours (the box's frame is see-through and has no colour of its own). Nothing is read from what this finds."""
-    found = []
-    for x, y in _white_line_finder().places(pixels):
-        ends = [pixels[y, end] for end in (x - 1, x + WIDTH) if 0 <= end < pixels.shape[1]]
-        if y >= 16 and not any((end == WHITE).all() for end in ends) and _jobs(pixels[y - 16:y - 9, x:x + WIDTH]) is not None:
-            found.append((x, y))
-    return found
+    colours (the box's frame is see-through and has no colour of its own). Nothing is read from what this finds.
+
+    The mark's first pixel is the rarest colour, so it and the line's first pixel rule out nearly every place at once (a search
+    for the white line alone would be far too slow: a white area holds thousands of such rows). The line's two ends come next:
+    on a picture full of long white rows, they rule out every place. Then a running count of white pixels along each row that
+    is left says whether the whole line is white, without comparing it place by place. Every step is one pass over the picture
+    at most, and only MOST_BOXES places reach the jobs row, so the cost is bounded on any picture. The picture is packed as
+    `Finder` packs it; `_dot` has packed it already."""
+    packed = _packed(pixels)
+    white, can = _packed_colours()
+    height, width = packed.shape
+    mark, top = STATS + MARK[0], -JOB_ROWS[0]  # the mark's row below the line, and the first row the line can be in
+    rows, columns = height - mark - top, width - WIDTH + 1
+    if rows <= 0 or columns <= 0:
+        return []
+    possible = packed[top + mark:top + mark + rows, MARK[1]:MARK[1] + columns] == can
+    possible &= packed[top:top + rows, :columns] == white
+    ys, xs = np.divmod(np.flatnonzero(possible), columns)  # far quicker than np.nonzero on a whole picture
+    ys += top
+    left = (xs == 0) | (packed[ys, np.maximum(xs - 1, 0)] != white)
+    right = (xs + WIDTH == width) | (packed[ys, np.minimum(xs + WIDTH, width - 1)] != white)
+    ys, xs = ys[left & right], xs[left & right]
+    lines = np.unique(ys)
+    whites = np.zeros((len(lines), width + 1), np.int32)  # how many white pixels each row has before each column
+    np.cumsum(packed[lines] == white, axis=1, out=whites[:, 1:])
+    row = np.searchsorted(lines, ys)
+    line = whites[row, xs + WIDTH] - whites[row, xs] == WIDTH
+    marks = (packed[ys[:, None] + mark, xs[:, None] + np.arange(MARK[1], MARK[2])] == can).all(axis=1)
+    ys, xs = ys[line & marks], xs[line & marks]
+    if len(ys) > MOST_BOXES:
+        return []
+    return [(int(x), int(y)) for x, y in zip(xs, ys) if _jobs(pixels[y + JOB_ROWS[0]:y + JOB_ROWS[1], x:x + WIDTH]) is not None]
 
 
 def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
@@ -227,7 +250,10 @@ def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
 
 
 def _line_left(pixels: np.ndarray, x: int, y: int) -> bool:
-    """Whether there is another description there, whose dot is covered. The one that was found is then the worn item, not the one under the mouse."""
+    """Whether there is another description there, whose dot is covered. The one that was found is then the worn item, not the one under the mouse.
+    `_white_line_boxes` finds most covered equipment boxes by their jobs row and stat mark; this check, which needs the white
+    line alone, is kept for the dotless boxes it cannot find: those whose jobs row or first stat's mark is hidden too, by the
+    pointer or below the picture's edge, while the worn item's box beside them still shows its dot."""
     if x < 1:
         return False
     rows = _is(pixels[max(0, y + LINE.start - OWNER):y + LINE.stop, x - 1:x + WIDTH + 1], WHITE)
