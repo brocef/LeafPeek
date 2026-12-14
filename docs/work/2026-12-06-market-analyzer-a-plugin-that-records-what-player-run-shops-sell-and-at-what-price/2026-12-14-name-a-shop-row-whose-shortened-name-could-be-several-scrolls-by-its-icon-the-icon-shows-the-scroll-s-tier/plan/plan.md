@@ -124,5 +124,5 @@ Not covered by tests:
   bold letters read or by eye (QA plan scenarios 1 and 2), and that the Market Analyzer then lists overall armor stat scrolls.
 - Whether the Mac's capture gives the same fingerprints: the Mac session runs `leafpeek tier-icons --dry-run` over a Mac
   recording with scroll rows and reports whether its icons match the table.
-- The Overall Armor DEX row the request remembers as Greater reads Intermediate from its icon; the owner confirms by pointing at
-  such a row in play.
+- Settled: the Overall Armor DEX row the request names as Greater was a different listing (29,888, gold icon, its description
+  "Greater"); the 450,000 row in report-item-20261214-081847 is Intermediate (copper red). Both fit the tier colours.
