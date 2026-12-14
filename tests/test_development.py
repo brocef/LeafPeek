@@ -410,6 +410,8 @@ def test_no_button_text_is_used_twice_in_any_state_of_the_panel(tmp_path):
     states.append(panel.rows(7.0))
     press(states[-1], "Yes, Discard").action()
     states.append(panel.rows(7.0))
+    panel.tick(67.0)  # no answer: the discard is given up
+    states.append(panel.rows(67.0))
     assert ["Discard Last", "Yes, Discard"] == [b for b in ("Discard Last", "Yes, Discard") if any(b in buttons(r) for r in states)]
     for rows in states:
         assert len(buttons(rows)) == len(set(buttons(rows)))
@@ -660,6 +662,201 @@ def test_a_late_discard_answer_changes_no_state(tmp_path):
     rows = panel.rows(1.0)
     assert texts(rows)[-1] == "discarded a-1: 0 of 5 now" and "Capture" in buttons(rows)
 
+
+
+# Answers end only their own waiting state, and each waiting state ends by itself (docs/recordings.md, "Collection tasks")
+
+NO_DELAY = CAPTURE.replace("delay: 5\n", "")
+
+
+def test_a_report_answer_leaves_an_open_menu_as_it_is(tmp_path):
+    """Criterion 8: an answer for a report of an earlier run of the plugin."""
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    panel.send = lambda m: None
+    panel.tick(100.0)
+    press(panel.rows(100.0), "Report").action()
+    press(panel.rows(100.0), "Unrecognized element").action()
+    answer(panel, "report", "saved", "", "", 101.0, "saved the report")
+    assert panel.menu.level == "kinds" and texts(panel.rows(101.0))[-1] == "saved the report"
+    press(panel.rows(101.0), "Level").action()
+    due = panel.menu.due
+    answer(panel, "report", "failed", "", "", 102.0, "it failed")
+    assert (panel.menu.level, panel.menu.due) == ("counting", due)
+    assert texts(panel.rows(102.0))[0].startswith("Report (Level) in") and texts(panel.rows(102.0))[-1] == "it failed"
+
+
+def test_a_recording_answer_for_another_task_leaves_the_recording(tmp_path):
+    """Criterion 9."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", RECORDING))
+    panel.send, panel.now = (lambda m: None), 0.0
+    press(panel.rows(0.0), "Start Recording").action()
+    answer(panel, "record", "started", "a", "a-1", 1.0)
+    answer(panel, "record", "saved", "b", "b-1", 2.0, "saved b-1")
+    rows = panel.rows(3.0)
+    assert (panel.recording, panel.since) == ("a", 1.0) and "Stop Recording" in buttons(rows)
+    assert any(text.startswith("recording 0:02 of 2:00") for text in texts(rows))
+
+
+def test_a_started_answer_while_nothing_records_sets_nothing(tmp_path):
+    """Criterion 9."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING))
+    panel.send, panel.now = (lambda m: None), 0.0
+    answer(panel, "record", "started", "a", "a-1", 1.0, "recording a-1")
+    assert (panel.recording, panel.since) == (None, None) and "Start Recording" in buttons(panel.rows(1.0))
+
+
+def test_a_discard_answer_for_another_result_leaves_discarding(tmp_path):
+    """Criterion 10."""
+    panel, _ = discard_panel(tmp_path)
+    result(tmp_path / "results", "a", "a-2")
+    panel._recount("a")
+    press(panel.rows(0.0), "Discard Last").action()
+    press(panel.rows(0.0), "Yes, Discard").action()
+    answer(panel, "discard", "discarded", "a", "a-1", 1.0, "discarded a-1")
+    assert panel.discarding == "a-2" and "Discarding a-2…" in texts(panel.rows(1.0))
+
+
+def test_discard_last_stays_hidden_on_each_task_with_a_capture_being_written(tmp_path):
+    """Criterion 1: captures with no countdown on two tasks, one after the other."""
+    results = tmp_path / "results"
+    result(results, "a", "a-1")
+    result(results, "b", "b-1")
+    panel = panel_of(tmp_path, ("a.yaml", NO_DELAY), ("b.yaml", NO_DELAY), results=results)
+    panel.send, panel.now = (lambda m: None), 0.0
+    press(panel.rows(0.0), "Capture").action()
+    panel.next()
+    assert "Discard Last" in buttons(panel.rows(0.0))
+    press(panel.rows(0.0), "Capture").action()
+    assert "Discard Last" not in buttons(panel.rows(0.0))
+    panel.previous()
+    assert panel.task.id == "a" and "Discard Last" not in buttons(panel.rows(0.0))
+    answer(panel, "capture", "saved", "a", "a-2", 1.0)
+    assert "Discard Last" in buttons(panel.rows(1.0))
+    panel.next()
+    assert "Discard Last" not in buttons(panel.rows(1.0))
+
+
+def given_up(rows, start):
+    """The answer row, which is red and begins with `start`."""
+    assert texts(rows)[-1].startswith(start), texts(rows)[-1]
+    assert rows[-1].colour == tasks.RED
+    return texts(rows)[-1]
+
+
+def test_a_capture_with_no_answer_gives_discard_last_back_after_30_seconds(tmp_path):
+    """Criterion 2."""
+    panel, _ = discard_panel(tmp_path)
+    panel.tick(10.0)
+    press(panel.rows(10.0), "Capture").action()
+    panel.tick(39.9)
+    assert "Discard Last" not in buttons(panel.rows(39.9))
+    panel.tick(40.0)
+    rows = panel.rows(40.0)
+    assert "Discard Last" in buttons(rows) and panel.capturing == {}
+    assert given_up(rows, "No answer from LeafPeek about the capture for a") == (
+        "No answer from LeafPeek about the capture for a after 30 seconds; check the core's log")
+
+
+def test_a_recording_that_never_starts_is_given_up_after_30_seconds(tmp_path):
+    """Criterion 3."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", RECORDING))
+    panel.send = lambda m: None
+    panel.tick(5.0)
+    press(panel.rows(5.0), "Start Recording").action()
+    panel.tick(34.9)
+    assert "starting the recording Stop Recording" in texts(panel.rows(34.9))
+    panel.tick(35.0)
+    rows = panel.rows(35.0)
+    assert "Start Recording" in buttons(rows) and "Next" in buttons(rows) and "starting the recording Stop Recording" not in texts(rows)
+    given_up(rows, "No answer from LeafPeek after 30 seconds: the recording may not have started")
+
+
+@pytest.mark.parametrize(("seconds", "limit", "minutes"), [(60, 180.0, "2 minutes"), (300, 600.0, "5 minutes")])
+def test_a_recording_is_waited_for_until_its_longest_time_and_as_long_again(tmp_path, seconds, limit, minutes):
+    """Criterion 4: at least 2 minutes after its longest time, and at least as long again as the recording."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING + f"seconds: {seconds}\n"))
+    panel.send = lambda m: None
+    panel.tick(5.0)
+    press(panel.rows(5.0), "Start Recording").action()
+    answer(panel, "record", "started", "a", "a-1", 10.0)
+    panel.tick(10.0 + limit - 0.1)
+    assert "Stop Recording" in buttons(panel.rows(10.0 + limit - 0.1))
+    panel.tick(10.0 + limit)
+    rows = panel.rows(10.0 + limit)
+    assert "Start Recording" in buttons(rows) and "Stop Recording" not in buttons(rows)
+    assert f"for a {minutes} after its longest time" in given_up(rows, "No answer from LeafPeek about the recording")
+
+
+def test_a_report_with_no_answer_is_given_up_after_60_seconds(tmp_path):
+    """Criterion 5."""
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE))
+    panel.send = lambda m: None
+    choose(panel, "Level", 100.0)
+    panel.tick(105.0)
+    panel.tick(164.9)
+    assert texts(panel.rows(164.9))[0] == "Saving the report…"
+    panel.tick(165.0)
+    rows = panel.rows(165.0)
+    assert texts(rows)[0] == "Report" and "Capture" in buttons(rows)
+    given_up(rows, "No answer from LeafPeek about the report after 60 seconds")
+
+
+def test_a_discard_with_no_answer_is_given_up_after_60_seconds(tmp_path):
+    """Criterion 6."""
+    results = tmp_path / "results"
+    result(results, "a", "a-1")
+    panel = panel_of(tmp_path, ("a.yaml", NO_DELAY), ("b.yaml", NO_DELAY), results=results)
+    panel.send = lambda m: None
+    panel.tick(10.0)
+    press(panel.rows(10.0), "Discard Last").action()
+    press(panel.rows(10.0), "Yes, Discard").action()
+    panel.tick(69.9)
+    assert "Discarding a-1…" in texts(panel.rows(69.9))
+    panel.tick(70.0)
+    rows = panel.rows(70.0)
+    assert buttons(rows) == ["Report", "Previous", "Next", "Capture", "Discard Last"]
+    assert given_up(rows, "No answer from LeafPeek about discarding a-1 after 60 seconds") == (
+        "No answer from LeafPeek about discarding a-1 after 60 seconds; check the core's log and tasks/a/discarded/ in the data "
+        "folder")
+
+
+def waiting(panel):
+    return ({k: list(v) for k, v in panel.capturing.items()}, panel.recording, panel.since, panel.discarding, panel.menu.level)
+
+
+@pytest.mark.parametrize("kind", ["capture", "record", "report", "discard"])
+def test_a_late_answer_after_giving_up_is_shown_and_counted(tmp_path, kind):
+    """Criterion 7."""
+    results = tmp_path / "results"
+    result(results, "a", "a-1")
+    text = RECORDING if kind == "record" else NO_DELAY
+    panel = panel_of(tmp_path, ("a.yaml", text), results=results)
+    panel.send = lambda m: None
+    panel.tick(0.0)
+    if kind == "capture":
+        press(panel.rows(0.0), "Capture").action()
+    elif kind == "record":
+        press(panel.rows(0.0), "Start Recording").action()
+    elif kind == "report":
+        choose(panel, "Level", 0.0)
+        panel.tick(5.0)
+    else:
+        press(panel.rows(0.0), "Discard Last").action()
+        press(panel.rows(0.0), "Yes, Discard").action()
+    panel.tick(1000.0)
+    before = waiting(panel)
+    assert before == ({}, None, None, None, "closed")
+    if kind == "discard":
+        (results / "a" / "discarded").mkdir()
+        (results / "a" / "a-1").rename(results / "a" / "discarded" / "a-1")
+        answer(panel, "discard", "discarded", "a", "a-1", 1001.0, "the late answer")
+    elif kind == "report":
+        answer(panel, "report", "saved", "", "", 1001.0, "the late answer")
+    else:
+        result(results, "a", "a-2")
+        answer(panel, kind, "saved", "a", "a-2", 1001.0, "the late answer")
+    assert waiting(panel) == before and texts(panel.rows(1001.0))[-1] == "the late answer"
+    assert panel.counts["a"] == {"capture": 2, "record": 2, "report": 1, "discard": 0}[kind]
 
 def test_the_panel_counts_result_folders_with_no_task_file(tmp_path):
     results = tmp_path / "results"

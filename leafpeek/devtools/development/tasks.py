@@ -20,6 +20,12 @@ from leafpeek.plugin import Button, Row
 
 GREEN, RED, USUAL = "#60d060", "#ff5050", "#ffe060"
 SHOWN = 10.0  # seconds for which the last answer is shown
+# How long each answer from the host is waited for, on the clock of `state.time`, before the panel gives up (spec decision 1)
+CAPTURE_WAIT = 30.0  # seconds a capture's answer is waited for
+START_WAIT = 30.0  # seconds from Start Recording to the host's `started`
+RECORDING_MARGIN = 120.0  # at least this many seconds after a recording's longest time its `saved` is waited for
+DISCARD_WAIT = 60.0  # seconds a discard's answer is waited for
+NO_ANSWER = "No answer from LeafPeek"  # how each red line of giving up begins
 FIELDS = {"title", "work", "kind", "platform", "amount", "seconds", "delay", "instructions"}
 KINDS = ("recording", "capture")
 PLATFORMS = ("mac", "windows", "any")  # which computer's pictures a task is for
@@ -178,9 +184,12 @@ class Panel:
         self.recording: str | None = None  # the task being recorded, from Start Recording until its answer
         self.since: float | None = None  # when it started, once the host said so
         self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
-        self.capturing: str | None = None  # the task whose capture was asked for and not yet answered: its result is being written
+        # Per task, when each capture not yet answered was asked for, oldest first: its result is being written.
+        self.capturing: dict[str, list[float]] = {}
         self.confirming: tuple[str, str] | None = None  # the result Discard Last would discard, and what it holds
         self.discarding: str | None = None  # the result asked to be discarded, until its answer
+        self.recording_until: float | None = None  # when the recording is given up: no `started`, or no `saved`, by then
+        self.discard_until: float | None = None  # when the discard is given up
         self.menu = Menu(lambda message: self.send(message), lambda: self.due is not None)
 
     @classmethod
@@ -244,7 +253,7 @@ class Panel:
     def _may_discard(self) -> bool:
         """The task shown has a result, and nothing is under way that it could be, or that a discard could disturb."""
         return (self.results is not None and bool(self.tasks) and self.last.get(self.task.id) is not None and not self.busy
-                and not self.menu.busy and self.capturing != self.task.id)
+                and not self.menu.busy and not self.capturing.get(self.task.id))
 
     def _discard_last(self) -> list[Button]:
         return [Button("Discard Last", self.ask_discard)] if self._may_discard() else []
@@ -261,7 +270,7 @@ class Panel:
     def discard(self) -> None:
         if self.confirming is not None and self.discarding is None:
             name, self.confirming = self.confirming[0], None
-            self.discarding = name
+            self.discarding, self.discard_until = name, self.now + DISCARD_WAIT
             self.send({"type": "collect", "kind": "discard", "task": self.task.id, "name": name, "amount": self.task.amount})
 
     def _recount(self, task: Any) -> None:
@@ -279,7 +288,7 @@ class Panel:
 
     def start(self) -> None:
         if self.recording is None and self.task.kind == "recording" and not self.menu.busy:
-            self.recording, self.since = self.task.id, None
+            self.recording, self.since, self.recording_until = self.task.id, None, self.now + START_WAIT
             self.send({"type": "collect", "task": self.task.id, "kind": "record", "seconds": self.task.seconds, "amount": self.task.amount})
 
     def stop(self) -> None:
@@ -292,42 +301,84 @@ class Panel:
         if self.task.delay:
             self.due = self.now + self.task.delay  # the countdown is the plugin's own, on the clock of state.time
         else:
-            self.capturing = self.task.id
-            self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
+            self._ask_capture()
+
+    def _ask_capture(self) -> None:
+        self.capturing.setdefault(self.task.id, []).append(self.now)
+        self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
 
     def cancel(self) -> None:
         self.due = None
 
     def tick(self, now: float) -> None:
-        """Takes the counted-down picture once it is due, and the counted-down report. Called with each new state."""
+        """Takes the counted-down picture once it is due, and the counted-down report, and gives up each wait for an answer
+        whose time has passed, saying so in red (spec decision 2). Called with each new state."""
         self.now = now
-        self.menu.tick(now)
+        report_given_up = self.menu.tick(now)
         if self.due is not None and now >= self.due:
             self.due = None
-            self.capturing = self.task.id
-            self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
+            self._ask_capture()
+        for task in list(self.capturing):
+            for _ in [at for at in self.capturing[task] if now >= at + CAPTURE_WAIT]:
+                self.capturing[task].pop(0)  # oldest first, so the ones given up are at the front
+                self.answer = (f"{NO_ANSWER} about the capture for {task} after {CAPTURE_WAIT:g} seconds; check the core's log", RED, now)
+            if not self.capturing[task]:
+                del self.capturing[task]
+        if self.recording is not None and self.recording_until is not None and now >= self.recording_until:
+            if self.since is None:
+                text = (f"{NO_ANSWER} after {START_WAIT:g} seconds: the recording may not have started; check the core's log, "
+                        "then try again")
+            else:
+                minutes = self._margin(self.recording) / 60
+                text = (f"{NO_ANSWER} about the recording for {self.recording} {minutes:g} minutes after its longest time; it may "
+                        "still be being saved, so check the core's log")
+            self.recording, self.since, self.recording_until = None, None, None
+            self.answer = (text, RED, now)
+        if self.discarding is not None and self.discard_until is not None and now >= self.discard_until:
+            name, task = self.discarding, self.discarding.rsplit("-", 1)[0]
+            self.discarding, self.discard_until = None, None
+            self.answer = (f"{NO_ANSWER} about discarding {name} after {DISCARD_WAIT:g} seconds; check the core's log and "
+                           f"tasks/{task}/discarded/ in the data folder", RED, now)
+        if report_given_up is not None:  # shown last, so it is the one shown if two give up at once
+            self.answer = (report_given_up, RED, now)
+
+    def _seconds(self, task: str) -> int:
+        """The longest a recording of the task lasts. It is always listed: Previous and Next are hidden while it records."""
+        return next((t.seconds for t in self.tasks if t.id == task), LONGEST)
+
+    def _margin(self, task: str) -> float:
+        """How long after a recording's longest time its `saved` is waited for: pictures queue with no limit while it runs,
+        so what is left to write can grow with its length (spec decision 1)."""
+        return max(RECORDING_MARGIN, float(self._seconds(task)))
 
     def answered(self, message: Mapping[str, Any], now: float) -> None:
-        """A `collected` from the host."""
+        """A `collected` from the host. Each answer ends only the waiting state it belongs to, matched by its kind, task and
+        name: an answer can reach a later run of the plugin than the one that asked. Every answer is shown."""
         kind, status, task = message.get("kind"), message.get("status"), message.get("task")
         if kind == "report":  # counts toward no task
-            self.menu.answered()
+            if self.menu.level == "saving":
+                self.menu.answered()
             self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)
             return
         if kind == "stop" and status == "refused":
             return  # the stop sent at start, with nothing left to end; or Stop pressed just as the recording ended by itself
         self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)
         if kind == "discard":  # also one that reaches a run of the plugin started since: it is shown and recounts
-            if status in ("discarded", "refused", "failed"):
-                self.discarding = None
+            if status in ("discarded", "refused", "failed") and message.get("name") == self.discarding:
+                self.discarding, self.discard_until = None, None
             self._recount(task)
             return
-        if kind == "capture" and status in ("saved", "failed", "refused") and task == self.capturing:
-            self.capturing = None
+        if kind == "capture" and status in ("saved", "failed", "refused") and isinstance(task, str) and self.capturing.get(task):
+            # Answers carry no request id: the oldest capture of the task is taken as answered (spec decision 4).
+            self.capturing[task].pop(0)
+            if not self.capturing[task]:
+                del self.capturing[task]
         if kind == "record" and status == "started":
-            self.since = now
-        elif kind == "record":
-            self.recording, self.since = None, None
+            if task == self.recording and self.since is None:
+                self.since = now
+                self.recording_until = now + self._seconds(task) + self._margin(task)
+        elif kind == "record" and task == self.recording:
+            self.recording, self.since, self.recording_until = None, None, None
         # A recording that failed part way keeps what was written before, and is counted when that holds a picture.
         if status in ("saved", "failed"):
             self._recount(task)

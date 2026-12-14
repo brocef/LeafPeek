@@ -76,7 +76,12 @@ says that where the pictures come from is not known.
 Beside Capture or Start Recording, **Discard Last** appears once the task has a result and nothing is under way (no countdown,
 recording, capture still being written, or report). It asks first, in a row such as `Discard shop-scrolling-2 (0:01, 12
 pictures)?` with **Yes, Discard** and **Keep**; Yes, Discard moves the task's newest result into `tasks/<id>/discarded/` in the
-data folder, where it no longer counts, and shows `Discarding <name>…` until LeafPeek answers. LeafPeek never deletes a result.
+data folder, where it no longer counts, and shows `Discarding <name>…` until LeafPeek answers. If LeafPeek does not answer in time (30 seconds for a capture or for a
+recording to start, the task's longest time, then as long again and at least 2 minutes more, for a running recording, 60
+seconds for a discard), the panel stops waiting, shows a red line beginning `No answer from LeafPeek` with what to check, and
+gives its buttons back; an answer that comes later is still shown and counted. An answer meant for an earlier run of the
+plugin is shown, and ends a wait of the current run only when it is for the same task and result (a report's, only while
+a report is being saved). LeafPeek never deletes a result.
 A row such as `Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)` counts the
 result folders left behind by finished tasks; it is worked out when the plugin starts, so it changes only when the plugin is
 turned off and on.
@@ -222,7 +227,7 @@ read from that same picture, for an agent to look into.
   element**, then what was not recognized: **Item**, **Map**, **Level**, **HP or MP**, **EXP**, **Mesos**, **Job**, **Name**,
   **Gain message** or **Something else**; **Back** goes up one level. A countdown of 5 seconds follows, with **Cancel**, to put
   the mouse where it should be (over an item, so its description shows). Then the panel says `Saving the report…`, and then
-  `saved report-<kind>-<time>: N values read, M not read`, or in red why it was refused or failed. While a report counts down
+  `saved report-<kind>-<time>: N values read, M not read`, or in red why it was refused or failed. With no answer within 60 seconds, the panel stops waiting and says so in red. While a report counts down
   or is being saved, the task's Capture and Start Recording wait; while a task capture counts down, Report does nothing.
 - **Where it is.** `reports/report-<about>-<YYYYMMDD>-<HHMMSS>/` in the data folder (`-2`, `-3` … for more in the same
   second), `<about>` the kind's id (`item`, `map`, `level`, `hp-mp`, `exp`, `mesos`, `job`, `name`, `gain`, `other`). It is a
