@@ -23,6 +23,9 @@ from leafpeek.tools import description_font
 
 CROPS = Path(__file__).parent / "fixtures" / "windows" / "bold14"
 NAMES = json.loads((CROPS / "names.json").read_text(encoding="utf-8"))
+# The letters learned so far, and the committed names they read: a run that loses a letter fails here.
+LEARNED = set(" .:CDEFLMSabcdeghilmnoprst")  # F, L, M, b and p: 2026-12-14, the first samples kept in play
+READ = {"Earring Crit. Damage Scroll: Chaos", "Leather", "Lollipop", "Meba"}
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
 
@@ -59,16 +62,20 @@ def test_each_crop_holds_only_its_line_s_ink_in_two_colours():
 
 
 def test_with_the_windows_letters_each_crop_reads_as_its_name_or_not_at_all(windows):
-    letters = set(Font.load("bold14").glyphs)
-    read = []
+    """Exactly the crops whose letters are all learned read, each as its name; every other one reads as nothing."""
+    assert set(READ) <= set(NAMES.values())
     for file, name in NAMES.items():
         found = d._name(around(description_font.ink_of(CROPS / file)))
-        if set(name) <= letters:
+        if name in READ:
             assert found is not None and found[0] == name, file
-            read.append(name)
         else:
             assert found is None, file  # a letter not learned yet leaves the name unread, never misread
-    assert "Earring Crit. Damage Scroll: Chaos" in read
+
+
+def test_every_letter_learned_so_far_is_in_the_overlay():
+    overlay = json.loads((TEMPLATES / "windows" / "bold14.json").read_text(encoding="utf-8"))
+    assert set(overlay["letters"]) == LEARNED
+    assert not LEARNED & set(overlay["left_out"])
 
 
 def test_with_the_shared_letters_no_crop_reads(crossover):
