@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Debugger overlay: keep drawing what was read before when the mouse covers
   it, from the game state'
-stage: spec
+stage: plan
 priority: medium
