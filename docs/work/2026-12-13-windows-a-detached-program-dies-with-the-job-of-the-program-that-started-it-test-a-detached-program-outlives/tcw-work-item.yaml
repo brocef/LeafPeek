@@ -2,5 +2,5 @@ tcw-version: 4.3.0
 title: 'Windows: a detached program dies with the job of the program that started
   it (test_a_detached_program_outlives_the_group_of_the_program_that_started_it fails
   most runs)'
-stage: review
+stage: qa
 priority: medium
