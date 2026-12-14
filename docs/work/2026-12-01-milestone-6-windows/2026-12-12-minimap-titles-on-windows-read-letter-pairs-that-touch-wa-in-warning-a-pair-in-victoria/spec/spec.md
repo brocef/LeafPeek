@@ -78,3 +78,7 @@ ink each, by learning each touching pair as one entry of two characters. The Mac
 - A pair learned from one picture could be wrong if the line's text was mislabelled: the sources are the recordings whose
   titles a person named (as part 4's), and the tool reports each pair learned with its source.
 - MOST (readings' limit) could be reached sooner with more entries: the survey's run found no line over it.
+- A single letter learned later with the same ink as a pair already held is not checked against that pair (a new pair is
+  checked against known letters, not the other way round). `alike` could then make the pair the group's head and `fitting`'s
+  per-character mapping would misalign. Not possible with Windows' letters seen so far (no single letter has a pair's ink);
+  noted at review (2026-12-13), not guarded.
