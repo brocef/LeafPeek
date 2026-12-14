@@ -323,6 +323,23 @@ does not have.
   shared files as before. `build_letters.py` draws with FreeType, which gives the shared letters even from Windows' own Arial
   (checked 2026-12-12). Its windows overlay would hold only the J, undoing the shared J's correction by hand, so do not run it
   for Windows: the differing letters are measured from pictures.
+- **The bold letters of descriptions' names** (`windows/bold14.json`) are learned by `leafpeek description-font` from
+  pictures that name their own item (the shop row or slot under the mouse; design section 9). Its sources are recordings,
+  captures, task results, report recordings and the samples folder; the committed name lines in
+  `tests/fixtures/windows/bold14/` are always read too, so every run solves the spacing from every line:
+
+  ```powershell
+  .venv\Scripts\leafpeek description-font --font-set windows --dry-run <data folder>\samples\bold14 report-item-...
+  ```
+
+  It prints the letters learned and, for each picture, the name taken or why not (no description, touching letters,
+  several fit, none fits, not in the table, no row under the mouse shows its text). Check each name taken against its
+  picture by eye, then run it without `--dry-run`, and add the name line of each new picture taken to the committed crops
+  (its white ink only, two colours, with its name in `names.json`).
+- **Samples kept in play.** In development mode on Windows, LeafPeek keeps in `samples/bold14/` in the data folder the name
+  line of each description it could not read whose item the row under the mouse names: a black-and-white picture of the
+  name's white ink and a JSON file with the row's text and the names it can be (at most 500; they stay until deleted). The
+  owner does nothing; after the owner plays, an agent runs `description-font` over that folder as above.
 - **A letter whose spacing was predicted** (from Windows' own drawing of Arial) rather than seen in a picture is marked
   `"predicted": true` in the overlay, until a picture shows it.
 - **Reading a recording** uses the letters of the computer it was made on (its header's `platform`). `--font-set` on

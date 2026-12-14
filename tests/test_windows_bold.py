@@ -115,3 +115,25 @@ def test_the_shared_set_still_reads_a_name_the_table_lacks(crossover):
     """Unchanged on the Mac: a single reading is taken even when the table lacks it."""
     drawn = d._bold(14).draw("Iron Oreo")
     assert d._name(around(drawn))[0] == "Iron Oreo"
+
+
+def test_a_space_the_set_learned_replaces_the_mac_s(tmp_path, monkeypatch, windows):
+    from leafpeek.engine import glyphs
+
+    folder = tmp_path / "templates"
+    (folder / "windows").mkdir(parents=True)
+    (folder / "bold14.json").write_bytes((TEMPLATES / "bold14.json").read_bytes())
+    overlay = {"letters": {" ": {"rows": [""] * 13, "before": 0, "after": 7}}, "left_out": []}
+    (folder / "windows" / "bold14.json").write_text(json.dumps(overlay), encoding="utf-8", newline="\n")
+    monkeypatch.setattr(glyphs, "TEMPLATES", folder)
+    glyphs.clear_caches()
+    try:
+        assert d._bold(14).glyphs[" "].after == 7 and d._bold(14).glyphs[" "].ink.shape == (13, 0)
+        assert "a b" in d._bold(14).texts(d._bold(14).draw("a b"))
+    finally:
+        glyphs.clear_caches()
+    token = extend._FONT_SET.set("crossover")
+    try:
+        assert d._bold(14).glyphs[" "].after == 4  # the shared file has no space: the Mac's
+    finally:
+        extend._FONT_SET.reset(token)

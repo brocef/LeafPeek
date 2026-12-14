@@ -248,3 +248,15 @@ def test_the_committed_crops_are_always_read(templates, tmp_path, capsys):
         (crops / f"{i}.json").unlink()
     assert run("--font-set", "windows", "--dry-run") == 0
     assert "taken: Iron Ore" in capsys.readouterr().out
+
+
+def test_each_group_s_smallest_before_is_0_so_that_every_seen_pair_reads():
+    """The free offset is not 0 at an arbitrary letter: a `before` below -1 would leave a seen pair unread (`Font.texts`)."""
+    truth = Font({c: Glyph(SHARED.glyphs[c].ink, before, after) for c, before, after in
+                  (("a", 0, -2), ("b", 3, 1), ("c", 0, 1), ("d", 0, 1))})
+    observed = {("a", "b"): {1}, ("c", "b"): {4}, ("c", "d"): {1}}
+    before, after, _ = df.spacing(observed, {})
+    assert min(before.values()) == 0
+    learned = _spaced(observed, {})
+    for text in ("ab", "cb", "cd"):
+        assert text in learned.texts(truth.draw(text)), text
