@@ -31,6 +31,7 @@ CAN, CANNOT = (0, 102, 255), (85, 102, 119)  # the jobs that can wear it, and th
 # Everything is relative to the left end of the white line and the top of the name.
 DOT_AT = (3, 2)
 NAME, WIDTH, GAP = 9, 224, 12  # where the name begins, the width of a description of equipment, and the empty columns that end a name
+NAME_HEIGHT = 13  # the rows of the bold name letters, in every font set
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
 REQUIREMENTS, ROW, NUMBER = ("level", "str", "dex", "int", "luk", "fame"), (-96, 12), (142, 165)  # rows above the line, and where the numbers are
@@ -77,9 +78,12 @@ def _dot() -> Finder:
 
 @per_set
 def _bold(size: int) -> Font:
+    """The bold letters with a space: the font set's own, when it learned one (the windows set's name letters), else the Mac's."""
     letters = Font.load(f"bold{size}")
-    letters.glyphs[" "] = Glyph(np.zeros((next(iter(letters.glyphs.values())).ink.shape[0], 0), bool), 0, {12: 3, 14: 4}[size])
-    return letters
+    height = next(iter(g for c, g in letters.glyphs.items() if c != " ")).ink.shape[0]
+    width = letters.glyphs[" "].after if " " in letters.glyphs else {12: 3, 14: 4}[size]
+    letters.glyphs[" "] = Glyph(np.zeros((height, 0), bool), 0, width)  # an empty row of a letters file is not read as bool
+    return Font(letters.glyphs)
 
 
 @per_set
@@ -128,14 +132,15 @@ def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> 
 
 def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
     """The name, its +N, the gender, and where the name ends."""
-    height = next(iter(_bold(14).glyphs.values())).ink.shape[0]
     for colour in (ORANGE, WHITE):
-        ink = _first_line(area, colour, height)
+        ink = _first_line(area, colour, NAME_HEIGHT)
         if ink is None:
             continue
         texts = _all(14, ink)
         if len(texts) > 1:  # a point and a comma look alike
             texts = tuple(t for t in texts if items.known(t))
+        if extend.font_set() == "windows":  # its letters are learned from few pictures: a misread name would be learned as a new item
+            texts = tuple(t for t in texts if items.known(re.sub(r" \((?:[FM]|\+\d+)\)", "", t)))
         found = re.fullmatch(r"(.+?)(?: \(([FM])\))?(?: \(\+(\d+)\))?", texts[0]) if len(texts) == 1 else None
         if found and (found[3] is not None) == (colour == ORANGE):
             return found[1], int(found[3] or 0), found[2], NAME + ink.shape[1]
@@ -252,7 +257,6 @@ class DescriptionReader(Reader):
 # development mode). Measured on the owner's Windows pictures of 2026-12-12 and -13: the mouse's point is this far from the
 # dot's corner, and the box is see-through, each colour of it about 0.3 of what is behind plus a dark blue.
 HOVERED = (-9, -38)
-NAME_HEIGHT = 13  # the rows of the bold name letters
 TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red at least and at most this
 EDGE = 2  # a box this near the frame's right or bottom edge may have been pushed there, away from the mouse
 
