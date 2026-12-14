@@ -1,6 +1,7 @@
 # Plan: Market Analyzer prices a scrolled item against the cost of scrolling a clean one
 
-Revised after review round 1 with the spec (`comments/20261214T142409Z.md`). The spec's decisions are numbered D1 to D8
+Revised after review round 1 with the spec (`comments/20261214T142409Z.md`), and again after round 2
+(`comments/20261214T145934Z.md`: steps 2, 3, 4, 5, 6, 7 and 8). The spec's decisions are numbered D1 to D8
 and its acceptance criteria C1 to C12. Each step leaves `.venv/bin/pytest`
 passing. The tables come first, since everything reads them; the solver next, alone and pure, so its exactness is settled
 before anything depends on it; then the verdict built on both; then the two places that show it, the command before the
@@ -39,17 +40,22 @@ round 1 had them, so the review comments still point at the right step.
     above 0; `tuc` present and not a whole number from 0 up; a standard stat not a whole number; a scroll whose `kind` has
     no equipment ID in the file, except 180 (pet equipment); two scrolls of one name with different `success`, `destroy`
     or `adds`.
-  - Every table's `about` gains `source_sha256`, the sum of the OSMS `items.json` it was made from (the item, map and
-    equipment tables alike).
+  - `generation(folder) -> str`: the sha256 of the lines `<name> <sha256 of its bytes>\n` for `meta.json` and each name in
+    `FILES`, sorted by name (D3); `build` computes it from the bytes it reads (the same bytes `check` compares with
+    `meta.json`), and every table's `about` gains `generation` (the item, map and equipment tables alike). A comment at
+    `FILES` says that a file the builder comes to read must be added there, so it joins the id.
   - `write` takes the three tables: it writes each to `<name>.new` beside its place; only when all three are written does
     it move them in, in the order items, maps, equipment; on any failure before the first move it removes the `.new`
     files and the committed tables are unchanged. A failure between moves is not undone (D3 says why it cannot be); the
-    loaders' sum check refuses the mix. `ABOUT["changes"]` for the new table says what is kept. `text` handles the two
+    loaders' generation check refuses the mix. `ABOUT["changes"]` for the new table says what is kept. `text` handles the two
     lists of the new table, one record per line.
 - `leafpeek/tables/equipment.json`: written by running the update after the code change, `--from` the OSMS folder the
   refresh item downloaded (so the same files as the committed item table).
-- `leafpeek/tables/equipment.py`: loads it once, and raises `ValueError` naming both sums when its `source_sha256`
-  differs from `items.json`'s. `of(name, gender=None, kind=None) -> tuple[Equipment, ...]` (every match; the caller
+- `leafpeek/tables/__init__.py`: `GENERATED = ("items.json", "maps.json", "equipment.json")` and a cached
+  `check_generation(folder=<the package's folder>)` (cached for the package's folder), which reads the `about` of all three and raises `ValueError` naming each file's `generation` (or
+  "none") when they are not all present and equal. `items._index`, `maps.table` and the equipment loader call it before
+  reading their own file, so whichever is loaded first, the check comes first.
+- `leafpeek/tables/equipment.py`: loads it once, after `check_generation()`. `of(name, gender=None, kind=None) -> tuple[Equipment, ...]` (every match; the caller
   refuses several that differ), `TYPE_KINDS`, the description's type to the ID's first three digits (Hat 100, Earrings
   103, Top 104, Outfit 105, Bottom 106, Shoes 107, Gloves 108, Shield 109, Cape 110, the weapons 130 to 147, each named),
   and `kind_of_type(type) -> int | None`, `scrolls_for(kind) -> tuple[Scroll, ...]` (one per name; the shared names
@@ -62,11 +68,15 @@ round 1 had them, so the review comments still point at the right step.
 - `tests/test_tables.py`: the fixture builds the equipment table with exactly the fields of D3; each refusal of C2 (each
   made by changing one record in a copy of the fixture) raises naming the record and leaves all three committed tables
   unchanged and no `.new` file behind; writing twice gives the same bytes; a failure made to happen between the second
-  and third move (a test replacing `Path.replace` for the third) leaves mixed tables that `equipment.py` refuses to load,
-  naming both sums.
+  and third move (a test replacing `Path.replace` for the third) leaves mixed tables that `check_generation` refuses,
+  naming each id; so does a map table of another generation beside matching item and equipment tables, and a table with
+  no `generation` (each written to a temporary folder given to `check_generation`);
+  changing one byte of each of `items.json`, `maps.json`, `cash_shop.json` and `meta.json` in a copy of the fixture (with
+  `meta.json`'s sums updated to match, so `check` passes) gives a different `generation`, and the same files give the same
+  one.
 - `tests/test_game_tables.py`: on the committed table, the values of C1; every scroll's `kind` but 180 has equipment;
   every `success` is 0.1, 0.6 or 1.0 and every `destroy` 0 or 0.5 (so a change in the game's data shows here); every
-  table's `source_sha256` is the same; C3: for each equipment description pinned in `tests/test_descriptions.py`,
+  table's `generation` is the same and `check_generation()` passes; C3: for each equipment description pinned in `tests/test_descriptions.py`,
   `total - added` equals the standard in `equipment.of(name, gender, kind_of_type(type))` for every stat, and the clean
   ones' enhancements equal `slots`; "Blue Moon" gives two records, and with kind 103 one; every type in
   `descriptions.TYPES` has a kind in `TYPE_KINDS`, and every kind in `TYPE_KINDS` has equipment in the table.
@@ -84,8 +94,11 @@ round 1 had them, so the review comments still point at the right step.
   - Then reachability (D5), with no C: a memoised recursion over (slots left, need) on successes only, which also keeps,
     for the all-success sequence it finds, the one with the smallest (clean + summed prices) / (product of success
     chances). No such sequence gives `Unreachable`.
-  - Then policy iteration exactly as D5: C0 that figure; memoised values with their slope in C, restart allowed everywhere
-    but the start; the next C = (clean + a) / (1 - s); if 1 - s < 1e-12, raise `RuntimeError` (a defect, D5). Stop when
+  - Then policy iteration exactly as D5: C0 that figure; for each state, memoised (a, q): the mesos spent before it
+    finishes or starts again, and the chance it finishes without starting again, q worked out directly by D5's recursion
+    (1 when nothing is needed; 0 for no slots left or a restart; p x q(success) + (1 - p) x (1 - d) x q(failure) for a
+    scroll), never as 1 minus a chance of starting again; restart allowed everywhere but the start; the next C =
+    (clean + a) / q at the start; if q is 0, raise `RuntimeError` (a defect, D5). No tolerance near 0. Stop when
     the policy at the start and every state it reaches repeats, or C changes by less than 1e-9 of itself; at most 100
     rounds (a guard; raise `RuntimeError` past it, which a test proves is not met on the cases below). A test also checks
     that every guess is at least the final answer (the guesses come down from above).
@@ -101,6 +114,10 @@ round 1 had them, so the review comments still point at the right step.
     (clean + 4 x price); need 4 with 3 slots and only +1 scrolls (`Unreachable`); Greater (+3) and Chaos (+4) only with 2
     slots, needs 7 and 8 reachable and 9 `Unreachable`; Chaos in one slot (1,100,000); Chaos in two slots with d 0.5
     (1,068,965.52 within 0.01) and with d 0 (1,052,631.58 within 0.01); the limit gives `TooMany`.
+  - The very unlikely item of D5 (one scroll: p 0.1, d 0, +3, price 1,000; clean 10,000; need 39; 13 slots): no error,
+    and the figure within 1e-9 of itself of (10,000 + 1,000 x (1 - 0.1^13) / 0.9) / 0.1^13 (about 1.111 x 10^17), and
+    first that scroll. A second test shows why: for that policy, 1 - (1 - q) in floating point differs from q by more
+    than 1e-5 of q, so a solver taking q as 1 - s could not pass the first.
   - Timing guard: the three-stat case of D5 with the scrolls and prices it names finishes in under 2 seconds.
 - Done when: C4 passes.
 
@@ -127,13 +144,13 @@ caller gives it the item's description fields and two price functions.
     `judgement` one of "more", "less", "about" (D7) and the ends a `Cost`, `Unreachable` or `TooMany`, `Missing(names)`,
     `CannotMake(lucky)` (the figure's target unreachable; the lucky end as information when reachable), `TooMany`,
     `Unmatched(why)`, `Clean`.
-  - `money(n)`: the forms of D7 ("9,500", "12k", "676k", "2.16M", "4.00M").
+  - `money(n)`: the forms of D7 ("9,500", "12k", "676k", "2.16M", "4.00M", and from 1,000M "1,234M").
   - `lines(verdict, width) -> list[str]` (the overlay's lines, broken between words to `width` letters) and
     `sentence(name, improved, verdict) -> str` (the panel row), word for word as D7.
 - `leafpeek/plugins/market_analyzer/prices.py`: `low(store, name, now, leave_out=None, days=7) -> Usual | None`, D6's lower
   quartile of each shop's newest listing, sharing `_newest_by_shop` with `usual`; `how` "lowest quarter of N shops".
-- `tests/test_scroll_verdict.py`: C5's cases; `money` on 9,500, 12,000, 675,700, 999,999 ("1.00M"), 2,162,633 and
-  3,999,999; the Blue Avenger verdict with the request's prices (dictionaries as the price functions) giving C6's lines
+- `tests/test_scroll_verdict.py`: C5's cases; `money` on 9,500, 12,000, 675,700, 999,999 ("1.00M"), 2,162,633,
+  3,999,999, 999,999,999 ("1,000M") and the very unlikely item's figure ("111,111,111,111M"); the Blue Avenger verdict with the request's prices (dictionaries as the price functions) giving C6's lines
   (broken at 37 letters) and sentence, the range 1.23M to 3.57M in the sentence only; the asking prices of C6 (3,999,999
   "more", 1,900,000 "less" with no "good deal" anywhere in the text, 2,300,000 "about"); one missing scroll giving
   `Missing` with its name and C7's line; an unpriced Chaos scroll giving the same figure as a table without Chaos and the
@@ -146,7 +163,11 @@ caller gives it the item's description fields and two price functions.
 
 ## Step 5: read the Market Analyzer's database without changing it (D7, command part; part of C9)
 
-- `leafpeek/plugins/market_analyzer/store.py`: `Store.read_only(path)`: opens `file:<path>?mode=ro` with `uri=True`, runs
+- `leafpeek/plugins/market_analyzer/store.py`: `Store.read_only(path)`. Before connecting, it reads the file's first 100
+  bytes with a plain `open(path, "rb")` (D7): an empty file raises `FileNotFoundError` (no database), a file shorter than
+  100 bytes raises `Damaged`, and bytes 18 and 19 other than 1 and 1 (WAL mode, or a later format) raise a new
+  `NotRollbackMode`, so a read-only connection never makes `-wal` or `-shm` files. Then it opens `file:<path>?mode=ro`
+  with `uri=True`, runs
   no `_check` page scan, no schema script, no added columns and no `update visits`. Raises `FileNotFoundError` when the
   file is missing (checked before connecting, so SQLite never makes one), and `Damaged` when a column its own queries read
   is missing: the read-only store checks `REQUIRED` and, for each column of `ADDED` (today `visits.own`), reads it as
@@ -158,9 +179,14 @@ caller gives it the item's description fields and two price functions.
 - `leafpeek/frames/data.py`: `chosen_data_folder(value, leafpeek, make=True)`, and `data_folder(make=True)`; with
   `make=False` the folder is resolved the same way but never made (a missing one is returned as it is; the caller checks).
   Its other callers are unchanged.
-- `tests/test_market_analyzer.py`: a store opened normally in one thread with a visit open, then `read_only` on the same
-  file: `listings` and `sales` read the same; the file's bytes and modification time do not change; the open visit is
-  still not finished. A database made with `SCHEMA` less `visits.own` reads, with `own` None, and its bytes are unchanged.
+- `tests/test_market_analyzer.py`: a helper `folder_state(folder)`, every file in the database's folder by name with its
+  bytes and modification time, taken before and after each case below and compared whole (so a file made, removed or
+  changed beside the database fails the test, not only a change to the database). A store opened normally in one thread
+  with a visit open, then `read_only` on the same file: `listings` and `sales` read the same; the folder is unchanged; the
+  open visit is still not finished. A database made with `SCHEMA` less `visits.own` reads, with `own` None, and its
+  folder is unchanged. A database switched to WAL mode by the test (`pragma journal_mode = wal`, closed, and its `-wal`
+  and `-shm` files removed if the SQLite build left them) gives `NotRollbackMode`, and its folder still holds the database
+  file alone, unchanged. An empty file and a 50-byte file give `FileNotFoundError` and `Damaged`.
   A hot journal gives `NeedsRecovery`: made in the test's own process, by a connection with `pragma cache_size = 10` that
   begins a write transaction and changes far more pages than that (20,000 rows of 500 bytes), so pages spill into the
   database file and their old forms are in the journal; then a copy of the database file and its `-journal` file, taken
@@ -177,13 +203,13 @@ caller gives it the item's description fields and two price functions.
   exit 2 listing their IDs and kinds. The stats it is given are `added` with `total` taken as standard + added, so
   `verdict.judge` runs unchanged. Prices through `prices.usual(store, name, now, days=args.days)` for scrolls and
   `prices.low(...)` for the clean item. Prints the lines of D7, each price with its `Usual.how`, and full figures.
-  `Damaged` and `NeedsRecovery` exit 2 with D7's plain messages; no traceback.
+  `Damaged`, `NeedsRecovery` and `NotRollbackMode` exit 2 with D7's plain messages; no traceback.
 - `leafpeek/cli.py`: add `price.COMMAND` to `_commands`.
 - `tests/test_price_command.py`: a temporary data folder whose `plugin-data/market_analyzer/scans.sqlite3` is written with
   `Store` from listings at the request's prices (three shops each, so `usual` and `low` give them; listings invented, no
-  real sellers); C9's runs and exit codes, through `cli.main`; the database's bytes and modification time unchanged; a
-  `LEAFPEEK_DATA` naming a missing folder exits 2 and the folder is still missing; the hot-journal case exits 2 with the
-  message and no traceback.
+  real sellers); C9's runs and exit codes, through `cli.main`; the database's folder unchanged after every run, by step
+  5's `folder_state` compared whole; a `LEAFPEEK_DATA` naming a missing folder exits 2 and the folder is still missing; the
+  hot-journal case and the WAL case each exit 2 with their message, no traceback, and the folder unchanged.
 - Done when: C9 passes.
 
 ## Step 7: the verdict on the game (D1, D6, D7; C6, C7, C8, C10)
@@ -202,6 +228,13 @@ caller gives it the item's description fields and two price functions.
     hold the point; it must be for sale, an Equip row, and its name the description's name or a "..."-shortened beginning
     of it. If another for-sale row of the merged rows has a name that also fits and the point is within 4 interface
     pixels of the paired row's top or bottom, no verdict (D1).
+  - Remembered rows (D1): the rows the verdict looks at are `merged` (with each place's "shown from the memory" flag) only
+    when `strict_key(memory_key, key)`: `first_row_visible`, `last_row_visible` and `scroll_position` not None in both and
+    equal, and the seller equal; the memory's key is the one `covered.remember` was given last time (`memory.key`, read
+    before `remember` replaces it). Otherwise the verdict uses the picture's rows as read now (`picture`), so a hovered
+    place not read now pairs with nothing and gives no verdict; for the boundary check, a place next to the paired row
+    that is not read now counts as a row whose name fits (its rectangle from `player_shop.ROW_PLACE` and `PITCH`). The
+    labels still use `merged` as now. `covered.py` is not changed.
   - `self._hover`: the (description, row) pair of the last drawing; a verdict is drawn only when this drawing's pair is
     the same (D1). Otherwise the pair is kept and nothing drawn.
   - The verdict from `verdict.judge` with `scroll_price` = `self.usual(name, seller, lookback_days)` and `clean_price` =
@@ -224,7 +257,11 @@ caller gives it the item's description fields and two price functions.
   drawing; the lines and the panel row on the second, every line's top below the description's bottom, every line within
   the description's width, nothing over the hovered row's rectangle); C7 (missing prices; an unpriced Chaos; the lower
   quartile in the line's "clean"); each case of C8, including a duplicate name at a different price in the next row (point
-  in the middle: the hovered row's price; point 2 pixels from the boundary: no verdict) and an `at_edge` description; the
+  in the middle: the hovered row's price; point 2 pixels from the boundary: no verdict) and an `at_edge` description;
+  Codex's case of C8 (rows S, S, S, S, S, T read, S and T one name at 100,000 and 4,000,000, then S, S, S, S, T, T with
+  rows 1 to 5 covered and the scroll bar None in both pictures, the point on row 5: no verdict, and the row labels as
+  `covered` gives them; and S, S, S, S, S, T read, then the same list unscrolled with rows 1 to 5 covered and the scroll
+  bar read and equal in both pictures, the point on row 5: the verdict, at the remembered 100,000); a point on an unread row with the key not wholly read: no verdict; the
   lines dropped when the descriptions area is cut just below the box; the row labels of other rows unchanged; C10.
 - `tasks/scrolled-item-hover.yaml` (added with this plan): when its results come (watch `tasks/events.jsonl` in the data
   folder, docs/recordings.md "Watching for results"), run `leafpeek read` on each picture and check that the point from
@@ -244,8 +281,10 @@ CLAUDE.md asks that the design be kept up to date when a decision changes, that 
 follow each change, and that tables and their sources be documented; the project declares no other documentation entries
 (`tcw work docs`). Each trigger that fires:
 
-- `docs/design.md` section 11: the new table, what it holds, from OSMS's same file, the source sum that keeps the three
-  tables together, and the variation rule as an assumption used only for the range.
+- `docs/design.md` section 11: the new table, what it holds, from OSMS's same file, the generation id that keeps the three
+  tables together (which files it covers, and that `meowdb.json` and `pictures.json` are outside it), and the variation
+  rule as an assumption used only for the range. Section 12.5 also: the verdict uses a remembered row only under a wholly
+  read key, and `leafpeek price` reads only a database in rollback mode.
   Section 12.5: the Market Analyzer's verdict on hovered scrolled items, its one figure and the clean price's lower
   quartile. Section 15: `tables/equipment.json`,
   `tools/price.py`, `plugins/market_analyzer/scrolling.py` and `verdict.py`.
