@@ -6,14 +6,19 @@ The background is dark but see-through, so only pixels that have exactly a text'
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
+from typing import Any
 
 import numpy as np
 
+from leafpeek.builtin import player_shop, shop
 from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.engine.analysis import corner, interface
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
+from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 from leafpeek.tables import items
 
@@ -110,16 +115,24 @@ def _plain(ink: np.ndarray) -> str:
     return (with_capital_i(texts[0]) or "") if len(texts) == 1 else ""
 
 
+def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> np.ndarray | None:
+    """The name's ink in this colour, from where the name begins to the first `GAP` empty columns; None when there is none
+    near its beginning."""
+    ink = _is(area[:height, NAME:], colour)
+    filled = np.flatnonzero(ink.any(axis=0))
+    if not len(filled) or filled[0] > GAP:
+        return None
+    ends = np.flatnonzero(np.diff(filled) > GAP)
+    return ink[:, :filled[ends[0] if len(ends) else -1] + 1]
+
+
 def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
     """The name, its +N, the gender, and where the name ends."""
     height = next(iter(_bold(14).glyphs.values())).ink.shape[0]
     for colour in (ORANGE, WHITE):
-        ink = _is(area[:height, NAME:], colour)
-        filled = np.flatnonzero(ink.any(axis=0))
-        if not len(filled) or filled[0] > GAP:
+        ink = _first_line(area, colour, height)
+        if ink is None:
             continue
-        ends = np.flatnonzero(np.diff(filled) > GAP)
-        ink = ink[:, :filled[ends[0] if len(ends) else -1] + 1]
         texts = _all(14, ink)
         if len(texts) > 1:  # a point and a comma look alike
             texts = tuple(t for t in texts if items.known(t))
@@ -233,6 +246,107 @@ class DescriptionReader(Reader):
             place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
             found.append(Description(*name, item.id if item else None, equipment, place))
         return {"descriptions": Reading.of(tuple(found))}
+
+
+# The name line and the item under the mouse, for learning letters (`leafpeek description-font`, and the samples kept in
+# development mode). Measured on the owner's Windows pictures of 2026-12-12 and -13: the mouse's point is this far from the
+# dot's corner, and the box is see-through, each colour of it about 0.3 of what is behind plus a dark blue.
+HOVERED = (-9, -38)
+NAME_HEIGHT = 13  # the rows of the bold name letters
+TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red at least and at most this
+EDGE = 2  # a box this near the frame's right or bottom edge may have been pushed there, away from the mouse
+
+
+def _tinted(pixels: np.ndarray) -> np.ndarray:
+    return np.all([(pixels[..., i] >= low) & (pixels[..., i] <= high) for i, (low, high) in enumerate(TINTED)], axis=0)
+
+
+def _box_touches_edge(picture: np.ndarray, x: int, y: int) -> bool:
+    """Whether the box of the description whose dot is at (x, y) reaches the frame's right or bottom edge: its right edge is
+    where its colour ends along the row above the name, its bottom where it ends down its left margin. Scenery that happens to
+    have the box's colours makes the box look larger, so a box is taken to touch the edge rather than wrongly not to."""
+    height, width = picture.shape[:2]
+    row = _tinted(picture[max(0, y - 3), x:])
+    right = x + (int(np.argmin(row)) if not row.all() else len(row))
+    column = _tinted(picture[y:, max(0, x - 5)])
+    bottom = y + (int(np.argmin(column)) if not column.all() else len(column))
+    return right >= width - EDGE or bottom >= height - EDGE
+
+
+def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any], x: int, y: int) -> list[str]:
+    """The texts of the shop rows and inventory slots that hold the point (x, y): a row's reading when it was read, otherwise its
+    name line when the line shows itself whole (`player_shop._row_line`, `shop._line`)."""
+    found = []
+    if "player_shop" in areas:
+        left, top = corner(areas["player_shop"])
+        value = readings["player_shop"].value if "player_shop" in readings else None
+        window = picture[top:top + 400, left:left + 512]
+        for row in range(player_shop.ROWS):
+            a, b, w, h = player_shop.ROW_PLACE
+            if not (a <= x - left < a + w and b + row * player_shop.PITCH <= y - top < b + row * player_shop.PITCH + h):
+                continue
+            read = value.rows[row] if value is not None and row < len(value.rows) else None
+            if read is not None:
+                found.append(read.name)
+                continue
+            line_top = player_shop.NAME_TOP + row * player_shop.PITCH
+            line = window[line_top:line_top + player_shop.LINE, player_shop.TEXT_X:player_shop.TEXT_X + player_shop.TEXT_WIDTH]
+            sold = bool((line == player_shop.SOLD[1]).all(axis=-1).any())
+            found.append(player_shop._row_line(line, *(player_shop.SOLD if sold else player_shop.FOR_SALE), price=False) or "")
+    if "shop" in areas:
+        left, top = corner(areas["shop"])
+        value = readings["shop"].value if "shop" in readings else None
+        window = picture[top:top + 376, left:left + 461]
+        for side, rows in ((shop.STOCK, value.stock if value else ()), (shop.OWN, value.own if value else ())):
+            a, b = shop.PICTURE[side]
+            for row in range(shop.ROWS):
+                if not (a <= x - left < side + shop.WIDTH and b + row * shop.PITCH <= y - top < b + row * shop.PITCH + 36):
+                    continue
+                read = rows[row] if row < len(rows) else None
+                line_top = shop.FIRST + row * shop.PITCH
+                found.append(read.name if read is not None else shop._line(window[line_top:line_top + 11, side:side + shop.WIDTH]) or "")
+    if "inventory" in areas:
+        left, top = corner(areas["inventory"])
+        value = readings["inventory"].value if "inventory" in readings else None
+        for slot in value.slots if value is not None else ():
+            a, b, w, h = slot.place
+            if a <= x - left < a + w and b <= y - top < b + h:
+                found.append(slot.name or "")
+    return found
+
+
+def name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any],
+              font_set: str = "crossover") -> tuple[np.ndarray, str] | None:
+    """The white ink of the name of the description under the mouse, `NAME_HEIGHT` rows, and the text of the shop row or inventory
+    slot under the mouse, from what `analyse` read in one frame (with the descriptions, player shop, shop and inventory
+    extensions) with the letters of `font_set`, which rows are read with here too; None when there is no such description, its
+    name is not white (an improved item's is orange), its box reaches the frame's edge (the game may have pushed it away from the
+    mouse), another description's covered dot is beside it, or not exactly one row or slot under the mouse shows a text."""
+    token = extend._FONT_SET.set(font_set)
+    try:
+        return _name_line(pixels, readings, areas)
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any]) -> tuple[np.ndarray, str] | None:
+    if "descriptions" not in areas:
+        return None
+    area = areas["descriptions"]
+    picture = interface(pixels, area)
+    left, top = corner(area)
+    dots = sorted(_dot().places(picture[top:top + area.height // area.scale, left:left + area.width // area.scale]))
+    if not dots:
+        return None
+    x, y = left + dots[0][0], top + dots[0][1]
+    one = picture[y - DOT_AT[1]:, x - DOT_AT[0]:]
+    ink = _first_line(one, WHITE, NAME_HEIGHT)
+    if ink is None or ink.shape[0] != NAME_HEIGHT or _first_line(one, ORANGE, NAME_HEIGHT) is not None:
+        return None
+    if _line_left(picture, x - DOT_AT[0] - BESIDE, y - DOT_AT[1]) or _box_touches_edge(picture, x, y):
+        return None
+    texts = [text for text in _row_text(picture, readings, areas, x + HOVERED[0], y + HOVERED[1]) if text]
+    return (ink, texts[0]) if len(texts) == 1 else None
 
 
 EXTENSION = Extension("descriptions", panels=[DescriptionPanel()], readers=[DescriptionReader()], values=[ValueDefinition("descriptions", announced=False)])
