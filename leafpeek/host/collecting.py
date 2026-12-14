@@ -11,9 +11,11 @@ import logging
 import os
 import re
 import shutil
+import stat
 import threading
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,6 +31,7 @@ TASK = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")  # a task's id: no `/`, `.` or `..
 LONGEST = 600  # seconds one task recording may last: about 3 GB, at about 300 MB a minute
 MOST_AMOUNT = 50  # the most results a task may ask for
 KINDS = ("capture", "record", "stop", "report")
+DISCARDED = "discarded"  # in a task's results folder: the results discarded from the panel, never counted
 LAST = ".last"  # in a task's results folder: the highest number a result of it has been given
 EVENTS = "events.jsonl"  # in the tasks folder: one line per result, and per task reaching its amount, for agents to watch
 LONGEST_TEXT = 300  # letters of a result's text kept in its line, so that a line is written whole
@@ -45,9 +48,19 @@ WAITS = (0.1, 0.2, 0.4, 0.8)
 REPORT_WAIT = 5.0  # seconds LeafPeek's stop waits for a report being saved: both sets of waits, and time to write the picture
 
 
+def _counts(folder: Path, task: str) -> bool:
+    """Whether one result folder counts for the task: a recording with the notes `task <task>` and at least one picture."""
+    try:
+        entries = read_entries(folder)
+        header = next(entries)
+        return header.get("type") == "header" and header.get("notes") == f"task {task}" and any(e.get("type") == "frame" for e in entries)
+    except Exception:  # not a recording, or a damaged one
+        return False
+
+
 def count(results: Path | None, task: str) -> int:
     """How many results of the task are in `results / task`: recordings named `<task>-<n>` with the notes `task <task>` and at
-    least one picture. A folder that cannot be read is not counted."""
+    least one picture. A folder that cannot be read is not counted, and neither is anything in `discarded/`."""
     if results is None:
         return 0
     name = re.compile(re.escape(task) + r"-[0-9]+")
@@ -55,16 +68,81 @@ def count(results: Path | None, task: str) -> int:
         folders = [p for p in (results / task).iterdir() if name.fullmatch(p.name)]
     except OSError:
         return 0
-    found = 0
-    for folder in folders:
-        try:
-            entries = read_entries(folder)
-            header = next(entries)
-            if header.get("type") == "header" and header.get("notes") == f"task {task}" and any(e.get("type") == "frame" for e in entries):
-                found += 1
-        except Exception:  # not a recording, or a damaged one
-            continue
-    return found
+    return sum(1 for folder in folders if _counts(folder, task))
+
+
+def _numbered(folder: Path, task: str, folders_only: bool = True) -> dict[int, Path]:
+    """What is directly in `folder` named `<task>-<n>` (only folders, unless not `folders_only`), by `n`; none when it cannot
+    be listed."""
+    pattern = re.compile(re.escape(task) + r"-([0-9]+)")
+    try:
+        return {int(m.group(1)): p for p in folder.iterdir() if (m := pattern.fullmatch(p.name)) and (not folders_only or p.is_dir())}
+    except OSError:
+        return {}
+
+
+def newest(results: Path | None, task: str) -> str | None:
+    """The name of the task's result with the highest number, counted or not: the one Discard Last offers. None when there is
+    none. Results in `discarded/` are not looked at."""
+    if results is None:
+        return None
+    found = _numbered(results / task, task)
+    return found[max(found)].name if found else None
+
+
+@dataclass(frozen=True)
+class TaskFolder:
+    """A folder in the data folder's `tasks/`, as `leafpeek recording task-folders` lists it."""
+
+    name: str
+    path: Path
+    counted: int  # results that count, as the panel counts them
+    discarded: int  # results moved into its `discarded/`
+    size: int | None  # bytes deleting it would free (files with no other link); None when not asked for, or not readable
+    has_task_file: bool  # a task file of its name is in the task files folder, compared without regard to case
+    made_by_leafpeek: bool  # its name is a task id, as the collector makes them
+
+
+def _free(folder: Path) -> int | None:
+    """The bytes deleting `folder` would free: every file under it with no other link, as `cutting.listing` counts (a picture
+    that `recording cut` hard-linked into a part stays). Symbolic links are not followed or counted. None on any error."""
+    total = 0
+    try:
+        for top, _, files in os.walk(folder, onerror=_raise):
+            for file in files:
+                found = os.lstat(os.path.join(top, file))
+                if stat.S_ISREG(found.st_mode) and found.st_nlink == 1:
+                    total += found.st_size
+    except OSError:
+        return None
+    return total
+
+
+def _raise(error: OSError) -> None:
+    raise error
+
+
+def task_folders(results: Path, task_files: Path, sizes: bool = True) -> list[TaskFolder]:
+    """Every folder directly in `results` (the data folder's `tasks/`), in name order. A folder has a task file when a file
+    directly in `task_files` is named as it is, plus `.yaml`, without regard to case: the Mac's and Windows' disks ignore case,
+    so a folder `A/` is where task `a`'s results are read and written. Sizes are found only when `sizes`, since that touches
+    every file. Raises FileNotFoundError when `task_files` does not exist; callers check it first."""
+    files = {p.name.casefold() for p in task_files.iterdir() if p.is_file()}
+    try:
+        folders = sorted((p for p in results.iterdir() if p.is_dir()), key=lambda p: p.name)
+    except FileNotFoundError:
+        return []
+    return [TaskFolder(name=p.name, path=p, counted=count(results, p.name), discarded=_folders_in(p / DISCARDED),
+                       size=_free(p) if sizes else None, has_task_file=(p.name + ".yaml").casefold() in files,
+                       made_by_leafpeek=TASK.fullmatch(p.name) is not None)
+            for p in folders]
+
+
+def _folders_in(folder: Path) -> int:
+    try:
+        return sum(1 for p in folder.iterdir() if p.is_dir())
+    except OSError:
+        return 0
 
 
 class TaskCollector:
@@ -138,13 +216,11 @@ class TaskCollector:
             log.exception("the result of the collection task %s could not be added to the task events file", task)
 
     def next_name(self, task: str) -> str:
-        """`<task>-<n>`, `n` one more than the larger of the highest number kept in `.last` and the highest result there, so the
-        number of a deleted result is never used again, even the highest's."""
-        pattern = re.compile(re.escape(task) + r"-([0-9]+)")
-        try:
-            numbers = [int(m.group(1)) for p in (self.folder / task).iterdir() if (m := pattern.fullmatch(p.name))]
-        except OSError:  # no folder yet
-            numbers = []
+        """`<task>-<n>`, `n` one more than the largest of the highest number kept in `.last`, the highest result there and the
+        highest result in its `discarded/`, so the number of a deleted or discarded result is never used again, even the
+        highest's, and a discarded one's even when `.last` is lost."""
+        folder = self.folder / task
+        numbers = [*_numbered(folder, task, folders_only=False), *_numbered(folder / DISCARDED, task, folders_only=False)]
         return f"{task}-{max(self._last(task), *numbers, 0) + 1}"
 
     def _last(self, task: str) -> int:

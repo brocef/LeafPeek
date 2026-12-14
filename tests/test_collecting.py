@@ -159,6 +159,16 @@ def test_a_deleted_result_s_number_is_not_used_again(clips, collector, tmp_path)
     assert collector.next_name("t") == "t-4"  # even with every result deleted
 
 
+@pytest.mark.parametrize("last", [None, "x\n"])
+def test_a_discarded_result_s_number_is_not_given_again_without_last(collector, tmp_path, last):
+    folder = tmp_path / "tasks" / "t"
+    (folder / "t-3").mkdir(parents=True)
+    (folder / "discarded" / "t-7").mkdir(parents=True)
+    if last is not None:
+        (folder / ".last").write_text(last, encoding="utf-8")
+    assert collector.next_name("t") == "t-8"
+
+
 def test_the_highest_number_is_kept_before_the_recording_starts(clips, collector, tmp_path, monkeypatch):
     seen = []
     real = clips.record_to
