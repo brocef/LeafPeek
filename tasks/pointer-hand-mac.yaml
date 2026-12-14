@@ -13,4 +13,12 @@ instructions: |
   3. Press and hold the mouse button on a stacked item, and while holding it move slowly across its count; release on the same item.
   4. Do the same on two more stacks, one with 2 digits and one with 3.
   5. Press Stop Recording.
-  - Recording 2, an NPC shop: do the same over the counts in the list of your own items, then press Stop Recording.
+
+  Recording 2, an NPC shop: open a shop, with the list of your own items on the Use tab showing stacks of 2 and 3 digits.
+  1. Press Start Recording.
+  2. Move the pointer slowly from left to right across each stack's count in your own list, over the digits and just past
+     the last one.
+  3. Press and hold the mouse button on a stacked item, and while holding it move slowly across its count; release on the
+     same item.
+  4. Do the same on two more stacks, one with 2 digits and one with 3.
+  5. Press Stop Recording.

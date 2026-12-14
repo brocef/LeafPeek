@@ -2,7 +2,8 @@
 
 Written on 2026-12-14 with the spec, and revised the same day after the adversarial review (the hand is now found once per
 window, not per slot; the forms come from a search with no seed; the cutting script is a committed tool; a Mac collection
-task). Each step leaves the suite passing. Working sketches of steps 1 to 3 were measured in the scratch folder
+task), and again after the second review (comment 20261214T191126Z: the learner, the NPC shop's browser counts, the
+browser-against-Mac comparison, the non-hand groups, the time limit, the halving, the Windows task). Each step leaves the suite passing. Working sketches of steps 1 to 3 were measured in the scratch folder
 `/private/tmp/claude-501/s/756149184907/scratchpad/hand2/` (`unseeded.py`, `groups.py`, `consensus.py`, `place.py` for the
 pictures; `finder.py` for the search; `sweep2.py`, `replay2.py`, `browsershare.py`, `timing.py`, `shortplaces.py` for the
 measurements). The folder may be cleared; each step says all that is needed without it.
@@ -23,16 +24,21 @@ annotations`; reads only):
     .venv/bin/python tools/cut_pointer_hand.py [RECORDING ...] [--out FOLDER] [--check]
 
 1. Frames: every frame of the named recordings (default: every recording in the data folder, `leafpeek.frames.data`), read
-   with `leafpeek.frames.pictures`. Halve a frame when `leafpeek.engine.analysis._scale(pixels) == 2` (not by its size, so
-   the Windows session's frames are treated as the engine treats them); skip frames whose interface is smoothed (sizes the
-   engine does not read exactly: today anything but scale 1 at 1366 by 768 and scale 2 at 2560 by 1440 on the Mac; on
-   Windows, whatever `_scale` says is exact).
+   with `leafpeek.frames.pictures`. When `leafpeek.engine.analysis._scale(pixels) == 2`, take every other pixel,
+   `pixels[::2, ::2]`, as `analysis._analyse` does for an exact doubled frame (not by its size, so the Windows session's
+   frames are treated as the engine treats them; not averaged, which would blend the two copies where the blocks start one
+   pixel later) **(decided after the re-review)**; skip frames whose interface is smoothed (sizes the engine does not read
+   exactly: today anything but scale 1 at 1366 by 768 and scale 2 at 2560 by 1440 on the Mac; on Windows, whatever
+   `_scale` says is exact).
 2. In each frame: `cv2.connectedComponentsWithStats` of the non-black pixels (4-connectivity, so each region is closed all
    round by black). Keep a region of 60 to 700 pixels, at most 30 by 30, at least 2 pixels from the frame's edge, holding
    white and at least 30 pixels of `slots.HAND[:5]`. Its picture: the region and its black ring (the pixels beside it, not
    diagonal).
 3. Group the pictures by exact equality; count each group's sightings, places (recording, top, left) and recordings. Keep a
-   group with 3 or more places. Drop a group whose inside (its non-black pixels) lies, colours and all, within another kept
+   group with 3 or more places. Leave out, before writing and in `--check`, the five groups known not to be the hand (the
+   spec's interface icon in three groups and the two item pictures), each named in the tool by a short fingerprint of its
+   picture (sha256 of its mask and colours) with what it is; the tool prints them as "not the hand (known)" **(decided after
+   the re-review)**. Drop a group whose inside (its non-black pixels) lies, colours and all, within another kept
    group's at a shift of up to 3 pixels and has at least 10 fewer pixels: a hand with something drawn over it. One with a
    few fewer is an outline variant and is kept. (Measured: `pointing-thumb`'s inside has 320 pixels, all within
    `pointing`'s 322: kept; the two covered groups have 271 and 268, within `pointing-thumb`'s 320 and `leaning`'s 317:
@@ -80,7 +86,8 @@ included), the tool's `--check` over the Mac's recordings exits 0, and spec crit
   the real hand 0.992 to 1.000, the nearest non-hand at most 0.500), `HAND_SHADES` (the five shading colours).
 - `_forms()`, cached with `functools.cache`: per form its colours (int16), solid mask, own mask (solid, not black, not
   white), and the forms' own colours together.
-- `_inside(height, width)`, cached: per form, `cv2.matchTemplate` (`TM_CCORR`) of "inside the area" (the area padded by 31
+- `_inside(height, width)`, cached with a bounded `functools.lru_cache` (`maxsize=32`; window sizes are few, but a size
+  given by a caller must not grow the cache without end): per form, `cv2.matchTemplate` (`TM_CCORR`) of "inside the area" (the area padded by 31
   on every side) with the form's own mask: how many own pixels each placement has inside. Window sizes are fixed, so this is
   worked out once per size.
 - `hand_over(area) -> np.ndarray | None` (spec Design 2). Colour masks with `cv2.inRange` (each palette colour, exactly or
@@ -123,9 +130,24 @@ Tests:
 - `slots.count(slot, left=0, cooldown=False, hand=None)`: in the `else` branch (`slots.py:148-154`), when not under a
   cooldown, `hidden` is true first when `hand is not None and hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any()`;
   the older checks follow unchanged. Docstring: `hand` is where the pointer's hand is over the slot, from `pointer.hand_over`.
-- `inventory.InventoryReader.read` (`inventory.py:104-108`): `over = pointer.hand_over(area)` once; `_slot(picture, tab,
-  hand)` gets `over[y:y + SIZE, x:x + SIZE]` or None, and passes it to `slots.count`. `shop.py:168` and
-  `player_shop.py:284`: the same, with the window the reader was given.
+- `inventory.InventoryReader.read` (`inventory.py:110-114`): `over = pointer.hand_over(area)` once; `_slot(picture, tab,
+  hand=None)` gets `over[y:y + SIZE, x:x + SIZE]` or None, and passes it to `slots.count`.
+- `shop.ShopReader.read` (`shop.py:204-208`): `over = pointer.hand_over(area)` on the window it is given, before the snapped
+  copy is made (`shop.py:205-206`; the copy has the same size, so the mask indexes it). `_rows(window, x, among=None,
+  over=None)` (`shop.py:152-169`) passes `slot(over, x, row)` (`shop.slot`, `shop.py:146-149`, cuts any array of the window's
+  size) to `slots.count`, or None. `_rows`' new argument is last and optional, as `tools/learn_pictures.py` and
+  `tests/test_windows_fonts.py:269` call it.
+- `player_shop.read_window(window)` (`player_shop.py:306-320`), which tests call directly: `over = pointer.hand_over(window)`
+  once, and `_row(window, row, over=None)` (`player_shop.py:269-289`) passes `over[y:y + SIZE, x:x + SIZE]` or None to
+  `slots.count` (`:284`).
+- `leafpeek/engine/learning.py`, `Learner._inventory` (`:101-128`): it counts the items it names (`:117` and `:127` call
+  `slots.count(picture)` with no hand). It calls `pointer.hand_over` once on the inventory's window in the picture it is
+  given (`pixels[y:y + 276, x:x + 174]` at the window's corner; the picture is already at the interface's size and is never a
+  browser's, `:43-48`) and passes each slot its part **(decided after the re-review: the learner finds the hand itself,
+  which is simpler than carrying the outline in the reading's value)**. Test (in `tests/test_pointer_hand.py`):
+  `test_a_learned_item_under_the_hand_is_never_counted_short`: an item not in the table, learned as `tests/test_learning.py` teaches one,
+  with a form pasted over its slot at a place where `slots.count` without `hand` reads it short; the learner's count is the
+  count or None.
 - Module comments of `slots.py`: the hand is first found by its pictures, once per window; the older checks remain for covers
   that are no known form.
 
@@ -195,14 +217,27 @@ No file changes in the repository. With scratch scripts (as the spec's `replay2.
   each in a slot where the hand was found. Write the totals and each difference into the implement round, with whether each
   lost count was right (compare with the slot in frames before and after). If a count is lost with no hand found, or more
   than 1%, stop and return to spec.
+- the NPC shop's counts in browser pictures, which the spec's measurement left out (its script found slots by their place in
+  memory in the window given, and the NPC shop reads a snapped copy): this time each reader runs as committed, and
+  `slots.count` is wrapped only to record each call's result and the `hand` it was given (`hand.any()`), so every reader's
+  counts are compared, the NPC shop's included **(decided after the re-review)**.
+- the browser-against-Mac comparison (spec criterion 8, and the main test of `HAND_SHARE`): for each browser copy of a
+  recorded frame, `hand_over` on each reader's window in the copy and in the original exact frame (the same window, as the
+  engine places it in each); every browser find (form, top, left) lies within 3 pixels of a Mac find, and every count the
+  browser copy leaves unread that `main` read is in a slot where the Mac's search found the hand. Write the number of
+  browser finds, Mac finds and any browser find with no Mac find near into the implement round. A browser find away from the
+  hand: stop and return to spec with `HAND_SHARE`.
 - the time of criterion 9: `hand_over` on each window of every 20th recorded frame (Mac) and of each Chrome picture, best
   of 5, in one process with nothing else running; the 95th percentile and the largest per frame, against the spec's limits.
+  Also the whole reader call (`InventoryReader.read`, `ShopReader.read`, `PlayerShopReader.read`) per window, best of 5,
+  stated for information: the built-in readers are not held to design 12.6's 50 ms (spec criterion 9).
 - the `SHORT` places of step 4, if not already measured there.
 
 ## Step 6: real frames of the case (waits on the collection task `pointer-hand-mac`)
 
 When `tasks/events.jsonl` says the task is complete (docs/recordings.md, "Watching for results"): check each result with
-`leafpeek recording moments`, cut the parts where the pointer moves over counts into `recordings/` (category as
+`leafpeek recording moments`, look at the frames where the owner pressed (the game may draw the item's picture beside the
+pointer while it is held: such frames are a cover the older checks handle, and are named in the round), cut the parts where the pointer moves over counts into `recordings/` (category as
 docs/recordings.md says), and find with `tools/cut_pointer_hand.py --check` that every form there is one of the pictures (a
 new form: add it as in step 1, and its sweeps). Then a scratch script lists the frames where a found form's white pixels lie
 in a count's next digit's place (through the readers, with `hand_over`'s shape and the form's own white pixels).
@@ -235,8 +270,8 @@ docs/recordings.md, "Finishing", says.
 
 The Mac steps can be reviewed without it; the item does not go to qa until this is done. The Windows session (`lp-win`),
 when `tasks/events.jsonl` on that computer says the task is complete:
-- runs `tools/cut_pointer_hand.py --check` over the task's recording and over its own recordings (the tool halves by
-  `_scale`, as the engine does); it must exit 0, and the open and the pointing hand must each be found at least 20 times
+- runs `tools/cut_pointer_hand.py --check` over the task's recording and over its own recordings (the tool takes every
+  other pixel when `_scale` says 2, as the engine does); it must exit 0, and the open and the pointing hand must each be found at least 20 times
   (spec Design 6). If one is found fewer times, the task is repeated with that form asked for, rather than the check
   passed on fewer;
 - a form that is new or differs: add it as in step 1, and run steps 2 to 4's tests with it, on both computers;

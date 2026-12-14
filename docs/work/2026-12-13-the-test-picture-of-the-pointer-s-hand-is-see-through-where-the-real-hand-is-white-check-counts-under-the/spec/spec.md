@@ -3,7 +3,8 @@
 Written on 2026-12-14 by an agent while the owner was away, and revised the same day after an adversarial review (comment
 20261214T174748Z holds the first QA plan; the revision's comment lists each finding and what was done). Every decision the
 owner did not make is marked **(decided here)** or **(assumption)**; decisions the orchestrator made after the review are
-marked **(decided after review)**. Everything below was measured on `main` at `7f0ed00` with
+marked **(decided after review)**; those made after the second review (comment 20261214T191126Z) are marked **(decided after
+the re-review)**. Everything below was measured on `main` at `7f0ed00` with
 `/Users/brian/Projects/LeafPeek/.venv/bin/python` and scratch scripts outside the repository
 (`/private/tmp/claude-501/s/756149184907/scratchpad/hand2/`; they may be cleared, and each is described here well enough to
 be written again). The owner's data folder was only read.
@@ -52,7 +53,8 @@ hand (a fist) over a count in `auto-session-20261204-105026` frame 608. The sear
 
 Found: 3,507 candidates in 30 groups; 14 groups were seen at 3 or more places. Of these, 5 are not the hand (an icon of the
 game's interface with 261 pixels of colours the hand never has, seen in 3 groups of 357, 22 and 14, and two item pictures
-seen 4 times each); 9 are the hand:
+seen 4 times each); 9 are the hand. The cutting tool names these five pictures as not the hand and leaves them out, before
+writing pictures and in `--check` **(decided after the re-review)**:
 
 | Form (file name) | What it looks like | Seen | Places | Recordings | Solid pixels |
 | --- | --- | --- | --- | --- | --- |
@@ -125,7 +127,7 @@ looks like a digit's top rows to the checks for a partly shown digit. Hence the 
 | --- | --- | --- | --- |
 | W1: white in the place counts toward `HIDES` | 0 | 407 (0.96%), 352 of them Pet Food's 74 in frames with no hand | small |
 | W4: each slot searches for the hand by its pictures (the first spec's Design 2) | 0 | 6 with two forms | the cheap pre-test passed 16% to 45% of count calls on the Mac and all of them in browser pictures (the digits' fill is within 24 of the hand's colours), about 0.9 ms per form per slot (the review's measurement) |
-| **W5: the hand found once per window, its outline passed to each slot** (Design 2) | 0 (below) | 20 of 42,316 on the Mac; 10 of 6,675 in browser pictures; each with the hand over that slot | below |
+| **W5: the hand found once per window, its outline passed to each slot** (Design 2) | 0 (below) | 20 of 42,316 on the Mac; 10 of 6,675 in browser pictures, inventory and player shop only (below); each with the hand over that slot | below |
 
 W1 rejected: it loses a common item's count with no hand near. W4 rejected **(decided after review)**: its speed was
 measured on a made-up picture; on real frames its pre-test passes most calls, and a window has up to 30 slots, so the same
@@ -145,7 +147,11 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
   digit's place, where a digit could be hidden.
 - **The recordings**: the Mac, above (20 lost, 0.047%). Browser copies of every 5th recorded frame (as
   `tests/test_browser_recordings.py:40-45` makes them) and Chrome's own 51 pictures: 6,675 counts read by `main`, 10 left
-  unread (0.15%), each with the hand found over that slot: Chrome's `browser-check/20261205-210557` pictures 025 and 030
+  unread (0.15%), each with the hand found over that slot. **These browser numbers cover the inventory and player shops
+  only**: the NPC shop's reader reads a snapped copy of its window in browser pictures (`shop.py:205-206`), and the
+  measuring script found each slot by its place in memory within the window it was given, so it never matched the NPC
+  shop's slots there. The NPC shop's counts in browser pictures are measured with the real code in plan step 5
+  **(decided after the re-review)**. The 10: Chrome's `browser-check/20261205-210557` pictures 025 and 030
   (Dexterity Potion's 79, read right), and 8 in browser copies of recorded frames, where `main` read 5, 110, 1, 35, 1, 1,
   1 and 1 (the Mac's reading of the same frames agrees where it reads the slot; under the hand the next digit's place cannot
   be seen, so whether a digit was there is not known).
@@ -154,7 +160,9 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
   inside within 24 of its colour (each channel). The real hand is in 9 windows; its share there is 0.992 to 1.000. The
   nearest placement that is not the hand (more than 3 pixels from it) has at most 0.500, in any window. Another form placed
   on the real hand has up to 0.901. So `HAND_SHARE = 0.75`, halfway between 0.50 and 1.00 **(decided after review)**;
-  another form found on the real hand only adds its outline, near the hand, to what is refused.
+  another form found on the real hand only adds its outline, near the hand, to what is refused. This rests on about 11
+  different windows (the hand in 9 of 41, several of them the same window in successive pictures), so its main test is
+  the comparison of criterion 8 over browser copies of every 5th recorded frame: every browser find near a Mac find.
 - **Time**, with all seven forms, best of 5 runs per window, in one process (other test suites were running on the Mac at
   the time, so these are on the high side), summed over the inventory, shop and player shop windows a frame has open:
   - the Mac's recordings, every 20th frame (149 frames with a window): **median 10.0 ms a frame, 95th percentile 12.9 ms,
@@ -218,7 +226,12 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
    or `HAND_SHARE` of them in a browser's pictures); each candidate is then compared directly. With fewer than `HAND_SEEN`
    pixels of the forms' own colours in the area it returns None at once.
    `inventory.InventoryReader.read`, `shop`'s reader and `player_shop`'s reader call it once on their window, and pass each
-   slot the part of the shape over it: `slots.count(slot, left=0, cooldown=False, hand=None)`, where `hand` is a mask of the
+   slot the part of the shape over it. The NPC shop's reader calls it on the window it is given, before it makes its snapped
+   copy for a browser's pictures (`shop.py:205-206`); the copy has the same size, so the mask lines up with it. The player
+   shop calls it in `read_window`, which tests call directly. The learner (`leafpeek/engine/learning.py`, `Learner._inventory`)
+   counts the items it names itself (`:117`, `:127`) and also calls `hand_over` once on the inventory's window and passes each
+   slot its part **(decided after the re-review: the learner finds the hand itself; carrying the outline from the reader to
+   the learner would add it to the reading's value)**: `slots.count(slot, left=0, cooldown=False, hand=None)`, where `hand` is a mask of the
    slot's size or None. In `count`, outside a cooldown's band, a count is left unread when `hand` is not None and
    `hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any()`: the hand reaches into the place after the last digit read.
    This is asked before the older checks. Under a cooldown's band nothing changes (that branch already refuses on any pixel
@@ -247,8 +260,13 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
    interface is doubled (`leafpeek/engine/analysis.py` `_scale`), not by the frame's size **(decided after review)**. The
    check fails unless the open and the pointing hand are each found at least 20 times **(decided after review: the task's
    recording rests the pointer about 10 seconds at each of three places, about 40 pictures each at 4 a second, so 20 is
-   half of one rest; which form the game shows at a rest is not known, so if one of the two is found fewer times the task
-   is repeated asking for it, rather than the check passed on fewer)**; a form that differs or is new is added (with its
+   half of one rest; if one of the two is found fewer times the task is repeated asking for it, rather than the check
+   passed on fewer)**. Which form the game shows where was looked at in `auto-session-20261204-105026` (183 sightings of
+   the open hand): the open hand's fingertip was over an item in an inventory slot in 146, between slots in 19, outside the
+   inventory in 17, over an empty slot in 1; the pointing hand's (581 sightings) was outside the inventory in 551 and over
+   an empty slot in 1. So the open hand is what the game shows over an item it can pick up, and the task asks the owner to
+   rest the pointer on a stack for the open hand and on an empty slot or the window's background for the pointing hand
+   **(decided after the re-review)**; a form that differs or is new is added (with its
    own sweeps) before the item leaves implement.
 
 ## Acceptance criteria
@@ -272,6 +290,8 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
    reads no count short, on the Mac and in browser pictures. Beside the two Windows scroll pictures
    (`test_a_count_beside_a_scroll_is_never_read_short_under_the_hand`), every form with its shape passed: no count read
    short, with no exception list (`SAME_AS_BEFORE` gone).
+   **The learner** (decided after the re-review): an item the learner names (not in the item table) with a form pasted
+   over its slot where `main` reads its count short: the learner's count is the count or None, never short.
 7. **Real frames of the case** (owner-data test, from the Mac task's recordings, cut into `recordings/` as docs/recordings.md
    says): every frame of the cut parts where a found form's white pixels lie in a count's next digit's place, read through
    the readers: no count read short. The number of such frames is stated in the test and the implement round; if the task's
@@ -279,13 +299,20 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
 8. **The recordings, and what it costs:** over all of the owner's exact frames through the inventory, shop and player shop
    readers, the counts read differ from `main`'s only by being unread, in at most 1% of them, and each such count is in a
    slot where the hand was found; the number lost is stated (measured for the prototype: 20 of 42,316). Over the browser
-   copies of every 5th frame and Chrome's own pictures, the same (measured: 10 of 6,675).
+   copies of every 5th frame and Chrome's own pictures, the same, the NPC shop included (measured for the prototype, the
+   inventory and player shops only: 10 of 6,675). For the browser copies of recorded frames, also **(decided after the
+   re-review)**: each count lost is in a slot where the Mac's exact search on the original frame found the hand, and every
+   find of the browser's search lies within 3 pixels (its top left, the same form or another) of a find of the Mac's
+   search on the original frame. Chrome's own pictures have no exact original, and are held to the first part only.
 9. **Time:** `pointer.hand_over` with all seven forms, best of 5 runs per window in one process, summed over the windows a
    frame has open: on the Mac's recordings (every 20th frame with an inventory or shop open) at most 15 ms a frame at the
    95th percentile and 20 ms at the largest; on Chrome's own pictures at most 45 ms at the 95th percentile and 60 ms at the
    largest; and no single window over 50 ms. (Measured for the sketch: 12.9 and 13.5 ms; 37.7 and 54.0 ms; 43.3 ms.) This
-   keeps a pass well inside design 6.1's budget (about 4 passes a second, 250 ms a pass) and each reader within the 50 ms a
-   reader call may take (design 12.3).
+   keeps a pass well inside design 6.1's budget (about 4 passes a second, 250 ms a pass). Design 12.6's 50 ms is for a
+   whole call of a third-party extension's reader in its own worker process (design 12.6, "Time limit"; summed up in 12.3's
+   history line); the built-in readers run in the engine's own process and are not cut off by it, and nothing in
+   `leafpeek/engine/` enforces it today **(decided after the re-review: the built-in readers are not held to it; the whole
+   reader call is timed in plan step 5 and stated, for information)**.
 10. **The suite's time:** the whole suite passes, `leafpeek check-rules leafpeek/` exits 0, `tcw validate` has 0 errors; on
     Windows the suite passes. On the Mac (`--durations=0`, the same machine and load for both runs):
     - the new tests of criteria 3 to 5 take at most 120 seconds together (estimated from today's sweeps: about 0.9 s per
@@ -312,11 +339,14 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
   older rules decide, and they read short in sweeps of those shapes too (9 and 16 places on the Mac). Not fixed here: the
   box is probably an item's description, which covers the slots below it as well.
 - **Unread counts while the hand is near**: 8% to 15% fewer of the places over a slot are read on the Mac, 12% to 20% in
-  browser pictures; 20 and 10 counts in the recordings. The Debugger and the Market Analyzer show the last count read (design 6.5,
+  browser pictures; 20 and 10 counts in the recordings (the 10 without the NPC shop, plan step 5). The Debugger and the Market Analyzer show the last count read (design 6.5,
   8.4).
 - **A false find in item art**: on the Mac a find needs every pixel of the form inside the window exact; none was found away
   from the hand in the 6,841 frames (every count lost had the hand over its slot). In a browser's pictures the nearest
   non-hand reaches 0.50 against the threshold 0.75; a false find only leaves a count unread, never wrong.
 - **Windows forms** may differ (Design 6).
+- **Pressing may draw the item's picture beside the pointer** (the game shows the item being dragged): the Mac task's
+  pressing and the Windows task's may then show a picture over the hand or over counts that no test has. Such a frame is a
+  cover the older checks handle, and the frames are looked at before they are used (plan step 6).
 - **Tests that used the old fixture's exact pixels**: the description tests (Design 4), `HAND_PLACES`, the `SHORT` places and
   `test_shop_covers`' 514 are measured again (plan step 4).
