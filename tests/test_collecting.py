@@ -805,3 +805,275 @@ def test_a_report_asked_for_while_leafpeek_stops_is_refused(reporter, tmp_path):
     assert reports(tmp_path) == [] and reporter._saving is None
     (line,) = events(tmp_path)
     assert line["status"] == "refused"
+
+
+# Discarding a task's newest result (docs/recordings.md, "Collection tasks")
+
+DISCARD_FIELDS = ["time", "event", "task", "status", "name", "folder", "text", "count", "amount"]
+
+
+def discard(collector, task="t", name="t-2", amount=2, wait=True, **more):
+    """Asks for a discard and, with `wait`, waits for its thread; returns the answers so far."""
+    answers = []
+    collector.ask({"type": "collect", "kind": "discard", "task": task, "name": name, "amount": amount, **more}, answers.append)
+    if wait and collector._discarding is not None:
+        collector._discarding.join(5)
+    return answers
+
+
+def two(clips, collector):
+    clips.run(1)
+    capture(clips, collector)
+    capture(clips, collector)
+
+
+def files_of(folder):
+    return sorted((str(p.relative_to(folder)), p.stat().st_size) for p in folder.rglob("*") if p.is_file())
+
+
+def tree(folder):
+    return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
+
+
+@pytest.fixture
+def held_move(monkeypatch):
+    """Holds the discard's move until the event is set."""
+    from leafpeek.host import collecting
+    held, real = threading.Event(), collecting.TaskCollector._move
+
+    def move(source, target):
+        held.wait(5)
+        real(source, target)
+
+    monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(move))
+    yield held
+    held.set()
+
+
+def test_discarding_the_newest_result_moves_it_and_writes_one_line(clips, collector, tmp_path):
+    two(clips, collector)
+    folder = tmp_path / "tasks" / "t"
+    before, lines = files_of(folder / "t-2"), len(events(tmp_path))
+    answers = discard(collector)
+    assert answers == [{"type": "collected", "task": "t", "kind": "discard", "status": "discarded", "name": "t-2",
+                        "text": "discarded t-2: 1 of 2 now"}]
+    assert not (folder / "t-2").exists() and files_of(folder / "discarded" / "t-2") == before
+    (line,) = events(tmp_path)[lines:]
+    assert list(line) == DISCARD_FIELDS
+    line.pop("time")
+    assert line == {"event": "discard", "task": "t", "status": "discarded", "name": "t-2",
+                    "folder": str(folder / "discarded" / "t-2"), "text": "discarded t-2: 1 of 2 now", "count": 1, "amount": 2}
+    from leafpeek.host.collecting import count
+    assert count(tmp_path / "tasks", "t") == 1
+    assert capture(clips, collector)[0]["name"] == "t-3"
+
+
+def test_a_discard_is_answered_from_its_own_thread(clips, collector, tmp_path, held_move):
+    two(clips, collector)
+    answers = discard(collector, wait=False)
+    assert answers == [] and collector._discarding.is_alive()
+    held_move.set()
+    collector._discarding.join(5)
+    assert [a["status"] for a in answers] == ["discarded"]
+
+
+REFUSALS = [
+    ({"name": "../x"}, "name must be a result of t, t-<number>"),
+    ({"name": "t-2/.."}, "name must be a result of t, t-<number>"),
+    ({"name": "u-1"}, "name must be a result of t, t-<number>"),
+    ({"name": "t-"}, "name must be a result of t, t-<number>"),
+    ({"name": None}, "name must be a result of t, t-<number>"),
+    ({"name": "t-5"}, "t-5 is not there"),
+    ({"name": "t-1"}, "only the newest result, t-2, can be discarded"),
+    ({"name": "t-2", "already": True}, "discarded/t-2 is already there; move one of them by hand"),
+    ({"name": "t-2", "amount": 0}, "amount must be a whole number from 1 to 50"),
+]
+
+
+@pytest.mark.parametrize(("change", "text"), REFUSALS)
+def test_a_discard_is_refused_and_moves_nothing(clips, collector, tmp_path, change, text):
+    two(clips, collector)
+    change = dict(change)
+    if change.pop("already", False):
+        (tmp_path / "tasks" / "t" / "discarded" / "t-2").mkdir(parents=True)
+    before, lines = tree(tmp_path / "tasks" / "t"), len(events(tmp_path))
+    (answer,) = discard(collector, **change)
+    assert (answer["status"], answer["text"]) == ("refused", text)
+    assert answer["name"] == (change["name"] if isinstance(change["name"], str) else "")
+    assert tree(tmp_path / "tasks" / "t") == before
+    (line,) = events(tmp_path)[lines:]
+    assert (line["event"], line["status"], line["folder"], line["count"]) == ("discard", "refused", "", 2)
+    assert line["amount"] == (None if "amount" in change else 2)
+
+
+@pytest.mark.parametrize("message", [{"task": "../t"}, {"kind": "throw-away"}])
+def test_a_discard_with_a_bad_task_id_or_kind_writes_no_line(clips, collector, tmp_path, message):
+    two(clips, collector)
+    lines = len(events(tmp_path))
+    (answer,) = discard(collector, **message)
+    assert answer["status"] == "refused" and len(events(tmp_path)) == lines
+
+
+def test_a_second_discard_while_one_runs_is_refused(clips, collector, tmp_path, held_move):
+    two(clips, collector)
+    first = discard(collector, wait=False)
+    lines = len(events(tmp_path))
+    (answer,) = discard(collector, wait=False)
+    assert (answer["status"], answer["text"]) == ("refused", "a discard is still being done")
+    (line,) = events(tmp_path)[lines:]
+    assert (line["event"], line["status"]) == ("discard", "refused")
+    held_move.set()
+    collector._discarding.join(5)
+    assert [a["status"] for a in first] == ["discarded"]
+
+
+def test_a_result_still_being_written_cannot_be_discarded(clips, collector, tmp_path, monkeypatch):
+    clips.run(1)
+    held = hold_frames(monkeypatch)
+    ask(collector, type="collect", task="t", kind="capture", amount=2)
+    (answer,) = discard(collector, name="t-1")
+    assert (answer["status"], answer["text"]) == ("refused", "t-1 is still being written; discard it once it is saved")
+    held.set()
+    wait(clips)
+    (answer,) = discard(collector, name="t-1")
+    assert answer["status"] == "discarded"
+
+
+def _no_waiting(monkeypatch):
+    from types import SimpleNamespace
+    from leafpeek.host import collecting
+    waits = []
+    monkeypatch.setattr(collecting, "time", SimpleNamespace(sleep=waits.append))
+    return waits
+
+
+def test_a_move_refused_for_a_moment_is_tried_again(clips, collector, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+    two(clips, collector)
+    waits, tries, real = _no_waiting(monkeypatch), [], collecting.TaskCollector._move
+
+    def move(source, target):
+        tries.append(source)
+        if len(tries) <= 2:
+            raise PermissionError(13, "in use")
+        real(source, target)
+
+    monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(move))
+    (answer,) = discard(collector)
+    assert answer["status"] == "discarded" and len(tries) == 3 and waits == list(collecting.WAITS[:2])
+
+
+def test_a_move_that_keeps_failing_leaves_the_result_counted(clips, collector, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+    two(clips, collector)
+    _no_waiting(monkeypatch)
+
+    def move(source, target):
+        raise PermissionError(13, "Permission denied", str(source), None, str(target))
+
+    monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(move))
+    lines = len(events(tmp_path))
+    (answer,) = discard(collector)
+    assert (answer["status"], answer["text"]) == ("failed", "t-2 could not be moved: something has a file in it open (a viewer, "
+                                                  "or a recording tool); close it and try again")
+    assert (tmp_path / "tasks" / "t" / "t-2").is_dir() and collecting.count(tmp_path / "tasks", "t") == 2
+    (line,) = events(tmp_path)[lines:]
+    assert (line["event"], line["status"], line["folder"], line["count"]) == ("discard", "failed", "", 2)
+
+
+class WindowsError32(OSError):
+    winerror = 32
+
+
+@pytest.mark.parametrize(("error", "text"), [
+    (FileNotFoundError(2, "No such file", "/a/very/long/path" * 20, None, "/b" * 200), "t-2 could not be moved: it is no longer there"),
+    ("file", "t-2 could not be moved: tasks/t/discarded is not a folder; move it aside by hand"),
+    (WindowsError32(13, "The process cannot access the file", "/a" * 200), "t-2 could not be moved: The process cannot access the file (Windows error 32)"),
+    (RuntimeError("boom /a/b"), "t-2 could not be moved: RuntimeError"),
+])
+def test_each_failure_is_worded_for_its_case(clips, collector, tmp_path, monkeypatch, error, text):
+    from leafpeek.host import collecting
+    two(clips, collector)
+    _no_waiting(monkeypatch)
+    if error == "file":
+        (tmp_path / "tasks" / "t" / "discarded").write_text("", encoding="utf-8")
+    else:
+        def move(source, target):
+            raise error
+
+        monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(move))
+    lines = len(events(tmp_path))
+    (answer,) = discard(collector)
+    assert (answer["status"], answer["text"]) == ("failed", text)
+    assert "/a/" not in answer["text"] and "/b" not in answer["text"] and len(answer["text"]) <= 300
+    (line,) = events(tmp_path)[lines:]
+    assert (line["event"], line["status"], line["text"]) == ("discard", "failed", text)
+    assert (tmp_path / "tasks" / "t" / "t-2").is_dir()
+
+
+def test_reaching_the_amount_again_after_a_discard_writes_complete_again(clips, collector, tmp_path):
+    two(clips, collector)
+    discard(collector)
+    capture(clips, collector)
+    assert [e["event"] for e in events(tmp_path)].count("complete") == 2
+
+
+def test_a_result_saved_during_a_discard_still_writes_complete(clips, collector, tmp_path, held_move):
+    two(clips, collector)
+    answers = discard(collector, wait=False)
+    capture(clips, collector)  # t-3, saved while the move is held
+    held_move.set()
+    collector._discarding.join(5)
+    lines = events(tmp_path)
+    assert [e["event"] for e in lines].count("complete") == 2
+    assert [(e["event"], e.get("name")) for e in lines if e["event"] in ("result", "complete")][-2:] == [("result", "t-3"), ("complete", None)]
+    assert lines[-1]["event"] == "discard" and lines[-1]["count"] == 2 and answers[0]["status"] == "discarded"
+
+
+def test_a_failed_move_puts_the_count_back(clips, collector, tmp_path, monkeypatch):
+    from leafpeek.host import collecting
+    two(clips, collector)
+    _no_waiting(monkeypatch)
+    monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(lambda source, target: (_ for _ in ()).throw(PermissionError(13, "x"))))
+    discard(collector)
+    assert collector._counted["t"] == 2
+    monkeypatch.undo()
+    capture(clips, collector)
+    assert [e["event"] for e in events(tmp_path)].count("complete") == 1
+
+
+def test_a_slow_move_does_not_hold_the_lock(clips, collector, tmp_path, held_move):
+    two(clips, collector)
+    discard(collector, wait=False)
+    answers = []
+    asked = threading.Thread(target=lambda: answers.extend(capture(clips, collector)) or answers.extend(
+        ask(collector, type="collect", task="u", kind="capture")))
+    asked.start()
+    asked.join(2)
+    still = asked.is_alive()
+    held_move.set()
+    asked.join(5)
+    wait(clips)
+    collector._discarding.join(5)
+    assert not still
+
+
+def test_join_waits_for_a_discard(clips, collector, tmp_path, held_move):
+    two(clips, collector)
+    discard(collector, wait=False)
+    threading.Timer(0.2, held_move.set).start()
+    collector.join(5)
+    assert not collector._discarding.is_alive()
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="a real Windows lock")
+def test_a_held_file_stops_the_move_on_windows(clips, collector, tmp_path):
+    from leafpeek.host import collecting
+    clips.run(1)
+    capture(clips, collector)
+    with open(tmp_path / "tasks" / "t" / "t-1" / "recording.jsonl", encoding="utf-8"):
+        (answer,) = discard(collector, name="t-1")
+        assert answer["status"] == "failed" and "has a file in it open" in answer["text"]
+        assert collecting.count(tmp_path / "tasks", "t") == 1
+    (answer,) = discard(collector, name="t-1")
+    assert answer["status"] == "discarded"

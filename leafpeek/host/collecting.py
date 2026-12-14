@@ -30,7 +30,7 @@ log = logging.getLogger("leafpeek")
 TASK = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")  # a task's id: no `/`, `.` or `..`, so it cannot lead out of the tasks folder
 LONGEST = 600  # seconds one task recording may last: about 3 GB, at about 300 MB a minute
 MOST_AMOUNT = 50  # the most results a task may ask for
-KINDS = ("capture", "record", "stop", "report")
+KINDS = ("capture", "record", "stop", "report", "discard")
 DISCARDED = "discarded"  # in a task's results folder: the results discarded from the panel, never counted
 LAST = ".last"  # in a task's results folder: the highest number a result of it has been given
 EVENTS = "events.jsonl"  # in the tasks folder: one line per result, and per task reaching its amount, for agents to watch
@@ -145,6 +145,28 @@ def _folders_in(folder: Path) -> int:
         return 0
 
 
+def _cut(text: str) -> str:
+    """At most `LONGEST_TEXT` letters, so that a line is written whole."""
+    return text if len(text) <= LONGEST_TEXT else text[:LONGEST_TEXT - 1] + "…"
+
+
+def _why(name: str, task: str, error: BaseException) -> str:
+    """Why a discard's move failed, worded for its case, with no path: a Windows error's text holds both whole paths."""
+    if isinstance(error, PermissionError):
+        why = "something has a file in it open (a viewer, or a recording tool); close it and try again"
+    elif isinstance(error, FileNotFoundError):
+        why = "it is no longer there"
+    elif isinstance(error, (FileExistsError, NotADirectoryError)):
+        why = f"tasks/{task}/{DISCARDED} is not a folder; move it aside by hand"
+    elif isinstance(error, OSError):
+        why = error.strerror or type(error).__name__
+        if getattr(error, "winerror", None):
+            why += f" (Windows error {error.winerror})"
+    else:
+        why = type(error).__name__
+    return _cut(f"{name} could not be moved: {why}")
+
+
 class TaskCollector:
     """Passes a task's requests to Clips, with the result's path in `folder / <task>` and the notes `task <task>`."""
 
@@ -161,6 +183,8 @@ class TaskCollector:
         self._engine: Any = None  # the engine whose kept picture a report saves; given by the host
         self._saving: threading.Thread | None = None  # the report being saved, at most one
         self._closing = False  # LeafPeek is stopping: no report starts that nobody would wait for
+        self._writing: set[tuple[str, str]] = set()  # (task, name) of each capture or recording started and not yet answered
+        self._discarding: threading.Thread | None = None  # the discard being done, at most one
 
     def read_from(self, engine: Any) -> None:
         """The engine whose newest picture reports save (`Engine._kept_picture`). The host calls this once."""
@@ -274,8 +298,19 @@ class TaskCollector:
         name = ""
         valid = False  # the kind and task id are right, so a result is written to the events file
         amount: int | None = None  # the request's, once checked
+        written: tuple[str, str] | None = None  # this request's result, while it is being written
 
         def tell(status: str, text: str) -> None:
+            if kind == "discard":  # refused by the checks below, before its own thread
+                asked = message.get("name")
+                if valid:
+                    self._discard_line(task, "refused", asked, text, amount)
+                answer({"type": "collected", "task": task if isinstance(task, str) else "", "kind": "discard", "status": status,
+                        "name": asked if isinstance(asked, str) else "", "text": text})
+                return
+            if written is not None and status in ("saved", "failed", "refused"):
+                with self._lock:
+                    self._writing.discard(written)
             if valid and kind != "stop" and status in ("saved", "failed", "refused"):
                 self._note(task, kind, status, name, text, amount)
             answer({"type": "collected", "task": task if isinstance(task, str) else "", "kind": kind if isinstance(kind, str) else "",
@@ -297,6 +332,8 @@ class TaskCollector:
         seconds = message.get("seconds")
         if kind == "record" and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= LONGEST):
             return tell("refused", f"seconds must be a number from 1 to {LONGEST}")
+        if kind == "discard":
+            return self._start_discard(task, message.get("name"), asked, answer)
         try:
             if kind == "stop":
                 if not self._clips.stop_recording():
@@ -305,6 +342,9 @@ class TaskCollector:
             with self._lock:  # the count before this request's result, the first time the task is asked for since LeafPeek started
                 self._counted.setdefault(task, count(self.folder, task))
             name = self.next_name(task)
+            written = (task, name)
+            with self._lock:  # so that it cannot be discarded while it is written
+                self._writing.add(written)
             path, notes = self.folder / task / name, f"task {task}"
             # The number is kept before the result is started, so that it is never used again, even if LeafPeek stops part way.
             undo = self._keep(task, name)
@@ -328,11 +368,116 @@ class TaskCollector:
             self._closing = True
 
     def join(self, timeout: float) -> None:
-        """Waits at most `timeout` seconds for a report being saved: for LeafPeek's stop (`Host.stop`, with `REPORT_WAIT`) and for
-        tests. It cannot stop it: one still being written goes on, and ends whole or removed."""
-        saving = self._saving
-        if saving is not None and saving.ident is not None:  # started
-            saving.join(timeout)
+        """Waits at most `timeout` seconds in all for a report being saved and a discard being done: for LeafPeek's stop
+        (`Host.stop`, with `REPORT_WAIT`) and for tests. It cannot stop them: a report still being written goes on, and ends whole
+        or removed; a discard's move is one step, done or not."""
+        until = time.monotonic() + timeout
+        for thread in (self._saving, self._discarding):
+            if thread is not None and thread.ident is not None:  # started
+                thread.join(max(0.0, until - time.monotonic()))
+
+    def _start_discard(self, task: str, asked: Any, amount: int, answer: Callable[[dict[str, Any]], object]) -> None:
+        """On the plugin's reading thread, quickly: starts the discard's own thread, one at a time. The host's reading thread sleeps
+        four times as long as each message took, so a move retried there would stall the plugin (spec decision 2)."""
+        refused = ""
+        try:
+            with self._lock:
+                if self._discarding is not None and self._discarding.is_alive():
+                    refused = "a discard is still being done"
+                else:
+                    self._discarding = threading.Thread(target=self._discard, args=(task, asked, amount, answer),
+                                                        name="leafpeek discard", daemon=True)
+                    self._discarding.start()
+        except Exception as error:  # too many threads, say
+            self._discarding = None
+            log.error("the discard of %s could not be started: %s", asked, error)
+            refused = f"the discard could not be started: {type(error).__name__}"
+            status = "failed"
+        else:
+            status = "refused"
+        if refused:
+            self._discard_line(task, status, asked, refused, amount)
+            self._discard_answer(answer, task, status, asked, refused)
+
+    @staticmethod
+    def _discard_answer(answer: Callable[[dict[str, Any]], object], task: str, status: str, asked: Any, text: str) -> None:
+        try:  # on the discard's own thread, an error here would otherwise be lost with the thread
+            answer({"type": "collected", "task": task, "kind": "discard", "status": status,
+                    "name": asked if isinstance(asked, str) else "", "text": text})
+        except Exception as error:
+            log.warning("the answer to the discard of %s could not be passed to the Development plugin: %s", asked, error)
+
+    def _discard(self, task: str, asked: Any, amount: int, answer: Callable[[dict[str, Any]], object]) -> None:
+        """On its own thread: moves the task's newest result into `discarded/`, writes its line, then answers (docs/recordings.md,
+        "Collection tasks"). Never raises."""
+
+        def say(status: str, text: str) -> None:
+            self._discard_line(task, status, asked, text, amount)
+            self._discard_answer(answer, task, status, asked, text)
+
+        try:
+            folder = self.folder / task
+            with self._lock:
+                self._counted.setdefault(task, count(self.folder, task))
+                if not isinstance(asked, str) or not re.fullmatch(re.escape(task) + r"-[0-9]+", asked):
+                    refused = f"name must be a result of {task}, {task}-<number>"
+                elif not (folder / asked).is_dir():
+                    refused = f"{asked} is not there"
+                elif (last := newest(self.folder, task)) != asked:
+                    refused = f"only the newest result, {last}, can be discarded"
+                elif (task, asked) in self._writing:
+                    refused = f"{asked} is still being written; discard it once it is saved"
+                elif os.path.lexists(folder / DISCARDED / asked):
+                    refused = f"{DISCARDED}/{asked} is already there; move one of them by hand"
+                else:
+                    refused = ""
+                    # Lowered before the move, so that a result saved while it runs, taking the count back to the amount, still
+                    # writes its `complete` (spec decision 2).
+                    self._counted[task] = count(self.folder, task) - (1 if _counts(folder / asked, task) else 0)
+            if refused:
+                return say("refused", refused)
+            source, target = folder / asked, folder / DISCARDED / asked
+            try:
+                (folder / DISCARDED).mkdir(exist_ok=True)
+                for wait in (*WAITS, None):
+                    try:
+                        self._move(source, target)
+                        break
+                    except PermissionError:  # Windows: a file in it held open, perhaps only for a moment
+                        if wait is None:
+                            raise
+                        time.sleep(wait)
+            except Exception as error:
+                with self._lock:
+                    self._counted[task] = count(self.folder, task)  # what it means: the count when last seen
+                log.warning("the result %s of the collection task %s could not be discarded", asked, task,
+                            exc_info=not isinstance(error, OSError))
+                return say("failed", _why(asked, task, error))
+            log.info("the result %s of the collection task %s was discarded into %s", asked, task, target)
+            with self._lock:
+                after = count(self.folder, task)
+                self._counted[task] = after
+                text = _cut(f"discarded {asked}: {after} of {amount} now")
+                self._line({"event": "discard", "task": task, "status": "discarded", "name": asked,
+                            "folder": str(target) if target.is_dir() else "", "text": text, "count": after, "amount": amount})
+            self._discard_answer(answer, task, "discarded", asked, text)
+        except Exception as error:
+            log.exception("the discard of %s could not be done", asked)
+            say("failed", f"{asked} could not be moved: {type(error).__name__}")
+
+    @staticmethod
+    def _move(source: Path, target: Path) -> None:
+        """The one place a result is moved: one step on one disk, so it is wholly moved or not at all. Tests replace it."""
+        os.rename(source, target)
+
+    def _discard_line(self, task: str, status: str, name: Any, text: str, amount: int | None) -> None:
+        """Writes a refused or failed discard's line, whose `folder` is always "". Never raises."""
+        try:
+            with self._lock:
+                self._line({"event": "discard", "task": task, "status": status, "name": name if isinstance(name, str) else "",
+                            "folder": "", "text": _cut(text), "count": count(self.folder, task), "amount": amount})
+        except Exception:
+            log.exception("the discard of %s could not be added to the task events file", name)
 
     def _save_miss(self, message: Mapping[str, Any], answer: Callable[[dict[str, Any]], object]) -> None:
         """Saves a report: the engine's newest picture as a recording of one picture in `reports/<name>`, with `readings.json`
