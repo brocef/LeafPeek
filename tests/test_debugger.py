@@ -638,3 +638,34 @@ def test_an_item_value_not_visible_is_drawn_as_remembered():
     assert [(text, colour) for text, colour in _rows(drawing) if colour != main.REMEMBERED] == [("  2. unreadable or covered", main.RED)]
     assert all(text.endswith(", from 1 s ago") for text in _remembered_rows(drawing)) and len(_remembered_rows(drawing)) == 8
     assert {s.colour for s in _shapes(drawing)} == {main.REMEMBERED}
+
+
+def _every_remembered_case():
+    """One drawing for each way something is drawn from memory or from an older value (steps 2 to 5 of the plan)."""
+    own = {**KEY, "seller": "Me"}
+    yield "player shop row", _shown(_covered(SIX_ROWS, 2))
+    yield "the player's own shop", _in_turn(State(1.0, {"player_shop": Value({**own, "rows": SIX_ROWS}, 1.0, True), "character_name_folded": Value("Me", 1.0, True)},
+                                                  {"player_shop": SHOP_AREA}, 2),
+                                            State(2.0, {"player_shop": Value({**own, "rows": _covered(SIX_ROWS, 2)}, 2.0, True),
+                                                        "character_name_folded": Value("Me", 2.0, True)}, {"player_shop": SHOP_AREA}, 2))
+    yield "NPC shop row", _in_turn(_npc(STOCK, OWN, 1.0), _npc([STOCK[0], None, STOCK[2]], OWN, 2.0))
+    yield "inventory slot", _in_turn(_inventory(SLOTS, 1.0), _inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 3.0))
+    yield "hidden count", _in_turn(_inventory(SLOTS, 1.0), _inventory([{**SLOTS[0], "count": None}, *SLOTS[1:]], 3.0))
+    yield "covered label", list(boxes(_bar({"mp": 5, "mp_max": 20}, {"mp_text": Area(335, 93, 90, 12, "covered", 1)}, 4.0)))
+    yield "label not visible", list(boxes(_bar({"hp": 13, "hp_max": 20}, {"hp_text": Area(224, 93, 90, 12, "", 1)}, 3.0, visible=False)))
+    yield "value not visible", list(items(State(2.0, {"player_shop": Value({**KEY, "rows": SIX_ROWS[:2]}, 1.0, False)}, {"player_shop": SHOP_AREA}, 2)))
+
+
+def test_nothing_remembered_is_drawn_as_read_now(fresh):
+    """Criteria 14 and 15. Whatever comes from memory or from an older value is violet and carries its age (an outline's number
+    is drawn with its row, which does); nothing violet is drawn when nothing is covered; and a place drawn violet is not also
+    drawn in another colour."""
+    for case, drawing in _every_remembered_case():
+        violet = [d for d in drawing if d.colour == main.REMEMBERED]
+        assert violet, case
+        for d in violet:
+            text = d.parts[0] if isinstance(d, Row) else getattr(d, "text", None)
+            assert text is None or text.isdigit() or " s ago" in text, (case, text)
+        numbers = [r.parts[0].split(".")[0] for r in drawing if isinstance(r, Row) and r.parts[0][:4].strip().rstrip(".").isdigit()]
+        assert len(numbers) == len(set(numbers)), case
+    assert not [d for d in drawn(everything())["shapes"] + drawn(everything())["panel"] if d.get("colour") == main.REMEMBERED]

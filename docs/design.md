@@ -751,7 +751,7 @@ These ship with the framework and are added through the same extension interface
   A slot the mouse covers only a little may be named there, where the Mac's capture leaves it unnamed.
 - **Item descriptions** (when the mouse is on an item): name, +N and gender, and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. The background is see-through, so only pixels with exactly a text's colour count. Equipment is read completely or not at all, because a missing line would look like a missing stat.
-- Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value, each kind under one of its settings; a test fails when a new reader is not added to it, under one of them.
+- Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value, each kind under one of its settings; a test fails when a new reader is not added to it, under one of them. A shop row or inventory slot the mouse or a description covers now, and a count the pointer hides, is drawn from the Debugger's own memory of earlier pictures while everything read shows its list has not moved (`leafpeek.helpers.covered`, the rule it shares with the Market Analyzer, section 8.4), in violet with how many seconds ago it was read; a status-bar or minimap label whose area is not read now, or not read in the last picture, is the game state's last accepted value, drawn the same way. Work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state.
 - **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`). It leaves pictures from a browser alone (`ReadArea.browser`).
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
@@ -908,6 +908,13 @@ whatever rules each value or group supplies.
 saying the area is not currently visible. A program can tell "EXP is 12,345, read 0.4 s ago" from "EXP was 12,345
 when the inventory covered the bar 3 minutes ago". During an identity check (section 7.4) nothing read is accepted, so every value is shown
 as not visible until the check ends, even where its area can be seen.
+
+The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
+picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
+the game state too. Keeping such a part is a program's own work, from its memory of earlier pictures (`leafpeek.helpers.covered`,
+section 8.4): the game state cannot tell which parts are "the same row" from one picture to the next, nor a covered row from an
+unreadable one, and filling covered rows in would change what every program receives, such as the sales the Market Analyzer counts
+from rows actually read.
 
 A **gap** is recorded for a value whenever its area is not seen for a while, either because capture failed
 (section 5.2) or because the area was covered or its panel was absent. The game state records the start and end
@@ -1141,6 +1148,13 @@ out how far the stack of lines moved since the last observation. Messages under 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
+
+`covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
+was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
+number of places, at least one place read both times and every such place the same, and no other shift, among the shifts that
+compare read places, matching). `remember` keeps the program's memory and gives each place with the time it was last read and
+whether it comes from the memory, so that it is always shown as remembered, never as read now. The Debugger and the Market Analyzer
+use it.
 
 ## 9. Two kinds of text in the game
 

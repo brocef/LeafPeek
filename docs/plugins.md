@@ -6,7 +6,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; each kind of drawing can be hidden with a setting of its own (below) |
+| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden |
 | Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones; a web page to look an item up (its usual price, history and current listings). It waits for the player-shop reader, which is not built yet |
 
@@ -64,6 +64,11 @@ plugin.run()
 - **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels. A `Text` can have a `background`, a colour drawn solid behind it, instead of the usual dark see-through one; a missing or `null` background is the dark one.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
+- `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
+  now can be shown as it was read before: `remember(memory, key, places, read_at, same)` gives each place, with when it was last read
+  and whether it comes from the memory, and the memory to keep; `unmoved` is its rule (the list has surely not moved). The memory is
+  the plugin's, not the game state's, which keeps whole values only (design 7.3). Show what comes from it as remembered, with its
+  age. The Debugger and the Market Analyzer use it.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## NumPy's threads
