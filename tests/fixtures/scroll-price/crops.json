@@ -1,0 +1,51 @@
+{
+  "capture": "scrolled-item-hover-4",
+  "about": "Crops of one Mac capture of the collection task tasks/scrolled-item-hover.yaml (2026-12-14), for the scrolled-item price item. The frame was 2560 x 1440 with the interface at double size; the crops are cut from it halved, as leafpeek.engine.analysis.interface gives it (2 x 2 blocks starting at row 0, column 0), so x, y and the frame's size are in pixels of the interface. Paste every crop into a blank frame of that size, filled with black (0, 0, 0), and read it with the descriptions and player shop extensions and the crossover font set. The pointer rests on the first row of another player's shop; the first two rows sell Blue Arten at two prices. The description of the hovered item, Blue Arten (+2), has a line above its name naming the player who made or first owned it, so its box begins 24 rows higher than a box without that line.",
+  "expected": "The description reads Blue Arten, improved 2, Gloves, with Magic Attack 8 (0 +8) and Critical Rate 2. Its box's top is 37 rows above the name's top (13 without the owner's line). The mouse's point, taken from the box's top, is the tip of the hand's finger, 5 rows below the first row's top; taken from the name as if there were no owner's line, it is 24 rows lower, 6 rows above the second row, which sells the same item at another price.",
+  "crops": [
+    {
+      "file": "blue-arten-coin.png",
+      "x": 487,
+      "y": 254,
+      "width": 14,
+      "height": 18,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the player shop's coin, which places the shop's window; not the meso total beside it"
+    },
+    {
+      "file": "blue-arten-rows.png",
+      "x": 377,
+      "y": 272,
+      "width": 236,
+      "height": 250,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the shop's six rows and its scroll bar, with the pointer's hand on the first row and the description's left edge over the rows' right ends; not the seller's name or the shop's title"
+    },
+    {
+      "file": "blue-arten-box.png",
+      "x": 547,
+      "y": 302,
+      "width": 245,
+      "height": 290,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the description box of Blue Arten (+2)",
+      "painted": [
+        {
+          "x": 639,
+          "y": 317,
+          "width": 50,
+          "height": 13,
+          "colour_bgr": [
+            132,
+            85,
+            83
+          ],
+          "why": "the name of the player who made or first owned the item, in the line above the item's name, painted over in the box's own colour there; its \"'s\" is kept"
+        }
+      ]
+    }
+  ]
+}

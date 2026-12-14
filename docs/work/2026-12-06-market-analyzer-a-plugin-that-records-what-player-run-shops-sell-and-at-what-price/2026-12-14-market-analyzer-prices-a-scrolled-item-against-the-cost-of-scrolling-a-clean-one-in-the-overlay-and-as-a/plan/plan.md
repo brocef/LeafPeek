@@ -16,7 +16,10 @@ Blocked by two items (recorded with `tcw work edit --blocked-by`), which land in
    what it changes in naming is checked on its own. It re-runs the icon item's dropped-row check and its criteria 4 and 5
    on the new tables, and keeps the downloaded OSMS folder for step 2 here.
 
-Waits on the collection task `tasks/scrolled-item-hover.yaml`, added with this plan, for step 7's check on real pictures.
+The collection task `tasks/scrolled-item-hover.yaml`, added with this plan for step 7's check on real pictures, is done:
+the owner's seven Mac captures came on 2026-12-14 (each is described in the comment of that day), the spec's D1, D3 and C8
+now carry what they showed, the crops step 7 needs are committed (`tests/fixtures/scroll-price/`, with
+`tests/test_scroll_price_hover.py`), and the task file is deleted.
 
 ## Step 1: (moved to its own item)
 
@@ -26,8 +29,9 @@ round 1 had them, so the review comments still point at the right step.
 ## Step 2: the equipment-and-scrolls table (D3; C1, C2, C3)
 
 - `leafpeek/tools/tables.py`:
-  - `STAT_NAMES`, OSMS's key to the description's name, exactly the 16 of D3, with a comment naming which 11 are seen in
-    descriptions. `NOT_STATS`: the equipment keys known not to be description stats (`tuc`, every `req*` key,
+  - `STAT_NAMES`, OSMS's key to the description's name, exactly the 16 of D3 (`incCRT` "Critical Rate", `incCRD`
+    "Critical Damage", as the game writes them), with a comment naming which 14 are seen in descriptions (all but Speed and
+    Jump). `NOT_STATS`: the equipment keys known not to be description stats (`tuc`, every `req*` key,
     `attackSpeed`, `knockback`, `recovery`), and the scroll keys (`accountSharable`).
   - `kind(scroll_id) = scroll_id // 100 - 20300`; `is_equipment_scroll(item_id) = item_id // 10000 == 204`.
   - `build` also returns the equipment table: for each `items.json` record whose category is "Equipment": `id`, `name`
@@ -215,15 +219,23 @@ caller gives it the item's description fields and two price functions.
 ## Step 7: the verdict on the game (D1, D6, D7; C6, C7, C8, C10)
 
 - `leafpeek/builtin/descriptions.py`:
-  - `hovered_point(place) -> tuple[int, int]`, the point the mouse is on, from a description's `place`:
-    `(place[0] + DOT_AT[0] + HOVERED[0], place[1] + DOT_AT[1] + HOVERED[1])`, and `_name_line` uses it (same result as
-    now, so `tests/test_windows_bold.py` and the description-font tests show nothing moved).
+  - `Description.owner_line: bool | None = False`, set by `DescriptionReader.read` with D1's rule (the box's colour up the
+    columns 30, 60, ..., 210 right of the place's corner, 13 or 37 rows above the name's top, and orange ink in the rows 24
+    to 15 above the name; None when unsure). Constants `TOP = 13` (the box's top above the name without the line) and the
+    existing `OWNER = 24`.
+  - `hovered_point(description) -> tuple[int, int] | None`, the point the mouse is on:
+    `(place[0] + DOT_AT[0] + HOVERED[0], place[1] + DOT_AT[1] + HOVERED[1] - (OWNER if owner_line else 0))`, None when
+    `owner_line` is None. `_name_line` is not changed to use it here (its own change, D1), so `tests/test_windows_bold.py`
+    and the description-font tests show nothing moved.
+  - `tests/test_scroll_price_hover.py` (committed with the captures): its local point, taken from the box's top, is what
+    `hovered_point` must give; step 7 adds a test that `hovered_point` of the crop's description is that point, that
+    `owner_line` is True there and False on a generated box without the line, and None on one whose box's top is hidden.
   - `Description.at_edge: bool = False`; `DescriptionReader.read` sets it with `_box_touches_edge(area, x, y)` for each
     dot, on its own cut area (D1). A test checks, on the pictures the edge guard's tests already use, that the reader's
     `at_edge` and `_name_line`'s "the box is at the frame's edge" agree.
 - `leafpeek/plugins/market_analyzer/main.py`:
   - In `rows`, after the labels, for another player's shop with `show_deals` on: the first description in `descriptions`
-    (visible, a mapping). No verdict when it is `at_edge`. Its point in frame pixels from `state.areas["descriptions"]`,
+    (visible, a mapping). No verdict when it is `at_edge` or its `hovered_point` is None (`owner_line` unsure). Its point in frame pixels from `state.areas["descriptions"]`,
     and each merged row's rectangle from the shop's area, both `x + v * scale`. Exactly one merged row's rectangle must
     hold the point; it must be for sale, an Equip row, and its name the description's name or a "..."-shortened beginning
     of it. If another for-sale row of the merged rows has a name that also fits and the point is within 4 interface
@@ -263,17 +275,15 @@ caller gives it the item's description fields and two price functions.
   `covered` gives them; and S, S, S, S, S, T read, then the same list unscrolled with rows 1 to 5 covered and the scroll
   bar read and equal in both pictures, the point on row 5: the verdict, at the remembered 100,000); a point on an unread row with the key not wholly read: no verdict; the
   lines dropped when the descriptions area is cut just below the box; the row labels of other rows unchanged; C10.
-- `tasks/scrolled-item-hover.yaml` (added with this plan): when its results come (watch `tasks/events.jsonl` in the data
-  folder, docs/recordings.md "Watching for results"), run `leafpeek read` on each picture and check that the point from
-  `hovered_point` falls in the row the pointer is on, and that the wand or staff and the shoes show Magic Attack, Speed and
-  Jump as `STAT_NAMES` names them (if not, correct the names in step 2's list and the table). The capture on a row near
-  the bottom of the list is expected to read as covered (the covered-dot item is merged): check that it does and that no
-  verdict is drawn for it. If the point falls in the right rows, commit a crop of one (the shop's rows and the description
-  only, the seller's name and title blurred, design section 14.5) under `tests/fixtures/scroll-price/` with a test that
-  the plugin pairs that row. If it does not, measure the Mac's offset from the pictures, note it in design section 9, and
-  make `HOVERED` per font set only if the two computers really differ.
-- Done when: C6, C7, C8 and C10 pass; the crop test passes once the captures exist (until then the task stays open and the
-  item waits at review for it).
+- `tasks/scrolled-item-hover.yaml`: done (2026-12-14, the comment of that day). The point falls on the pointer's row in
+  every capture once the owner's line is allowed for, so `HOVERED` stays one offset for both computers; design section 9
+  gets a sentence that it is measured from the box's top, and that the owner's line moves the name 24 rows down. Of the
+  two bottom-row captures, one read as covered and one as pushed against the bottom edge (`_box_touches_edge` True), and
+  neither may give a verdict. Committed: crops of `scrolled-item-hover-4` under `tests/fixtures/scroll-price/` (the coin,
+  the rows and the description; the owner's name in the description painted over; no seller's name or title), with
+  `tests/test_scroll_price_hover.py`. Step 7 adds the plugin's test on them: with a seller supplied (the crop has none),
+  the plugin pairs the first row and uses 999,999 (C8).
+- Done when: C6, C7, C8 and C10 pass, the crop tests among them.
 
 ## Step 8: Documentation Sync
 
@@ -313,8 +323,8 @@ follow each change, and that tables and their sources be documented; the project
 
 ## Verification (what the tests cannot check)
 
-- **The hovered point on the Mac** (step 7's collection task): tests use generated states; only the owner's captures show
-  where the game puts the description against the pointer on the Mac.
+- **The hovered point on the Mac**: checked with the owner's captures (2026-12-14) and pinned by the committed crops; qa
+  still watches for a box whose owner's line the reader misjudges (a verdict at the price of the row above or below).
 - **The variation rule** (D4): no table states it. The test of C3 shows every pinned clean description fits it; a clean
   item seen in play beyond it would mean the rule is wrong, and the range shown with it (never the figure). Watch for it
   in qa.

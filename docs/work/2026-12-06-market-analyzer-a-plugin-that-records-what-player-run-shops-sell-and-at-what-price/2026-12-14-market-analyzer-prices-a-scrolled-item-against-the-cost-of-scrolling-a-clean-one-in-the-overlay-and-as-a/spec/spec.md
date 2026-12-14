@@ -11,6 +11,13 @@ finishing directly, so a very unlikely item gets an exact figure rather than an 
 database in WAL mode, the one case where a read-only connection could make files (decision 7); one generation id, from
 every OSMS file the update reads, ties all three tables together (decision 3).
 
+Answered by the owner's Mac captures of the collection task `tasks/scrolled-item-hover.yaml` (2026-12-14; each capture
+is described in the comment of that day): the hovered point holds on the Mac but is measured from the box's top, and a
+line naming the item's maker or first owner moves the name 24 rows down, so the reader reports that line
+(decision 1, criterion 8); the game writes "Critical Rate" and "Critical Damage" in full, and Magic Attack as expected
+(decision 3); the scroll bar is always under the description, so the verdict uses only rows read in the same picture
+(decision 1). Speed and Jump were not seen: no shoes were for sale.
+
 ## Capability changes
 
 - `plugins/market-analyzer` changes: hovering a scrolled piece of equipment in another player's shop shows, below its
@@ -125,9 +132,33 @@ no verdict ("several items have this name"); the first match is never taken. The
 **The asking price is the shop row under the mouse.** The point the mouse is on is 9 columns left of and 38 rows above the
 description's dot (`descriptions.py:335`, `HOVERED`), and the dot is `DOT_AT` (3, 2) inside the description's `place`; so
 the point is 6 columns left of and 36 rows above the place's corner. This was measured on Windows pictures and is the
-game's own placement, so the plan checks it on the Mac before relying on it (the collection task, plan step 7). Pairing
-uses the same guards as `descriptions._name_line`, the code that already pairs a description with a row for learning
-letters:
+game's own placement.
+
+**Checked on the Mac (the owner's captures `scrolled-item-hover-1` to `-7`, 2026-12-14; what each showed is in the
+comment of that day).** The offset holds to the pixel on the Mac, but it is measured from the **box's top**, not from the
+name. Some items carry a line above their name naming the player who made or first owned them ("EricChen's", in orange
+with a white "'s"); the box then begins 24 rows higher (`descriptions.OWNER`): its top is 13 rows above the name's top
+without that line and 37 with it. With that line the point is 6 columns left of and 60 rows above the place's corner. Three
+of the six captures that showed a whole box had the line (Blue Arten, Dark Cleave, Work Gloves): the point taken from the
+name alone fell 24 rows too low, in Work Gloves on the next row (Blade of Harmony), and in Blue Arten 6 rows above the next
+row, which sold the same item at another price (999,999 above, 269,999 below), so a pointer resting a little lower would
+have named the wrong asking price, which neither the name check nor the 4-pixel boundary guard below catches. So:
+
+- The descriptions reader gives each description a new field `Description.owner_line: bool | None`: True when the
+  box's colour (`_tinted`) runs up to 37 rows above the name's top in at least two of the columns 30, 60, ..., 210 to the
+  right of the place's corner (the owner's name is centred and short, so most of those columns are clear of it, and the
+  pointer's hand lies left of column 30), and there is orange (`ORANGE`) ink in the rows 24 to 15 above the name inside the
+  box; False when the box's colour ends 13 rows above the name in at least two of those columns and none reaches 37; None
+  otherwise (the two tests disagree, or scenery hides the box's top). The point is then 36 rows above the place's corner,
+  or 60 with the line, and a description with `owner_line` None gets no verdict. On the six captures with a whole box the
+  rule gives False for the three without the line (every column ends 13 rows up, no orange) and True for the three with
+  it (five of the seven columns reach 37 rows up, the two under the owner's name end at 16 to 18; orange present).
+- The same fault is in `descriptions._name_line`, which pairs a description with a row for learning letters (an item
+  with the line pairs with the row 24 rows below the pointer); it is not changed here and needs its own change, since it
+  decides which letters are learned.
+
+Pairing uses the same guards as `descriptions._name_line`, the code that already pairs a description with a row for
+learning letters:
 
 - **The edge guard.** The game moves a box that would leave the picture away from the pointer, and then the point no
   longer lies on the hovered row (a pushed box can point at another row selling the same item at another price). The
@@ -154,6 +185,14 @@ letters:
   Otherwise the verdict uses only rows read in this picture: a hovered row not read now gives no verdict, and for the
   boundary check below a place next to the paired row that is not read now counts as one whose name fits. The row labels
   keep the module's present rule; this is the verdict's own, since a wrong price here names a deal.
+  In practice the key is never wholly read while a description shows: the box begins 6 columns right of the point, so
+  it lies over the scroll bar (right of the rows) from the pointer's row down, and the bar was unread
+  (`scroll_position`, `first_row_visible` None) in all seven Mac captures. So the verdict uses only rows read in the same
+  picture, and when the pointer's hand covers the hovered row's text (capture 1: the hand on "mesos" of Steel Slain's
+  row, which was then unread) there is no verdict; resting the pointer on the empty right part of the row, as in
+  captures 4, 6 and 7, leaves the row readable. The box also covers the right ends of the rows below the pointer, so
+  those are often unread, and near their boundary the check below then gives no verdict. Both fail safe; qa is told
+  where to rest the pointer.
 - **Near a row's boundary.** When the shop has another for-sale row whose name also fits the description, and the point
   is within 4 interface pixels of the paired row's top or bottom, there is no verdict: an offset a few pixels off, on the
   Mac for example, would put the point on the neighbour at another price.
@@ -215,11 +254,15 @@ by running the update again; the tables are committed files, so `git status` sho
 - `tuc`, when present, is a whole number from 0 up, and each standard stat a whole number.
 OSMS's stat keys are turned into the description's names by a fixed list: `incSTR` STR, `incDEX` DEX, `incINT` INT,
 `incLUK` LUK, `incMHP` MaxHP, `incMMP` MaxMP, `incWAT` Weapon Attack, `incPDD` Weapon Def., `incMDD` Magic Def., `incACC`
-Accuracy, `incEVA` Evasion (all seen in descriptions, `tests/test_descriptions.py:212-223`), and `incMAD` Magic Attack,
-`incSpeed` Speed, `incJump` Jump, `incCRT` Crit. Rate, `incCRD` Crit. Damage (the scrolls' own wording in OSMS's
-descriptions; not yet seen in an equipment description; the collection task asks for a wand or staff and for shoes to
-see them). A wrong name among the last five can only fail to match, which gives no verdict (decision 1), never a wrong
-one.
+Accuracy, `incEVA` Evasion (all seen in descriptions, `tests/test_descriptions.py:212-223`), `incMAD` Magic Attack,
+`incCRT` Critical Rate, `incCRD` Critical Damage (seen in the Mac captures of 2026-12-14: Magic Attack on Blue Arten,
+Critical Rate on Blue Arten, Dark Cleave and Work Gloves, Critical Damage on Emerald Earrings; the game writes "Critical
+Rate" and "Critical Damage" in full, not the scrolls' "Crit. Rate" and "Crit. Damage"), and `incSpeed` Speed, `incJump`
+Jump (the scrolls' own wording in OSMS's descriptions; not yet seen in an equipment description, since no shoes were
+for sale in the shops captured). A wrong name among the last two can only fail to match, which gives no verdict
+(decision 1), never a wrong one. In every description the captures read whole, each stat's `total - added` equals
+OSMS's standard for it (current `items.json`, 2,451 records; 19 stat lines over six items, Critical Rate and Critical
+Damage included), and each item's slots (`tuc`) are at least its `(+N)` plus its remaining enhancements.
 
 Two scrolls can share a name (an account-sharable copy of a Lesser scroll); they must have the same effect, success and
 destroy rates, or the update refuses. Prices are by name, so they are one scroll to the solver.
@@ -540,6 +583,10 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
    scrolled to S, S, S, S, T, T with rows 1 to 5 covered and the scroll bar unread in both pictures, the pointer on row 5:
    no verdict (row 5 is remembered and the key is not wholly read); the same with the scroll bar read and unchanged in
    both pictures and the list not scrolled uses the remembered row's price.
+   The owner's line (decision 1): on the committed crops of the Mac capture `scrolled-item-hover-4`
+   (`tests/fixtures/scroll-price/`, Blue Arten (+2) with the line, its two first rows Blue Arten at 999,999 and 269,999,
+   the pointer on the first), the reader gives `owner_line` True and the verdict pairs the first row and uses 999,999; a
+   generated description whose `owner_line` is None gets no verdict.
 9. `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999` on a temporary data folder with those prices
    prints the lines of decision 7 and exits 0; with a scroll's listings removed it lists that scroll, prints no cost and
    exits 1; with `--stats FOO+1` it exits 2 and lists the stat names. After every run, the database's folder holds the
@@ -573,12 +620,12 @@ it, except a clean price taken from a joke listing. This is why a price below th
 
 Other risks:
 
-- **The hovered point on the Mac.** `HOVERED` was measured on Windows pictures. If the Mac differs, no row pairs or the
-  wrong one does; the name must match, a pushed box is refused, and a point near a boundary with a second row of the same
-  name is refused (decision 1), so a wrong asking price needs a same-named row and an offset of more than 4 pixels. Plan
-  step 7 checks the offset with the owner's captures.
-- **Five stat names not yet seen** in an equipment description (decision 3) fail closed; the collection task asks for a
-  wand or staff and shoes to see Magic Attack, Speed and Jump.
+- **The hovered point on the Mac.** Checked with the owner's captures (decision 1): `HOVERED` holds to the pixel on the
+  Mac, measured from the box's top, and an owner's line above the name moves the name 24 rows down. A wrong reading of
+  `owner_line` would put the point 24 rows off, so an unsure reading gives no verdict; the name must match, a pushed box
+  is refused, and a point near a boundary with a second row of the same name is refused.
+- **Two stat names not yet seen** in an equipment description, Speed and Jump (decision 3), fail closed: no shoes were
+  for sale in the shops captured.
 - **Order of three items.** The icon item (branch `scroll-icon`, which names cut-short scroll rows and was measured on
   today's tables) lands first; then the table refresh item (2,353 to 2,451 records), which re-runs the icon item's
   dropped-row check (its criterion 3) and its criteria 4 and 5 on the new table; then this item's table (plan step 2) from
