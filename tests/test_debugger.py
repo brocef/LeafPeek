@@ -139,11 +139,14 @@ ALL_ON = Path(__file__).parent / "fixtures" / "debugger" / "all-on.json"  # the 
 
 @pytest.fixture
 def fresh():
-    """The module's plugin and its list of events are shared by every test: each starts and ends with no settings and no events."""
+    """The module's plugin, its list of events and its memory of covered rows are shared by every test: each starts and ends with no
+    settings, no events and nothing remembered."""
     last.clear()
+    main.seen.clear()
     plugin.receive({"type": "settings", "settings": {}})
     yield
     last.clear()
+    main.seen.clear()
     plugin.receive({"type": "settings", "settings": {}})
 
 
@@ -376,3 +379,139 @@ def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": True})
     until(lambda: "244913 75.53%" in _host_texts(host), 3.0)
     assert _pid(host) == pid
+
+
+# What the mouse covers, drawn from the Debugger's memory of earlier pictures (item 2026-12-13-debugger-overlay-keep-drawing-...).
+# The memory is the plugin's own, not the game state's, which keeps whole values only.
+
+SHOP_AREA = Area(0, 0, 1024, 800, "", 2)
+KEY = {"title": "Shop", "seller": "Seller", "first_row_visible": True, "last_row_visible": False, "scroll_position": 0}
+
+
+def _shop_row(n, price=None):
+    return {"name": "Leaf", "id": 4000000, "category": "Etc", "count": 3, "per_bundle": 1, "price": price or 100 + n, "sold": False,
+            "place": [5, 156 + 40 * n, 199, 36]}
+
+
+SIX_ROWS = [_shop_row(n) for n in range(6)]  # all different, so no other shift matches
+
+
+def _covered(rows, *places):
+    return [None if n in places else r for n, r in enumerate(rows)]
+
+
+def _shop(rows, time, read_at=None, visible=True, **key):
+    value = {**KEY, **key, "rows": rows}
+    return State(time, {"player_shop": Value(value, time if read_at is None else read_at, visible)}, {"player_shop": SHOP_AREA}, 2)
+
+
+def _rows(drawing):
+    return [(r.parts[0], r.colour) for r in drawing if isinstance(r, Row)]
+
+
+def _shapes(drawing):
+    return [s for s in drawing if not isinstance(s, Row)]
+
+
+def _remembered_rows(drawing):
+    return [text for text, colour in _rows(drawing) if colour == main.REMEMBERED]
+
+
+def _shown(rows_now, time=4.0, before=SIX_ROWS, key_before=None, key_now=None):
+    """The drawing of `rows_now` at `time`, after `before` was drawn at time 1."""
+    memory = main.Remembered()
+    list(items(_shop(before, 1.0, **(key_before or {})), memory=memory))
+    return list(items(_shop(rows_now, time, **(key_now or {})), memory=memory))
+
+
+@pytest.mark.parametrize("rows, place", [(SIX_ROWS, 0), (SIX_ROWS, 2), (SIX_ROWS, 5), (SIX_ROWS[:2], 1)],
+                         ids=["row 1", "row 3", "row 6", "row 2 of two"])
+def test_a_covered_player_shop_row_is_remembered_in_violet_with_its_age(rows, place):
+    """Criterion 3. Rows 1 and 6 and the two-row list were refused by the old rule (a shift that compared nothing)."""
+    memory = main.Remembered()
+    before = list(items(_shop(rows, 1.0), memory=memory))
+    now = list(items(_shop(_covered(rows, place), 4.0), memory=memory))
+    number = place + 1
+    assert _rows(now) == [(text + ", from 3 s ago", main.REMEMBERED) if text.startswith(f"{number:3}.") else (text, colour)
+                          for text, colour in _rows(before)]
+    green, violet = (list(main._outline(SHOP_AREA, rows[place]["place"], colour, number)) for colour in (main.GREEN, main.REMEMBERED))
+    assert _shapes(now) == [violet[green.index(s)] if s in green else s for s in _shapes(before)]
+
+
+def test_a_one_row_list_covered_keeps_nothing():
+    """Criterion 4: no row is read both times, so nothing shows the list has not moved."""
+    assert _rows(_shown([None], before=SIX_ROWS[:1]))[1:] == [("  1. unreadable or covered", main.RED)]
+
+
+@pytest.mark.parametrize("case", ["title", "seller", "first_row_visible", "last_row_visible", "scroll_position", "another row differs",
+                                  "one place fewer", "a shift comparing read rows matches", "no row read both times"])
+def test_a_covered_row_is_not_remembered_once_the_list_may_have_moved(case):
+    """Criterion 5. Each of the key's fields known both times and different, or the rows showing a move."""
+    before, now, key = SIX_ROWS, _covered(SIX_ROWS, 2), {}
+    if case in KEY:
+        key = {case: {"title": "Other", "seller": "Other", "first_row_visible": False, "last_row_visible": True, "scroll_position": 93}[case]}
+    elif case == "another row differs":
+        now = [*now[:4], _shop_row(4, 999), now[5]]
+    elif case == "one place fewer":
+        now = now[:5]
+    elif case == "a shift comparing read rows matches":
+        x, y = _shop_row(0, 500), _shop_row(1, 600)
+        before = [{**r, "place": [5, 156 + 40 * n, 199, 36]} for n, r in enumerate([x, x, x, y, y, y])]
+        now = _covered(before, 2)
+    else:
+        before, now = _covered(SIX_ROWS, 3, 4, 5), _covered(SIX_ROWS, 0, 1, 2)
+    drawn = _shown(now, before=before, key_now=key)
+    assert not _remembered_rows(drawn) and ("  3. unreadable or covered", main.RED) in _rows(drawn)
+
+
+@pytest.mark.parametrize("before, now", [({}, {"first_row_visible": None, "last_row_visible": None, "scroll_position": None}),
+                                         ({"first_row_visible": None, "last_row_visible": None, "scroll_position": None}, {}),
+                                         ({}, {"title": None}), ({}, {"seller": None}),
+                                         ({n: None for n in KEY}, {n: None for n in KEY})],
+                         ids=["scroll bar unread now", "scroll bar unread before", "title unread", "seller unread", "nothing of the key known"])
+def test_unread_key_fields_let_the_rows_decide(before, now):
+    """Criterion 6. The owner's Windows pictures: the description box and the hand cover the scroll bar in almost every
+    picture with a covered row, and the title or seller in some. The last case is the weak case (spec decision 3)."""
+    assert _remembered_rows(_shown(_covered(SIX_ROWS, 2), key_before=before, key_now=now)) == [
+        "  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 3 s ago"]
+
+
+def test_a_remembered_row_keeps_the_time_it_was_read():
+    """Criterion 7: the age counts from the picture that read it, not the last one."""
+    memory = main.Remembered()
+    for time, rows in ((1.0, SIX_ROWS), (4.0, _covered(SIX_ROWS, 2)), (9.0, _covered(SIX_ROWS, 2))):
+        drawn = list(items(_shop(rows, time), memory=memory))
+    assert _remembered_rows(drawn) == ["  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 8 s ago"]
+
+
+def test_the_pointer_moving_down_a_row():
+    memory = main.Remembered()
+    for time, rows in ((1.0, SIX_ROWS), (2.0, _covered(SIX_ROWS, 2)), (3.0, _covered(SIX_ROWS, 3))):
+        drawn = list(items(_shop(rows, time), memory=memory))
+    assert ("  3. Leaf #4000000, 1 for 102 mesos, 3 left", main.GREEN) in _rows(drawn)
+    assert _remembered_rows(drawn) == ["  4. Leaf #4000000, 1 for 103 mesos, 3 left, from 1 s ago"]  # read last at time 2
+
+
+@pytest.mark.parametrize("gone", ["missing", "older than OLD", "its area not read", "its setting off"])
+def test_a_shop_not_drawn_is_forgotten(gone):
+    """Criterion 11: what separates one shop from the next."""
+    memory = main.Remembered()
+    list(items(_shop(SIX_ROWS, 1.0), memory=memory))
+    shown = frozenset(SETTINGS)
+    if gone == "missing":
+        state = State(2.0, {}, {}, 2)
+    elif gone == "older than OLD":
+        state = _shop(SIX_ROWS, 2.0 + main.OLD, read_at=1.0)
+    elif gone == "its area not read":
+        state = State(2.0, _shop(SIX_ROWS, 2.0).values, {"player_shop": Area(0, 0, 1024, 800, "not_open", 2)}, 2)
+    else:
+        state, shown = _shop(SIX_ROWS, 2.0), shown - {"show_player_shops"}
+    list(items(state, shown=shown, memory=memory))
+    assert not _remembered_rows(items(_shop(_covered(SIX_ROWS, 2), 3.0), memory=memory))
+
+
+def test_the_debugger_draws_from_its_memory(fresh):
+    """`draw` keeps the memory between drawings (the plugin's own); the fixture empties it."""
+    drawn(_shop(SIX_ROWS, 1.0))
+    texts = [row["parts"][0]["text"] for row in drawn(_shop(_covered(SIX_ROWS, 2), 2.0))["panel"]]
+    assert "  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 1 s ago" in texts
