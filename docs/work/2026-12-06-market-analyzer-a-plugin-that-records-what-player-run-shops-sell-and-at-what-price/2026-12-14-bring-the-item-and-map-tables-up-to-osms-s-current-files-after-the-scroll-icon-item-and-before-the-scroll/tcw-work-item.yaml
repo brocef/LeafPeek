@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: Bring the item and map tables up to OSMS's current files, after the scroll-icon
+  item and before the scroll-price item's table
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-14-name-a-shop-row-whose-shortened-name-could-be-several-scrolls-by-its-icon-the-icon-shows-the-scroll-s-tier
