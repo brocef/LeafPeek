@@ -31,6 +31,20 @@ class Item:
         """The game's ID, or None when several items have this name."""
         return self.ids[0] if len(self.ids) == 1 else None
 
+    def of_gender(self, shown: str) -> int | None:
+        """The one ID of the version that a description's "(M)" or "(F)" names, or None when none or several have that gender."""
+        found = [i for i in self.ids if gender(i) == shown]
+        return found[0] if len(found) == 1 else None
+
+
+def gender(item_id: int) -> str | None:
+    """"M" or "F" for equipment that only men or only women can wear, as its ID says: the digit for thousands is 0 for the
+    male version and 1 for the female one. None for every other item. Checked on the tables and the owner's recordings
+    (docs/game-data.md, "Names that several items share")."""
+    if not 1_000_000 <= item_id < 2_000_000:
+        return None
+    return {0: "M", 1: "F"}.get(item_id // 1000 % 10)
+
 
 @dataclass(frozen=True)
 class _Index:
