@@ -1,6 +1,7 @@
 """The `windows` font set (design section 9), on crops of pictures taken on Windows (tests/fixtures/windows): what reads with
 the Windows letters and not with the shared ones. The crops hold only the player's own job and gains, and shop rows (an item's
-picture, name and price); no seller, title or other player's name."""
+picture, name and price), and one equipment description's jobs row, white line and first stat (its see-through background
+blurred); no seller, title or other player's name."""
 
 from __future__ import annotations
 
@@ -260,3 +261,13 @@ def test_the_npc_shop_mesos_read_with_the_windows_comma_only():
     window[y:y + h, x:x + w] = crop("npc-mesos-1518206.png")
     assert reading("windows", shop._mesos, window) == 1518206
     assert reading("crossover", shop._mesos, window) is None
+
+
+def test_a_description_whose_dot_is_covered_is_found_by_its_line():
+    """The owner's report report-item-20261213-184541: Iron Truncheon's description moved up, the pointer over its dot. The crop
+    is the box's columns and the line's row plus and minus 20 rows, from the frame halved as analyse reads it; only the pixels
+    of the box's own text colours were kept sharp."""
+    from leafpeek.builtin import descriptions
+
+    found = reading("windows", descriptions.DescriptionPanel().locate, crop("description-covered-dot-line.png"))
+    assert (found.value, found.reason) == (None, "covered")
