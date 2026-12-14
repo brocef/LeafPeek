@@ -86,7 +86,7 @@ them off in `settings/core.yaml`. `leafpeek run --record` records everything wha
   recording it came from is deleted, and takes no extra space until then.
 - `leafpeek label NAME`: a window for viewing a recording's frames and writing or checking their labels.
 - `leafpeek build-templates RECORDING:FRAME ...`: builds the status bar's templates from labelled frames.
-- `leafpeek check-rules FOLDER`: scans Python files for system functions the project's rules forbid.
+- `leafpeek check-rules FOLDER`: scans Python files for system functions, packages and commands the project's rules forbid.
 
 ## Using LeafPeek in your own program
 

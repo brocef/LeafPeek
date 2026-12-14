@@ -81,3 +81,47 @@ def test_command_exit_codes(capsys):
     assert cli.main(["check-rules", str(ROOT / "leafpeek")]) == 0
     assert cli.main(["check-rules", str(FIXTURES)]) == 1
     assert "forbidden_example.py:1" in capsys.readouterr().out
+
+
+# Packages made to break the rules, and system commands that list processes or connections or capture traffic
+# (leafpeek.work/2026-12-13-check-rules-names-whole-packages-and-shell-commands-that-break-the-rules).
+PACKAGES_AND_COMMANDS = [
+    ("import pymem", ["pymem"]),
+    ("from ReadWriteMemory import ReadWriteMemory", ["ReadWriteMemory", "ReadWriteMemory"]),
+    ('session = frida.attach("x")', ["frida"]),
+    ("import pyautogui", ["pyautogui"]),
+    ("from pynput.keyboard import Controller", ["pynput"]),
+    ("import pydirectinput", ["pydirectinput"]),
+    ("from pywinauto import Application", ["pywinauto"]),
+    ("from scapy.all import sniff", ["scapy"]),
+    ("import pyshark", ["pyshark"]),
+    ("import pydivert", ["pydivert"]),
+    ('subprocess.run(["netstat", "-an"], timeout=5)', ["netstat"]),
+    ('["lsof", "-i"]', ["lsof"]),
+    ('["nettop", "-P", "-L", "1"]', ["nettop"]),
+    ('["tasklist", "/FO", "CSV"]', ["tasklist"]),
+    ('"powershell -Command Get-NetTCPConnection"', ["Get-NetTCPConnection"]),
+    ('"Get-Process -Name x"', ["Get-Process"]),
+    ('["pgrep", "x"]', ["pgrep"]),
+    ('["wmic", "process", "list"]', ["wmic"]),
+    ('wmi.WMI().Win32_Process(name="x")', ["Win32_Process"]),
+    ('["tshark", "-i", "en0"]', ["tshark"]),
+    ('"tcpdump -i any port 8484"', ["tcpdump"]),
+    ('["dumpcap", "-w", "x.pcap"]', ["dumpcap"]),
+]
+
+
+@pytest.mark.parametrize("line, found", PACKAGES_AND_COMMANDS)
+def test_packages_and_commands_that_break_the_rules_are_found(line, found):
+    assert rules.find_names(line) == found
+
+
+def test_every_package_and_command_is_on_the_list():
+    words = {word for _, found in PACKAGES_AND_COMMANDS for word in found}
+    assert len(words) == 22
+    assert words <= set(rules.FORBIDDEN_NAMES)
+
+
+@pytest.mark.parametrize("line", ["pynput_helper = 1", "Get-ProcessMitigation", "self.frida_count"])
+def test_longer_words_holding_a_package_or_command_are_not_found(line):
+    assert rules.find_names(line) == []

@@ -21,7 +21,7 @@ They come from the game's Terms of Service, and hold for every plugin (design se
 - changes, adds, removes or, while running, reads the game's files;
 - reads the game's network traffic, or asks the operating system about its connections.
 
-`.venv/bin/leafpeek check-rules <your plugin's folder>` finds system functions that break them. It reads only the `.py` files in that folder: not packages installed outside it, nor the commands your plugin runs, and not a name built while it runs. LeafPeek cannot stop a plugin that does, so only use plugins that you trust.
+`.venv/bin/leafpeek check-rules <your plugin's folder>` finds system functions, packages and commands that break them: packages made to read memory, send input or read network traffic (pymem, pyautogui, pynput, scapy and others), and commands that list processes or connections or capture traffic (tasklist, Get-Process, netstat, lsof, tcpdump and others). It reads only the `.py` files in that folder, not packages installed outside it. A package or command not on its list, one with an ordinary name (keyboard, mouse, ps), a name built while your plugin runs, or a word written in other capitals (`NETSTAT`) slips past it. LeafPeek cannot stop a plugin that does, so only use plugins that you trust.
 
 ## Writing one
 
