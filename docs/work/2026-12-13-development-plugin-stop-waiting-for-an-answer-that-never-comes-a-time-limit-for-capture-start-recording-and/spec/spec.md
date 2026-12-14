@@ -9,7 +9,9 @@ The two share one code file, `leafpeek/devtools/development/tasks.py`: the lefto
 and the leftover count in `Panel.__init__` (:168-173); this item changes the waiting states (:176-185, `capture`, `start`,
 `discard`, `tick`, `answered`, `_may_discard`) and `menu.py`, and does not touch those lines. In `docs/recordings.md` the
 leftovers item changes "Watching for results" and step 3; this item changes the opening paragraph of "Collection tasks" and
-"Filing one" in "Reports". In `tests/test_development.py` each adds its own tests. The leftovers item's sixth entry
+"Filing one" in "Reports". Both also edit `docs/design.md` 12.5, in different paragraphs: the leftovers item the Discard
+Last paragraph, this item one sentence after the Report menu's paragraph. In `tests/test_development.py` each adds its own
+tests. The leftovers item's sixth entry
 (`capturing` holding one task) moved here (request, 2026-12-14).
 
 ## Capability changes
@@ -45,7 +47,8 @@ given (plugins.py:549-561). Then:
 - a `discard` answer already changes nothing when the panel is not discarding, but ends a discard of another name (:319-323).
 
 `capturing` holds one task: capture A with no countdown, then B, and A's Discard Last is offered while A is still being
-written (:247). The collector refuses that discard (collecting.py:430), so nothing is lost. No test checks that Discard
+written (:247). The collector refuses that discard (`TaskCollector._discard`; once the leftovers item has landed, while any
+result of the task is still being written), so nothing is lost. No test checks that Discard
 Last is hidden during a capture with no countdown (tests/test_development.py:557-600 covers a countdown, a recording, a
 report and a confirmation).
 
@@ -55,7 +58,9 @@ How long each answer can take, from the code:
 - **record `started`**: the writer thread says `started` before it writes anything (clips.py:234).
 - **record `saved`**: the recording ends at the first picture after its longest time (`_until`, clips.py:200, and :205-211 for Stop), or at
   Stop; then the writer finishes the pictures still queued, which on a slow disk can lag (about 300 MB a minute,
-  collecting.py:31).
+  collecting.py:31). The queue has no limit (`queue.SimpleQueue`, clips.py:196-202): a disk that keeps up with only half of
+  the pictures leaves, at the longest time, as many pictures again still to write, so the time left grows with the
+  recording's length.
 - **report**: written on its own thread (collecting.py `_write_report`); LeafPeek's own stop waits 5 seconds for it
   (`REPORT_WAIT`, collecting.py:48).
 - **discard**: on its own thread; about 1.5 seconds of retries at most on a Windows lock, then counting the task's results
@@ -65,8 +70,9 @@ How long each answer can take, from the code:
 
 - Every waiting state ends by itself after a fixed time with no answer, with a red line that starts `No answer from
   LeafPeek`, and the buttons come back.
-- An answer ends only the waiting state it belongs to; an answer that fits none is shown and recounts its task, and changes
-  no state.
+- An answer ends only the waiting state it belongs to; an answer that fits none is shown and recounts its task. A late
+  `capture` answer is the one exception: it cannot be told from the answer to a newer capture of the same task, so it may
+  end that newer wait early (criterion 7).
 - Discard Last is hidden on every task with a capture not yet answered.
 
 ## Non-goals
@@ -86,7 +92,7 @@ On the panel's clock (`Panel.now`, the time of the newest state, as the countdow
 |---|---|---|
 | a capture | `CAPTURE_WAIT = 30` seconds from the request | one picture on its own thread; 30 s covers a very slow disk |
 | a recording starting | `START_WAIT = 30` seconds from Start Recording to `started` | `started` is said first, at once |
-| a recording running | the task's `seconds` plus `RECORDING_MARGIN = 120` seconds, from `started` | the host ends it at its longest time; the margin covers finishing the queued pictures |
+| a recording running | the task's `seconds` plus `max(RECORDING_MARGIN, seconds)`, with `RECORDING_MARGIN = 120`, from `started` | the host ends it at its longest time; the queued pictures still to write can grow with the length (no limit on the queue), so the margin is at least 2 minutes and at least the recording's own length (decided 2026-12-14 after the spec review) |
 | a report | `REPORT_ANSWER_WAIT = 60` seconds from the request (in menu.py) | LeafPeek's own stop allows it 5 s; 60 s covers a slow disk |
 | a discard | `DISCARD_WAIT = 60` seconds from Yes, Discard | at most about 1.5 s of retries plus a count; "some tens of seconds" (comment of 2026-12-13) |
 
@@ -101,8 +107,9 @@ Checked in `Panel.tick` (and `Menu.tick` for the report), which runs with every 
   Red line: `No answer from LeafPeek about the capture for <task> after 30 seconds; check the core's log`.
 - **recording starting**: `recording` and `since` are cleared; Start Recording comes back. Red line: `No answer from
   LeafPeek after 30 seconds: the recording may not have started; check the core's log, then try again`.
-- **recording running**: the same clearing. Red line: `No answer from LeafPeek about the recording for <task> 2 minutes
-  after its longest time; it may still be being saved, so check the core's log`.
+- **recording running**: the same clearing. Red line: `No answer from LeafPeek about the recording for <task> <m> minutes
+  after its longest time; it may still be being saved, so check the core's log`, with `<m>` the margin in minutes (2 for a
+  task of up to 120 seconds).
 - **report**: the menu closes (`level` `closed`, `chosen` and `due` None); Capture and Start Recording come back. Red line:
   `No answer from LeafPeek about the report after 60 seconds; check the core's log and reports/ in the data folder, then try
   again`. `Menu.tick` returns that text and `Panel.tick` shows it, so the menu keeps no answer row of its own.
@@ -111,8 +118,10 @@ Checked in `Panel.tick` (and `Menu.tick` for the report), which runs with every 
 
 Each red line is the panel's `answer` (tasks.py:180), in `RED`, shown for `SHOWN` (10) seconds like every other answer, and
 replaced by any answer that comes later. Trying again is safe: the host refuses a second recording while one is saved
-(clips.py:188-192), a second report or discard while one runs (collecting.py:513, :387-388), and a discard
-of a result still being written (collecting.py:430), and each refusal is shown.
+(`Clips.record_to`), a second report while one is saved (`TaskCollector._save_miss`), a second discard while one runs
+(`TaskCollector._start_discard`), a discard while any result of its task is still being written, and, after giving up on a
+discard that is stuck, a capture or recording of that task while its discard runs (`a discard of <task> is being done`;
+the last two are the leftovers item's spec decision 5, `TaskCollector.ask` and `_discard`). Each refusal is shown.
 
 ### Decision 3: an answer ends only the waiting state it belongs to
 
@@ -145,7 +154,7 @@ time older than `CAPTURE_WAIT`, with one red line per drop (the newest message w
 ### Decision 5: deadlines
 
 `Panel` gains `recording_until: float | None` (set to `now + START_WAIT` at Start Recording, and to `now + task.seconds +
-RECORDING_MARGIN` at its `started`, using the seconds of the task named by `recording`) and `discard_until: float | None`
+max(RECORDING_MARGIN, task.seconds)` at its `started`, using the seconds of the task named by `recording`) and `discard_until: float | None`
 (`now + DISCARD_WAIT` at Yes, Discard). `Menu` gains `saving_until: float | None` (`now + REPORT_ANSWER_WAIT` when it sends
 the report). Each is cleared with the state it belongs to. A limit has passed when `now >= until`.
 
@@ -161,7 +170,16 @@ either.)**
 
 Repository-wide for the same kind of wait: `grep -rn "def answered\|collected" leafpeek/` finds only the Development plugin
 waiting on the host's answers (tasks.py, menu.py, main.py); no other plugin sends `collect`. The host side waits with limits
-already (`join`, `REPORT_WAIT`, collecting.py:370-377).
+already (`TaskCollector.join`, `REPORT_WAIT`).
+
+### A smaller alternative, not taken
+
+The spec reviewer's premise challenge (2026-12-14): the evidence asks only that a lost answer does not hold the panel, so
+one shared time limit for every waiting state, with no change to how answers are matched and `capturing` left as one task,
+would do. Decided 2026-12-14 to keep this design, with the one red `No answer from LeafPeek` message form: matching answers
+to their waiting state (decision 3) and the captures per task (decision 4) are the real fixes, for cases that can happen
+today (an answer reaching a later run of the plugin; two captures of different tasks), while the time limits are a safety
+net whose per-kind values differ only in their numbers, so keeping them separate costs little.
 
 ## Acceptance criteria
 
@@ -174,13 +192,19 @@ All in `tests/test_development.py`, with the panel's clock driven by `tick(now)`
 3. Start Recording with no answer: at 30 seconds the row shows Start Recording again (not `starting the recording`), and the
    red line starts `No answer from LeafPeek after 30 seconds`.
 4. Start Recording, `started` at time S for a task with `seconds: 60`: at `S + 179.9` the row still shows `recording` with
-   Stop Recording; at `S + 180` it shows Start Recording and a red line starting `No answer from LeafPeek about the recording`.
+   Stop Recording; at `S + 180` it shows Start Recording and a red line starting `No answer from LeafPeek about the recording`
+   and containing `2 minutes`. For a task with `seconds: 300`, the same at `S + 599.9` and `S + 600` (`5 minutes`).
 5. A report with no answer: 60 seconds after the countdown ends, the menu shows `Report` again, Capture is offered again,
    and the red line starts `No answer from LeafPeek about the report`.
 6. Yes, Discard with no answer: at 60 seconds the row shows the task's buttons again and Previous and Next are offered, and
    the red line starts `No answer from LeafPeek about discarding <name>`.
 7. Each late answer after giving up (capture `saved`, record `saved`, report `saved`, discard `discarded`) is shown in the
-   answer row, recounts its task where it did before, and leaves the panel's waiting fields and the menu's level as they were.
+   answer row, recounts its task where it did before, and leaves the panel's waiting fields and the menu's level as they were
+   when nothing newer is waiting. The one exception is accepted (decided 2026-12-14 after the spec review): a late `capture`
+   answer for a task with a newer capture waiting removes that task's oldest waiting time, which is the newer capture's, so
+   Discard Last can come back while that capture is still being written. A discard asked for then is refused by the collector
+   (`a result of <task> is still being written`, the leftovers item's spec decision 5), so nothing is lost; matching each answer
+   to its own request would need a request id in the protocol (decision 3).
 8. A `report` answer while the menu is open at "kinds", or counting down, leaves that level and its countdown unchanged and
    shows the answer's text.
 9. While recording task A, a `record` `saved` for task B leaves the recording state of A (row, Stop Recording, `since`) as it
@@ -201,5 +225,7 @@ All in `tests/test_development.py`, with the panel's clock driven by `tick(now)`
 - **A recording still being saved after the margin** is shown as given up while it is still writing; its `saved` is shown
   when it comes, and Start Recording meanwhile is refused with the recording's name. 120 s was chosen without a measurement
   of the slowest disk **(assumption)**.
+- **A late capture answer ends a newer capture's wait** (criterion 7): Discard Last is offered too early; the collector
+  refuses the discard while the capture is written, and the refusal is shown.
 - **Limits that are too short** would give up on a slow but working save and invite a second request, which the host refuses
   (decision 2), so the cost is a confusing red line, not lost data.
