@@ -318,7 +318,21 @@ def test_an_identity_check_of_up_to_two_seconds_hides_no_death(frames, length, d
     assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
 
 
-def test_a_check_cut_short_by_a_lost_window_does_not_last_into_the_next_stint():
+@pytest.mark.parametrize("hp, expected", [(100, []), (0, [("died", 100, False), ("revived", None, None)])])
+def test_an_exp_fall_held_before_a_check_and_confirmed_as_it_ends(hp, expected):
+    p = Played("deaths")
+    p.see()
+    p.see(exp=900, exp_percent=45.0)  # held: an EXP fall waits for a later reading
+    misread_name(p)
+    ending = p.see(hp=hp)
+    assert kinds(of(ending, "identity_check_ended", "exp_progress")) == ["identity_check_ended", "exp_progress"]
+    p.settle(hp=100)
+    assert deaths_of(p) == expected
+
+
+def test_a_death_after_a_window_lost_during_a_check_is_announced_in_the_new_stint():
+    """A regression pin: it cannot fail if the reset in `Deaths._start()` is removed, since every check's end follows its own
+    start in the same stint."""
     p = Played("deaths")
     p.see()
     misread_name(p)
