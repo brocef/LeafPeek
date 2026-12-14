@@ -5,6 +5,6 @@ Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a
   its label is checked), EXP, job, and meso and item gains each read. Ended sessions are kept in a file, which nothing shows yet. EXP of
   a level-up that cannot be worked out is left out. Items in sessions saved before
   the game's IDs were used keep their counts but lose their IDs. Levels 1 to 9 and 100
-  and above are never read, so no EXP is counted at them.
+  and above are never read, so a stretch of play that begins at such a level counts no EXP.
 Subject:
 - leafpeek.taxonomy/helper-library
