@@ -34,18 +34,32 @@ What the kept pictures show (a read-only survey of the 17 Windows pictures with 
   picture; once, two letters touch ("tt").
 - A dry run of `minimap_font.learn()`'s approach on 15 names learned 43 letters with no clash: `' . :`,
   `ABCDEFGHIJKLMOPSTUVW` and `acdeghiklmnoprstuvyz`, enough for 2,460 of the table's 5,139 names. Still missing, by use in
-  names: R b w f - N x ( ) Y 0 q Z Q j, the digits, & , / ! + %.
+  names: R b w f - N x ( ) Y 0 q Z Q j, the digits, & , / ! + %. (That count allowed any letter gap anywhere, as the
+  minimap's letters do; bold14's letters are placed by each letter's own `before` and `after`, so a name also needs the
+  spacing of each pair of neighbouring letters to be known: fewer names, counted again at step 4.)
+- How bold letters are placed (`Font.texts`, glyphs.py:229-237): a letter's ink starts at `pen + before`, and the pen
+  then moves by `before + width + after`. A picture shows only `after` of a letter plus `before` of the next, for each
+  pair of neighbours. The survey found every pair it saw consistent across pictures.
 
 ## Goals
 
 1. `leafpeek description-font --font-set windows SOURCE...` learns bold14 letters from recordings, captures, report
    folders and kept samples (goal 3), and writes `templates/windows/bold14.json`. Each source picture names its item itself:
    - the item is the hovered shop row's or inventory slot's (the point above), read from its text: a whole name, or a
-     shortened name's prefix with every table name it fits;
+     name shortened with "..." and every table name its text before the "..." begins. A row whose text the pointer or box
+     covers gives no prefix: a letter cut in half can read as another (half an "m" as "n", "E" as "F"), which is why the
+     row reader refuses such a line (player_shop.py:244-266); the row is found by its place in the list
+     (`NAME_TOP`, `PITCH`, `ROW_PLACE`, player_shop.py:66-68), since a covered row has no reading;
    - a candidate is taken only when exactly one candidate's text fits the line with the letters known so far (learning
      repeats until nothing changes, as minimap-font does); a line no candidate fits, or more than one fits, waits and is
      reported; only names in the item table count;
    - a line whose letters touch (no grouping fits) is set aside and reported, never guessed;
+   - spacing is learned as the gaps between neighbouring letters (`after` of one plus `before` of the next): the learner
+     solves these for every letter, reports any pair seen with two different gaps (and writes nothing then), and learns
+     the space's width from the gaps between words instead of assuming the Mac's 4;
+   - a picture whose description box touches the frame's edge (where the game pushes the box, so the hovered point is not
+     the row's) is not used; nor one whose box shows two dots (a worn item beside it) unless the dot used is the hovered
+     item's (`_line_left`, descriptions.py:199-216);
    - nothing is written when a letter would get two different inks; `--dry-run` writes nothing;
    - the overlay lists every shared letter not learned as left out (as minimap-font's does), so Windows never falls back to
      a Mac letter.
@@ -81,13 +95,22 @@ What the kept pictures show (a read-only survey of the 17 Windows pictures with 
 - **Samples** are kept by a step after the readers, like learning (`leafpeek/engine/learning.py`, design 6.5 "Learning"):
   only with `Engine(learn=...)` in development mode, only on the `windows` font set, only when `descriptions` is
   `unreadable` because of the name and goal 1 names candidates. A sample is a PNG of the name line (1x) and a JSON with the
-  row text and candidates, written with the data folder's usual helpers.
+  row text and candidates, written with the data folder's usual helpers. Finding the line and its item lives in
+  `leafpeek/builtin/descriptions.py` (not in the tool, which the engine must not import), works from the readings and
+  areas the engine already has (no second `analyse`), and is called at most once per distinct name line. The host turns it
+  on as it turns on `keep_last_picture` (host.py:77-78: when there is a collector, which only development mode gives).
+- **Side effect, wanted:** once names read on Windows, learning (learning.py, `_descriptions`) starts recording item
+  pictures from Windows descriptions, as it does on the Mac.
+- **The space:** `_bold` adds a space of the Mac's width (descriptions.py:76); it takes the width from the set's overlay
+  when the overlay gives one (`space`), so the learned width is used.
+- Every learned letter is 13 rows high, as `_name` takes the height from the first letter (descriptions.py:115).
 - **Docs:** docs/items.md or design 9 ("the windows overlays so far") names the new overlay and the tool; docs/recordings.md
   names `samples/` and that agents run the tool over it.
 
 ## Acceptance criteria
 
-1. `leafpeek description-font --font-set windows --dry-run` over the 17 kept pictures (the request's list) prints the
+1. (Run by hand on the Windows PC, since the pictures are the owner's data, not the suite's.)
+   `leafpeek description-font --font-set windows --dry-run` over the 17 kept pictures (the request's list) prints the
    letters learned, at least the 43 above, names each picture's item or why it was not taken (pointer on the dot; touching
    letters; several candidates fit; not in the table), and writes nothing. Without `--font-set` on Windows it refuses.
 2. Without `--dry-run` it writes `templates/windows/bold14.json`, and the overlay lists every shared letter not learned as
@@ -95,9 +118,12 @@ What the kept pictures show (a read-only survey of the 17 Windows pictures with 
 3. Committed fixtures: the name-line crops (1x, no other part of a frame) of the pictures learned from, each with its name.
    A test reads each through `_name` with the windows set and gets its name; the same crops with the crossover set give
    None (as today).
-4. A test on drawn lines: a line two candidates fit equally is not taken; a line whose letters touch is set aside; a letter
-   seen with two inks writes nothing; a name not in the table is not taken.
-5. The crossover set's bold14 is unchanged byte for byte, and every existing descriptions test passes.
+4. A test on drawn lines, drawn with spacing unlike the Mac's (letters with their own `before`/`after` and a space of 5):
+   learning from them and reading the same names back gives the names; a line two candidates fit equally is not taken; a
+   line whose letters touch is set aside; a letter seen with two inks, or a pair seen with two gaps, writes nothing; a name
+   not in the table is not taken; a box touching the frame's edge is not used.
+5. The crossover set's bold14.json has the SHA-256 it had before this item (stored in the test), and every existing
+   descriptions test passes.
 6. Goal 3: in development mode on the windows set, a frame with an unread name over a known row keeps exactly one sample
    (the line's crop and its JSON); a second frame of the same name keeps no second one; outside development mode, or on the
    crossover set, nothing is kept; the 501st distinct sample is not kept. The crop holds only the description's first line.
@@ -106,10 +132,12 @@ What the kept pictures show (a read-only survey of the 17 Windows pictures with 
 
 ## Risks
 
-- The hovered point is wrong where the screen's edge pushes the box (seen once): such a picture names the wrong row; the
-  exact-one-fit rule then usually refuses it, but a wrong row whose text fits could teach a wrong letter. Mitigation: take
-  a picture only when its row's name also fits the line's length within the known letters' widths, and report every
-  picture taken with its name, so a person can see a wrong one.
+- The hovered point is wrong where the screen's edge pushes the box (seen once): pictures whose box touches the frame's
+  edge are not used, a line is taken only when exactly one candidate fits, and every picture taken is reported with its
+  name, so a person can see a wrong one before the overlay is committed.
+- If Windows placed letters at fractional positions, one pair would show two gaps, and no `before`/`after` would fit: the
+  learner then reports the pair and writes nothing. The survey saw no such pair; if step 4 finds one, the reader needs a
+  gap tolerance for the windows set, and this item says so and stops there rather than guessing.
 - Many letters need more pictures (goal 3 gathers them in play); until then names with missing letters stay unread, never
   misread, since missing letters are left out.
 - Touching letters ("tt") may be common in some pairs; a later round may teach pairs as one piece, as names' letters do.

@@ -12,30 +12,37 @@ learner it feeds exists and is tested on drawn lines.
   - `learn(lines, letters) -> (letters, report)`: `lines` are (name-line ink, candidates). Each line's ink is split into
     words at gaps of 5 or more columns (the survey: spaces 5 to 7, letters 1 to 3), and each word into ink pieces; a
     candidate fits when its words have the same count and each word's pieces group into its letters with every letter
-    either already known with the same ink or new (minimap_font `_groupings`' approach, generalised to bold14 glyphs with
-    `before`/`after` taken from the gaps seen). A line is taken only when exactly one candidate fits; learning repeats over
+    either already known with the same ink or new (minimap_font `_groupings`' approach). Spacing: each pair of neighbours
+    gives `after[a] + before[b] = gap`; the learner keeps these equations, solves them per group of linked letters (one
+    free offset per group, fixed by `before = 0` for the group's first letter), reports any pair seen with two gaps, and
+    learns the space's width from word gaps (`after + space + before`). A line is taken only when exactly one candidate fits; learning repeats over
     the lines left until nothing changes. Two inks for one letter raises (nothing written). The report lists, per line, the
     name taken or why not: `several fit`, `none fits`, `touching letters` (no grouping of any candidate), `not in the table`.
-- **Create** `tests/test_description_font.py`: lines drawn with the shared `bold14` letters (`Font.load("bold14",
-  "crossover").draw`) as stand-in truth: learning from an empty start over a set of drawn names gives back exactly those
-  letters' ink; a line two candidates fit equally is not taken; two letters drawn touching are reported `touching letters`;
+- **Create** `tests/test_description_font.py`: lines drawn with the shared `bold14` inks but spacing unlike the Mac's
+  (each letter given its own `before`/`after`, a space of 5) as stand-in truth: learning from an empty start over a set of
+  drawn names, then reading the same names back with the learned letters, gives the names (letters are compared by ink,
+  spacing by reading, since a group's offset is free); a pair drawn with two different gaps in two lines writes nothing; a line two candidates fit equally is not taken; two letters drawn touching are reported `touching letters`;
   a letter drawn with a changed pixel in a second line raises; a candidate not in the table is never taken; `candidates`
   for a whole name, a shortened name and an unknown name.
 - Done when: the new tests pass (criterion 4).
 
 ## Step 2: the line and its item, from a picture
 
-- **Add** to `leafpeek/tools/description_font.py`: `name_line(pixels, font_set) -> (ink, hovered_text) | None` for one
-  frame: `analyse` with the descriptions, player-shop, shop and inventory extensions (`font_set` given); the description's
+- **Add** to `leafpeek/builtin/descriptions.py` (so the engine can use it without importing a tool): `name_line(pixels,
+  readings, areas) -> (ink, hovered_text) | None` for one frame, from readings and areas already made (the tool makes them
+  with `analyse` and the descriptions, player-shop, shop and inventory extensions); the description's
   dot (`descriptions._dot()`, `DOT_AT`) and the exact-white ink of its first line as `_name` cuts it (`NAME`, `GAP`); the
   hovered point (dot x - 9, dot y - 38, at the interface's scale); the player-shop or shop row whose `place` holds it, or the
-  inventory slot. The row's text is its reading's name when read; otherwise the row's name line read left to right with
-  the row reader's letters up to the first column that is neither ink nor background (`player_shop._only` with an `end`), kept
-  when at least 6 letters long. An inventory slot gives its reading's name. Orange (+N) names give None (white only, as the
-  spec says).
-- **Tests** in `tests/test_description_font.py`, on generated frames (the existing frame builders in tests, such as those of
+  inventory slot; rows are placed by `NAME_TOP`, `PITCH` and `ROW_PLACE` (player_shop.py:66-68), since a covered row has
+  no reading. The row's text is its reading's name when read, or its name line when that line reads as a whole name or a
+  name ending in "..." (the row reader's own rule, `_row_line`, player_shop.py:244-266); a line the pointer or box covers
+  gives nothing (no prefix: half a letter can read as another). An inventory slot gives its reading's name. Orange (+N)
+  names give None (white only, as the spec says). A box touching the frame's edge gives None; with two dots, only the
+  hovered item's dot is used (`_line_left`, descriptions.py:199-216).
+- **Tests** in `tests/test_descriptions.py`, on generated frames (the existing frame builders in tests, such as those of
   tests/test_descriptions.py and tests/test_player_shop.py): a description drawn beside a shop row gives that row's text; a
-  row whose end the pointer covers gives its prefix; no dot gives None; an orange name gives None.
+  "..." row gives its text; a row whose name the pointer covers gives None; no dot gives None; an orange name gives None;
+  a box touching the frame's edge gives None.
 - Done when: the tests pass, and a dry `python -c` over the 17 kept pictures (scratch, not committed) names the same items
   as the survey (12 named; 184541 and task 6 without a dot; task 1 and task 2's worn item without a row).
 
@@ -61,19 +68,24 @@ learner it feeds exists and is tested on drawn lines.
 - **Create** `tests/fixtures/windows/bold14/` with the name-line crops (1x PNG, the first line only, cut by `name_line`'s
   bounds) of every picture taken, and `names.json` (crop file to name).
 - **Create** `tests/test_windows_bold.py`: each crop read through `descriptions._name` (on an area built around it) with the
-  windows set gives its name; with the crossover set gives None; `bold14.json` (shared) is unchanged against the commit
-  before this item (`git show`), byte for byte.
+  windows set gives its name; with the crossover set gives None; the shared `bold14.json`'s SHA-256 equals the one stored in
+  the test (taken before this item); every glyph in the windows overlay is 13 rows high.
+- **Change** `leafpeek/builtin/descriptions.py` `_bold`: the space's width comes from the font's `space` entry when the
+  overlay gives one, else 3 or 4 as today; the tool writes `space` into the overlay.
+- Count again how many table names the learned letters and pairs can read (the spec's 2,460 counted any gap), and write
+  the number in the implement round.
 - Done when: criteria 1, 2, 3 and 5 pass; the whole suite passes on Windows.
 
 ## Step 5: samples kept in play
 
 - **Change** `leafpeek/engine/loop.py`: `Engine(..., keep_samples: Path | None = None)`; after the readers and learning, on
-  the windows font set only, when `descriptions` is `unreadable` and `description_font.name_line` gives a row text with
+  the windows font set only, when `descriptions` is `unreadable` and `descriptions.name_line` (from this pass's readings
+  and areas) gives a row text with
   candidates, write `<keep_samples>/bold14/<n>.png` (the line's ink as a 1x black-and-white picture) and `<n>.json`
   (`text`, `candidates`, `time`); skip when a sample with the same candidates exists; stop at 500. Errors are logged, never
   raised (as learning's).
-- **Change** `leafpeek/tools/run.py` `_development`: pass `keep_samples=folder / "samples"` (through `Host`, as
-  `keep_last_picture` is passed); `leafpeek/host/...` where the engine is built.
+- **Change** `leafpeek/host/host.py` (77-78): build the engine with `keep_samples=self.folder / "samples"` when there is a
+  collector, as `keep_last_picture` is decided there; `run.py` needs no change.
 - **Tests** in `tests/test_engine.py` (or a new `tests/test_samples.py`): a generated frame with an unread name over a known
   row keeps one sample whose PNG has the line's size; a second frame of it keeps no second; crossover keeps nothing;
   without `keep_samples` nothing; with 500 present, nothing.
