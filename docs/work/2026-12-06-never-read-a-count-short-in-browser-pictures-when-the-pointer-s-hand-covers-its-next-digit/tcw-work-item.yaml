@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: Never read a count short in browser pictures when the pointer's hand covers
   its next digit
-stage: request
+stage: discarded
 priority: medium
