@@ -237,7 +237,7 @@ plugin's own thresholds (`good_deal_percent`, `bad_deal_percent`) decide "a good
 `deal_colour` colours it, as the row labels.
 
 **Overlay.** Two lines on the white backing the labels use, just above the description's box (below it when there is no
-room above inside the game's picture, and nothing when neither fits):
+room above inside the game's picture):
 
 - `Cost to make: about 2.16M` (or `Cost to make: 1.23M to 2.16M`, or `Cost to make: at least 1.23M`)
 - `Asking 4.00M: 85% more, a bad deal` (or `Asking 1.90M: within the cost to make`, or `Asking 900k: 27% less, a good
@@ -256,7 +256,7 @@ table`. When Chaos scrolls were left out, the row ends `(Chaos scrolls not count
 The `show_deals` setting turns these off with the row labels; its description in `plugin.yaml` says so.
 
 **Command.** `leafpeek price NAME --stats STAT+N [STAT+N ...] [--slots-left K] [--asking PRICE] [--gender F|M] [--days N]
-[--good P] [--bad P]`:
+[--good P] [--bad P] [--data FOLDER]`:
 
 - `NAME` as the item table has it, any case. `--stats` gives what the description shows as added, "the +3 in (6 + 3)":
   each `STAT+N` with STAT one of the description's names (any case, spaces and dots optional: `WeaponDef`) or a short form
