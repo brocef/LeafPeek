@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Name a shop row whose shortened name could be several scrolls by its icon:
   the icon shows the scroll''s tier'
-stage: request
+stage: plan
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
