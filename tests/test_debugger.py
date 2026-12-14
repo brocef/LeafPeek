@@ -515,3 +515,82 @@ def test_the_debugger_draws_from_its_memory(fresh):
     drawn(_shop(SIX_ROWS, 1.0))
     texts = [row["parts"][0]["text"] for row in drawn(_shop(_covered(SIX_ROWS, 2), 2.0))["panel"]]
     assert "  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 1 s ago" in texts
+
+
+INVENTORY_AREA = Area(100, 50, 348, 552, "", 2)
+NPC_AREA = Area(500, 50, 922, 752, "", 2)
+
+
+def _slot(n, name=None, count=None, empty=False):
+    return {"name": name, "count": count, "id": None, "empty": empty, "place": [n % 5 * 36, 44 + n // 5 * 34, 32, 32]}
+
+
+def _inventory(slots, time, tab="use"):
+    value = {"tab": tab, "slots": [{**s, "place": [n % 5 * 36, 44 + n // 5 * 34, 32, 32]} for n, s in enumerate(slots)], "mesos": 1234}
+    return State(time, {"inventory": Value(value, time, True)}, {"inventory": INVENTORY_AREA}, 2)
+
+
+SLOTS = [_slot(0, "Red Potion", 44), _slot(1, "Blue Potion", 3), _slot(2, empty=True), _slot(3, "Leaf", 2), _slot(4, "Opal", 7),
+         *[_slot(n, empty=True) for n in range(5, 30)]]
+
+
+def _in_turn(*states):
+    memory = main.Remembered()
+    for state in states:
+        drawing = list(items(state, memory=memory))
+    return drawing
+
+
+def test_a_covered_inventory_slot_is_remembered():
+    """Criterion 9."""
+    drawing = _in_turn(_inventory(SLOTS, 1.0), _inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 3.0))
+    assert _remembered_rows(drawing) == ["  2. 3 × Blue Potion, from 2 s ago"]
+    assert [s for s in _shapes(drawing) if s.colour == main.REMEMBERED] == list(main._outline(INVENTORY_AREA, SLOTS[1]["place"], main.REMEMBERED, 2))
+    never = _in_turn(_inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 1.0), _inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 3.0))
+    assert not _remembered_rows(never) and ("  2. unknown or covered", main.RED) in _rows(never)
+    other_tab = _in_turn(_inventory(SLOTS, 1.0), _inventory([SLOTS[0], _slot(1), *SLOTS[2:]], 3.0, tab="etc"))
+    assert not _remembered_rows(other_tab)
+
+
+def test_the_inventory_considers_only_shifts_by_whole_rows():
+    """Criterion 9: its slots scroll by rows of 5. Here a shift of one slot matches every slot read (the same item in the whole
+    first row), which a shop's every-shift rule would refuse; no shift by a whole row compares a read slot with another."""
+    row = [_slot(n, "Leaf", 2) for n in range(5)]
+    blank = [_slot(n) for n in range(5, 30)]  # never read: neither empty nor named
+    drawing = _in_turn(_inventory([*row, *blank], 1.0), _inventory([*row[:2], _slot(2), *row[3:], *blank], 2.0))
+    assert _remembered_rows(drawing) == ["  3. 2 × Leaf, from 1 s ago"]
+
+
+def _npc(stock, own, time, own_tab="etc"):
+    place = lambda x, n: [x, 126 + 40 * n, 157, 36]
+    value = {"stock": [None if i is None else {**i, "place": place(4, n)} for n, i in enumerate(stock)],
+             "own": [None if i is None else {**i, "place": place(234, n)} for n, i in enumerate(own)], "own_tab": own_tab, "buy_back": False, "mesos": None}
+    return State(time, {"shop": Value(value, time, True)}, {"shop": NPC_AREA}, 2)
+
+
+def _ware(name, price, count=None):
+    return {"name": name, "price": price, "count": count, "id": None}
+
+
+STOCK = [_ware("Leaf", 11), _ware("Opal", 20), _ware("Garnet", 30)]
+OWN = [_ware("Red Potion", 25, 14), _ware("Blue Potion", 50, 4), _ware("Orange Potion", 40, 8)]
+
+
+def test_an_npc_shop_remembers_each_list_by_itself():
+    """Criterion 8: a stock row covered while a count of the player's own list changes (they scroll separately)."""
+    drawing = _in_turn(_npc(STOCK, OWN, 1.0), _npc([STOCK[0], None, STOCK[2]], [OWN[0], {**OWN[1], "count": 3}, OWN[2]], 2.0))
+    assert _remembered_rows(drawing) == ["  2. Opal, 20 mesos, from 1 s ago"]
+    other_tab = _in_turn(_npc(STOCK, OWN, 1.0), _npc(STOCK, [OWN[0], None, OWN[2]], 2.0, own_tab="use"))
+    assert not _remembered_rows(other_tab)
+
+
+@pytest.mark.parametrize("kind", ["inventory slot", "NPC shop row"])
+def test_a_hidden_count_is_remembered(kind):
+    """Criterion 10: the pointer's hand hides the digits (the owner's Windows task captures 6 and 8), so the name is read and
+    the count is None. That is no difference, so another covered place is still remembered, and the count is shown violet."""
+    if kind == "inventory slot":
+        drawing = _in_turn(_inventory(SLOTS, 1.0), _inventory([{**SLOTS[0], "count": None}, SLOTS[1], SLOTS[2], _slot(3), *SLOTS[4:]], 3.0))
+        assert _remembered_rows(drawing) == ["  1. 44 × Red Potion, count from 2 s ago", "  4. 2 × Leaf, from 2 s ago"]
+    else:
+        drawing = _in_turn(_npc(STOCK, OWN, 1.0), _npc(STOCK, [{**OWN[0], "count": None}, None, OWN[2]], 3.0))
+        assert _remembered_rows(drawing) == ["  4. 14 × Red Potion, 25 mesos, count from 2 s ago", "  5. 4 × Blue Potion, 50 mesos, from 2 s ago"]
