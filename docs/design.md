@@ -1514,6 +1514,13 @@ read is skipped and logged; its description is written under another name and re
 The owner does nothing for it; an agent runs `leafpeek description-font` over that folder (docs/recordings.md). The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
 developer and this one already has the leave to collect, the countdown and the events file, so no second leave or messages
 were needed.
+The panel waits for each `collected` only for a time (decided 2026-12-14; docs/recordings.md, "Collection tasks"): 30 seconds
+for a capture and for a recording to start, a recording's longest time and then as long again, at least 2 minutes, for its
+`saved` (pictures queue with no limit while it runs), and 60 seconds for a report or a discard. Then it shows a red line,
+`No answer from LeafPeek …`, saying what to check, and gives its buttons back; a later answer is still shown and counted. It
+matches an answer to its waiting state by kind, task and result name, without a request id, since an answer can reach a later
+run of the plugin: a mismatch it cannot tell apart (a late capture answer for a task with a newer capture waiting) only offers
+Discard Last early, and the host refuses a discard while a result of its task is being written.
 
 `leafpeek run` is the program a player runs on their own computer, much like RuneLite's client (section 16.2).
 It runs an engine (with local capture, or receiving a frame stream) and manages plugins while it runs:

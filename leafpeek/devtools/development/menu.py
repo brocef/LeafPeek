@@ -24,6 +24,7 @@ KINDS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("other", "Something else", ()),
 )
 REPORT_DELAY = 5  # seconds to put the mouse where it should be before the picture is taken
+REPORT_ANSWER_WAIT = 60.0  # seconds a report's answer is waited for (not collecting.py's REPORT_WAIT, LeafPeek's own stop)
 PER_ROW = 4  # kind buttons in one row
 
 
@@ -38,6 +39,7 @@ class Menu:
         self.due: float | None = None  # when the counted-down report is asked for
         self.chosen: tuple[str, str, tuple[str, ...]] | None = None  # the kind being reported
         self.now = 0.0
+        self.saving_until: float | None = None  # when the wait for the report's answer is given up
 
     @property
     def busy(self) -> bool:
@@ -77,15 +79,22 @@ class Menu:
 
     def cancel(self) -> None:
         if self.level == "counting":
-            self.level, self.chosen, self.due = "closed", None, None
+            self.level, self.chosen, self.due, self.saving_until = "closed", None, None, None
 
-    def tick(self, now: float) -> None:
-        """Asks for the report once its countdown ends. Called with each new state."""
+    def tick(self, now: float) -> str | None:
+        """Asks for the report once its countdown ends. Called with each new state. When the report's answer has not come
+        within `REPORT_ANSWER_WAIT`, the menu closes and this returns the red line that says so; otherwise None."""
         self.now = now
         if self.level == "counting" and self.due is not None and self.chosen is not None and now >= self.due:
-            self.level, self.due = "saving", None
+            self.level, self.due, self.saving_until = "saving", None, now + REPORT_ANSWER_WAIT
             self.send({"type": "collect", "kind": "report", "about": self.chosen[0], "readers": list(self.chosen[2])})
+        elif self.level == "saving" and self.saving_until is not None and now >= self.saving_until:
+            self.level, self.chosen, self.due, self.saving_until = "closed", None, None, None
+            return (f"No answer from LeafPeek about the report after {REPORT_ANSWER_WAIT:g} seconds; check the core's log and "
+                    "reports/ in the data folder, then try again")
+        return None
 
     def answered(self) -> None:
-        """The host's `collected` for the report: the menu closes."""
-        self.level, self.chosen, self.due = "closed", None, None
+        """The host's `collected` for the report: the menu closes. Called only while saving: an answer for a report of an earlier
+        run of the plugin leaves an open menu as it is."""
+        self.level, self.chosen, self.due, self.saving_until = "closed", None, None, None
