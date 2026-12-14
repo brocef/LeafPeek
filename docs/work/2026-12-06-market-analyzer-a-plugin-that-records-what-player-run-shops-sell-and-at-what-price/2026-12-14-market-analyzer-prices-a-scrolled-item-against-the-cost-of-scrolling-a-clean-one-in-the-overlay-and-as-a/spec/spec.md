@@ -161,7 +161,9 @@ the verdict does not try to. It works out both points the pointer can be on, in 
 The pointer is on exactly one of them, and on a shop row (a description shows only while the pointer is on an item, and
 `HOVERED` holds to the pixel). Each point is then **on a matching row** (a row place whose row is read now, or remembered
 under the strict key below, and is for sale, an Equip row, and named the description's name or a "..."-shortened
-beginning of it), **on another row** (a row read in the same way that does not match: another name, sold, or not Equip),
+beginning of it), **on a sold match** (such a row, read the same way, with the description's name but sold: the game
+shows a sold row's description too, so a point there may be the pointer's), **on another row** (a row read in the same
+way that does not match: another name, or not Equip),
 **on an unread row** (one of the shop's row places whose row is not read now and not usable from the memory), or **on no
 row** (between two row places, or outside the list). A point on another row, or on no row, cannot be the pointer's, since
 the description names the hovered item; so:
@@ -169,7 +171,7 @@ the description names the hovered item; so:
 - **A verdict** when both points are on the same matching row; or when exactly one is on a matching row and the other is
   on another row or on no row; or when both are on matching rows, different ones, at the same asking price. The asking
   price is that row's (or that shared) price.
-- **No verdict** in every other case: both on matching rows at different prices; either point on an unread row; neither
+- **No verdict** in every other case: both on matching rows at different prices; either point on a sold match or on an unread row; neither
   on a matching row; or either point near a row boundary (the 4-pixel check below, applied to each point).
 
 On the Blue Arten crop both points are in the first row (the higher one 5 rows below its top, at the hand's fingertip; the
@@ -628,7 +630,8 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
    scrolled to S, S, S, S, T, T with rows 1 to 5 covered and the scroll bar unread in both pictures, the pointer on row 5:
    no verdict (row 5 is remembered and the key is not wholly read); the same with the scroll bar read and unchanged in
    both pictures and the list not scrolled uses the remembered row's price.
-   The two-point check (decision 1). Each case below fails if the check is wrong:
+   The two-point check (decision 1). Together the cases below fail if `pair` is replaced by "the lower point only"
+   (b, c, f fail) or by "the higher point only" (b, c, e fail); a and d pin that agreement still gives a verdict:
    (a) the committed crops of the Mac capture `scrolled-item-hover-4` as they are (`tests/fixtures/scroll-price/`, Blue
    Arten (+2) with the owner's line, its two first rows Blue Arten at 999,999 and 269,999, both points in the first row):
    the verdict uses 999,999;
@@ -639,7 +642,9 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
    prices, and the lower point 10 rows below row k's top (the higher one then on row k-1): no verdict;
    (d) the same as (c) with the two rows at the same price: the verdict, at that price;
    (e) the same as (c) with row k-1 selling another name: the verdict, at row k's price;
-   (f) the same as (e) with row k-1's place unread: no verdict.
+   (f) the same as (e) with row k-1's place unread: no verdict;
+   (g) the same as (c) with row k-1 sold (same name, price shown): no verdict, since the higher point may be the
+   pointer's on the sold row (Codex, plan re-review).
    The duplicate-row cases above put the duplicate on the row below the hovered one, with the row above selling another
    name (or the hovered row first), so that only the point's distance from the boundary decides them. In Codex's case the
    point is 30 rows below row 5's top, so both points are on row 5.

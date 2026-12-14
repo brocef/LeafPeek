@@ -241,9 +241,9 @@ caller gives it the item's description fields and two price functions.
     `PITCH`), both `x + v * scale`. A pure function `pair(points, places) -> price | None` in `verdict.py` (so C8's
     cases are tested without pictures as well as through the plugin) sorts each point as on a matching row (read, or
     remembered under the strict key; for sale, Equip, its name the description's or a "..."-shortened beginning of it),
-    on another row, on an unread row, or on no row, and gives D1's verdict: a price when both are on the same matching
+    on a sold match (the same but sold), on another row, on an unread row, or on no row, and gives D1's verdict: a price when both are on the same matching
     row, when exactly one is on a matching row and the other on another row or on no row, or when both are on matching
-    rows at the same price; None otherwise, and None when, for either point, the two places within 4 interface pixels of
+    rows at the same price; None otherwise (a sold match or an unread row under either point refuses), and None when, for either point, the two places within 4 interface pixels of
     it are a matching row and a matching or unread one (D1, "Near a row's boundary").
   - Remembered rows (D1): the rows the verdict looks at are `merged` (with each place's "shown from the memory" flag) only
     when `strict_key(memory_key, key)`: `first_row_visible`, `last_row_visible` and `scroll_position` not None in both and
@@ -275,7 +275,7 @@ caller gives it the item's description fields and two price functions.
   the description's width, nothing over the hovered row's rectangle); C7 (missing prices; an unpriced Chaos; the lower
   quartile in the line's "clean"); each case of C8, including a duplicate name at a different price in the next row, with
   the row above selling another name (lower point in the middle: the hovered row's price; lower point 2 pixels above the
-  boundary: no verdict) and an `at_edge` description; C8's two-point cases (a) to (f), through `pair` and through the
+  boundary: no verdict) and an `at_edge` description; C8's two-point cases (a) to (g), through `pair` and through the
   plugin: (a) and (b) on the crops with a seller supplied (the crop has none), (b) by moving the read description's place
   down 18 rows rather than pasting the box lower, since the rows crop holds the box's left edge over the rows' right ends
   and a pasted box would leave that edge behind; (c) to (f) on generated rows, the lower point 10 rows below row k's top
