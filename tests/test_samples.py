@@ -1,0 +1,75 @@
+"""Samples of description names kept in development mode (`Engine(keep_samples=...)`): the name line of a description that could
+not be read, over a shop row whose text names it, for `leafpeek description-font`."""
+
+from __future__ import annotations
+
+import json
+
+import leafpeek
+from leafpeek.builtin import descriptions as d
+from leafpeek.engine import samples
+from leafpeek.engine.inputs import Observation
+from leafpeek.frames import pictures
+from test_descriptions import shop_frame
+from test_status_bar import frame_with
+
+WINDOW = frame_with("level-41").window
+
+
+def engine(tmp_path, font_set="windows", keep=True):
+    return leafpeek.Engine(frames=leafpeek.Replay("unused"), font_set=font_set, keep_samples=tmp_path / "samples" if keep else None)
+
+
+def kept(tmp_path):
+    return sorted((tmp_path / "samples" / "bold14").glob("*.json")) if (tmp_path / "samples").exists() else []
+
+
+def frame(name="Blue Cap"):
+    """A description drawn with the Mac's letters (which Windows does not read) over the row of its item."""
+    return shop_frame(["Opal", name], name=name)
+
+
+def test_an_unread_name_over_a_known_row_is_kept_once(tmp_path):
+    running = engine(tmp_path)
+    running.process(Observation(0.0, WINDOW, frame(), None))
+    first, = kept(tmp_path)
+    about = json.loads(first.read_text(encoding="utf-8"))
+    assert about["text"] == "Blue Cap" and about["candidates"] == ["Blue Cap"] and about["time"]
+    picture = pictures.read(str(first.with_suffix(".png")))
+    expected = d._bold(14).draw("Blue Cap", 220, start=0)
+    assert picture.shape[0] == d.NAME_HEIGHT and (picture[..., 0] == 255).any()
+    assert {tuple(p) for p in picture.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}  # only the line's white ink
+    assert ((picture == 255).all(axis=-1) == expected[:, :picture.shape[1]]).all()
+    running.process(Observation(0.25, WINDOW, frame(), None))
+    assert len(kept(tmp_path)) == 1  # the same name again keeps no second one
+    engine(tmp_path).process(Observation(0.0, WINDOW, frame(), None))
+    assert len(kept(tmp_path)) == 1  # nor after a restart
+
+
+def test_nothing_is_kept_outside_development_mode_or_on_the_shared_set(tmp_path):
+    engine(tmp_path, keep=False).process(Observation(0.0, WINDOW, frame(), None))
+    engine(tmp_path, font_set="crossover").process(Observation(0.0, WINDOW, frame(), None))
+    assert kept(tmp_path) == []
+
+
+def test_no_more_than_the_most_are_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(samples, "MOST", 2)
+    running = engine(tmp_path)
+    for i, name in enumerate(("Blue Cap", "Pink Bow", "Frog Hat")):
+        running.process(Observation(i * 1.0, WINDOW, frame(name), None))
+    assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Blue Cap", "Pink Bow"]
+
+
+def test_a_failure_to_keep_never_stops_the_reading(tmp_path, monkeypatch, caplog):
+    (tmp_path / "samples").write_text("not a folder", encoding="utf-8")
+    running = engine(tmp_path)
+    running.process(Observation(0.0, WINDOW, frame(), None))
+    running.process(Observation(0.25, WINDOW, frame("Pink Bow"), None))
+    assert "samples" in caplog.text and caplog.text.count("could not be kept") == 1
+
+
+def test_the_host_keeps_samples_only_with_a_collector(tmp_path):
+    """Only development mode gives the host a collector, as it decides `keep_last_picture`."""
+    assert leafpeek.Host(leafpeek.PushInput(), tmp_path / "data").engine._samples is None
+    collected = leafpeek.Host(leafpeek.PushInput(), tmp_path / "data", collector=object()).engine._samples
+    assert collected is not None and collected.folder == (tmp_path / "data").absolute() / "samples" / "bold14"
