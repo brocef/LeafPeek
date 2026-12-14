@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: 'Finder: choose its first checking points among the pixels that count, so a
+  sparse mask keeps more than two'
+stage: request
+priority: low
