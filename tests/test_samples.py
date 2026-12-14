@@ -24,6 +24,13 @@ def kept(tmp_path):
     return sorted((tmp_path / "samples" / "bold14").glob("*.json")) if (tmp_path / "samples").exists() else []
 
 
+def step(running, observation):
+    """One frame, and the sample it starts writing, if any, written."""
+    running.process(observation)
+    if running._samples is not None:
+        running._samples.wait()
+
+
 def frame(name="Blue Cap"):
     """A description drawn with the Mac's letters (which Windows does not read) over the row of its item."""
     return shop_frame(["Opal", name], name=name)
@@ -31,7 +38,7 @@ def frame(name="Blue Cap"):
 
 def test_an_unread_name_over_a_known_row_is_kept_once(tmp_path):
     running = engine(tmp_path)
-    running.process(Observation(0.0, WINDOW, frame(), None))
+    step(running, Observation(0.0, WINDOW, frame(), None))
     first, = kept(tmp_path)
     about = json.loads(first.read_text(encoding="utf-8"))
     assert about["text"] == "Blue Cap" and about["candidates"] == ["Blue Cap"] and about["time"]
@@ -40,15 +47,15 @@ def test_an_unread_name_over_a_known_row_is_kept_once(tmp_path):
     assert picture.shape[0] == d.NAME_HEIGHT and (picture[..., 0] == 255).any()
     assert {tuple(p) for p in picture.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}  # only the line's white ink
     assert ((picture == 255).all(axis=-1) == expected[:, :picture.shape[1]]).all()
-    running.process(Observation(0.25, WINDOW, frame(), None))
+    step(running, Observation(0.25, WINDOW, frame(), None))
     assert len(kept(tmp_path)) == 1  # the same name again keeps no second one
-    engine(tmp_path).process(Observation(0.0, WINDOW, frame(), None))
+    step(engine(tmp_path), Observation(0.0, WINDOW, frame(), None))
     assert len(kept(tmp_path)) == 1  # nor after a restart
 
 
 def test_nothing_is_kept_outside_development_mode_or_on_the_shared_set(tmp_path):
-    engine(tmp_path, keep=False).process(Observation(0.0, WINDOW, frame(), None))
-    engine(tmp_path, font_set="crossover").process(Observation(0.0, WINDOW, frame(), None))
+    step(engine(tmp_path, keep=False), Observation(0.0, WINDOW, frame(), None))
+    step(engine(tmp_path, font_set="crossover"), Observation(0.0, WINDOW, frame(), None))
     assert kept(tmp_path) == []
 
 
@@ -56,15 +63,15 @@ def test_no_more_than_the_most_are_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(samples, "MOST", 2)
     running = engine(tmp_path)
     for i, name in enumerate(("Blue Cap", "Pink Bow", "Frog Hat")):
-        running.process(Observation(i * 1.0, WINDOW, frame(name), None))
+        step(running, Observation(i * 1.0, WINDOW, frame(name), None))
     assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Blue Cap", "Pink Bow"]
 
 
 def test_a_failure_to_keep_never_stops_the_reading(tmp_path, monkeypatch, caplog):
     (tmp_path / "samples").write_text("not a folder", encoding="utf-8")
     running = engine(tmp_path)
-    running.process(Observation(0.0, WINDOW, frame(), None))
-    running.process(Observation(0.25, WINDOW, frame("Pink Bow"), None))
+    step(running, Observation(0.0, WINDOW, frame(), None))
+    step(running, Observation(0.25, WINDOW, frame("Pink Bow"), None))
     assert "samples" in caplog.text and caplog.text.count("could not be kept") == 1
 
 
@@ -78,5 +85,25 @@ def test_the_host_keeps_samples_only_with_a_collector(tmp_path):
 def test_an_unread_name_on_the_shared_set_is_not_kept(tmp_path, monkeypatch):
     """Even when the Mac's letters leave a name unread, nothing is kept: the samples are of the windows set's letters."""
     monkeypatch.setattr(d, "_name", lambda area: None)  # the name unread on crossover, as it would be with a letter not yet known
-    engine(tmp_path, font_set="crossover").process(Observation(0.0, WINDOW, frame(), None))
+    step(engine(tmp_path, font_set="crossover"), Observation(0.0, WINDOW, frame(), None))
     assert kept(tmp_path) == []
+
+
+def test_a_slow_disk_never_holds_up_the_reading(tmp_path, monkeypatch):
+    """The sample is written on a thread of its own; one arriving while another is being written is dropped, not waited for."""
+    import threading
+    import time
+
+    from leafpeek.frames import pictures as written
+
+    release = threading.Event()
+    write = written.write
+    monkeypatch.setattr(samples.pictures, "write", lambda path, picture: (release.wait(5), write(path, picture)))
+    running = engine(tmp_path)
+    started = time.monotonic()
+    running.process(Observation(0.0, WINDOW, frame(), None))
+    running.process(Observation(0.25, WINDOW, frame("Pink Bow"), None))  # while the first is still being written
+    assert time.monotonic() - started < 2
+    release.set()
+    running._samples.wait()
+    assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Blue Cap"]
