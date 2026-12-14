@@ -273,7 +273,7 @@ def test_a_collected_task_is_green_and_keeps_its_button(tmp_path):
     results = tmp_path / "results"
     result(results, "a", "a-1")
     rows = panel_of(tmp_path, ("a.yaml", RECORDING), results=results).rows(0.0)
-    assert rows[2].colour == tasks.GREEN and buttons(rows) == ["Report", "Start Recording"]
+    assert rows[2].colour == tasks.GREEN and buttons(rows) == ["Report", "Start Recording", "Discard Last"]
     rows = panel_of(tmp_path / "other", ("a.yaml", RECORDING)).rows(0.0)
     assert rows[2].colour != tasks.GREEN
 
@@ -330,7 +330,7 @@ def test_start_recording_asks_and_the_panel_shows_the_time_and_stop(tmp_path):
     panel.answered({"type": "collected", "task": "a", "kind": "record", "status": "saved", "name": "a-1", "text": "saved a-1: 170 pictures"}, 53.0)
     rows = panel.rows(53.0)
     assert texts(rows)[2] == "(Recording x1) Shop scrolling: 1 of 1" and "saved a-1: 170 pictures" in texts(rows)
-    assert buttons(rows) == ["Report", "Previous", "Next", "Start Recording"]
+    assert buttons(rows) == ["Report", "Previous", "Next", "Start Recording", "Discard Last"]
 
 
 def test_a_recording_that_failed_part_way_is_counted_since_its_pictures_are_kept(tmp_path):
@@ -401,6 +401,15 @@ def test_no_button_text_is_used_twice_in_any_state_of_the_panel(tmp_path):
     states.append(panel.rows(1.0))
     press(states[-1], "Capture").action()
     states.append(panel.rows(1.0))
+    panel.tick(6.0)  # the countdown ends and the capture is asked for
+    result(tmp_path / "results", "b", "b-1")
+    panel.answered({"type": "collected", "task": "b", "kind": "capture", "status": "saved", "name": "b-1", "text": ""}, 7.0)
+    states.append(panel.rows(7.0))
+    press(states[-1], "Discard Last").action()
+    states.append(panel.rows(7.0))
+    press(states[-1], "Yes, Discard").action()
+    states.append(panel.rows(7.0))
+    assert ["Discard Last", "Yes, Discard"] == [b for b in ("Discard Last", "Yes, Discard") if any(b in buttons(r) for r in states)]
     for rows in states:
         assert len(buttons(rows)) == len(set(buttons(rows)))
 
@@ -537,6 +546,140 @@ def test_every_reader_that_comes_with_leafpeek_is_named_by_a_kind():
     assert {name for _, _, names in KINDS for name in names} == readers
     assert [text for _, text, _ in KINDS] == ["Item", "Map", "Level", "HP or MP", "EXP", "Mesos", "Job", "Name", "Gain message",
                                               "Something else"]
+
+
+# Discard Last and the leftover row (docs/recordings.md, "Collection tasks")
+
+def answer(panel, kind, status, task, name, now, text=""):
+    panel.answered({"type": "collected", "task": task, "kind": kind, "status": status, "name": name, "text": text}, now)
+
+
+def test_discard_last_is_offered_only_when_there_is_a_result_and_nothing_under_way(tmp_path):
+    no_result = panel_of(tmp_path / "none", ("b.yaml", CAPTURE))
+    assert "Discard Last" not in buttons(no_result.rows(0.0))
+    results = tmp_path / "results"
+    result(results, "b", "b-1")
+    result(results, "a", "a-1")
+    assert "Discard Last" not in buttons(panel_of(tmp_path / "unasked", ("b.yaml", CAPTURE), results=None).rows(0.0))
+    unasked = Panel(tmp_path / "files", None)
+    assert "Discard Last" not in buttons(unasked.rows(0.0))
+    # A capture: beside Capture; not during its countdown, nor while it is written
+    panel = panel_of(tmp_path, ("b.yaml", CAPTURE), results=results)
+    panel.send, panel.now = (lambda m: None), 0.0
+    assert buttons(panel.rows(0.0)) == ["Report", "Capture", "Discard Last"]
+    press(panel.rows(0.0), "Capture").action()
+    assert "Discard Last" not in buttons(panel.rows(1.0))
+    panel.tick(6.0)
+    assert buttons(panel.rows(6.0)) == ["Report", "Capture"]
+    result(results, "b", "b-2")
+    answer(panel, "capture", "saved", "b", "b-2", 6.5)
+    assert buttons(panel.rows(6.5)) == ["Report", "Capture", "Discard Last"]
+    choose(panel, "Level", 10.0)
+    assert "Discard Last" not in buttons(panel.rows(10.0))
+    panel.tick(15.0)
+    assert "Discard Last" not in buttons(panel.rows(15.0))
+    # A recording: beside Start Recording; not while it records
+    panel = panel_of(tmp_path / "rec", ("a.yaml", RECORDING), results=results)
+    panel.send, panel.now = (lambda m: None), 0.0
+    assert buttons(panel.rows(0.0)) == ["Report", "Start Recording", "Discard Last"]
+    press(panel.rows(0.0), "Start Recording").action()
+    assert "Discard Last" not in buttons(panel.rows(1.0))
+
+
+def discard_panel(tmp_path, text=CAPTURE.replace("delay: 5\n", ""), task="a", frames=1, times=None):
+    results = tmp_path / "results"
+    if times is None:
+        result(results, task, f"{task}-1", frames=frames)
+    else:
+        with RecordingWriter(results / task / f"{task}-1", notes=f"task {task}", start=0) as writer:
+            for n, at in enumerate(times):
+                writer.frame(make_frame(seed=n, at=at))
+    sent = []
+    panel = panel_of(tmp_path, (f"{task}.yaml", text), results=results)
+    panel.send, panel.now = sent.append, 0.0
+    return panel, sent
+
+
+def test_discard_last_asks_first_and_keep_sends_nothing(tmp_path):
+    panel, sent = discard_panel(tmp_path)
+    press(panel.rows(0.0), "Discard Last").action()
+    rows = panel.rows(0.0)
+    assert texts(rows)[-1] == "Discard a-1 (1 picture)? Yes, Discard Keep" and buttons(rows) == ["Report", "Yes, Discard", "Keep"]
+    press(rows, "Keep").action()
+    assert texts(panel.rows(0.0))[-1] == "Capture Discard Last" and sent == []
+
+
+def test_a_recording_s_length_and_pictures_are_shown_before_discarding(tmp_path):
+    panel, _ = discard_panel(tmp_path, text=RECORDING, times=[0.0, 1.0, 2.0, 3.0])
+    press(panel.rows(0.0), "Discard Last").action()
+    assert texts(panel.rows(0.0))[-1].startswith("Discard a-1 (0:03, 4 pictures)?")
+    (tmp_path / "results" / "a" / "a-1" / "recording.jsonl").write_text("not json\nnor this\n", encoding="utf-8")
+    panel.keep()
+    press(panel.rows(0.0), "Discard Last").action()
+    assert texts(panel.rows(0.0))[-1].startswith("Discard a-1 (cannot be read)?")
+
+
+def test_yes_discard_sends_the_request_and_waits_for_the_answer(tmp_path):
+    panel, sent = discard_panel(tmp_path)
+    press(panel.rows(0.0), "Discard Last").action()
+    press(panel.rows(0.0), "Yes, Discard").action()
+    assert sent == [{"type": "collect", "kind": "discard", "task": "a", "name": "a-1", "amount": 5}]
+    rows = panel.rows(0.5)
+    assert texts(rows)[-1] == "Discarding a-1…" and buttons(rows) == ["Report"]
+    folder = tmp_path / "results" / "a"
+    (folder / "discarded").mkdir()
+    (folder / "a-1").rename(folder / "discarded" / "a-1")
+    answer(panel, "discard", "discarded", "a", "a-1", 1.0, "discarded a-1: 0 of 5 now")
+    rows = panel.rows(1.0)
+    assert texts(rows)[2] == "(Capture x5) Market-value item: 0 of 5" and texts(rows)[-1] == "discarded a-1: 0 of 5 now"
+    assert rows[-1].colour != tasks.RED and buttons(rows) == ["Report", "Capture"]
+    answer(panel, "discard", "refused", "a", "a-1", 2.0, "a-1 is not there")
+    assert panel.rows(2.0)[-1].colour == tasks.RED
+
+
+def test_previous_and_next_are_hidden_while_confirming_or_discarding(tmp_path):
+    results = tmp_path / "results"
+    result(results, "a", "a-1")
+    panel = panel_of(tmp_path, ("a.yaml", CAPTURE), ("b.yaml", CAPTURE), results=results)
+    panel.send, panel.now = (lambda m: None), 0.0
+    assert "Next" in buttons(panel.rows(0.0))
+    press(panel.rows(0.0), "Discard Last").action()
+    assert "Next" not in buttons(panel.rows(0.0))
+    panel.next()
+    assert panel.task.id == "a"
+    press(panel.rows(0.0), "Yes, Discard").action()
+    assert "Next" not in buttons(panel.rows(0.0)) and "Previous" not in buttons(panel.rows(0.0))
+    answer(panel, "discard", "discarded", "a", "a-1", 1.0)
+    assert "Next" in buttons(panel.rows(1.0))
+
+
+def test_a_late_discard_answer_changes_no_state(tmp_path):
+    panel, _ = discard_panel(tmp_path)
+    answer(panel, "discard", "discarded", "a", "a-1", 1.0, "discarded a-1: 0 of 5 now")
+    rows = panel.rows(1.0)
+    assert texts(rows)[-1] == "discarded a-1: 0 of 5 now" and "Capture" in buttons(rows)
+
+
+def test_the_panel_counts_result_folders_with_no_task_file(tmp_path):
+    results = tmp_path / "results"
+    for name in ("a", "B", "c", "d e"):
+        (results / name).mkdir(parents=True)
+    (results / "events.jsonl").write_text("", encoding="utf-8")
+    row = "Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)"
+    panel = panel_of(tmp_path, ("a.yaml", CAPTURE), ("b.yaml", CAPTURE + "nonsense: 1\n"), results=results)
+    assert texts(panel.rows(0.0))[2] == row
+    one = tmp_path / "one"
+    (one / "results" / "a").mkdir(parents=True)
+    (one / "results" / "z").mkdir(parents=True)
+    assert "Results with no task file: 1 folder in the data folder (leafpeek recording task-folders lists them)" in texts(
+        panel_of(one, ("a.yaml", CAPTURE)).rows(0.0))
+    only = tmp_path / "only"
+    (only / "results" / "a").mkdir(parents=True)
+    assert not any(t.startswith("Results with no task file") for t in texts(panel_of(only, ("a.yaml", CAPTURE)).rows(0.0)))
+    (tmp_path / "empty").mkdir()
+    assert texts(Panel(tmp_path / "empty", results).rows(0.0)) == [
+        "Report", "No collection tasks.", "Results with no task file: 4 folders in the data folder (leafpeek recording task-folders lists them)"]
+    assert texts(Panel(tmp_path / "empty", None).rows(0.0)) == ["No collection tasks."]
 
 
 # The plugin itself, run as the host runs it

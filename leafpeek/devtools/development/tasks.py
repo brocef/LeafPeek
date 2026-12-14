@@ -14,7 +14,8 @@ from typing import Any
 import yaml
 
 from leafpeek.devtools.development.menu import Menu
-from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count
+from leafpeek.frames.recording import read_entries
+from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count, newest, task_folders
 from leafpeek.plugin import Button, Row
 
 GREEN, RED, USUAL = "#60d060", "#ff5050", "#ffe060"
@@ -122,6 +123,22 @@ def wrap(text: str, width: int = 70, most: int = 15) -> list[str]:
     return [row for part in parts for row in textwrap.wrap(" ".join(part.split()), width)][:most]
 
 
+def about_result(path: Path) -> str:
+    """What the confirmation of a discard says of a result: its pictures, and a recording's length."""
+    try:
+        frames, last = 0, 0.0
+        for entry in read_entries(path):
+            if entry.get("type") == "frame":
+                frames += 1
+            if entry.get("type") != "header":
+                last = float(entry.get("t", last))
+    except Exception:  # not a recording, or a damaged one
+        return "(cannot be read)"
+    if frames <= 1:
+        return f"({frames} picture{'' if frames == 1 else 's'})"
+    return f"({_clock(last)}, {frames} pictures)"
+
+
 def _clock(seconds: float) -> str:
     seconds = max(0, int(seconds))
     return f"{seconds // 60}:{seconds % 60:02}"
@@ -146,6 +163,14 @@ class Panel:
             if not fits(task):
                 self.hidden[task.platform] = self.hidden.get(task.platform, 0) + 1
         self.counts = {t.id: count(results, t.id) for t in self.tasks}
+        self.last = {t.id: newest(results, t.id) for t in self.tasks}  # each task's newest result, which Discard Last offers
+        # Result folders with no task file, worked out once, when the plugin starts: they can be out of date while it runs.
+        self.leftovers = 0
+        if results is not None and not self.missing:
+            try:
+                self.leftovers = sum(1 for f in task_folders(results, folder, sizes=False) if not f.has_task_file)
+            except OSError:
+                pass
         self.index = next((n for n, t in enumerate(self.tasks) if self.counts[t.id] < t.amount), 0)
         self.send: Callable[[dict[str, Any]], object] = lambda message: None
         self.now = 0.0
@@ -153,6 +178,9 @@ class Panel:
         self.recording: str | None = None  # the task being recorded, from Start Recording until its answer
         self.since: float | None = None  # when it started, once the host said so
         self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
+        self.capturing: str | None = None  # the task whose capture was asked for and not yet answered: its result is being written
+        self.confirming: tuple[str, str] | None = None  # the result Discard Last would discard, and what it holds
+        self.discarding: str | None = None  # the result asked to be discarded, until its answer
         self.menu = Menu(lambda message: self.send(message), lambda: self.due is not None)
 
     @classmethod
@@ -167,8 +195,8 @@ class Panel:
 
     @property
     def busy(self) -> bool:
-        """Counting down or recording: the panel stays on its task."""
-        return self.due is not None or self.recording is not None
+        """Counting down, recording, or confirming or doing a discard: the panel stays on its task."""
+        return self.due is not None or self.recording is not None or self.confirming is not None or self.discarding is not None
 
     def rows(self, now: float) -> list[Row]:
         menu = self.menu.rows(now) if self.results is not None else []
@@ -178,16 +206,20 @@ class Panel:
         problems = [Row(text, colour=RED) for text in self.problems]
         not_shown = [Row(f"Not shown: {self.hidden[p]} task{'' if self.hidden[p] == 1 else 's'} for {COMPUTER[p]}")
                      for p in ("mac", "windows") if self.hidden.get(p)]
+        n = self.leftovers
+        leftover = [Row(f"Results with no task file: {n} folder{'' if n == 1 else 's'} in the data folder (leafpeek recording "
+                        "task-folders lists them)")] if n else []
         if not self.tasks and not_shown:
-            return [*menu, Row(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *problems, *answer]
+            return [*menu, Row(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *leftover, *problems,
+                    *answer]
         if not self.tasks:
-            return [*menu, Row("No collection tasks."), *problems, *answer]
+            return [*menu, Row("No collection tasks."), *leftover, *problems, *answer]
         unknown = [Row("Where the pictures come from is not known: check which computer each task is for.")] \
             if self.pictures_from is None and any(t.platform != "any" for t in self.tasks) else []
         task, done = self.task, self.counts.get(self.task.id, 0)
         moving = [Button("Previous", self.previous), Button("Next", self.next)] if len(self.tasks) > 1 and not self.busy else []
-        rows = [*menu, Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *unknown, *problems,
-                Row(f"{task.heading}: {done} of {task.amount}", colour=GREEN if done >= task.amount else USUAL),
+        rows = [*menu, Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *leftover, *unknown,
+                *problems, Row(f"{task.heading}: {done} of {task.amount}", colour=GREEN if done >= task.amount else USUAL),
                 *(Row(line) for line in wrap(task.instructions))]
         if self.results is None:
             rows.append(Row("LeafPeek gave this plugin no tasks folder, so it cannot collect", colour=RED))
@@ -196,13 +228,46 @@ class Panel:
             rows.append(Row(shown, Button("Stop Recording", self.stop)))
         elif self.menu.busy:
             pass  # one countdown at a time: a report counts down or is being saved
+        elif self.discarding is not None:
+            rows.append(Row(f"Discarding {self.discarding}…"))
+        elif self.confirming is not None:
+            rows.append(Row(f"Discard {self.confirming[0]} {self.confirming[1]}?", Button("Yes, Discard", self.discard),
+                            Button("Keep", self.keep)))
         elif task.kind == "recording":
-            rows.append(Row(Button("Start Recording", self.start)))
+            rows.append(Row(Button("Start Recording", self.start), *self._discard_last()))
         elif self.due is not None:
             rows.append(Row(f"Capture in {max(1, math.ceil(self.due - now))}", Button("Cancel", self.cancel)))
         else:
-            rows.append(Row(Button("Capture", self.capture)))
+            rows.append(Row(Button("Capture", self.capture), *self._discard_last()))
         return rows + answer
+
+    def _may_discard(self) -> bool:
+        """The task shown has a result, and nothing is under way that it could be, or that a discard could disturb."""
+        return (self.results is not None and bool(self.tasks) and self.last.get(self.task.id) is not None and not self.busy
+                and not self.menu.busy and self.capturing != self.task.id)
+
+    def _discard_last(self) -> list[Button]:
+        return [Button("Discard Last", self.ask_discard)] if self._may_discard() else []
+
+    def ask_discard(self) -> None:
+        if self._may_discard() and self.results is not None:
+            name = self.last[self.task.id]
+            assert name is not None
+            self.confirming = (name, about_result(self.results / self.task.id / name))
+
+    def keep(self) -> None:
+        self.confirming = None
+
+    def discard(self) -> None:
+        if self.confirming is not None and self.discarding is None:
+            name, self.confirming = self.confirming[0], None
+            self.discarding = name
+            self.send({"type": "collect", "kind": "discard", "task": self.task.id, "name": name, "amount": self.task.amount})
+
+    def _recount(self, task: Any) -> None:
+        if task in self.counts:
+            self.counts[task] = count(self.results, task)
+            self.last[task] = newest(self.results, task)
 
     def previous(self) -> None:
         if not self.busy and self.tasks:
@@ -227,6 +292,7 @@ class Panel:
         if self.task.delay:
             self.due = self.now + self.task.delay  # the countdown is the plugin's own, on the clock of state.time
         else:
+            self.capturing = self.task.id
             self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
 
     def cancel(self) -> None:
@@ -238,6 +304,7 @@ class Panel:
         self.menu.tick(now)
         if self.due is not None and now >= self.due:
             self.due = None
+            self.capturing = self.task.id
             self.send({"type": "collect", "task": self.task.id, "kind": "capture", "amount": self.task.amount})
 
     def answered(self, message: Mapping[str, Any], now: float) -> None:
@@ -250,10 +317,17 @@ class Panel:
         if kind == "stop" and status == "refused":
             return  # the stop sent at start, with nothing left to end; or Stop pressed just as the recording ended by itself
         self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)
+        if kind == "discard":  # also one that reaches a run of the plugin started since: it is shown and recounts
+            if status in ("discarded", "refused", "failed"):
+                self.discarding = None
+            self._recount(task)
+            return
+        if kind == "capture" and status in ("saved", "failed", "refused") and task == self.capturing:
+            self.capturing = None
         if kind == "record" and status == "started":
             self.since = now
         elif kind == "record":
             self.recording, self.since = None, None
         # A recording that failed part way keeps what was written before, and is counted when that holds a picture.
-        if status in ("saved", "failed") and task in self.counts:
-            self.counts[task] = count(self.results, task)
+        if status in ("saved", "failed"):
+            self._recount(task)
