@@ -362,7 +362,7 @@ class TaskCollector:
             tell("refused", refused)
 
     def close(self) -> None:
-        """LeafPeek is stopping: a report asked for from now on is refused, since nothing would wait for it. `Host.stop` calls
+        """LeafPeek is stopping: a report or a discard asked for from now on is refused, since nothing would wait for it. `Host.stop` calls
         this before it waits for a report being saved."""
         with self._lock:
             self._closing = True
@@ -382,7 +382,9 @@ class TaskCollector:
         refused = ""
         try:
             with self._lock:
-                if self._discarding is not None and self._discarding.is_alive():
+                if self._closing:  # nothing would wait for a discard started now: the move could be cut off before its line
+                    refused = "LeafPeek is shutting down, so nothing can be discarded"
+                elif self._discarding is not None and self._discarding.is_alive():
                     refused = "a discard is still being done"
                 else:
                     self._discarding = threading.Thread(target=self._discard, args=(task, asked, amount, answer),

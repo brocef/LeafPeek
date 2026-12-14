@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Development plugin: list task result folders whose task file is gone, and
   let a wrong result be discarded or a recording be too short to count'
-stage: implement
+stage: qa
 priority: low
 blocked-by:
 - leafpeek.work/2026-12-10-development-plugin-a-list-of-in-game-data-collection-tasks-with-buttons-that-record-or-capture-the-results

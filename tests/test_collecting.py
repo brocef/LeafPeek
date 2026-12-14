@@ -914,6 +914,18 @@ def test_a_discard_with_a_bad_task_id_or_kind_writes_no_line(clips, collector, t
     assert answer["status"] == "refused" and len(events(tmp_path)) == lines
 
 
+def test_a_discard_asked_for_while_leafpeek_stops_is_refused(clips, collector, tmp_path):
+    """Host.stop closes the collector before it waits: a discard asked for after that starts no thread nobody waits for."""
+    two(clips, collector)
+    collector.close()
+    lines = len(events(tmp_path))
+    (answer,) = discard(collector)
+    assert (answer["status"], answer["text"]) == ("refused", "LeafPeek is shutting down, so nothing can be discarded")
+    assert collector._discarding is None and (tmp_path / "tasks" / "t" / "t-2").is_dir()
+    (line,) = events(tmp_path)[lines:]
+    assert (line["event"], line["status"]) == ("discard", "refused")
+
+
 def test_a_second_discard_while_one_runs_is_refused(clips, collector, tmp_path, held_move):
     two(clips, collector)
     first = discard(collector, wait=False)

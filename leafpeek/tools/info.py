@@ -110,7 +110,8 @@ def _branches_with(folder: Path) -> dict[str, list[str]]:
             continue
         branch = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
         # `./` with `-C folder`: the same folder, relative to the checkout's top, on each branch.
-        for path in (_git(folder, "ls-tree", "--name-only", branch, "--", "./") or "").splitlines():
+        for path in (_git(folder, "ls-tree", "--name-only", ref, "--", "./") or "").splitlines():  # the full name: a tag or a
+            # local branch with the short name would otherwise be read instead
             name = path.rsplit("/", 1)[-1]
             if name.casefold().endswith(".yaml"):
                 found.setdefault(name[:-len(".yaml")].casefold(), []).append(branch)
