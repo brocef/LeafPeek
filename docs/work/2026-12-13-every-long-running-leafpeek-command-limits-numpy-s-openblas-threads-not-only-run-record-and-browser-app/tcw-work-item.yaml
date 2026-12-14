@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: Every long-running leafpeek command limits NumPy's OpenBLAS threads, not only
   run, record and browser-app
-stage: request
+stage: plan
 priority: medium
