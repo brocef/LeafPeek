@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Development plugin: stop waiting for an answer that never comes (a time limit
-  for Capture, Start Recording and Report)'
+  for Capture, Start Recording, Report and Discard Last)'
 stage: plan
 priority: low
 blocked-by:

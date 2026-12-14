@@ -18,7 +18,8 @@ No child items.
 
 Spec decision 3. Done first, since the time limits rely on late answers changing nothing.
 
-`leafpeek/devtools/development/menu.py`: no change to `Menu.answered`; its docstring says it is called only while saving.
+`leafpeek/devtools/development/menu.py`: `Menu.answered` does the same as now in this step; its docstring says it is called
+only while saving. (Step 3 adds one field that it also clears, `saving_until`.)
 
 `leafpeek/devtools/development/tasks.py`, `Panel.answered` (:310-336):
 
@@ -58,14 +59,14 @@ Spec decisions 1, 2 and 5.
 ```python
 CAPTURE_WAIT = 30.0  # seconds a capture's answer is waited for
 START_WAIT = 30.0  # seconds from Start Recording to the host's `started`
-RECORDING_MARGIN = 120.0  # seconds after a recording's longest time that its `saved` is waited for
+RECORDING_MARGIN = 120.0  # at least this many seconds after a recording's longest time its `saved` is waited for
 DISCARD_WAIT = 60.0  # seconds a discard's answer is waited for
 NO_ANSWER = "No answer from LeafPeek"  # how each red line of giving up begins
 ```
 
 - `__init__`: `self.recording_until: float | None = None` and `self.discard_until: float | None = None`.
 - `start()` (:280-283): `self.recording_until = self.now + START_WAIT`.
-- `answered`, `record` `started` (as matched in step 1): `self.recording_until = now + seconds + RECORDING_MARGIN`, where
+- `answered`, `record` `started` (as matched in step 1): `self.recording_until = now + seconds + max(RECORDING_MARGIN, seconds)`, where
   `seconds` is the `seconds` of the task whose id is `self.recording` (`next(t.seconds for t in self.tasks if t.id ==
   self.recording)`; the task is always listed, since Previous and Next are hidden while recording).
 - Everywhere `recording` is cleared, `recording_until` is cleared too; everywhere `discarding` is cleared, `discard_until`.
@@ -75,8 +76,9 @@ NO_ANSWER = "No answer from LeafPeek"  # how each red line of giving up begins
      `f"{NO_ANSWER} about the capture for {task} after 30 seconds; check the core's log"`; delete empty keys.
   2. when `self.recording is not None and self.recording_until is not None and now >= self.recording_until`: clear the
      three fields; the text is `f"{NO_ANSWER} after 30 seconds: the recording may not have started; check the core's log,
-     then try again"` when `since` was None, otherwise `f"{NO_ANSWER} about the recording for {task} 2 minutes after its
-     longest time; it may still be being saved, so check the core's log"`.
+     then try again"` when `since` was None, otherwise `f"{NO_ANSWER} about the recording for {task} {m} minutes after its
+     longest time; it may still be being saved, so check the core's log"`, with `m` the margin, `max(RECORDING_MARGIN,
+     seconds)`, in minutes (`:g`).
   3. when `self.discarding is not None and self.discard_until is not None and now >= self.discard_until`: the text
      `f"{NO_ANSWER} about discarding {name} after 60 seconds; check the core's log and tasks/{task}/discarded/ in the data
      folder"`, with `task` the part of `name` before its last `-`; clear both fields.
@@ -100,7 +102,8 @@ NO_ANSWER = "No answer from LeafPeek"  # how each red line of giving up begins
 Tests (criteria 2 to 7): `test_a_capture_with_no_answer_gives_discard_last_back_after_30_seconds` (29.9 hidden, 30 shown,
 red answer starting `No answer from LeafPeek about the capture for`); `test_a_recording_that_never_starts_is_given_up_after_30_seconds`;
 `test_a_recording_is_waited_for_until_its_longest_time_and_2_minutes` (task `seconds: 60`, `started` at S: S + 179.9 still
-recording with Stop Recording, S + 180 gives Start Recording back and the red line); `test_a_report_with_no_answer_is_given_up_after_60_seconds`
+recording with Stop Recording, S + 180 gives Start Recording back and the red line with `2 minutes`; and a task of
+`seconds: 300`: S + 599.9 still recording, S + 600 given up, `5 minutes`); `test_a_report_with_no_answer_is_given_up_after_60_seconds`
 (Report shown, Capture offered again); `test_a_discard_with_no_answer_is_given_up_after_60_seconds` (the task's buttons
 and Previous and Next back); `test_a_late_answer_after_giving_up_is_shown_and_counted` (parametrized over the four kinds:
 the text in the answer row, the count recounted for `saved` and `discarded`, and `capturing`, `recording`, `since`,
@@ -115,7 +118,7 @@ checked too.
 Spec, "Capability changes" (`capabilities.yaml`: `changed` `development-tasks` and `development-reports`):
 
 - `docs/capabilities/tools/development-tasks/description.md`: add "If LeafPeek does not answer a capture, a recording or a
-  discard in time (30 seconds, a recording's longest time and 2 minutes more, 60 seconds), the panel stops waiting, says
+  discard in time (30 seconds; a recording's longest time, then as long again and at least 2 minutes more; 60 seconds), the panel stops waiting, says
   so in red, and gives its buttons back; an answer that comes later is still shown and counted."
 - `docs/capabilities/tools/development-reports/description.md`: add "If LeafPeek does not answer within 60 seconds, the
   panel stops waiting, says so in red, and its buttons come back."
@@ -128,7 +131,7 @@ fire are "keep docs/design.md up to date when a decision changes" and "keep the 
 
 - `docs/recordings.md`, "Collection tasks", the opening paragraph, after "shows `Discarding <name>…` until LeafPeek
   answers.": "If LeafPeek does not answer in time (30 seconds for a capture or for a recording to start, the task's longest
-  time and 2 minutes more for a running recording, 60 seconds for a discard), the panel stops waiting, shows a red line
+  time, then as long again and at least 2 minutes more, for a running recording, 60 seconds for a discard), the panel stops waiting, shows a red line
   beginning `No answer from LeafPeek` with what to check, and gives its buttons back; an answer that comes later is still
   shown and counted. An answer meant for an earlier run of the plugin changes nothing in the current one."
 - `docs/recordings.md`, "Reports", "Filing one": after "or in red why it was refused or failed.": "With no answer within 60

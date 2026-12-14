@@ -7,7 +7,8 @@ This item lands **before** leafpeek.work/2026-12-13-development-plugin-stop-wait
 (the time-limit item). The only file both change is `leafpeek/devtools/development/tasks.py`: this item changes the one
 statement in `Panel.__init__` that counts the leftover folders (:168-173) and the import line (:18); the time-limit item
 changes the waiting states (`capturing`, `recording`, `discarding`, `tick`, `answered`) and does not touch those lines. Both
-add tests to `tests/test_development.py` in separate places. The time-limit item starts its implementation from `main` after
+add tests to `tests/test_development.py` in separate places. Both also edit `docs/design.md` 12.5, in different paragraphs:
+this item the Discard Last paragraph, the time-limit item one sentence after the Report menu's paragraph. The time-limit item starts its implementation from `main` after
 this one is merged.
 
 ## Capability changes
@@ -109,6 +110,10 @@ Decided 2026-12-14, replacing the earlier item's spec decision 2 ("lowered befor
 result of the task can be saved while its discard's move runs. Instead of guessing the move's outcome, the collector makes
 the two exclusive, per task:
 
+- A capture or recording leaves `_writing` inside `_note`'s locked block, the same block that counts its task's results
+  and writes its result line (now `tell` removes it under the lock, :311-313, and `_note` takes the lock again, :227-233;
+  decided 2026-12-14 after the spec review). So a discard cannot pass its checks between a result leaving `_writing` and
+  that result's line being written, and "no result of the task can be saved during the move" holds for the line too.
 - The collector keeps `_discarding_task: str | None`, the task whose discard is between its checks and its answer. It is set
   under `_lock` in `_discard`, in the same block that passes the checks, and cleared under `_lock` when `_discard` ends
   (in a `finally`, so a failure clears it too).
@@ -168,7 +173,10 @@ captures and recordings.
 6. While a capture of task `t` is being written (asked for, not yet answered), a discard of an older result of `t` is
    refused with `a result of t is still being written`.
 7. A discard whose move fails writes no `complete` line, and the events file holds exactly one `complete` for the task
-   (the one written when it first reached its amount); `_counted[t]` is unchanged by the failed discard.
+   (the one written when it first reached its amount); `_counted[t]` is unchanged by the failed discard. The existing test
+   `test_a_failed_move_puts_the_count_back` already checks this and passes on the old code too, so it is renamed to say the
+   new behaviour (`test_a_failed_move_leaves_the_count_and_writes_no_complete`) rather than duplicated; and a result leaves
+   `_writing` in the same locked block that writes its line (decision 5).
 8. The test `test_a_result_saved_during_a_discard_still_writes_complete` is replaced by criterion 5's test;
    `test_a_slow_move_does_not_hold_the_lock` captures only task `u` during the held move and still shows that the request
    returns while the move is held.

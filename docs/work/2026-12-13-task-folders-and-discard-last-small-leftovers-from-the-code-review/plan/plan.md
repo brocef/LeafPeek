@@ -9,7 +9,8 @@ test reads or writes `~/LeafPeekData`. No new Python file is expected; any that 
 is recorded as blocked by it (`blocked-by`) and starts from `main` after this is merged. In
 `leafpeek/devtools/development/tasks.py` this item changes only the import line (:18) and the leftover count in
 `Panel.__init__` (:168-173); in `docs/recordings.md` only "Collection tasks" step 3 and "Watching for results". The other
-item changes neither.
+item changes neither. Both items also edit `docs/design.md` 12.5, in different paragraphs: this item the Discard Last
+paragraph (step 4), the other item one sentence after the Report menu's paragraph.
 
 No child items.
 
@@ -84,6 +85,11 @@ checkout)`).
   it ends"`; otherwise add `written` to `_writing`. Outside the lock, when `refused_now`: set `written = None` and `name =
   ""`, and `return tell("refused", refused_now)` before `_keep` is called, so no folder is made and `.last` is not written.
   `tell` writes the refused result line, as for every refusal of a valid request.
+- `tell` and `_note` (:303-317, :223-240): `_note` gains a parameter `written: tuple[str, str] | None` and, first thing in
+  its locked block, removes it from `_writing`; `tell` no longer takes the lock to remove it, and passes `written` to `_note`
+  when the status is `saved`, `failed` or `refused` (a request with `written` set is always valid and not `stop`, so `_note`
+  is always called for it). The existing direct calls of `_note` in `tests/test_collecting.py` pass `None`. Spec decision 5,
+  first point.
 - `_discard` (:412-468): in the checks under `_lock` (:424-438), after the name and `is not there` checks and **before**
   `only the newest` (:428-429): if `(task, asked) in self._writing`, the existing text; elif `any(t == task for t, _ in
   self._writing)`, `a result of {task} is still being written; discard once it is saved`. Remove the old :430-431 branch.
@@ -103,9 +109,12 @@ Tests in `tests/test_collecting.py` (fixtures `held_move` :839, `two` :824, `dis
   `saved` (criterion 5).
 - `test_a_discard_is_refused_while_any_result_of_its_task_is_written`: `two`, `hold_frames`, ask a capture of `t` (t-3
   being written), discard `t-2` → refused with `a result of t is still being written` (criterion 6).
-- `test_a_failed_move_writes_no_complete`: `two` (one `complete` written), a move that raises `PermissionError`, then a
-  capture of `t` saved: exactly one `complete` line in all; `_counted["t"]` is 3 after the capture and was 2 after the failed
-  discard (criterion 7). `test_a_failed_move_puts_the_count_back` (:1045) stays and still passes.
+- `test_a_failed_move_puts_the_count_back` (:1045) already checks criterion 7 (and passes on today's code too), so no new
+  test is added for it; it is renamed `test_a_failed_move_leaves_the_count_and_writes_no_complete`, and its docstring says
+  the count is never lowered, rather than put back.
+- `test_a_result_leaves_writing_in_the_block_that_writes_its_line`: a capture of `t` saved; with `_line` replaced by one that
+  records whether `("t", "t-3")` is still in `_writing` when the `result` line is written, it is not, and the lock is held
+  (`collector._lock.locked()`) at that moment (decision 5, first point).
 - `test_a_slow_move_does_not_hold_the_lock` (:1056): the capture during the held move asks for task `u` only (criterion 8).
 - `test_a_result_still_being_written_cannot_be_discarded` (:942) still passes (its text is unchanged).
 
@@ -132,7 +141,8 @@ Done when `grep -n "is being done" docs/recordings.md docs/design.md` and `grep 
 
 ## Verification beyond the tests
 
-- **QA plan scenarios 1 to 5** (the item's QA plan comment), by the owner at the end with the other QA; none needs the game.
+- **QA plan scenarios 1 to 5** (the item's QA plan comment), by the owner at the end with the other QA; only scenario 5 needs the game open (the panel is drawn on the game's window),
+  and none records or captures.
 - **Windows** (spec decision 6), by the Windows session: `.venv\Scripts\pytest tests/test_task_folders.py
   tests/test_collecting.py tests/test_development.py`. Nothing else waits for Windows: no step touches capture, the overlay
   or file locks.
