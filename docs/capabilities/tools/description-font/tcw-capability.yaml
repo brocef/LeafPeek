@@ -1,0 +1,10 @@
+tcw-version: 4.3.0
+name: Learn the bold description letters from pictures that name their own item
+Status: Partial
+Subject:
+- leafpeek.taxonomy/labelling-and-building
+- leafpeek.taxonomy/template
+Gaps: Learns only white names (not orange +N names or (F)/(M)) and only bold14, not
+  the bold12 stat values of equipment. Letters that touch (tt in Attack) are set aside.
+  A letter is learned only when pictures of two different names agree on it, so many
+  letters still wait for more pictures (20 learned from the first 17).

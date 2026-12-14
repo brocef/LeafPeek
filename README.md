@@ -134,6 +134,8 @@ it must have seen it once, with its name, in a shop or a description (`docs/item
 `snapshot()["map"]` holds the map the player is on, from the minimap's title, with its game ID, name and street; it is
 `value_changed:map` when that changes. The minimap must show its title, full or minimized. The full title's letters are learned
 from recordings (`leafpeek minimap-font`), so a map whose letters were never recorded gives None, never a wrong map.
+On Windows the bold letters of descriptions' names are learned the same way, from pictures that name their own item
+(`leafpeek description-font --font-set windows`, docs/recordings.md).
 
 While the mouse is on an item, `snapshot()["descriptions"]` holds its description: the name, the N of an item improved to +N, and for equipment the requirements and stats. If the game shows what you wear beside it, that comes second.
 `examples/descriptions.py` prints them.

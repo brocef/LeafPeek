@@ -752,6 +752,7 @@ These ship with the framework and are added through the same extension interface
   A slot the mouse covers only a little may be named there, where the Mac's capture leaves it unnamed.
 - **Item descriptions** (when the mouse is on an item): name, +N and gender, and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. The background is see-through, so only pixels with exactly a text's colour count. Equipment is read completely or not at all, because a missing line would look like a missing stat.
+  On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) are not learned for Windows yet.
 - Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value, each kind under one of its settings; a test fails when a new reader is not added to it, under one of them. A shop row or inventory slot the mouse or a description covers now, and a count the pointer hides, is drawn from the Debugger's own memory of earlier pictures while everything read shows its list has not moved (`leafpeek.helpers.covered`, the rule it shares with the Market Analyzer, section 8.4), in violet with how many seconds ago it was read; a status-bar or minimap label whose area is not read now, or not read in the last picture, is the game state's last accepted value, drawn the same way. Work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state.
 - **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`). It leaves pictures from a browser alone (`ReadArea.browser`).
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
@@ -1190,8 +1191,10 @@ artwork, so it never depends on the font set.
   (`leafpeek.extend.font_set()`).
 - **A reader never fails on a missing letter**: a fixed text (a job, a gain message's phrase) that the set cannot draw
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
-- **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`) take `--font-set`, and on Windows
-  refuse without it. `minimap-font` writes an overlay for any set but `crossover`. `build_letters.py` refuses `windows`
+- **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`, `leafpeek description-font`) take
+  `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
+  `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
+  works for any set). `build_letters.py` refuses `windows`
   (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
   undo the shared J's correction by hand. `leafpeek build-templates` writes only artwork,
   shared by every set, so it takes none; a change to a shared artwork file made from Windows pictures must pass the Mac
@@ -1210,6 +1213,28 @@ artwork, so it never depends on the font set.
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
   piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
+  Then `bold14` (2026-12-13), the bold letters of descriptions' names, learned by `leafpeek description-font` from pictures
+  that label themselves (below); every shared letter not learned is left out, so a name with one reads as no name, never as
+  a Mac letter.
+- **The bold name letters on Windows label themselves** (2026-12-13, at the owner's request for a way that needs no
+  labelling by hand). In a picture of a description, the shop row or inventory slot under the mouse (the point 9 columns
+  left of and 38 rows above the dot's corner, at the interface's size) usually says which item it is: a read row, or a name
+  line that shows itself whole or shortened with "..." (a covered line gives nothing: half a letter can read as another).
+  Its text gives the names the description can show, and `description-font` (`leafpeek/tools/description_font.py`) cuts the
+  name's exact-white ink at each name's spaces and groups each word's pieces into its letters. A line is taken only when
+  exactly one name fits it in exactly one way; a letter's ink is learned only when lines of two different names agree; a
+  line whose letters touch (`tt` in Attack) is set aside. The spacing is learned as gaps: a picture shows only the `after`
+  of a letter plus the `before` of the next (plus the space's width across a space), so all gaps are solved together, each
+  group of letters they link keeping one free offset (set so that its smallest `before` is 0); a pair of letters never seen
+  side by side reads right inside one group and not at all across two. Nothing is written when a letter shows two inks, a
+  pair two gaps, or the gaps no spacing. A box that reaches the frame's right or bottom edge (the game may have pushed it
+  away from the mouse) is not used. Each run solves everything again from the committed name lines
+  (`tests/fixtures/windows/bold14/`, white ink only) and the sources given. On the windows set, `_name` takes a name only
+  when the item table has it, so a misread name is never learned as a new item. The first run (2026-12-13, the owner's 17
+  kept pictures) took 6 lines and learned 20 letters (`. : C D E S a c d e g h i l m n o r s t`), enough for 51 table names
+  by their letters and 23 with every pair of neighbours placed; the space's width is not settled by them (every word there
+  begins with a capital never seen inside a word), so the Mac's 4 is kept, which reads the seen word gaps alike. More come
+  from samples kept in play (section 12.5).
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
@@ -1468,7 +1493,11 @@ old, as a recording of one picture in `<data folder>/reports/`, with `readings.j
 and other players' words withheld (14.5); it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
 `report`. For this the engine keeps its newest picture with what was read from it (`Engine(keep_last_picture=True)`, held
 privately for the collector and never given to plugins), and only when the host has a collector, that is in development
-mode. The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
+mode. In the same mode the engine keeps samples of the bold name letters (`Engine(keep_samples=FOLDER)`,
+`leafpeek/engine/samples.py`; section 9): on the windows set, when a description's name is `unreadable` but the row under
+the mouse names its item, the name line's exact-white ink alone, as a black-and-white picture, with the row's text and the
+names it can be, in `<data folder>/samples/bold14/`; once per line and names, at most 500, kept until a person deletes them.
+The owner does nothing for it; an agent runs `leafpeek description-font` over that folder (docs/recordings.md). The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
 developer and this one already has the leave to collect, the countdown and the events file, so no second leave or messages
 were needed.
 
