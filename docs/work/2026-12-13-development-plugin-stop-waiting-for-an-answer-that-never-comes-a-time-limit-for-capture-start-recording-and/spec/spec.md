@@ -117,8 +117,10 @@ Checked in `Panel.tick` (and `Menu.tick` for the report), which runs with every 
   LeafPeek about discarding <name> after 60 seconds; check the core's log and tasks/<task>/discarded/ in the data folder`.
 
 Each red line is the panel's `answer` (tasks.py:180), in `RED`, shown for `SHOWN` (10) seconds like every other answer, and
-replaced by any answer that comes later. Trying again is safe: the host refuses a second recording while one is saved
-(`Clips.record_to`), a second report while one is saved (`TaskCollector._save_miss`), a second discard while one runs
+replaced by any answer that comes later. Trying again is safe: the host refuses a second recording while one is running
+(`Clips.record_to`; only until the first one ends, by Stop or at its longest time: `Clips._finish` then lets a new one start
+while the first one's pictures are still being written, and the first one's late `saved` is matched by its name, decision 3),
+a second report while one is saved (`TaskCollector._save_miss`), a second discard while one runs
 (`TaskCollector._start_discard`), a discard while any result of its task is still being written, and, after giving up on a
 discard that is stuck, a capture or recording of that task while its discard runs (`a discard of <task> is being done`;
 the last two are the leftovers item's spec decision 5, `TaskCollector.ask` and `_discard`). Each refusal is shown.
@@ -130,8 +132,14 @@ Without changing the protocol, matched by what each answer already carries (deci
 
 - `report`: `Menu.answered` is called only when `Menu.level == "saving"`; otherwise the menu is left as it is. The answer's
   text is shown either way.
-- `record`: `started` sets `since` only when its `task` is `recording` and `since` is None. `saved`, `failed` and `refused`
-  clear `recording` and `since` only when the `task` is `recording`. (The quiet refused `stop`, :317-318, stays as it is.)
+- `record`: `started` sets `since`, and keeps the answer's `name` as `recording_name`, only when its `task` is `recording`
+  and `since` is None. After `started`, `saved`, `failed` and `refused` clear `recording`, `since` and `recording_name` only
+  when the `task` is `recording` and the `name` is `recording_name`; before `started`, only a `refused` for that task does.
+  (Decided 2026-12-14 after the code review: a recording given up on can still be saved after the next recording of the same
+  task has started, since Clips starts a new one while the earlier one is written, and its late `saved` must not end the new
+  one's wait. The host's `record` answers carry the result's `name`. A `failed` before `started`, which only an unexpected
+  error in the host gives, is shown and the wait ends at its 30-second limit.) (The quiet refused `stop`, :317-318, stays as
+  it is.)
 - `discard`: `discarding` is cleared only when the answer's `name` is `discarding`.
 - `capture`: one waiting capture of that `task` is removed, if it has any (decision 4).
 
@@ -142,6 +150,12 @@ old run's `capture` answer for task A while the new run captures A; an old repor
 is being saved). Each is harmless: the host still refuses a discard of a result being written and a second report or
 recording while one runs, and both answers are shown. Such answers need a crash or a restart of the plugin while a request is
 under way.
+
+Also accepted with no change (decided 2026-12-14 after the code review): capture answers cannot be matched to their own
+request without a request id, so when a later capture C2 is answered before an earlier one C1 of the same task, the oldest
+waiting time is removed and the remaining deadline is C2's, not C1's; Discard Last can then come back early, and the host
+still refuses a discard of a result being written. And an earlier run's report answer can close the current run's menu while
+it is saving its own report; the later answer is still shown.
 
 ### Decision 4: captures waiting, per task
 
@@ -208,7 +222,9 @@ All in `tests/test_development.py`, with the panel's clock driven by `tick(now)`
 8. A `report` answer while the menu is open at "kinds", or counting down, leaves that level and its countdown unchanged and
    shows the answer's text.
 9. While recording task A, a `record` `saved` for task B leaves the recording state of A (row, Stop Recording, `since`) as it
-   was; a `record` `started` while nothing records sets no `since`.
+   was; a `record` `started` while nothing records sets no `since`. After a recording `a-1` is given up and a new recording of
+   the same task has its `started` (`a-2`), a late `saved` for `a-1` leaves the new recording's state and Stop Recording as
+   they were; before `started`, a late `saved` leaves `starting the recording` and a `refused` ends it.
 10. While discarding `a-2`, a `discard` answer for `a-1` leaves the `Discarding a-2…` row.
 11. Every existing test in `tests/test_development.py` passes unchanged (none reads `capturing`, `since`, `recording` or
     `discarding` directly: `grep -n "capturing\|\.since\|discarding =" tests/test_development.py` finds none on 2026-12-14).
@@ -223,7 +239,8 @@ All in `tests/test_development.py`, with the panel's clock driven by `tick(now)`
   time, as any task recording does, and the panel shows its `saved` when it comes. Needs `started` to take more than 30
   seconds, which the code does not allow short of a stalled host.
 - **A recording still being saved after the margin** is shown as given up while it is still writing; its `saved` is shown
-  when it comes, and Start Recording meanwhile is refused with the recording's name. 120 s was chosen without a measurement
+  when it comes. Start Recording meanwhile starts a new recording once the given-up one has ended (Clips refuses only while
+one is running), and the given-up one's late `saved` does not end the new one's wait (decision 3). 120 s was chosen without a measurement
   of the slowest disk **(assumption)**.
 - **A late capture answer ends a newer capture's wait** (criterion 7): Discard Last is offered too early; the collector
   refuses the discard while the capture is written, and the refusal is shown.

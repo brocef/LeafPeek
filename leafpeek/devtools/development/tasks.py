@@ -183,6 +183,9 @@ class Panel:
         self.due: float | None = None  # when the counted-down capture is taken
         self.recording: str | None = None  # the task being recorded, from Start Recording until its answer
         self.since: float | None = None  # when it started, once the host said so
+        # The recording's result name, from its `started`: only an answer with this name ends it, since a recording given up on
+        # can still be saved after the next one of the same task has started.
+        self.recording_name: str | None = None
         self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
         # Per task, when each capture not yet answered was asked for, oldest first: its result is being written.
         self.capturing: dict[str, list[float]] = {}
@@ -289,6 +292,7 @@ class Panel:
     def start(self) -> None:
         if self.recording is None and self.task.kind == "recording" and not self.menu.busy:
             self.recording, self.since, self.recording_until = self.task.id, None, self.now + START_WAIT
+            self.recording_name = None
             self.send({"type": "collect", "task": self.task.id, "kind": "record", "seconds": self.task.seconds, "amount": self.task.amount})
 
     def stop(self) -> None:
@@ -332,7 +336,7 @@ class Panel:
                 minutes = self._margin(self.recording) / 60
                 text = (f"{NO_ANSWER} about the recording for {self.recording} {minutes:g} minutes after its longest time; it may "
                         "still be being saved, so check the core's log")
-            self.recording, self.since, self.recording_until = None, None, None
+            self.recording, self.since, self.recording_until, self.recording_name = None, None, None, None
             self.answer = (text, RED, now)
         if self.discarding is not None and self.discard_until is not None and now >= self.discard_until:
             name, task = self.discarding, self.discarding.rsplit("-", 1)[0]
@@ -375,10 +379,13 @@ class Panel:
                 del self.capturing[task]
         if kind == "record" and status == "started":
             if task == self.recording and self.since is None:
-                self.since = now
+                self.since, self.recording_name = now, message.get("name")
                 self.recording_until = now + self._seconds(task) + self._margin(task)
-        elif kind == "record" and task == self.recording:
-            self.recording, self.since, self.recording_until = None, None, None
+        elif kind == "record" and task == self.recording and status in ("saved", "failed", "refused") and (
+                message.get("name") == self.recording_name if self.since is not None else status == "refused"):
+            # After `started`, only this recording's own answer ends it: an earlier one given up on can be saved late, since
+            # Clips starts the next recording while the earlier one is still being written. Before `started`, only a refusal.
+            self.recording, self.since, self.recording_until, self.recording_name = None, None, None, None
         # A recording that failed part way keeps what was written before, and is counted when that holds a picture.
         if status in ("saved", "failed"):
             self._recount(task)

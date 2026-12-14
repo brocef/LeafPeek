@@ -757,6 +757,60 @@ def test_a_capture_with_no_answer_gives_discard_last_back_after_30_seconds(tmp_p
         "No answer from LeafPeek about the capture for a after 30 seconds; check the core's log")
 
 
+def test_two_captures_of_one_task_are_given_up_one_at_a_time(tmp_path):
+    """Each capture is given up 30 seconds after it was asked for: the older one first, while the newer one is still waited for."""
+    panel, _ = discard_panel(tmp_path)
+    for at in (0.0, 20.0):
+        panel.tick(at)
+        press(panel.rows(at), "Capture").action()
+    panel.tick(30.0)
+    assert "Discard Last" not in buttons(panel.rows(30.0)) and panel.capturing == {"a": [20.0]}
+    panel.tick(50.0)
+    assert "Discard Last" in buttons(panel.rows(50.0)) and panel.capturing == {}
+
+
+def test_a_started_answer_for_another_task_or_a_second_one_changes_nothing(tmp_path):
+    """`started` sets when the recording began only for the task being recorded, and only once."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", RECORDING))
+    panel.send, panel.now = (lambda m: None), 0.0
+    press(panel.rows(0.0), "Start Recording").action()
+    answer(panel, "record", "started", "a", "a-1", 1.0)
+    until = panel.recording_until
+    answer(panel, "record", "started", "b", "b-1", 5.0)
+    answer(panel, "record", "started", "a", "a-2", 6.0)
+    assert (panel.recording, panel.since, panel.recording_until) == ("a", 1.0, until)
+
+
+def test_a_late_saved_of_a_recording_given_up_on_does_not_end_the_next_one(tmp_path):
+    """Clips starts a new recording while the one before is still being written, so a recording given up on can be saved
+    after the next one of the same task has started: only the next one's own answer, by its name, ends it."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING))
+    panel.send = lambda m: None
+    panel.tick(0.0)
+    press(panel.rows(0.0), "Start Recording").action()
+    answer(panel, "record", "started", "a", "a-1", 1.0)
+    panel.tick(241.0)  # 120 seconds, then as long again
+    assert panel.recording is None
+    press(panel.rows(242.0), "Start Recording").action()
+    answer(panel, "record", "started", "a", "a-2", 243.0)
+    answer(panel, "record", "saved", "a", "a-1", 244.0, "saved a-1")
+    rows = panel.rows(244.0)
+    assert (panel.recording, panel.since, panel.recording_name) == ("a", 243.0, "a-2") and "Stop Recording" in buttons(rows)
+    answer(panel, "record", "saved", "a", "a-2", 250.0, "saved a-2")
+    assert panel.recording is None and "Start Recording" in buttons(panel.rows(250.0))
+
+
+def test_before_started_only_a_refusal_ends_the_recording(tmp_path):
+    """A late `saved` of an earlier recording of the task, before this one's `started`, leaves it waiting; a refusal ends it."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING))
+    panel.send, panel.now = (lambda m: None), 0.0
+    press(panel.rows(0.0), "Start Recording").action()
+    answer(panel, "record", "saved", "a", "a-1", 1.0, "saved a-1")
+    assert panel.recording == "a" and "starting the recording Stop Recording" in texts(panel.rows(1.0))
+    answer(panel, "record", "refused", "a", "", 2.0, "another recording is being saved (a-1); try again when it ends")
+    assert panel.recording is None and "Start Recording" in buttons(panel.rows(2.0))
+
+
 def test_a_recording_that_never_starts_is_given_up_after_30_seconds(tmp_path):
     """Criterion 3."""
     panel = panel_of(tmp_path, ("a.yaml", RECORDING), ("b.yaml", RECORDING))
