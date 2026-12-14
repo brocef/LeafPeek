@@ -5,13 +5,18 @@ check-counts-under-the)."""
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
+import kept_pictures
 import numpy as np
 import pytest
+from fakes import pasted
+from test_inventory import PICTURE, through_browser, write_count
 
-from leafpeek.builtin import slots
+from leafpeek import extend
+from leafpeek.builtin import pointer, slots
 from leafpeek.engine.analysis import _scale
 from leafpeek.frames import data, pictures
 
@@ -70,3 +75,65 @@ def test_each_form_is_where_it_was_recorded(name):
     picture = form(name)
     solid = picture[..., 3] > 0
     assert (pixels[top:top + 32, left:left + 32][solid] == picture[..., :3][solid]).all()
+
+
+# The search (`pointer.hand_over`): the made-up item picture with a count, on the inventory's background, 8 pixels round it.
+
+MARGIN = 8
+
+
+def canvas(text):
+    out = np.full((32 + 2 * MARGIN, 32 + 2 * MARGIN, 3), 221, np.uint8)
+    write_count(slot := out[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32], text)
+    slot[slots.DIGITS_TOP + 11:] = PICTURE[slots.DIGITS_TOP + 11:]
+    slot[:slots.DIGITS_TOP - 1] = PICTURE[:slots.DIGITS_TOP - 1]
+    return out
+
+
+def shape_at(name, top, left, size):
+    """Where the form, its top left at (top, left), is over a picture of this size."""
+    return pasted(np.zeros((size, size), bool)[..., None], np.ones((32, 32, 1), bool), form(name)[..., 3] > 0, top, left)[..., 0]
+
+
+def own_inside(name, top, left, size):
+    picture = form(name)
+    own = (picture[..., 3] > 0) & (picture[..., :3] != 0).any(-1) & (picture[..., :3] != 255).any(-1)
+    return int(pasted(np.zeros((size, size), bool)[..., None], np.ones((32, 32, 1), bool), own, top, left)[..., 0].sum())
+
+
+@contextmanager
+def browser_pictures(browser):
+    token = extend._BROWSER.set(browser)
+    try:
+        yield
+    finally:
+        extend._BROWSER.reset(token)
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@pytest.mark.parametrize("name", FORMS)
+def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
+    clean, picture, step = canvas("63"), form(name), 6 if browser else 3
+    size = clean.shape[0]
+    with browser_pictures(browser):
+        assert pointer.hand_over(through_browser(clean) if browser else clean) is None
+        missed = []
+        for y in range(-31, 32, step):
+            for x in range(-31, 32, step):
+                top, left = MARGIN + y, MARGIN + x
+                pixels = pasted(clean, picture[..., :3], picture[..., 3] > 0, top, left)
+                found = pointer.hand_over(through_browser(pixels) if browser else pixels)
+                if own_inside(name, top, left, size) >= 8:  # pointer.HAND_SEEN
+                    pasted_shape = shape_at(name, top, left, size)
+                    if found is None or (not browser and (pasted_shape & ~found).any()) or not (found & pasted_shape).any():
+                        missed.append((x, y))
+        assert not missed, missed[:10]
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+def test_nothing_is_found_in_the_kept_item_pictures(browser):
+    with browser_pictures(browser):
+        for path in sorted(kept_pictures.FOLDER.glob("*.png")):
+            picture = np.full((32 + 2 * MARGIN, 32 + 2 * MARGIN, 3), 221, np.uint8)
+            picture[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32] = pictures.read(path)
+            assert pointer.hand_over(through_browser(picture) if browser else picture) is None, path.name
