@@ -1,0 +1,122 @@
+{
+  "recording": "auto-session-20261204-105026",
+  "about": "Crops of four frames of a Mac recording, for the bold-letters work. Each recorded frame is 2560 x 1440 with the interface at double size; the crops are cut from it halved, as leafpeek.engine.analysis.interface gives it (2 x 2 blocks starting at row 0, column 0), so x, y and the frame's size are in pixels of the interface. Paste every crop of one frame into a blank frame of that size, filled with black (0, 0, 0), and read it with the descriptions, inventory, player shop and shop extensions and the crossover font set.",
+  "expected": {
+    "529": "_box_touches_edge is False: along the row 3 above the dot, the box's colour ends at x 1277 of 1280. why_no_line: no row or slot under the mouse shows its text.",
+    "721": "_box_touches_edge is False (the colour ends at x 1277 of 1280), and name_line gives Mithril Maul, the wrong row: the description is of Sky Sneak Pants.",
+    "129": "name_line gives Pure Water, the description's own item.",
+    "130": "name_line gives Unagi while the description is still of Pure Water: the description lags one frame behind the row under the mouse."
+  },
+  "crops": [
+    {
+      "file": "529-box.png",
+      "frame": 529,
+      "x": 990,
+      "y": 394,
+      "width": 290,
+      "height": 116,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the description box of Aquamarine Ore, pushed against the right edge"
+    },
+    {
+      "file": "721-box.png",
+      "frame": 721,
+      "x": 1042,
+      "y": 260,
+      "width": 238,
+      "height": 225,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the description box of Sky Sneak Pants (F), pushed against the right edge"
+    },
+    {
+      "file": "721-inventory-title.png",
+      "frame": 721,
+      "x": 957,
+      "y": 183,
+      "width": 73,
+      "height": 9,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the inventory's title, by which the inventory is found"
+    },
+    {
+      "file": "721-slot.png",
+      "frame": 721,
+      "x": 1029,
+      "y": 227,
+      "width": 32,
+      "height": 32,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the inventory slot under the point name_line takes as the mouse's (Mithril Maul)"
+    },
+    {
+      "file": "129-box.png",
+      "frame": 129,
+      "x": 350,
+      "y": 520,
+      "width": 291,
+      "height": 116,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the description box of Pure Water"
+    },
+    {
+      "file": "129-shop-coin.png",
+      "frame": 129,
+      "x": 561,
+      "y": 216,
+      "width": 17,
+      "height": 16,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the shop's coin, by which the shop is found"
+    },
+    {
+      "file": "129-shop-row.png",
+      "frame": 129,
+      "x": 266,
+      "y": 483,
+      "width": 157,
+      "height": 11,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the name line of the shop's sixth stock row (Pure Water), under the mouse"
+    },
+    {
+      "file": "130-box.png",
+      "frame": 130,
+      "x": 350,
+      "y": 520,
+      "width": 291,
+      "height": 116,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the description box, still of Pure Water"
+    },
+    {
+      "file": "130-shop-coin.png",
+      "frame": 130,
+      "x": 561,
+      "y": 216,
+      "width": 17,
+      "height": 16,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the shop's coin, by which the shop is found"
+    },
+    {
+      "file": "130-shop-row.png",
+      "frame": 130,
+      "x": 266,
+      "y": 483,
+      "width": 157,
+      "height": 11,
+      "frame_width": 1280,
+      "frame_height": 720,
+      "shows": "the name line of the shop's sixth stock row, now Unagi after scrolling"
+    }
+  ]
+}
