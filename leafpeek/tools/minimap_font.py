@@ -78,9 +78,29 @@ def titled_lines(source: str, street: str, name: str) -> list[Line]:
     return [(street_ink, street), (name_ink, name)]
 
 
+# `_words` and `_groupings` here have a sister copy in leafpeek/tools/description_font.py (its `_words` and `_groupings`).
+# The two copies share three parts: the test that the spaces are the widest gaps, the loop that cuts the line into words,
+# and the loop over `combinations` that tries each way to group a word's pieces. They differ on purpose:
+#
+#   W1  too few pieces      here: refused only when the whole line has fewer pieces than its letters less one per word
+#                           there: refused when any one word has fewer pieces than its letters
+#   W2  fewer gaps than     here: not refused; the line is cut at every gap it has, so it gives fewer words than the text
+#       spaces              there: refused
+#   G1  touching pairs      here: with `pairs`, one adjacent pair of letters may be one entry of one piece (`_units`)
+#                           there: never; every entry is one letter
+#   G2  a new letter with   here: refused whenever `known` holds a two-letter entry
+#       a known pair's ink  there: never checked
+#   `_groupings` returns    here: (each entry's ink, the gaps between entries)
+#                           there: a list of (letter, first column, one past the last column)
+#
+# W1, G1 and G2 exist because minimap titles have letters that touch (Wa in Warning) and description-font does not learn
+# touching letters yet. W2 is a side effect of W1 and is to be fixed by its own work item. A fix to one of the three shared
+# parts must be made in both copies. The two are to become one helper once description-font learns touching letters.
 def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
-    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps. Each word may have
-    one piece fewer than its letters, for two that touch; `_groupings` decides."""
+    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps, or when the whole
+    line has fewer pieces than its letters less one per word. That allowance, for two letters that touch, is checked over the whole
+    line, not word by word: one word may be short by more than one piece if another is not short; `_groupings` decides. A line
+    with fewer gaps than spaces is not refused: it is cut at every gap it has, and gives fewer words than the text."""
     runs = columns(ink)
     spaces = text.count(" ")
     gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
@@ -109,6 +129,8 @@ def _units(word: str, pairs: bool) -> list[list[str]]:
     return [[*word[:i], word[i:i + 2], *word[i + 2:]] for i in range(len(word) - 1)]
 
 
+# Sister copy in leafpeek/tools/description_font.py; the comment above `_words` lists how the two differ (G1, G2, what is
+# returned). A fix to the loop over `combinations` must be made in both.
 def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: dict[str, np.ndarray], pairs: bool = False):
     """Every way to group the word's pieces into its letters that fits the known letters, as (letter inks, gaps between letters).
     With `pairs`, one adjacent pair of letters is one entry instead: it must be exactly one piece, must not have the ink of any known

@@ -61,6 +61,25 @@ class Clash(Exception):
     """What the pictures teach does not agree with itself; nothing may be written."""
 
 
+# `_words` and `_groupings` here have a sister copy in leafpeek/tools/minimap_font.py (its `_words` and `_groupings`).
+# The two copies share three parts: the test that the spaces are the widest gaps, the loop that cuts the line into words,
+# and the loop over `combinations` that tries each way to group a word's pieces. They differ on purpose:
+#
+#   W1  too few pieces      here: refused when any one word has fewer pieces than its letters
+#                           there: refused only when the whole line has fewer pieces than its letters less one per word
+#   W2  fewer gaps than     here: refused
+#       spaces              there: not refused; the line is cut at every gap it has, so it gives fewer words than the text
+#   G1  touching pairs      here: never; every entry is one letter
+#                           there: with `pairs`, one adjacent pair of letters may be one entry of one piece (`_units`)
+#   G2  a new letter with   here: never checked
+#       a known pair's ink  there: refused whenever `known` holds a two-letter entry
+#   `_groupings` returns    here: a list of (letter, first column, one past the last column)
+#                           there: (each entry's ink, the gaps between entries)
+#
+# W1, G1 and G2 exist because minimap titles have letters that touch (Wa in Warning) and this tool does not learn touching
+# letters yet (the tt of Attack is set aside). W2 is a side effect of minimap-font's W1 and is to be fixed by its own work
+# item. A fix to one of the three shared parts must be made in both copies. The two are to become one helper once this
+# tool learns touching letters.
 def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
     """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps or a word has
     fewer pieces than letters (letters that touch)."""
@@ -84,6 +103,8 @@ def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], lis
 Placed = tuple[str, int, int]  # a letter and its ink's columns: first, one past the last
 
 
+# Sister copy in leafpeek/tools/minimap_font.py; the comment above `_words` lists how the two differ (G1, G2, what is
+# returned). A fix to the loop over `combinations` must be made in both.
 def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: Mapping[str, np.ndarray]) -> Iterator[list[Placed]]:
     """Every way to group a word's pieces into its letters that fits the known letters and gives a letter one ink."""
     for cuts in combinations(range(1, len(runs)), len(word) - 1):

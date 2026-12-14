@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: minimap-font refuses a line with fewer gaps than spaces (W2 silently drops
+  words) and both letter tools refuse an empty word (a double space) with a message
+  instead of a traceback
+stage: request
+priority: low
