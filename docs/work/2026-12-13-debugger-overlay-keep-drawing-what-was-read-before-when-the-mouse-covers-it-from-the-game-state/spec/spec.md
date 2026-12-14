@@ -1,155 +1,210 @@
 # Spec: the Debugger keeps drawing what was read before when the mouse covers it
 
+Revised on 2026-12-13 after two reviews of the first version (comment of that date): the coordinator's adversarial spec
+review (NOT DONE) and the Windows session's review, which applied the first version's rule to the owner's real Windows
+pictures and found that it kept **no** covered row or slot in any of them, so the flicker would have stayed. The rule
+changes in three ways (decisions 2 to 4: shifts that compare nothing, key fields that are unknown, entries read in part),
+the shared module moves to `leafpeek.helpers` (decision 5), "held" is renamed "remembered" throughout, and tests on the
+owner's real pictures are added.
+
+## Where this comes from: the plugin's memory, not the game state
+
+The request asks for the overlay to draw "from the game state". This spec does **not** do that for shop rows and inventory
+slots, and says so plainly here, in the decisions and in the QA plan: the rows and slots the Debugger keeps drawing come
+from **a memory kept by the plugin itself**, of the earlier pictures it was given. The game state keeps whole values only:
+`player_shop`, `shop` and `inventory` are each one value, and a picture with one covered row is a new, complete reading
+of the whole value, which the game state accepts at once, so the covered row is gone from the game state too. Why the
+memory is not added to the game state is decision 1. The status bar's and the minimap's labels (decision 10) do come from
+the game state, which keeps their last accepted value (design 7.3).
+
 ## Capability changes
 
 - **Changed** `leafpeek.capabilities/tools/overlay` ("See on top of the game what is being read"). After the sentence about
   outlining each item, add: "A shop row or inventory slot that the mouse or a description covers keeps its outline and what
-  was read in it, in violet and marked with how many seconds ago it was read, as long as the list it is in has surely not
-  moved; a value of the status bar or the minimap that cannot be read now shows, in violet with its age, the last value
-  LeafPeek accepted for it." Status, gaps and subjects do not change.
-- **New vocabulary term** `leafpeek.taxonomy/game-state/remembered-part`, "Remembered part": "A part of a value, such as a
-  row of a shop or a slot of the inventory, that cannot be read in the current picture (the mouse or a description covers
-  it) and that a plugin still shows from the last picture it was read in, because everything else read in the same list
-  shows that the list has not moved. It is always shown as remembered, with its age, never as read now." A sibling of
-  `game-state/gap`.
-- No other capability changes. The Market Analyzer's capability already says a covered row keeps its label while the list
-  has surely not moved; it keeps that behaviour exactly (decision 2).
+  was read in it, remembered by the Debugger from earlier pictures, in violet and marked with how many seconds ago it was
+  read, as long as everything else read shows that its list has not moved; a count the pointer hides is shown the same way.
+  A value of the status bar or the minimap that cannot be read now shows, in violet with its age, the last value LeafPeek
+  accepted for it." Status, gaps and subjects do not change.
+- `leafpeek.capabilities/plugins/market-analyzer` does not change: its description says nothing about covered rows,
+  so the rule's change ("What changes for the Market Analyzer" below) leaves its wording true.
+- **New vocabulary term** `leafpeek.taxonomy/overlay/remembered-part`, "Remembered part": "A part of a value, such as a row
+  of a shop or a slot of the inventory, or a field of one such as a count, that cannot be read in the current picture (the
+  mouse or a description covers it) and that a plugin still shows from its own memory of an earlier picture, because
+  everything else read in the same list shows that the list has not moved. It is always shown as remembered, with its age,
+  never as read now. It is the plugin's memory, not the game state's: the game state keeps whole values only." Under
+  `overlay`, not `game-state`, since it is about what plugins draw.
 
 ## Problem
 
 The Debugger (`leafpeek/plugins/debugger/main.py`) draws each item value only from the newest reading:
 
 - `items()` (lines 126-136) draws `inventory`, `shop` and `player_shop` when their area was read and the value was read
-  less than `OLD` (2 s) ago. Each of those values is one whole value in the game state (`leafpeek/engine/state.py`), and a
-  frame in which the mouse covers one row is a new, complete reading in which that row is `None` (the readers never guess:
-  design 6.5). The game state accepts it at once (none of the three has an `is_unusual` rule), so the covered row is gone
-  from the game state too. The Debugger then draws that row as `"unreadable or covered"` in red, with no outline
-  (`shop()` line 61-62, `player_shop()` lines 84-85, `inventory()` line 51-53). When the pointer moves over a shop, rows
-  lose and regain their outlines and names many times a second.
-- `boxes()` (lines 139-162) draws, for each other read area, a red box and the reason when it was not read
-  (`area.reason`), and nothing of the value, although the game state still holds the last accepted value (design 7.3:
-  "Hidden or covered values keep their last accepted value"). When the area was read, the label is the game state's
-  accepted value, drawn in green whether or not it was read in this picture (during an identity check nothing read is
-  accepted, design 7.4, and the old value is drawn green as if it were current).
+  less than `OLD` (2 s) ago. In a picture where the mouse covers a row, the readers give that row as `None` (they never
+  guess, design 6.5), and the Debugger draws it in red as "unreadable or covered", with no outline (`shop()` lines 61-62,
+  `player_shop()` lines 84-85). A slot the mouse covers is red too (`inventory()` lines 51-53). A slot or NPC-shop row whose
+  count the pointer hides is read with its name and `count` None (`inventory._slot`, `shop._rows` line 168) and drawn green
+  without a count, as if it had none. When the pointer moves over a shop, rows lose and regain their outlines and names many
+  times a second.
+- `boxes()` (lines 139-162) draws, for each other read area not read now, a red box and the reason, and nothing of the
+  value, although the game state still holds its last accepted value (design 7.3). When the area was read, the label is the
+  game state's accepted value in green whether or not it is current: during an identity check (design 7.4) nothing read is
+  accepted, and the old value is drawn green as if it had just been read.
 
-The Market Analyzer already solves the first problem for its own labels: `_unmoved` and `Memory`
-(`leafpeek/plugins/market_analyzer/main.py` lines 71-109, 181-201) keep a covered row's label while the list has surely not
-moved. The request asks that the two share one rule (its sibling item, "Market Analyzer: keep a covered row's deal label
-while the scroll bar's thumb has not moved", changes that rule).
+The Market Analyzer has a rule for its own labels (`_unmoved` and `_matches`, `leafpeek/plugins/market_analyzer/main.py`
+lines 89-109): a covered row keeps its label while the list has surely not moved. Applied to the owner's Windows pictures,
+that rule keeps nothing, for three reasons the Windows review measured:
+
+1. **A shift that compares nothing counts as a match** (`_matches`, lines 91-94). At shift n-1 only `picture[0]` is compared
+   with `memory[n-1]`; when that place is covered, no pair is compared and the shift "matches", so condition (e) refuses.
+   Covering the first or the last place, or rows running to the list's end, is therefore always refused, and short lists
+   are never kept. Windows report 184541 (row 6 covered) and task captures 7, 9 and 10 were all refused for this alone.
+2. **The key changes when a part of it cannot be read.** In almost every covered Windows shop picture the scroll bar is
+   unread (`first_row_visible`, `last_row_visible` and `scroll_position` all None): the description box hangs down to the
+   right over the bar, and the hand on a row's right end covers it. The title or seller is covered too in 184311, t10 and
+   t11. None against a known value counts as a change, so nothing is kept.
+3. **An entry read in part switches the rule off.** A slot or NPC-shop row with its name read and its count hidden "differs"
+   from the remembered one, so the whole list is taken as moved (Windows t6 slot 20 and t8 slot 15; the pairs t4 to t6 and
+   t9 to t8).
 
 ## Goals
 
-1. A shop row or inventory slot that was read before and is covered now keeps its outline and its description in the
-   Debugger, as long as the list it is in has surely not moved, by the Market Analyzer's rule, now shared.
-2. A status-bar or minimap value whose area cannot be read now shows the game state's last accepted value.
-3. Whatever is drawn from an earlier picture looks different from what was read now, and says how old it is. Nothing old
-   is ever drawn as if it were read now; this includes the case found above, a label drawn in green during an identity
-   check.
+1. A shop row or inventory slot read before and covered now keeps its outline and description, and a count hidden now keeps
+   its remembered count, as long as everything read shows the list has not moved; and this happens in the owner's real
+   covered pictures, on Windows and on the Mac.
+2. The Market Analyzer and the Debugger use one rule, from a module every plugin may use.
+3. A status-bar or minimap value whose area cannot be read now shows the game state's last accepted value.
+4. Whatever is drawn from earlier pictures looks different from what was read now and says how old it is. Nothing old is
+   ever drawn as if read now, including the label drawn green during an identity check.
 
 ## Non-goals
 
 - **Changing the game state** (`GameState`, the `value_changed` event, the plugin protocol's `State`). Decision 1.
-- **Item descriptions and gain messages.** A description exists only while the pointer is on an item, and gain lines move
-  up and fade by themselves; neither has a "covered" part to remember. They stay as they are.
-- **A whole value whose panel cannot be found** (its coin covered, or the window closed): a reader cannot tell the two
-  apart (`Reading.none("not_open")` in both cases), and a closed shop must not be drawn. Nothing is remembered then
-  (decision 5).
-- **Improving the rule itself.** The scroll bar's thumb rule is the sibling item's work; it will change the shared rule
-  once, and the Debugger gets it too.
-- **An unusual change waiting for confirmation** (design 7.2: an EXP fall, held for up to 3 observations): the label shows
-  the accepted value, which is what the game state knows. Not changed here.
-- **The Report menu** (Development plugin, at qa) saves readings, not the overlay's drawings; it is not affected.
+- **Item descriptions and gain messages.** A description exists only while the pointer is on an item; gain lines move up
+  and fade by themselves. Neither has a covered part to remember.
+- **A whole value whose panel cannot be found** (its coin covered, or the window closed): the readers cannot tell the two
+  apart (`Reading.none("not_open")` both times), and a closed shop must not be drawn. Nothing is remembered then.
+- **Limiting decision 10's violet last value to areas that are covered**, so that a minimap that was closed on purpose does
+  not keep showing its last map. Noted for later: the reason an area gives does not yet say "covered" apart from "closed"
+  for every reader.
+- **The scroll bar's thumb rule** of the sibling item ("Market Analyzer: keep a covered row's deal label while the scroll
+  bar's thumb has not moved"). It changes the shared rule later, once, for both plugins.
+- **An unusual change waiting for confirmation** (design 7.2): the label shows the accepted value, which is what the game
+  state knows. Not changed.
+- **The Report menu** (Development plugin, at qa) saves readings, not the overlay's drawings; not affected.
 
 ## Design
 
 ### Decisions
 
-1. **The per-part memory lives on the plugin's side, built on the game state's values; the game state is not changed.**
-   The request says "from the game state". The Debugger takes every value from `state.values`, which is the game state's
-   accepted values with `read_at` and `visible` (design 7.3); that stays its only source. But the game state cannot keep
-   one row of a value: it does not know which parts of a value are "the same row" from one picture to the next, nor that a
-   `None` row is covered rather than unreadable; and making it fill covered rows in would change what every program
-   receives, including the Market Analyzer's visits, which count sales from rows actually read
-   (`leafpeek/plugins/market_analyzer/visits.py`). A general "parts" rule in `ValueDefinition` and a new field in the plugin
-   protocol's `State` would be a larger interface change, best decided when the interfaces are reviewed for 1.0 (design
-   1.3) with more than one kind of list to go on. So: the game state stays as it is, and a shared helper module in the
-   built-in plugins remembers the parts. Why not the core: it would change the meaning of values all programs see, for a
-   drawing concern. (Decided by the planner, 2026-12-13.)
-2. **One rule, shared with the Market Analyzer, moved to `leafpeek/plugins/covered.py`.** The module holds the rule
-   exactly as the Market Analyzer has it now (`_matches` and `_unmoved`, lines 89-109): a covered place takes the entry
-   remembered at the same place only when (a) everything that says where the list is (its "key", see below) is the same as
-   when the memory was taken, (b) the list has the same number of places, (c) at least one place is read both now and in
-   the memory, (d) every place read both now and in the memory is the same entry, and (e) at no other shift do the places
-   read match the memory. The module is not part of the public plugin kit (`leafpeek.plugin`), since the interfaces are
-   still unstable and this one has been used by two built-in plugins only; it may move there at the 1.0 review. The Market
-   Analyzer's behaviour does not change: every one of its existing tests passes unchanged. When the sibling item changes the
-   rule, it changes it in this one place.
-3. **What "the same list" means for each value** (the key in rule (a)):
-   - `player_shop`: its title, seller, `first_row_visible`, `last_row_visible` and `scroll_position`, as read now. The
-     Market Analyzer keeps its own key (its seller as `_seller` gives it, the two scroll values and the position): the rule
-     takes the key from the caller. A covered seller or title (`None`) differs from a read one, so while the mouse is on the
-     seller's name nothing is remembered; that is stricter than the Market Analyzer, which knows the open visit's seller,
-     and safe.
-   - `shop` (NPC shop): its two lists are scrolled separately, so each has a memory of its own: the stock list with
-     `buy_back` as key, the player's own list with `own_tab`.
-   - `inventory`: its slots with `tab` as key. A slot counts as read when it is empty or named; a slot that is neither
-     (`name` None, not empty) is not read. Two entries are the same when everything but `place` is the same.
-   Entries are compared without their `place` (the readers' own equality leaves it out too).
-4. **No time limit beyond the rule; the age is always shown.** A remembered part is shown for as long as the rule holds,
-   because the rule is the evidence that the list has not moved. Its age is shown with it, so a count that changed under
-   the pointer (a potion used while the pointer is on its slot) is shown as what it was N seconds ago, not as now. A fixed
-   limit would hide exactly the long pointer rests the owner asked about.
-5. **A memory is dropped whenever its value is not drawn.** When the value is missing, older than `OLD`, its area has a
-   reason, or its setting is off, the Debugger forgets that value's memory (as the Market Analyzer drops its memory
-   whenever it draws no labels). So a shop that closes and another that opens never share a memory, even when the key and
-   rows happen to match, and a setting turned on again starts from nothing.
-6. **How a remembered part looks.** It is drawn in violet, `#e080ff`, a colour the Debugger uses for nothing else: not green
-   (read now), red (not read), blue `#60c0ff` (the player's own shop), the host's default yellow for rows `#ffe060`, nor
-   white (the Market Analyzer's label backing). Its outline is in violet at the remembered place (places are relative to
-   the panel's window, so a window moved meanwhile is followed), with its number. Its panel row is the usual text followed by
-   `, from N s ago` (whole seconds, `state.time` minus the time it was read), in violet. The player's own shop's remembered
-   rows are violet too; the header row still says "your shop".
-7. **A read area's label from the game state.** In `boxes()`, for an area with a label (`LABELS`):
-   - not read now (`area.reason`), and the game state has every value the label needs: the box stays red (nothing was read
-     there now); the text above it is violet and reads `{label}, {N} s ago ({reason})`, so the reason is still given.
-     Without the values, it is as now: the reason in red.
-   - read now, but one of the label's values is not visible (`Value.visible` False, which happens during an identity check
-     for every value): the box stays green, and the label is violet with `, {N} s ago`.
-   - read now and visible: as now, green.
-   N is `state.time` minus the oldest `read_at` among the label's values. `LABELS` gains, for each label, the names of the
-   values it uses, so this can be told without guessing.
-8. **An item value that is not visible is wholly remembered.** In `items()`, a value drawn while `visible` is False (within
-   `OLD`, during an identity check) has its header row and every entry drawn in violet with its age; its memory is not
-   changed by it.
-9. **No new setting.** The violet colour and the age already tell what was read now from what is remembered, so someone
-   debugging a reader can still see exactly what this picture gave. Each kind's existing setting hides its remembered
-   parts with the rest.
-10. **The memory is kept in the plugin's process, one per value, in a `Remembered` object** that `draw` passes to `items()`.
-    `items()` and the per-kind functions take it as an argument (default: none, which remembers nothing), so their tests
-    stay plain functions, and the tests' shared fixture can start each test with an empty memory.
+1. **The memory of parts is the plugin's, built from the values it is given; the game state is not changed.** The game
+   state cannot keep one row of a value: it does not know which parts of a value are "the same row" from one picture to the
+   next, nor that a `None` row is covered rather than unreadable; and filling covered rows in at the core would change what
+   every program receives, including the Market Analyzer's visits, which count sales only from rows actually read
+   (`leafpeek/plugins/market_analyzer/visits.py`). A general "parts" rule in `ValueDefinition` and a new field in the
+   plugin protocol's `State` is a larger interface change, for the 1.0 review (design 1.3), with more than one kind of list
+   to go on. So the Debugger keeps its own memory, from `state.values`, using the shared rule.
+2. **A shift that compares nothing is no match.** Condition (e) becomes: at no other shift do the places read now match the
+   memory, **counting only shifts that compare at least one pair of places read both now and in the memory**. A shift that
+   compares nothing proves nothing either way, so it neither keeps nor refuses. For the inventory only shifts by whole grid
+   rows (multiples of its 5 columns) are considered, since its slots scroll by rows; for shops every shift, since their
+   lists scroll by single rows.
+3. **A key field that is unknown on either side is no difference.** The key (what says where the list is: decision 6) is
+   compared field by field, and a field that is None now or in the memory is "unknown", not "different". Only two known
+   values that differ refuse. When every key field is unknown, the rows alone decide (conditions (b) to (e)). **The weak
+   case**, written down: the scroll bar, the seller and the title all unread both times; then a list that scrolled so that
+   the rows read happen to match the memory in place and at no other shift is not caught. Whatever is kept then is drawn
+   violet with its age (decision 8), so it never passes as read now.
+4. **An entry read in part is no difference, and is completed from the memory.** Two entries are compared field by field
+   (without `place`), and a field that is None on either side is no difference. An entry read now with a field None that
+   the remembered entry has (a count the hand hides) is **partly remembered**: it is drawn with the remembered field, in
+   violet, with the age of the reading that gave it. A field that is None in both stays unknown. The Market Analyzer keeps
+   its own comparison (`_same` over `row_of`), whose rows never have a None field (`row_of` refuses one), so this changes
+   nothing there.
+5. **The shared module is `leafpeek/helpers/covered.py`, which every plugin may use.** `leafpeek/plugins/__init__.py` says
+   the built-in plugins "use only what every plugin can use", so the rule cannot live inside the built-in plugins' folder.
+   It goes beside `RateTracker` in `leafpeek.helpers` (analyses many programs need, design 8), which plugins already import,
+   rather than into `leafpeek.plugin`, since it is a plain analysis with no part in the protocol; `docs/plugins.md` gets a
+   line for it, as `same_name` got one (df8be08). It is labelled unstable like every interface before 1.0 (design 1.3).
+6. **What "the same list" means for each value** (the key; each field compared as decision 3 says):
+   - `player_shop`: title, seller, `first_row_visible`, `last_row_visible`, `scroll_position`. The Market Analyzer keeps
+     its own key (its seller as `_seller` gives it, the two scroll values and the position).
+   - `shop` (NPC shop): its two lists scroll separately, so each has a memory of its own: the stock list with `buy_back` as
+     key, the player's own list with `own_tab`. These keys are weak: they do not tell one NPC shop from another. What keeps
+     two shops apart is decision 9's forgetting, together with the rows (decision 6's conditions).
+   - `inventory`: its slots, key `tab`. A slot is read when it is empty or named; a slot neither empty nor named is not
+     read (None in the picture).
+7. **What the memory holds.** For each place: the entry (None where nothing is known), where it is, and when it was last
+   read whole. After each drawing the memory is the merged list: when the rule keeps the list, a covered place keeps the
+   remembered entry and its time, a place read in part keeps the remembered fields and the remembered time, and a place read
+   whole takes the new entry and the picture's `read_at`. **When the rule refuses, the memory becomes the picture as read now:
+   a place not read stores None**, and its earlier entry is forgotten; it is remembered again only once it is read again. So
+   a row is never brought back across a picture that showed the list may have moved.
+8. **How a remembered part looks.** Violet, `#e080ff`, a colour the Debugger uses for nothing else: not green (read now),
+   red (not read), blue `#60c0ff` (the player's own shop), the host's default row yellow `#ffe060`, nor white (the Market
+   Analyzer's label backing). Its outline is violet at the remembered place (places are relative to the panel's window, so
+   a window moved meanwhile is followed), with its number. Its panel row is its usual text followed by `, from N s ago` (whole
+   seconds: `state.time` minus the time it was read), in violet; for a partly remembered entry, `, count from N s ago`. The
+   player's own shop's remembered rows are violet too; the header still says "your shop". The constant is `REMEMBERED`, not
+   "held", since "held" means design 7.2's unusual change waiting to be confirmed.
+9. **A memory is dropped whenever its value is not drawn**: missing, older than `OLD`, its area with a reason, or its setting
+   off. This is what separates one shop from the next, since the NPC shop's keys cannot. Its limit: the host replaces a state
+   still waiting for the plugin with the newer one (`send_state`, `leafpeek/host/plugins.py` line 284), so a plugin that is
+   slow may never be given the picture in which a shop was closed. Closing one shop and opening another takes the player
+   well over a second, and drawings come several times a second, so this needs the plugin to fall seconds behind; and the
+   rows must then still match. Written down as a risk.
+10. **A read area's label from the game state.** In `boxes()`, for an area with a label (`LABELS`):
+    - not read now (`area.reason`), and the game state has every value the label needs: the box stays red; the text above it
+      is violet, `{label}, {N} s ago ({reason})`. Without the values, the red reason as now.
+    - read now, but a value the label uses has `visible` False (during an identity check): the box stays green, the label
+      violet with `, {N} s ago`.
+    - read now and visible: green, as now.
+    N is `state.time` minus the oldest `read_at` among the label's values. `LABELS` gains each label's value names.
+11. **An item value that is not visible is drawn wholly as remembered** (within `OLD`, during an identity check): its header
+    and entries violet with its age; its memory is not changed by it.
+12. **No time limit beyond the rule; the age is always shown.** The rule is the evidence that the list has not moved; a
+    fixed limit would hide exactly the long pointer rests the owner asked about. A count that changed under the pointer is
+    shown as what it was N seconds ago.
+13. **No new setting.** The colour and the age tell what was read now. Each kind's setting hides its remembered parts too.
+14. **The memory is kept in the plugin's process, in a `Remembered` object** that `draw` passes to `items()`; the per-kind
+    functions take the merged list as an argument (None: everything as read now, as the existing tests call them), and the
+    tests' shared fixture empties the module's memory before and after each test.
+
+### What changes for the Market Analyzer
+
+The rule's three changes apply to it too (the request asked for one rule): a covered first or last row, a row of a short
+list, and a row covered while the scroll bar, title or seller cannot be read now keep their label where today they lose it.
+Its sales are not affected: `Visits` compares and counts only rows actually read (`rows_of`, `visits.py` lines 69-71), never
+the labels' merged list, and the plan's step 1 proves that with its existing visit and sales tests passing unchanged. Two of
+its tests describe the old rule and are turned round, with the reason in their docstrings:
+`test_a_shift_that_compares_no_rows_is_not_ruled_out` (now: the five covered rows keep their labels) and
+`test_a_position_that_is_no_longer_known_is_a_change` (now: a position no longer known is no change; the rows decide).
+Every other Market Analyzer test passes unchanged; if any other has to change, the implementer stops and reports it.
 
 ### What the overlay draws
 
 | Case | Today | After |
 |---|---|---|
-| Player-shop row read now | green outline, number, green panel row | the same |
-| Row covered now, read before, list unmoved | red panel row "unreadable or covered", no outline | violet outline and number at the remembered place; violet panel row with the remembered text and ", from N s ago" |
-| Row covered now, list may have moved (key changed, a read row differs, another shift matches, no row read both times) | as above | as today |
-| Row never read | red, no outline | as today |
-| NPC-shop row (each list) | same as player shop | same as player shop |
-| Inventory slot covered, read before, slots unmoved | red panel row "unknown or covered", red outline | violet outline and panel row ", from N s ago" |
+| Row read now | green outline, number, green panel row | the same |
+| Row covered now, read before, list kept by the rule | red panel row, no outline | violet outline and number at the remembered place; violet panel row with ", from N s ago" |
+| The first or last row covered; a two-row list with one covered | as above (refused by a shift that compared nothing) | kept, as the row above |
+| Row covered with the scroll bar, seller or title unread now | as above (key changed) | kept when the rows decide so |
+| Row covered, list may have moved (a known key field differs, a read row differs, a shift comparing read rows matches, no row read both times) | red | red, as today |
+| One-row list covered | red | red (no row read both times) |
+| Row never read | red | red |
+| Slot or NPC-shop row with its count hidden | green, no count | violet, with the remembered count and ", count from N s ago" |
+| Inventory slot covered, read before, kept | red outline, "unknown or covered" | violet outline and row |
 | HP text covered, HP accepted earlier | red box, red "covered" | red box, violet "13/20, 4 s ago (covered)" |
-| Status-bar value read, identity check under way | green label of the old accepted value | violet label with its age |
-| Shop drawn during an identity check (within `OLD`) | green | violet, with its age |
+| Status-bar value read, identity check under way | green old value | violet with its age |
+| Shop drawn during an identity check (within `OLD`) | green | violet with its age |
 
 ### Platforms
 
-The change is in the Debugger plugin and a module beside it, plain Python with no platform code: no capture, overlay window
-or file is touched. Windows behaves as the Mac does. On Windows the capture leaves the system's mouse pointer out (design
-5.3a), but the game draws its own hand pointer and its descriptions into the picture, which is what covers rows there (the
-owner saw the flicker on Windows); the rule does not depend on how the cover got there. The violet text and boxes are drawn
-by each overlay as any colour is (GDI on Windows, design 5.3a). The tests are plain and run on both (`.venv\Scripts\pytest`
-on Windows).
+Plain Python in the Debugger, the Market Analyzer and `leafpeek.helpers`: no capture, overlay window or file is touched,
+and Windows behaves as the Mac does. On Windows the capture leaves the system's pointer out (design 5.3a), but the game
+draws its own hand pointer and its descriptions into the picture; those are what cover rows, the scroll bar, the title and
+the seller there, and they are why decisions 2 to 4 are needed (the Windows review's findings). The real-picture tests
+(plan step 6) use Windows crops and Mac crops, so both computers' pictures are covered, and they run on both
+(`.venv\Scripts\pytest` on Windows).
 
 ### Game rules
 
@@ -157,50 +212,55 @@ Nothing here reads or sends anything to the game: the Debugger draws only from w
 
 ## Acceptance criteria
 
-1. `leafpeek/plugins/covered.py` holds the rule (conditions (a) to (e) of decision 2), taking the key and a function that
-   compares two entries from the caller. The Market Analyzer uses it and has no copy of its own; every existing test in
-   `tests/test_market_deals.py` and `tests/test_market_analyzer.py` passes unchanged.
-2. Player shop: a shop of six rows read, then the same shop with row 3 `None` and the same key: row 3 is drawn with a
-   violet outline at its remembered place, its number, and a violet panel row with its remembered text and
-   `, from N s ago`; every other row is drawn as before.
-3. Player shop: in each of these cases the covered row is drawn as today (red row, no outline): another row differs; the
-   title, seller, `first_row_visible`, `last_row_visible` or `scroll_position` differs; one place fewer; the rows read also
-   match at another shift; no row is read both times.
-4. A remembered part stays remembered over several pictures (the pointer resting on it), with its age growing from the time
-   it was read, not the time of the last picture; and when the pointer moves from row 3 to row 4, row 3 is read again
-   (green) and row 4 is remembered.
-5. NPC shop: the stock list and the player's own list are remembered separately, each with its key; a covered row in one
-   is remembered while the other list changes.
-6. Inventory: a covered slot whose slots and tab are otherwise unchanged is drawn violet with its remembered name and
-   count; a slot that was never named stays red; a changed tab remembers nothing.
-7. A memory is dropped when its value is not drawn (missing, older than `OLD`, its area with a reason, or its setting off):
-   the same shop shown again afterwards with a covered row draws that row as today.
-8. A read area whose reason is set, with every value of its label accepted, shows a violet `{label}, N s ago ({reason})`
-   in its red box; without the values, the red reason as today.
-9. A read area read now whose label uses a value with `visible` False draws its label in violet with its age.
-10. An item value drawn with `visible` False draws its header and entries in violet with the age.
-11. Nothing remembered is ever drawn in green, red or blue, and every remembered entry's panel row or text carries its age:
-    a test goes over every case above and checks both.
-12. With nothing covered, the Debugger's drawing is exactly as before (the stored drawing `ALL_ON` in `tests/test_debugger.py`
-    is unchanged).
-13. The vocabulary term and the capability text are recorded; design 12.8 (or 6.5's Debugger line) says what the Debugger
-    remembers and why the game state does not; `docs/plugins.md`'s Debugger line mentions the violet remembered parts.
-14. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate` pass.
+1. `leafpeek/helpers/covered.py` holds the rule (conditions (a) to (e), with decisions 2 and 3), taking the key, the
+   comparison of entries and the allowed shifts from the caller; `docs/plugins.md` names it. The Market Analyzer uses it and
+   has no copy of its own.
+2. The Market Analyzer's tests pass, with only the two tests named above turned round; its visit and sales tests pass
+   unchanged.
+3. Player shop: six rows read, then row 3 covered with the same key: row 3 violet at its remembered place with its number and
+   ", from N s ago"; the others as before. The same for row 1 and for row 6, and for a two-row list with one row covered.
+4. A one-row list whose row is covered keeps nothing.
+5. Player shop: each of these refuses (row drawn as today): a known key field that differs (each of the five); another row
+   differs; one place fewer; a shift comparing read rows also matches; no row read both times.
+6. Player shop: with the scroll bar's three fields, or the title, or the seller None now (or in the memory) and the rows
+   unchanged, the covered row is kept.
+7. A remembered part keeps the time it was read over several pictures; the pointer moving from row 3 to row 4 shows row 3
+   green and row 4 violet; after a refusal, the covered place is forgotten (decision 7).
+8. NPC shop: each list is remembered by itself; a covered stock row is kept while the own list changes.
+9. Inventory: a covered slot is kept when the other slots and the tab are unchanged; only shifts by whole grid rows are
+   considered (a one-slot shift that would match does not refuse); a slot never named stays red; a changed tab keeps nothing.
+10. A slot, and an NPC-shop row, with its count hidden now is drawn violet with the remembered count and ", count from N s
+    ago", and does not stop the other covered places being kept.
+11. A memory is dropped when its value is not drawn (missing, older than `OLD`, its area with a reason, its setting off).
+12. A read area not read now, with its label's values accepted, shows a violet `{label}, N s ago ({reason})` in its red box;
+    without them, the red reason as today. A read area read now with a label value not visible shows its label violet with
+    its age.
+13. An item value drawn with `visible` False is wholly violet with its age.
+14. Nothing remembered is ever drawn green, red or blue, and every remembered entry carries its age (one test over every
+    case).
+15. With nothing covered, the Debugger's drawing is exactly as before (the stored `all-on.json` unchanged).
+16. On the owner's real covered pictures, cropped to panel areas (plan step 6): the Windows covered pictures that the Windows
+    review found refused (184541 row 6, task captures 7, 9 and 10; 184311, t10 and t11 with the title or seller covered; t6
+    slot 20 and t8 slot 15 with a hidden count) are kept against their earlier picture; and the Mac NPC-shop recording
+    `sweatbottom-shop` keeps its covered rows between the frames named in the plan.
+17. The vocabulary term, the overlay capability text, design 6.5 and 7.3 and `docs/plugins.md` are updated; `.venv/bin/pytest`,
+    `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate` pass.
 
 ## Risks
 
-- **A stale value drawn as fresh.** The main risk, and the reason for decisions 6 to 8: every remembered part is violet and
-  carries its age, and the rule withholds whenever the list may have moved. Criterion 11 is the check that covers every
-  path.
-- **The rule can be wrong.** Its known weakness (the Market Analyzer's criterion 7: a page further on that repeats the rows
-  place for place, with the thumb not shown to move) can show a row of the previous page as remembered. It is drawn
-  violet with its age, so it is not passed off as read, and the sibling item makes the rule stricter for every user at
-  once.
-- **A count changing under the pointer** (a potion used from a covered slot) is shown as its old count, marked with its
-  age (decision 4).
-- **Moving the rule could change the Market Analyzer.** Guarded by criterion 1: its tests pass unchanged, and the move is
-  its own step in the plan, before the Debugger uses the module.
-- **Memory shared between tests.** The module-level memory would carry from one test to the next; the tests' fixture empties
-  it (decision 10).
-- **Performance.** The rule compares at most n × 2n entries per list per drawing (n is 6 for shops, 30 for the inventory):
-  about 1,800 comparisons at most, several times a second, which is negligible.
+- **A stale value drawn as fresh.** The main risk. Every remembered part is violet and carries its age (decisions 8, 10, 11),
+  and criterion 14 checks every path.
+- **The rule is looser than before.** Decisions 2 to 4 keep more, which is the point, but the weak case (decision 3: nothing
+  of the key known) rests on the rows alone, and the known repeated-page case (the Market Analyzer's criterion 7: a page
+  further on that repeats the rows place for place) is caught only when the scroll position is known both times. What is
+  kept wrongly is drawn violet with its age; the sibling item's thumb rule tightens the rule for both plugins.
+- **The Market Analyzer shows more labels.** A label kept wrongly is a price percentage beside the wrong row, in the Market
+  Analyzer's own colours, with no age. Its sales and history are not affected (they use rows read). This is accepted as the
+  cost of one rule; the QA plan asks the owner to watch for it.
+- **A count that is legitimately absent.** The game shows no count for one of an item, so a count going from 2 to 1 under
+  the pointer reads as None and is shown as the remembered 2, violet, with its age. Accepted: it is marked.
+- **Shops told apart only by forgetting** (decision 9), with the `send_state` limit.
+- **Real pictures in the repository.** Only cropped panel areas, with the title and seller strips and any other player's
+  name painted over, are committed (design 14.5); whole frames stay in the data folders.
+- **Performance.** At most n × 2n comparisons per list per drawing (n is 6 for shops, 30 for the inventory, whose allowed
+  shifts are only 11): negligible.
