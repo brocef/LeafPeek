@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_NO_WINDOW = 0x08000000
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000  # out of any job the starting program is in, when that job allows it
+DETACHED_PROCESS = 0x00000008  # no console: not even the starting program's, which may end with that program's job
 ACCESS_DENIED = 5
 
 
@@ -120,20 +121,24 @@ class WinProcesses(Processes):
     @staticmethod
     def _detached(command, cwd, env, stdin, stdout, stderr, stoppable) -> Child:
         """No job, a console process group of its own (so no Ctrl+C or Ctrl+Break from LeafPeek's console), its own windows, and
-        out of any job LeafPeek itself is in. If that job does not let it leave, Windows refuses with "access denied" and nothing
+        out of any job LeafPeek itself is in. It starts without a console: a console program inherits its starter's, and a
+        plugin's hidden console (`CREATE_NO_WINDOW`) was seen to take the program with it when the plugin's job ended (item
+        "Windows: a detached program dies with the job of the program that started it"; the console's host ending with the job
+        is the suspected way). If that job does not let it leave, Windows refuses with "access denied" and nothing
         has started: it is started once more inside that job, which the program that started LeafPeek chose, and then it ends
         with that job, if that job ends its programs (a warning in the log says so)."""
         if stoppable:
             raise ValueError("a detached program cannot be stoppable")
         arguments = dict(cwd=cwd, env=None if env is None else dict(env), stdin=stdin, stdout=stdout, stderr=stderr)
         try:
-            program = subprocess.Popen(_line(command), creationflags=CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB, **arguments)
+            program = subprocess.Popen(_line(command), creationflags=CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS,
+                                       **arguments)
         except OSError as error:
             if getattr(error, "winerror", None) != ACCESS_DENIED:
                 raise
             log.warning("starting %s outside the job LeafPeek runs in was refused, so it ends with that job, if that job ends "
                         "its programs", _name(command))
-            program = subprocess.Popen(_line(command), creationflags=CREATE_NEW_PROCESS_GROUP, **arguments)
+            program = subprocess.Popen(_line(command), creationflags=CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS, **arguments)
         return DetachedWinChild(program, None, False)
 
 
