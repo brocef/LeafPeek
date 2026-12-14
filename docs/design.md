@@ -288,7 +288,7 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,
   out of any job LeafPeek itself is in where that job allows it, and no console (`DETACHED_PROCESS`): a console program
-  inherits its starter's, and a plugin's hidden console was seen to take the program with it when the plugin's job ended. Where it does not (the program that started LeafPeek chose
+  inherits its starter's, and a plugin's hidden console is suspected of taking the program with it when the plugin's job ended (a program started without one survived every time). Where it does not (the program that started LeafPeek chose
   such a job), the program stays in that job and ends with it, if that job ends its programs; the log says so with a
   warning. Its `end_all` and `ask_to_stop` raise. `command` may be one
   string, the command line as written, only on Windows (Explorer's `/select,"<path>"`).

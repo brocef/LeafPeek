@@ -305,6 +305,7 @@ def _outlives_round(tmp_path):
         time.sleep(60)
     """)
     child = platform.processes().start(command)
+    editor = None
     try:
         end = time.monotonic() + 15
         while not (numbers.exists() and len(numbers.read_text(encoding="utf-8").split()) == 2) and time.monotonic() < end:
@@ -321,7 +322,8 @@ def _outlives_round(tmp_path):
         release.write_text("done", encoding="utf-8")  # the editor ends by itself, so nothing is left behind
         child.end_all()
         child.wait(5)
-    assert until(lambda: not alive(editor), 15)
+        gone = editor is None or until(lambda: not alive(editor), 15)  # waited for even when the test fails
+    assert gone
 
 
 def test_leafpeek_never_ends_or_asks_to_stop_a_detached_program(tmp_path):
