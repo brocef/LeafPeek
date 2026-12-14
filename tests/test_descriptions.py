@@ -46,6 +46,15 @@ def test_an_improved_item_and_the_worn_one():
     assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dark Avenger", 12, "F", 1051016), ("Iron Ore", 0, None, 4010001)]
 
 
+def test_a_name_read_two_ways_is_checked_without_its_endings():
+    """A point and a comma look alike, so "Dr. Lim Hat" reads two ways, and only the real name is kept. The check is of the
+    name alone: no item is named "Dr. Lim Hat (+3)", so checking the whole text once dropped both readings."""
+    found = read(picture(("Dr. Lim Hat (+3)", d.ORANGE))).value
+    assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dr. Lim Hat", 3, None, 1002996)]
+    found = read(picture(("Dr. Lim Hat", d.WHITE))).value
+    assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dr. Lim Hat", 0, None, 1002996)]
+
+
 def test_a_covered_name_is_never_read_as_another():
     pixels = picture(("Iron Ore", d.WHITE))
     pixels[200:214, 330:334] = 255  # the mouse's hand has white in it
