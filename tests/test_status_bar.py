@@ -154,9 +154,10 @@ def test_long_exp_texts_in_a_browser_s_pictures(font_set, kind):
     got = {}
     for text in EXP_READ + EXP_REFUSED:
         found = analyse(BROWSER_PICTURES[kind](text, font_set), [EXTENSION], browser=True, font_set=font_set)
-        got[text] = (found["exp"].value, found["exp_percent"].value, found["exp"].reason)
-    expected = {text: (int(text.split("[")[0].replace(",", "")), float(text.split("[")[1][:-2]), "") for text in EXP_READ}
-    expected.update({text: (None, None, "unreadable") for text in EXP_REFUSED})
+        got[text] = (found["exp"].value, found["exp_percent"].value, found["exp_format"].value is None,
+                     found["exp"].reason)
+    expected = {text: (int(text.split("[")[0].replace(",", "")), float(text.split("[")[1][:-2]), False, "") for text in EXP_READ}
+    expected.update({text: (None, None, True, "unreadable") for text in EXP_REFUSED})
     assert got == expected
 
 
