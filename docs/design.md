@@ -1204,9 +1204,16 @@ artwork, so it never depends on the font set.
   line whose letters touch (`tt` in Attack) is set aside. The spacing is learned as gaps: a picture shows only the `after`
   of a letter plus the `before` of the next (plus the space's width across a space), so all gaps are solved together, each
   group of letters they link keeping one free offset (set so that its smallest `before` is 0); a pair of letters never seen
-  side by side reads right inside one group and not at all across two. Nothing is written when a letter shows two inks, a
-  pair two gaps, or the gaps no spacing. A box that reaches the frame's right or bottom edge (the game may have pushed it
-  away from the mouse) is not used. Each run solves everything again from the committed name lines
+  side by side reads right inside one group. Across two groups, or across a space whose width no word gap settles, the gap
+  can be wrong; since the letters' ink must still match exactly, that can only add or drop a space, and a name is taken only
+  when the item table has it, so the worst is another table name. Nothing is written when a letter shows two inks, a
+  pair two gaps, or the gaps no spacing. A box within 8 pixels of the frame's right or bottom edge (the game may have pushed
+  it away from the mouse; a pushed box was seen 1 column from the right and 5 rows above the bottom) is not used; the box
+  ends with a clear pixel and one more of tint, which the measurement looks past. Its bottom is the lowest end of its colour
+  down its left and right margins: the pointer can lie over one of them (in a box pushed up), never over both. The description follows the pointer one
+  frame late, so in a recording, and in samples kept in play, a line counts only when the frame before showed the same line
+  over the same row's text (a single picture, checked by eye, counts alone). Each run learns from nothing again, so a run
+  that would drop a letter the overlay has writes nothing unless given `--allow-fewer`. Each run solves everything again from the committed name lines
   (`tests/fixtures/windows/bold14/`, white ink only) and the sources given. On the windows set, `_name` takes a name only
   when the item table has it, so a misread name is never learned as a new item. The first run (2026-12-13, the owner's 17
   kept pictures) took 6 lines and learned 20 letters (`. : C D E S a c d e g h i l m n o r s t`), enough for 51 table names
@@ -1474,7 +1481,9 @@ privately for the collector and never given to plugins), and only when the host 
 mode. In the same mode the engine keeps samples of the bold name letters (`Engine(keep_samples=FOLDER)`,
 `leafpeek/engine/samples.py`; section 9): on the windows set, when a description's name is `unreadable` but the row under
 the mouse names its item, the name line's exact-white ink alone, as a black-and-white picture, with the row's text and the
-names it can be, in `<data folder>/samples/bold14/`; once per line and names, at most 500, kept until a person deletes them.
+names it can be, in `<data folder>/samples/bold14/`, when the frame before showed the same line over the same text, and not
+from a browser's pictures; once per line and names, at most 500, kept until a person deletes them. A sample that cannot be
+read is skipped and logged; its description is written under another name and renamed, so a crash never leaves half of one.
 The owner does nothing for it; an agent runs `leafpeek description-font` over that folder (docs/recordings.md). The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
 developer and this one already has the leave to collect, the countdown and the events file, so no second leave or messages
 were needed.

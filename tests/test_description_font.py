@@ -260,3 +260,75 @@ def test_each_group_s_smallest_before_is_0_so_that_every_seen_pair_reads():
     learned = _spaced(observed, {})
     for text in ("ab", "cb", "cd"):
         assert text in learned.texts(truth.draw(text)), text
+
+
+# Recordings: the description follows the pointer one frame late, so in a recording a line counts only when the frame before
+# showed the same line over the same row's text. A single picture (a report's, a task's) was checked by eye and counts alone.
+
+
+def recorded(tmp_path, *frames):
+    folder = tmp_path / "recording" / "frames"
+    folder.mkdir(parents=True)
+    for i, pixels in enumerate(frames, 1):
+        pictures.write(folder / f"{i:06d}.png", pixels)
+    return sorted(folder.glob("*.png"))
+
+
+def test_in_a_recording_a_line_counts_only_when_the_frame_before_showed_it_too(tmp_path):
+    from test_descriptions import shop_frame
+
+    late = shop_frame(["Opal", "Pink Bow"], name="Blue Cap")  # the pointer already on the next row
+    paths = recorded(tmp_path, shop_frame(["Opal", "Blue Cap"], name="Blue Cap"), late,
+                     shop_frame(["Opal", "Pink Bow"], name="Pink Bow"), shop_frame(["Opal", "Pink Bow"], name="Pink Bow"))
+    said = []
+    found = df.lines_of_frames(paths, "recording", "windows", said)
+    assert [line.candidates for line in found] == [("Pink Bow",)]
+    assert [outcome for _, outcome in said] == ["not in the frame before too"] * 3
+
+
+def test_a_single_picture_counts_alone(tmp_path):
+    from test_descriptions import shop_frame
+
+    said = []
+    found = df.lines_of_frames(recorded(tmp_path, shop_frame(["Opal", "Blue Cap"], name="Blue Cap")), "report", "windows", said)
+    assert [line.candidates for line in found] == [("Blue Cap",)] and said == []
+
+
+def test_broken_samples_are_skipped_and_said(templates, tmp_path, capsys):
+    folder = samples(tmp_path / "samples", NAMES)
+    (folder / "90.json").write_text('{"text": "Iron', encoding="utf-8")  # cut short
+    (folder / "91.json").write_text(json.dumps({"text": "Iron Ore", "candidates": ["Iron Ore"]}), encoding="utf-8")  # no picture
+    (folder / "92.json").write_text(json.dumps({"text": "Iron Ore", "candidates": ["Iron Ore"]}), encoding="utf-8")
+    (folder / "92.png").write_bytes(b"not a picture")
+    assert run("--font-set", "windows", "--dry-run", str(folder)) == 0
+    out = capsys.readouterr().out
+    assert "sample 90: unreadable" in out and "sample 91: unreadable" in out and "sample 92: unreadable" in out
+    assert "taken: Iron Ore" in out
+
+
+def test_a_run_that_would_lose_letters_writes_nothing_unless_told(templates, tmp_path, capsys):
+    assert run("--font-set", "windows", str(samples(tmp_path / "all", NAMES))) == 0
+    overlay = (templates / "windows" / "bold14.json").read_text(encoding="utf-8")
+    capsys.readouterr()
+    fewer = NAMES[:2]  # Iron Ore and Gold Ore teach only O, r, e and o
+    lost = "".join(sorted(twice_seen(NAMES) - twice_seen(fewer)))
+    assert run("--font-set", "windows", str(samples(tmp_path / "fewer", fewer))) == 1
+    out = capsys.readouterr().out
+    assert f"lost: {lost}" in out and "--allow-fewer" in out
+    assert (templates / "windows" / "bold14.json").read_text(encoding="utf-8") == overlay
+    assert run("--font-set", "windows", "--allow-fewer", str(tmp_path / "fewer")) == 0
+    assert set(Font.load("bold14", "windows").glyphs) == twice_seen(fewer) | {" "}
+
+
+def test_the_report_says_when_the_space_is_the_mac_s_and_when_no_letter_had_two_names(templates, tmp_path, capsys):
+    assert run("--font-set", "windows", "--dry-run", str(samples(tmp_path / "samples", ["Iron Ore", "Gold Ore"]))) == 0
+    assert f"space: {df.DEFAULT_SPACE} columns (the Mac's: no word gap settles it)" in capsys.readouterr().out
+    assert run("--font-set", "windows", "--dry-run", str(samples(tmp_path / "one", ["Iron Ore"]))) == 1
+    out = capsys.readouterr().out
+    assert "taken: Iron Ore" in out and "no line was taken" not in out and "no letter was shown by two names" in out
+
+
+def test_an_empty_row_is_parsed_as_bool():
+    """A space's rows are empty strings; they must give a bool picture with no columns, as every other letter's."""
+    space = Font.parse({" ": {"rows": [""] * 13, "before": 0, "after": 4}}).glyphs[" "]
+    assert space.ink.dtype == bool and space.ink.shape == (13, 0)

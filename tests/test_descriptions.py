@@ -181,3 +181,47 @@ def test_no_dot_an_orange_name_or_a_box_at_the_frame_s_edge_give_nothing():
     assert line_of(shop_frame(["Opal", "Blue Axe"], box=(1280, 70))) is None  # pushed against the right edge
     assert line_of(shop_frame(["Opal", "Blue Axe"], box=(260, 720))) is None  # and the bottom
     assert line_of(shop_frame(["Opal", "Blue Axe"], box=(260, 70))) is not None
+
+
+def test_a_box_pushed_against_the_right_edge_is_seen_by_its_real_ending():
+    """Along the row above the name the box ends with its tint, one pixel of what is behind, one more pixel of tint, and then
+    what is behind it (measured on the owner's Windows pictures and a Mac recording, where a box the game pushed measured 1277
+    on a 1280-wide picture before this check looked past the single pixel)."""
+    pixels = shop_frame(["Opal", "Blue Axe"], box=(1280, 70))
+    pixels[:, 1277] = (255, 255, 255)  # behind the box, through its one clear column
+    pixels[:, 1278] = TINT
+    pixels[:, 1279] = (231, 231, 230)  # beside the box
+    assert d.why_no_line(pixels, *_read(pixels)) == "the box is at the frame's edge"
+
+
+def test_a_box_pushed_up_from_the_bottom_is_seen_though_the_game_leaves_rows_below_it():
+    """The game pushed a box up until it ended 5 rows above the frame's bottom (the owner's task picture
+    win-fonts-descriptions-10, where the mouse's hand lay on the box's corner): its last rows are a clear row and one of tint."""
+    pixels = shop_frame(["Opal", "Blue Axe"], box=(260, 720))
+    pixels[713] = (255, 255, 255)
+    pixels[714] = TINT
+    pixels[715:] = (220, 146, 0)  # below the box
+    assert d.why_no_line(pixels, *_read(pixels)) == "the box is at the frame's edge"
+
+
+def _read(pixels):
+    from leafpeek.builtin import player_shop
+
+    areas = {}
+    readings = analyse(pixels, [d.EXTENSION, player_shop.EXTENSION], areas=areas)
+    return readings, areas
+
+
+def test_a_description_beside_another_whose_dot_is_covered_gives_nothing():
+    """The one found is then the worn item's, to the right of the one under the mouse. The panel already says "covered" then;
+    `name_line` checks it again itself (`_line_left`), as it is given readings and areas from elsewhere."""
+    from leafpeek.builtin import player_shop as ps
+
+    pixels = shop_frame(["Opal", "Blue Axe"])
+    readings, areas = _read(pixels)  # of the frame without the other description
+    x = SHOP_AT[0] + 150 + 9 - d.DOT_AT[0] - d.BESIDE  # the other description's corner
+    y = SHOP_AT[1] + ps.NAME_TOP + ps.PITCH + 4 + 38 - d.DOT_AT[1]
+    pixels[y + 150, x:x + d.WIDTH] = d.WHITE  # its white line, and nothing white beside it
+    pixels[y + 150, [x - 1, x + d.WIDTH]] = 0
+    assert d.why_no_line(pixels, readings, areas) == "another description beside it"
+    assert line_of(pixels) is None

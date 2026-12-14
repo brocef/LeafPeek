@@ -170,7 +170,8 @@ class Font:
 
     @classmethod
     def parse(cls, data: Mapping[str, Any]) -> Font:
-        return cls({c: Glyph(np.array([[p == "#" for p in row] for row in g["rows"]]), g["before"], g["after"])
+        """A letters file's letters; every ink is bool, a space's empty rows too (rows of no columns)."""
+        return cls({c: Glyph(np.array([[p == "#" for p in row] for row in g["rows"]], bool), g["before"], g["after"])
                     for c, g in data.items()})
 
     @classmethod

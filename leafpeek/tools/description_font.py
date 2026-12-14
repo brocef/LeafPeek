@@ -13,6 +13,10 @@ the wrong item and a wrong label is rarely repeated with another name. The spaci
 neighbouring letters: a gap is the `after` of one letter plus the `before` of the next, and a word gap adds the space's width,
 so all of them are solved together (`spacing`). Nothing is written when a letter would get two inks, a pair two gaps, or the
 gaps no spacing at all; then `Clash` names the pictures and the letter or pair.
+
+The description follows the pointer one frame late, so in a recording a line counts only when the frame before showed the same
+line over the same row's text; a single picture (a report's, a task's) was checked by eye and counts alone. A run never drops
+letters the overlay has unless `--allow-fewer` is given, since each run learns from nothing again.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ import numpy as np
 from leafpeek.builtin import descriptions, inventory, player_shop, shop
 from leafpeek.builtin.descriptions import candidates
 from leafpeek.engine.analysis import ReadArea, analyse
-from leafpeek.engine.glyphs import SHARED, Font, Glyph, columns, overlaid, overlay_path, tool_font_set, write_letters
+from leafpeek.engine.glyphs import SHARED, Font, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import pictures
 from leafpeek.tables import items
 from leafpeek.tools.minimap_font import frames
@@ -40,7 +44,6 @@ EXTENSIONS = (descriptions.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inv
 # name), so that each run solves the spacing from every line again
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
-HEIGHT = 13  # the rows of every bold14 letter
 SPACES = range(1, 16)  # the widths of the space the solver tries; one of 0 would not move the pen, and reading would go round forever
 DEFAULT_SPACE = 4  # the Mac's, taken when the pictures do not settle the space's width
 MOST_GROUPINGS = 2  # a line is taken only with exactly one; looking further is not needed
@@ -48,7 +51,7 @@ MOST_GROUPINGS = 2  # a line is taken only with exactly one; looking further is 
 
 @dataclass(frozen=True)
 class Line:
-    ink: np.ndarray  # the name line's exact-white ink, HEIGHT rows
+    ink: np.ndarray  # the name line's exact-white ink, `descriptions.NAME_HEIGHT` rows
     candidates: tuple[str, ...]  # the names it can show
     label: str  # where it came from, for the report
 
@@ -138,9 +141,11 @@ def _settle(line: Line, known: Mapping[str, np.ndarray]) -> tuple[str, list[list
     return (name, found[0]) if len(found) == 1 else "several fit"
 
 
-def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None,
+          notes: list[str] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
     """The letters the lines teach, as a bold14 letters file (with the space as a letter " "), and what became of each line
-    ("taken: NAME" or why not), in order. `letters` are inks known before. Raises `Clash` when the lines disagree."""
+    ("taken: NAME" or why not), in order. `letters` are inks known before; `notes`, when given, gets what the report should
+    say about the spacing. Raises `Clash` when the lines disagree."""
     known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
     taken: dict[int, tuple[str, list[list[Placed]]]] = {}
     why: dict[int, str] = {}
@@ -158,11 +163,11 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
         if (len(taken), len(known)) == before:
             break
     observed, spaces = _gaps(lines, taken, known)
-    befores, afters, width = spacing(observed, spaces)
+    befores, afters, width = spacing(observed, spaces, notes)
     written = {c: {"rows": ["".join("#" if p else "." for p in row) for row in ink], "before": befores.get(c, 0),
                    "after": afters.get(c, 0)} for c, ink in sorted(known.items())}
     if written:
-        written[" "] = {"rows": [""] * HEIGHT, "before": 0, "after": width}
+        written[" "] = {"rows": [""] * descriptions.NAME_HEIGHT, "before": 0, "after": width}
     report = [(line.label, f"taken: {taken[i][0]}" if i in taken else why[i]) for i, line in enumerate(lines)]
     return written, report
 
@@ -224,17 +229,21 @@ def _gaps(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed
     return dict(observed), dict(spaces)
 
 
-def spacing(observed: Mapping[tuple[str, str], Iterable[int]], spaces: Mapping[tuple[str, str], Iterable[int]]) -> tuple[dict[str, int], dict[str, int], int]:
+def spacing(observed: Mapping[tuple[str, str], Iterable[int]], spaces: Mapping[tuple[str, str], Iterable[int]],
+            notes: list[str] | None = None) -> tuple[dict[str, int], dict[str, int], int]:
     """Each letter's `before` and `after`, and the space's width, that give every gap seen: `after[a] + before[b]` between
     neighbours a and b, and `after[a] + space + before[b]` across a space. The gaps fix only sums, so each group of letters they
     link has one free offset; it is chosen so that the group's smallest `before` is 0 (the reader needs none below -1). When
-    no word gap settles the space's width, `DEFAULT_SPACE` is taken. Raises `Clash` when no spacing gives every gap."""
+    no word gap settles the space's width, `DEFAULT_SPACE` is taken, and `notes` (when given) says so. Raises `Clash` when no
+    spacing gives every gap."""
     edges = [(a, b, single(gaps), False) for (a, b), gaps in observed.items()] + \
             [(a, b, single(gaps), True) for (a, b), gaps in spaces.items()]
     solutions = {width: solved for width in SPACES if (solved := _solve(edges, width)) is not None}
     if not solutions:
         raise Clash("no spacing of the letters gives every gap seen")
     width = next(iter(solutions)) if len(solutions) == 1 else DEFAULT_SPACE if DEFAULT_SPACE in solutions else min(solutions)
+    if len(solutions) > 1 and notes is not None:
+        notes.append("the Mac's: no word gap settles it" if width == DEFAULT_SPACE else "the narrowest: no word gap settles it")
     befores, afters = solutions[width]
     return befores, afters, width
 
@@ -275,15 +284,13 @@ def _solve(edges: list[tuple[str, str, int, bool]], width: int) -> tuple[dict[st
 
 def font(letters: Mapping[str, Mapping]) -> Font:
     """The letters of a bold14 letters file as a font that reads, the space included."""
-    found = Font.parse(letters)
-    if " " in found.glyphs:
-        found.glyphs[" "] = Glyph(np.zeros((HEIGHT, 0), bool), 0, found.glyphs[" "].after)
-    return Font(found.glyphs)
+    return Font.parse(letters)
 
 
-def ink_of(path: Path) -> np.ndarray:
-    """A name line kept as a black-and-white picture: its white."""
-    return (pictures.read(str(path)) == 255).all(axis=-1)
+def ink_of(path: Path) -> np.ndarray | None:
+    """A name line kept as a black-and-white picture: its white; None when the picture is missing or cannot be read."""
+    picture = pictures.read(str(path)) if path.exists() else None
+    return None if picture is None else (picture == 255).all(axis=-1)
 
 
 def committed(font_set: str) -> list[Line]:
@@ -291,32 +298,60 @@ def committed(font_set: str) -> list[Line]:
     if not (folder / "names.json").exists():
         return []
     names = json.loads((folder / "names.json").read_text(encoding="utf-8"))
-    return [Line(ink_of(folder / file), (name,), f"committed {file}") for file, name in sorted(names.items())]
+    found = []
+    for file, name in sorted(names.items()):
+        ink = ink_of(folder / file)
+        if ink is None:
+            raise SystemExit(f"description-font: the committed name line {folder / file} cannot be read; nothing was written")
+        found.append(Line(ink, (name,), f"committed {file}"))
+    return found
 
 
-def kept_samples(folder: Path) -> list[Line]:
-    """The samples LeafPeek kept while the owner played (`samples/bold14/` in the data folder)."""
+def kept_samples(folder: Path, said: list[tuple[str, str]] | None = None) -> list[Line]:
+    """The samples LeafPeek kept while the owner played (`samples/bold14/` in the data folder). One that cannot be read (its
+    description cut short, its picture missing) is skipped and added to `said`."""
     found = []
     for path in sorted(folder.glob("*.json"), key=lambda p: (len(p.stem), p.stem)):
-        about = json.loads(path.read_text(encoding="utf-8"))
-        found.append(Line(ink_of(path.with_suffix(".png")), tuple(about["candidates"]), f"sample {path.stem} ({about['text']})"))
+        try:
+            about = json.loads(path.read_text(encoding="utf-8"))
+            names, text = tuple(about["candidates"]), about["text"]
+        except (OSError, ValueError, KeyError, TypeError):
+            about = None
+        ink = ink_of(path.with_suffix(".png")) if about is not None else None
+        if ink is None:
+            if said is not None:
+                said.append((f"sample {path.stem}", f"unreadable (its description or its picture {path.with_suffix('.png').name})"))
+            continue
+        found.append(Line(ink, names, f"sample {path.stem} ({text})"))
     return found
 
 
 def from_pictures(source: str, font_set: str, said: list[tuple[str, str]]) -> list[Line]:
-    """The name lines of a recording's, task result's or report's frames (or of `NAME:FIRST-LAST`), each with the candidates of
-    the row under the mouse; what became of each picture with no line is added to `said`."""
+    """The name lines of a recording's, task result's or report's frames (or of `NAME:FIRST-LAST`); see `lines_of_frames`."""
+    return lines_of_frames(frames(source), Path(source).name, font_set, said)
+
+
+def lines_of_frames(paths: Sequence[Path], name: str, font_set: str, said: list[tuple[str, str]]) -> list[Line]:
+    """The name lines of these frames of one source, each with the candidates of the row under the mouse; what became of each
+    frame with no line is added to `said`. With several frames, a line counts only when the frame before showed the same line
+    over the same row's text: the description follows the pointer one frame late."""
     found = []
-    for path in frames(source):
-        label = f"{Path(source).name}/{path.stem}"
+    before = None
+    for path in paths:
+        label = f"{name}/{path.stem}"
         pixels = pictures.read(str(path))
         areas: dict[str, ReadArea] = {}
         readings = analyse(pixels, EXTENSIONS, areas=areas, font_set=font_set)
         line = descriptions.why_no_line(pixels, readings, areas, font_set)
+        seen = None if isinstance(line, str) else (line[0].shape, line[0].tobytes(), line[1])
+        previous, before = before, seen
         if isinstance(line, str):
             said.append((label, line))
             continue
         ink, text = line
+        if len(paths) > 1 and seen != previous:
+            said.append((f"{label} ({text})", "not in the frame before too"))
+            continue
         found.append(Line(ink, tuple(candidates(text)), f"{label} ({text})"))
     return found
 
@@ -328,7 +363,7 @@ def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tu
     for source in sources:
         path = Path(source).expanduser()
         if path.is_dir() and not (path / "frames").is_dir():
-            found += kept_samples(path)
+            found += kept_samples(path, said)
         else:
             found += from_pictures(source, font_set, said)
     distinct: dict[tuple, Line] = {}
@@ -342,6 +377,8 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
                         help="a recording (by name or path, or RECORDING:FIRST-LAST), a task result's or report's folder, or a folder of"
                              " kept samples (samples/bold14 in the data folder); the committed name lines are always read too")
     parser.add_argument("--dry-run", action="store_true", help="say what would be learned, and write nothing")
+    parser.add_argument("--allow-fewer", action="store_true",
+                        help="write even when letters the overlay has now would be lost (each run learns from nothing again)")
     parser.add_argument("--font-set", choices=("crossover", "windows"), default=None,
                         help="which computer's letters the pictures show (design section 9); only another set than the shared one"
                              " (windows) is written, as an overlay learned from its own pictures alone; required on Windows")
@@ -356,21 +393,30 @@ def _run(args: argparse.Namespace) -> int:
         raise SystemExit("description-font: the shared bold letters are not rewritten from pictures; give --font-set windows,"
                          " or --dry-run; nothing was written")
     lines, said = lines_of(args.sources, font_set)
+    notes: list[str] = []
     try:
-        letters, report = learn(lines)
+        letters, report = learn(lines, notes=notes)
     except Clash as clash:
         print(f"nothing was written: {clash}")
         return 1
-    before = set(overlaid("bold14", font_set)) if font_set == SHARED or overlay_path("bold14", font_set).exists() else set()
+    before = set(overlaid("bold14", font_set)) - {" "} if font_set == SHARED or overlay_path("bold14", font_set).exists() else set()
     learned = sorted(set(letters) - {" "})
-    print(f"letters: {len(learned)} ({''.join(learned)}); new: {''.join(sorted(set(learned) - before)) or 'none'}")
+    lost = "".join(sorted(before - set(learned)))
+    print(f"letters: {len(learned)} ({''.join(learned)}); new: {''.join(sorted(set(learned) - before)) or 'none'}; lost: {lost or 'none'}")
     if " " in letters:
-        print(f"space: {letters[' ']['after']} columns")
+        print(f"space: {letters[' ']['after']} columns" + "".join(f" ({note})" for note in notes))
     for label, outcome in [*report, *said]:
         print(f"{label}: {outcome}")
-    if not any(outcome.startswith("taken: ") for _, outcome in report) or not learned:
+    if not any(outcome.startswith("taken: ") for _, outcome in report):
         print("no line was taken; nothing was written")
         return 1
+    if not learned:
+        print("lines were taken, but no letter was shown by two names; nothing was written")
+        return 1
+    if lost and not args.allow_fewer and font_set != SHARED:
+        print(f"letters the overlay has would be lost ({lost}); give --allow-fewer to write anyway;"
+              f" {'nothing would be written' if args.dry_run else 'nothing was written'}")
+        return 0 if args.dry_run else 1
     if not args.dry_run:
         print(f"wrote {write_letters('bold14', font_set, letters, left_out_missing=True)}")
     return 0

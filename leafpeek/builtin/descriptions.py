@@ -80,11 +80,9 @@ def _dot() -> Finder:
 def _bold(size: int) -> Font:
     """The bold letters with a space: the font set's own, when it learned one (the windows set's name letters), else the Mac's."""
     letters = Font.load(f"bold{size}")
-    height = next(iter(g for c, g in letters.glyphs.items() if c != " ")).ink.shape[0]
-    width = letters.glyphs[" "].after if " " in letters.glyphs else 0
-    if width < 1:  # a space that does not move the pen would let reading go round forever
-        width = {12: 3, 14: 4}[size]
-    letters.glyphs[" "] = Glyph(np.zeros((height, 0), bool), 0, width)  # an empty row of a letters file is not read as bool
+    if " " not in letters.glyphs or letters.glyphs[" "].after < 1:  # a space that does not move the pen would let reading go round forever
+        height = next(iter(g for c, g in letters.glyphs.items() if c != " ")).ink.shape[0]
+        letters.glyphs[" "] = Glyph(np.zeros((height, 0), bool), 0, {12: 3, 14: 4}[size])
     return Font(letters.glyphs)
 
 
@@ -263,23 +261,41 @@ class DescriptionReader(Reader):
 # dot's corner, and the box is see-through, each colour of it about 0.3 of what is behind plus a dark blue.
 HOVERED = (-9, -38)
 TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red at least and at most this
-EDGE = 2  # a box this near the frame's right or bottom edge may have been pushed there, away from the mouse
+# A box this near the frame's right or bottom edge may have been pushed there, away from the mouse. A box the game pushed
+# ended 1 column from the right edge (a Mac recording) and 5 rows above the bottom (the owner's task picture
+# win-fonts-descriptions-10, with the mouse's hand on the box's corner), so the margin is wider than either.
+EDGE = 8
 
 
 def _tinted(pixels: np.ndarray) -> np.ndarray:
     return np.all([(pixels[..., i] >= low) & (pixels[..., i] <= high) for i, (low, high) in enumerate(TINTED)], axis=0)
 
 
+def _box_end(tinted: np.ndarray) -> int:
+    """One past the last pixel of the box that begins at the first of these pixels. The box ends with its tint, one pixel of
+    what is behind it, and one more pixel of tint, so a single pixel without the tint does not end it."""
+    two = np.flatnonzero(~tinted[:-1] & ~tinted[1:])
+    inside = np.flatnonzero(tinted[:two[0] if len(two) else len(tinted)])
+    return int(inside[-1]) + 1 if len(inside) else 0
+
+
 def _box_touches_edge(picture: np.ndarray, x: int, y: int) -> bool:
-    """Whether the box of the description whose dot is at (x, y) reaches the frame's right or bottom edge: its right edge is
-    where its colour ends along the row above the name, its bottom where it ends down its left margin. Scenery that happens to
-    have the box's colours makes the box look larger, so a box is taken to touch the edge rather than wrongly not to."""
+    """Whether the box of the description whose dot is at (x, y) reaches near the frame's right or bottom edge: its right edge
+    is where its colour ends along the row above the name, its bottom the lowest end of its colour down its left and right
+    margins, where there is no text. The pointer can lie over one margin (in a box pushed up, over the left one; Mac
+    recording, frame 624), never over both. Scenery that happens to have the box's colours makes the box look larger, so a box
+    is taken to touch the edge rather than wrongly not to."""
     height, width = picture.shape[:2]
-    row = _tinted(picture[max(0, y - 3), x:])
-    right = x + (int(np.argmin(row)) if not row.all() else len(row))
-    column = _tinted(picture[y:, max(0, x - 5)])
-    bottom = y + (int(np.argmin(column)) if not column.all() else len(column))
+    right = x + _box_end(_tinted(picture[max(0, y - 3), x:]))
+    margins = [c for c in (x - 6, x - 4, right - 6, right - 4) if 0 <= c < width]
+    bottom = max(y + _box_end(_tinted(picture[y:, c])) for c in margins)
     return right >= width - EDGE or bottom >= height - EDGE
+
+
+def _window(picture: np.ndarray, area: Any) -> np.ndarray:
+    """The part of the interface's picture an area covers."""
+    left, top = corner(area)
+    return picture[top:top + area.height // area.scale, left:left + area.width // area.scale]
 
 
 def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any], x: int, y: int) -> list[str]:
@@ -289,7 +305,7 @@ def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
     if "player_shop" in areas:
         left, top = corner(areas["player_shop"])
         value = readings["player_shop"].value if "player_shop" in readings else None
-        window = picture[top:top + 400, left:left + 512]
+        window = _window(picture, areas["player_shop"])
         for row in range(player_shop.ROWS):
             a, b, w, h = player_shop.ROW_PLACE
             if not (a <= x - left < a + w and b + row * player_shop.PITCH <= y - top < b + row * player_shop.PITCH + h):
@@ -305,7 +321,7 @@ def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
     if "shop" in areas:
         left, top = corner(areas["shop"])
         value = readings["shop"].value if "shop" in readings else None
-        window = picture[top:top + 376, left:left + 461]
+        window = _window(picture, areas["shop"])
         for side, rows in ((shop.STOCK, value.stock if value else ()), (shop.OWN, value.own if value else ())):
             a, b = shop.PICTURE[side]
             for row in range(shop.ROWS):

@@ -333,7 +333,9 @@ does not have.
   ```
 
   It prints the letters learned and, for each picture, the name taken or why not (no description, touching letters,
-  several fit, none fits, not in the table, no row under the mouse shows its text). Check each name taken against its
+  several fit, none fits, not in the table, no row under the mouse shows its text, not in the frame before too, or an
+  unreadable sample). In a recording a line counts only when the frame before showed it over the same row's text. It also
+  prints the letters the overlay would lose; then it writes nothing unless given `--allow-fewer`. Check each name taken against its
   picture by eye, then run it without `--dry-run`, and add the name line of each new picture taken to the committed crops
   (its white ink only, two colours, with its name in `names.json`).
 - **Samples kept in play.** In development mode on Windows, LeafPeek keeps in `samples/bold14/` in the data folder the name
