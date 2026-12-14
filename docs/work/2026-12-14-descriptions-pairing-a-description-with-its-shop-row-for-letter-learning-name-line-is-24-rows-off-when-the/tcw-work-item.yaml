@@ -4,3 +4,5 @@ title: 'Descriptions: pairing a description with its shop row for letter learnin
   first owner, so the wrong row''s letters can be learned'
 stage: request
 priority: medium
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a
