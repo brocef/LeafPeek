@@ -15,7 +15,7 @@ import yaml
 
 from leafpeek.devtools.development.menu import Menu
 from leafpeek.frames.recording import read_entries
-from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count, newest, task_folders
+from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count, newest, without_task_file
 from leafpeek.plugin import Button, Row
 
 GREEN, RED, USUAL = "#60d060", "#ff5050", "#ffe060"
@@ -168,7 +168,7 @@ class Panel:
         self.leftovers = 0
         if results is not None and not self.missing:
             try:
-                self.leftovers = sum(1 for f in task_folders(results, folder, sizes=False) if not f.has_task_file)
+                self.leftovers = len(without_task_file(results, folder))
             except OSError:
                 pass
         self.index = next((n for n, t in enumerate(self.tasks) if self.counts[t.id] < t.amount), 0)

@@ -63,12 +63,17 @@ def count(results: Path | None, task: str) -> int:
     least one picture. A folder that cannot be read is not counted, and neither is anything in `discarded/`."""
     if results is None:
         return 0
+    return _count_in(results / task, task)
+
+
+def _count_in(folder: Path, task: str) -> int:
+    """How many results of the task are directly in `folder`, counted as `count` counts; 0 when it cannot be listed."""
     name = re.compile(re.escape(task) + r"-[0-9]+")
     try:
-        folders = [p for p in (results / task).iterdir() if name.fullmatch(p.name)]
+        folders = [p for p in folder.iterdir() if name.fullmatch(p.name)]
     except OSError:
         return 0
-    return sum(1 for folder in folders if _counts(folder, task))
+    return sum(1 for p in folders if _counts(p, task))
 
 
 def _numbered(folder: Path, task: str, folders_only: bool = True) -> dict[int, Path]:
@@ -122,20 +127,39 @@ def _raise(error: OSError) -> None:
     raise error
 
 
+def _task_file_names(task_files: Path) -> set[str]:
+    """The names of the files directly in `task_files`, casefolded. Raises OSError when it cannot be listed."""
+    return {p.name.casefold() for p in task_files.iterdir() if p.is_file()}
+
+
+def _folders(results: Path) -> list[Path]:
+    """The folders directly in `results`, in name order; none when it does not exist. Raises any other OSError."""
+    try:
+        return sorted((p for p in results.iterdir() if p.is_dir()), key=lambda p: p.name)
+    except FileNotFoundError:
+        return []
+
+
 def task_folders(results: Path, task_files: Path, sizes: bool = True) -> list[TaskFolder]:
     """Every folder directly in `results` (the data folder's `tasks/`), in name order. A folder has a task file when a file
     directly in `task_files` is named as it is, plus `.yaml`, without regard to case: the Mac's and Windows' disks ignore case,
-    so a folder `A/` is where task `a`'s results are read and written. Sizes are found only when `sizes`, since that touches
-    every file. Raises FileNotFoundError when `task_files` does not exist; callers check it first."""
-    files = {p.name.casefold() for p in task_files.iterdir() if p.is_file()}
-    try:
-        folders = sorted((p for p in results.iterdir() if p.is_dir()), key=lambda p: p.name)
-    except FileNotFoundError:
-        return []
-    return [TaskFolder(name=p.name, path=p, counted=count(results, p.name), discarded=_folders_in(p / DISCARDED),
+    so a folder `A/` is where task `a`'s results are read and written. For the same reason a folder's results are counted under
+    its name in lowercase, the only task id whose results the collector can write there (task ids are lowercase). Sizes are
+    found only when `sizes`, since that touches every file. Raises OSError when `task_files`, or `results` when it exists,
+    cannot be listed (FileNotFoundError when `task_files` does not exist; callers check it first)."""
+    files = _task_file_names(task_files)
+    return [TaskFolder(name=p.name, path=p, counted=_count_in(p, p.name.lower()), discarded=_folders_in(p / DISCARDED),
                        size=_free(p) if sizes else None, has_task_file=(p.name + ".yaml").casefold() in files,
                        made_by_leafpeek=TASK.fullmatch(p.name) is not None)
-            for p in folders]
+            for p in _folders(results)]
+
+
+def without_task_file(results: Path, task_files: Path) -> list[str]:
+    """The names of the folders directly in `results` with no task file, in name order, matched as `task_folders` matches.
+    It only lists the two folders and opens no file in them, so the panel's start stays quick however many results there are.
+    Raises OSError as `task_folders` does."""
+    files = _task_file_names(task_files)
+    return [p.name for p in _folders(results) if (p.name + ".yaml").casefold() not in files]
 
 
 def _folders_in(folder: Path) -> int:
@@ -185,6 +209,8 @@ class TaskCollector:
         self._closing = False  # LeafPeek is stopping: no report starts that nobody would wait for
         self._writing: set[tuple[str, str]] = set()  # (task, name) of each capture or recording started and not yet answered
         self._discarding: threading.Thread | None = None  # the discard being done, at most one
+        # The task whose discard is between its checks and its answer: no result of it is started meanwhile (spec decision 5).
+        self._discarding_task: str | None = None
 
     def read_from(self, engine: Any) -> None:
         """The engine whose newest picture reports save (`Engine._kept_picture`). The host calls this once."""
@@ -220,11 +246,16 @@ class TaskCollector:
             return
         self._unwritten = False
 
-    def _note(self, task: str, kind: str, status: str, name: str, text: str, amount: int | None) -> None:
+    def _note(self, task: str, kind: str, status: str, name: str, text: str, amount: int | None,
+              written: tuple[str, str] | None = None) -> None:
         """Writes a result's line, and a "complete" line after it when this result took the task's count from below its amount
-        to the amount or more (docs/recordings.md, "Watching for results"). Never raises."""
+        to the amount or more (docs/recordings.md, "Watching for results"). `written`, the result once it is answered, leaves
+        the results being written in the same hold of the lock that writes its line, so no discard of its task can pass its
+        checks between the two. Never raises."""
         try:
             with self._lock:
+                if written is not None:
+                    self._writing.discard(written)
                 after = count(self.folder, task)
                 folder = self.folder / task / name if name else None
                 if len(text) > LONGEST_TEXT:
@@ -308,11 +339,9 @@ class TaskCollector:
                 answer({"type": "collected", "task": task if isinstance(task, str) else "", "kind": "discard", "status": status,
                         "name": asked if isinstance(asked, str) else "", "text": text})
                 return
-            if written is not None and status in ("saved", "failed", "refused"):
-                with self._lock:
-                    self._writing.discard(written)
+            # A request with `written` set is valid and not `stop`, so `_note` is always called for it, and takes it out.
             if valid and kind != "stop" and status in ("saved", "failed", "refused"):
-                self._note(task, kind, status, name, text, amount)
+                self._note(task, kind, status, name, text, amount, written)
             answer({"type": "collected", "task": task if isinstance(task, str) else "", "kind": kind if isinstance(kind, str) else "",
                     "status": status, "name": name, "text": text})
 
@@ -342,9 +371,14 @@ class TaskCollector:
             with self._lock:  # the count before this request's result, the first time the task is asked for since LeafPeek started
                 self._counted.setdefault(task, count(self.folder, task))
             name = self.next_name(task)
-            written = (task, name)
-            with self._lock:  # so that it cannot be discarded while it is written
-                self._writing.add(written)
+            with self._lock:  # so that it cannot be discarded while it is written, and none is started while its task is discarded
+                being_discarded = self._discarding_task == task
+                if not being_discarded:
+                    written = (task, name)
+                    self._writing.add(written)
+            if being_discarded:  # before `_keep`: nothing is made and `.last` is not written
+                name = ""
+                return tell("refused", f"a discard of {task} is being done; try again when it ends")
             path, notes = self.folder / task / name, f"task {task}"
             # The number is kept before the result is started, so that it is never used again, even if LeafPeek stops part way.
             undo = self._keep(task, name)
@@ -425,44 +459,53 @@ class TaskCollector:
                     refused = f"name must be a result of {task}, {task}-<number>"
                 elif not (folder / asked).is_dir():
                     refused = f"{asked} is not there"
-                elif (last := newest(self.folder, task)) != asked:
-                    refused = f"only the newest result, {last}, can be discarded"
+                # Before "only the newest": a result being written has its folder already, and would be named as the newest.
                 elif (task, asked) in self._writing:
                     refused = f"{asked} is still being written; discard it once it is saved"
+                elif any(t == task for t, _ in self._writing):
+                    refused = f"a result of {task} is still being written; discard once it is saved"
+                elif (last := newest(self.folder, task)) != asked:
+                    refused = f"only the newest result, {last}, can be discarded"
                 elif os.path.lexists(folder / DISCARDED / asked):
                     refused = f"{DISCARDED}/{asked} is already there; move one of them by hand"
                 else:
                     refused = ""
-                    # Lowered before the move, so that a result saved while it runs, taking the count back to the amount, still
-                    # writes its `complete` (spec decision 2).
-                    self._counted[task] = count(self.folder, task) - (1 if _counts(folder / asked, task) else 0)
+                    # Until this discard answers, no capture or recording of the task is started, so no result of it can be
+                    # saved during the move, and `_counted` needs no change until the move's outcome is known (spec decision 5).
+                    self._discarding_task = task
             if refused:
                 return say("refused", refused)
-            source, target = folder / asked, folder / DISCARDED / asked
             try:
-                (folder / DISCARDED).mkdir(exist_ok=True)
-                for wait in (*WAITS, None):
-                    try:
-                        self._move(source, target)
-                        break
-                    except PermissionError:  # Windows: a file in it held open, perhaps only for a moment
-                        if wait is None:
-                            raise
-                        time.sleep(wait)
-            except Exception as error:
+                source, target = folder / asked, folder / DISCARDED / asked
+                try:
+                    (folder / DISCARDED).mkdir(exist_ok=True)
+                    for wait in (*WAITS, None):
+                        try:
+                            self._move(source, target)
+                            break
+                        except PermissionError:  # Windows: a file in it held open, perhaps only for a moment
+                            if wait is None:
+                                raise
+                            time.sleep(wait)
+                except Exception as error:  # `_counted` was not changed, so it stays right
+                    log.warning("the result %s of the collection task %s could not be discarded", asked, task,
+                                exc_info=not isinstance(error, OSError))
+                    with self._lock:  # before the answer, so that a capture asked for once it comes is not refused
+                        self._discarding_task = None
+                    return say("failed", _why(asked, task, error))
+                log.info("the result %s of the collection task %s was discarded into %s", asked, task, target)
                 with self._lock:
-                    self._counted[task] = count(self.folder, task)  # what it means: the count when last seen
-                log.warning("the result %s of the collection task %s could not be discarded", asked, task,
-                            exc_info=not isinstance(error, OSError))
-                return say("failed", _why(asked, task, error))
-            log.info("the result %s of the collection task %s was discarded into %s", asked, task, target)
-            with self._lock:
-                after = count(self.folder, task)
-                self._counted[task] = after
-                text = _cut(f"discarded {asked}: {after} of {amount} now")
-                self._line({"event": "discard", "task": task, "status": "discarded", "name": asked,
-                            "folder": str(target) if target.is_dir() else "", "text": text, "count": after, "amount": amount})
-            self._discard_answer(answer, task, "discarded", asked, text)
+                    self._discarding_task = None  # before the answer, as above
+                    after = count(self.folder, task)
+                    self._counted[task] = after
+                    text = _cut(f"discarded {asked}: {after} of {amount} now")
+                    self._line({"event": "discard", "task": task, "status": "discarded", "name": asked,
+                                "folder": str(target) if target.is_dir() else "", "text": text, "count": after, "amount": amount})
+                self._discard_answer(answer, task, "discarded", asked, text)
+            finally:  # after anything unexpected too: the task can be collected for again
+                with self._lock:
+                    if self._discarding_task == task:
+                        self._discarding_task = None
         except Exception as error:
             log.exception("the discard of %s could not be done", asked)
             say("failed", f"{asked} could not be moved: {type(error).__name__}")

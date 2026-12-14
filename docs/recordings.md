@@ -134,7 +134,8 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    lists every folder in the data folder's `tasks/` with its counted and discarded results and the space deleting it would free
    (pictures hard-linked into a cut part are not counted), says which checkout and branch the task files came from, and marks
    each folder with `no task file in this checkout`, the branches that have its task file today, and `not made by LeafPeek`
-   for a name LeafPeek never makes. It changes nothing. A folder with no task file that is not this agent's own: check the
+   for a name LeafPeek never makes. It changes nothing. When a folder it must list cannot be read, it says which in one line
+   and exits 1. A folder with no task file that is not this agent's own: check the
    branches it names, and any not yet pulled, before deleting it; one not made by LeafPeek was made by hand: ask first.
 
 4. **What may enter the repository**: never a whole frame or a task result; only cropped panel areas with other players' names
@@ -169,8 +170,9 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      (`discarded`, `failed` or `refused`), `name` (the result asked for), `folder` (its new absolute path,
      `.../tasks/<task>/discarded/<name>`, when it was moved, otherwise `""`), `text` (what the panel was told, at most 300
      letters, never a path), `count` (the task's results after it) and `amount` (as the panel sent it; `null` when refused for
-     it). A result saved while a discard is being done can write its result and complete lines before the discard's line,
-     whose `count` is then read after them. No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
+     it). A capture or recording of a task asked for while a discard of that task is being done is refused, and a discard is
+     refused while a result of its task is still being written, so no result line comes between a discard's checks and its
+     line. No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
      computer), every line is whole, and a task's result line and its complete line are never parted by another line; nothing
      is promised between two programs writing at once. On Windows lines end in CRLF (`\r\n`): readers strip line ends.
    - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:
