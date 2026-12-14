@@ -22,8 +22,11 @@ ink each, by learning each touching pair as one entry of two characters. The Mac
   string keys. But `fitting` (minimap.py:206-219) zips one gap per entry against one "is a space" flag per character, so a
   two-character entry shifts every later gap: in a scratch run, a pair entry alone read neither street. With one internal
   gap per extra character, all 9 distinct Victoria Road and Warning Street lines read, and every other line read as before.
-- `minimap_font.learn` (minimap_font.py:111-138) stops the whole run when a word has fewer pieces than letters, which is
-  what a touching pair gives.
+- `minimap_font._words` (minimap_font.py:80-81) returns None when a line has fewer pieces than letters ("Warning Street"
+  has 12 pieces for 13 letters), and `learn` then stops at :119 ("its spaces are not the widest gaps") before any grouping.
+- Joining any adjacent pair is not enough to settle a word: with W unknown, "Warning" fits both "Wa" joined (the pair takes
+  the Wa piece) and "ar" joined (W takes the Wa piece, "ar" the r piece); "Victoria" fits "Vi" and "ic" alike. A pair
+  must be checked against the single letters it is made of (criterion 3).
 
 ## Acceptance criteria
 
@@ -32,11 +35,17 @@ ink each, by learning each touching pair as one entry of two characters. The Mac
    the `alike` mapping on both sides. A test with a drawn pair entry reads the pair's titles, and reads nothing when the
    text has a space inside the pair.
 2. A touching pair never reads as its two letters apart, nor two separate letters as the pair: entries match whole
-   pieces, and pieces are always at least one empty column apart. A test draws both and checks each reads only as itself.
-3. `leafpeek minimap-font`: a word with fewer pieces than letters, or one no single-letter grouping fits, is tried with
-   one adjacent pair as one piece; it is taken only when exactly one grouping fits, and the pair is written as a
-   two-character entry. A word still unsettled is reported, not a reason to stop the run (it stops today). Tests on drawn
-   lines: a touching pair is learned; a word two groupings fit is left unsettled; known letters must still match.
+   pieces, and pieces are always at least one empty column apart. A test draws both and checks each reads only as itself
+   (a lasting check: it passes today too; the test that fails today is a drawn "Wa" entry reading "Warning Street").
+3. `leafpeek minimap-font`: `_words` allows a word one piece fewer than its letters. A word no single-letter grouping
+   fits is tried with one adjacent pair as one piece. A pair candidate must be exactly one piece, must not have the ink of
+   any known letter, and must be wider than each of its own letters that is known. The word is taken only when exactly one
+   grouping fits, and the pair is written as a two-character entry. A word several groupings fit stays unsettled and is
+   reported (as today); a word nothing fits even with one pair still stops the run and writes nothing (as today: it means
+   a wrongly named title or ink unlike a known letter), and the report names it. Tests on drawn lines, with W and V
+   unknown and the other letters known: "Warning" learns "Wa" (not "ar") and "Victoria" learns "Vi" (not "ic"); a word
+   built so two pair placements both pass the rule stays unsettled; a word whose pair would have a known letter's ink is
+   not taken.
 4. The windows `minimap.json` overlay, written by the tool from the Windows pictures, holds "Vi" and "Wa". The two
    fixtures read "Victoria Road" / "Perion Street Corner" and "Warning Street" / "The Swamp of Despair I" with the windows
    set (the test that expects nothing flips) and nothing with crossover.
