@@ -1,6 +1,7 @@
 """The description of the item under the mouse, and of the worn item beside it (measured on `auto-session-20261204-105026`).
 
 The background is dark but see-through, so only pixels that have exactly a text's colour count. Names and values are smoothed: of those letters, only the fully covered pixels are compared.
+An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark; the whole reading is then covered, and nothing is read from it.
 """
 
 from __future__ import annotations
@@ -196,6 +197,35 @@ def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
     return Equipment(found["Type"], found.get("Attack Speed"), tuple(zip(REQUIREMENTS, requirements)), jobs, stats, found["Remaining Enhancements"]), top
 
 
+@cache
+def _white_line_finder() -> Finder:
+    """The white line below an equipment description's jobs, with the mark before its first stat: only those pixels count. The
+    finder compares its rarest colours first, so the mark's three pixels rule out nearly every place before any white is
+    compared. A search for the white line alone would be far too slow: a white area holds thousands of such rows."""
+    picture = np.zeros((STATS + 5, WIDTH, 3), np.uint8)
+    only = np.zeros(picture.shape[:2], bool)
+    picture[0], only[0] = WHITE, True
+    picture[STATS + 4, 4:7], only[STATS + 4, 4:7] = CAN, True
+    return Finder(picture, only)
+
+
+def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]]:
+    """The left edge and the white line's row of every equipment description, found by its own parts, not by its dot: the
+    line of exactly WIDTH white pixels, the jobs row above it and the first stat's mark below it, all opaque and of exact
+    colours (the box's frame is see-through and has no colour of its own). Nothing is read from what this finds."""
+    found = []
+    for x, y in _white_line_finder().places(pixels):
+        ends = [pixels[y, end] for end in (x - 1, x + WIDTH) if 0 <= end < pixels.shape[1]]
+        if y >= 16 and not any((end == WHITE).all() for end in ends) and _jobs(pixels[y - 16:y - 9, x:x + WIDTH]) is not None:
+            found.append((x, y))
+    return found
+
+
+def _has_its_dot(x: int, y: int, dots: list[tuple[int, int]]) -> bool:
+    """Whether one of the dots found is the one of the box whose white line begins at (x, y)."""
+    return any(dx - DOT_AT[0] == x and y - (dy - DOT_AT[1]) in LINE for dx, dy in dots)
+
+
 def _line_left(pixels: np.ndarray, x: int, y: int) -> bool:
     """Whether there is another description there, whose dot is covered. The one that was found is then the worn item, not the one under the mouse."""
     if x < 1:
@@ -210,6 +240,8 @@ class DescriptionPanel(PanelDefinition):
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
         found = _dot().places(pixels)
+        if any(not _has_its_dot(x, y, found) for x, y in _white_line_boxes(pixels)):  # a box whose dot the pointer covers
+            return Reading.none("covered")
         if not found:
             return Reading.none("not_open")
         x, y = min(x for x, _ in found) - DOT_AT[0], min(y for _, y in found) - DOT_AT[1]

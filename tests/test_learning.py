@@ -45,11 +45,13 @@ def screen(in_inventory=None, in_shop=None, described=None):
     return pixels
 
 
-def look(learner, pixels, inventory=False, sold=None, described=None, times=OFTEN, areas=AREAS):
-    """The inventory's only slot after some pictures, and all that was new."""
+def look(learner, pixels, inventory=False, sold=None, described=None, times=OFTEN, areas=AREAS, descriptions=None):
+    """The inventory's only slot after some pictures, and all that was new. `descriptions`, when given, is the descriptions reading."""
     readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)) if inventory else CLOSED,
                 "shop": Reading.of(Shop((ShopItem(sold, 5, place=(10, 50, 199, 36)),), (), "use", False, None)) if sold else CLOSED,
                 "descriptions": Reading.of((Description(described, place=(0, 0, 90, 14)),)) if described else CLOSED}
+    if descriptions is not None:
+        readings["descriptions"] = descriptions
     new = []
     for _ in range(times):
         done, found = learner.complete(pixels, readings, areas)
@@ -139,6 +141,14 @@ def test_a_covered_item_is_not_recorded(tmp_path):
     pixels[40:70, 30:60] = 9  # a window
     look(learner, pixels, inventory=True)
     assert not list(learner.seen.pictures())
+
+
+@pytest.mark.parametrize("reason, recorded", [("covered", False), ("not_open", True)])
+def test_no_picture_is_recorded_while_a_description_is_covered(tmp_path, reason, recorded):
+    """With a description shown whose dot the pointer covers, the pointer is on an item, so no slot's picture is learned."""
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_inventory=art(3)), inventory=True, descriptions=Reading.none(reason))
+    assert bool(list(learner.seen.pictures())) is recorded
 
 
 def test_a_picture_of_two_items_gets_no_name(tmp_path):
