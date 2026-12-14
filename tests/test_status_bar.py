@@ -55,6 +55,23 @@ def test_the_status_bar_is_read(name, size):
     assert {k: r.value for k, r in readings.items()} == EXPECTED[name]
 
 
+# The level digits 7 and 8, cut from Windows recordings (2026-12-14; the owner checked their labels in chat), the name's
+# line painted out. Windows draws its text with its own letters, so these are read with the windows set.
+WINDOWS_EXPECTED = {
+    "level-47": {"level": 47, "exp": 428089, "exp_percent": 77.04, "exp_format": "number_and_percent", "hp": 1204, "hp_max": 1513,
+                 "mp": 527, "mp_max": 1242, "job": "Bandit", "character_name": None, "character_name_folded": None},
+    "level-48": {"level": 48, "exp": 257321, "exp_percent": 42.57, "exp_format": "number_and_percent", "hp": 1535, "hp_max": 1535,
+                 "mp": 757, "mp_max": 1259, "job": "Bandit", "character_name": None, "character_name_folded": None},
+}
+
+
+@pytest.mark.parametrize("name", WINDOWS_EXPECTED)
+@pytest.mark.parametrize("size", [(1366, 768), (1280, 720)])
+def test_the_level_digits_seen_on_windows_are_read(name, size):
+    readings = analyse(frame_with(name, *size).pixels, [EXTENSION], font_set="windows")
+    assert {k: r.value for k, r in readings.items()} == WINDOWS_EXPECTED[name]
+
+
 def test_hidden_first_digits_never_give_a_smaller_number():
     pixels = frame_with("level-41").pixels.copy()
     place_x, place_y = 296, 744

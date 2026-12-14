@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Level digits 7 and 8, from Windows recordings whose labels the owner checked
+stage: implement
+priority: medium
+parent: leafpeek.work/2026-12-01-milestone-6-windows
