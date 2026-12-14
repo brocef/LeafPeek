@@ -25,8 +25,9 @@ FILL = np.array([(255, 255, 255)] * 4 + [(255, 255, 238), (255, 238, 221), (255,
 # 26). An item's picture may have more than that there too: the Lesser scroll's has 23 (Windows, a shop row), all of them
 # (204, 187, 170) or (204, 204, 187). HAND_BODY tells them apart.
 HAND, HIDES = np.array([(255, 255, 221), (238, 238, 221), (221, 221, 187), (204, 187, 153), (204, 187, 170), (204, 204, 187)], np.uint8), 20
-# The fewest pixels of the hand's other four colours (HAND[:4]) among them when it is the hand. The test hand has at least 7
-# wherever 20 or more of its pixels fall in a digit's place (514 places); the Lesser scroll's picture has none. On the Mac's
+# The fewest pixels of the hand's other four colours (HAND[:4]) among them when it is the hand. The game's open hand has at least
+# 7 wherever 20 or more of its pixels fall in a digit's place (439 places), each of its other forms at least 4 (pointer.FOLDER,
+# tests/test_shop_covers.py); the Lesser scroll's picture has none. On the Mac's
 # recordings, at the 10 places beside a count where this rule decides the count, the real hand has 21 or more. Some item
 # pictures do share HAND[3], (204, 187, 153): the Mac places with 4 to 9 are item pictures, not the hand, whose slot holds only
 # (204, 187, 153) and (204, 187, 170) and none of the hand's three light colours (auto-session-20261204-105026 frame 473,

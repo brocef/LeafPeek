@@ -13,7 +13,7 @@ from leafpeek.builtin.descriptions import Equipment, Stat
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import data
-from fakes import pasted, white_pointer_hand
+from fakes import hand, pasted
 
 MAIN = "auto-session-20261204-105026"
 
@@ -81,7 +81,7 @@ HAND_PLACES = ((-20, -5), (-12, -10), (-6, -2))  # the hand's top left, from the
 
 
 def covered_dot(pixels, x, y, top, left):
-    colours, where = white_pointer_hand()
+    colours, where = hand()
     return pasted(pixels, colours, where, y + top, x + left)
 
 
@@ -377,12 +377,14 @@ def test_a_description_beside_another_whose_dot_is_covered_gives_nothing():
 @pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
 @pytest.mark.parametrize("frame", SEEN)
 def test_a_recorded_description_with_its_dots_hidden_is_covered(frame):
-    """Criterion 5a: real equipment descriptions, the test hand over every dot. A few of a dot's pixels can stay in view, as when
-    the real hand covers it in part: the dot is then not found, which is the case to handle."""
+    """Criterion 5a: real equipment descriptions, the open hand's finger over every dot (its top left 5 rows above and 8 columns
+    left of the dot's, where the finger's white and cream cover all of the dot; the old test picture, pasted 2 up and 2 left,
+    hid it with a diagonal that is no part of the hand). A dot covered only in part is not found either, which is the case to
+    handle."""
     pixels = np.ascontiguousarray(cv2.imread(str(data.recording_path(MAIN) / f"frames/{frame:06}.png"))[::2, ::2])
-    colours, where = white_pointer_hand()
+    colours, where = hand()
     for x, y in d._dot().places(pixels):
-        pixels = pasted(pixels, colours, where, y - 2, x - 2)
+        pixels = pasted(pixels, colours, where, y - 5, x - 8)
     assert d._dot().places(pixels) == []
     reading = read(pixels)
     assert (reading.value, reading.reason) == (None, "covered")
