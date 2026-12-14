@@ -290,6 +290,34 @@ def test_a_level_up_and_a_death_in_one_identity_check_show_only_the_level_up():
     assert deaths_of(p) == []
 
 
+@pytest.mark.parametrize("frames_before_the_fall", [0, 480])
+def test_an_exp_fall_after_a_misread_name_with_hp_shown_throughout_is_no_death(frames_before_the_fall):
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    assert "identity_check_ended" in kinds(p.see())
+    for _ in range(frames_before_the_fall):
+        p.see()
+    fall(p)
+    assert [e.data["amount"] for e in of(p.events, "exp_progress")] == [-100]
+    assert deaths_of(p) == []
+
+
+@pytest.mark.parametrize("frames, length, died", [(6, 1.75, False), (7, 2.0, False), (8, 2.25, True)])
+def test_an_identity_check_of_up_to_two_seconds_hides_no_death(frames, length, died):
+    p = Played("deaths")
+    p.see()
+    misread_name(p)
+    p.values["character_name"] = None
+    for _ in range(frames):
+        p.see()
+    p.values["character_name"] = "Snow"
+    fall(p)
+    started, ended = of(p.events, "identity_check_started", "identity_check_ended")
+    assert ended.time - started.time == pytest.approx(length)
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
+
+
 def test_a_check_cut_short_by_a_lost_window_does_not_last_into_the_next_stint():
     p = Played("deaths")
     p.see()
