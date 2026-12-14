@@ -625,3 +625,16 @@ def test_every_label_names_the_values_it_uses(name):
     for missing in names:
         with pytest.raises(KeyError):
             label({n: sample[n] for n in names if n != missing})
+
+
+def test_an_item_value_not_visible_is_drawn_as_remembered():
+    """Criterion 13: within `OLD` of its last reading, during an identity check, a whole value is drawn from the game state's
+    last accepted value: everything known of it in violet, each row with its age; and the memory is left as it is."""
+    values = {"player_shop": Value({**KEY, "rows": SIX_ROWS[:2]}, 1.0, False), "inventory": Value({"tab": "use", "slots": SLOTS[:2], "mesos": None}, 1.0, False),
+              "shop": Value({"stock": [{**STOCK[0], "place": [4, 126, 157, 36]}, None], "own": [], "own_tab": "etc", "buy_back": False, "mesos": None}, 1.0, False)}
+    memory = main.Remembered()
+    drawing = list(items(State(2.0, values, {"player_shop": SHOP_AREA, "inventory": INVENTORY_AREA, "shop": NPC_AREA}, 2), memory=memory))
+    assert not memory.memories
+    assert [(text, colour) for text, colour in _rows(drawing) if colour != main.REMEMBERED] == [("  2. unreadable or covered", main.RED)]
+    assert all(text.endswith(", from 1 s ago") for text in _remembered_rows(drawing)) and len(_remembered_rows(drawing)) == 8
+    assert {s.colour for s in _shapes(drawing)} == {main.REMEMBERED}
