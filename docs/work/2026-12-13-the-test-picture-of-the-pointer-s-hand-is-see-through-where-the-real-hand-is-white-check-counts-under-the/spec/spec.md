@@ -341,7 +341,9 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
   say so.
 - **A hand with something drawn over it** (128 sightings, with a box over its lower right) is not found by its picture; the
   older rules decide, and they read short in sweeps of those shapes too (9 and 16 places on the Mac). Not fixed here: the
-  box is probably an item's description, which covers the slots below it as well.
+  box is probably an item's description, which covers the slots below it as well. (Implement round 1: looked at enlarged, the "box" is a small
+  picture of a mouse the game draws at the pointer's lower right, in `sizes-lg-2026-12-03` frame 4 for example. In a
+  browser's pictures the search finds this covered hand, since 0.75 of the form is still there; on the Mac it does not.)
 - **Unread counts while the hand is near**: 8% to 15% fewer of the places over a slot are read on the Mac, 12% to 20% in
   browser pictures; 20 and 10 counts in the recordings (the 10 without the NPC shop, plan step 5). The Debugger and the Market Analyzer show the last count read (design 6.5,
   8.4).
