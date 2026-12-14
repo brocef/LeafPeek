@@ -1,0 +1,6307 @@
+{
+ "about": "Covered rows and slots from the owner's Windows pictures, for the Debugger's remembered parts (work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state, plan step 6). Each crop is a lossless PNG at the interface's own size (the pictures are at scale 2 and were halved by leafpeek.engine.analysis.interface at the area the core gave), cut at `region` of the panel's window. `source` is in the data folder, never in the repository. `reading` is the crop pasted at `region` into a black window of the panel's size and read with the 'windows' font set; it is the same as the whole picture's reading for rows, slots and the bar's three fields (title and seller are then None, the weak case of spec decision 3, and are never written here). Row and slot numbers count from 1. `not_read`: places read as None (covered; or a slot neither empty nor named: slots 11, 12, 18, 29 and 30 are never named on Windows; or player-shop rows 1, 2, 4 and 6 of t5 to t9, which Windows does not read even uncovered, as t5 and t6 show). `before`: the same shop or inventory in another picture; `kept` is what the revised rule (spec decisions 2 to 4: shifts that compare nothing are no match, inventory shifts by whole grid rows only, a key field None on either side is no difference, an entry field None on either side is no difference) keeps against it with the key as these crops give it (title and seller None, the bar's three fields as read): places not read here and read there. `kept_count_only`: places read here with a count None that `before` fills. `refused` names the condition that refused. `kept_against_a_made_up_clear_before`: the same rule against a 'before' made from this crop's own reading, each place not read filled with a made-up row and the same bar fields; no real picture of these shops has those rows read. `pairs_same_shop_in_time_order`: every earlier-to-later pair of one shop or of the inventory. `pairs_other_shops`: every pair of two different shops; the rule refuses all of them.",
+ "font_set": "windows",
+ "time_order": [
+  "t1",
+  "t2",
+  "t3",
+  "t4",
+  "t5",
+  "t6",
+  "t7",
+  "t8",
+  "t9",
+  "t10",
+  "t11",
+  "184020",
+  "184209",
+  "184227",
+  "184236",
+  "184311",
+  "184541",
+  "184550"
+ ],
+ "panel_window_size": {
+  "player_shop": [
+   512,
+   400
+  ],
+  "inventory": [
+   174,
+   276
+  ]
+ },
+ "inventory_note": "the slot grid's region runs to x 180, beyond the inventory window's 174 columns; x 174 to 179 is the screen beside the window (the window's edge only in these pictures). The readings are the same with the crop cut at 174.",
+ "painted_note": "every crop was looked at: none shows another player's name or chat, so nothing is painted. The game's own hand pointer and item descriptions are left as they are: they are what covers the rows.",
+ "npc_shops": "none in these pictures",
+ "crops": [
+  {
+   "crop": "inv-t1.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-1/frames/000001.png",
+   "source_short": "t1",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": null
+  },
+  {
+   "crop": "inv-t2.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-2/frames/000001.png",
+   "source_short": "t2",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    27,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t1.png",
+   "kept": [
+    27
+   ],
+   "kept_count_only": []
+  },
+  {
+   "crop": "inv-t3.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-3/frames/000001.png",
+   "source_short": "t3",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t2.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "crop": "inv-t4.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-4/frames/000001.png",
+   "source_short": "t4",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t3.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "crop": "inv-t5.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-5/frames/000001.png",
+   "source_short": "t5",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    19,
+    24,
+    25,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t4.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": []
+  },
+  {
+   "crop": "inv-t6.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-6/frames/000001.png",
+   "source_short": "t6",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    19,
+    24,
+    25,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t4.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": [
+    20
+   ]
+  },
+  {
+   "crop": "inv-t8.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-8/frames/000001.png",
+   "source_short": "t8",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    20,
+    25,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t9.png",
+   "kept": [
+    20,
+    25
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "crop": "inv-t9.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-9/frames/000001.png",
+   "source_short": "t9",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t8.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "crop": "inv-t10.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-10/frames/000001.png",
+   "source_short": "t10",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "crop": "inv-t11.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-11/frames/000001.png",
+   "source_short": "t11",
+   "panel": "inventory",
+   "region": {
+    "x": 0,
+    "y": 33,
+    "width": 180,
+    "height": 216
+   },
+   "reading": {
+    "tab": "use",
+    "slots": [
+     {
+      "name": "Kumbi Throwing Stars",
+      "count": 1,
+      "id": 2070003,
+      "empty": false,
+      "place": [
+       0,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Red Potion",
+      "count": 66,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 68,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       72,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Orange Potion",
+      "count": 100,
+      "id": 2000001,
+      "empty": false,
+      "place": [
+       108,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "White Potion",
+      "count": 46,
+      "id": 2000002,
+      "empty": false,
+      "place": [
+       144,
+       44,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 15,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Blue Potion",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Warrior Potion",
+      "count": 4,
+      "id": 2002000,
+      "empty": false,
+      "place": [
+       72,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Magic Potion",
+      "count": 20,
+      "id": 2002001,
+      "empty": false,
+      "place": [
+       108,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Dexterity Potion",
+      "count": 82,
+      "id": 2002003,
+      "empty": false,
+      "place": [
+       144,
+       78,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       36,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 9,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       72,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Meat",
+      "count": 100,
+      "id": 2010003,
+      "empty": false,
+      "place": [
+       108,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 100,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       112,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Lemon",
+      "count": 91,
+      "id": null,
+      "empty": false,
+      "place": [
+       0,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pumpkin Pie",
+      "count": 108,
+      "id": 2020027,
+      "empty": false,
+      "place": [
+       36,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       72,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Pure Water",
+      "count": 48,
+      "id": 2022000,
+      "empty": false,
+      "place": [
+       108,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll - Nearest Town",
+      "count": 12,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       146,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Lith Harbor",
+      "count": 9,
+      "id": 2030001,
+      "empty": false,
+      "place": [
+       0,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Ellinia",
+      "count": 6,
+      "id": 2030002,
+      "empty": false,
+      "place": [
+       36,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Perion",
+      "count": 21,
+      "id": 2030003,
+      "empty": false,
+      "place": [
+       72,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Henesys",
+      "count": 5,
+      "id": 2030004,
+      "empty": false,
+      "place": [
+       108,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Kerning City",
+      "count": 10,
+      "id": 2030005,
+      "empty": false,
+      "place": [
+       144,
+       180,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Sleepywood",
+      "count": 6,
+      "id": 2030006,
+      "empty": false,
+      "place": [
+       0,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to Forgotten Hollow",
+      "count": 5,
+      "id": 2030007,
+      "empty": false,
+      "place": [
+       36,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": "Return Scroll to My Home",
+      "count": 8,
+      "id": 2030010,
+      "empty": false,
+      "place": [
+       72,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       108,
+       214,
+       32,
+       32
+      ]
+     },
+     {
+      "name": null,
+      "count": null,
+      "id": null,
+      "empty": false,
+      "place": [
+       144,
+       214,
+       32,
+       32
+      ]
+     }
+    ]
+   },
+   "not_read": [
+    11,
+    12,
+    18,
+    29,
+    30
+   ],
+   "painted": [],
+   "before": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "crop": "ps-t5.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-5/frames/000001.png",
+   "source_short": "t5",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     null,
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Intermediate",
+      "id": 2040905,
+      "category": "Use",
+      "count": 4,
+      "per_bundle": 1,
+      "price": 78000,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Chaos",
+      "id": 2040907,
+      "category": "Use",
+      "count": 52,
+      "per_bundle": 1,
+      "price": 15000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
+   },
+   "not_read": [
+    1,
+    2,
+    4,
+    6
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    1,
+    2,
+    4,
+    6
+   ]
+  },
+  {
+   "crop": "ps-t6.png",
+   "source": "tasks/shop-row-covers-first-try/shop-row-covers-6/frames/000001.png",
+   "source_short": "t6",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     null,
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Intermediate",
+      "id": 2040905,
+      "category": "Use",
+      "count": 4,
+      "per_bundle": 1,
+      "price": 78000,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Chaos",
+      "id": 2040907,
+      "category": "Use",
+      "count": 52,
+      "per_bundle": 1,
+      "price": 15000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
+   },
+   "not_read": [
+    1,
+    2,
+    4,
+    6
+   ],
+   "painted": [],
+   "before": "ps-t5.png",
+   "kept": [],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    1,
+    2,
+    4,
+    6
+   ]
+  },
+  {
+   "crop": "ps-t7.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-7/frames/000001.png",
+   "source_short": "t7",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     null,
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Intermediate",
+      "id": 2040905,
+      "category": "Use",
+      "count": 4,
+      "per_bundle": 1,
+      "price": 78000,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Chaos",
+      "id": 2040907,
+      "category": "Use",
+      "count": 52,
+      "per_bundle": 1,
+      "price": 15000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    1,
+    2,
+    4,
+    6
+   ],
+   "painted": [],
+   "before": "ps-t6.png",
+   "kept": [],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    1,
+    2,
+    4,
+    6
+   ]
+  },
+  {
+   "crop": "ps-t8.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-8/frames/000001.png",
+   "source_short": "t8",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     null,
+     null,
+     null,
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Chaos",
+      "id": 2040907,
+      "category": "Use",
+      "count": 52,
+      "per_bundle": 1,
+      "price": 15000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
+   },
+   "not_read": [
+    1,
+    2,
+    3,
+    4,
+    6
+   ],
+   "painted": [],
+   "before": "ps-t7.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    1,
+    2,
+    3,
+    4,
+    6
+   ]
+  },
+  {
+   "crop": "ps-t9.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-9/frames/000001.png",
+   "source_short": "t9",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     null,
+     null,
+     null,
+     null,
+     {
+      "name": "Shield Accuracy Scroll: Chaos",
+      "id": 2040907,
+      "category": "Use",
+      "count": 52,
+      "per_bundle": 1,
+      "price": 15000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    1,
+    2,
+    3,
+    4,
+    6
+   ],
+   "painted": [],
+   "before": "ps-t7.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    1,
+    2,
+    3,
+    4,
+    6
+   ]
+  },
+  {
+   "crop": "ps-t10.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-10/frames/000001.png",
+   "source_short": "t10",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Frog Label Ring",
+      "id": 1112144,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 888800,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Lucia Hat",
+      "id": 1007641,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 90000,
+      "sold": true,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Fluffy Cat Hood",
+      "id": 1007223,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 179999,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     null,
+     null,
+     null
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    4,
+    5,
+    6
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "crop": "ps-t11.png",
+   "source": "tasks/shop-row-covers/shop-row-covers-11/frames/000001.png",
+   "source_short": "t11",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Frog Label Ring",
+      "id": 1112144,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 888800,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Lucia Hat",
+      "id": 1007641,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 90000,
+      "sold": true,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Fluffy Cat Hood",
+      "id": 1007223,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 179999,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     null,
+     null,
+     null
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    4,
+    5,
+    6
+   ],
+   "painted": [],
+   "before": "ps-t10.png",
+   "kept": [],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "crop": "ps-184020.png",
+   "source": "recordings/report-item-20261213-184020/frames/000001.png",
+   "source_short": "184020",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Blade of Harmony",
+      "id": 1402011,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 19999,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Dagger Attack Scroll: Chaos",
+      "id": 2043303,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 319999,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Cape Accuracy Scroll: Chaos",
+      "id": 2041027,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 6999,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Opal",
+      "id": 4020104,
+      "category": "Etc",
+      "count": 67,
+      "per_bundle": 1,
+      "price": 899,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Emerald",
+      "id": 4020103,
+      "category": "Etc",
+      "count": 50,
+      "per_bundle": 1,
+      "price": 399,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    4
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    4
+   ]
+  },
+  {
+   "crop": "ps-184209.png",
+   "source": "recordings/report-item-20261213-184209/frames/000001.png",
+   "source_short": "184209",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Shoes Speed Scroll: Intermediate",
+      "id": 2040705,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 204999,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     null,
+     null,
+     null,
+     null,
+     {
+      "name": "Pure Water",
+      "id": 2022000,
+      "category": "Use",
+      "count": 19,
+      "per_bundle": 1,
+      "price": 868,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "crop": "ps-184227.png",
+   "source": "recordings/report-item-20261213-184227/frames/000001.png",
+   "source_short": "184227",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Gloves Attack Scroll: Intermediate",
+      "id": 2040801,
+      "category": "Use",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 2100000,
+      "sold": true,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Cape LUK Scroll: Intermediate",
+      "id": 2041021,
+      "category": "Use",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 490000,
+      "sold": true,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Earring Evasion Scroll: Greater",
+      "id": 2040322,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 4000,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Golden Mole",
+      "id": 1422007,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 20000,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    3,
+    5
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    3,
+    5
+   ]
+  },
+  {
+   "crop": "ps-184236.png",
+   "source": "recordings/report-item-20261213-184236/frames/000001.png",
+   "source_short": "184236",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Gloves Attack Scroll: Intermediate",
+      "id": 2040801,
+      "category": "Use",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 2100000,
+      "sold": true,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Cape LUK Scroll: Intermediate",
+      "id": 2041021,
+      "category": "Use",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 490000,
+      "sold": true,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Earring Evasion Scroll: Greater",
+      "id": 2040322,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 4000,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Golden Mole",
+      "id": 1422007,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 20000,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    3,
+    5
+   ],
+   "painted": [],
+   "before": "ps-184227.png",
+   "kept": [],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    3,
+    5
+   ]
+  },
+  {
+   "crop": "ps-184311.png",
+   "source": "recordings/report-item-20261213-184311/frames/000001.png",
+   "source_short": "184311",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Gloves Crit. Rate Scroll: Chaos",
+      "id": 2040815,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 109999,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Claw Attack Scroll: Greater",
+      "id": 2044702,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 74999,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     null,
+     {
+      "name": "Bottomwear MP Scroll: Intermediate",
+      "id": 2040609,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 19499,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Bottomwear MP Scroll: Greater",
+      "id": 2040610,
+      "category": "Use",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 1649,
+      "sold": true,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Topwear HP Scroll: Intermediate",
+      "id": 2040405,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 19499,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
+    ],
+    "first_row_visible": null,
+    "last_row_visible": null,
+    "scroll_position": null
+   },
+   "not_read": [
+    3
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    3
+   ]
+  },
+  {
+   "crop": "ps-184541.png",
+   "source": "recordings/report-item-20261213-184541/frames/000001.png",
+   "source_short": "184541",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Meba",
+      "id": 1472007,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 59999,
+      "sold": true,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Blue China",
+      "id": 1040074,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 59999,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Green Sonata",
+      "id": 1002178,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 63333,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Bone Helm",
+      "id": 1002160,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 88888,
+      "sold": true,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Red Viper",
+      "id": 1452005,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 58888,
+      "sold": true,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": false,
+    "last_row_visible": false,
+    "scroll_position": 93
+   },
+   "not_read": [
+    6
+   ],
+   "painted": [],
+   "before": null,
+   "kept_against_a_made_up_clear_before": [
+    6
+   ]
+  },
+  {
+   "crop": "ps-184550.png",
+   "source": "recordings/report-item-20261213-184550/frames/000001.png",
+   "source_short": "184550",
+   "panel": "player_shop",
+   "region": {
+    "x": 0,
+    "y": 150,
+    "width": 232,
+    "height": 250
+   },
+   "reading": {
+    "rows": [
+     {
+      "name": "Meba",
+      "id": 1472007,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 59999,
+      "sold": true,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Blue China",
+      "id": 1040074,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 59999,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Green Sonata",
+      "id": 1002178,
+      "category": "Equip",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 63333,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Bone Helm",
+      "id": 1002160,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 88888,
+      "sold": true,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "Red Viper",
+      "id": 1452005,
+      "category": "Equip",
+      "count": 0,
+      "per_bundle": 1,
+      "price": 58888,
+      "sold": true,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
+     null
+    ],
+    "first_row_visible": false,
+    "last_row_visible": false,
+    "scroll_position": 93
+   },
+   "not_read": [
+    6
+   ],
+   "painted": [],
+   "before": "ps-184541.png",
+   "kept": [],
+   "kept_count_only": [],
+   "kept_against_a_made_up_clear_before": [
+    6
+   ]
+  }
+ ],
+ "pairs_same_shop_in_time_order": [
+  {
+   "before": "ps-184227.png",
+   "after": "ps-184236.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-184550.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-t6.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-t7.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-t8.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-t9.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-t7.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-t8.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-t9.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-t8.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-t9.png",
+   "kept": [
+    3
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t2.png",
+   "kept": [
+    27
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t3.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t4.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t5.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t6.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": [
+    20
+   ]
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t8.png",
+   "kept": [
+    20,
+    25
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t1.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t3.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t4.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t5.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t6.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": [
+    20
+   ]
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t8.png",
+   "kept": [
+    20,
+    25
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t2.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t4.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t5.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t6.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": [
+    20
+   ]
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t8.png",
+   "kept": [
+    20,
+    25
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t3.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t4.png",
+   "after": "inv-t5.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t4.png",
+   "after": "inv-t6.png",
+   "kept": [
+    19,
+    24,
+    25
+   ],
+   "kept_count_only": [
+    20
+   ]
+  },
+  {
+   "before": "inv-t4.png",
+   "after": "inv-t8.png",
+   "kept": [
+    20,
+    25
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "before": "inv-t4.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t4.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t4.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t5.png",
+   "after": "inv-t6.png",
+   "kept": [],
+   "kept_count_only": [
+    20
+   ]
+  },
+  {
+   "before": "inv-t5.png",
+   "after": "inv-t8.png",
+   "kept": [
+    20
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "before": "inv-t5.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t5.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t5.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t6.png",
+   "after": "inv-t8.png",
+   "kept": [
+    20
+   ],
+   "kept_count_only": [
+    15
+   ]
+  },
+  {
+   "before": "inv-t6.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t6.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t6.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t8.png",
+   "after": "inv-t9.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t8.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t8.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t9.png",
+   "after": "inv-t10.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t9.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  },
+  {
+   "before": "inv-t10.png",
+   "after": "inv-t11.png",
+   "kept": [],
+   "kept_count_only": []
+  }
+ ],
+ "pairs_other_shops": [
+  {
+   "before": "ps-184020.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t5.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t6.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t7.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t8.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t9.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184020.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t5.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t6.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t7.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t8.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t9.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184209.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t5.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t6.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t7.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t8.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t9.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t5.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t6.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t7.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t8.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t9.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184227.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184236.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t5.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t6.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t7.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t8.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t9.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184311.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t5.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t6.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t7.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t8.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t9.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t5.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t6.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t7.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t8.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t9.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184541.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-184550.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184209.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184209.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184209.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184209.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184209.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184227.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184236.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184227.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184236.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184227.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184236.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184227.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184236.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184227.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184236.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184541.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-184550.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184541.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-184550.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184541.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-184550.png",
+   "refused": "key"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t5.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t6.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-t10.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t7.png",
+   "after": "ps-t11.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-t10.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t8.png",
+   "after": "ps-t11.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-t10.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t9.png",
+   "after": "ps-t11.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184020.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184209.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184227.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184236.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184311.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184541.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-184550.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-t5.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-t6.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-t7.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-t8.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t10.png",
+   "after": "ps-t9.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-t5.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-t6.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-t7.png",
+   "refused": "differs"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-t8.png",
+   "refused": "no-common"
+  },
+  {
+   "before": "ps-t11.png",
+   "after": "ps-t9.png",
+   "refused": "no-common"
+  }
+ ]
+}
