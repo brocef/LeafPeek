@@ -16,6 +16,7 @@ GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 # green, red or blue, nor the host's yellow for rows, #ffe060, nor the Market Analyzer's white). Not called "held", which is
 # the game state's word for an unusual change waiting to be confirmed (design 7.2).
 REMEMBERED = "#e080ff"
+COLUMNS = 5  # the inventory's slots in a row: it scrolls by whole rows
 OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
 # What is printed above a reader's area, from its values, and how far above: fixed pixels and lines of text. The name is below the job in the game, so both are
 # printed above the job.
@@ -101,25 +102,40 @@ def _mesos(value: Mapping[str, Any]) -> str:
     return "? mesos" if value["mesos"] is None else f"{value['mesos']:,} mesos"
 
 
-def inventory(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
+def _slot_read(slot: Mapping[str, Any]) -> bool:
+    return bool(slot["empty"] or slot["name"])
+
+
+def inventory(area: Area, value: Mapping[str, Any], kept: list[covered.Kept] | None = None, now: float = 0.0) -> Iterator[Box | Text | Row]:
+    """`kept`: each slot as the memory gives it (`Remembered.keep`); a slot neither empty nor named is not read."""
     yield Row(f"inventory: {value['tab'] or '?'}, {_mesos(value)}", colour=GREEN)
     for number, slot in enumerate(value["slots"], 1):
-        if not slot["empty"]:
+        entry, _, read_at, remembered = kept[number - 1] if kept else (slot, None, 0.0, False)
+        if remembered:
+            if not entry["empty"]:  # an empty slot is not drawn, remembered or not
+                yield from _outline(area, slot["place"], REMEMBERED, number)
+                yield Row(f"{number:3}. {_item(entry)}{_since(slot if _slot_read(slot) else None, entry, now, read_at)}", colour=REMEMBERED)
+        elif not slot["empty"]:
             colour = GREEN if slot["name"] else RED
             yield from _outline(area, slot["place"], colour, number)
             yield Row(f"{number:3}. {_item(slot) if slot['name'] else 'unknown or covered'}", colour=colour)
 
 
-def shop(area: Area, value: Mapping[str, Any]) -> Iterator[Box | Text | Row]:
-    """Rows that cannot be read have a number and no outline."""
+def shop(area: Area, value: Mapping[str, Any], kept_stock: list[covered.Kept] | None = None, kept_own: list[covered.Kept] | None = None,
+         now: float = 0.0) -> Iterator[Box | Text | Row]:
+    """Rows that cannot be read have a number and no outline. `kept_stock` and `kept_own`: each list's rows as the memory gives
+    them, remembered ones drawn as such."""
     stock = {True: "buy back", False: "stock", None: "?"}[value["buy_back"]]
     yield Row(f"shop: {stock} and own {value['own_tab'] or '?'}, {_mesos(value)}", colour=GREEN)
-    for number, item in enumerate([*value["stock"], *value["own"]], 1):
-        if item is None:
+    raw = [*value["stock"], *value["own"]]
+    kept = [*(kept_stock or _as_read(value["stock"])), *(kept_own or _as_read(value["own"]))]
+    for number, (item, (entry, place, read_at, remembered)) in enumerate(zip(raw, kept), 1):
+        if entry is None:
             yield Row(f"{number:3}. unreadable or covered", colour=RED)
         else:
-            yield from _outline(area, item["place"], GREEN, number)
-            yield Row(f"{number:3}. {_item(item)}, {item['price']:,} mesos", colour=GREEN)
+            colour = REMEMBERED if remembered else GREEN
+            yield from _outline(area, place, colour, number)
+            yield Row(f"{number:3}. {_item(entry)}, {entry['price']:,} mesos" + (_since(item, entry, now, read_at) if remembered else ""), colour=colour)
 
 
 # Which part of a player shop's list is shown, by whether its first row and its last row are visible
@@ -192,6 +208,13 @@ def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Rem
     if name == "player_shop":
         key = tuple(value.get(n) for n in ("title", "seller", "first_row_visible", "last_row_visible", "scroll_position"))
         return {"kept": memory.keep("player_shop", key, _picture(value["rows"]), read_at)}
+    if name == "shop":  # its two lists scroll separately; these keys are weak, and forgetting a shop not drawn separates shops
+        return {"kept_stock": memory.keep("shop.stock", (value["buy_back"],), _picture(value["stock"]), read_at),
+                "kept_own": memory.keep("shop.own", (value["own_tab"],), _picture(value["own"]), read_at)}
+    if name == "inventory":
+        n = len(value["slots"])
+        return {"kept": memory.keep("inventory", (value["tab"],), _picture(value["slots"], _slot_read), read_at,
+                                    [k for k in range(-(n - 1), n) if k % COLUMNS == 0])}
     return {}
 
 
