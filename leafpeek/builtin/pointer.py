@@ -33,8 +33,8 @@ BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 
 
 @cache
-def _forms() -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray, dict[tuple[int, int, int], np.ndarray]]], tuple[tuple[int, int, int], ...]]:
-    """Per form: where it is solid, its colours, its own pixels (solid, not black, not white), and where it has each colour; and
+def _forms() -> tuple[list[tuple[str, np.ndarray, np.ndarray, np.ndarray, dict[tuple[int, int, int], np.ndarray]]], tuple[tuple[int, int, int], ...]]:
+    """Per form: its name, where it is solid, its colours, its own pixels (solid, not black, not white), and where it has each colour; and
     the forms' own colours together."""
     forms, own_colours = [], set()
     for path in sorted(FOLDER.glob("*.png")):
@@ -44,7 +44,7 @@ def _forms() -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray, dict[tuple[
         own = solid & (colours != 0).any(-1) & (colours != 255).any(-1)
         by_colour = {c: (solid & (colours == c).all(-1)).astype(np.float32) for c in {tuple(v) for v in colours[solid].tolist()}}
         own_colours |= {tuple(v) for v in colours[own].tolist()}
-        forms.append((solid, colours, own, by_colour))
+        forms.append((path.stem, solid, colours, own, by_colour))
     return forms, tuple(sorted(own_colours))
 
 
@@ -58,8 +58,8 @@ def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray]
     """Per form and placement, how many of its own pixels, and of all its pixels, fall inside an area of this size."""
     inside = _padded(np.ones((height, width), bool))
     forms, _ = _forms()
-    own = [cv2.matchTemplate(inside, form[2].astype(np.float32), cv2.TM_CCORR) for form in forms]
-    every = [cv2.matchTemplate(inside, form[0].astype(np.float32), cv2.TM_CCORR) for form in forms]
+    own = [cv2.matchTemplate(inside, form[3].astype(np.float32), cv2.TM_CCORR) for form in forms]
+    every = [cv2.matchTemplate(inside, form[1].astype(np.float32), cv2.TM_CCORR) for form in forms]
     return own, every
 
 
@@ -71,12 +71,29 @@ def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndar
 
 
 def hand_over(area: np.ndarray) -> np.ndarray | None:
-    """Where the pointer's hand is over this area (blue, green, red), as a true/false mask of its size, or None when it is not.
+    """Where the pointer's hand is over this area (blue, green, red), as a true/false mask of its size, or None when it is not:
+    every form placed where `finds` found it, widened by a pixel all round in a browser's pictures, for the blur."""
+    found = finds(area)
+    if not found:
+        return None
+    height, width = area.shape[:2]
+    solid = {form[0]: form[1] for form in _forms()[0]}
+    mask = np.zeros((height, width), bool)
+    for name, top, left in found:
+        (y0, y1), (x0, x1) = _overlap(top, height), _overlap(left, width)
+        mask[y0:y1, x0:x1] |= solid[name][y0 - top:y1 - top, x0 - left:x1 - left]
+    if from_browser():
+        mask = cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    return mask
 
-    A placement of a form fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every
-    pixel of it inside the area has exactly its colour; in a browser's pictures, HAND_SHARE of them are within NEAR_HAND_PICTURE
-    of it (and the shape found is widened by a pixel all round, for the blur). Two stages: one correlation per form of where the
-    area has the forms' own colours gives the candidates; each candidate is then compared in full."""
+
+def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
+    """Each placement of a form that fits this area: the form's name, and its top and left in the area (up to 31 pixels outside).
+
+    A placement fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every pixel of
+    it inside the area has exactly its colour; in a browser's pictures, HAND_SHARE of them are within NEAR_HAND_PICTURE of it.
+    Two stages: one correlation per form of where the area has the forms' own colours gives the candidates; each candidate is
+    then compared in full."""
     area = np.ascontiguousarray(area)
     height, width = area.shape[:2]
     forms, own_colours = _forms()
@@ -84,16 +101,16 @@ def hand_over(area: np.ndarray) -> np.ndarray | None:
     limit = NEAR_HAND_PICTURE if browser else 0
     own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
     if int(own.sum()) < HAND_SEEN:
-        return None
+        return []
     own_inside, every_inside = _inside(height, width)
-    found = None
+    found: list[tuple[str, int, int]] = []
     if browser:
-        palette = sorted({c for form in forms for c in form[3]})
+        palette = sorted({c for form in forms for c in form[4]})
         near = {c: _padded(_near(area, c, limit)) for c in palette}
         rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
     else:
         exact = _padded(own)
-    for (solid, colours, mine, by_colour), own_in, every_in in zip(forms, own_inside, every_inside):
+    for (name, solid, colours, mine, by_colour), own_in, every_in in zip(forms, own_inside, every_inside):
         if browser:
             black, white = by_colour.get(BLACK), by_colour.get(WHITE)
             parts = [cv2.matchTemplate(mask, part, cv2.TM_CCORR) for mask, part in zip(rough, (black, white, mine.astype(np.float32)))
@@ -119,12 +136,7 @@ def hand_over(area: np.ndarray) -> np.ndarray | None:
                 part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
                 if (area[y0:y1, x0:x1][part] == colours[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT][part]).all():
                     fits.append((y, x))
-        for y, x in fits:
-            (y0, y1), (x0, x1) = _overlap(y - OUT, height), _overlap(x - OUT, width)
-            found = np.zeros((height, width), bool) if found is None else found
-            found[y0:y1, x0:x1] |= solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
-    if found is not None and browser:
-        found = cv2.dilate(found.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        found += [(name, int(y) - OUT, int(x) - OUT) for y, x in fits]
     return found
 
 
