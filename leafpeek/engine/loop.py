@@ -165,6 +165,8 @@ class Engine:
         readings_seen: dict[str, Any] = {}
         readings: dict[str, Any] = {}
         if seen.pixels is None:
+            if self._samples is not None:
+                self._samples.no_picture()
             events = self._game.no_picture(seen.time, seen.reason)
         else:
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)

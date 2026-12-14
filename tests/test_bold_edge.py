@@ -1,0 +1,76 @@
+"""Real geometry for `descriptions.name_line`: crops of four frames of a Mac recording (tests/fixtures/bold_edge/crops.json),
+each pasted into a black frame of the interface's size and read with the crossover set. Two boxes the game pushed against
+the right edge (529, 721), one pushed up against the bottom with the pointer over its left margin (624), and a description
+that lags the row under the mouse by one frame (129, then 130)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from leafpeek.builtin import descriptions as d, inventory, player_shop, shop
+from leafpeek.engine import samples
+from leafpeek.engine.analysis import analyse
+from leafpeek.extend import Reading
+from leafpeek.frames import pictures
+from leafpeek.tools import description_font as df
+
+CROPS = Path(__file__).parent / "fixtures" / "bold_edge"
+ABOUT = json.loads((CROPS / "crops.json").read_text(encoding="utf-8"))
+EXTENSIONS = [d.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inventory.EXTENSION]
+
+
+def frame(number: int) -> np.ndarray:
+    pixels = np.zeros((720, 1280, 3), np.uint8)
+    for crop in ABOUT["crops"]:
+        if crop["frame"] == number:
+            x, y, w, h = crop["x"], crop["y"], crop["width"], crop["height"]
+            pixels[y:y + h, x:x + w] = pictures.read(str(CROPS / crop["file"]))
+    return pixels
+
+
+def read(pixels: np.ndarray):
+    areas = {}
+    readings = analyse(pixels, EXTENSIONS, areas=areas, font_set="crossover")
+    return readings, areas
+
+
+@pytest.mark.parametrize("number", [529, 721, 624])
+def test_a_box_the_game_pushed_against_the_edge_gives_no_line(number):
+    """529 and 721 are pushed against the right edge, 624 up against the bottom (the pointer lies over its left margin); in 721
+    and 624 the point taken as the mouse's is over another item's row or slot."""
+    pixels = frame(number)
+    assert d.why_no_line(pixels, *read(pixels), "crossover") == "the box is at the frame's edge"
+
+
+def test_a_box_away_from_the_edges_gives_its_own_item():
+    pixels = frame(129)
+    assert d.why_no_line(pixels, *read(pixels), "crossover")[1] == "Pure Water"
+
+
+def test_the_frame_after_shows_the_last_row_s_description_and_counts_for_nothing(tmp_path):
+    """In 130 the shop scrolled: the row under the mouse says Unagi, but the description still shows Pure Water."""
+    pixels = frame(130)
+    assert d.why_no_line(pixels, *read(pixels), "crossover")[1] == "Unagi"  # what one frame alone would take
+    folder = tmp_path / "frames"
+    folder.mkdir()
+    for i, number in enumerate((129, 130), 1):
+        pictures.write(folder / f"{i:06d}.png", frame(number))
+    said = []
+    assert df.lines_of_frames(sorted(folder.glob("*.png")), "auto", "crossover", said) == []
+    assert [outcome for _, outcome in said] == ["not in the frame before too"] * 2
+
+
+def test_no_sample_is_kept_of_the_lagging_frame(tmp_path, monkeypatch):
+    monkeypatch.setattr(samples, "FONT_SET", "crossover")  # these are Mac frames; the rule is the same on every set
+    kept = samples.Samples(tmp_path / "samples")
+    for number in (129, 130):
+        pixels = frame(number)
+        readings, areas = read(pixels)
+        readings["descriptions"] = Reading.none("unreadable")
+        assert kept.keep(pixels, readings, areas, "crossover") is False
+    kept.wait()
+    assert not list((tmp_path / "samples").glob("**/*.json"))

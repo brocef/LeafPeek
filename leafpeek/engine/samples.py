@@ -4,6 +4,9 @@ When a description's name cannot be read with the windows set's letters, but the
 says which item it is (`leafpeek.builtin.descriptions.name_line`), the name line is kept: only its exact-white ink, as a
 black-and-white picture at the interface's size, with the row's text and the names it can be. The box is see-through, so a
 colour crop could carry other players' words; the white ink of the name's own line holds only the item's name.
+
+The description follows the pointer one frame late, so a frame can show the last row's description with the pointer already
+on the next row: a line is kept only when the frame before showed the same line over the same row's text.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
 from collections.abc import Mapping
 from datetime import datetime
@@ -34,16 +38,16 @@ class Samples:
         self._keys: set[str] | None = None  # those of the samples kept, read from the folder at the first sample
         self._writing: threading.Thread | None = None  # the one sample being written; another one meanwhile is dropped
         self._failed = False
+        self._last: tuple | None = None  # the line and row text of the frame before, when it had them
 
     def keep(self, pixels: np.ndarray, readings: Mapping[str, Any], areas: Mapping[str, Any], font_set: str) -> bool:
-        """Keeps this frame's name line when its description was not read and the row under the mouse names it: whether it is
-        being written. The writing is done on a thread of its own, one sample at a time, so that a slow disk never holds up the
-        reading."""
-        reading = readings.get("descriptions")
-        if font_set != FONT_SET or reading is None or reading.reason != "unreadable":
-            return False
-        found = descriptions.name_line(pixels, readings, areas, font_set)
-        if found is None:
+        """Keeps this frame's name line when its description was not read, the row under the mouse names it, and the frame
+        before showed the same line over the same text: whether it is being written. The writing is done on a thread of its
+        own, one sample at a time, so that a slow disk never holds up the reading."""
+        found = self._line(pixels, readings, areas, font_set)
+        seen = None if found is None else (found[0].shape, found[0].tobytes(), found[1])
+        before, self._last = self._last, seen
+        if found is None or seen != before:
             return False
         ink, text = found
         names = descriptions.candidates(text)
@@ -57,6 +61,21 @@ class Samples:
         self._writing = threading.Thread(target=self._write, args=(ink, text, names, key), name="leafpeek-sample", daemon=True)
         self._writing.start()
         return True
+
+    def no_picture(self) -> None:
+        """A frame without a picture: the next line is not compared with the one before it."""
+        self._last = None
+
+    @staticmethod
+    def _line(pixels: np.ndarray, readings: Mapping[str, Any], areas: Mapping[str, Any], font_set: str) -> tuple[np.ndarray, str] | None:
+        """The name line and its row's text, when this frame could give a sample. Pictures from a browser's screen sharing give
+        none: their colours are near the game's, never exact (as `Learner.complete` leaves them alone)."""
+        reading = readings.get("descriptions")
+        if font_set != FONT_SET or reading is None or reading.reason != "unreadable":
+            return None
+        if any(getattr(area, "browser", False) for area in areas.values()):
+            return None
+        return descriptions.name_line(pixels, readings, areas, font_set)
 
     def wait(self, timeout: float = 5.0) -> None:
         """Waits for the sample being written, if any (for tests, and before LeafPeek ends)."""
@@ -74,7 +93,10 @@ class Samples:
             picture = self.folder / f"{number}.png"
             pictures.write(picture, np.where(ink[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
             about = {"text": text, "candidates": names, "time": datetime.now().astimezone().isoformat(timespec="seconds"), "key": key}
-            picture.with_suffix(".json").write_text(json.dumps(about, indent=1) + "\n", encoding="utf-8", newline="\n")
+            written = picture.with_suffix(".json")
+            part = written.with_name(written.name + ".part")  # renamed once whole, so that a crash never leaves half of one
+            part.write_text(json.dumps(about, indent=1) + "\n", encoding="utf-8", newline="\n")
+            os.replace(part, written)
             keys.add(key)
         except Exception:
             if not self._failed:
@@ -82,7 +104,13 @@ class Samples:
             self._failed = True
 
     def _kept(self) -> set[str]:
+        """The keys of the samples kept. A description that cannot be read (cut short, say) is skipped and said once."""
         if self._keys is None:
             self.folder.mkdir(parents=True, exist_ok=True)
-            self._keys = {json.loads(p.read_text(encoding="utf-8")).get("key", "") for p in self.folder.glob("*.json")}
+            self._keys = set()
+            for path in self.folder.glob("*.json"):
+                try:
+                    self._keys.add(json.loads(path.read_text(encoding="utf-8")).get("key", ""))
+                except (OSError, ValueError, AttributeError):
+                    log.warning("the sample %s cannot be read and is skipped; delete it, or its picture with it", path)
         return self._keys

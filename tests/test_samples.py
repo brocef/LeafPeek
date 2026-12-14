@@ -4,12 +4,14 @@ not be read, over a shop row whose text names it, for `leafpeek description-font
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import leafpeek
 from leafpeek.builtin import descriptions as d
 from leafpeek.engine import samples
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import pictures
+from leafpeek.platform.base import CaptureReason
 from test_descriptions import shop_frame
 from test_status_bar import frame_with
 
@@ -31,6 +33,12 @@ def step(running, observation):
         running._samples.wait()
 
 
+def twice(running, time, pixels):
+    """Two frames of one picture: a line is kept only when the frame before showed it too."""
+    step(running, Observation(time, WINDOW, pixels, None))
+    step(running, Observation(time + 0.125, WINDOW, pixels, None))
+
+
 def frame(name="Blue Cap"):
     """A description drawn with the Mac's letters (which Windows does not read) over the row of its item."""
     return shop_frame(["Opal", name], name=name)
@@ -38,7 +46,7 @@ def frame(name="Blue Cap"):
 
 def test_an_unread_name_over_a_known_row_is_kept_once(tmp_path):
     running = engine(tmp_path)
-    step(running, Observation(0.0, WINDOW, frame(), None))
+    twice(running, 0.0, frame())
     first, = kept(tmp_path)
     about = json.loads(first.read_text(encoding="utf-8"))
     assert about["text"] == "Blue Cap" and about["candidates"] == ["Blue Cap"] and about["time"]
@@ -47,15 +55,15 @@ def test_an_unread_name_over_a_known_row_is_kept_once(tmp_path):
     assert picture.shape[0] == d.NAME_HEIGHT and (picture[..., 0] == 255).any()
     assert {tuple(p) for p in picture.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}  # only the line's white ink
     assert ((picture == 255).all(axis=-1) == expected[:, :picture.shape[1]]).all()
-    step(running, Observation(0.25, WINDOW, frame(), None))
+    twice(running, 0.25, frame())
     assert len(kept(tmp_path)) == 1  # the same name again keeps no second one
-    step(engine(tmp_path), Observation(0.0, WINDOW, frame(), None))
+    twice(engine(tmp_path), 0.0, frame())
     assert len(kept(tmp_path)) == 1  # nor after a restart
 
 
 def test_nothing_is_kept_outside_development_mode_or_on_the_shared_set(tmp_path):
-    step(engine(tmp_path, keep=False), Observation(0.0, WINDOW, frame(), None))
-    step(engine(tmp_path, font_set="crossover"), Observation(0.0, WINDOW, frame(), None))
+    twice(engine(tmp_path, keep=False), 0.0, frame())
+    twice(engine(tmp_path, font_set="crossover"), 0.0, frame())
     assert kept(tmp_path) == []
 
 
@@ -63,15 +71,15 @@ def test_no_more_than_the_most_are_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(samples, "MOST", 2)
     running = engine(tmp_path)
     for i, name in enumerate(("Blue Cap", "Pink Bow", "Frog Hat")):
-        step(running, Observation(i * 1.0, WINDOW, frame(name), None))
+        twice(running, i * 1.0, frame(name))
     assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Blue Cap", "Pink Bow"]
 
 
 def test_a_failure_to_keep_never_stops_the_reading(tmp_path, monkeypatch, caplog):
     (tmp_path / "samples").write_text("not a folder", encoding="utf-8")
     running = engine(tmp_path)
-    step(running, Observation(0.0, WINDOW, frame(), None))
-    step(running, Observation(0.25, WINDOW, frame("Pink Bow"), None))
+    twice(running, 0.0, frame())
+    twice(running, 0.25, frame("Pink Bow"))
     assert "samples" in caplog.text and caplog.text.count("could not be kept") == 1
 
 
@@ -85,7 +93,7 @@ def test_the_host_keeps_samples_only_with_a_collector(tmp_path):
 def test_an_unread_name_on_the_shared_set_is_not_kept(tmp_path, monkeypatch):
     """Even when the Mac's letters leave a name unread, nothing is kept: the samples are of the windows set's letters."""
     monkeypatch.setattr(d, "_name", lambda area: None)  # the name unread on crossover, as it would be with a letter not yet known
-    step(engine(tmp_path, font_set="crossover"), Observation(0.0, WINDOW, frame(), None))
+    twice(engine(tmp_path, font_set="crossover"), 0.0, frame())
     assert kept(tmp_path) == []
 
 
@@ -102,8 +110,66 @@ def test_a_slow_disk_never_holds_up_the_reading(tmp_path, monkeypatch):
     running = engine(tmp_path)
     started = time.monotonic()
     running.process(Observation(0.0, WINDOW, frame(), None))
+    running.process(Observation(0.125, WINDOW, frame(), None))
     running.process(Observation(0.25, WINDOW, frame("Pink Bow"), None))  # while the first is still being written
+    running.process(Observation(0.375, WINDOW, frame("Pink Bow"), None))
     assert time.monotonic() - started < 2
     release.set()
     running._samples.wait()
     assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Blue Cap"]
+
+
+def test_a_line_is_kept_only_when_the_frame_before_showed_it_too(tmp_path):
+    """The description follows the pointer one frame late: a frame can show the last row's description with the pointer
+    already on the next row, so a line counts only when the frame before showed the same line over the same row's text."""
+    running = engine(tmp_path)
+    step(running, Observation(0.0, WINDOW, frame("Blue Cap"), None))
+    step(running, Observation(0.125, WINDOW, shop_frame(["Opal", "Pink Bow"], name="Blue Cap"), None))  # the pointer moved on
+    step(running, Observation(0.25, WINDOW, frame("Pink Bow"), None))
+    assert kept(tmp_path) == []
+    step(running, Observation(0.375, WINDOW, frame("Pink Bow"), None))
+    assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Pink Bow"]
+    step(running, Observation(0.5, WINDOW, frame("Blue Cap"), None))
+    running.process(Observation(0.625, WINDOW, None, CaptureReason.TIMED_OUT))  # no picture between two frames of one line
+    step(running, Observation(0.75, WINDOW, frame("Blue Cap"), None))
+    assert len(kept(tmp_path)) == 1
+
+
+def test_a_broken_sample_is_skipped_and_said_and_sampling_goes_on(tmp_path, caplog):
+    folder = tmp_path / "samples" / "bold14"
+    folder.mkdir(parents=True)
+    (folder / "1.json").write_text('{"text": "Blue', encoding="utf-8")  # cut short, as by a crash while it was written
+    running = engine(tmp_path)
+    twice(running, 0.0, frame())
+    twice(running, 0.5, frame("Pink Bow"))
+    assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path) if p.stem != "1"] == ["Blue Cap", "Pink Bow"]
+    assert "1.json" in caplog.text and "could not be kept" not in caplog.text
+
+
+def test_a_sample_s_description_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
+    """It is written under another name and then renamed, so a crash never leaves half of one."""
+    import os
+
+    renamed = []
+    replace = os.replace
+    monkeypatch.setattr(samples.os, "replace", lambda a, b: (renamed.append((Path(a).name, Path(b).name)), replace(a, b)))
+    twice(engine(tmp_path), 0.0, frame())
+    first, = kept(tmp_path)
+    assert renamed == [(first.name + ".part", first.name)]
+
+
+def test_pictures_from_a_browser_are_not_kept(tmp_path):
+    """Their colours are near the game's, never exact, as the learning of items leaves them alone."""
+    import dataclasses
+
+    from leafpeek.builtin import player_shop
+    from leafpeek.engine.analysis import analyse
+
+    pixels = frame()
+    areas = {}
+    readings = analyse(pixels, [d.EXTENSION, player_shop.EXTENSION], areas=areas, font_set="windows")
+    monkeypatched = {name: dataclasses.replace(area, browser=True) for name, area in areas.items()}
+    kept_ = samples.Samples(tmp_path / "samples")
+    assert not kept_.keep(pixels, readings, monkeypatched, "windows") and not kept_.keep(pixels, readings, monkeypatched, "windows")
+    assert kept_.keep(pixels, readings, areas, "windows") is False and kept_.keep(pixels, readings, areas, "windows") is True
+    kept_.wait()

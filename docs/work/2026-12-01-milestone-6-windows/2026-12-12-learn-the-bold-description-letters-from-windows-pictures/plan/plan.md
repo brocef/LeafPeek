@@ -100,6 +100,10 @@ learner it feeds exists and is tested on drawn lines.
   row keeps one sample whose PNG has the line's size; a second frame of it keeps no second; crossover keeps nothing;
   without `keep_samples` nothing; with 500 present, nothing.
 - Done when: criterion 6 passes.
+- Accepted deviation (at review): `name_line` runs on the engine's thread for every frame whose description
+  is `unreadable` on the windows set, not only for new lines (it must, to know whether a line is new). It took about 1.5 to
+  7 ms a frame on the owner's pictures (measured on the Windows PC); only the writing went to a thread of its own. Samples are
+  kept only when the frame before showed the same line over the same row's text, and never from a browser's pictures.
 
 ## Documentation Sync (one block, after step 5)
 
