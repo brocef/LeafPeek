@@ -4,6 +4,6 @@ changed:
 removed: []
 taxonomy:
   new:
-    - leafpeek.taxonomy/game-state/remembered-part
+    - leafpeek.taxonomy/overlay/remembered-part
   changed: []
   removed: []
