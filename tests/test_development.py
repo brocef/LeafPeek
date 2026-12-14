@@ -800,7 +800,7 @@ def test_a_late_saved_of_a_recording_given_up_on_does_not_end_the_next_one(tmp_p
     assert panel.recording is None and "Start Recording" in buttons(panel.rows(250.0))
 
 
-def test_before_started_only_a_refusal_ends_the_recording(tmp_path):
+def test_before_started_a_saved_leaves_the_recording_waiting_and_a_refusal_ends_it(tmp_path):
     """A late `saved` of an earlier recording of the task, before this one's `started`, leaves it waiting; a refusal ends it."""
     panel = panel_of(tmp_path, ("a.yaml", RECORDING))
     panel.send, panel.now = (lambda m: None), 0.0
@@ -809,6 +809,42 @@ def test_before_started_only_a_refusal_ends_the_recording(tmp_path):
     assert panel.recording == "a" and "starting the recording Stop Recording" in texts(panel.rows(1.0))
     answer(panel, "record", "refused", "a", "", 2.0, "another recording is being saved (a-1); try again when it ends")
     assert panel.recording is None and "Start Recording" in buttons(panel.rows(2.0))
+
+
+def test_a_failure_before_started_ends_the_recording_at_once(tmp_path):
+    """The host can answer `failed` with no `started` before it (when the result's number cannot be kept): it ends the wait at
+    once rather than after 30 seconds."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING))
+    panel.send = lambda m: None
+    panel.tick(0.0)
+    press(panel.rows(0.0), "Start Recording").action()
+    answer(panel, "record", "failed", "a", "a-1", 1.0, "it could not be done: disk full")
+    rows = panel.rows(1.0)
+    assert panel.recording is None and "Start Recording" in buttons(rows)
+    assert texts(rows)[-1] == "it could not be done: disk full" and rows[-1].colour == tasks.RED
+
+
+@pytest.mark.parametrize("status", ["failed", "saved"])
+@pytest.mark.parametrize("started", [False, True])
+def test_a_late_answer_of_a_recording_given_up_on_never_ends_the_next_one(tmp_path, status, started):
+    """A recording given up on after its `started` can still fail or be saved late: an answer with its name ends neither the
+    next recording's wait for its `started` nor the wait for its result."""
+    panel = panel_of(tmp_path, ("a.yaml", RECORDING))
+    panel.send = lambda m: None
+    panel.tick(0.0)
+    press(panel.rows(0.0), "Start Recording").action()
+    answer(panel, "record", "started", "a", "a-1", 1.0)
+    panel.tick(241.0)  # 120 seconds, then as long again
+    assert panel.recording is None
+    press(panel.rows(242.0), "Start Recording").action()
+    if started:
+        answer(panel, "record", "started", "a", "a-2", 243.0)
+    answer(panel, "record", status, "a", "a-1", 244.0, f"{status} a-1")
+    assert panel.recording == "a" and "Stop Recording" in buttons(panel.rows(244.0))
+    assert panel.recording_name == ("a-2" if started else None)
+    if not started:  # its own failure, before its `started`, still ends it
+        answer(panel, "record", "failed", "a", "a-2", 245.0, "failed a-2")
+        assert panel.recording is None
 
 
 def test_a_recording_that_never_starts_is_given_up_after_30_seconds(tmp_path):

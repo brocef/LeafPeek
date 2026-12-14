@@ -186,6 +186,9 @@ class Panel:
         # The recording's result name, from its `started`: only an answer with this name ends it, since a recording given up on
         # can still be saved after the next one of the same task has started.
         self.recording_name: str | None = None
+        # The names of the recordings this run of the panel gave up on after their `started`: a late answer with one of these
+        # names never ends the wait of a recording started since, before or after its own `started`.
+        self.given_up: set[str] = set()
         self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
         # Per task, when each capture not yet answered was asked for, oldest first: its result is being written.
         self.capturing: dict[str, list[float]] = {}
@@ -336,6 +339,8 @@ class Panel:
                 minutes = self._margin(self.recording) / 60
                 text = (f"{NO_ANSWER} about the recording for {self.recording} {minutes:g} minutes after its longest time; it may "
                         "still be being saved, so check the core's log")
+                if self.recording_name:
+                    self.given_up.add(self.recording_name)
             self.recording, self.since, self.recording_until, self.recording_name = None, None, None, None
             self.answer = (text, RED, now)
         if self.discarding is not None and self.discard_until is not None and now >= self.discard_until:
@@ -382,9 +387,11 @@ class Panel:
                 self.since, self.recording_name = now, message.get("name")
                 self.recording_until = now + self._seconds(task) + self._margin(task)
         elif kind == "record" and task == self.recording and status in ("saved", "failed", "refused") and (
-                message.get("name") == self.recording_name if self.since is not None else status == "refused"):
+                message.get("name") == self.recording_name if self.since is not None
+                else status in ("refused", "failed") and message.get("name") not in self.given_up):
             # After `started`, only this recording's own answer ends it: an earlier one given up on can be saved late, since
-            # Clips starts the next recording while the earlier one is still being written. Before `started`, only a refusal.
+            # Clips starts the next recording while the earlier one is still being written. Before `started`, a refusal or a
+            # failure ends it (the host can fail a request before it starts), unless it names a recording given up on.
             self.recording, self.since, self.recording_until, self.recording_name = None, None, None, None
         # A recording that failed part way keeps what was written before, and is counted when that holds a picture.
         if status in ("saved", "failed"):

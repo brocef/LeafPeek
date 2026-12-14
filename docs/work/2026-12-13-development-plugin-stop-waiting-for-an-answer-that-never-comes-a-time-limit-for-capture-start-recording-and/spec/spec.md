@@ -134,12 +134,15 @@ Without changing the protocol, matched by what each answer already carries (deci
   text is shown either way.
 - `record`: `started` sets `since`, and keeps the answer's `name` as `recording_name`, only when its `task` is `recording`
   and `since` is None. After `started`, `saved`, `failed` and `refused` clear `recording`, `since` and `recording_name` only
-  when the `task` is `recording` and the `name` is `recording_name`; before `started`, only a `refused` for that task does.
+  when the `task` is `recording` and the `name` is `recording_name`; before `started`, a `refused` or a `failed` for that
+  task does, unless its `name` is one the panel gave up on. The panel keeps, for the whole run, the set of names of the
+  recordings it gave up on after their `started` (`given_up`); an answer with one of those names never ends the current wait.
   (Decided 2026-12-14 after the code review: a recording given up on can still be saved after the next recording of the same
   task has started, since Clips starts a new one while the earlier one is written, and its late `saved` must not end the new
-  one's wait. The host's `record` answers carry the result's `name`. A `failed` before `started`, which only an unexpected
-  error in the host gives, is shown and the wait ends at its 30-second limit.) (The quiet refused `stop`, :317-318, stays as
-  it is.)
+  one's wait. The host's `record` answers carry the result's `name`. Decided again after review round 2: the host answers
+  `failed` with no `started` before it when keeping the result's number raises (`TaskCollector.ask`, `_keep`), so a
+  `failed` before `started` ends the wait at once; one carrying the name of a recording given up on is a late answer of that
+  recording and is shown only.) (The quiet refused `stop`, :317-318, stays as it is.)
 - `discard`: `discarding` is cleared only when the answer's `name` is `discarding`.
 - `capture`: one waiting capture of that `task` is removed, if it has any (decision 4).
 
@@ -155,7 +158,11 @@ Also accepted with no change (decided 2026-12-14 after the code review): capture
 request without a request id, so when a later capture C2 is answered before an earlier one C1 of the same task, the oldest
 waiting time is removed and the remaining deadline is C2's, not C1's; Discard Last can then come back early, and the host
 still refuses a discard of a result being written. And an earlier run's report answer can close the current run's menu while
-it is saving its own report; the later answer is still shown.
+it is saving its own report; the later answer is still shown. And (accepted after review round 2) a delayed `started` from
+an earlier run of the plugin can claim a new run's wait for the same task, since answers carry no request or run id: the new
+run then waits for the earlier recording's name. `started` is the host's writer thread's first statement, so this needs the
+plugin to be restarted, and Start Recording pressed again for the same task, within that moment; the wait still ends at its
+limit, and the host refuses a second recording while one runs.
 
 ### Decision 4: captures waiting, per task
 
@@ -224,7 +231,9 @@ All in `tests/test_development.py`, with the panel's clock driven by `tick(now)`
 9. While recording task A, a `record` `saved` for task B leaves the recording state of A (row, Stop Recording, `since`) as it
    was; a `record` `started` while nothing records sets no `since`. After a recording `a-1` is given up and a new recording of
    the same task has its `started` (`a-2`), a late `saved` for `a-1` leaves the new recording's state and Stop Recording as
-   they were; before `started`, a late `saved` leaves `starting the recording` and a `refused` ends it.
+   they were; before `started`, a late `saved` leaves `starting the recording` and a `refused` or a `failed` ends it, except
+   that a late `failed` or `saved` carrying the name of a recording given up on ends neither wait, before or after the new
+   recording's `started`.
 10. While discarding `a-2`, a `discard` answer for `a-1` leaves the `Discarding a-2…` row.
 11. Every existing test in `tests/test_development.py` passes unchanged (none reads `capturing`, `since`, `recording` or
     `discarding` directly: `grep -n "capturing\|\.since\|discarding =" tests/test_development.py` finds none on 2026-12-14).
