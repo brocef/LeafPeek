@@ -1402,7 +1402,8 @@ the task file's, from 1 to 50, without which the request is refused) and `collec
 `kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`), and its `hello` gains `tasks_folder`, the absolute path
 of `<data folder>/tasks`, and, when its frame input can tell, `pictures_from` (`mac` or `windows`: the computer the game's
 pictures come from, so the plugin shows only the tasks for it, and counts the others; decided 2026-12-12). The collector also appends one line of JSON to `<data folder>/tasks/events.jsonl` for each result
-of a `capture` or `record` (saved, failed or refused), and one when a task's count of results first reaches its amount, so that
+of a `capture` or `record` (saved, failed or refused), one for each discard, and one when a task's count of results reaches its
+amount (again only after a discard took it below), so that
 agents can watch it (decided 2026-12-11; docs/recordings.md, "Watching for results"); a failure to write it is warned about once
 and never stops a recording. The host gives leave to collect, through a field of the manifest that no `plugin.yaml` can set, only to a
 plugin found in `leafpeek/devtools/` while it has a collector (`leafpeek/host/collecting.py`); a `collect` from any other plugin is
@@ -1413,6 +1414,17 @@ plugin ends while LeafPeek runs, turned off or crashed (`Running._forget`), so t
 stop it; it is then saved as usual. A task recording that fails part way keeps the pictures written before the failure, as a
 moment recording does, is counted by the panel once it holds a picture, and is named with its folder in the core's log.
 `leafpeek host-process` never looks for it.
+Its panel also has **Discard Last** (decided 2026-12-13; docs/recordings.md, "Collection tasks"): after a confirmation, the
+plugin sends `collect` with `kind` `discard`, the task, `name` (its newest result) and `amount`, and the collector moves that
+result into `<data folder>/tasks/<task>/discarded/`, where it is never counted and its number never given again, adds a
+`discard` line to `tasks/events.jsonl`, and answers `collected` with `status` `discarded`, `refused` or `failed`. LeafPeek never
+deletes a result. The host moves it, not the plugin, since the host is the only writer of results and of the events file and
+alone knows which results are still being written; and it does so on a thread of its own, one at a time, as for a report,
+since the host's reading thread sleeps four times as long as each message took, and a move retried on a Windows lock would
+stall the plugin near the time after which it is ended as hung. A minimum length for recordings was not built: Discard covers
+both an accidental short recording and one that shows the wrong thing. `leafpeek recording task-folders` lists the folders in
+`<data folder>/tasks/` with the space each would free, and marks those with no task file in the checkout it reads (matched
+without regard to case, as the Mac's and Windows' disks are); the panel counts them in one row.
 Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "Reports"): Report, Unrecognized element, then
 what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
 id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
@@ -1667,7 +1679,10 @@ besides its picture, and every other recording are never deleted (`leafpeek/fram
 What the Development plugin collects for a collection task (12.5) is a recording in this format in `tasks/<task>/` in the
 data folder, named `<task>-<n>` (`n` one more than the larger of the highest already there and the highest ever given, which is kept in
 `tasks/<task>/.last` before each result is started, so a number is never used again), with the
-notes `task <task>`; the screenshot limit never counts or deletes these. Beside the task folders, `tasks/events.jsonl` (12.5)
+notes `task <task>`; the screenshot limit never counts or deletes these. A result discarded from the panel is moved into
+`tasks/<task>/discarded/`, never counted, and its number never given again. `leafpeek recording task-folders` lists the task
+folders with the space each uses and marks those with no task file in the checkout it reads. Beside the task folders,
+`tasks/events.jsonl` (12.5)
 is only ever appended to. The reports filed from the Development plugin's panel (12.5) are recordings of one picture in
 `reports/report-<about>-<time>/` in the data folder, each with `readings.json` beside its picture; the screenshot limit never
 counts or deletes them either, and LeafPeek never deletes them: an agent does once it has handled each.

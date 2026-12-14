@@ -73,6 +73,13 @@ settings window. The panel lists only the tasks that fit where the game's pictur
 the game on); a task for the other computer is not listed, and a row such as `Not shown: 1 task for Windows` counts them.
 When LeafPeek cannot tell where the pictures come from, every task is listed, and if any of them is for one computer, a row
 says that where the pictures come from is not known.
+Beside Capture or Start Recording, **Discard Last** appears once the task has a result and nothing is under way (no countdown,
+recording, capture still being written, or report). It asks first, in a row such as `Discard shop-scrolling-2 (0:01, 12
+pictures)?` with **Yes, Discard** and **Keep**; Yes, Discard moves the task's newest result into `tasks/<id>/discarded/` in the
+data folder, where it no longer counts, and shows `Discarding <name>…` until LeafPeek answers. LeafPeek never deletes a result.
+A row such as `Results with no task file: 2 folders in the data folder (leafpeek recording task-folders lists them)` counts the
+result folders left behind by finished tasks; it is worked out when the plugin starts, so it changes only when the plugin is
+turned off and on.
 
 **Use a task or a guide?** A collection guide (`guides/`, `leafpeek collect`) is for labelled frames for templates and tests: it
 runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
@@ -101,8 +108,8 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
 
 2. **Using the results.** They are in `tasks/<id>/` in the data folder, each a recording named `<id>-1`, `<id>-2`, … whose notes
    are `task <id>`. A number is never used again, even after its result is deleted: the highest number given so far is kept in
-   `tasks/<id>/.last`, written before each result is started, and the next is one more than the larger of that and the highest
-   result there. The screenshot limit never counts or deletes them. A recording that fails part way (a full disk, for example)
+   `tasks/<id>/.last`, written before each result is started, and the next is one more than the largest of that, the highest
+   result there and the highest in `tasks/<id>/discarded/`. The screenshot limit never counts or deletes them. A recording that fails part way (a full disk, for example)
    is kept with the pictures written before the failure, the panel counts it like any other once it holds a picture, and the
    core's log names its folder ("the task recording ... failed part way; what was written before is kept in ..."): check any
    result named there, and use it only if what it holds is enough. Turning the Development plugin off, or its crashing, ends a
@@ -110,18 +117,32 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    `.venv/bin/leafpeek recording moments ~/LeafPeekData/tasks/<id>/<id>-1` (on Windows, in PowerShell,
    `.venv\Scripts\leafpeek recording moments "$env:USERPROFILE\LeafPeekData\tasks\<id>\<id>-1"`). Follow "After each recording" as for any recording:
    cut the key moments with `recording cut <path> <new name>` (the part goes to `recordings/`, with a category), and note in the
-   work item which results and parts were used. The panel counts a result once it has at least one picture; taking more than
-   `amount` is allowed, and the agent picks which to use.
+   work item which results and parts were used. The panel counts a result once it has at least one picture, unless it is
+   discarded; taking more than `amount` is allowed, and the agent picks which to use.
+   **Discarded results** (Discard Last on the panel) are in `tasks/<id>/discarded/<id>-<n>`: never counted, their numbers never
+   given again, and never deleted by LeafPeek; they go with the task's folder in step 3. To bring one back by hand, move it back
+   to `tasks/<id>/<id>-<n>` while LeafPeek is not collecting for that task; it counts again at the panel's next start (no line is
+   written for that). Discard comes after the fact: for a task with `amount: 1`, an accidental Start and Stop counts at once and
+   writes the task's `complete`, and a later discard is a correction, so check each saved result with `recording moments`
+   before using it, as below.
 
 3. **Finishing.** Delete `tasks/<id>.yaml` in the commit that uses the results. After the checks of step 5 of "After each
-   recording", delete the folder `tasks/<id>/` in the data folder, and say what was deleted (no need to ask the owner, as for
-   recordings).
+   recording", delete the folder `tasks/<id>/` in the data folder, discarded results with it, and say what was deleted (no need
+   to ask the owner, as for recordings). Then run `.venv/bin/leafpeek recording task-folders --task-files <this checkout>/tasks`
+   (on Windows `.venv\Scripts\leafpeek recording task-folders --task-files <this checkout>\tasks`; `.venv` belongs to the main
+   checkout, so an agent in another worktree names its own `tasks/`) and check that the task is no longer listed. The command
+   lists every folder in the data folder's `tasks/` with its counted and discarded results and the space deleting it would free
+   (pictures hard-linked into a cut part are not counted), says which checkout and branch the task files came from, and marks
+   each folder with `no task file in this checkout`, the branches that have its task file today, and `not made by LeafPeek`
+   for a name LeafPeek never makes. It changes nothing. A folder with no task file that is not this agent's own: check the
+   branches it names, and any not yet pulled, before deleting it; one not made by LeafPeek was made by hand: ask first.
 
 4. **What may enter the repository**: never a whole frame or a task result; only cropped panel areas with other players' names
    blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10).
 
 5. **Watching for results.** LeafPeek adds one line of JSON to `tasks/events.jsonl` in the data folder for each result of a
-   capture or recording (saved, failed or refused), and one more when a task's count of results first reaches its `amount`. An
+   capture or recording (saved, failed or refused), one for each discard, and one more when a task's count of results reaches
+   its `amount`. An
    agent waiting on a task watches that file instead of asking the owner or polling the results folder.
 
    - **Watching.** While a task waits for the owner, and whenever the owner plays in development mode (below, "Reports"), run in the background `tail -n 0 -F ~/LeafPeekData/tasks/events.jsonl`
@@ -144,7 +165,12 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      results folder), `count` and `amount`. A report line (below, "Reports") holds exactly `time`, `event` `report`, `about`
      (the kind reported, such as `level`), `status` (`saved`, `failed` or `refused`), `name` (the report's, `""` when refused),
      `folder` (the report's absolute path when that folder exists afterwards, otherwise `""`; never cut) and `text` (what the
-     panel was told, at most 300 letters). No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
+     panel was told, at most 300 letters). A discard line holds exactly `time`, `event` `discard`, `task`, `status`
+     (`discarded`, `failed` or `refused`), `name` (the result asked for), `folder` (its new absolute path,
+     `.../tasks/<task>/discarded/<name>`, when it was moved, otherwise `""`), `text` (what the panel was told, at most 300
+     letters, never a path), `count` (the task's results after it) and `amount` (as the panel sent it; `null` when refused for
+     it). A result saved while a discard is being done can write its result and complete lines before the discard's line,
+     whose `count` is then read after them. No line holds a player's name or a picture. Within one LeafPeek (only one runs on a
      computer), every line is whole, and a task's result line and its complete line are never parted by another line; nothing
      is promised between two programs writing at once. On Windows lines end in CRLF (`\r\n`): readers strip line ends.
    - **On each line**, with `task` naming `tasks/<task>.yaml`, whose `work` names the work item:
@@ -158,17 +184,28 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
      - `report`: the owner filed a report; it names no task. Handle it as "Reports" below says: `saved` with its `folder`;
        `failed` with a `folder` is a half-written report that could not be removed, to delete; `refused` made nothing, and the
        owner saw the reason on the panel.
+     - `discard` `discarded`: the owner discarded that result; do not use it. If it was already used (cut into `recordings/`,
+       or named in the work item), note in the work item (`tcw work comment`) that the owner discarded it, and whether what was
+       cut from it should go too (ask the owner only if the parts cannot tell). If the task's file still exists and `count` is
+       below `amount`, the task is not finished: wait for its next `complete`. `failed`: the result is still there and counted;
+       nothing to do unless it repeats. `refused`: nothing changed.
+   - **Catching up.** An agent that reads several new lines at once (a watch started late, or one that woke after a while)
+     first looks ahead through all of them for `discard` `discarded` lines, and skips each `result` `saved` whose `name` a
+     later line discarded: its `folder` is gone by then. A `complete` followed by a `discard` that leaves `count` below `amount`
+     is not acted on.
    - LeafPeek never trims or rewrites the file, only appends to it. Leave it as it is, so that watchers' line counts stay right.
-     The first `complete` for a task is written once: a restart of LeafPeek does not write it again, since the count is read
+     A `complete` is written each time a task's count goes from below its amount to its amount or more while LeafPeek runs; that
+     happens again only after a discard took it below. A restart of LeafPeek does not write it again, since the count is read
      from the results on disk.
 
 How it works inside (design section 12.5): the plugin sends the host `collect` (`task`, `kind` `capture`, `record` with
-`seconds`, or `stop`; `amount`, 1 to 50, the task file's, with `capture` and `record`; or `kind` `report` with `about` and
-`readers` and no task, below), and the host answers `collected` (`task`,
-`kind`, `status` `started`, `saved`, `refused` or `failed`, `name`, `text`); its `hello` holds `tasks_folder` and, when the
+`seconds`, `stop`, or `discard` with `name`, the result to discard; `amount`, 1 to 50, the task file's, with `capture`,
+`record` and `discard`; or `kind` `report` with `about` and `readers` and no task, below), and the host answers `collected`
+(`task`, `kind`, `status` `started`, `saved`, `discarded`, `refused` or `failed`, `name`, `text`). The host does a discard on
+a thread of its own, one at a time, and answers when it ends; its `hello` holds `tasks_folder` and, when the
 host can tell from its frame input, `pictures_from` (`mac` or `windows`), from which the plugin picks the tasks it lists. The host honours
-these only for the Development plugin. The host's collector also adds each result, and each task reaching its amount, to
-`tasks/events.jsonl` before it answers.
+these only for the Development plugin. The host's collector also adds each result, each discard, and each task reaching its
+amount, to `tasks/events.jsonl` before it answers.
 
 ## Reports
 
