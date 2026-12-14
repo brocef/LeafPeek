@@ -7,13 +7,11 @@ platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 90            # the longest one recording may last; it stops by itself then
 instructions: |
-  Open the inventory on the Use tab, with some stacks of potions in it, and leave a few empty slots showing.
-  The game draws the pointer as an open hand over an item it can pick up, and as a pointing finger elsewhere; both are
-  wanted, each for about 10 seconds.
+  Open the inventory on the Use tab, with some stacks of potions and a few empty slots showing.
   1. Press Start Recording.
-  2. Rest the pointer still over an empty slot for about 10 seconds (the pointing finger).
-  3. Rest it still on the picture of a stack of potions for about 10 seconds (the open hand).
-  4. Move it slowly across the row of slots, then press and hold the mouse button on a stack of potions for a few seconds,
-     moving it slowly over the stack's count while holding; release on the same stack.
-  5. Rest it on the inventory window's plain background for about 10 seconds.
-  6. Press Stop Recording.
+  2. Rest the pointer still on an empty slot for about 10 seconds (it shows a pointing finger).
+  3. Rest it still on the picture of a potion stack for about 10 seconds (it shows an open hand).
+  4. Move it slowly along the row of slots.
+  5. Press and hold the mouse button on a potion stack, slide slowly over its count for a few seconds, and let go on the same stack.
+  6. Rest it on the window's plain background for about 10 seconds.
+  7. Press Stop Recording.

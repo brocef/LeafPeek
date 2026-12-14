@@ -7,8 +7,9 @@ platform: mac          # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 240           # the longest one recording may last; it stops by itself then
 instructions: |
-  Open another player's shop with the longest list you can find (more than 14 rows; more than 192 if there is one).
-  Press Start Recording. With the pointer on the rows, turn the mouse wheel one step at a time down to the end of the
-  list, waiting about a second after each step. Then click the up arrow of the scroll bar one click at a time back to
-  the top, waiting about a second after each click, with the pointer off the scroll bar between clicks where you can.
-  Press Stop Recording.
+  Open another player's shop with the longest list you can find: more than 14 rows, or more than 192 if there is one.
+  1. Press Start Recording.
+  2. With the pointer on the rows, turn the mouse wheel one step at a time to the end of the list, waiting about a second after each step.
+  3. Click the scroll bar's up arrow one click at a time back to the top, waiting about a second after each click.
+  4. Between clicks, move the pointer off the scroll bar where you can.
+  5. Press Stop Recording.

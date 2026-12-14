@@ -7,7 +7,8 @@ platform: mac          # mac, windows or any
 amount: 5              # how many results finish the task
 delay: 5               # seconds counted down on the panel before each picture, to put the pointer in place
 instructions: |
-  Start setting up your own shop, and stop before you open it: the shop's set-up window and your inventory both
-  showing. Press Capture, then within 5 seconds rest the pointer on an item in your inventory, and keep it still until
-  the picture is taken, with the item's description showing. Take five, each with the pointer on a different item; if
-  you can, make one of them an item already placed in the shop's list, and one an item that player shops often sell.
+  Start setting up your own shop, but don't open it: the shop's set-up window and your inventory both showing.
+  1. Press Capture.
+  2. Within 5 seconds, rest the pointer on an item in your inventory so its description shows, and keep still.
+  3. Repeat until you have 5, each on a different item.
+  - If you can, make one an item already in the shop's list, and one an item player shops often sell.

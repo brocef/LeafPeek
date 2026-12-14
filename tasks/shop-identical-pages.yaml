@@ -6,8 +6,9 @@ kind: recording        # recording or capture
 platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
 instructions: |
-  In the shop whose pages all show the same items, with nothing over the shop window:
-  1. Scroll the shop's list to the top.
-  2. Press Start Recording.
-  3. Wait 3 seconds, then scroll down one page at a time to the bottom, waiting 3 seconds on each page.
-  4. Scroll back up the same way, then press Stop.
+  Open the shop whose pages all show the same items, with nothing covering the shop window.
+  1. Scroll its list to the top.
+  2. Press Start Recording and wait 3 seconds.
+  3. Scroll down one page at a time to the bottom, waiting 3 seconds on each page.
+  4. Scroll back up the same way, one page at a time.
+  5. Press Stop Recording.
