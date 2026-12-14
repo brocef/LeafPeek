@@ -27,29 +27,32 @@ line `# The check-rules item (...)` at line 212, the new entries go below a new 
    - `NEW_SITES` entries: the two pywin32 entries of criterion 1.
    - Done when: `.venv/bin/pytest tests/test_os_boundary.py` passes.
 
-2. **Importers, a shadowed `__import__`, and `from os.path import *`** (goals 6, 8, 9).
-   - `IMPORTERS` gains `"builtins.__import__"` and `"importlib.__import__"`. `STARRED` gains `"os.path"`.
-   - Add `_imported(self, node) -> str | None` to `_Finder`: for a call of an importer (the bare `__import__` only when
-     `self.own_import` is false, or a name in `IMPORTERS` through `_dotted`) whose first argument or `name=` is a text
-     constant, that constant; otherwise None. `visit_Call` uses it in place of lines 127-131
-     (`self._note(node, self._imported(node))`).
-   - Add `self.own_import = False` to `__init__`, and a module-level `_binds_import(tree) -> bool`: true if the tree has a
-     `def`, `async def` or `class` named `__import__`, an `ast.Name` `__import__` being stored, or an import alias whose
-     local name is `__import__`. Set `finder.own_import = _binds_import(tree)` in `sites_in` before the first visit.
-     (`starts_in`, `console_events_in` and `picture_calls_in` don't look at importers and stay as they are.)
-   - `NEW_SITES`: the `builtins.__import__`, `importlib.__import__` and `from os.path import *` entries. Not-a-site cases:
-     the two shadowed `__import__` forms of criterion 2.
-   - Done when: the test file passes; the existing `__import__("json")` and `import_module(name)` cases still report nothing.
-
-3. **Following assignments** (goal 1). Depends on step 2's `_imported`.
-   - Add `visit_Assign(self, node)` to `_Finder`: first `self.generic_visit(node)` (so the right-hand side is noted as
-     today), then `stands_for = self._dotted(node.value) or self._imported(node.value)`; when it is not None, for each target
-     that is an `ast.Name`, `self.names[target.id] = stands_for`. Nothing else is followed (spec non-goals).
-   - `NEW_SITES`: the `import_module("os")` and `s = signal` entries. Not-a-site case: `import os` / `p = os.path` /
-     `p.join("a", "b")`.
+2. **Importers and following assignments** (goal 1, with B1's and B5's fixes).
+   - Add `_imported(self, node) -> str | None` to `_Finder`: for a call of an importer (the bare `__import__`, or a name in
+     `IMPORTERS` through `_dotted`) whose first argument or `name=` is a text constant, that constant; otherwise None.
+     `visit_Call` uses it in place of lines 127-131 (`self._note(node, self._imported(node))`).
+   - Add `_stands_for(self, value) -> str | None`: `self._dotted(value)`, or for an importer call the imported name; for
+     the bare `__import__` without a `fromlist`, only its top-level part (B5).
+   - Add `self.assigned: set[str]` to `__init__`, and `visit_Assign(self, node)`: first `self.generic_visit(node)` (so the
+     right-hand side is noted as today), then for each target that is an `ast.Name`: when `_stands_for` gives a name,
+     `self.names[target.id] = it` and add the target to `assigned`; when it gives None and the target is in `assigned`,
+     remove it from both (B1). `visit_Import` and `visit_ImportFrom` remove each name they bind from `assigned`, so a name
+     an import made is never forgotten. Nothing else is followed (spec non-goals).
+   - `NEW_SITES`: the `import_module("os")`, `s = signal` and `__import__("os.path")` entries. Not-a-site cases:
+     `import os` / `p = os.path` / `p.join("a", "b")`, and the two-function `sep` example.
    - Done when: the test file passes, and `test_system_specific_code_is_only_in_the_platform_layer_or_on_the_list` still
      passes (leafpeek/ outside platform/ stays clean: the spec's measurement says so; if it does not, stop and report the
      site rather than adding it to `ALLOWED`).
+
+3. **Every check resolves names the same way** (goal 1, B4).
+   - Add `_visit(finder, source)`: parse, visit every `Import`/`ImportFrom` first (as `sites_in` does today), clear what
+     that first pass found, then `finder.visit(tree)`. `sites_in` uses it.
+   - `starts_in`, `picture_calls_in` and `console_events_in` become `_Finder` subclasses (`_Starts`, `_Pictures`,
+     `_ConsoleEvents`) whose `found` set the visit fills, each run through `_visit`; their `ast.walk` loops go.
+   - New cases: `run = subprocess.run` / `run(["x"])` for `starts_in`; `w = cv2.imwrite` / `w(p, x)` for
+     `picture_calls_in`; `k = os.kill` / `k(1, 0)` for `console_events_in`. Each written first and seen to fail.
+   - Done when: the test file passes, every existing case of the three checks keeps its result, and the scans of leafpeek/
+     and tests/ stay clean.
 
 4. **Separators and process settings as dictionary keys** (goals 2 and 3).
    - `SYSTEM_NAMES` gains `"os.altsep"` and `"os.path.altsep"`. Add `SEPARATORS = {"os.sep", "os.pathsep", "os.linesep",
@@ -73,7 +76,8 @@ line `# The check-rules item (...)` at line 212, the new entries go below a new 
      `self._dotted(node.func)` is in it and the first argument or `method=` is a text constant other than `"spawn"`, add
      `(node.lineno, "start method other than spawn")`.
    - `NEW_SITES`: the four asyncio entries and the three start-method entries. Not-a-site cases:
-     `asyncio.SelectorEventLoop()`, `import asyncio.events`, `get_context("spawn")` and `get_context()`.
+     `asyncio.SelectorEventLoop()`, `import asyncio.events`, `get_context("spawn")`, `get_context(method="spawn")`,
+     `set_start_method("spawn")` and `get_context()`.
    - Done when: the test file passes.
 
 6. **Checks before committing** (criteria 3 and 4).
