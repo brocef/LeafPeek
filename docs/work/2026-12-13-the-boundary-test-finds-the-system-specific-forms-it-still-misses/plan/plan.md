@@ -103,6 +103,18 @@ line `# The check-rules item (...)` at line 212, the new entries go below a new 
    - Done when: the file passes; a comparison with origin/main's copy over the reviewer's cases, this file's own cases and
      every file in leafpeek/ and tests/ finds nothing origin/main found and the new copy does not, outside the decided
      exception (an import inside a function is local to it).
+8. **Review round 2's fixes** (review/round-2.md, decisions 1 to 3).
+   - `_Finder` keeps `around_class` while it visits a class body: the names around the class and the names the class
+     body's own imports bind. A function written in the class body starts from those names plus the class body's
+     import-made ones, not from the class body's names. `visit_withitem`, `visit_ExceptHandler`, `visit_MatchAs`,
+     `visit_MatchStar` and `visit_MatchMapping` give the names they bind something unresolved; `visit_NamedExpr` binds as
+     an assignment. `_visit` also reads first the imports a function makes of a name it declares `global`.
+   - Tests: a sites and a starts case for methods; must-report-nothing cases for each new binding form against a
+     module-level `sep = os.sep`; one `NEW_SITES` entry each for the class body as a scope, a comprehension variable not
+     leaking, function defaults being visited, a class body's import used in a method, and a `global` import. Each is
+     checked to fail when its rule is broken.
+   - Done when: the file passes, and the comparison of step 7, with the reviewer's round-2 probe cases, again finds
+     nothing origin/main found and the new copy does not, outside the decided exception.
 
 ## Documentation Sync
 

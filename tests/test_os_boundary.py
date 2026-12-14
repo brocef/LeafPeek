@@ -90,17 +90,46 @@ def _kind(name: str) -> str | None:
     return None
 
 
-def _own_imports(nodes: list[ast.AST]) -> list[ast.Import | ast.ImportFrom]:
-    """The import statements of one scope, in the order they are written: those in `nodes` and in the blocks inside them
-    (`if`, `try` and its `except` blocks, `with`, `match`, ...), but not those in a function or class written inside them,
-    which have their own scope."""
+def _own_statements(nodes: list[ast.AST], kinds: tuple[type, ...]) -> list[ast.stmt]:
+    """The statements of the given kinds in one scope, in the order they are written: those in `nodes` and in the blocks
+    inside them (`if`, `try` and its `except` blocks, `with`, `match`, ...), but not those in a function or class written
+    inside them, which have their own scope."""
     found = []
     for node in nodes:
-        if isinstance(node, ast.Import | ast.ImportFrom):
+        if isinstance(node, kinds):
             found.append(node)
         elif not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            found.extend(_own_imports([child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.expr)]))
+            found.extend(_own_statements([child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.expr)],
+                                         kinds))
     return found
+
+
+def _own_imports(nodes: list[ast.AST]) -> list[ast.Import | ast.ImportFrom]:
+    """The import statements of one scope (see `_own_statements`)."""
+    return _own_statements(nodes, (ast.Import, ast.ImportFrom))
+
+
+def _global_imports(tree: ast.Module) -> list[ast.Import | ast.ImportFrom]:
+    """The imports that a function makes for the whole module, by declaring the name `global` first (`def setup(): global
+    os; import os`), each cut down to the names so declared."""
+    found = []
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        declared = {name for statement in _own_statements(function.body, (ast.Global,)) for name in statement.names}
+        for statement in _own_imports(function.body):
+            if aliases := [alias for alias in statement.names if _bound_by(alias, statement) in declared]:
+                cut = ast.Import(names=aliases) if isinstance(statement, ast.Import) \
+                    else ast.ImportFrom(module=statement.module, names=aliases, level=statement.level)
+                found.append(ast.copy_location(cut, statement))
+    return found
+
+
+def _bound_by(alias: ast.alias, statement: ast.Import | ast.ImportFrom) -> str:
+    """The local name an import binds: `import os.path` binds `os`, `import os as o` and `from os import sep as o` bind `o`."""
+    if alias.asname:
+        return alias.asname
+    return alias.name.split(".")[0] if isinstance(statement, ast.Import) else alias.name
 
 
 def _parameters(arguments: ast.arguments) -> list[str]:
@@ -114,15 +143,20 @@ class _Finder(ast.NodeVisitor):
     Imports and plain assignments make names. Names are scoped: a function, a lambda, a comprehension and a class body each
     start from the names around them, and what they make is forgotten when they end. A name an import made is kept,
     whatever is assigned to it afterwards and in whatever scope, as the visit before assignments were followed did; so is
-    one an import in an enclosing scope made. A name an assignment made is replaced by a later assignment, and forgotten by
-    an assignment of something unresolved, a parameter, a loop's or comprehension's variable, a tuple target or a `def` or
-    `class` of that name; only in that scope."""
+    one an import in an enclosing scope made. A name an assignment (or `:=`) made is replaced by a later assignment, and
+    forgotten by an assignment of something unresolved, a parameter, a loop's or comprehension's variable, a tuple target,
+    a `with ... as`, an `except ... as`, a `case` pattern's name, or a `def` or `class` of that name; only in that scope. A
+    function written in a class body starts, as in Python, from the names around the class, not the class body's, except
+    that it also knows the names the class body's own imports made."""
 
     def __init__(self) -> None:
         self.names: dict[str, str] = {}  # what each local name stands for: "p" -> "platform", "s" -> "platform.system"
         self.assigned: set[str] = set()  # the names in `names` that an assignment set, rather than an import
         self.sites: set[tuple[int, str]] = set()  # (line, kind): a line counts once for each kind
         self.found: set[tuple[int, str]] = set()  # what a subclass's own check finds, (line, kind)
+        # Inside a class body: the names and assigned names around the class, and the names the class body's imports make.
+        # A function written in the class body starts from these (`visit_FunctionDef`). None anywhere else.
+        self.around_class: tuple[dict[str, str], set[str], set[str]] | None = None
 
     def _note(self, node: ast.AST, name: str | None) -> None:
         if name is not None and (kind := _kind(name)) is not None:
@@ -157,7 +191,8 @@ class _Finder(ast.NodeVisitor):
     def _in_scope(self, imports_of: list[ast.AST], parameters: list[str], visit_body) -> None:
         """Visits a new scope: from a copy of the names around it, with its parameters forgotten and its own imports known
         first (so that a use above an import in the same scope is resolved), and back to the names around it afterwards."""
-        saved = dict(self.names), set(self.assigned)
+        saved = dict(self.names), set(self.assigned), self.around_class
+        self.around_class = None  # a scope inside a class body is not the class body
         try:
             for parameter in parameters:
                 self._bind_name(parameter, None)
@@ -165,7 +200,7 @@ class _Finder(ast.NodeVisitor):
                 self.visit(node)
             visit_body()
         finally:
-            self.names, self.assigned = saved
+            self.names, self.assigned, self.around_class = saved
 
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         for decorator in node.decorator_list:
@@ -174,7 +209,19 @@ class _Finder(ast.NodeVisitor):
         if node.returns is not None:
             self.visit(node.returns)
         self._bind_name(node.name, None)
-        self._in_scope(node.body, _parameters(node.args), lambda: [self.visit(statement) for statement in node.body])
+        if self.around_class is None:
+            self._in_scope(node.body, _parameters(node.args), lambda: [self.visit(statement) for statement in node.body])
+            return
+        # A method: it does not see the class body's names (a class attribute or method named `run` does not hide the
+        # module's `run`), only the names around the class and those the class body's own imports made.
+        names, assigned, imported = self.around_class
+        in_class = dict(self.names), set(self.assigned)
+        own = {name: self.names[name] for name in imported if name in self.names and name not in self.assigned}
+        self.names, self.assigned = {**names, **own}, assigned - own.keys()
+        try:
+            self._in_scope(node.body, _parameters(node.args), lambda: [self.visit(statement) for statement in node.body])
+        finally:
+            self.names, self.assigned = in_class
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -186,7 +233,14 @@ class _Finder(ast.NodeVisitor):
         for outside in (*node.decorator_list, *node.bases, *node.keywords):
             self.visit(outside)
         self._bind_name(node.name, None)
-        self._in_scope(node.body, [], lambda: [self.visit(statement) for statement in node.body])
+        around = dict(self.names), set(self.assigned), {_bound_by(alias, imported) for imported in _own_imports(node.body)
+                                                         for alias in imported.names}
+
+        def visit_body() -> None:
+            self.around_class = around  # set inside the scope, which puts back what was there before
+            for statement in node.body:
+                self.visit(statement)
+        self._in_scope(node.body, [], visit_body)
 
     def _comprehension(self, node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp, results: list[ast.expr]) -> None:
         def visit_body() -> None:
@@ -216,6 +270,34 @@ class _Finder(ast.NodeVisitor):
             self.visit(statement)
 
     visit_AsyncFor = visit_For
+
+    def visit_withitem(self, node: ast.withitem) -> None:
+        self.visit(node.context_expr)
+        if node.optional_vars is not None:  # `with open(p) as sep`: what `as` names is something unresolved
+            self.visit(node.optional_vars)
+            self._bind(node.optional_vars, None)
+
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+        if node.type is not None:
+            self.visit(node.type)
+        if node.name is not None:  # `except E as sep`
+            self._bind_name(node.name, None)
+        for statement in node.body:
+            self.visit(statement)
+
+    def visit_MatchAs(self, node: ast.MatchAs) -> None:
+        self.generic_visit(node)
+        if node.name is not None:  # `case sep:` and `case [x] as sep:` capture the value
+            self._bind_name(node.name, None)
+
+    def visit_MatchStar(self, node: ast.MatchStar) -> None:
+        if node.name is not None:  # `case [*sep]`
+            self._bind_name(node.name, None)
+
+    def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
+        self.generic_visit(node)
+        if node.rest is not None:  # `case {**sep}`
+            self._bind_name(node.rest, None)
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
@@ -277,6 +359,11 @@ class _Finder(ast.NodeVisitor):
         if node.value is not None:  # `sep: str` with no value assigns nothing
             self._bind(node.target, self._stands_for(node.value))
 
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        """`(sep := ",")` is an assignment like `sep = ","`."""
+        self.generic_visit(node)
+        self._bind(node.target, self._stands_for(node.value))
+
     def visit_Compare(self, node: ast.Compare) -> None:
         sides = [node.left, *node.comparators]
         if any(self._dotted(side) in SEPARATORS for side in sides) and any(_text_constant(side) is not None for side in sides):
@@ -323,11 +410,12 @@ class _Finder(ast.NodeVisitor):
 
 def _visit(finder: _Finder, source: str) -> _Finder:
     """Visits a file with `finder`, the one way every check here resolves names: the module's own imports first, wherever
-    they are in it, so that a name used in a function above its import is still known (a function's and a class's own
-    imports are read first in the same way when the visit enters it); then the whole file in order, following assignments
+    they are in it, so that a name used in a function above its import is still known, and with them the imports a
+    function makes of a name it declares `global` (a function's and a class's own imports are read first in the same way
+    when the visit enters it); then the whole file in order, following assignments
     as the visit meets them. A site an import makes is noted twice, which a set of (line, kind) counts once."""
     tree = ast.parse(source)
-    for node in _own_imports(tree.body):
+    for node in (*_own_imports(tree.body), *_global_imports(tree)):
         finder.visit(node)
     finder.visit(tree)
     return finder
@@ -452,6 +540,17 @@ NEW_SITES = {
     "import signal\ns = signal\ndef f():\n    return s.SIGTERM\n": {"signal.SIG*": 1},
     "def f():\n    from os import killpg\n    def g():\n        killpg(1, 9)\n": {"os.killpg": 2},
     "def f():\n    killpg(1, 9)\n    from os import killpg\n": {"os.killpg": 2},
+    # Review round 2 of the boundary-test forms item. A method starts from the names around its class, so a class attribute
+    # named `s` does not hide the module's `s` (fix 1); a class body's own import is known in its methods:
+    "import signal\ns = signal\nclass T:\n    s = 1\n    def f(self):\n        return s.SIGTERM\n": {"signal.SIG*": 1},
+    # The class body is a scope: what it assigns is forgotten after it.
+    "import signal\ns = signal\nclass T:\n    s = None\ns.SIGTERM\n": {"signal.SIG*": 1},
+    "class C:\n    import os\n    def f(self):\n        os.killpg(1, 9)\n": {"os.killpg": 1},
+    # A comprehension's variable does not leak out of it, and a function's defaults are visited:
+    "import signal\ns = signal\n[s for s in range(3)]\ns.SIGTERM\n": {"signal.SIG*": 1},
+    "import os\ndef f(k=os.killpg):\n    pass\n": {"os.killpg": 1},
+    # An import of a name a function declares `global` is the module's, as origin/main's copy found it (round 3):
+    "def setup():\n    global os\n    import os, json\ndef go():\n    os.killpg(1, 9)\n": {"os.killpg": 1},
 }
 
 
@@ -495,7 +594,14 @@ def test_what_is_not_system_specific_is_not_a_site():
                    a + "def b():\n    sep: str = \",\"\n    if sep == \";\":\n        pass\n",  # an annotated assignment
                    a + "def b(xs):\n    return [sep for sep in xs if sep == \";\"]\n",  # a comprehension's variable
                    a + "def b():\n    sep, end = \",\", \";\"\n    if sep == \";\":\n        pass\n",  # a tuple target
-                   "import os\nsep = os.sep\nsep.join([])\ndef f():\n    def sep():\n        return \",\"\n    return sep() == \";\"\n"):
+                   "import os\nsep = os.sep\nsep.join([])\ndef f():\n    def sep():\n        return \",\"\n    return sep() == \";\"\n",
+                   # Review round 2: `with ... as`, `except ... as`, a `case` pattern's names and `:=` forget it too.
+                   a + "def b():\n    with g() as sep:\n        if sep == \";\":\n            pass\n",
+                   a + "def b():\n    try:\n        pass\n    except E as sep:\n        sep == \";\"\n",
+                   a + "def b(x):\n    match x:\n        case sep:\n            sep == \";\"\n",
+                   a + "def b(x):\n    match x:\n        case [*sep]:\n            sep == \";\"\n",
+                   a + "def b(x):\n    match x:\n        case {**sep}:\n            sep == \";\"\n",
+                   a + "def b():\n    if (sep := \",\") == \";\":\n        sep == \";\"\n"):
         assert sites_in(source) == Counter(), source
 
 
@@ -554,6 +660,12 @@ def test_every_form_of_a_start_is_found():
                      "def go():\n    run(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
     assert starts_in("import subprocess\nrun = subprocess.run\ndef go():\n    def run(command):\n        return command\n"
                      "    run(['x'])\n") == Counter()  # a function's own `def run` hides the module's
+    # Review round 2: a method named `run`, or a class attribute, does not hide the module's `run` from another method; a
+    # class body's own import is known in its methods.
+    assert starts_in("import subprocess\nrun = subprocess.run\nclass T:\n    def run(self):\n        pass\n"
+                     "    def go(self):\n        run(['x'])\n") == Counter({"subprocess.run without timeout=": 1})
+    assert starts_in("class T:\n    from subprocess import run\n    run = None\n    def go(self):\n        run(['x'])\n") \
+        == Counter({"subprocess.run without timeout=": 1})
 
 
 def test_starts_in_the_platform_layer_are_not_counted(tmp_path):
