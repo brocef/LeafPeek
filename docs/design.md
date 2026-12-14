@@ -1283,6 +1283,11 @@ look wider.
 - **Extensions ship their own templates** inside their own package, in the same format, and refer to built-in
   templates (digits, letters) by name rather than copying them. Gap: an extension's own templates for text the operating
   system draws are not kept per font set (section 9); only the built-in ones are.
+- **The pointer's hand** (`leafpeek/builtin/templates/pointer-hand/`, one picture per form the game draws) is cut from lossless
+  recordings by `tools/cut_pointer_hand.py`, which finds the hand with no picture to start from (a region closed by black
+  holding white and the hand's cream colours, seen at three or more places; item pictures known to look like that are named
+  and left out), and with `--check` tells whether another computer's recordings show the same forms. Work item
+  2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the.
 - Templates are kept as small as possible: single characters and small anchors. They are pieces of Nexon's
   artwork, so the repository holds only what is needed to read the screen.
 
