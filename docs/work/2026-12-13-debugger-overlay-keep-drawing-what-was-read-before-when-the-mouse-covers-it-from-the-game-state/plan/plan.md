@@ -161,12 +161,24 @@ computer (item names and numbers only; title and seller never written).
 Tests (`tests/test_remembered_on_real_pictures.py`), reading each crop with the font set of its computer (as
 `tests/test_shop_covers.py` does, through `extend._FONT_SET`), pasted into a blank window of the panel's size at its region
 (so the title and seller read as None, the weak case of decision 3, which the tests therefore cover):
-- **Windows** (`tests/fixtures/windows/remembered/`), from the crops the Windows session sends (list below): for each
+- **As received (2026-12-13).** The Windows session sent the crops on the branch `overlay-crops` (821fdcc), merged here: the folder
+  is `tests/fixtures/windows/covered/` (that name is kept), with 14 player-shop crops (`ps-184020`, `-184209`, `-184227`, `-184236`,
+  `-184311`, `-184541`, `-184550`, `ps-t5` to `ps-t11`) and 10 inventory crops (`inv-t1` to `inv-t6`, `inv-t8` to `inv-t11`), and no
+  NPC shops. `crops.json` gives each crop's source, region, reading, places not read, its before, what is kept and the counts filled
+  in. The inventory window is 174 wide, so its crops include 6 columns of the screen beside it. The test asserts exactly the Windows
+  re-simulation of the revised rule: kept from real pairs, the shop t5, t6 or t7 to t8 or t9: row 3; the inventory t4 to t5: slots
+  19, 24 and 25; t4 to t6: the same and slot 20's count; t9 to t8 (backwards in time): slots 20 and 25 and slot 15's count; t1 to
+  t2: slot 27; t6 to t8: slot 20 and slot 15's count; every same-shop pair in `crops.json` as listed there; refused: all 156 pairs
+  of different shops (184311 to t10 and t11 among them), each shop list moved by 1 to 5 rows either way, the inventory moved by 1,
+  5 or 10 slots either way; the same answers with no key, the bar only, or a full key. The weak case is common there: the bar is
+  None in 7 of the 14 shop pictures. Rows 1, 2, 4 and 6 of t5 to t9 are never read on Windows even uncovered: a limit of the reader,
+  not of the rule.
+- **Windows** (`tests/fixtures/windows/covered/`), from the crops the Windows session sends (list below): for each
   before-and-after pair, the Debugger's `items()` on the two readings in order remembers exactly the covered rows or slots
   the Windows review found kept once shifts that compare nothing are ignored and unknown fields are no difference: 184541
   row 6; task captures 7, 9 and 10; 184311, t10 and t11 (title or seller covered); t6 slot 20 and t8 slot 15 (count hidden,
   pairs t4 to t6 and t9 to t8). The pairs and expected places come from the Windows session's `crops.json`.
-- **Mac** (`tests/fixtures/remembered/sweatbottom-shop/`), cut on the Mac by the implementer from the recording
+- **Mac** (`tests/fixtures/remembered/sweatbottom-shop/`, `frame-NNN.png`), cut on the Mac by the implementer from the recording
   `sweatbottom-shop` in the data folder: the NPC-shop window area (461 × 376) of frames 13, 15, 27, 28, 29, 31, 49, 50, 51
   and 52, with the mesos line painted over (it is the owner's own, but not needed). Read in this order (each picture given straight after the one
   before, as the Debugger would see them), the planner's check of the revised rule on 2026-12-13 gave: 13 to 15, own rows 3, 5 and 6 remembered; 27 to 28, stock row 1; 28 to 29,

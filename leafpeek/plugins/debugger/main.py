@@ -1,6 +1,8 @@
 """Shows on the game everything that LeafPeek reads, and where. Its panel lists what it noticed last, and the items on screen. Each kind
 of drawing (inventory, NPC shops, player shops, item descriptions, gain messages, the other read areas, the recent events) has a setting
-that hides it."""
+that hides it. A shop row or inventory slot the mouse covers is drawn from the Debugger's own memory of earlier pictures, by the rule it
+shares with the Market Analyzer (`leafpeek.helpers.covered`), and a read area's label not read now is the game state's last accepted
+value: both in violet with their age, never as if read now."""
 
 from __future__ import annotations
 

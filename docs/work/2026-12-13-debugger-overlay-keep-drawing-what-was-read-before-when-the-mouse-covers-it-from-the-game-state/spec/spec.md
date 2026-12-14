@@ -239,7 +239,8 @@ Nothing here reads or sends anything to the game: the Debugger draws only from w
 14. Nothing remembered is ever drawn green, red or blue, and every remembered entry carries its age (one test over every
     case).
 15. With nothing covered, the Debugger's drawing is exactly as before (the stored `all-on.json` unchanged).
-16. On the owner's real covered pictures, cropped to panel areas (plan step 6): the Windows covered pictures that the Windows
+16. On the owner's real covered pictures, cropped to panel areas (plan step 6; the Windows crops are in `tests/fixtures/windows/covered/`,
+    and the exact expected results, from the Windows session's re-simulation of the revised rule, are in the plan): the Windows covered pictures that the Windows
     review found refused (184541 row 6, task captures 7, 9 and 10; 184311, t10 and t11 with the title or seller covered; t6
     slot 20 and t8 slot 15 with a hidden count) are kept against their earlier picture; and the Mac NPC-shop recording
     `sweatbottom-shop` keeps its covered rows between the frames named in the plan.
