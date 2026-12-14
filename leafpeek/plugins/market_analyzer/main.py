@@ -160,7 +160,9 @@ class Analyzer:
         first, last = shop.value.get("first_row_visible"), shop.value.get("last_row_visible")
         scroll = shop.value.get("scroll_position")
         # a covered place stands in for the row remembered there, while the list has surely not moved
-        self._memory, merged = covered.remember(memory, (seller, first, last, scroll), picture, state.time, _same)
+        # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
+        # what says where the list is (only shifts that compare nothing are not counted any more).
+        self._memory, merged = covered.remember(memory, (seller, first, last, scroll), picture, state.time, _same, unknown_differs=True)
         judged = [(row, place) for row, place, _, _ in merged]
         counts = [0, 0]
         for row, place in judged:

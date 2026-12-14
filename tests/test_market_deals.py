@@ -379,15 +379,26 @@ def test_a_page_further_on_that_repeats_the_rows_is_caught_by_the_scroll_positio
     assert [d.text for d in drawn if d.y == PLACE_2] == (["0%"] if kept else []) and len(drawn) == (6 if kept else 5)
 
 
-def test_a_position_no_longer_known_lets_the_rows_decide():
-    """Was "a position that is no longer known is a change" (criterion 8 of the scroll-position item). The owner's Windows
-    pictures showed the scroll bar unread in almost every picture with a covered row (the description box and the pointer's
-    hand cover it), so the old rule kept nothing there. The shared rule (leafpeek.helpers.covered, item
-    2026-12-13-debugger-overlay-keep-drawing-...) takes a field unknown on either side as no difference; the rows decide."""
+def test_a_position_that_is_no_longer_known_is_a_change():
+    """Criterion 8: None and a number differ, with both scroll values unchanged. Turned round in implement round 1 of the item
+    2026-12-13-debugger-overlay-keep-drawing-..., and back in round 2: the Market Analyzer draws its labels unmarked, so it keeps
+    its strictness on the key (`unknown_differs`); only the Debugger, which marks what it remembers, takes an unread bar as
+    unknown."""
     game = game_with_opal()
-    shown = labels(game.show(_value(SIX, scroll=40)))
+    game.show(_value(SIX, scroll=40))
     drawn = labels(game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=None)))
-    assert drawn == shown and PLACE_2 in [d.y for d in drawn]
+    assert PLACE_2 not in [d.y for d in drawn] and len(drawn) == 5
+
+
+def test_a_list_scrolled_by_one_with_the_bar_unread_keeps_no_label():
+    """The adversarial code review's case (implement round 2): the seller known, the list S, S, S, S, S, T scrolled down one to
+    S, S, S, S, T, T, the scroll bar unread now and rows 1 to 5 covered by a description. The rows alone would keep rows 1 to 5,
+    row 5 as S while it shows T; the Market Analyzer's labels are unmarked, so an unread bar must refuse."""
+    game = game_with_opal()
+    s, t = row("Opal", 900), row("Opal", 1100)
+    game.show(_value([s, s, s, s, s, t], scroll=40))
+    drawn = labels(game.show(_value([None] * 5 + [t], top=None, bottom=None, scroll=None)))
+    assert [d.text for d in drawn] == ["+10%"]
 
 
 def test_the_mouse_moving_from_one_row_to_the_next_keeps_the_covered_row_s_label():

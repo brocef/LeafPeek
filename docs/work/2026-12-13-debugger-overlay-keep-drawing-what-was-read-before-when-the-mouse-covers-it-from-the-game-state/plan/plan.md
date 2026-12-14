@@ -173,11 +173,10 @@ Tests (`tests/test_remembered_on_real_pictures.py`), reading each crop with the 
   5 or 10 slots either way; the same answers with no key, the bar only, or a full key. The weak case is common there: the bar is
   None in 7 of the 14 shop pictures. Rows 1, 2, 4 and 6 of t5 to t9 are never read on Windows even uncovered: a limit of the reader,
   not of the rule.
-- **Windows** (`tests/fixtures/windows/covered/`), from the crops the Windows session sends (list below): for each
-  before-and-after pair, the Debugger's `items()` on the two readings in order remembers exactly the covered rows or slots
-  the Windows review found kept once shifts that compare nothing are ignored and unknown fields are no difference: 184541
-  row 6; task captures 7, 9 and 10; 184311, t10 and t11 (title or seller covered); t6 slot 20 and t8 slot 15 (count hidden,
-  pairs t4 to t6 and t9 to t8). The pairs and expected places come from the Windows session's `crops.json`.
+- **Windows** (`tests/fixtures/windows/covered/`): the real pairs as listed above ("As received"). The covered shop pictures with
+  no earlier real picture of their covered rows read (184541 row 6, 184311, t10 and t11 among them; 184541 to 184550 and t10 to
+  t11 keep nothing, since those rows are covered in both) are checked against a clear picture made from their own reading,
+  asserting `kept_against_a_made_up_clear_before` from `crops.json` (implement round 2, the Windows session's reviewer).
 - **Mac** (`tests/fixtures/remembered/sweatbottom-shop/`, `frame-NNN.png`), cut on the Mac by the implementer from the recording
   `sweatbottom-shop` in the data folder: the NPC-shop window area (461 × 376) of frames 13, 15, 27, 28, 29, 31, 49, 50, 51
   and 52, with the mesos line painted over (it is the owner's own, but not needed). Read in this order (each picture given straight after the one

@@ -111,9 +111,14 @@ that rule keeps nothing, for three reasons the Windows review measured:
 3. **A key field that is unknown on either side is no difference.** The key (what says where the list is: decision 6) is
    compared field by field, and a field that is None now or in the memory is "unknown", not "different". Only two known
    values that differ refuse. When every key field is unknown, the rows alone decide (conditions (b) to (e)). **The weak
-   case**, written down: the scroll bar, the seller and the title all unread both times; then a list that scrolled so that
-   the rows read happen to match the memory in place and at no other shift is not caught. Whatever is kept then is drawn
-   violet with its age (decision 8), so it never passes as read now.
+   case**, written down (corrected in implement round 2 after the adversarial code review): within one shop the title and
+   the seller never change when its list scrolls, so only the scroll bar's three fields can show a scroll, and a scroll goes
+   uncaught by the key **whenever the bar's three fields are unread in either picture**, which is common on Windows (7 of
+   the 14 covered shop pictures). The rows then decide alone, and a list that scrolled so that the rows read happen to match
+   the memory in place, at no other shift comparing read rows, is kept wrongly: rows S, S, S, S, S, T scrolled down one to S,
+   S, S, S, T, T with rows 1 to 5 covered keeps row 5 as S. The Debugger draws whatever is kept violet with its age
+   (decision 8), so it never passes as read now; the Market Analyzer cannot, so it does not use this relaxation (decision 15).
+   The real fix is the scroll bar thumb's rule (the sibling item, which has a comment saying so).
 4. **An entry read in part is no difference, and is completed from the memory.** Two entries are compared field by field
    (without `place`), and a field that is None on either side is no difference. An entry read now with a field None that
    the remembered entry has (a count the hand hides) is **partly remembered**: it is drawn with the remembered field, in
@@ -168,16 +173,27 @@ that rule keeps nothing, for three reasons the Windows review measured:
 14. **The memory is kept in the plugin's process, in a `Remembered` object** that `draw` passes to `items()`; the per-kind
     functions take the merged list as an argument (None: everything as read now, as the existing tests call them), and the
     tests' shared fixture empties the module's memory before and after each test.
+15. **The Market Analyzer takes an unknown key field as a change** (decided in implement round 2, after the adversarial code
+    review reproduced the weak case of decision 3 with a known title and seller and the bar unread in either picture). Its
+    price labels are drawn unmarked, beside the row, with no age, so a kept row of the wrong item would pass as read now; and
+    "bar unread" is common on Windows. So `covered.remember` takes `unknown_differs`, and the Market Analyzer passes True: a
+    key field known on one side only is a change, as before this item. It keeps decision 2 (a shift that compares nothing
+    is no match), which is safe: such a shift has nothing to show a move with, and with the key strict, a scroll that a known
+    bar shows is still refused. The Debugger keeps the relaxed rule, since it marks everything it keeps.
 
 ### What changes for the Market Analyzer
 
-The rule's three changes apply to it too (the request asked for one rule): a covered first or last row, a row of a short
-list, and a row covered while the scroll bar, title or seller cannot be read now keep their label where today they lose it.
+The rule's change to shifts applies to it too (the request asked for one rule): a covered first or last row and a row of a short
+list keep their label where they lost it before. Its key stays strict (decision 15): a row covered while the scroll bar is unread in
+one picture only loses its label, as before. It draws the rows it keeps unmarked (a price label has no age), which is acceptable
+only because its key is strict: a wrongly kept row then needs the bar read and unchanged in both pictures, the case that was
+already accepted before this item (its criterion 7) and that the thumb rule's item addresses.
 Its sales are not affected: `Visits` compares and counts only rows actually read (`rows_of`, `visits.py` lines 69-71), never
 the labels' merged list, and the plan's step 1 proves that with its existing visit and sales tests passing unchanged. Two of
 its tests describe the old rule and are turned round, with the reason in their docstrings:
 `test_a_shift_that_compares_no_rows_is_not_ruled_out` (now: the five covered rows keep their labels) and
-`test_a_position_that_is_no_longer_known_is_a_change` (now: a position no longer known is no change; the rows decide).
+`test_a_position_that_is_no_longer_known_is_a_change` (turned round in implement round 1, and back again in round 2 by
+decision 15; a new test, `test_a_list_scrolled_by_one_with_the_bar_unread_keeps_no_label`, is the reviewer's case).
 Every other Market Analyzer test passes unchanged; if any other has to change, the implementer stops and reports it.
 
 ### What the overlay draws
@@ -241,8 +257,12 @@ Nothing here reads or sends anything to the game: the Debugger draws only from w
 15. With nothing covered, the Debugger's drawing is exactly as before (the stored `all-on.json` unchanged).
 16. On the owner's real covered pictures, cropped to panel areas (plan step 6; the Windows crops are in `tests/fixtures/windows/covered/`,
     and the exact expected results, from the Windows session's re-simulation of the revised rule, are in the plan): the Windows covered pictures that the Windows
-    review found refused (184541 row 6, task captures 7, 9 and 10; 184311, t10 and t11 with the title or seller covered; t6
-    slot 20 and t8 slot 15 with a hidden count) are kept against their earlier picture; and the Mac NPC-shop recording
+    review found refused are kept: in real pairs (an earlier picture of the same shop or inventory), the shop t5, t6 or t7 to
+    t8 or t9 (row 3) and the inventory pairs listed in the plan, among them t6 slot 20 and t8 slot 15 with a hidden count;
+    and, for the covered shop pictures that have no earlier real picture with their covered rows read (184541 row 6, 184311,
+    t10 and t11 among them: 184541 to 184550 and t10 to t11 keep nothing, since those rows are covered in both, and 184311
+    has no earlier picture), against a clear picture made from their own reading (`kept_against_a_made_up_clear_before` in
+    `crops.json`), as the Windows session's reviewer asked in implement round 2. The Mac NPC-shop recording
     `sweatbottom-shop` keeps its covered rows between the frames named in the plan.
 17. The vocabulary term, the overlay capability text, design 6.5 and 7.3 and `docs/plugins.md` are updated; `.venv/bin/pytest`,
     `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate` pass.
@@ -256,8 +276,9 @@ Nothing here reads or sends anything to the game: the Debugger draws only from w
   further on that repeats the rows place for place) is caught only when the scroll position is known both times. What is
   kept wrongly is drawn violet with its age; the sibling item's thumb rule tightens the rule for both plugins.
 - **The Market Analyzer shows more labels.** A label kept wrongly is a price percentage beside the wrong row, in the Market
-  Analyzer's own colours, with no age. Its sales and history are not affected (they use rows read). This is accepted as the
-  cost of one rule; the QA plan asks the owner to watch for it.
+  Analyzer's own colours, with no age. Its sales and history are not affected (they use rows read). Since implement round 2
+  its key is strict (decision 15), so it shows more labels only for a covered first or last row and short lists; a wrong one
+  needs the bar read and unchanged in both pictures. The QA plan asks the owner to watch for it.
 - **A count that is legitimately absent.** The game shows no count for one of an item, so a count going from 2 to 1 under
   the pointer reads as None and is shown as the remembered 2, violet, with its age. Accepted: it is marked.
 - **Shops told apart only by forgetting** (decision 9), with the `send_state` limit.

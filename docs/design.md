@@ -1153,8 +1153,12 @@ gaps when asked to. The EXP tracker uses it for EXP per hour; the same class giv
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
 number of places, at least one place read both times and every such place the same, and no other shift, among the shifts that
 compare read places, matching). `remember` keeps the program's memory and gives each place with the time it was last read and
-whether it comes from the memory, so that it is always shown as remembered, never as read now. The Debugger and the Market Analyzer
-use it.
+whether it comes from the memory. Within one shop the title and seller never change when its list scrolls, so only the scroll bar
+can show a scroll: when the bar is unread in either picture (common on Windows), the rows alone decide, and a scroll whose rows
+happen to match is not caught. What the relaxed rule keeps must therefore be shown as remembered, with its age: the Debugger draws
+it in violet. The Market Analyzer draws its price labels unmarked, so it passes `unknown_differs=True`, and a key field unread in
+one picture only counts as a move; what it keeps then needs the bar read and unchanged in both pictures, the case the scroll bar
+thumb's rule (a later item) addresses.
 
 ## 9. Two kinds of text in the game
 
