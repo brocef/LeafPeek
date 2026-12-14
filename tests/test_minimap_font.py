@@ -68,19 +68,23 @@ def test_a_word_two_pair_placements_fit_stays_unsettled():
 
 def test_a_pair_with_a_known_letter_s_ink_is_not_taken():
     """A piece drawn as the known w, named as two unknown letters: no single-letter grouping fits, and the only pair has w's ink."""
-    with pytest.raises(SystemExit, match="'VW'"):
-        minimap_font.learn([(drawn(["w"]), "VW")], known_but("W", "V"))
+    ink = drawn(["w"])
+    assert list(minimap_font._groupings(ink, columns(ink), "VW", dict(known_but("W", "V").letters), pairs=True)) == []
+    with pytest.raises(SystemExit, match="'VW'"):  # a lasting check: the run stopped on this word before pairs too
+        minimap_font.learn([(ink, "VW")], known_but("W", "V"))
 
 
 def test_a_pair_no_wider_than_a_known_letter_of_it_is_not_taken():
     """A piece drawn as the unknown V (8 columns), named as the unknown W and the known m (9 columns): the pair would be no wider
     than its m, so it is not taken."""
-    with pytest.raises(SystemExit, match="'Wm'"):
-        minimap_font.learn([(drawn(["V"]), "Wm")], known_but("W", "V"))
+    ink = drawn(["V"])
+    assert list(minimap_font._groupings(ink, columns(ink), "Wm", dict(known_but("W", "V").letters), pairs=True)) == []
+    with pytest.raises(SystemExit, match="'Wm'"):  # a lasting check: the run stopped on this word before pairs too
+        minimap_font.learn([(ink, "Wm")], known_but("W", "V"))
 
 
 def test_a_word_nothing_fits_even_with_a_pair_still_stops_and_names_it():
-    """A wrongly named title: nothing is written."""
+    """A wrongly named title: nothing is written. A lasting check (the run stopped on such a word before pairs too)."""
     with pytest.raises(SystemExit, match="'Street'"):
         minimap_font.learn([(touching("Warning", "Wa"), "Street")], known_but("W", "V"))
 

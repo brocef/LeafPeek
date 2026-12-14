@@ -361,8 +361,8 @@ def test_an_entry_of_two_characters_reads_its_titles():
     letters = pair_font("Wa", without="W")
     ink = drawn("Warning Street", letters.letters)
     readings = letters.readings(ink)
-    assert ("Warning Street" in letters.fitting(readings, ["Warning Street", "Wa rning Street"]))
-    assert letters.fitting(readings, ["Wa rning Street"]) == []  # no space can be inside the pair
+    assert ("Warning Street" in letters.fitting(readings, ["Warning Street", "W arning Street"]))
+    assert letters.fitting(readings, ["W arning Street"]) == []  # no space can be inside the pair
     assert all(gaps[0] is None for text, gaps in readings if text.startswith("Wa"))
 
 
