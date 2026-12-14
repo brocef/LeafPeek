@@ -33,13 +33,16 @@
   pyautogui sends input through `SendInput`, `keybd_event` and `mouse_event` on Windows and `CGEventPost` on the Mac;
   pynput sends through `SendInput` and `CGEventPost`, and its listener watches all input through `SetWindowsHookEx` on
   Windows. Each of those is already forbidden by name; the packages hide the name from the scan.
+- Measured on 2026-12-14 after review (grep for whole words over leafpeek/, examples/, tools/, tests/ and the Mac virtual
+  environment's site-packages): `wmic`, `nettop`, `tshark`, `tcpdump` and `dumpcap` are found nowhere.
 
 ## Goals
 
 1. `check-rules` reports these words, as whole words, under the existing headings of `FORBIDDEN_NAMES`:
    - reading or writing another process's memory, or attaching to it: `pymem`, `ReadWriteMemory`, `frida`;
-   - asking about another process: the commands `tasklist`, `Get-Process` and `pgrep`, and `Win32_Process`;
-   - asking about network connections or reading traffic: the commands `netstat`, `lsof` and `Get-NetTCPConnection`, and the
+   - asking about another process: the commands `tasklist`, `Get-Process`, `pgrep` and `wmic`, and `Win32_Process`;
+   - asking about network connections or reading traffic: the commands `netstat`, `lsof`, `nettop` (the Mac's per-process
+     network command) and `Get-NetTCPConnection`, the traffic-capture commands `tshark`, `tcpdump` and `dumpcap`, and the
      packages `scapy`, `pyshark`, `pydivert`;
    - sending input: `pyautogui`, `pynput`, `pydirectinput`, `pywinauto`.
 2. The report for each is the one used today: `<file>:<line>: names <word>, which LeafPeek's rules forbid`, and the command
@@ -48,19 +51,26 @@
    `Get-ProcessMitigation`, `self.frida_count`) is not reported.
 4. What the check can and cannot see is stated the same way in rules.py's docstring, design.md section 2, docs/plugins.md,
    and the capability description: it names some packages and commands made to break the rules; a package installed
-   outside the folder is not read, a command or package not on the list or built while the program runs slips past, and the
-   words are matched with their case as written.
+   outside the folder is not read, a command or package not on the list or built while the program runs slips past, packages
+   and commands with ordinary names (keyboard, mouse, ps) are left off, and the words are matched with their case as written.
 5. The help text and README.md say the check looks for system functions, packages and commands.
 
 ## Non-goals
 
 - Packages and commands with ordinary names: `keyboard` and `mouse` (boppreh's input packages), `ps`, `ss`, `ahk`, `wmi`.
-  Each is a word ordinary code uses; reporting it would make the check cry wolf. The distinctive word each leads to is
-  covered where one exists: `Win32_Process` is the class name a program asks the `wmi` package (or `wmic`, or
-  `Get-CimInstance`) for to list processes, so that is the word on the list.
+  Each is a word ordinary code uses, and the check matches whole words anywhere in a line, so reporting it would report
+  harmless code. Leaving them out is a limit of whole-word matching, not a judgment that they are allowed: matching the
+  packages only as imported module names (on import lines) would find them without the false alarms. The distinctive
+  word each leads to is covered where one exists: `Win32_Process` is the class name a program asks the `wmi` package (or
+  `Get-CimInstance`) for to list processes. It does not cover `wmic`, whose usual form (`wmic process list`) never names
+  `Win32_Process`, so `wmic` is on the list itself.
 - Case-insensitive matching. Python module names are matched as written; Windows commands and PowerShell names are not
-  case-sensitive, so `NETSTAT` or `get-process` slip past. *Assumption: authors write these the documented way; the measured
-  case-insensitive hit (Pygments' `get-process`) shows a cost and no gain.*
+  case-sensitive, so `NETSTAT`, lower-case PowerShell (`get-process`) and PowerShell's short name `gps` slip past. This is
+  also a limit of the present matching. *The measured case-insensitive hit (Pygments' `get-process`) shows that matching
+  without regard to capitals needs care.*
+- Both limits above are left to one follow-up item,
+  leafpeek.work/2026-12-14-check-rules-finds-ordinary-named-packages-on-import-lines-and-command-words-in-any-capitals:
+  matching ordinary-named packages only on import lines, and matching the command words without regard to capitals.
 - Reading installed packages or following what a command runs. The check still reads only the folder it is given.
 - Changing the scan's pattern, the `A`/`W` forms (every name keeps them, so `lsofA` is matched too, harmless as for
   `psutilA` today), or the exit codes.
@@ -72,7 +82,8 @@
 
 ## Design
 
-- **rules.py** `FORBIDDEN_NAMES`: the seventeen words of goal 1 (the request's fifteen, `pgrep`, and `Win32_Process`), each
+- **rules.py** `FORBIDDEN_NAMES`: the twenty-two words of goal 1 (the request's fifteen, `pgrep`, `Win32_Process`, `wmic`,
+  `nettop`, `tshark`, `tcpdump` and `dumpcap`), each
   under its heading with a short comment naming what it is (a package, a command, the WMI class). The pattern, the
   sorting and the scan are unchanged; `re.escape` already handles the hyphen in `Get-Process` and `Get-NetTCPConnection`,
   and the word-boundary checks treat `-` as a boundary on both sides.
@@ -97,7 +108,7 @@ recorded, since neither needs the other's code.
 
 ## Acceptance criteria
 
-1. Each of the seventeen words of goal 1 is in `rules.FORBIDDEN_NAMES`, and `rules.find_names` returns exactly the expected
+1. Each of the twenty-two words of goal 1 is in `rules.FORBIDDEN_NAMES`, and `rules.find_names` returns exactly the expected
    words for each line of the new parametrized test (a test per line).
 2. `rules.find_names` returns `[]` for `pynput_helper = 1`, `Get-ProcessMitigation`, and `self.frida_count` (test).
 3. `.venv/bin/leafpeek check-rules leafpeek/` exits 0, and the existing tests in tests/test_rules.py pass unchanged.
@@ -127,3 +138,9 @@ recorded, since neither needs the other's code.
   PowerShell's `Get-CimInstance` ask for to list processes.
 - Case-sensitive matching kept (non-goal, with the measurement).
 - No blocker between this item and the boundary-test item; this one first.
+- After review (Codex: ACCEPT; the adversarial spec reviewer: READY with fixes), decided by the orchestrator on 2026-12-14:
+  - `wmic` added: the spec had wrongly said `Win32_Process` covers it, but `wmic process list` never names that class.
+  - `nettop` (the Mac's per-process network command) and the traffic-capture commands `tshark`, `tcpdump` and `dumpcap`
+    added, after checking that none of them appears in leafpeek/, examples/, tools/, tests/ or the installed packages.
+  - Leaving out keyboard, mouse, wmi, ahk and ps, and missing lower-case PowerShell and `gps`, are stated as limits of the
+    present matching, and both go to one low-priority follow-up item (named in the non-goals).

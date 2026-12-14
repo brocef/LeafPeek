@@ -18,7 +18,7 @@ All line numbers are of tests/test_os_boundary.py at 7f0ed00. Each "missed" belo
    by system; it is missed too.
 3. **Process settings as dictionary keys.** `KEYWORDS` (line 46) is checked only as keyword arguments of a call
    (lines 132-134). `kw["creationflags"] = x` and `{"start_new_session": True}` are missed. LeafPeek's own tests write the
-   second form (tests/test_processes.py:151), so it is a form this project uses.
+   second form (tests/plugins/escapes/main.py:34), so it is a form this project uses.
 4. **asyncio's Windows parts.** `_kind` (lines 70-71) finds only names beginning `Windows`. `asyncio.ProactorEventLoop`,
    `import asyncio.windows_events`, `from asyncio import windows_events` and `asyncio.windows_utils` are missed. On the Mac,
    importing either module fails with `ImportError: win32 only`, and `asyncio` has no `ProactorEventLoop` (measured).
@@ -44,9 +44,14 @@ None of these forms is in leafpeek/ outside leafpeek/platform/ today (grep and a
 The test reports, outside leafpeek/platform/:
 
 1. A use through a plain name assigned from something the test already resolves: `s = signal` then `s.SIGTERM` is
-   `signal.SIG*`; `o = import_module("os")` (or any importer of goal 6 with a constant name) then `o.killpg(...)` is
-   `os.killpg`. The kind is the kind of the resolved name; the assignment line itself is a site only if its right-hand side
-   already is one.
+   `signal.SIG*`; `o = import_module("os")` (or another importer of `IMPORTERS` with a constant name) then `o.killpg(...)`
+   is `os.killpg`. The kind is the kind of the resolved name; the assignment line itself is a site only if its right-hand
+   side already is one. The bare `__import__("os.path")` returns the top-level module `os`, so a name assigned from it
+   stands for the top-level name only (`importlib.import_module("os.path")` returns `os.path` and stands for that). When an
+   assignment's right-hand side does not resolve, a name that an earlier assignment set is forgotten; a name made by an
+   import is kept. Every check in the file that resolves names (`sites_in`, `starts_in`, `picture_calls_in` and
+   `console_events_in`) follows assignments the same way, so `w = cv2.imwrite` then `w(p, x)`, and
+   `run = subprocess.run` then `run(["x"])` with no timeout, are found.
 2. A comparison (`==`, `!=`, `in`, `is` and the rest) in which one side is `os.sep`, `os.pathsep`, `os.linesep`,
    `os.path.sep` or `os.path.pathsep` (however imported) and another side is a text constant: one site of the kind
    "separator comparison". `os.altsep` and `os.path.altsep` are sites wherever used, each its own kind.
@@ -58,19 +63,19 @@ The test reports, outside leafpeek/platform/:
    existing kind "asyncio Windows names".
 5. A call of `multiprocessing.set_start_method` or `multiprocessing.get_context` (however imported) whose method, given by
    position or as `method=`, is a text constant other than `"spawn"`: a site of the kind "start method other than spawn".
-6. `builtins.__import__` and `importlib.__import__` with a constant name, as `__import__` and `importlib.import_module`
-   are today.
+6. (Dropped after review: `builtins.__import__` and `importlib.__import__`. See non-goals.)
 7. Any module whose top-level name begins `win32` or `_win32`, and `winerror`, `servicemanager` and `winxpgui`: a site whose
    kind is the top-level name, as for the modules listed today.
-8. `from os.path import *`: a site of the kind "from os.path import *".
-9. The bare `__import__` is not taken as the built-in in a file that binds the name itself (a `def` or `class` of that
-   name, an assignment to it, or an import as it).
+8. (Dropped after review: `from os.path import *`. See non-goals.)
+9. (Dropped after review: a file's own `__import__`. See non-goals.)
 
 And it does not report (goal 10): `os.sep.join(parts)`, `"a" + os.sep + "b"`, `text.split(os.linesep)`, `c == os.sep` with
-`c` a variable, `multiprocessing.get_context("spawn")`, `multiprocessing.get_context()`, `p = os.path` then
+`c` a variable, `multiprocessing.get_context("spawn")`, `multiprocessing.get_context(method="spawn")`,
+`multiprocessing.set_start_method("spawn")`, `multiprocessing.get_context()`, `p = os.path` then
 `p.join("a", "b")`, a dictionary with other keys (`{"timeout": 5}`, `kw["env"]`), the word `"creationflags"` in an ordinary
-string, `asyncio.SelectorEventLoop()`, and `import asyncio.events`. Every form the test finds or passes today keeps its
-result.
+string, `asyncio.SelectorEventLoop()`, `import asyncio.events`, and a name reused for ordinary text in another
+function: `def a(parts):` / `sep = os.sep` / `return sep.join(parts)` followed by `def b(line):` / `sep = ","` /
+`if sep == ";": ...`. Every form the test finds or passes today keeps its result.
 
 ## Non-goals
 
@@ -80,7 +85,8 @@ result.
 - Following anything but a plain `name = value` assignment: not attribute targets (`self.o = os`), tuple targets, annotated
   assignments, `:=`, function arguments or return values. An alias is not scoped: an assignment anywhere in a file counts
   for the rest of the file (in the order the test visits it), and a use in a function written above the assignment is not
-  resolved. An assignment of something unresolved leaves the name as it was. *Assumption: this errs towards reporting,
+  resolved. An assignment of something unresolved forgets a name an earlier assignment set, but not a name an import
+  made (`from cv2 import imread` / `imread = None` / `imread(p)` is still reported). *Assumption: this errs towards reporting,
   which the measured clean run of leafpeek/ shows is harmless today (11 assignments in leafpeek/ outside platform/ are
   followed, none to anything system-specific).*
 - Separators compared with something other than a constant, and the separators of `ntpath` and `posixpath` (both modules
@@ -94,6 +100,12 @@ result.
   `commctrl` and `afxres`): a top-level module of that name could be another package's. Code that imports them uses a
   `win32…` module too.
 - check-rules (design section 2): leafpeek.work/2026-12-13-check-rules-names-whole-packages-and-shell-commands-that-break-the-rules.
+- Dropped after review (B3), because no example of them exists in any code and goal 9 added a way to miss things:
+  `builtins.__import__` and `importlib.__import__` (old goal 6), `from os.path import *` (old goal 8), and treating the
+  bare `__import__` as something else in a file that defines its own (old goal 9; such a file is still reported, which errs
+  towards reporting). Problems 6, 8 and 9 above stay as they are.
+- System-specific commands run as a subprocess (`["open", "-R", path]` outside leafpeek/platform/):
+  leafpeek.work/2026-12-14-the-boundary-test-finds-system-specific-commands-run-outside-the-platform-layer.
 - Scanning tests/ for system-specific code: tests legitimately differ by system (the test's own comment, line 318-319).
 
 ## Design
@@ -101,8 +113,7 @@ result.
 All in tests/test_os_boundary.py; nothing else changes.
 
 - **Module-level tables**: `SYSTEM_MODULES` gains `winerror`, `servicemanager`, `winxpgui`; `SYSTEM_NAMES` gains
-  `os.altsep`, `os.path.altsep`; `STARRED` gains `os.path`; `IMPORTERS` gains `builtins.__import__`,
-  `importlib.__import__`. New: `SEPARATORS` (the five names of goal 2), `START_METHODS` (the two functions of goal 5).
+  `os.altsep`, `os.path.altsep`. `STARRED` and `IMPORTERS` do not change. New: `SEPARATORS` (the five names of goal 2), `START_METHODS` (the two functions of goal 5).
 - **One test for "is this a system module"**: a small function `_system_module(top)` (in `SYSTEM_MODULES`, or beginning
   `win32` or `_win32`) replaces the three `in SYSTEM_MODULES` tests (lines 60, 89, 100).
 - **`_kind`**: the asyncio rule also takes `asyncio.ProactorEventLoop` and any name whose second part is `windows_events`
@@ -110,10 +121,14 @@ All in tests/test_os_boundary.py; nothing else changes.
 - **`visit_Import`**: notes an `import asyncio.…` line too, so `import asyncio.windows_events` is a site; `import asyncio`
   and `import asyncio.events` resolve to no kind.
 - **`_Finder`**: a helper that gives the module a call imports, if the call is an importer with a constant name (used by
-  `visit_Call` and `visit_Assign`); `visit_Assign` (goal 1); `visit_Compare` (goal 2); `visit_Dict` and `visit_Subscript`
-  (goal 3); the start-method check in `visit_Call` (goal 5); the bare `__import__` honored only when the file does not bind
-  it (goal 9), decided once per file before the visit.
-- **Tests**: each form of goals 1-9 becomes a `NEW_SITES` entry with its exact count; each form of goal 10 joins
+  `visit_Call` and `visit_Assign`); `visit_Assign` (goal 1), which records which names it set so that an unresolved
+  assignment forgets only those; `visit_Compare` (goal 2); `visit_Dict` and `visit_Subscript` (goal 3); the start-method
+  check in `visit_Call` (goal 5).
+- **One way of resolving names for every check**: a function that reads a file's imports first and then visits the whole
+  tree in order with a `_Finder` (as `sites_in` does today). `starts_in`, `picture_calls_in` and `console_events_in` each
+  become a small `_Finder` subclass run through it, so they follow assignments exactly as `sites_in` does, in place of
+  their own `ast.walk` loops.
+- **Tests**: each form of goals 1-5 and 7 becomes a `NEW_SITES` entry with its exact count; each form of goal 10 joins
   `test_what_is_not_system_specific_is_not_a_site`. The module docstring keeps "It is an early warning"; the comment above
   `NEW_SITES` gets a line naming this item, as the previous item did (line 212).
 
@@ -130,7 +145,7 @@ at the same time, and no blocker is recorded.
    The entries are at least these, with these results:
    - `from importlib import import_module` / `o = import_module("os")` / `o.killpg(1, 9)`: `{"os.killpg": 1}`
    - `import signal` / `s = signal` / `s.SIGTERM`: `{"signal.SIG*": 1}`
-   - `import builtins` / `builtins.__import__("ctypes")`: `{"ctypes": 1}`; the same with `importlib.__import__`
+   - `o = __import__("os.path")` / `o.killpg(1, 9)`: `{"os.killpg": 1}` (the bare `__import__` gives the top-level module)
    - `import os` / `if os.path.sep == "\\":` / `pass`: `{"separator comparison": 1}`
    - `from os import sep, linesep, pathsep` / `sep != "/"` / `linesep == "\r\n"` / `";" in pathsep`:
      `{"separator comparison": 3}`
@@ -145,9 +160,13 @@ at the same time, and no blocker is recorded.
    - `import win32com.client, win32file, win32event`: `{"win32com": 1, "win32file": 1, "win32event": 1}`
    - `from win32com.client import Dispatch` / `import winerror, servicemanager, winxpgui`:
      `{"win32com": 1, "winerror": 1, "servicemanager": 1, "winxpgui": 1}`
-   - `from os.path import *`: `{"from os.path import *": 1}`
-2. Each form of goal 10, and `def __import__(name):` / `    return name` / `__import__("ctypes")`, and
-   `__import__ = print` / `__import__("ctypes")`, reports nothing.
+2. Each form of goal 10 reports nothing, among them the two-function example (`sep = os.sep` in one function, `sep = ","`
+   compared with `";"` in the next), `multiprocessing.set_start_method("spawn")` and
+   `multiprocessing.get_context(method="spawn")`.
+2a. The other checks follow assignments (goal 1): `starts_in` of `import subprocess` / `run = subprocess.run` /
+   `run(["x"])` is `{"subprocess.run without timeout=": 1}`; `picture_calls_in` of `import cv2` / `w = cv2.imwrite` /
+   `w(p, x)` is `[2, 3]`; `console_events_in` of `import os` / `k = os.kill` / `k(1, 0)` is `{"os.kill": 2}`. Every
+   existing case of those three checks keeps its result.
 3. Every `NEW_SITES` entry and every case of `test_what_is_not_system_specific_is_not_a_site` that exists today passes
    unchanged; leafpeek/ outside platform/ reports no site and `ALLOWED` stays empty.
 4. `.venv/bin/pytest` passes on the Mac; on the Windows PC, `.venv\Scripts\pytest tests/test_os_boundary.py` passes (the
@@ -155,7 +174,8 @@ at the same time, and no blocker is recorded.
    errors.
 
 (Every expected result above was checked on 2026-12-14 against a prototype of this design kept outside the repository; the
-prototype also reported no site in leafpeek/ outside platform/ and kept every existing result.)
+prototype also reported no site in leafpeek/ outside platform/ and kept every existing result.. The cases added after review, 2a and the
+new cases of 2, are checked by the tests written in implement.)
 
 ## Risks
 
@@ -172,3 +192,15 @@ prototype also reported no site in leafpeek/ outside platform/ and kept every ex
 - pywin32 found by the `win32`/`_win32` prefix plus three distinctive names, rather than by its full list, from its wheel's
   listing; its ordinary-word modules left out.
 - No blocker between the two items; the check-rules item first.
+- After review (Codex: ACCEPT; the adversarial spec reviewer: NOT READY), decided by the orchestrator on 2026-12-14:
+  - B1 (accepted, blocking): following assignments reported portable code when a name was reused (the two-function `sep`
+    example). An unresolved assignment now forgets a name an earlier assignment set; names made by imports are kept.
+  - B3 (accepted): goals 6, 8 and 9 dropped; no example of them exists, and goal 9 added a way to miss things.
+  - B4 (decided): every check resolves names the same way; `starts_in` and `picture_calls_in` follow assignments too.
+    The implementer applied the same to `console_events_in`, the fourth check that resolves names, since the decision
+    says every check.
+  - B5 (accepted): a name assigned from the bare `__import__("os.path")` stands for `os` only.
+  - B6 (accepted): the dictionary-key form is cited from tests/plugins/escapes/main.py:34.
+  - B7 (accepted): `set_start_method("spawn")` and `get_context(method="spawn")` are must-report-nothing cases.
+  - B2 (separate): system-specific command words run as a subprocess go to a new item,
+    leafpeek.work/2026-12-14-the-boundary-test-finds-system-specific-commands-run-outside-the-platform-layer.
