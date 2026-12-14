@@ -4,4 +4,4 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/helper-library
 Gaps: Tested only with made-up values; no recording shows a death yet. A death and its revival inside an identity check of
-  2 seconds or less, or a level-up and a death in one check or gap, are not announced.
+  2 seconds or less that finds the same character, or a level-up and a death in one check or gap, are not announced.
