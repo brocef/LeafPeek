@@ -2,9 +2,14 @@
 
 Looks through Python source for the names of system functions LeafPeek must never use: functions that read or
 write another process's memory or attach to it, that ask about another process or its network connections, that
-send keystrokes, mouse input or messages to another program, or that watch its input. It is an early warning, not
-proof. It reads only the `.py` files in the folder it is given: not packages installed outside that folder, nor the commands
-they run, and a name built while the program runs slips past it.
+send keystrokes, mouse input or messages to another program, or that watch its input. It also names packages made to do
+these things (pymem, pyautogui, scapy and others) and the system commands that list processes or network connections or
+capture network traffic (tasklist, netstat, lsof, tcpdump and others), wherever they appear, strings included.
+
+It is an early warning, not proof. It reads only the `.py` files in the folder it is given, not packages installed outside
+that folder. A package or command not on the list, or a name built while the program runs, slips past it. Packages and
+commands with ordinary names (keyboard, mouse, ps) are left off, since a whole word matched anywhere in a line would report
+harmless code. Names are matched with their capitals as written, so `NETSTAT` and `get-process` are not found.
 
 Windows functions that take text come in two forms whose names end in `A` or `W` (`PostMessageW`), and a program
 calling them through ctypes must name one of them, so each name also matches with one `A` or `W` after it, and a
@@ -42,6 +47,9 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "NtWriteVirtualMemory",
     "Toolhelp32ReadProcessMemory",
     "DebugActiveProcess",
+    "pymem",  # packages made to read and write another program's memory
+    "ReadWriteMemory",
+    "frida",  # attaches to another program and runs code inside it
     # asking the operating system about another process (only its windows may be asked about)
     "QueryFullProcessImageName",
     "GetProcessImageFileName",
@@ -67,7 +75,12 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "psutil",  # the module itself: every use through it (psutil.Process, psutil.pids) names it
     "process_iter",  # psutil's functions, imported on their own; its generic names (Process, pids) are left out
     "memory_maps",
-    # asking about another process's network connections
+    "tasklist",  # commands that list processes, run through subprocess or PowerShell
+    "Get-Process",
+    "pgrep",
+    "wmic",
+    "Win32_Process",  # the WMI class the wmi package and Get-CimInstance ask for to list processes
+    # asking about another process's network connections, or reading network traffic
     "GetExtendedTcpTable",
     "GetExtendedUdpTable",
     "GetTcpTable",
@@ -77,6 +90,16 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "GetUdpTable",
     "GetUdp6Table",
     "net_connections",  # psutil's, for the whole computer or one process
+    "netstat",  # commands that list network connections, with the program each belongs to
+    "lsof",
+    "nettop",  # the Mac's network use per program
+    "Get-NetTCPConnection",
+    "tshark",  # commands that capture network traffic
+    "tcpdump",
+    "dumpcap",
+    "scapy",  # packages that capture or divert network traffic
+    "pyshark",
+    "pydivert",
     # sending input or messages to other programs
     "CGEventPost",
     "CGEventPostToPid",
@@ -102,6 +125,10 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "inject_mouse_input",
     "SetCursorPos",
     "BlockInput",
+    "pyautogui",  # packages made to send input: through SendInput or CGEventPost (pynput's listener also watches all
+    "pynput",  # input through SetWindowsHookEx)
+    "pydirectinput",
+    "pywinauto",
     # watching input meant for the game (listening for the user's own hotkeys uses RegisterHotKey, which is allowed)
     "SetWindowsHookEx",
 )
@@ -150,4 +177,5 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
-COMMAND = ("check-rules", "scan Python files for system functions LeafPeek's rules forbid", _add_arguments, _run)
+COMMAND = ("check-rules", "scan Python files for the system functions, packages and commands LeafPeek's rules forbid",
+           _add_arguments, _run)
