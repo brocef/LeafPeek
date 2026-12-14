@@ -99,3 +99,9 @@ def test_a_pair_already_known_is_learned_again_from_the_same_title():
     font, _ = minimap_font.learn(lines, known_but("W", "V"))
     again, unsettled = minimap_font.learn(lines, font)
     assert again.letters.keys() == font.letters.keys() and unsettled == []
+
+
+def test_a_pair_must_be_one_piece_of_ink():
+    """Two letters drawn apart are never learned as a pair: with W unknown, "Wa" drawn as two pieces gives no pairing."""
+    ink = drawn(["W", "a"])
+    assert list(minimap_font._groupings(ink, columns(ink), "Wa", dict(known_but("W", "V").letters), pairs=True)) == []
