@@ -41,4 +41,8 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   the row''s background colour cannot be seen; it could leave a name shorter than the
   item''s, which is still read only when an item has that name. A cover is taken to
   have at most one column of its own in the ink''s colour left of its other colours
-  (the pointer''s hand and an item''s description, as measured).'
+  (the pointer''s hand and an item''s description, as measured). A count partly under
+  the mouse pointer is left unread. The pointer''s hand is known in the forms recorded
+  on the Mac (its finger moves, so in seven forms); another form, or the hand with something
+  drawn over it, is caught only by the colours of the hand beside the count, and could
+  leave a count read short.'
