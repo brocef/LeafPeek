@@ -5,6 +5,7 @@ that hides it."""
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
@@ -229,16 +230,30 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
                 memory.forget(name)
             continue
         found = state.values[name]
-        given = {} if memory is None else _remembered(name, found.value, found.read_at, memory)
+        # A value not read in the last picture (during an identity check) leaves the memory as it is
+        given = {} if memory is None or not found.visible else _remembered(name, found.value, found.read_at, memory)
         if given:
             given["now"] = state.time
         if name == "player_shop":  # it tells the player's own shop by the character's name
             # the last name read, also while the status bar is hidden: it changes only with the character, and the core
             # forgets it then. The Market Analyzer takes it the same way, so the two agree.
             me = state.values.get("character_name_folded")
-            yield from show(state.areas[name], found.value, me.value if me is not None else None, **given)
+            drawn = show(state.areas[name], found.value, me.value if me is not None else None, **given)
         else:
-            yield from show(state.areas[name], found.value, **given)
+            drawn = show(state.areas[name], found.value, **given)
+        yield from drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at))
+
+
+def _all_remembered(drawn: Iterable[Box | Text | Row], age: str) -> Iterator[Box | Text | Row]:
+    """A whole value that was not read in the last picture: everything known of it in `REMEMBERED`, each row with its age. What
+    was not known stays red."""
+    for item in drawn:
+        if item.colour == RED:
+            yield item
+        elif isinstance(item, Row):
+            yield Row(*item.parts[:-1], f"{item.parts[-1]}, from {age}", colour=REMEMBERED)
+        else:
+            yield replace(item, colour=REMEMBERED)
 
 
 def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text]:
