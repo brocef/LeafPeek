@@ -326,3 +326,72 @@ def test_no_street_begins_with_another():
     another real street."""
     streets = {m.street for m in maps.table()}
     assert not [(a, b) for a in streets for b in streets if a != b and b.startswith(a)]
+
+
+def paired(letters, pair):
+    """The letters with one more entry: the pair's two letters drawn touching, with no empty column between them."""
+    return {**letters, pair: np.hstack([letters[pair[0]], letters[pair[1]]])}
+
+
+def drawn(text, letters, letter_gap=LETTER_GAP, space_gap=SPACE_GAP):
+    """A line's ink, each entry of two characters used wherever the text has it (so its letters touch)."""
+    pieces, i = [], 0
+    while i < len(text):
+        if text[i] == " ":
+            pieces.append(np.zeros((minimap.LINE_ROWS, space_gap - letter_gap), bool))
+            i += 1
+            continue
+        c = text[i:i + 2] if text[i:i + 2] in letters else text[i]
+        pieces += [letters[c], np.zeros((minimap.LINE_ROWS, letter_gap), bool)]
+        i += len(c)
+    return np.hstack(pieces)[:, :-letter_gap]
+
+
+def pair_font(*pairs, without=()):
+    font = minimap.title_font()
+    letters = dict(font.letters)
+    for pair in pairs:
+        letters = paired(letters, pair)
+    letters = {c: g for c, g in letters.items() if c not in without}
+    return minimap.TitleFont(letters, font.letter_gaps, font.space_gaps)
+
+
+def test_an_entry_of_two_characters_reads_its_titles():
+    """On Windows the W and a of "Warning" touch: one entry of two characters reads them, with no gap between its letters."""
+    letters = pair_font("Wa", without="W")
+    ink = drawn("Warning Street", letters.letters)
+    readings = letters.readings(ink)
+    assert ("Warning Street" in letters.fitting(readings, ["Warning Street", "Wa rning Street"]))
+    assert letters.fitting(readings, ["Wa rning Street"]) == []  # no space can be inside the pair
+    assert all(gaps[0] is None for text, gaps in readings if text.startswith("Wa"))
+
+
+def test_a_title_with_a_touching_pair_reads_on_the_full_minimap(monkeypatch):
+    letters = pair_font("Wa", "Vi", without="WV")
+    y = 7  # as `full` places the title
+    pictures = {}
+    for street, name in (("Warning Street", "The Swamp of Despair I"), ("Victoria Road", "Perion Street Corner")):
+        pixels = full(street, name)  # with the letters apart, redrawn below with the pairs touching
+        for text, row in ((street, minimap.LINES[0]), (name, minimap.LINES[1])):
+            pixels[y + row:y + row + minimap.LINE_ROWS, 51:51 + line(text).shape[1]] = 153
+            ink = drawn(text, letters.letters)
+            pixels[y + row:y + row + minimap.LINE_ROWS, 51:51 + ink.shape[1]][ink] = 255
+        pictures[street, name] = pixels
+    monkeypatch.setattr(minimap, "title_font", lambda: letters)
+    for (street, name), pixels in pictures.items():
+        found = read(pixels).value
+        assert found is not None and (found.street, found.name) == (street, name)
+
+
+def test_a_touching_pair_and_its_two_letters_apart_each_read_only_as_themselves():
+    """Entries match whole pieces, and pieces are at least one empty column apart: the pair never reads as its letters apart, nor
+    its letters apart as the pair."""
+    letters = pair_font("Wa")
+    touching = drawn("Warning", letters.letters)
+    apart = drawn("Warning", minimap.title_font().letters)
+    assert [gaps[0] for _, gaps in letters.readings(touching)] == [None]
+    assert None not in {gaps[0] for _, gaps in letters.readings(apart)}
+    assert letters.fitting(letters.readings(touching), ["Warning"]) == ["Warning"]
+    assert letters.fitting(letters.readings(apart), ["Warning"]) == ["Warning"]
+    assert pair_font("Wa", without="Wa").readings(apart) == []
+    assert pair_font(without="").readings(touching) == []
