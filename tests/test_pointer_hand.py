@@ -117,17 +117,22 @@ def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
     size = clean.shape[0]
     with browser_pictures(browser):
         assert pointer.hand_over(through_browser(clean) if browser else clean) is None
-        missed = []
+        missed, counts = [], []
         for y in range(-31, 32, step):
             for x in range(-31, 32, step):
                 top, left = MARGIN + y, MARGIN + x
                 pixels = pasted(clean, picture[..., :3], picture[..., 3] > 0, top, left)
-                found = pointer.hand_over(through_browser(pixels) if browser else pixels)
+                seen = through_browser(pixels) if browser else pixels
+                found = pointer.hand_over(seen)
                 if own_inside(name, top, left, size) >= 8:  # pointer.HAND_SEEN
                     pasted_shape = shape_at(name, top, left, size)
                     if found is None or (not browser and (pasted_shape & ~found).any()) or not (found & pasted_shape).any():
                         missed.append((x, y))
+                hand = None if found is None else found[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32]
+                counts.append((x, y, slots.count(seen[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32], hand=hand)))
         assert not missed, missed[:10]
+        assert not [c for c in counts if c[2] not in (None, 63)], [c for c in counts if c[2] not in (None, 63)][:10]
+        assert any(got == 63 for *_, got in counts)
 
 
 @pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
@@ -137,3 +142,44 @@ def test_nothing_is_found_in_the_kept_item_pictures(browser):
             picture = np.full((32 + 2 * MARGIN, 32 + 2 * MARGIN, 3), 221, np.uint8)
             picture[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32] = pictures.read(path)
             assert pointer.hand_over(through_browser(picture) if browser else picture) is None, path.name
+
+
+# The rule (`slots.count(..., hand=)`): the pasted form's own shape given, at every place over one slot, 1 pixel apart.
+
+THREE = ("open", "pointing", "closed")  # the forms swept over every count; the others over fewer, for the suite's time
+COUNTS = {False: (("13", "14", "17", "41", "63", "100", "552"), ("14", "63", "552")), True: (("14", "17", "63", "554"), ("554",))}
+
+
+def readings(name, text, browser, given=True):
+    """The count read with the form at every place over the slot, its shape over the slot given (widened by a pixel in a
+    browser's pictures), or not given."""
+    clean, picture = canvas(text), form(name)
+    size, found = clean.shape[0], []
+    with browser_pictures(browser):
+        for y in range(-31, 32):
+            for x in range(-31, 32):
+                top, left = MARGIN + y, MARGIN + x
+                pixels = pasted(clean, picture[..., :3], picture[..., 3] > 0, top, left)
+                seen = through_browser(pixels) if browser else pixels
+                shape = shape_at(name, top, left, size)
+                if browser:
+                    shape = cv2.dilate(shape.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+                hand = shape[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32] if given else None
+                found.append((x, y, slots.count(seen[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32], hand=hand)))
+    return found
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@pytest.mark.parametrize("name", FORMS)
+def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser):
+    many, few = COUNTS[browser]
+    for text in many if name in THREE else few:
+        found = readings(name, text, browser)
+        wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]
+        assert not wrong, (text, wrong[:10])
+        assert any(got == int(text) for *_, got in found), text
+
+
+def test_the_open_hand_was_read_short_without_its_shape():
+    """Without the hand's shape, the older colour checks alone read 14 as 1 under the open hand: the sweep above has force."""
+    assert any(got == 1 for *_, got in readings("open", "14", False, given=False))

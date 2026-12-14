@@ -52,7 +52,7 @@ from functools import cache
 
 import numpy as np
 
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
 from leafpeek.builtin.gain_messages import font, with_capital_i
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
@@ -266,8 +266,9 @@ def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     return text if text.endswith("...") or edge - last - 1 > TEXT_GAP else None
 
 
-def _row(window: np.ndarray, row: int) -> PlayerShopRow | str | None:
-    """A row's reading, "" past the last row, or None when it cannot be read for certain."""
+def _row(window: np.ndarray, row: int, over: np.ndarray | None = None) -> PlayerShopRow | str | None:
+    """A row's reading, "" past the last row, or None when it cannot be read for certain. `over`: where the pointer's hand is
+    over the window (`pointer.hand_over`), or None."""
     top = NAME_TOP + row * PITCH
     line, below = window[top:top + LINE, TEXT_X:TEXT_X + TEXT_WIDTH], window[top + PRICE_BELOW:top + PRICE_BELOW + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
     sold = bool((line == SOLD[1]).all(axis=-1).any())
@@ -281,7 +282,8 @@ def _row(window: np.ndarray, row: int) -> PlayerShopRow | str | None:
         return None
     full, item = named
     x, y = SLOT[0], SLOT[1] + row * PITCH
-    count = 0 if sold else slots.count(window[y:y + slots.SIZE, x:x + slots.SIZE])
+    hand = None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
+    count = 0 if sold else slots.count(window[y:y + slots.SIZE, x:x + slots.SIZE], hand=hand)
     if count is None:
         return None
     left, first, width, height = ROW_PLACE
@@ -305,8 +307,9 @@ def _seller(window: np.ndarray) -> str | None:
 
 def read_window(window: np.ndarray) -> PlayerShop:
     rows: list[PlayerShopRow | None] = []
+    over = pointer.hand_over(window)  # once for the window; each row's count gets its part
     for row in range(ROWS):
-        found = _row(window, row)
+        found = _row(window, row, over)
         if found == "":
             break
         rows.append(found or None)

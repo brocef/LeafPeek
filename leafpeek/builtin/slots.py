@@ -1,4 +1,8 @@
-"""An item's picture and count, as the inventory and shops draw them (measured on `auto-session-20261204-105026`)."""
+"""An item's picture and count, as the inventory and shops draw them (measured on `auto-session-20261204-105026`).
+
+A count partly under the mouse pointer's hand is left unread. The readers first find the hand by its pictures, once per window
+(`leafpeek.builtin.pointer`), and give each count the part of it over its slot; the colour checks below remain for covers that
+are no known form of the hand (one with something drawn over it, or one never recorded)."""
 
 from __future__ import annotations
 
@@ -134,8 +138,10 @@ def fingerprint(slot: np.ndarray) -> str:
     return hashlib.sha256(slot[2:18, 12:30].tobytes()).hexdigest()[:16]
 
 
-def count(slot: np.ndarray, left: int = 0, cooldown: bool = False) -> int | None:
-    """The number at the slot's bottom left, or None. `left` is where its outline begins. `cooldown`: under a cooldown's band."""
+def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndarray | None = None) -> int | None:
+    """The number at the slot's bottom left, or None. `left` is where its outline begins. `cooldown`: under a cooldown's band.
+    `hand`: where the pointer's hand is over the slot (a true/false mask of its size, from `pointer.hand_over` on the reader's
+    window), or None where it was not found; a count is not read when the hand reaches into the place after its last digit."""
     text, pen = "", left
     while True:
         for digit, (inside, outline) in _digits().items():
@@ -149,8 +155,9 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False) -> int | None
             after = slot[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + 8]
             if cooldown:  # the checks below look for the digits' own colours, which the band darkens: here any of the pointer hides one
                 hidden = hand_pixels(after) > 0  # (darkened digits' colours are too near items' own darkened colours to look for)
-            else:
-                hidden = _hand_hides(after) or _partly_hidden(slot, pen)
+            else:  # the hand found by its pictures first; the colour checks after it catch covers that are no known form
+                hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or _hand_hides(after) \
+                    or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
 
 
