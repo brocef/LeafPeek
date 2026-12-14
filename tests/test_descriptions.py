@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import cv2
 import numpy as np
 import pytest
@@ -129,6 +131,38 @@ def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
     assert len(d._dot().places(pixels)) == 1
     reading = read(pixels)
     assert (reading.value, reading.reason) == (None, "covered")
+
+
+def white_and_marks(kind):
+    """Pictures no game draws, in which the white line and the mark below it fit almost everywhere: every other row white and
+    the rest CAN; white rows with a CAN row 15 below them, every 16 to 20 rows; and the alternating rows again, but with the
+    white rows cut into pieces of exactly WIDTH, so that every part of a box fits, the jobs row included (all CAN), 1,725
+    times (no real picture holds more than two boxes, so so many are taken as nothing); and the alternating rows with only every
+    third pixel of the white rows white, so that a line's first pixel and both its ends fit at about 122,000 places."""
+    pixels = np.zeros((720, 1280, 3), np.uint8)
+    if kind == "striped":
+        y, k = 0, 0
+        while y + 15 < 720:
+            pixels[y], pixels[y + 15] = d.WHITE, d.CAN
+            y, k = y + 16 + k % 5, k + 1
+    else:
+        pixels[0::2], pixels[1::2] = d.WHITE, d.CAN
+        if kind == "cut":
+            pixels[0::2, d.WIDTH::d.WIDTH + 1] = 0
+        if kind == "sparse":
+            pixels[0::2, 1::3] = pixels[0::2, 2::3] = 0
+    pixels.flags.writeable = False  # as the engine gives it
+    return pixels
+
+
+@pytest.mark.parametrize("kind", ["alternating", "striped", "cut", "sparse"])
+def test_the_search_for_a_box_without_its_dot_stays_quick_on_any_picture(kind):
+    """Criterion 10 on pictures made to be slow: the limit is 5 ms per picture on real ones, so this bound is generous."""
+    pixels = white_and_marks(kind)
+    d._dot().places(pixels)  # as `locate` does first, which converts the picture once for both searches
+    start = time.perf_counter()
+    assert d._white_line_boxes(pixels) == []
+    assert time.perf_counter() - start < 0.05
 
 
 ALL = ("beginner", "warrior", "magician", "bowman", "thief")
