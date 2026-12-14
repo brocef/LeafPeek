@@ -3,10 +3,16 @@ what is learned can be told from what was there before."""
 
 from __future__ import annotations
 
+import argparse
+import json
+import shutil
+
 import numpy as np
 import pytest
 
+from leafpeek.engine import glyphs
 from leafpeek.engine.glyphs import Font, Glyph
+from leafpeek.frames import pictures
 from leafpeek.tools import description_font as df
 from leafpeek.tools.description_font import Clash, Line
 
@@ -164,3 +170,81 @@ def test_candidates():
     assert df.candidates("Earring Crit. Damage Scr...") == [f"Earring Crit. Damage Scroll: {tier}" for tier in
                                                             ("Chaos", "Greater", "Intermediate", "Lesser")]
     assert df.candidates("Iron Oreo") == [] and df.candidates("Zzz...") == []
+
+
+# The command, over samples drawn here (a sample is the name line's ink as a black-and-white picture, and its row's text and
+# candidates), with the templates folder and the committed crops pointed at folders of the test's own.
+
+
+@pytest.fixture
+def templates(tmp_path, monkeypatch):
+    folder = tmp_path / "templates"
+    shutil.copytree(glyphs.TEMPLATES, folder, ignore=shutil.ignore_patterns("*.png"))
+    (folder / "windows" / "bold14.json").unlink(missing_ok=True)
+    monkeypatch.setattr(glyphs, "TEMPLATES", folder)
+    monkeypatch.setattr(df, "FIXTURES", tmp_path / "fixtures")
+    glyphs.clear_caches()
+    yield folder
+    glyphs.clear_caches()
+
+
+def samples(folder, names):
+    folder.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(names):
+        pictures.write(folder / f"{i}.png", np.where(drawn(name)[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
+        (folder / f"{i}.json").write_text(json.dumps({"text": name, "candidates": [name], "time": "2026-12-13T00:00:00"}),
+                                          encoding="utf-8", newline="\n")
+    return folder
+
+
+def run(*argv):
+    parser = argparse.ArgumentParser()
+    df._arguments(parser)
+    return df._run(parser.parse_args(argv))
+
+
+def test_the_command_refuses_on_windows_without_a_font_set(templates, tmp_path, monkeypatch):
+    from leafpeek import platform
+
+    monkeypatch.setattr(platform, "here", lambda system=None: "windows")
+    with pytest.raises(SystemExit, match="--font-set"):
+        run(str(samples(tmp_path / "samples", NAMES)))
+    assert not (templates / "windows" / "bold14.json").exists()
+
+
+def test_a_dry_run_writes_nothing(templates, tmp_path, capsys):
+    assert run("--font-set", "windows", "--dry-run", str(samples(tmp_path / "samples", NAMES))) == 0
+    assert not (templates / "windows" / "bold14.json").exists()
+    out = capsys.readouterr().out
+    assert "taken: Iron Ore" in out and "letters:" in out
+
+
+def test_the_command_writes_the_overlay_with_every_letter_not_learned_left_out(templates, tmp_path, capsys):
+    assert run("--font-set", "windows", str(samples(tmp_path / "samples", NAMES))) == 0
+    overlay = json.loads((templates / "windows" / "bold14.json").read_text(encoding="utf-8"))
+    learned = twice_seen(NAMES)
+    assert " " in overlay["letters"] and set(overlay["letters"]) <= learned | {" "}  # one the same as the shared letter is not repeated
+    assert set(overlay["left_out"]) == set(SHARED.glyphs) - learned
+    font = Font.load("bold14", "windows")
+    assert set(font.glyphs) == learned | {" "}
+
+
+def test_a_run_that_takes_no_line_or_clashes_writes_nothing(templates, tmp_path, capsys):
+    assert run("--font-set", "windows", str(samples(tmp_path / "none", ["Iron Oreo"]))) == 1
+    other = Font({**TRUTH.glyphs, "r": Glyph(TRUTH.glyphs["r"].ink, TRUTH.glyphs["r"].before, TRUTH.glyphs["r"].after + 1)})
+    folder = samples(tmp_path / "clash", ["Iron Ore"])
+    pictures.write(folder / "9.png", np.where(drawn("Gold Ore", other)[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
+    (folder / "9.json").write_text(json.dumps({"text": "Gold Ore", "candidates": ["Gold Ore"]}), encoding="utf-8", newline="\n")
+    assert run("--font-set", "windows", str(folder)) == 1
+    assert not (templates / "windows" / "bold14.json").exists()
+    assert "'re'" in capsys.readouterr().out
+
+
+def test_the_committed_crops_are_always_read(templates, tmp_path, capsys):
+    crops = templates.parent / "fixtures" / "windows" / "bold14"
+    samples(crops, NAMES)
+    (crops / "names.json").write_text(json.dumps({f"{i}.png": name for i, name in enumerate(NAMES)}), encoding="utf-8", newline="\n")
+    for i in range(len(NAMES)):
+        (crops / f"{i}.json").unlink()
+    assert run("--font-set", "windows", "--dry-run") == 0
+    assert "taken: Iron Ore" in capsys.readouterr().out
