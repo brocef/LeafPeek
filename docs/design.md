@@ -1241,7 +1241,9 @@ artwork, so it never depends on the font set.
   kept pictures) took 6 lines and learned 20 letters (`. : C D E S a c d e g h i l m n o r s t`), enough for 51 table names
   by their letters and 23 with every pair of neighbours placed; the space's width is not settled by them (every word there
   begins with a capital never seen inside a word), so the Mac's 4 is kept, which reads the seen word gaps alike. More come
-  from samples kept in play (section 12.5).
+  from samples kept in play (section 12.5). The second run (2026-12-14, from the owner's first samples kept in play) took
+  6 more lines and learned F, L, M, b and p: 25 letters, enough for 148 table names by their letters
+  (work item 2026-12-14-windows-bold-letters-learn-f-l-m-b-and-p-from-the-name-samples-kept-in-play).
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title
