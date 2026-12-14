@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from leafpeek.plugin import Button, Event, State, Value
+from conftest import make_window
+from leafpeek.builtin import status_bar
+from leafpeek.engine.helping import Running
+from leafpeek.engine.state import GameState
+from leafpeek.extend import Reading
+from leafpeek.plugin import Area, Button, Event, State, Value
 from leafpeek.plugins.progression_tracker import main
 from leafpeek.plugins.progression_tracker.main import Tracker
 
@@ -18,9 +23,10 @@ class Player:
         self.tracker, self.time = Tracker(), 1000.0
         self.tracker.open(folder)
         self.values = {"exp": Value(20_000, 0.0, True), "exp_percent": Value(20.0, 0.0, True)}
+        self.areas = {}  # why each reader read nothing in the last picture, as the host sends it
 
     def rows(self):
-        return self.tracker.rows(State(self.time, self.values, {}))
+        return self.tracker.rows(State(self.time, self.values, self.areas))
 
     def text(self):
         return "\n".join(" ".join(p.text if isinstance(p, Button) else p for p in row.parts) for row in self.rows())
@@ -407,3 +413,221 @@ def test_a_kept_session_from_before_game_ids_is_still_read(tmp_path):
     player = Player(tmp_path)
     assert player.tracker.session is not None and player.tracker.session.ids == {}
     assert player.tracker.session.items == {"Snail Shell": 2}
+
+
+# The panel says why EXP is not counted while the level is not read
+# (2026-12-14-progression-tracker-says-why-it-counts-no-exp-when-the-level-is-not-read-instead-of-showing-0-gained).
+
+NOT_COUNTED, WAITS = "EXP not counted: level not read", "EXP waits: level not read"
+
+
+def area(reason=""):
+    return Area(0, 0, 1, 1, reason, 1)
+
+
+def bar(exp="", level="unreadable"):
+    """The two areas as the host sends them; a reason of None leaves that area out."""
+    return {name: area(reason) for name, reason in (("exp_text", exp), ("level_badge", level)) if reason is not None}
+
+
+def line(player):
+    """The red line under EXP gained, or None. It must be the row right after EXP gained, and the only such row."""
+    rows = [(" ".join(p.text if isinstance(p, Button) else p for p in row.parts), row.colour) for row in player.rows()]
+    found = [n for n, (text, _) in enumerate(rows) if text in (NOT_COUNTED, WAITS)]
+    if not found:
+        return None
+    assert len(found) == 1 and rows[found[0] - 1][0].startswith("EXP gained") and rows[found[0]][1] == "#ff5050"
+    return rows[found[0]][0]
+
+
+def begin(player, values=None, **areas):
+    """Starts a session and makes the first drawing with these areas. Returns its time."""
+    player.press("Start session")
+    player.values, player.areas = {} if values is None else values, bar(**areas)
+    start = player.time
+    assert line(player) is None
+    return start
+
+
+ACCEPTED = {"level": Value(48, 500.0, False), "exp": Value(20_000, 500.0, True), "exp_percent": Value(20.0, 500.0, True)}
+
+
+def test_the_level_never_read_says_exp_is_not_counted(player):
+    """Criterion 1."""
+    start = begin(player)
+    player.time = start + 4.9
+    assert line(player) is None
+    player.time = start + 5.0
+    assert line(player) == NOT_COUNTED
+
+
+def test_the_level_read_before_says_exp_waits(player):
+    """Criterion 2: the accepted EXP is not refreshed, but it may be counted in one lump later."""
+    start = begin(player, dict(ACCEPTED))
+    player.time = start + 4.9
+    assert line(player) is None
+    for seconds in (5.0, 8.0, 20.0):
+        player.time = start + seconds
+        assert line(player) == WAITS
+
+
+def test_no_line_while_the_level_is_worked_out_without_being_read(player):
+    """Criterion 3: the completion rule refreshes the accepted EXP at every reading."""
+    start = begin(player, dict(ACCEPTED))
+    for n in range(41):
+        player.time = start + n / 2
+        player.values = {**ACCEPTED, "exp": Value(20_000 + n, player.time, True)}
+        assert line(player) is None
+
+
+@pytest.mark.parametrize("case", ["level_read", "no_badge", "no_exp", "exp_unread", "paused", "ended", "no_session"])
+def test_no_line_when(player, case):
+    """Criterion 4, each over 20 seconds with everything else as in criterion 1."""
+    areas = {"level_read": bar(level=""), "no_badge": bar(level=None), "no_exp": bar(exp=None), "exp_unread": bar(exp="covered")}
+    if case != "no_session":
+        player.press("Start session")
+    player.values, player.areas = {}, areas.get(case, bar())
+    if case in ("paused", "ended"):
+        player.press({"paused": "Pause", "ended": "End"}[case])
+    start = player.time
+    for n in range(41):
+        player.time = start + n / 2
+        assert line(player) is None
+
+
+def test_the_line_goes_at_once_and_comes_back_after_another_five_seconds(player):
+    """Criterion 5."""
+    start = begin(player)
+    player.time = start + 5.0
+    assert line(player) == NOT_COUNTED
+    player.time, player.areas = start + 5.5, bar(level="")
+    assert line(player) is None
+    player.areas = bar()
+    for seconds in (6.0, 10.9):
+        player.time = start + seconds
+        assert line(player) is None
+    player.time = start + 11.0
+    assert line(player) == NOT_COUNTED
+
+
+def draw_every_quarter(player, start, first, last, **areas):
+    """Drawings four a second from `first` to `last` seconds after `start`, with these areas."""
+    player.areas = bar(**areas)
+    for quarter in range(int(first * 4), int(last * 4) + 1):
+        player.time = start + quarter / 4
+        line(player)
+
+
+def test_one_picture_with_the_exp_unread_does_not_restart_or_hide_the_line(player):
+    """Criterion 5a: the EXP may go unread for up to 1 second."""
+    start = begin(player)
+    draw_every_quarter(player, start, 0.25, 2.75)
+    draw_every_quarter(player, start, 3.0, 3.0, exp="covered")
+    draw_every_quarter(player, start, 3.25, 4.75)
+    player.time = start + 4.9
+    assert line(player) is None
+    player.time = start + 5.0
+    assert line(player) == NOT_COUNTED
+    for seconds in (5.5, 6.0):  # the EXP last read at 5.0
+        player.time, player.areas = start + seconds, bar(exp="covered")
+        assert line(player) == NOT_COUNTED
+    player.time = start + 6.1
+    assert line(player) is None
+    player.time, player.areas = start + 6.5, bar()
+    assert line(player) is None
+    player.time = start + 11.4
+    assert line(player) is None
+    player.time = start + 11.5
+    assert line(player) == NOT_COUNTED
+
+
+def test_the_status_bar_out_of_sight_for_a_moment_keeps_the_line(player):
+    """Criterion 5a: a picture in which the status bar is not found at all has neither area."""
+    start = begin(player)
+    player.time = start + 5.0
+    assert line(player) == NOT_COUNTED
+    player.time, player.areas = start + 5.25, {}
+    assert line(player) == NOT_COUNTED
+    player.time, player.areas = start + 5.5, bar()
+    assert line(player) == NOT_COUNTED
+
+
+def test_a_refreshed_exp_or_a_level_read_hides_the_line_at_once(player):
+    """Criterion 5a: only the EXP has the allowance."""
+    start = begin(player, dict(ACCEPTED))
+    player.time = start + 5.0
+    assert line(player) == WAITS
+    player.time, player.values = start + 5.25, {**ACCEPTED, "exp": Value(20_100, start + 5.25, True)}
+    assert line(player) is None
+    player.time = start + 10.25
+    assert line(player) == WAITS
+    player.time, player.areas = start + 10.5, bar(exp="covered", level="")
+    assert line(player) is None
+
+
+def test_a_stretch_begins_only_where_the_exp_reads(player):
+    """Criterion 5a: EXP counted in a picture without the EXP ends the stretch, and the next begins at the next reading."""
+    start = begin(player, dict(ACCEPTED))
+    player.time = start + 5.0
+    assert line(player) == WAITS
+    refreshed = {**ACCEPTED, "exp": Value(20_100, start + 5.25, True)}
+    player.time, player.areas, player.values = start + 5.25, bar(exp="covered"), refreshed
+    assert line(player) is None
+    player.time, player.areas = start + 5.5, bar()
+    assert line(player) is None
+    player.time = start + 10.4
+    assert line(player) is None
+    player.time = start + 10.5
+    assert line(player) == WAITS
+
+
+def test_the_line_changes_nothing_else(tmp_path):
+    """Criterion 6: in criteria 1 and 2 the EXP gained row and the data are as they would be without the line."""
+    for case, values in enumerate(({}, dict(ACCEPTED))):
+        for name in ("shown", "plain"):
+            (tmp_path / f"{name}{case}").mkdir()
+        shown, plain = Player(tmp_path / f"shown{case}"), Player(tmp_path / f"plain{case}")
+        shown.areas = bar()
+        for one in (shown, plain):
+            one.press("Start session")
+            one.values = dict(values)
+            one.rows()  # the stretch begins
+            one.after(1, exp=300)
+            one.time += 5
+        assert line(shown) is not None and line(plain) is None
+        gained = [next(t for t in one.text().splitlines() if t.startswith("EXP gained")) for one in (shown, plain)]
+        assert gained[0] == gained[1] == "EXP gained              300"
+        assert shown.tracker.data() == plain.tracker.data()
+
+
+@pytest.mark.parametrize("level_read", ["never", "always", "first"])
+def test_through_the_real_game_state(player, level_read):
+    """Criterion 7: readings go through the real game state and the EXP progress helper. The EXP percentage rises with the
+    EXP, so the EXP the level needs stays the same, as in play, and the completion rule can stand in for the level."""
+    game, window = GameState([status_bar.EXTENSION]), make_window(1366, 768)
+    helpers = Running(game, ["exp_progress"])
+    player.press("Start session")
+    start = player.time + 1
+    shown = []
+    for n, seconds in enumerate((0, 1, 2, 3, 4, 4.9, 5.0, 6, 7, 8, 9, 10, 11)):
+        t = start + seconds
+        read = level_read == "always" or level_read == "first" and n == 0
+        readings = {"level": Reading.of(48) if read else Reading.none("unreadable"), "exp": Reading.of(100_000 + 1000 * n),
+                    "exp_percent": Reading.of(round(10 + 0.1 * n, 2)), "exp_format": Reading.of("number_and_percent"),
+                    "character_name": Reading.of("Snow")}
+        for e in helpers.run(t, game.observe(t, window, readings)):
+            if e.kind == "exp_progress":
+                player.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))
+        player.time, player.values = t, {n: Value(a.value, a.read_at, a.visible) for n, a in game.snapshot().items()}
+        player.areas = bar(level="" if read else "unreadable")
+        shown.append((seconds, line(player)))
+    gained = player.tracker.session.exp
+    if level_read == "never":
+        assert shown == [(s, NOT_COUNTED if s >= 5 else None) for s, _ in shown] and gained == 0
+    else:
+        assert all(text is None for _, text in shown) and gained == 12_000
+
+
+def test_the_area_names_are_the_readers_names():
+    """Criterion 7a."""
+    assert (main.LEVEL_AREA, main.EXP_AREA) == (status_bar.Level.name, status_bar.Exp.name)

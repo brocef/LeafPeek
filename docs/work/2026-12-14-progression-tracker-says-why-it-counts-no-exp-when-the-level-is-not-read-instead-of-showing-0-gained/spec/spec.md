@@ -105,11 +105,13 @@ true line to a longer guess)**.
   had at the stretch's first drawing.
 - A stretch begins only at a drawing where the EXP reads. Once it has begun, the EXP may fail to read for up to **1
   second** (`exp_text` missing or with a reason) without ending it: a single bad picture of the EXP neither restarts the
-  5 seconds nor hides a line that shows (decided, after review round 1). After more than 1 second without the EXP read,
-  the stretch ends and the line hides.
-- The stretch ends at once whenever any other condition fails: the level badge reads (or is missing), the accepted EXP is
-  refreshed (a new `read_at`; the completion rule standing in for the level refreshes it at every accepted or equal
-  reading), or the session stops running.
+  5 seconds nor hides a line that shows (decided, after review round 1). A picture in which the status bar is not found
+  at all has neither area, and counts as such a picture too (decided in implement: it is the commonest single bad
+  picture). After more than 1 second without the EXP read, the stretch ends and the line hides.
+- The stretch ends at once whenever any other condition fails: the level badge reads, the level badge is missing while
+  the EXP reads, the accepted EXP is refreshed (a new `read_at`; the completion rule standing in for the level refreshes
+  it at every accepted or equal reading; in a picture without the EXP the next stretch begins only at the next picture
+  where it reads), or the session stops running.
 - The line shows once the stretch has lasted at least **5 seconds** by `state.time` (decided: the same wait the host uses
   before it records a level as unread, `diagnostics.py:20`; the mouse pointer may rest on the badge for a moment, and a
   held unusual change keeps `read_at` still for up to 3 observations, `state.py:20`).
@@ -148,8 +150,10 @@ whose colour is `#ff5050`. Times are set directly to the stretch's first drawing
 5a. **One bad EXP picture.** In case 1: a drawing at 3 seconds with `exp_text`'s reason non-empty does not restart the
    stretch (the line shows at 5.0 seconds); once the line shows, drawings with `exp_text` unread up to 1 second after the
    last drawing where it read keep it shown; a drawing more than 1 second after that hides it, and when the EXP reads
-   again the line shows only 5.0 seconds later. A drawing with the level badge read, or with a new `exp.read_at` (case 2),
-   still hides the line at once.
+   again the line shows only 5.0 seconds later. A drawing with neither area (the status bar not found) is treated as one
+   with the EXP unread. A drawing with the level badge read, or with a new `exp.read_at` (case 2), still hides the line
+   at once; a new `exp.read_at` in a drawing without the EXP starts the next stretch only at the next drawing where the
+   EXP reads.
 6. **Nothing else changes.** Every test in `tests/test_progression_tracker.py` that exists before this change passes
    unchanged, and in criteria 1 and 2 the `EXP gained` row and `data()` are the same as they would be without the line.
 7. **Through the real game state.** A test feeds `GameState([status_bar.EXTENSION])` and the `ExpProgress` helper frames
