@@ -7,7 +7,11 @@ The scrolled-item price item pairs a description with the shop row under the mou
 too, measured from the box's top: a description whose item names the player who made or first owned it has a line above
 the name, its box begins `OWNER` (24) rows higher, and the point is that much higher than the name alone gives. In this
 capture the row below sells the same item at another price, so the uncorrected point would name the wrong price had the
-pointer rested a few rows lower. Plan step 7's `hovered_point` must give the point these tests take."""
+pointer rested a few rows lower.
+
+The reader does not tell whether a box has that line; the verdict checks both points the pointer can be on, the lower one
+from the name alone and the higher one `OWNER` rows above it, and gives a price only when they agree (spec decision 1,
+"The two-point check"). Plan step 7's `hovered_points` must give the two points these tests take."""
 
 from __future__ import annotations
 
@@ -93,3 +97,19 @@ def test_the_point_taken_from_the_name_alone_is_24_rows_low_near_the_next_row_of
     _, readings, areas = read()
     x, y = name_corner(areas, readings["descriptions"].value[0])
     assert row_at(areas, x + d.DOT_AT[0] + d.HOVERED[0], y + d.DOT_AT[1] + d.HOVERED[1]) == (0, 5 + d.OWNER)
+
+
+def test_both_points_fall_in_row_0_and_with_the_box_18_rows_lower_in_rows_0_and_1_away_from_the_boundaries():
+    """Criterion 8 (a) and (b): as captured, both points are in row 0 (priced 999,999); moved 18 rows lower they fall in
+    rows 0 and 1, which sell the item at different prices, and neither is within 4 pixels of a row's top or bottom, so only
+    the disagreement of the two prices can refuse it."""
+    _, readings, areas = read()
+    x, y = name_corner(areas, readings["descriptions"].value[0])
+    lower = (x + d.DOT_AT[0] + d.HOVERED[0], y + d.DOT_AT[1] + d.HOVERED[1])
+    higher = (lower[0], lower[1] - d.OWNER)
+    height = player_shop.ROW_PLACE[3]
+    assert [row_at(areas, *point) for point in (higher, lower)] == [(0, 5), (0, 29)]
+    assert height - 29 == 7 and player_shop.PITCH - 29 == 11  # the lower point: 7 rows above row 0's bottom, 11 above row 1's top
+    moved = [row_at(areas, px, py + 18) for px, py in (higher, lower)]
+    assert moved == [(0, 23), (1, 7)]
+    assert all(4 < into < height - 4 for _, into in moved)

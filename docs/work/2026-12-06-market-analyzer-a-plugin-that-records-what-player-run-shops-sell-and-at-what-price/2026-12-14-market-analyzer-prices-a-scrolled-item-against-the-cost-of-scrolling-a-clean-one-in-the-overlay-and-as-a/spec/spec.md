@@ -13,10 +13,16 @@ every OSMS file the update reads, ties all three tables together (decision 3).
 
 Answered by the owner's Mac captures of the collection task `tasks/scrolled-item-hover.yaml` (2026-12-14; each capture
 is described in the comment of that day): the hovered point holds on the Mac but is measured from the box's top, and a
-line naming the item's maker or first owner moves the name 24 rows down, so the reader reports that line
-(decision 1, criterion 8); the game writes "Critical Rate" and "Critical Damage" in full, and Magic Attack as expected
+line naming the item's maker or first owner moves the name 24 rows down (decision 1, criterion 8); the game writes "Critical Rate" and "Critical Damage" in full, and Magic Attack as expected
 (decision 3); the scroll bar is always under the description, so the verdict uses only rows read in the same picture
 (decision 1). Speed and Jump were not seen: no shoes were for sale.
+
+Revised after review round 3 (the adversarial spec review of decision 1, criterion 8 and plan step 7, 2026-12-14; its
+verdict and the decision taken are in the comment of that day): the colour rule that read the owner's line
+(`Description.owner_line`) is dropped, since it needed rows the reader's area does not hold and could be wrong both ways
+unnoticed; in its place the verdict checks both points the pointer can be on, with and without the line, and gives a
+price only when they agree (decision 1). Criterion 8's cases are rewritten so that each fails if that check is wrong, and
+one question the review raised is open (Open questions).
 
 ## Capability changes
 
@@ -140,22 +146,58 @@ name. Some items carry a line above their name naming the player who made or fir
 with a white "'s"); the box then begins 24 rows higher (`descriptions.OWNER`): its top is 13 rows above the name's top
 without that line and 37 with it. With that line the point is 6 columns left of and 60 rows above the place's corner. Three
 of the six captures that showed a whole box had the line (Blue Arten, Dark Cleave, Work Gloves): the point taken from the
-name alone fell 24 rows too low, in Work Gloves on the next row (Blade of Harmony), and in Blue Arten 6 rows above the next
-row, which sold the same item at another price (999,999 above, 269,999 below), so a pointer resting a little lower would
-have named the wrong asking price, which neither the name check nor the 4-pixel boundary guard below catches. So:
+name alone fell 24 rows too low. In Work Gloves it fell on the next row (Blade of Harmony). In Blue Arten it stayed in the
+first row, 7 rows above that row's bottom and 11 above the second row's top, and the second row sold the same item at
+another price (999,999 above, 269,999 below); so a pointer resting a little lower would have named the wrong asking
+price, which neither the name check nor the 4-pixel boundary guard below catches.
 
-- The descriptions reader gives each description a new field `Description.owner_line: bool | None`: True when the
-  box's colour (`_tinted`) runs up to 37 rows above the name's top in at least two of the columns 30, 60, ..., 210 to the
-  right of the place's corner (the owner's name is centred and short, so most of those columns are clear of it, and the
-  pointer's hand lies left of column 30), and there is orange (`ORANGE`) ink in the rows 24 to 15 above the name inside the
-  box; False when the box's colour ends 13 rows above the name in at least two of those columns and none reaches 37; None
-  otherwise (the two tests disagree, or scenery hides the box's top). The point is then 36 rows above the place's corner,
-  or 60 with the line, and a description with `owner_line` None gets no verdict. On the six captures with a whole box the
-  rule gives False for the three without the line (every column ends 13 rows up, no orange) and True for the three with
-  it (five of the seven columns reach 37 rows up, the two under the owner's name end at 16 to 18; orange present).
-- The same fault is in `descriptions._name_line`, which pairs a description with a row for learning letters (an item
-  with the line pairs with the row 24 rows below the pointer); it is not changed here and needs its own change, since it
-  decides which letters are learned.
+**The two-point check.** The reader cannot yet tell reliably whether a box has the owner's line (see "Dropped" below), so
+the verdict does not try to. It works out both points the pointer can be on, in the shop's interface pixels:
+
+- the **lower point**, from the name alone, as if there were no owner's line: 6 columns left of and 36 rows above the
+  place's corner (`place + DOT_AT + HOVERED`);
+- the **higher point**, as if there were the line: the same column, `OWNER` (24) rows higher, 60 rows above the corner.
+
+The pointer is on exactly one of them, and on a shop row (a description shows only while the pointer is on an item, and
+`HOVERED` holds to the pixel). Each point is then **on a matching row** (a row place whose row is read now, or remembered
+under the strict key below, and is for sale, an Equip row, and named the description's name or a "..."-shortened
+beginning of it), **on another row** (a row read in the same way that does not match: another name, sold, or not Equip),
+**on an unread row** (one of the shop's row places whose row is not read now and not usable from the memory), or **on no
+row** (between two row places, or outside the list). A point on another row, or on no row, cannot be the pointer's, since
+the description names the hovered item; so:
+
+- **A verdict** when both points are on the same matching row; or when exactly one is on a matching row and the other is
+  on another row or on no row; or when both are on matching rows, different ones, at the same asking price. The asking
+  price is that row's (or that shared) price.
+- **No verdict** in every other case: both on matching rows at different prices; either point on an unread row; neither
+  on a matching row; or either point near a row boundary (the 4-pixel check below, applied to each point).
+
+On the Blue Arten crop both points are in the first row (the higher one 5 rows below its top, at the hand's fingertip; the
+lower one 29 rows below), so the verdict uses 999,999 whichever point is the pointer's. Had the box been about 18 rows
+lower, the points would fall in the first and second rows at different prices and there would be no verdict, which is the
+right answer when the line cannot be told: the price under the pointer is unknown.
+
+**The cost.** Fewer verdicts when rows of the same name at different prices sit next to each other. For an item without
+the line, a pointer resting in the upper two thirds of its row (less than 24 rows below the row's top) puts the higher
+point on the row above, or between rows; for an item with the line, a pointer more than 11 rows below its row's top puts
+the lower point on the row below, or between rows. If that neighbouring row has the same name at another price, or is
+unread (the box often covers the right ends of the rows below the pointer), there is no verdict. A missed verdict shows
+nothing; a wrong one names the wrong asking price, so the cost is taken.
+
+**Dropped: a colour rule for the owner's line.** The previous revision had the descriptions reader report the line as a
+field `Description.owner_line`, from the box's colour reaching 37 rows above the name and orange ink in the line's rows.
+The spec review of 2026-12-14 (round 3, in the comment of that day) showed it cannot work as written and fails the wrong
+way: the reader's area begins at the name's top, so the rows above the name, which the rule needs, are not in the array
+it reads, and a negative index there would quietly read rows from the array's bottom; its default False claimed "no line"
+whenever the reader was unsure; and a wrong True could come from the shop window's own dark blue, which lies inside the
+box's colour range (`TINTED`), together with any orange in the scenery, with nothing to catch it. The two-point check
+needs no pixels above the name and no reading of the line, so `owner_line` and any change to the reader's area are
+dropped.
+
+The same fault is in `descriptions._name_line`, which pairs a description with a row for learning letters (an item with
+the line pairs with the row 24 rows below the pointer); it is not changed here. It has its own item
+(`docs/work/2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the/`),
+since it decides which letters are learned.
 
 Pairing uses the same guards as `descriptions._name_line`, the code that already pairs a description with a row for
 learning letters:
@@ -168,10 +210,10 @@ learning letters:
   `engine/analysis.py:35-38`), so wherever a box can come near the picture's edge the area's edge is the picture's; an
   area that is not cut is 480 x 380 interface pixels from the box's corner, wider than any box. A description with
   `at_edge` gets no verdict.
-- **Exactly one row.** Of `player_shop`'s rows, as the deal labels already merge them with the rows remembered while the
-  mouse covers them (`covered.remember`, `main.py:165`), exactly one must hold the point (rows are 36 pixels tall with 4
-  between them, `player_shop.ROW_PLACE`, `PITCH`); none or several gives no verdict. It must be for sale, an Equip row, and
-  its name the description's name or a cut-short beginning of it.
+- **The rows the two points are checked against.** `player_shop`'s rows, as the deal labels already merge them with the
+  rows remembered while the mouse covers them (`covered.remember`, `main.py:165`), limited by the strict key below; each
+  row place is 36 pixels tall with 4 between places (`player_shop.ROW_PLACE`, `PITCH`). The two-point check above decides
+  from them.
 - **A remembered row only under a strict key.** A merged row may be one remembered from an earlier picture rather than read
   in this one (`covered.remember` marks it so). The plugin calls `remember` with `unknown_differs=True`, but its
   `_same_key` still takes None and None as the same (`leafpeek/helpers/covered.py:65-68`), so when the scroll bar is
@@ -182,8 +224,8 @@ learning letters:
   `first_row_visible`, `last_row_visible` and `scroll_position` each read (not None) in this picture and in the memory,
   and equal, and the seller the same (the key's seller is never None, since the plugin gives no labels without one; it may
   come from the open visit while the seller is covered, which is fine, because the seller does not say where the list is).
-  Otherwise the verdict uses only rows read in this picture: a hovered row not read now gives no verdict, and for the
-  boundary check below a place next to the paired row that is not read now counts as one whose name fits. The row labels
+  Otherwise the verdict uses only rows read in this picture: a point on a row place not read now is on an unread row and
+  gives no verdict, and so does an unread place in the boundary check below. The row labels
   keep the module's present rule; this is the verdict's own, since a wrong price here names a deal.
   In practice the key is never wholly read while a description shows: the box begins 6 columns right of the point, so
   it lies over the scroll bar (right of the rows) from the pointer's row down, and the bar was unread
@@ -193,12 +235,14 @@ learning letters:
   captures 4, 6 and 7, leaves the row readable. The box also covers the right ends of the rows below the pointer, so
   those are often unread, and near their boundary the check below then gives no verdict. Both fail safe; qa is told
   where to rest the pointer.
-- **Near a row's boundary.** When the shop has another for-sale row whose name also fits the description, and the point
-  is within 4 interface pixels of the paired row's top or bottom, there is no verdict: an offset a few pixels off, on the
-  Mac for example, would put the point on the neighbour at another price.
+- **Near a row's boundary**, checked for each of the two points. When two row places lie within 4 interface pixels of
+  the point (the place holding it and its neighbour across the near edge, or, for a point between two places, both of
+  them), and one of them is a matching row while the other is a matching row too or is unread, there is no verdict,
+  whatever the two prices: an offset a few pixels off would put the point on the neighbour, perhaps at another price.
 
 The description follows the pointer one picture late (design section 9), so a verdict is shown only once two drawings in
-a row pair the same description with the same row; the first shows nothing.
+a row pair the same description with the same rows (the row or rows the two-point check priced it from); the first shows
+nothing.
 
 **Windows meanwhile.** There the description comes with `equipment` None, so the Market Analyzer draws no verdict. Its
 panel says "Can't price <name>: its stats were not read" once per item name in a run (the first hover), not at every
@@ -574,19 +618,31 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
    listings at 11,000, 12,000 and 13,000 and scrolled ones at 500,000 and 2,000,000 (five shops), it is 12,000.
 8. No verdict is drawn when: the description's equipment is None; it is `at_edge` (a box pushed against the picture's
    right or bottom edge, built from the fixture pictures the edge guard's tests use); a stat's `total - added` differs from
-   the table; no row, or more than one, holds the point; the row under the mouse has another name, is sold or is not Equip;
-   the shop has a second for-sale row of the same name and the point is within 4 pixels of the paired row's top or bottom
-   (a duplicate name at a different price); the item is clean; or the shop is the player's own. With the duplicate row
-   present and the point in the middle of the hovered row, the verdict uses the hovered row's asking price, not the other's.
+   the table; neither point is on a matching row (the row under the mouse has another name, is sold or is not Equip, or
+   there is no row there); the shop has a second for-sale row of the same name next to the paired row and the point is
+   within 4 pixels of their shared boundary (a duplicate name at a different price, the lower point 2 pixels above the
+   hovered row's bottom); the item is clean; or the shop is the player's own. With the duplicate row present and the lower
+   point in the middle of the hovered row, the verdict uses the hovered row's asking price, not the other's.
    With `equipment` None, the panel's "its stats were not read" appears on the first hover of a name and not on the second.
    Codex's case of decision 1: rows S, S, S, S, S, T all read (S and T one name, at 100,000 and 4,000,000), then the list
    scrolled to S, S, S, S, T, T with rows 1 to 5 covered and the scroll bar unread in both pictures, the pointer on row 5:
    no verdict (row 5 is remembered and the key is not wholly read); the same with the scroll bar read and unchanged in
    both pictures and the list not scrolled uses the remembered row's price.
-   The owner's line (decision 1): on the committed crops of the Mac capture `scrolled-item-hover-4`
-   (`tests/fixtures/scroll-price/`, Blue Arten (+2) with the line, its two first rows Blue Arten at 999,999 and 269,999,
-   the pointer on the first), the reader gives `owner_line` True and the verdict pairs the first row and uses 999,999; a
-   generated description whose `owner_line` is None gets no verdict.
+   The two-point check (decision 1). Each case below fails if the check is wrong:
+   (a) the committed crops of the Mac capture `scrolled-item-hover-4` as they are (`tests/fixtures/scroll-price/`, Blue
+   Arten (+2) with the owner's line, its two first rows Blue Arten at 999,999 and 269,999, both points in the first row):
+   the verdict uses 999,999;
+   (b) the same reading with the description 18 rows lower (its place moved down 18 rows, as if the box had been pasted
+   18 rows lower), so the higher point falls in the first row and the lower one in the second, at different prices: no
+   verdict;
+   (c) a generated shop with no owner's line in the description, rows k-1 and k both selling its name, at different
+   prices, and the lower point 10 rows below row k's top (the higher one then on row k-1): no verdict;
+   (d) the same as (c) with the two rows at the same price: the verdict, at that price;
+   (e) the same as (c) with row k-1 selling another name: the verdict, at row k's price;
+   (f) the same as (e) with row k-1's place unread: no verdict.
+   The duplicate-row cases above put the duplicate on the row below the hovered one, with the row above selling another
+   name (or the hovered row first), so that only the point's distance from the boundary decides them. In Codex's case the
+   point is 30 rows below row 5's top, so both points are on row 5.
 9. `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999` on a temporary data folder with those prices
    prints the lines of decision 7 and exits 0; with a scroll's listings removed it lists that scroll, prints no cost and
    exits 1; with `--stats FOO+1` it exits 2 and lists the stat names. After every run, the database's folder holds the
@@ -600,6 +656,16 @@ scrolls" only when something was added beyond the roll, and otherwise nothing.
 11. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` (exit 0) and `tcw validate` pass.
 12. In play on the Mac (qa), hovering a scrolled item in another player's shop shows the verdict below its description,
     or which prices are missing.
+
+## Open questions
+
+- **Two boxes, one with the owner's line.** When the hovered item's description and the worn item's are shown side by
+  side and only one carries the owner's line, are the two boxes' tops aligned (so their names are 24 rows apart) or
+  their names? The review of round 3 raised it and no capture shows it. The verdict's two points do not depend on it, since
+  both come from the hovered description's own name, but the reader decides which box is the hovered one from where the
+  boxes are (`_line_left` already allows a name up to `OWNER` rows lower in the box beside). A capture of a hovered item
+  with the line beside a worn item without it, or the other way round, would settle it. Until then a wrong choice of box
+  is caught by the name check, except when the worn item has the hovered item's name.
 
 ## Risks
 
@@ -621,9 +687,14 @@ it, except a clean price taken from a joke listing. This is why a price below th
 Other risks:
 
 - **The hovered point on the Mac.** Checked with the owner's captures (decision 1): `HOVERED` holds to the pixel on the
-  Mac, measured from the box's top, and an owner's line above the name moves the name 24 rows down. A wrong reading of
-  `owner_line` would put the point 24 rows off, so an unsure reading gives no verdict; the name must match, a pushed box
-  is refused, and a point near a boundary with a second row of the same name is refused.
+  Mac, measured from the box's top, and an owner's line above the name moves the name 24 rows down. The line is not read;
+  both points it allows are checked, and a price is given only when they agree, so the line cannot name the wrong row's
+  price. The name must match, a pushed box is refused, and a point near a boundary with a second row of the same name, or
+  an unread one, is refused.
+- **Fewer verdicts beside duplicates.** The two-point check gives no verdict when the second point falls on a neighbouring
+  row of the same name at another price, or on an unread row (decision 1, "The cost"). For an item without the line this
+  happens whenever the pointer rests in the upper two thirds of its row, and the rows below the pointer are often unread
+  under the box. qa may see verdicts missing in shops that list one item several times; that is expected.
 - **Two stat names not yet seen** in an equipment description, Speed and Jump (decision 3), fail closed: no shoes were
   for sale in the shops captured.
 - **Order of three items.** The icon item (branch `scroll-icon`, which names cut-short scroll rows and was measured on

@@ -1,7 +1,8 @@
 # Plan: Market Analyzer prices a scrolled item against the cost of scrolling a clean one
 
 Revised after review round 1 with the spec (`comments/20261214T142409Z.md`), and again after round 2
-(`comments/20261214T145934Z.md`: steps 2, 3, 4, 5, 6, 7 and 8). The spec's decisions are numbered D1 to D8
+(`comments/20261214T145934Z.md`: steps 2, 3, 4, 5, 6, 7 and 8), and step 7 again after the spec review of D1 and C8
+(round 3, the comment of 2026-12-14 that records it: the two-point check replaces the owner's-line colour rule). The spec's decisions are numbered D1 to D8
 and its acceptance criteria C1 to C12. Each step leaves `.venv/bin/pytest`
 passing. The tables come first, since everything reads them; the solver next, alone and pure, so its exactness is settled
 before anything depends on it; then the verdict built on both; then the two places that show it, the command before the
@@ -219,27 +220,31 @@ caller gives it the item's description fields and two price functions.
 ## Step 7: the verdict on the game (D1, D6, D7; C6, C7, C8, C10)
 
 - `leafpeek/builtin/descriptions.py`:
-  - `Description.owner_line: bool | None = False`, set by `DescriptionReader.read` with D1's rule (the box's colour up the
-    columns 30, 60, ..., 210 right of the place's corner, 13 or 37 rows above the name's top, and orange ink in the rows 24
-    to 15 above the name; None when unsure). Constants `TOP = 13` (the box's top above the name without the line) and the
-    existing `OWNER = 24`.
-  - `hovered_point(description) -> tuple[int, int] | None`, the point the mouse is on:
-    `(place[0] + DOT_AT[0] + HOVERED[0], place[1] + DOT_AT[1] + HOVERED[1] - (OWNER if owner_line else 0))`, None when
-    `owner_line` is None. `_name_line` is not changed to use it here (its own change, D1), so `tests/test_windows_bold.py`
-    and the description-font tests show nothing moved.
-  - `tests/test_scroll_price_hover.py` (committed with the captures): its local point, taken from the box's top, is what
-    `hovered_point` must give; step 7 adds a test that `hovered_point` of the crop's description is that point, that
-    `owner_line` is True there and False on a generated box without the line, and None on one whose box's top is hidden.
+  - `hovered_points(description) -> tuple[tuple[int, int], tuple[int, int]]`, the two points the mouse can be on (D1),
+    in the descriptions area's interface pixels: the lower one `(place[0] + DOT_AT[0] + HOVERED[0], place[1] + DOT_AT[1]
+    + HOVERED[1])`, from the name alone, and the higher one `OWNER` (24) rows above it, for a box with the owner's line.
+    The reader does not read the line: no `owner_line` field, and the reader's area is not changed. `_name_line` is not
+    changed to use it here (its own item, D1), so `tests/test_windows_bold.py` and the description-font tests show
+    nothing moved.
+  - `tests/test_scroll_price_hover.py` (committed with the captures) pins the two points on the crop: the higher one is
+    the point taken from the box's top (the fingertip, row 0, 5 rows below its top), the lower one 24 rows below it (row 0,
+    29 rows below its top, 7 above its bottom and 11 above row 1's top), and with the description 18 rows lower they fall
+    in rows 0 and 1, neither within 4 pixels of a boundary. Step 7 adds a test that `hovered_points` of the crop's
+    description gives those two points.
   - `Description.at_edge: bool = False`; `DescriptionReader.read` sets it with `_box_touches_edge(area, x, y)` for each
     dot, on its own cut area (D1). A test checks, on the pictures the edge guard's tests already use, that the reader's
     `at_edge` and `_name_line`'s "the box is at the frame's edge" agree.
 - `leafpeek/plugins/market_analyzer/main.py`:
   - In `rows`, after the labels, for another player's shop with `show_deals` on: the first description in `descriptions`
-    (visible, a mapping). No verdict when it is `at_edge` or its `hovered_point` is None (`owner_line` unsure). Its point in frame pixels from `state.areas["descriptions"]`,
-    and each merged row's rectangle from the shop's area, both `x + v * scale`. Exactly one merged row's rectangle must
-    hold the point; it must be for sale, an Equip row, and its name the description's name or a "..."-shortened beginning
-    of it. If another for-sale row of the merged rows has a name that also fits and the point is within 4 interface
-    pixels of the paired row's top or bottom, no verdict (D1).
+    (visible, a mapping). No verdict when it is `at_edge`. Its two points from `hovered_points`, in frame pixels from
+    `state.areas["descriptions"]`, and each row place's rectangle from the shop's area (`player_shop.ROW_PLACE`,
+    `PITCH`), both `x + v * scale`. A pure function `pair(points, places) -> price | None` in `verdict.py` (so C8's
+    cases are tested without pictures as well as through the plugin) sorts each point as on a matching row (read, or
+    remembered under the strict key; for sale, Equip, its name the description's or a "..."-shortened beginning of it),
+    on another row, on an unread row, or on no row, and gives D1's verdict: a price when both are on the same matching
+    row, when exactly one is on a matching row and the other on another row or on no row, or when both are on matching
+    rows at the same price; None otherwise, and None when, for either point, the two places within 4 interface pixels of
+    it are a matching row and a matching or unread one (D1, "Near a row's boundary").
   - Remembered rows (D1): the rows the verdict looks at are `merged` (with each place's "shown from the memory" flag) only
     when `strict_key(memory_key, key)`: `first_row_visible`, `last_row_visible` and `scroll_position` not None in both and
     equal, and the seller equal; the memory's key is the one `covered.remember` was given last time (`memory.key`, read
@@ -247,8 +252,8 @@ caller gives it the item's description fields and two price functions.
     place not read now pairs with nothing and gives no verdict; for the boundary check, a place next to the paired row
     that is not read now counts as a row whose name fits (its rectangle from `player_shop.ROW_PLACE` and `PITCH`). The
     labels still use `merged` as now. `covered.py` is not changed.
-  - `self._hover`: the (description, row) pair of the last drawing; a verdict is drawn only when this drawing's pair is
-    the same (D1). Otherwise the pair is kept and nothing drawn.
+  - `self._hover`: the (description, rows priced from) pair of the last drawing; a verdict is drawn only when this
+    drawing's pair is the same (D1). Otherwise the pair is kept and nothing drawn.
   - The verdict from `verdict.judge` with `scroll_price` = `self.usual(name, seller, lookback_days)` and `clean_price` =
     `self.low(name, seller, lookback_days)` (kept in the same cache), kept by (description, row, `store.changes`,
     thresholds, look-back) so it is worked out once.
@@ -268,21 +273,26 @@ caller gives it the item's description fields and two price functions.
 - `tests/test_market_scroll_overlay.py`, with `test_market_analyzer.Game` and invented sellers: C6 (nothing on the first
   drawing; the lines and the panel row on the second, every line's top below the description's bottom, every line within
   the description's width, nothing over the hovered row's rectangle); C7 (missing prices; an unpriced Chaos; the lower
-  quartile in the line's "clean"); each case of C8, including a duplicate name at a different price in the next row (point
-  in the middle: the hovered row's price; point 2 pixels from the boundary: no verdict) and an `at_edge` description;
+  quartile in the line's "clean"); each case of C8, including a duplicate name at a different price in the next row, with
+  the row above selling another name (lower point in the middle: the hovered row's price; lower point 2 pixels above the
+  boundary: no verdict) and an `at_edge` description; C8's two-point cases (a) to (f), through `pair` and through the
+  plugin: (a) and (b) on the crops with a seller supplied (the crop has none), (b) by moving the read description's place
+  down 18 rows rather than pasting the box lower, since the rows crop holds the box's left edge over the rows' right ends
+  and a pasted box would leave that edge behind; (c) to (f) on generated rows, the lower point 10 rows below row k's top
+  (k = 2), the higher one then 26 rows below row k-1's top;
   Codex's case of C8 (rows S, S, S, S, S, T read, S and T one name at 100,000 and 4,000,000, then S, S, S, S, T, T with
-  rows 1 to 5 covered and the scroll bar None in both pictures, the point on row 5: no verdict, and the row labels as
+  rows 1 to 5 covered and the scroll bar None in both pictures, the lower point 30 rows below row 5's top (both points on
+  row 5): no verdict, and the row labels as
   `covered` gives them; and S, S, S, S, S, T read, then the same list unscrolled with rows 1 to 5 covered and the scroll
   bar read and equal in both pictures, the point on row 5: the verdict, at the remembered 100,000); a point on an unread row with the key not wholly read: no verdict; the
   lines dropped when the descriptions area is cut just below the box; the row labels of other rows unchanged; C10.
 - `tasks/scrolled-item-hover.yaml`: done (2026-12-14, the comment of that day). The point falls on the pointer's row in
-  every capture once the owner's line is allowed for, so `HOVERED` stays one offset for both computers; design section 9
+  every capture once the owner's line is allowed for (the higher of the two points when the line shows), so `HOVERED` stays one offset for both computers; design section 9
   gets a sentence that it is measured from the box's top, and that the owner's line moves the name 24 rows down. Of the
   two bottom-row captures, one read as covered and one as pushed against the bottom edge (`_box_touches_edge` True), and
   neither may give a verdict. Committed: crops of `scrolled-item-hover-4` under `tests/fixtures/scroll-price/` (the coin,
   the rows and the description; the owner's name in the description painted over; no seller's name or title), with
-  `tests/test_scroll_price_hover.py`. Step 7 adds the plugin's test on them: with a seller supplied (the crop has none),
-  the plugin pairs the first row and uses 999,999 (C8).
+  `tests/test_scroll_price_hover.py`. Step 7 adds the plugin's test on them, C8 (a) and (b) above.
 - Done when: C6, C7, C8 and C10 pass, the crop tests among them.
 
 ## Step 8: Documentation Sync
@@ -323,8 +333,10 @@ follow each change, and that tables and their sources be documented; the project
 
 ## Verification (what the tests cannot check)
 
-- **The hovered point on the Mac**: checked with the owner's captures (2026-12-14) and pinned by the committed crops; qa
-  still watches for a box whose owner's line the reader misjudges (a verdict at the price of the row above or below).
+- **The hovered point on the Mac**: checked with the owner's captures (2026-12-14) and pinned by the committed crops. The
+  owner's line is not read; the two-point check gives no verdict when the two points disagree. qa watches for a verdict
+  at the price of the row above or below (it would mean `HOVERED` or `OWNER` is off), and expects some verdicts to be
+  missing in shops that list one item several times at different prices.
 - **The variation rule** (D4): no table states it. The test of C3 shows every pinned clean description fits it; a clean
   item seen in play beyond it would mean the rule is wrong, and the range shown with it (never the figure). Watch for it
   in qa.
