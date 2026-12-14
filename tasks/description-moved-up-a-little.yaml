@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/description-moved-up-a-little/ in the data folder.
+# It replaces description-moved-up, whose four pictures showed the description moved up too far: the hand rested on the
+# box's left side, below the blue dot (implement round 4 of the work item).
+title: A description moved up only a little
+work: leafpeek.work/2026-12-13-descriptions-find-a-description-whose-dot-the-mouse-pointer-covers-the-game-moves-the-box-up-near-the-screen
+kind: capture          # recording or capture
+platform: mac          # mac, windows or any
+amount: 4              # how many results finish the task
+delay: 5               # seconds counted down before each picture
+instructions: |
+  Last time the window was too low: the description moved up so far that the hand sat on its left side, below the small blue dot before the item's name. This time the hand must be on that dot.
+  1. Open the inventory on the Equip tab, high enough that an item's description opens wholly below the pointer. Point at an equipment item, then drag the window down a little at a time until its description first moves up, and only a little, so the hand's fingertip covers the blue dot. If the hand is lower (on the item's picture or the job names), drag the window up a little.
+  2. Press Capture, rest the pointer there within 5 seconds, and keep still until the picture is taken.
+  3. Do it twice more with other equipment items. A taller description needs the window a little higher.
+  4. Once more with an item of a kind you are wearing, so your worn item's description shows beside it, the hand again on the blue dot.
