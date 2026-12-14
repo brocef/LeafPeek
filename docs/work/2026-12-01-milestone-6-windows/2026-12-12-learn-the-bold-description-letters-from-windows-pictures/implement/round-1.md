@@ -7,11 +7,11 @@ The first implement round; there is no earlier rejection to answer. Done on the 
 
 | Step | Commit | What |
 |---|---|---|
-| 1 | 7b5387c | `leafpeek/tools/description_font.py`: `candidates`, `learn`, `spacing` and the `Clash` that stops a write; `tests/test_description_font.py` on lines drawn with the shared bold14 ink and spacing unlike the Mac's (each letter's own `before`/`after`, a space of 5) |
-| 2 | 29cc942 | `descriptions.name_line` (and the `_first_line` cut it shares with `_name`), the box-edge check and the row or slot under the mouse; tests on made frames of a player shop in `tests/test_descriptions.py` |
-| 3 | 823dfaa | the `description-font` command (`COMMAND`, `_arguments`, `_run`), registered in `leafpeek/cli.py`; `descriptions.why_no_line` says why a picture gave no line; tests of the refusal, `--dry-run`, the written overlay, a run that takes nothing or clashes, and the committed crops always read |
-| 4 | 9968113 | the run over the 17 kept pictures; `leafpeek/builtin/templates/windows/bold14.json` (written by the tool); `tests/fixtures/windows/bold14/` (6 crops and `names.json`); `_bold` keeps a font's own space; on the windows set `_name` takes only table names; `tests/test_windows_bold.py` |
-| 5 | 120f118 | `leafpeek/engine/samples.py` and `Engine(keep_samples=...)`; the host passes `<data folder>/samples` only with a collector; `candidates` moves to `descriptions` (the engine must not import the tool); `tests/test_samples.py` |
+| 1 | db25003 | `leafpeek/tools/description_font.py`: `candidates`, `learn`, `spacing` and the `Clash` that stops a write; `tests/test_description_font.py` on lines drawn with the shared bold14 ink and spacing unlike the Mac's (each letter's own `before`/`after`, a space of 5) |
+| 2 | 781bb51 | `descriptions.name_line` (and the `_first_line` cut it shares with `_name`), the box-edge check and the row or slot under the mouse; tests on made frames of a player shop in `tests/test_descriptions.py` |
+| 3 | 8c8ea05 | the `description-font` command (`COMMAND`, `_arguments`, `_run`), registered in `leafpeek/cli.py`; `descriptions.why_no_line` says why a picture gave no line; tests of the refusal, `--dry-run`, the written overlay, a run that takes nothing or clashes, and the committed crops always read |
+| 4 | 5d607a8 | the run over the 17 kept pictures; `leafpeek/builtin/templates/windows/bold14.json` (written by the tool); `tests/fixtures/windows/bold14/` (6 crops and `names.json`); `_bold` keeps a font's own space; on the windows set `_name` takes only table names; `tests/test_windows_bold.py` |
+| 5 | 90f2f51 | `leafpeek/engine/samples.py` and `Engine(keep_samples=...)`; the host passes `<data folder>/samples` only with a collector; `candidates` moves to `descriptions` (the engine must not import the tool); `tests/test_samples.py` |
 | docs | (this commit) | design 6.5, 9 and the development-mode paragraph; docs/recordings.md; README; the capabilities; this round |
 
 ### Step 2's count, with the spec's stricter rule
