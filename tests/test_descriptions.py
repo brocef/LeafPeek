@@ -55,6 +55,19 @@ def test_a_name_read_two_ways_is_checked_without_its_endings():
     assert [(f.name, f.improved, f.gender, f.id) for f in found] == [("Dr. Lim Hat", 0, None, 1002996)]
 
 
+@pytest.mark.parametrize("shown, colour, expected", [
+    ("Red Cloth Vest (F)", d.WHITE, ("Red Cloth Vest", 0, "F", 1041011)),
+    ("Red Cloth Vest (M)", d.WHITE, ("Red Cloth Vest", 0, "M", 1040010)),
+    ("Dark Shadow Pants (M) (+3)", d.ORANGE, ("Dark Shadow Pants", 3, "M", 1060059)),
+    ("Blue Moon (F)", d.WHITE, ("Blue Moon", 0, "F", 1041078)),  # an earring and a female top share the name
+    ("Blue Moon (M)", d.WHITE, ("Blue Moon", 0, "M", None)),  # no version of it is for men
+    ("Blue Moon", d.WHITE, ("Blue Moon", 0, None, None)),  # without an ending, nothing says which it is
+])
+def test_the_gender_shown_picks_the_version(shown, colour, expected):
+    found = read(picture((shown, colour))).value
+    assert [(f.name, f.improved, f.gender, f.id) for f in found] == [expected]
+
+
 def test_a_covered_name_is_never_read_as_another():
     pixels = picture(("Iron Ore", d.WHITE))
     pixels[200:214, 330:334] = 255  # the mouse's hand has white in it
@@ -239,6 +252,20 @@ SEEN = {
 def test_recorded_equipment(frame):
     found = read(cv2.imread(str(data.recording_path(MAIN) / f"frames/{frame:06}.png"))).value[0]
     assert (found.name, found.improved, found.equipment) == SEEN[frame]
+
+
+# Every description with (M) or (F) in the owner's Mac recordings, all in this one: the frame, and the name, +N, gender and ID
+# of each description in it. The ID's digit for thousands agrees with the gender in every one (docs/game-data.md).
+GENDERED = {74: [("Dark Master Sergeant", 0, "M", 1040032)], 183: [("Blue Shark", 0, "F", 1041037)],
+            624: [("Red Sauna Robe", 0, "F", 1051004), ("Dark Avenger", 1, "F", 1051016)], 721: [("Sky Sneak Pants", 0, "F", 1061039)]}
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.skipif(not data.recording_path(MAIN).exists(), reason="needs the project owner's recordings")
+@pytest.mark.parametrize("frame", GENDERED)
+def test_recorded_gendered_items(frame):
+    found = read(cv2.imread(str(data.recording_path(MAIN) / f"frames/{frame:06}.png"))).value
+    assert [(f.name, f.improved, f.gender, f.id) for f in found] == GENDERED[frame]
 
 
 @pytest.mark.owner_data  # reads the owner's recordings
