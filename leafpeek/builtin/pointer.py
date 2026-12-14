@@ -1,0 +1,133 @@
+"""Where the mouse pointer's hand is over a reader's window, found by its pictures (`templates/pointer-hand/`, one per form the
+game draws: finger up or curled, thumb in or out, finger leaning), so that a count it partly covers is left unread.
+
+A reader calls `hand_over` once on its window and gives each slot the part of the shape over it (`slots.count(..., hand=)`). A
+hand cut by the window's edge is found by the part inside. A hand with something drawn over it (an item's description beside
+the pointer) is not found: the colour checks in `slots` remain for that, and for any other cover. Work item
+2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the.
+"""
+
+from __future__ import annotations
+
+from functools import cache, lru_cache
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from leafpeek.extend import from_browser
+from leafpeek.frames import pictures
+
+FOLDER = Path(__file__).parent / "templates" / "pointer-hand"
+SIZE = 32  # of each form's picture
+OUT = SIZE - 1  # how far a placement's top left may lie outside the area
+HAND_SEEN = 8  # the fewest of a form's own pixels (not black, not white) inside the area for a find
+# In a browser's pictures (`from_browser`) colours are near, not exact. Measured on Chrome's own pictures (51, the inventory and
+# shops): where the hand is, 0.992 to 1.000 of a form's pixels inside a window are within NEAR_HAND_PICTURE of its colour in each
+# channel; anywhere else at most 0.500.
+HAND_SHARE, NEAR_HAND_PICTURE = 0.75, 24
+DARK_LIMIT = 2 * NEAR_HAND_PICTURE  # a browser's outline pixels: every channel at most this (the first, rough test)
+# The hand's shading colours, which `slots.HAND` does not list (blue, green, red); `closed`'s last one is its own.
+HAND_SHADES = ((170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102))
+BLACK, WHITE = (0, 0, 0), (255, 255, 255)
+
+
+@cache
+def _forms() -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray, dict[tuple[int, int, int], np.ndarray]]], tuple[tuple[int, int, int], ...]]:
+    """Per form: where it is solid, its colours, its own pixels (solid, not black, not white), and where it has each colour; and
+    the forms' own colours together."""
+    forms, own_colours = [], set()
+    for path in sorted(FOLDER.glob("*.png")):
+        picture = pictures.read(path, cv2.IMREAD_UNCHANGED)
+        solid = picture[..., 3] > 0
+        colours = np.ascontiguousarray(picture[..., :3])
+        own = solid & (colours != 0).any(-1) & (colours != 255).any(-1)
+        by_colour = {c: (solid & (colours == c).all(-1)).astype(np.float32) for c in {tuple(v) for v in colours[solid].tolist()}}
+        own_colours |= {tuple(v) for v in colours[own].tolist()}
+        forms.append((solid, colours, own, by_colour))
+    return forms, tuple(sorted(own_colours))
+
+
+def _padded(mask: np.ndarray) -> np.ndarray:
+    """The mask, as float, with OUT pixels of nothing on every side."""
+    return np.pad(mask.astype(np.float32), OUT)
+
+
+@lru_cache(maxsize=32)  # window sizes are few; a size from elsewhere must not grow it without end
+def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """Per form and placement, how many of its own pixels, and of all its pixels, fall inside an area of this size."""
+    inside = _padded(np.ones((height, width), bool))
+    forms, _ = _forms()
+    own = [cv2.matchTemplate(inside, form[2].astype(np.float32), cv2.TM_CCORR) for form in forms]
+    every = [cv2.matchTemplate(inside, form[0].astype(np.float32), cv2.TM_CCORR) for form in forms]
+    return own, every
+
+
+def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndarray:
+    """Where the area's colour is within `limit` of this one in each channel."""
+    low = np.clip(np.array(colour, np.int16) - limit, 0, 255).astype(np.uint8)
+    high = np.clip(np.array(colour, np.int16) + limit, 0, 255).astype(np.uint8)
+    return cv2.inRange(area, low, high) > 0
+
+
+def hand_over(area: np.ndarray) -> np.ndarray | None:
+    """Where the pointer's hand is over this area (blue, green, red), as a true/false mask of its size, or None when it is not.
+
+    A placement of a form fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every
+    pixel of it inside the area has exactly its colour; in a browser's pictures, HAND_SHARE of them are within NEAR_HAND_PICTURE
+    of it (and the shape found is widened by a pixel all round, for the blur). Two stages: one correlation per form of where the
+    area has the forms' own colours gives the candidates; each candidate is then compared in full."""
+    area = np.ascontiguousarray(area)
+    height, width = area.shape[:2]
+    forms, own_colours = _forms()
+    browser = from_browser()
+    limit = NEAR_HAND_PICTURE if browser else 0
+    own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
+    if int(own.sum()) < HAND_SEEN:
+        return None
+    own_inside, every_inside = _inside(height, width)
+    found = None
+    if browser:
+        palette = sorted({c for form in forms for c in form[3]})
+        near = {c: _padded(_near(area, c, limit)) for c in palette}
+        rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
+    else:
+        exact = _padded(own)
+    for (solid, colours, mine, by_colour), own_in, every_in in zip(forms, own_inside, every_inside):
+        if browser:
+            black, white = by_colour.get(BLACK), by_colour.get(WHITE)
+            parts = [cv2.matchTemplate(mask, part, cv2.TM_CCORR) for mask, part in zip(rough, (black, white, mine.astype(np.float32)))
+                     if part is not None]
+            got, own_got = sum(parts), parts[-1]
+            candidates = (got >= HAND_SHARE * every_in - 0.5) & (own_got >= HAND_SHARE * own_in - 0.5) & (own_got >= HAND_SEEN - 0.5)
+        else:
+            got = cv2.matchTemplate(exact, mine.astype(np.float32), cv2.TM_CCORR)
+            candidates = (got >= own_in - 0.5) & (own_in >= HAND_SEEN - 0.5)
+        ys, xs = np.nonzero(candidates)
+        if not len(ys):
+            continue
+        if browser:  # the share of the form's pixels near their colour, worked out only round the candidates
+            top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+            hits = np.zeros((bottom - top, right - left), np.float32)
+            for colour, where in by_colour.items():
+                hits += cv2.matchTemplate(np.ascontiguousarray(near[colour][top:bottom + OUT, left:right + OUT]), where, cv2.TM_CCORR)
+            fits = [(y, x) for y, x in zip(ys, xs) if hits[y - top, x - left] >= HAND_SHARE * every_in[y, x] - 0.5]
+        else:
+            fits = []
+            for y, x in zip(ys, xs):
+                (y0, y1), (x0, x1) = _overlap(y - OUT, height), _overlap(x - OUT, width)
+                part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
+                if (area[y0:y1, x0:x1][part] == colours[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT][part]).all():
+                    fits.append((y, x))
+        for y, x in fits:
+            (y0, y1), (x0, x1) = _overlap(y - OUT, height), _overlap(x - OUT, width)
+            found = np.zeros((height, width), bool) if found is None else found
+            found[y0:y1, x0:x1] |= solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
+    if found is not None and browser:
+        found = cv2.dilate(found.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    return found
+
+
+def _overlap(start: int, length: int) -> tuple[int, int]:
+    """The part of a form's 32 pixels, from `start`, that lies within 0 to `length`."""
+    return max(start, 0), min(start + SIZE, length)
