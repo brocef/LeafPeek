@@ -1,5 +1,0 @@
-tcw-version: 4.3.0
-title: Read one-digit and three-digit levels on the status bar (levels 1-9 and 100+
-  are never read, so their EXP is never counted)
-stage: request
-priority: medium

@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Record a real death to learn how the game shows it
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example

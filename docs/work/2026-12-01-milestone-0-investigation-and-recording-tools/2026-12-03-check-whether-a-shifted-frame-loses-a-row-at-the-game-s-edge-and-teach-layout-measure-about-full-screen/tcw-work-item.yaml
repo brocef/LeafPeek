@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: Check whether a shifted frame loses a row at the game's edge, and teach layout_measure
+  about full screen
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-01-milestone-0-investigation-and-recording-tools

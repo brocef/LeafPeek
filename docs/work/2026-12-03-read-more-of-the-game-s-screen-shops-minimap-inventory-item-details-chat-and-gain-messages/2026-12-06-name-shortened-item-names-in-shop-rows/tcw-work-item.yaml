@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Name shortened item names in shop rows
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

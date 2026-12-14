@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: Letter spacing that the pictures did not measure is marked predicted in the
+  windows overlays
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-01-milestone-6-windows
