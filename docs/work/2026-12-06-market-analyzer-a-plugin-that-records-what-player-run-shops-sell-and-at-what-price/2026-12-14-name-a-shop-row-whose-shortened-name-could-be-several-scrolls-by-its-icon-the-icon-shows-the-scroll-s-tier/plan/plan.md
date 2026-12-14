@@ -3,7 +3,7 @@
 Revised after review round 1 (spec, "Changes after review round 1"). Seven steps; `.venv\Scripts\pytest` passes after each.
 Files are written with `newline="\n"`. Nothing is written in the data folder: the owner's recordings are only read, by scripts in
 the session's scratch folder, and tests write only in `tmp_path`. No committed crop holds a player's name, a shop's title or a
-seller: only a row's item name, price and icon, or an icon's fingerprint part. This item lands before the scroll-price item.
+seller: only a row's item name, price and icon, or an icon's fingerprint part. This item lands before the table refresh (2026-12-14-bring-the-item-and-map-tables-up-to-osms-s-current-files-after-the-scroll-icon-item-and-before-the-scroll), which lands before the scroll-price item.
 
 ## Steps
 
