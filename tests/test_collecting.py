@@ -835,13 +835,23 @@ def tree(folder):
     return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
 
 
+class HeldMove(threading.Event):
+    """Set to let the discard's move go on. `reached` is set once the discard has come to its move, so after it has marked
+    its task as being discarded (`_discarding_task`): a test that needs the discard in progress waits for it."""
+
+    def __init__(self):
+        super().__init__()
+        self.reached = threading.Event()
+
+
 @pytest.fixture
 def held_move(monkeypatch):
     """Holds the discard's move until the event is set."""
     from leafpeek.host import collecting
-    held, real = threading.Event(), collecting.TaskCollector._move
+    held, real = HeldMove(), collecting.TaskCollector._move
 
     def move(source, target):
+        held.reached.set()
         held.wait(5)
         real(source, target)
 
@@ -1036,6 +1046,7 @@ def test_a_capture_of_a_task_being_discarded_is_refused(clips, collector, tmp_pa
     two(clips, collector)
     folder = tmp_path / "tasks" / "t"
     discarded = discard(collector, wait=False)
+    assert held_move.reached.wait(5)  # the discard thread has marked `t`; asking before then would not be refused
     lines = len(events(tmp_path))
     (answer,) = capture(clips, collector)
     assert (answer["status"], answer["name"]) == ("refused", "")
@@ -1143,6 +1154,7 @@ def test_a_failed_move_leaves_the_count_and_writes_no_complete(clips, collector,
 def test_a_slow_move_does_not_hold_the_lock(clips, collector, tmp_path, held_move):
     two(clips, collector)
     discard(collector, wait=False)
+    assert held_move.reached.wait(5)  # the move has begun, so the capture below is asked for during it
     answers = []
     asked = threading.Thread(target=lambda: answers.extend(ask(collector, type="collect", task="u", kind="capture")))
     asked.start()
