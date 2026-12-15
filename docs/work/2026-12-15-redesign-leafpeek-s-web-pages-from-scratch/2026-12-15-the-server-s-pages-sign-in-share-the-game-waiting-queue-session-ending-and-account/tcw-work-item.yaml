@@ -1,0 +1,12 @@
+tcw-version: 4.3.0
+title: 'The server''s pages: sign in, share the game, waiting queue, session ending
+  and account'
+stage: request
+priority: medium
+effort: high
+complexity: medium
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html
+- leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken
+- leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-15-a-free-public-leafpeek-server-paid-for-by-the-owner-with-a-user-limit-and-a-waiting-queue

@@ -1,0 +1,10 @@
+tcw-version: 4.3.0
+title: Overlay canvases draw rounded surfaces, dashed lines, dots and measured text
+  on the Mac and Windows
+stage: request
+priority: medium
+effort: high
+complexity: high
+parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch/2026-12-15-the-shared-look-one-file-of-colours-type-spacing-and-corners-for-the-overlay-and-the-web-pages

@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web: Market Analyzer · LeafPeek mockup</title>
+<style>
+/* LeafPeek's look (foundation.md). In the product this block is generated from leafpeek/look/look.json. */
+:root {
+  --canopy: #17211E; --understory: #1F2C28; --bark: #34463F;
+  --vellum: #ECE7D8; --lichen: #A8B3A5; --moss: #6E7C72; --lantern: #9FB7FF;
+  --good: #7FD68A; --bad: #FF7A66; --warning: #F2C14E; --unknown: #97A09A; --remembered: #C9A6F5; --info: #9FB7FF;
+  --glass: rgba(23, 33, 30, 0.9);
+  --leaf: 10px 2px 10px 2px; --leaf-btn: 6px 2px 6px 2px; --leaf-chip: 5px 1px 5px 1px;
+  --s1: 2px; --s2: 4px; --s3: 6px; --s4: 8px; --s5: 12px; --s6: 16px; --s7: 24px; --s8: 32px;
+  --face: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: #0f1513; }
+body { margin: 0; font: 14px/1.45 var(--face); color: var(--vellum); font-variant-numeric: tabular-nums; }
+a { color: var(--lantern); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+
+/* The leaf mark: two leaf corners, a vein */
+.mark { display: inline-block; width: 14px; height: 14px; border-radius: 9px 1px 9px 1px; background: var(--good);
+  position: relative; flex: none; transform: rotate(0deg); }
+.mark::after { content: ""; position: absolute; left: 2px; top: 6px; width: 11px; height: 1.5px; background: var(--canopy);
+  transform: rotate(45deg); transform-origin: center; }
+
+/* Mockup frame, outside the product */
+.frame-head { display: flex; align-items: baseline; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--bark);
+  background: var(--canopy); position: sticky; top: 0; z-index: 50; }
+.frame-head h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.frame-head p { margin: 0; color: var(--lichen); font-size: 13px; max-width: 80ch; }
+.frame-head a { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.frame-body { padding: 24px; }
+.note { color: var(--lichen); font-size: 13px; max-width: 78ch; margin: 12px 0 0; }
+
+/* The game stand-in: a plain dark backdrop with labelled areas the readers use */
+.game { position: relative; width: 1366px; height: 768px; background: #2B323A; overflow: hidden; border-radius: 2px;
+  background-image: linear-gradient(180deg, #313A44 0%, #2A3038 60%, #262B31 100%); }
+.zone { position: absolute; border: 1px dashed rgba(255,255,255,0.22); color: rgba(255,255,255,0.4); font-size: 11px;
+  padding: 4px 6px; background: rgba(255,255,255,0.03); }
+.zone.solid { background: rgba(0,0,0,0.25); }
+.zone.light { background: rgba(240,240,232,0.86); color: #555; border-color: #999; }
+.game-caption { position: absolute; right: 10px; top: 8px; color: rgba(255,255,255,0.3); font-size: 11px; }
+
+/* Overlay parts */
+.ov { position: absolute; font-size: 12px; line-height: 16px; }
+.surface { background: var(--glass); border: 1px solid var(--bark); border-radius: var(--leaf); }
+.dock { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 6px; }
+.dock .grip { width: 20px; height: 20px; display: grid; place-items: center; cursor: grab; }
+.pchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--leaf-btn);
+  color: var(--vellum); font-weight: 600; font-size: 12px; background: transparent; border: 1px solid transparent; }
+.pchip:hover { background: var(--understory); }
+.pchip.folded { color: var(--lichen); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--moss); }
+.dot.folded { background: var(--lichen); }
+.dot.bad { background: var(--bad); } .dot.warning { background: var(--warning); }
+.sep { width: 1px; height: 14px; background: var(--bark); margin: 0 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 20px; padding: 0 9px;
+  border-radius: var(--leaf-btn); border: 1px solid var(--bark); background: var(--understory); color: var(--vellum);
+  font: 600 12px/1 var(--face); white-space: nowrap; cursor: pointer; }
+.btn:hover { border-color: var(--lichen); }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--lichen); }
+.btn.accent { background: var(--lantern); color: var(--canopy); border-color: var(--lantern); }
+.btn.danger { color: var(--bad); border-color: rgba(255,122,102,0.45); background: transparent; }
+.btn.danger.armed { background: var(--bad); color: var(--canopy); }
+.btn.sq { width: 20px; padding: 0; }
+.countdown { color: var(--vellum); background: var(--understory); }
+
+.card { width: 236px; }
+.card-title { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; font-weight: 600;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.card-title .t { flex: 1; white-space: nowrap; }
+.chev { color: var(--lichen); width: 16px; text-align: center; font-size: 13px; }
+.card.folded .card-title { border-bottom: 0; }
+.card-body { padding: 8px 10px 10px; display: grid; gap: 8px; }
+.pairs { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 1px; }
+.pairs .k { color: var(--lichen); } .pairs .v { text-align: right; }
+.pairs .v small, .stat small { color: var(--moss); font-size: 10px; margin-left: 3px; }
+.stat .k { color: var(--lichen); font-size: 10px; font-weight: 500; }
+.stat .v { font-size: 18px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.progress { display: grid; gap: 3px; }
+.progress .track { height: 4px; border-radius: 2px; background: var(--bark); overflow: hidden; }
+.progress .fill { height: 100%; background: var(--lantern); border-radius: 2px; }
+.progress .meta { display: flex; justify-content: space-between; color: var(--lichen); font-size: 10px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.more { color: var(--lantern); font-size: 11px; font-weight: 600; }
+.divider { height: 1px; background: var(--bark); margin: 0 -10px; }
+.ptable { width: 100%; border-collapse: collapse; }
+.ptable td { padding: 1px 0; } .ptable td.n { text-align: right; }
+.ptable td.dim { color: var(--lichen); }
+.legacy { font-family: var(--mono); white-space: pre; font-size: 11.5px; line-height: 15px; }
+
+.notices { display: grid; gap: 4px; width: 400px; }
+.notice { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px 5px 8px; background: var(--glass);
+  border: 1px solid var(--bark); border-left: 3px solid var(--info); border-radius: var(--leaf-btn); }
+.notice .m { width: 12px; text-align: center; font-weight: 700; }
+.notice.bad { border-left-color: var(--bad); } .notice.bad .m { color: var(--bad); }
+.notice.warning { border-left-color: var(--warning); } .notice.warning .m { color: var(--warning); }
+.notice.info .m { color: var(--info); }
+.notice .x { margin-left: auto; color: var(--moss); }
+
+.lchip { position: absolute; display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px;
+  border-radius: var(--leaf-chip); font: 650 11px/1 var(--face); color: var(--canopy); box-shadow: 0 0 0 1px rgba(23,33,30,0.55); }
+.lchip.g3 { background: var(--good); } .lchip.g2 { background: #5EA56A; } .lchip.g1 { background: #3E6A47; color: var(--vellum); }
+.lchip.b3 { background: var(--bad); } .lchip.b2 { background: #BF6152; } .lchip.b1 { background: #7A4038; color: var(--vellum); }
+.lchip.n { background: var(--lichen); }
+.lplain { position: absolute; padding: 1px 5px; background: var(--glass); border-radius: var(--leaf-chip); font-size: 11px; }
+.outline { position: absolute; border: 1px solid var(--good); border-radius: 1px; }
+.outline.bad { border-color: var(--bad); } .outline.rem { border: 1px dashed var(--remembered); }
+.outline.info { border-color: var(--info); }
+
+.win { width: 360px; }
+.win-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; font-size: 14px; font-weight: 650;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.win-title .t { flex: 1; }
+.tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--bark); }
+.tab { padding: 5px 10px 6px; font-weight: 600; color: var(--lichen); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.on { color: var(--vellum); border-bottom-color: var(--lantern); }
+.win-body { padding: 6px 8px 10px; }
+.prow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 6px; border-radius: var(--leaf-btn); }
+.prow:hover, .prow.open { background: var(--understory); }
+.prow .t { flex: 1; font-weight: 600; } .prow .st { color: var(--lichen); font-size: 11px; }
+.prow-detail { margin: 0 0 6px; padding: 8px 10px 10px 21px; background: var(--understory); border-radius: 0 0 10px 2px; display: grid; gap: 8px; }
+.setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; }
+.setting .d { grid-column: 1 / -1; color: var(--moss); font-size: 11px; line-height: 14px; }
+.sw { width: 30px; height: 16px; border-radius: 8px; background: var(--bark); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--lichen); }
+.sw.on { background: var(--lantern); } .sw.on::after { left: 16px; background: var(--canopy); }
+.swl { display: inline-flex; align-items: center; gap: 5px; color: var(--lichen); font-size: 11px; }
+.stepper { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--bark); border-radius: var(--leaf-btn); height: 22px; }
+.stepper b { width: 22px; text-align: center; color: var(--lichen); font-weight: 600; }
+.stepper span { min-width: 46px; text-align: center; border-left: 1px solid var(--bark); border-right: 1px solid var(--bark); line-height: 20px; }
+.group-title { color: var(--lichen); font-size: 11px; font-weight: 600; margin: 10px 0 4px 2px; }
+.win-foot { display: flex; align-items: center; gap: 6px; padding: 8px; border-top: 1px solid var(--bark); }
+.problem-text { color: var(--bad); font-size: 11.5px; line-height: 15px; }
+.dimmed { opacity: 0.4; }
+
+/* The web app's shell and parts (web spec). Built on look.css. */
+.app { display: grid; grid-template-columns: 236px 1fr; min-height: calc(100vh - 53px); background: #121A17; }
+.side { background: var(--canopy); border-right: 1px solid var(--bark); padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; padding: 0 8px 12px; }
+.brand .mark { width: 16px; height: 16px; }
+.conn { display: flex; align-items: center; gap: 8px; margin: 0 4px 14px; padding: 8px 10px; border-radius: var(--leaf-btn);
+  background: var(--understory); font-size: 12.5px; color: var(--lichen); }
+.conn b { color: var(--vellum); font-weight: 600; }
+.nav { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: var(--leaf-btn); color: var(--lichen);
+  text-decoration: none; font-weight: 550; }
+.nav:hover { background: var(--understory); color: var(--vellum); }
+.nav.on { background: var(--understory); color: var(--vellum); box-shadow: inset 2px 0 0 var(--lantern); }
+.nav .dot { margin-left: auto; }
+.nav-head { color: var(--moss); font-size: 12px; padding: 14px 10px 4px; }
+.side .foot { margin-top: auto; border-top: 1px solid var(--bark); padding: 12px 10px 0; font-size: 12.5px; color: var(--lichen); display: grid; gap: 2px; }
+.side .foot b { color: var(--vellum); font-weight: 600; }
+.main { padding: 28px 36px 48px; max-width: 1180px; }
+.page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+.page-head h2 { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.page-head p { margin: 4px 0 0; color: var(--lichen); }
+.page-head .acts { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--lichen); font-size: 13px; }
+.toggle .sw { width: 34px; height: 18px; border-radius: 9px; } .toggle .sw::after { width: 14px; height: 14px; }
+.toggle .sw.on::after { left: 18px; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+.pane { background: var(--canopy); border: 1px solid var(--bark); border-radius: var(--leaf); padding: 16px 18px; }
+.pane h3 { font-size: 15px; font-weight: 650; margin: 0 0 12px; display: flex; align-items: baseline; gap: 10px; }
+.pane h3 small { color: var(--moss); font-weight: 500; font-size: 12px; }
+.w3 { grid-column: span 3; } .w4 { grid-column: span 4; } .w5 { grid-column: span 5; } .w6 { grid-column: span 6; }
+.w7 { grid-column: span 7; } .w8 { grid-column: span 8; } .w12 { grid-column: span 12; }
+.fig .k { color: var(--lichen); font-size: 12.5px; }
+.fig .v { font-size: 28px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.15; }
+.fig .v small { font-size: 13px; color: var(--moss); font-weight: 500; margin-left: 4px; }
+.fig .n { color: var(--moss); font-size: 12px; }
+.wbtn { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--leaf-btn); border: 1px solid var(--bark);
+  background: var(--understory); color: var(--vellum); font: 600 14px/1 var(--face); cursor: pointer; text-decoration: none; }
+.wbtn:hover { border-color: var(--lichen); }
+.wbtn.accent { background: var(--lantern); border-color: var(--lantern); color: var(--canopy); }
+.wbtn.quiet { background: transparent; border-color: transparent; color: var(--lichen); }
+.wbtn.danger { background: transparent; color: var(--bad); border-color: rgba(255,122,102,0.45); }
+.field { height: 36px; border-radius: var(--leaf-btn); border: 1px solid var(--bark); background: #121A17; color: var(--vellum);
+  font: 14px var(--face); padding: 0 12px; }
+.field:focus { outline: 2px solid var(--lantern); outline-offset: 1px; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.t th { text-align: left; color: var(--lichen); font-weight: 550; font-size: 12.5px; padding: 6px 10px; border-bottom: 1px solid var(--bark); white-space: nowrap; }
+table.t th.sorted::after { content: " ▾"; color: var(--lantern); }
+table.t td { padding: 7px 10px; border-bottom: 1px solid rgba(52,70,63,0.55); vertical-align: top; }
+table.t tr:hover td { background: var(--understory); }
+table.t td.n, table.t th.n { text-align: right; }
+table.t td small { display: block; color: var(--moss); font-size: 12px; }
+.tag { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: var(--leaf-chip);
+  font: 650 12px/1 var(--face); color: var(--canopy); }
+.tag.g3 { background: var(--good); } .tag.g2 { background: #5EA56A; } .tag.g1 { background: #3E6A47; color: var(--vellum); }
+.tag.b3 { background: var(--bad); } .tag.b2 { background: #BF6152; } .tag.b1 { background: #7A4038; color: var(--vellum); }
+.tag.n { background: var(--lichen); } .tag.u { background: var(--bark); color: var(--lichen); }
+.own { color: var(--lantern); }
+.banner { display: flex; gap: 12px; align-items: center; padding: 11px 14px; border-radius: var(--leaf-btn); border: 1px solid var(--bark);
+  border-left: 3px solid var(--info); background: var(--canopy); margin-bottom: 16px; }
+.banner.bad { border-left-color: var(--bad); } .banner.warning { border-left-color: var(--warning); }
+.banner .m { font-weight: 700; width: 14px; text-align: center; }
+.banner.bad .m { color: var(--bad); } .banner.warning .m { color: var(--warning); }
+.banner .wbtn { margin-left: auto; }
+.check { display: grid; grid-template-columns: 18px 1fr auto; gap: 4px 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid rgba(52,70,63,0.55); }
+.check:last-child { border-bottom: 0; }
+.check .m { font-weight: 700; } .check .v { color: var(--lichen); font-size: 13px; }
+.muted { color: var(--lichen); }
+
+.mk { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.search { display: flex; gap: 8px; margin-bottom: 10px; } .search .field { flex: 1; }
+.kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border: 1px solid var(--bark); border-radius: 4px 1px 4px 1px; font-size: 11px; color: var(--lichen); margin-left: 6px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.chip { display: inline-flex; gap: 6px; align-items: baseline; height: 28px; padding: 5px 11px; border-radius: var(--leaf-btn); border: 1px solid var(--bark); color: var(--lichen); font-weight: 550; font-size: 13px; }
+.chip b { color: var(--moss); font-weight: 500; font-size: 12px; }
+.chip.on { background: var(--understory); color: var(--vellum); border-color: var(--lantern); }
+.items td { vertical-align: middle; }
+.items tr.sel td { background: var(--understory); }
+.items tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--lantern); }
+.spark { width: 72px; height: 22px; display: block; }
+.move { display: inline-flex; height: 20px; align-items: center; padding: 0 6px; border-radius: var(--leaf-chip); font: 600 12px/1 var(--face); background: var(--understory); color: var(--lichen); border: 1px solid var(--bark); }
+.fresh { display: inline-flex; align-items: center; gap: 6px; color: var(--lichen); font-size: 12.5px; }
+.detail-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; }
+.detail-head h3 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.range-line { color: var(--lichen); margin-bottom: 14px; }
+.range-line b { color: var(--vellum); font-size: 22px; font-weight: 650; margin-right: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--bark); border-radius: var(--leaf-btn); overflow: hidden; }
+.seg span { padding: 4px 10px; font-size: 12.5px; color: var(--lichen); border-left: 1px solid var(--bark); }
+.seg span:first-child { border-left: 0; } .seg span.on { background: var(--understory); color: var(--vellum); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 16px; }
+.tile { background: #121A17; border: 1px solid var(--bark); border-radius: var(--leaf-btn); padding: 8px 10px; }
+.tile .k { color: var(--lichen); font-size: 12px; } .tile .v { font-size: 17px; font-weight: 650; }
+.chart svg { width: 100%; height: 200px; display: block; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--lichen); margin-top: 4px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
+.legend i.band { height: 8px; background: rgba(159,183,255,0.22); }
+</style>
+</head>
+<body>
+<header class="frame-head"><span class="mark" aria-hidden="true"></span><h1>Web: Market Analyzer</h1><p>A plugin's page made only of UI parts. Patterns players know from fan price sites: one search, category chips with counts, short prices, a 7-day line per item, and a chosen item's detail beside the list.</p><a href="index.html">All mockups</a></header>
+<div class="app">
+<nav class="side" aria-label="LeafPeek">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>LeafPeek</div>
+  <div class="conn"><span class="dot"></span><span><b>Reading</b> · 4 a second</span></div>
+  <a class="nav" href="overview.html">Overview</a>
+  <div class="nav-head">Plugins</div>
+  <span class="nav" title="No mockup for this page">Progression Tracker<span class="dot"></span></span>
+  <a class="nav on" href="market.html">Market Analyzer<span class="dot"></span></a>
+  <span class="nav" title="No mockup for this page">Debugger<span class="dot off"></span></span>
+  <div class="nav-head">You</div>
+  <a class="nav" href="settings.html">Settings</a>
+  <a class="nav" href="share.html">Share the game</a>
+  <div class="foot"><b>mossbell</b><span>Signed in with Discord · <a href="sign-in.html">Sign out</a></span></div>
+</nav>
+<main class="main" style="max-width:1320px">
+  <div class="page-head">
+    <div><h2>Market Analyzer</h2><p>What player shops sell, and for how much <span class="fresh" style="margin-left:10px"><span class="dot"></span>Last shop scanned 53 s ago</span></p></div>
+    <div class="acts"><span class="toggle"><span class="sw on"></span>Run</span><span class="toggle"><span class="sw on"></span>Show on game</span></div>
+  </div>
+
+  <div class="mk">
+    <section class="pane">
+      <div class="search"><input class="field" placeholder="Search items by name" aria-label="Search items" value="avenger"><a class="wbtn accent">Search</a></div>
+      <p class="muted" style="margin:-4px 0 10px;font-size:12.5px">Press <span class="kbd">/</span> to search from anywhere on the page.</p>
+      <div class="chips">
+        <span class="chip on">All <b>1,204</b></span><span class="chip">Equip <b>612</b></span><span class="chip">Use <b>341</b></span><span class="chip">Etc <b>198</b></span><span class="chip">Setup <b>53</b></span>
+      </div>
+      <table class="t items">
+        <tr><th>Item</th><th>7 days</th><th class="n sorted">Usual</th><th class="n">Change</th><th class="n">Listed</th><th class="n">Sold</th></tr>
+        <tr class="sel"><td>Blue Avenger<small>Equip · cape</small></td>
+          <td><svg class="spark" viewBox="0 0 72 22" aria-label="Steady over 7 days"><polyline fill="none" stroke="#ECE7D8" stroke-width="1.5" points="0,12 12,13 24,10 36,11 48,9 60,10 72,9"/></svg></td>
+          <td class="n">1.38M</td><td class="n"><span class="move">↑ 4%</span></td><td class="n">9</td><td class="n">14</td></tr>
+        <tr><td>Blue Avenger Belt<small>Equip · belt</small></td>
+          <td><svg class="spark" viewBox="0 0 72 22" aria-label="Falling over 7 days"><polyline fill="none" stroke="#ECE7D8" stroke-width="1.5" points="0,5 12,6 24,8 36,9 48,13 60,15 72,16"/></svg></td>
+          <td class="n">744K</td><td class="n"><span class="move">↓ 11%</span></td><td class="n">5</td><td class="n">3</td></tr>
+        <tr><td>Blue Avenger Cape<small>Equip · cape</small></td>
+          <td><svg class="spark" viewBox="0 0 72 22" aria-label="Rising over 7 days"><polyline fill="none" stroke="#ECE7D8" stroke-width="1.5" points="0,17 12,16 24,14 36,12 48,12 60,8 72,6"/></svg></td>
+          <td class="n">2.22M</td><td class="n"><span class="move">↑ 18%</span></td><td class="n">2</td><td class="n">6</td></tr>
+        <tr><td>Avenger Gloves<small>Equip · gloves</small></td>
+          <td><span class="muted" style="font-size:12px">2 prices</span></td>
+          <td class="n">~410K</td><td class="n"><span class="move">new</span></td><td class="n">1</td><td class="n">0</td></tr>
+      </table>
+    </section>
+
+    <section class="pane">
+      <div class="detail-head"><h3>Blue Avenger</h3><span class="muted">Equip · cape</span></div>
+      <div class="range-line"><b>1.35M – 1.42M</b>usual range, 7 days</div>
+      <div class="seg" role="group" aria-label="Time range"><span>1 day</span><span class="on">7 days</span><span>30 days</span><span>All</span></div>
+      <div class="tiles">
+        <div class="tile"><div class="k">Last sale</div><div class="v">1.30M</div></div>
+        <div class="tile"><div class="k">Last 3, average</div><div class="v">1.36M</div></div>
+        <div class="tile"><div class="k">A clean one</div><div class="v">1.15M</div></div>
+      </div>
+      <div class="chart">
+        <svg viewBox="0 0 600 200" role="img" aria-label="Asking prices over 7 days with the usual range shaded">
+          <g stroke="#34463F"><line x1="44" y1="20" x2="596" y2="20"/><line x1="44" y1="80" x2="596" y2="80"/><line x1="44" y1="140" x2="596" y2="140"/></g>
+          <g fill="#6E7C72" font-size="11" font-family="system-ui, sans-serif"><text x="38" y="24" text-anchor="end">2.0M</text><text x="38" y="84" text-anchor="end">1.5M</text><text x="38" y="144" text-anchor="end">1.0M</text>
+            <text x="44" y="196">Dec 9</text><text x="596" y="196" text-anchor="end">Dec 15</text></g>
+          <path d="M44,86 L136,84 L228,88 L320,82 L412,80 L504,84 L596,82 L596,100 L504,102 L412,98 L320,100 L228,104 L136,102 L44,104 Z" fill="rgba(159,183,255,0.22)"/>
+          <polyline fill="none" stroke="#9FB7FF" stroke-width="2" points="44,95 136,93 228,96 320,91 412,89 504,93 596,91"/>
+          <g fill="#7FD68A"><circle cx="110" cy="128" r="3.5"/><circle cx="380" cy="122" r="3.5"/></g>
+          <g fill="#FF7A66"><circle cx="190" cy="44" r="3.5"/><circle cx="520" cy="60" r="3.5"/></g>
+          <g fill="#A8B3A5"><circle cx="260" cy="94" r="3"/><circle cx="450" cy="90" r="3"/><circle cx="570" cy="96" r="3"/></g>
+        </svg>
+        <div class="legend"><span><i style="background:#9FB7FF"></i>Median</span><span><i class="band"></i>Usual range</span><span style="color:var(--good)">● ▼ below the range</span><span style="color:var(--bad)">● ▲ above it</span></div>
+      </div>
+      <h3 style="margin-top:18px">Listed now <small>sorted by price</small></h3>
+      <table class="t">
+        <tr><th>Seller</th><th class="n sorted">Price</th><th>Against usual</th><th>Where</th></tr>
+        <tr><td>Mapler_Joon<small>3 min ago</small></td><td class="n" title="980,000">980K</td><td><span class="tag g3">▼ −29%</span></td><td>Ch 4 · FM 2</td></tr>
+        <tr><td class="own">Your shop<small>1 h ago</small></td><td class="n" title="1,300,000">1.30M</td><td><span class="tag g1">▼ −6%</span></td><td>Ch 4 · FM 6</td></tr>
+        <tr><td>Rowanleaf<small>2 h ago</small></td><td class="n" title="1,690,000">1.69M</td><td><span class="tag b2">▲ +22%</span></td><td>Ch 7 · FM 3</td></tr>
+        <tr><td>Seller not read<small>5 h ago</small></td><td class="n" title="3,999,999">4.00M</td><td><span class="tag b3">▲ +190%</span></td><td>Ch ? · FM 5</td></tr>
+      </table>
+    </section>
+  </div>
+  <p class="note">Prices in tables are short (1.38M, 744K), with the exact number on hover and in the details. Change over time is a neutral arrow, never green or red: a rising price is good for a seller and bad for a buyer. Green and red are kept for deals, a price against the usual one. Sellers' names are invented.</p>
+</main>
+</div>
+
+</body>
+</html>

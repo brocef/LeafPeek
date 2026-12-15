@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web: settings · LeafPeek mockup</title>
+<style>
+/* LeafPeek's look (foundation.md). In the product this block is generated from leafpeek/look/look.json. */
+:root {
+  --canopy: #17211E; --understory: #1F2C28; --bark: #34463F;
+  --vellum: #ECE7D8; --lichen: #A8B3A5; --moss: #6E7C72; --lantern: #9FB7FF;
+  --good: #7FD68A; --bad: #FF7A66; --warning: #F2C14E; --unknown: #97A09A; --remembered: #C9A6F5; --info: #9FB7FF;
+  --glass: rgba(23, 33, 30, 0.9);
+  --leaf: 10px 2px 10px 2px; --leaf-btn: 6px 2px 6px 2px; --leaf-chip: 5px 1px 5px 1px;
+  --s1: 2px; --s2: 4px; --s3: 6px; --s4: 8px; --s5: 12px; --s6: 16px; --s7: 24px; --s8: 32px;
+  --face: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: #0f1513; }
+body { margin: 0; font: 14px/1.45 var(--face); color: var(--vellum); font-variant-numeric: tabular-nums; }
+a { color: var(--lantern); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+
+/* The leaf mark: two leaf corners, a vein */
+.mark { display: inline-block; width: 14px; height: 14px; border-radius: 9px 1px 9px 1px; background: var(--good);
+  position: relative; flex: none; transform: rotate(0deg); }
+.mark::after { content: ""; position: absolute; left: 2px; top: 6px; width: 11px; height: 1.5px; background: var(--canopy);
+  transform: rotate(45deg); transform-origin: center; }
+
+/* Mockup frame, outside the product */
+.frame-head { display: flex; align-items: baseline; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--bark);
+  background: var(--canopy); position: sticky; top: 0; z-index: 50; }
+.frame-head h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.frame-head p { margin: 0; color: var(--lichen); font-size: 13px; max-width: 80ch; }
+.frame-head a { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.frame-body { padding: 24px; }
+.note { color: var(--lichen); font-size: 13px; max-width: 78ch; margin: 12px 0 0; }
+
+/* The game stand-in: a plain dark backdrop with labelled areas the readers use */
+.game { position: relative; width: 1366px; height: 768px; background: #2B323A; overflow: hidden; border-radius: 2px;
+  background-image: linear-gradient(180deg, #313A44 0%, #2A3038 60%, #262B31 100%); }
+.zone { position: absolute; border: 1px dashed rgba(255,255,255,0.22); color: rgba(255,255,255,0.4); font-size: 11px;
+  padding: 4px 6px; background: rgba(255,255,255,0.03); }
+.zone.solid { background: rgba(0,0,0,0.25); }
+.zone.light { background: rgba(240,240,232,0.86); color: #555; border-color: #999; }
+.game-caption { position: absolute; right: 10px; top: 8px; color: rgba(255,255,255,0.3); font-size: 11px; }
+
+/* Overlay parts */
+.ov { position: absolute; font-size: 12px; line-height: 16px; }
+.surface { background: var(--glass); border: 1px solid var(--bark); border-radius: var(--leaf); }
+.dock { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 6px; }
+.dock .grip { width: 20px; height: 20px; display: grid; place-items: center; cursor: grab; }
+.pchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--leaf-btn);
+  color: var(--vellum); font-weight: 600; font-size: 12px; background: transparent; border: 1px solid transparent; }
+.pchip:hover { background: var(--understory); }
+.pchip.folded { color: var(--lichen); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--moss); }
+.dot.folded { background: var(--lichen); }
+.dot.bad { background: var(--bad); } .dot.warning { background: var(--warning); }
+.sep { width: 1px; height: 14px; background: var(--bark); margin: 0 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 20px; padding: 0 9px;
+  border-radius: var(--leaf-btn); border: 1px solid var(--bark); background: var(--understory); color: var(--vellum);
+  font: 600 12px/1 var(--face); white-space: nowrap; cursor: pointer; }
+.btn:hover { border-color: var(--lichen); }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--lichen); }
+.btn.accent { background: var(--lantern); color: var(--canopy); border-color: var(--lantern); }
+.btn.danger { color: var(--bad); border-color: rgba(255,122,102,0.45); background: transparent; }
+.btn.danger.armed { background: var(--bad); color: var(--canopy); }
+.btn.sq { width: 20px; padding: 0; }
+.countdown { color: var(--vellum); background: var(--understory); }
+
+.card { width: 236px; }
+.card-title { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; font-weight: 600;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.card-title .t { flex: 1; white-space: nowrap; }
+.chev { color: var(--lichen); width: 16px; text-align: center; font-size: 13px; }
+.card.folded .card-title { border-bottom: 0; }
+.card-body { padding: 8px 10px 10px; display: grid; gap: 8px; }
+.pairs { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 1px; }
+.pairs .k { color: var(--lichen); } .pairs .v { text-align: right; }
+.pairs .v small, .stat small { color: var(--moss); font-size: 10px; margin-left: 3px; }
+.stat .k { color: var(--lichen); font-size: 10px; font-weight: 500; }
+.stat .v { font-size: 18px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.progress { display: grid; gap: 3px; }
+.progress .track { height: 4px; border-radius: 2px; background: var(--bark); overflow: hidden; }
+.progress .fill { height: 100%; background: var(--lantern); border-radius: 2px; }
+.progress .meta { display: flex; justify-content: space-between; color: var(--lichen); font-size: 10px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.more { color: var(--lantern); font-size: 11px; font-weight: 600; }
+.divider { height: 1px; background: var(--bark); margin: 0 -10px; }
+.ptable { width: 100%; border-collapse: collapse; }
+.ptable td { padding: 1px 0; } .ptable td.n { text-align: right; }
+.ptable td.dim { color: var(--lichen); }
+.legacy { font-family: var(--mono); white-space: pre; font-size: 11.5px; line-height: 15px; }
+
+.notices { display: grid; gap: 4px; width: 400px; }
+.notice { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px 5px 8px; background: var(--glass);
+  border: 1px solid var(--bark); border-left: 3px solid var(--info); border-radius: var(--leaf-btn); }
+.notice .m { width: 12px; text-align: center; font-weight: 700; }
+.notice.bad { border-left-color: var(--bad); } .notice.bad .m { color: var(--bad); }
+.notice.warning { border-left-color: var(--warning); } .notice.warning .m { color: var(--warning); }
+.notice.info .m { color: var(--info); }
+.notice .x { margin-left: auto; color: var(--moss); }
+
+.lchip { position: absolute; display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px;
+  border-radius: var(--leaf-chip); font: 650 11px/1 var(--face); color: var(--canopy); box-shadow: 0 0 0 1px rgba(23,33,30,0.55); }
+.lchip.g3 { background: var(--good); } .lchip.g2 { background: #5EA56A; } .lchip.g1 { background: #3E6A47; color: var(--vellum); }
+.lchip.b3 { background: var(--bad); } .lchip.b2 { background: #BF6152; } .lchip.b1 { background: #7A4038; color: var(--vellum); }
+.lchip.n { background: var(--lichen); }
+.lplain { position: absolute; padding: 1px 5px; background: var(--glass); border-radius: var(--leaf-chip); font-size: 11px; }
+.outline { position: absolute; border: 1px solid var(--good); border-radius: 1px; }
+.outline.bad { border-color: var(--bad); } .outline.rem { border: 1px dashed var(--remembered); }
+.outline.info { border-color: var(--info); }
+
+.win { width: 360px; }
+.win-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; font-size: 14px; font-weight: 650;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.win-title .t { flex: 1; }
+.tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--bark); }
+.tab { padding: 5px 10px 6px; font-weight: 600; color: var(--lichen); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.on { color: var(--vellum); border-bottom-color: var(--lantern); }
+.win-body { padding: 6px 8px 10px; }
+.prow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 6px; border-radius: var(--leaf-btn); }
+.prow:hover, .prow.open { background: var(--understory); }
+.prow .t { flex: 1; font-weight: 600; } .prow .st { color: var(--lichen); font-size: 11px; }
+.prow-detail { margin: 0 0 6px; padding: 8px 10px 10px 21px; background: var(--understory); border-radius: 0 0 10px 2px; display: grid; gap: 8px; }
+.setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; }
+.setting .d { grid-column: 1 / -1; color: var(--moss); font-size: 11px; line-height: 14px; }
+.sw { width: 30px; height: 16px; border-radius: 8px; background: var(--bark); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--lichen); }
+.sw.on { background: var(--lantern); } .sw.on::after { left: 16px; background: var(--canopy); }
+.swl { display: inline-flex; align-items: center; gap: 5px; color: var(--lichen); font-size: 11px; }
+.stepper { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--bark); border-radius: var(--leaf-btn); height: 22px; }
+.stepper b { width: 22px; text-align: center; color: var(--lichen); font-weight: 600; }
+.stepper span { min-width: 46px; text-align: center; border-left: 1px solid var(--bark); border-right: 1px solid var(--bark); line-height: 20px; }
+.group-title { color: var(--lichen); font-size: 11px; font-weight: 600; margin: 10px 0 4px 2px; }
+.win-foot { display: flex; align-items: center; gap: 6px; padding: 8px; border-top: 1px solid var(--bark); }
+.problem-text { color: var(--bad); font-size: 11.5px; line-height: 15px; }
+.dimmed { opacity: 0.4; }
+
+/* The web app's shell and parts (web spec). Built on look.css. */
+.app { display: grid; grid-template-columns: 236px 1fr; min-height: calc(100vh - 53px); background: #121A17; }
+.side { background: var(--canopy); border-right: 1px solid var(--bark); padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; padding: 0 8px 12px; }
+.brand .mark { width: 16px; height: 16px; }
+.conn { display: flex; align-items: center; gap: 8px; margin: 0 4px 14px; padding: 8px 10px; border-radius: var(--leaf-btn);
+  background: var(--understory); font-size: 12.5px; color: var(--lichen); }
+.conn b { color: var(--vellum); font-weight: 600; }
+.nav { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: var(--leaf-btn); color: var(--lichen);
+  text-decoration: none; font-weight: 550; }
+.nav:hover { background: var(--understory); color: var(--vellum); }
+.nav.on { background: var(--understory); color: var(--vellum); box-shadow: inset 2px 0 0 var(--lantern); }
+.nav .dot { margin-left: auto; }
+.nav-head { color: var(--moss); font-size: 12px; padding: 14px 10px 4px; }
+.side .foot { margin-top: auto; border-top: 1px solid var(--bark); padding: 12px 10px 0; font-size: 12.5px; color: var(--lichen); display: grid; gap: 2px; }
+.side .foot b { color: var(--vellum); font-weight: 600; }
+.main { padding: 28px 36px 48px; max-width: 1180px; }
+.page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+.page-head h2 { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.page-head p { margin: 4px 0 0; color: var(--lichen); }
+.page-head .acts { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--lichen); font-size: 13px; }
+.toggle .sw { width: 34px; height: 18px; border-radius: 9px; } .toggle .sw::after { width: 14px; height: 14px; }
+.toggle .sw.on::after { left: 18px; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+.pane { background: var(--canopy); border: 1px solid var(--bark); border-radius: var(--leaf); padding: 16px 18px; }
+.pane h3 { font-size: 15px; font-weight: 650; margin: 0 0 12px; display: flex; align-items: baseline; gap: 10px; }
+.pane h3 small { color: var(--moss); font-weight: 500; font-size: 12px; }
+.w3 { grid-column: span 3; } .w4 { grid-column: span 4; } .w5 { grid-column: span 5; } .w6 { grid-column: span 6; }
+.w7 { grid-column: span 7; } .w8 { grid-column: span 8; } .w12 { grid-column: span 12; }
+.fig .k { color: var(--lichen); font-size: 12.5px; }
+.fig .v { font-size: 28px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.15; }
+.fig .v small { font-size: 13px; color: var(--moss); font-weight: 500; margin-left: 4px; }
+.fig .n { color: var(--moss); font-size: 12px; }
+.wbtn { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--leaf-btn); border: 1px solid var(--bark);
+  background: var(--understory); color: var(--vellum); font: 600 14px/1 var(--face); cursor: pointer; text-decoration: none; }
+.wbtn:hover { border-color: var(--lichen); }
+.wbtn.accent { background: var(--lantern); border-color: var(--lantern); color: var(--canopy); }
+.wbtn.quiet { background: transparent; border-color: transparent; color: var(--lichen); }
+.wbtn.danger { background: transparent; color: var(--bad); border-color: rgba(255,122,102,0.45); }
+.field { height: 36px; border-radius: var(--leaf-btn); border: 1px solid var(--bark); background: #121A17; color: var(--vellum);
+  font: 14px var(--face); padding: 0 12px; }
+.field:focus { outline: 2px solid var(--lantern); outline-offset: 1px; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.t th { text-align: left; color: var(--lichen); font-weight: 550; font-size: 12.5px; padding: 6px 10px; border-bottom: 1px solid var(--bark); white-space: nowrap; }
+table.t th.sorted::after { content: " ▾"; color: var(--lantern); }
+table.t td { padding: 7px 10px; border-bottom: 1px solid rgba(52,70,63,0.55); vertical-align: top; }
+table.t tr:hover td { background: var(--understory); }
+table.t td.n, table.t th.n { text-align: right; }
+table.t td small { display: block; color: var(--moss); font-size: 12px; }
+.tag { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: var(--leaf-chip);
+  font: 650 12px/1 var(--face); color: var(--canopy); }
+.tag.g3 { background: var(--good); } .tag.g2 { background: #5EA56A; } .tag.g1 { background: #3E6A47; color: var(--vellum); }
+.tag.b3 { background: var(--bad); } .tag.b2 { background: #BF6152; } .tag.b1 { background: #7A4038; color: var(--vellum); }
+.tag.n { background: var(--lichen); } .tag.u { background: var(--bark); color: var(--lichen); }
+.own { color: var(--lantern); }
+.banner { display: flex; gap: 12px; align-items: center; padding: 11px 14px; border-radius: var(--leaf-btn); border: 1px solid var(--bark);
+  border-left: 3px solid var(--info); background: var(--canopy); margin-bottom: 16px; }
+.banner.bad { border-left-color: var(--bad); } .banner.warning { border-left-color: var(--warning); }
+.banner .m { font-weight: 700; width: 14px; text-align: center; }
+.banner.bad .m { color: var(--bad); } .banner.warning .m { color: var(--warning); }
+.banner .wbtn { margin-left: auto; }
+.check { display: grid; grid-template-columns: 18px 1fr auto; gap: 4px 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid rgba(52,70,63,0.55); }
+.check:last-child { border-bottom: 0; }
+.check .m { font-weight: 700; } .check .v { color: var(--lichen); font-size: 13px; }
+.muted { color: var(--lichen); }
+
+.set-layout { display: grid; grid-template-columns: 200px 1fr; gap: 28px; }
+.subnav { display: grid; gap: 2px; align-content: start; }
+.form { display: grid; gap: 0; max-width: 680px; }
+.frow { display: grid; grid-template-columns: 1fr 220px; gap: 4px 24px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--bark); }
+.frow .lbl { font-weight: 600; } .frow .d { grid-column: 1; color: var(--lichen); font-size: 13px; margin-top: -2px; }
+.frow .ctl { grid-row: 1 / span 2; grid-column: 2; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.frow .field { width: 120px; text-align: right; } .frow .field.wide { width: 220px; text-align: left; }
+.unit { color: var(--moss); font-size: 13px; }
+.form h4 { font-size: 13px; color: var(--lichen); font-weight: 600; margin: 24px 0 0; }
+.saved { color: var(--good); font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="frame-head"><span class="mark" aria-hidden="true"></span><h1>Web: settings</h1><p>Every setting of the core and of each plugin, built from what each declares. Text settings can be typed here, since a browser has a keyboard.</p><a href="index.html">All mockups</a></header>
+<div class="app">
+<nav class="side" aria-label="LeafPeek">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>LeafPeek</div>
+  <div class="conn"><span class="dot"></span><span><b>Reading</b> · 4 a second</span></div>
+  <a class="nav" href="overview.html">Overview</a>
+  <div class="nav-head">Plugins</div>
+  <span class="nav" title="No mockup for this page">Progression Tracker<span class="dot"></span></span>
+  <a class="nav" href="market.html">Market Analyzer<span class="dot"></span></a>
+  <span class="nav" title="No mockup for this page">Debugger<span class="dot off"></span></span>
+  <div class="nav-head">You</div>
+  <a class="nav on" href="settings.html">Settings</a>
+  <a class="nav" href="share.html">Share the game</a>
+  <div class="foot"><b>mossbell</b><span>Signed in with Discord · <a href="sign-in.html">Sign out</a></span></div>
+</nav>
+<main class="main">
+  <div class="page-head"><div><h2>Settings</h2><p>Saved as you change them, to the same files the overlay uses</p></div></div>
+  <div class="set-layout">
+    <div class="subnav">
+      <a class="nav on">LeafPeek</a><a class="nav">Progression Tracker</a><a class="nav">Market Analyzer</a><a class="nav">Debugger</a>
+    </div>
+    <div class="form">
+      <div class="frow"><span class="lbl">Text size on the game</span><span class="d">How large plugins' text and LeafPeek's own are drawn on the game.</span>
+        <span class="ctl"><input class="field" value="100"><span class="unit">%</span></span></div>
+      <div class="frow"><span class="lbl">Capture delay</span><span class="d">Seconds to wait after Capture, so the mouse can be put on an item first.</span>
+        <span class="ctl"><input class="field" value="3"><span class="unit">s</span></span></div>
+      <h4>Kept automatically</h4>
+      <div class="frow"><span class="lbl">Recordings of level-ups and deaths</span><span class="d">Short recordings around each one, in the recordings folder.</span>
+        <span class="ctl"><span class="toggle"><span class="sw on"></span></span></span></div>
+      <div class="frow"><span class="lbl">Pictures when something can't be read</span><span class="d">One picture after 5 seconds of a value not being read. They show other players' names.</span>
+        <span class="ctl"><span class="toggle"><span class="sw"></span></span></span></div>
+      <h4>On this computer</h4>
+      <div class="frow"><span class="lbl">Data folder</span><span class="d">Where recordings, captures and plugins' data are kept.</span>
+        <span class="ctl"><input class="field wide" value="~/LeafPeekData"></span></div>
+      <div class="frow"><span class="lbl">Letters for the game's text</span><span class="d">Which font set is used to read text the system draws.</span>
+        <span class="ctl"><input class="field wide" value="windows"></span></div>
+      <p class="saved">✓ Saved to settings/core.yaml</p>
+    </div>
+  </div>
+</main>
+</div>
+
+</body>
+</html>

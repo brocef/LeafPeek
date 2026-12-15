@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings window: LeafPeek · LeafPeek mockup</title>
+<style>
+/* LeafPeek's look (foundation.md). In the product this block is generated from leafpeek/look/look.json. */
+:root {
+  --canopy: #17211E; --understory: #1F2C28; --bark: #34463F;
+  --vellum: #ECE7D8; --lichen: #A8B3A5; --moss: #6E7C72; --lantern: #9FB7FF;
+  --good: #7FD68A; --bad: #FF7A66; --warning: #F2C14E; --unknown: #97A09A; --remembered: #C9A6F5; --info: #9FB7FF;
+  --glass: rgba(23, 33, 30, 0.9);
+  --leaf: 10px 2px 10px 2px; --leaf-btn: 6px 2px 6px 2px; --leaf-chip: 5px 1px 5px 1px;
+  --s1: 2px; --s2: 4px; --s3: 6px; --s4: 8px; --s5: 12px; --s6: 16px; --s7: 24px; --s8: 32px;
+  --face: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: #0f1513; }
+body { margin: 0; font: 14px/1.45 var(--face); color: var(--vellum); font-variant-numeric: tabular-nums; }
+a { color: var(--lantern); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+
+/* The leaf mark: two leaf corners, a vein */
+.mark { display: inline-block; width: 14px; height: 14px; border-radius: 9px 1px 9px 1px; background: var(--good);
+  position: relative; flex: none; transform: rotate(0deg); }
+.mark::after { content: ""; position: absolute; left: 2px; top: 6px; width: 11px; height: 1.5px; background: var(--canopy);
+  transform: rotate(45deg); transform-origin: center; }
+
+/* Mockup frame, outside the product */
+.frame-head { display: flex; align-items: baseline; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--bark);
+  background: var(--canopy); position: sticky; top: 0; z-index: 50; }
+.frame-head h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.frame-head p { margin: 0; color: var(--lichen); font-size: 13px; max-width: 80ch; }
+.frame-head a { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.frame-body { padding: 24px; }
+.note { color: var(--lichen); font-size: 13px; max-width: 78ch; margin: 12px 0 0; }
+
+/* The game stand-in: a plain dark backdrop with labelled areas the readers use */
+.game { position: relative; width: 1366px; height: 768px; background: #2B323A; overflow: hidden; border-radius: 2px;
+  background-image: linear-gradient(180deg, #313A44 0%, #2A3038 60%, #262B31 100%); }
+.zone { position: absolute; border: 1px dashed rgba(255,255,255,0.22); color: rgba(255,255,255,0.4); font-size: 11px;
+  padding: 4px 6px; background: rgba(255,255,255,0.03); }
+.zone.solid { background: rgba(0,0,0,0.25); }
+.zone.light { background: rgba(240,240,232,0.86); color: #555; border-color: #999; }
+.game-caption { position: absolute; right: 10px; top: 8px; color: rgba(255,255,255,0.3); font-size: 11px; }
+
+/* Overlay parts */
+.ov { position: absolute; font-size: 12px; line-height: 16px; }
+.surface { background: var(--glass); border: 1px solid var(--bark); border-radius: var(--leaf); }
+.dock { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 6px; }
+.dock .grip { width: 20px; height: 20px; display: grid; place-items: center; cursor: grab; }
+.pchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--leaf-btn);
+  color: var(--vellum); font-weight: 600; font-size: 12px; background: transparent; border: 1px solid transparent; }
+.pchip:hover { background: var(--understory); }
+.pchip.folded { color: var(--lichen); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--moss); }
+.dot.folded { background: var(--lichen); }
+.dot.bad { background: var(--bad); } .dot.warning { background: var(--warning); }
+.sep { width: 1px; height: 14px; background: var(--bark); margin: 0 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 20px; padding: 0 9px;
+  border-radius: var(--leaf-btn); border: 1px solid var(--bark); background: var(--understory); color: var(--vellum);
+  font: 600 12px/1 var(--face); white-space: nowrap; cursor: pointer; }
+.btn:hover { border-color: var(--lichen); }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--lichen); }
+.btn.accent { background: var(--lantern); color: var(--canopy); border-color: var(--lantern); }
+.btn.danger { color: var(--bad); border-color: rgba(255,122,102,0.45); background: transparent; }
+.btn.danger.armed { background: var(--bad); color: var(--canopy); }
+.btn.sq { width: 20px; padding: 0; }
+.countdown { color: var(--vellum); background: var(--understory); }
+
+.card { width: 236px; }
+.card-title { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; font-weight: 600;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.card-title .t { flex: 1; white-space: nowrap; }
+.chev { color: var(--lichen); width: 16px; text-align: center; font-size: 13px; }
+.card.folded .card-title { border-bottom: 0; }
+.card-body { padding: 8px 10px 10px; display: grid; gap: 8px; }
+.pairs { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 1px; }
+.pairs .k { color: var(--lichen); } .pairs .v { text-align: right; }
+.pairs .v small, .stat small { color: var(--moss); font-size: 10px; margin-left: 3px; }
+.stat .k { color: var(--lichen); font-size: 10px; font-weight: 500; }
+.stat .v { font-size: 18px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.progress { display: grid; gap: 3px; }
+.progress .track { height: 4px; border-radius: 2px; background: var(--bark); overflow: hidden; }
+.progress .fill { height: 100%; background: var(--lantern); border-radius: 2px; }
+.progress .meta { display: flex; justify-content: space-between; color: var(--lichen); font-size: 10px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.more { color: var(--lantern); font-size: 11px; font-weight: 600; }
+.divider { height: 1px; background: var(--bark); margin: 0 -10px; }
+.ptable { width: 100%; border-collapse: collapse; }
+.ptable td { padding: 1px 0; } .ptable td.n { text-align: right; }
+.ptable td.dim { color: var(--lichen); }
+.legacy { font-family: var(--mono); white-space: pre; font-size: 11.5px; line-height: 15px; }
+
+.notices { display: grid; gap: 4px; width: 400px; }
+.notice { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px 5px 8px; background: var(--glass);
+  border: 1px solid var(--bark); border-left: 3px solid var(--info); border-radius: var(--leaf-btn); }
+.notice .m { width: 12px; text-align: center; font-weight: 700; }
+.notice.bad { border-left-color: var(--bad); } .notice.bad .m { color: var(--bad); }
+.notice.warning { border-left-color: var(--warning); } .notice.warning .m { color: var(--warning); }
+.notice.info .m { color: var(--info); }
+.notice .x { margin-left: auto; color: var(--moss); }
+
+.lchip { position: absolute; display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px;
+  border-radius: var(--leaf-chip); font: 650 11px/1 var(--face); color: var(--canopy); box-shadow: 0 0 0 1px rgba(23,33,30,0.55); }
+.lchip.g3 { background: var(--good); } .lchip.g2 { background: #5EA56A; } .lchip.g1 { background: #3E6A47; color: var(--vellum); }
+.lchip.b3 { background: var(--bad); } .lchip.b2 { background: #BF6152; } .lchip.b1 { background: #7A4038; color: var(--vellum); }
+.lchip.n { background: var(--lichen); }
+.lplain { position: absolute; padding: 1px 5px; background: var(--glass); border-radius: var(--leaf-chip); font-size: 11px; }
+.outline { position: absolute; border: 1px solid var(--good); border-radius: 1px; }
+.outline.bad { border-color: var(--bad); } .outline.rem { border: 1px dashed var(--remembered); }
+.outline.info { border-color: var(--info); }
+
+.win { width: 360px; }
+.win-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; font-size: 14px; font-weight: 650;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.win-title .t { flex: 1; }
+.tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--bark); }
+.tab { padding: 5px 10px 6px; font-weight: 600; color: var(--lichen); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.on { color: var(--vellum); border-bottom-color: var(--lantern); }
+.win-body { padding: 6px 8px 10px; }
+.prow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 6px; border-radius: var(--leaf-btn); }
+.prow:hover, .prow.open { background: var(--understory); }
+.prow .t { flex: 1; font-weight: 600; } .prow .st { color: var(--lichen); font-size: 11px; }
+.prow-detail { margin: 0 0 6px; padding: 8px 10px 10px 21px; background: var(--understory); border-radius: 0 0 10px 2px; display: grid; gap: 8px; }
+.setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; }
+.setting .d { grid-column: 1 / -1; color: var(--moss); font-size: 11px; line-height: 14px; }
+.sw { width: 30px; height: 16px; border-radius: 8px; background: var(--bark); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--lichen); }
+.sw.on { background: var(--lantern); } .sw.on::after { left: 16px; background: var(--canopy); }
+.swl { display: inline-flex; align-items: center; gap: 5px; color: var(--lichen); font-size: 11px; }
+.stepper { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--bark); border-radius: var(--leaf-btn); height: 22px; }
+.stepper b { width: 22px; text-align: center; color: var(--lichen); font-weight: 600; }
+.stepper span { min-width: 46px; text-align: center; border-left: 1px solid var(--bark); border-right: 1px solid var(--bark); line-height: 20px; }
+.group-title { color: var(--lichen); font-size: 11px; font-weight: 600; margin: 10px 0 4px 2px; }
+.win-foot { display: flex; align-items: center; gap: 6px; padding: 8px; border-top: 1px solid var(--bark); }
+.problem-text { color: var(--bad); font-size: 11.5px; line-height: 15px; }
+.dimmed { opacity: 0.4; }
+
+</style>
+</head>
+<body>
+<header class="frame-head"><span class="mark" aria-hidden="true"></span><h1>Settings window: LeafPeek</h1><p>Text size, capture, the core's own settings and places, and Shut down on its own, asking for a second click.</p><a href="index.html">All mockups</a></header>
+<main class="frame-body">
+<div class="game">
+<div class="zone solid" style="left:0;top:0;width:172px;height:132px">Minimap and map name</div>
+<div class="zone" style="left:0;top:560px;width:500px;height:146px">Chat</div>
+<div class="zone" style="left:1010px;top:596px;width:350px;height:108px">Gain messages</div>
+<div class="zone solid" style="left:0;top:708px;width:1366px;height:60px">Status bar: level, name, job, HP, MP, EXP</div>
+<div class="game-caption">Plain backdrop standing in for the game, 1366 × 768</div>
+<div class="ov surface dock" style="left:182px;top:6px">
+  <span class="grip"><span class="mark"></span></span>
+  <span class="pchip"><span class="dot"></span>Tracker</span>
+  <span class="pchip folded"><span class="dot folded"></span>Market</span>
+  <span class="sep"></span><span class="btn quiet" style="color:var(--vellum);background:var(--understory)">Settings</span><span class="btn quiet">Hide</span>
+</div>
+
+<div class="ov surface win" style="left:182px;top:36px">
+  <div class="win-title"><span class="mark"></span><span class="t">LeafPeek settings</span><span class="btn quiet sq">✕</span></div>
+  <div class="tabs"><span class="tab">Plugins</span><span class="tab on">LeafPeek</span></div>
+  <div class="win-body" style="display:grid;gap:8px">
+    <div class="setting"><span>Text size</span><span class="stepper"><b>−</b><span>100%</span><b>+</b></span></div>
+    <div class="setting"><span>Capture the game</span><span class="row"><span class="btn accent">Capture</span><span class="stepper"><b>−</b><span>3 s</span><b>+</b></span></span>
+      <span class="d">Waits the delay first, so you can put the mouse on an item.</span></div>
+    <div class="group-title">Kept automatically</div>
+    <div class="setting"><span>Recordings of level-ups and deaths</span><span class="sw on"></span></div>
+    <div class="setting"><span>Pictures when something can't be read</span><span class="sw"></span></div>
+    <div class="setting"><span>Log file size</span><span class="stepper"><b>−</b><span>1024 KB</span><b>+</b></span></div>
+    <div class="group-title">Places</div>
+    <div class="row"><span class="btn">View screenshots</span><span class="btn">Configure</span><span class="btn quiet">Open logs</span><span class="btn quiet">Report issue</span></div>
+  </div>
+  <div class="win-foot"><span style="color:var(--moss);font-size:11px">LeafPeek 0.4 · reading 4 pictures a second</span><span class="btn danger armed" style="margin-left:auto">Click again to shut down</span></div>
+</div>
+</div>
+<p class="note">The text-size stepper stays at the top, so it stays under the mouse while the window grows with the text. Shut down is the only red button, alone at the bottom right; it is shown here after its first click. With the core on another computer it reads Close overlay, and Capture and View screenshots are not shown.</p>
+</main>
+
+</body>
+</html>

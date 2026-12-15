@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay: other states · LeafPeek mockup</title>
+<style>
+/* LeafPeek's look (foundation.md). In the product this block is generated from leafpeek/look/look.json. */
+:root {
+  --canopy: #17211E; --understory: #1F2C28; --bark: #34463F;
+  --vellum: #ECE7D8; --lichen: #A8B3A5; --moss: #6E7C72; --lantern: #9FB7FF;
+  --good: #7FD68A; --bad: #FF7A66; --warning: #F2C14E; --unknown: #97A09A; --remembered: #C9A6F5; --info: #9FB7FF;
+  --glass: rgba(23, 33, 30, 0.9);
+  --leaf: 10px 2px 10px 2px; --leaf-btn: 6px 2px 6px 2px; --leaf-chip: 5px 1px 5px 1px;
+  --s1: 2px; --s2: 4px; --s3: 6px; --s4: 8px; --s5: 12px; --s6: 16px; --s7: 24px; --s8: 32px;
+  --face: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: #0f1513; }
+body { margin: 0; font: 14px/1.45 var(--face); color: var(--vellum); font-variant-numeric: tabular-nums; }
+a { color: var(--lantern); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+
+/* The leaf mark: two leaf corners, a vein */
+.mark { display: inline-block; width: 14px; height: 14px; border-radius: 9px 1px 9px 1px; background: var(--good);
+  position: relative; flex: none; transform: rotate(0deg); }
+.mark::after { content: ""; position: absolute; left: 2px; top: 6px; width: 11px; height: 1.5px; background: var(--canopy);
+  transform: rotate(45deg); transform-origin: center; }
+
+/* Mockup frame, outside the product */
+.frame-head { display: flex; align-items: baseline; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--bark);
+  background: var(--canopy); position: sticky; top: 0; z-index: 50; }
+.frame-head h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.frame-head p { margin: 0; color: var(--lichen); font-size: 13px; max-width: 80ch; }
+.frame-head a { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.frame-body { padding: 24px; }
+.note { color: var(--lichen); font-size: 13px; max-width: 78ch; margin: 12px 0 0; }
+
+/* The game stand-in: a plain dark backdrop with labelled areas the readers use */
+.game { position: relative; width: 1366px; height: 768px; background: #2B323A; overflow: hidden; border-radius: 2px;
+  background-image: linear-gradient(180deg, #313A44 0%, #2A3038 60%, #262B31 100%); }
+.zone { position: absolute; border: 1px dashed rgba(255,255,255,0.22); color: rgba(255,255,255,0.4); font-size: 11px;
+  padding: 4px 6px; background: rgba(255,255,255,0.03); }
+.zone.solid { background: rgba(0,0,0,0.25); }
+.zone.light { background: rgba(240,240,232,0.86); color: #555; border-color: #999; }
+.game-caption { position: absolute; right: 10px; top: 8px; color: rgba(255,255,255,0.3); font-size: 11px; }
+
+/* Overlay parts */
+.ov { position: absolute; font-size: 12px; line-height: 16px; }
+.surface { background: var(--glass); border: 1px solid var(--bark); border-radius: var(--leaf); }
+.dock { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 6px; }
+.dock .grip { width: 20px; height: 20px; display: grid; place-items: center; cursor: grab; }
+.pchip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--leaf-btn);
+  color: var(--vellum); font-weight: 600; font-size: 12px; background: transparent; border: 1px solid transparent; }
+.pchip:hover { background: var(--understory); }
+.pchip.folded { color: var(--lichen); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--moss); }
+.dot.folded { background: var(--lichen); }
+.dot.bad { background: var(--bad); } .dot.warning { background: var(--warning); }
+.sep { width: 1px; height: 14px; background: var(--bark); margin: 0 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 20px; padding: 0 9px;
+  border-radius: var(--leaf-btn); border: 1px solid var(--bark); background: var(--understory); color: var(--vellum);
+  font: 600 12px/1 var(--face); white-space: nowrap; cursor: pointer; }
+.btn:hover { border-color: var(--lichen); }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--lichen); }
+.btn.accent { background: var(--lantern); color: var(--canopy); border-color: var(--lantern); }
+.btn.danger { color: var(--bad); border-color: rgba(255,122,102,0.45); background: transparent; }
+.btn.danger.armed { background: var(--bad); color: var(--canopy); }
+.btn.sq { width: 20px; padding: 0; }
+.countdown { color: var(--vellum); background: var(--understory); }
+
+.card { width: 236px; }
+.card-title { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; font-weight: 600;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.card-title .t { flex: 1; white-space: nowrap; }
+.chev { color: var(--lichen); width: 16px; text-align: center; font-size: 13px; }
+.card.folded .card-title { border-bottom: 0; }
+.card-body { padding: 8px 10px 10px; display: grid; gap: 8px; }
+.pairs { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 1px; }
+.pairs .k { color: var(--lichen); } .pairs .v { text-align: right; }
+.pairs .v small, .stat small { color: var(--moss); font-size: 10px; margin-left: 3px; }
+.stat .k { color: var(--lichen); font-size: 10px; font-weight: 500; }
+.stat .v { font-size: 18px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.progress { display: grid; gap: 3px; }
+.progress .track { height: 4px; border-radius: 2px; background: var(--bark); overflow: hidden; }
+.progress .fill { height: 100%; background: var(--lantern); border-radius: 2px; }
+.progress .meta { display: flex; justify-content: space-between; color: var(--lichen); font-size: 10px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.more { color: var(--lantern); font-size: 11px; font-weight: 600; }
+.divider { height: 1px; background: var(--bark); margin: 0 -10px; }
+.ptable { width: 100%; border-collapse: collapse; }
+.ptable td { padding: 1px 0; } .ptable td.n { text-align: right; }
+.ptable td.dim { color: var(--lichen); }
+.legacy { font-family: var(--mono); white-space: pre; font-size: 11.5px; line-height: 15px; }
+
+.notices { display: grid; gap: 4px; width: 400px; }
+.notice { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px 5px 8px; background: var(--glass);
+  border: 1px solid var(--bark); border-left: 3px solid var(--info); border-radius: var(--leaf-btn); }
+.notice .m { width: 12px; text-align: center; font-weight: 700; }
+.notice.bad { border-left-color: var(--bad); } .notice.bad .m { color: var(--bad); }
+.notice.warning { border-left-color: var(--warning); } .notice.warning .m { color: var(--warning); }
+.notice.info .m { color: var(--info); }
+.notice .x { margin-left: auto; color: var(--moss); }
+
+.lchip { position: absolute; display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px;
+  border-radius: var(--leaf-chip); font: 650 11px/1 var(--face); color: var(--canopy); box-shadow: 0 0 0 1px rgba(23,33,30,0.55); }
+.lchip.g3 { background: var(--good); } .lchip.g2 { background: #5EA56A; } .lchip.g1 { background: #3E6A47; color: var(--vellum); }
+.lchip.b3 { background: var(--bad); } .lchip.b2 { background: #BF6152; } .lchip.b1 { background: #7A4038; color: var(--vellum); }
+.lchip.n { background: var(--lichen); }
+.lplain { position: absolute; padding: 1px 5px; background: var(--glass); border-radius: var(--leaf-chip); font-size: 11px; }
+.outline { position: absolute; border: 1px solid var(--good); border-radius: 1px; }
+.outline.bad { border-color: var(--bad); } .outline.rem { border: 1px dashed var(--remembered); }
+.outline.info { border-color: var(--info); }
+
+.win { width: 360px; }
+.win-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; font-size: 14px; font-weight: 650;
+  border-bottom: 1px solid var(--bark); cursor: grab; }
+.win-title .t { flex: 1; }
+.tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--bark); }
+.tab { padding: 5px 10px 6px; font-weight: 600; color: var(--lichen); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.on { color: var(--vellum); border-bottom-color: var(--lantern); }
+.win-body { padding: 6px 8px 10px; }
+.prow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 6px; border-radius: var(--leaf-btn); }
+.prow:hover, .prow.open { background: var(--understory); }
+.prow .t { flex: 1; font-weight: 600; } .prow .st { color: var(--lichen); font-size: 11px; }
+.prow-detail { margin: 0 0 6px; padding: 8px 10px 10px 21px; background: var(--understory); border-radius: 0 0 10px 2px; display: grid; gap: 8px; }
+.setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; }
+.setting .d { grid-column: 1 / -1; color: var(--moss); font-size: 11px; line-height: 14px; }
+.sw { width: 30px; height: 16px; border-radius: 8px; background: var(--bark); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--lichen); }
+.sw.on { background: var(--lantern); } .sw.on::after { left: 16px; background: var(--canopy); }
+.swl { display: inline-flex; align-items: center; gap: 5px; color: var(--lichen); font-size: 11px; }
+.stepper { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--bark); border-radius: var(--leaf-btn); height: 22px; }
+.stepper b { width: 22px; text-align: center; color: var(--lichen); font-weight: 600; }
+.stepper span { min-width: 46px; text-align: center; border-left: 1px solid var(--bark); border-right: 1px solid var(--bark); line-height: 20px; }
+.group-title { color: var(--lichen); font-size: 11px; font-weight: 600; margin: 10px 0 4px 2px; }
+.win-foot { display: flex; align-items: center; gap: 6px; padding: 8px; border-top: 1px solid var(--bark); }
+.problem-text { color: var(--bad); font-size: 11.5px; line-height: 15px; }
+.dimmed { opacity: 0.4; }
+
+.states { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 1400px; }
+.crop { position: relative; height: 300px; border-radius: 2px; overflow: hidden; background: linear-gradient(180deg, #313A44, #2A3038); }
+.states h2 { font-size: 14px; font-weight: 650; margin: 0 0 6px; }
+.states figure { margin: 0; }
+.states figcaption { color: var(--lichen); font-size: 12.5px; margin-top: 8px; max-width: 64ch; }
+.big { font-size: 18px; line-height: 24px; }
+.big .card-title { height: 36px; font-size: 18px; }
+.big .stat .v { font-size: 27px; line-height: 32px; } .big .stat .k { font-size: 15px; }
+.big .btn { height: 30px; font-size: 18px; padding: 0 14px; }
+.big .pairs .k, .big .pairs .v { font-size: 18px; }
+</style>
+</head>
+<body>
+<header class="frame-head"><span class="mark" aria-hidden="true"></span><h1>Overlay: other states</h1><p>Everything hidden; several problems at once; a plugin still sending today's rows; a card dragged over what is read; text size 150%.</p><a href="index.html">All mockups</a></header>
+<main class="frame-body states">
+<figure>
+  <h2>Everything hidden</h2>
+  <div class="crop">
+    <div class="zone solid" style="left:0;top:0;width:172px;height:132px">Minimap</div>
+    <div class="ov surface dock" style="left:182px;top:6px">
+      <span class="grip"><span class="mark"></span></span><span class="btn quiet" style="color:var(--vellum)">Show</span>
+    </div>
+  </div>
+  <figcaption>Hide leaves only the leaf mark and Show. Settings also brings everything back.</figcaption>
+</figure>
+
+<figure>
+  <h2>Several notices</h2>
+  <div class="crop">
+    <div class="zone solid" style="left:0;top:0;width:172px;height:132px">Minimap</div>
+    <div class="ov surface dock" style="left:182px;top:6px">
+      <span class="grip"><span class="mark"></span></span>
+      <span class="pchip"><span class="dot"></span>Tracker</span><span class="pchip"><span class="dot bad"></span>Market</span>
+      <span class="sep"></span><span class="btn countdown">Capture in 3</span><span class="btn quiet">Settings</span><span class="btn quiet">Hide</span>
+    </div>
+    <div class="ov notices" style="left:182px;top:38px">
+      <div class="notice bad"><span class="m">✕</span><span>Market Analyzer stopped after 5 crashes in 10 minutes.</span></div>
+      <div class="notice warning"><span class="m">!</span><span>settings/core.yaml couldn't be read; the last good values are kept.</span></div>
+      <div class="notice info"><span class="m">i</span><span>The logs are on the computer that runs LeafPeek's core.</span><span class="x">10 s</span></div>
+      <span class="more" style="padding-left:4px">2 more in Settings</span>
+    </div>
+  </div>
+  <figcaption>Each notice on its own line with its tone and mark; at most three. A countdown is a quiet chip in the dock, not a warning.</figcaption>
+</figure>
+
+<figure>
+  <h2>A plugin that still sends today's rows</h2>
+  <div class="crop">
+    <div class="ov surface card" style="left:16px;top:16px;width:300px">
+      <div class="card-title"><span class="t">Kill Counter</span><span class="chev">▾</span></div>
+      <div class="card-body">
+        <div class="legacy">12 kills, 4,810 EXP from the last ones</div>
+        <div class="legacy" style="color:var(--bad)">level not read: EXP waits</div>
+        <div class="legacy">kills per hour         88</div>
+        <div class="row"><span class="btn">Reset</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>Old rows are drawn in monospace so their space-padded columns still line up; their red (#ff5050) becomes the bad tone. The plugin is unchanged.</figcaption>
+</figure>
+
+<figure>
+  <h2>A card dragged over what is read</h2>
+  <div class="crop">
+    <div class="zone" style="left:0;top:150px;width:680px;height:90px">Chat</div>
+    <div class="zone solid" style="left:0;top:240px;width:680px;height:60px">Status bar</div>
+    <div class="ov surface card dimmed" style="left:220px;top:196px">
+      <div class="card-title"><span class="t">Progression Tracker</span><span class="chev">▾</span></div>
+      <div class="card-body"><div class="stat-row"><div class="stat"><div class="k">EXP per hour</div><div class="v">412,300</div></div><div class="stat"><div class="k">Time to level</div><div class="v">1 h 12</div></div></div>
+      <div class="pairs"><span class="k">EXP gained</span><span class="v">331,040</span></div></div>
+    </div>
+  </div>
+  <figcaption>Drawn at 40% while it covers the status bar or anything LeafPeek reads, so the game shows through; full again while the mouse is over it.</figcaption>
+</figure>
+
+<figure style="grid-column: 1 / -1">
+  <h2>Text size 150%</h2>
+  <div class="crop" style="height:380px">
+    <div class="ov surface card big" style="left:16px;top:16px;width:360px">
+      <div class="card-title"><span class="t">Progression Tracker</span><span class="chev">▾</span></div>
+      <div class="card-body">
+        <div class="row"><span class="btn">Pause</span><span class="btn">End</span></div>
+        <div class="stat-row"><div class="stat"><div class="k">EXP per hour</div><div class="v">412,300</div></div><div class="stat"><div class="k">Time to level</div><div class="v">1 h 12</div></div></div>
+        <div class="pairs"><span class="k">EXP gained</span><span class="v">331,040</span><span class="k">Mesos</span><span class="v">182,500</span></div>
+      </div>
+    </div>
+    <div class="ov surface card" style="left:420px;top:16px">
+      <div class="card-title"><span class="t">Progression Tracker</span><span class="chev">▾</span></div>
+      <div class="card-body">
+        <div class="row"><span class="btn">Pause</span><span class="btn">End</span></div>
+        <div class="stat-row"><div class="stat"><div class="k">EXP per hour</div><div class="v">412,300</div></div><div class="stat"><div class="k">Time to level</div><div class="v">1 h 12</div></div></div>
+        <div class="pairs"><span class="k">EXP gained</span><span class="v">331,040</span><span class="k">Mesos</span><span class="v">182,500</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>Left at 150%, right at 100%. Everything grows together, measured, so nothing overflows.</figcaption>
+</figure>
+</main>
+
+</body>
+</html>

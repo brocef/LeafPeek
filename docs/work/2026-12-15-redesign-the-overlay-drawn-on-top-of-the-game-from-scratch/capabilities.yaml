@@ -1,0 +1,16 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/tools/settings-window
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/look
+    - leafpeek.taxonomy/ui-part
+  changed:
+    - leafpeek.taxonomy/overlay
+    - leafpeek.taxonomy/settings-window
+  removed: []

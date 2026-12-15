@@ -1,0 +1,10 @@
+tcw-version: 4.3.0
+title: UI parts and tones in the plugin protocol, with today's rows and shapes still
+  drawn
+stage: request
+priority: medium
+effort: high
+complexity: medium
+parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch/2026-12-15-the-shared-look-one-file-of-colours-type-spacing-and-corners-for-the-overlay-and-the-web-pages

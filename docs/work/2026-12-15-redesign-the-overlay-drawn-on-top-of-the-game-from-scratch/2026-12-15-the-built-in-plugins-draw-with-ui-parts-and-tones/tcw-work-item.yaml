@@ -1,0 +1,10 @@
+tcw-version: 4.3.0
+title: The built-in plugins draw with UI parts and tones
+stage: request
+priority: medium
+effort: medium
+complexity: medium
+parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch/2026-12-15-ui-parts-and-tones-in-the-plugin-protocol-with-today-s-rows-and-shapes-still-drawn
+- leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch/2026-12-15-the-new-overlay-layout-dock-cards-notices-and-placement-that-keeps-clear-of-what-is-read
