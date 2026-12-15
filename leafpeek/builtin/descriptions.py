@@ -73,6 +73,9 @@ class Description:
     id: int | None = None  # the game's ID; None when several items have the name and the gender shown does not pick one (docs/game-data.md)
     equipment: Equipment | None = None  # None for other items, and when a part of it could not be read
     place: tuple[int, int, int, int] | None = None  # x, y, width and height of what was read, in the reader's area, in pixels of the interface
+    # Whether the box reaches near the picture's right or bottom edge, where the game may have pushed it away from the mouse,
+    # so that the mouse is no longer where `hovered_points` puts it (`_box_touches_edge`)
+    at_edge: bool = False
 
 
 @cache
@@ -338,7 +341,9 @@ class DescriptionReader(Reader):
             place = (x - DOT_AT[0], y - DOT_AT[1], WIDTH if equipment else end, bottom)
             # A gender picks one version when a male and a female one share the name (docs/game-data.md)
             item_id = (item.of_gender(name[2]) if name[2] else item.id) if item else None
-            found.append(Description(*name, item_id, equipment, place))
+            # The area is cut at the picture's edge (`AreaSpec(cut=True)`), so near it the area's edge is the picture's
+            at_edge = _box_touches_edge(area, x, y, after=place[0] + place[2])
+            found.append(Description(*name, item_id, equipment, place, at_edge))
         return {"descriptions": Reading.of(tuple(found))}
 
 
@@ -353,6 +358,16 @@ TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red
 EDGE = 8
 
 
+def hovered_points(description: Description) -> tuple[tuple[int, int], tuple[int, int]]:
+    """The two points the mouse can be on while this description shows, in the reader's area's pixels of the interface: the
+    lower one from the name alone, `HOVERED` from the dot, and the higher one `OWNER` rows above it, for a box with a line
+    above the name naming the player who made or first owned the item, which begins the box that much higher. `HOVERED` is
+    measured from the box's top (the owner's Mac captures of 2026-12-14); the line is not read, so a caller that pairs the
+    description with a row checks both (the scrolled-item price item's spec, decision 1)."""
+    x, y = description.place[0] + DOT_AT[0] + HOVERED[0], description.place[1] + DOT_AT[1] + HOVERED[1]
+    return (x, y), (x, y - OWNER)
+
+
 def _tinted(pixels: np.ndarray) -> np.ndarray:
     return np.all([(pixels[..., i] >= low) & (pixels[..., i] <= high) for i, (low, high) in enumerate(TINTED)], axis=0)
 
@@ -365,14 +380,21 @@ def _box_end(tinted: np.ndarray) -> int:
     return int(inside[-1]) + 1 if len(inside) else 0
 
 
-def _box_touches_edge(picture: np.ndarray, x: int, y: int) -> bool:
+def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = None) -> bool:
     """Whether the box of the description whose dot is at (x, y) reaches near the frame's right or bottom edge: its right edge
     is where its colour ends along the row above the name, its bottom the lowest end of its colour down its left and right
     margins, where there is no text. The pointer can lie over one margin (in a box pushed up, over the left one; Mac
     recording, frame 624), never over both. Scenery that happens to have the box's colours makes the box look larger, so a box
-    is taken to touch the edge rather than wrongly not to."""
+    is taken to touch the edge rather than wrongly not to.
+
+    The descriptions reader's own area begins at the name's top, so it has no row above the name: there `after`, the first
+    column right of what was read (the white line's end, or the name's), is given, and the right edge is where the colour
+    ends along the name's top row from that column on, where only the box's margin is."""
     height, width = picture.shape[:2]
-    right = x + _box_end(_tinted(picture[max(0, y - 3), x:]))
+    if after is None:
+        right = x + _box_end(_tinted(picture[max(0, y - 3), x:]))
+    else:
+        right = after + _box_end(_tinted(picture[y - DOT_AT[1], after:]))
     margins = [c for c in (x - 6, x - 4, right - 6, right - 4) if 0 <= c < width]
     bottom = max(y + _box_end(_tinted(picture[y:, c])) for c in margins)
     return right >= width - EDGE or bottom >= height - EDGE
