@@ -3,14 +3,17 @@
 Everything outside leafpeek/platform/ reaches the operating system through the interfaces there, so that each system has
 one implementation of each and no branches spread through the code. This test reads each file's syntax tree, follows its
 imports (aliases and from-imports included) and plain assignments (`s = signal`), each in its own function or class
-(`_Finder`), and fails when code outside leafpeek/platform/ asks which system it runs on or uses something only one system has. It also fails when an allowed site below goes away, so that the list stays exact.
+(`_Finder`), and fails when code outside leafpeek/platform/ asks which system it runs on or uses something only one system has,
+including a program only one system has (`open`, `explorer`, `cmd`, ... in COMMANDS) given to a function that runs it. It also
+fails when an allowed site below goes away, so that the list stays exact.
 
 ALLOWED held the sites that existed when the rule was made. The parts of the Windows milestone that moved them behind
 platform interfaces emptied it: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
 (child processes, graceful stop, recording.py using platform.here()) and .../2026-12-12-overlay-and-leafpeek-run-on-windows
 (opening a file, describing the system). It stays empty: add an interface in leafpeek/platform/ instead.
 
-It is an early warning, like the rules check (design section 2): a name built at run time slips past it.
+It is an early warning, like the rules check (design section 2): a name built at run time slips past it, and so does a command
+that reaches the function running it through a parameter or a function's result.
 """
 
 from __future__ import annotations
@@ -52,6 +55,18 @@ WHOLE_MODULES = {"platform"}  # the standard library's, not leafpeek.platform
 KEYWORDS = {"preexec_fn", "start_new_session", "process_group", "creationflags", "startupinfo"}
 # The functions that choose how multiprocessing starts a process. Windows has only "spawn"; any other method is a site.
 START_METHODS = {"multiprocessing.set_start_method", "multiprocessing.get_context"}
+# Programs of one system only. Running one outside the platform layer is a site (`_Finder._command_word`): written in lower case,
+# as the last part of its path, without ".exe".
+COMMANDS = {"open", "explorer", "xdg-open", "osascript", "cmd", "powershell", "start", "pwsh", "rundll32", "cscript", "wscript",
+            "taskkill", "launchctl", "sw_vers"}
+# The functions that run a program, given as their first argument or one of COMMAND_KEYWORDS; and `processes().start`.
+RUN_FUNCTIONS = {"subprocess.run", "subprocess.Popen", "subprocess.call", "subprocess.check_call", "subprocess.check_output",
+                 "subprocess.getoutput", "subprocess.getstatusoutput", "os.system", "os.popen",
+                 "asyncio.create_subprocess_exec", "asyncio.create_subprocess_shell"}
+COMMAND_KEYWORDS = ("args", "command", "cmd")
+PROCESSES = "leafpeek.platform.processes"
+# What the name table holds for a name assigned a command (`command = ["open", p]`): no module's name starts with it.
+HOLDS_COMMAND = "command:"
 
 
 def _system_module(top: str) -> bool:
@@ -88,6 +103,19 @@ def _kind(name: str) -> str | None:
     if top == "subprocess" and name.split(".")[-1].startswith(("CREATE_", "STARTF_", "STARTUPINFO", "SW_", "CTRL_")):
         return "subprocess Windows flags"
     return None
+
+
+def _program(text: str) -> str | None:
+    """The program a command written as text runs, as COMMANDS writes it: its first word (or, when the text starts with a
+    quotation mark, what is inside the quotation marks), the last part of its path, in lower case, without ".exe"."""
+    text = text.lstrip()
+    if text[:1] in ("\"", "'"):
+        end = text.find(text[0], 1)
+        word = text[1:end] if end > 0 else text[1:]
+    else:
+        word = text.split()[0] if text.split() else ""
+    word = re.split(r"[\\/]", word)[-1].lower()
+    return word.removesuffix(".exe")
 
 
 def _own_statements(nodes: list[ast.AST], kinds: tuple[type, ...]) -> list[ast.stmt]:
@@ -334,8 +362,44 @@ class _Finder(ast.NodeVisitor):
             return None
         return _text_constant(node.args[0] if node.args else _keyword(node, "name"))
 
+    def _command_word(self, node: ast.expr | None) -> str | None:
+        """The program of one system only (a word of COMMANDS) that a command, given to a function that runs one, runs; None
+        if it is none of them or cannot be told. Read: text (its first word), an f-string whose first part is text with a
+        space in it, a list or tuple (its first item; `*x` is read as `x`), `a + b` (`a`), a dictionary (the first of its
+        values that holds such a program), `d[k]` (`d`), and a name this scope assigned one of these to."""
+        word = None
+        if (text := _text_constant(node)) is not None:
+            word = _program(text)
+        elif isinstance(node, ast.JoinedStr) and node.values and (first := _text_constant(node.values[0])) is not None \
+                and re.match(r"\s*\S+\s", first):  # the first word ends inside the text, not in what follows it
+            word = _program(first)
+        elif isinstance(node, ast.List | ast.Tuple) and node.elts:
+            first = node.elts[0]
+            return self._command_word(first.value if isinstance(first, ast.Starred) else first)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return self._command_word(node.left)
+        elif isinstance(node, ast.Dict):
+            return next((word for value in node.values if (word := self._command_word(value)) is not None), None)
+        elif isinstance(node, ast.Subscript):
+            return self._command_word(node.value)
+        elif isinstance(node, ast.Name) and self.names.get(node.id, "").startswith(HOLDS_COMMAND):
+            return self.names[node.id].removeprefix(HOLDS_COMMAND)
+        return word if word in COMMANDS else None
+
+    def _runs(self, node: ast.Call) -> bool:
+        """Whether a call runs the program its first argument (or COMMAND_KEYWORDS) names: a RUN_FUNCTIONS function, or
+        `start` called on `processes()` of LeafPeek's platform layer."""
+        if self._dotted(node.func) in RUN_FUNCTIONS:
+            return True
+        function = node.func
+        return isinstance(function, ast.Attribute) and function.attr == "start" and isinstance(function.value, ast.Call) \
+            and self._dotted(function.value.func) == PROCESSES
+
     def _stands_for(self, value: ast.expr) -> str | None:
-        """What a name assigned from `value` stands for: a name the imports resolve, or the module an importer returns."""
+        """What a name assigned from `value` stands for: a name the imports resolve, the module an importer returns, or a
+        command of one system (HOLDS_COMMAND and the program)."""
+        if (word := self._command_word(value)) is not None:
+            return HOLDS_COMMAND + word
         if (dotted := self._dotted(value)) is not None:
             return dotted
         module = self._imported(value)
@@ -364,10 +428,19 @@ class _Finder(ast.NodeVisitor):
         self.generic_visit(node)
         self._bind(node.target, self._stands_for(node.value))
 
+    def _start_method_read(self, node: ast.expr) -> bool:
+        """`multiprocessing.get_start_method()`, however imported, or any method of that name called
+        (`multiprocessing.get_context().get_start_method()`, `ctx.get_start_method()`)."""
+        return isinstance(node, ast.Call) and (self._dotted(node.func) == "multiprocessing.get_start_method" or (
+            isinstance(node.func, ast.Attribute) and node.func.attr == "get_start_method"))
+
     def visit_Compare(self, node: ast.Compare) -> None:
         sides = [node.left, *node.comparators]
-        if any(self._dotted(side) in SEPARATORS for side in sides) and any(_text_constant(side) is not None for side in sides):
+        texts = [text for side in sides for text in _texts(side)]
+        if any(self._dotted(side) in SEPARATORS for side in sides) and texts:
             self.sites.add((node.lineno, "separator comparison"))
+        if any(self._start_method_read(side) for side in sides) and any(text != "spawn" for text in texts):
+            self.sites.add((node.lineno, "start method other than spawn"))
         self.generic_visit(node)
 
     def visit_Dict(self, node: ast.Dict) -> None:
@@ -402,6 +475,10 @@ class _Finder(ast.NodeVisitor):
             method = _text_constant(node.args[0] if node.args else _keyword(node, "method"))
             if method is not None and method != "spawn":
                 self.sites.add((node.lineno, "start method other than spawn"))
+        if self._runs(node):
+            command = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in COMMAND_KEYWORDS), None)
+            if (word := self._command_word(command)) is not None:
+                self.sites.add((node.lineno, f"{word} command"))
         for keyword in node.keywords:
             if keyword.arg in KEYWORDS:
                 self.sites.add((node.lineno, f"{keyword.arg}="))
@@ -551,6 +628,40 @@ NEW_SITES = {
     "import os\ndef f(k=os.killpg):\n    pass\n": {"os.killpg": 1},
     # An import of a name a function declares `global` is the module's, as origin/main's copy found it (round 3):
     "def setup():\n    global os\n    import os, json\ndef go():\n    os.killpg(1, 9)\n": {"os.killpg": 1},
+    # The commands item (leafpeek.work/2026-12-14-the-boundary-test-finds-system-specific-commands-run-outside-the-platform-layer).
+    # A system-specific program run outside the platform layer, given at the call:
+    "import subprocess\nsubprocess.run([\"open\", \"-R\", p], timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run([\"explorer\", p], timeout=5)\n": {"explorer command": 1},
+    "import subprocess\nsubprocess.run([\"explorer.exe\", p], timeout=5)\n": {"explorer command": 1},
+    "import subprocess\nsubprocess.run([\"xdg-open\", p], timeout=5)\n": {"xdg-open command": 1},
+    "import subprocess\nsubprocess.run([\"osascript\", \"-e\", s], timeout=5)\n": {"osascript command": 1},
+    "import subprocess\nsubprocess.run([\"cmd\", \"/c\", \"dir\"], timeout=5)\n": {"cmd command": 1},
+    "import subprocess\nsubprocess.run([\"cmd.exe\", \"/c\", \"dir\"], timeout=5)\n": {"cmd command": 1},
+    "import subprocess\nsubprocess.run([\"powershell\", \"-c\", s], timeout=5)\n": {"powershell command": 1},
+    "import subprocess\nsubprocess.run([\"powershell.exe\", \"-c\", s], timeout=5)\n": {"powershell command": 1},
+    "import subprocess\nsubprocess.run(\"start notepad\", shell=True, timeout=5)\n": {"start command": 1},
+    "from subprocess import Popen, call, check_call, check_output\nPopen([\"open\", p])\ncall([\"open\", p])\n"
+    "check_call([\"open\", p])\ncheck_output([\"open\", p])\n": {"open command": 4},
+    "import subprocess\nsubprocess.Popen(args=(\"open\", p))\n": {"open command": 1},
+    "import os\nos.system(\"open \" + p)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run('\"C:\\\\Windows\\\\System32\\\\CMD.EXE\" /c dir', timeout=5)\n": {"cmd command": 1},
+    "import subprocess\nsubprocess.run([\"/usr/bin/open\", p], timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run(f\"open {p}\", shell=True, timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run([\"open\"] + rest, timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run({\"show\": [\"open\", \"-R\", p], \"web\": [\"open\", p]}[kind], timeout=5)\n":
+        {"open command": 1},
+    "from leafpeek import platform\nplatform.processes().start([\"osascript\", \"-e\", s])\n": {"osascript command": 1},
+    # ... or held in a name of the same function:
+    "import subprocess\ndef f(p):\n    command = [\"open\", p]\n    subprocess.run(command, timeout=5)\n": {"open command": 1},
+    "import subprocess\nbase = [\"open\"]\nsubprocess.run([*base, p], timeout=5)\n": {"open command": 1},
+    # A separator compared with a tuple, list or set of text, and the start method read back and compared with text:
+    "import os\nif os.sep in (\"\\\\\",):\n    pass\n": {"separator comparison": 1},
+    "import os\nos.linesep in [\"\\r\\n\"]\n": {"separator comparison": 1},
+    "import os\nos.sep in {\"\\\\\", \"/\"}\n": {"separator comparison": 1},
+    "import multiprocessing\nmultiprocessing.get_start_method() == \"fork\"\n": {"start method other than spawn": 1},
+    "import multiprocessing\nmultiprocessing.get_context().get_start_method() == \"fork\"\n": {"start method other than spawn": 1},
+    "from multiprocessing import get_start_method\nget_start_method() in (\"fork\", \"forkserver\")\n":
+        {"start method other than spawn": 1},
 }
 
 
@@ -602,6 +713,28 @@ def test_what_is_not_system_specific_is_not_a_site():
                    a + "def b(x):\n    match x:\n        case [*sep]:\n            sep == \";\"\n",
                    a + "def b(x):\n    match x:\n        case {**sep}:\n            sep == \";\"\n",
                    a + "def b():\n    if (sep := \",\") == \";\":\n        sep == \";\"\n"):
+        assert sites_in(source) == Counter(), source
+
+
+def test_a_program_that_is_not_a_system_command_or_is_not_run_is_not_a_site():
+    """The commands item: only a command word that a call runs is a site, and only one written at the call or held in a name
+    of the same function. A word in a list or string that is not run is ordinary text (the pointer's "open" state)."""
+    for source in ("import subprocess, sys\nsubprocess.run([sys.executable, \"-m\", \"x\"], timeout=5)\n",
+                   "import subprocess\nsubprocess.run([program, \"x\"], timeout=5)\n",
+                   "import subprocess\ndef f(command):\n    subprocess.run(command, timeout=5)\n",
+                   "import subprocess\ndef make(p):\n    command = [\"open\", p]\n    return command\n"
+                   "def go(command):\n    subprocess.run(command, timeout=5)\n",
+                   "import subprocess\ncommand = [\"open\"]\ncommand = make()\nsubprocess.run(command, timeout=5)\n",
+                   "import subprocess\ncommand = [\"open\"]\ndef f(command):\n    subprocess.run(command, timeout=5)\n",
+                   "import subprocess\nsubprocess.run([\"git\", \"status\"], timeout=5)\nsubprocess.run(\"git status\", shell=True, timeout=5)\n",
+                   "states = (\"open\", \"pointing\", \"closed\")\nprint(\"open the file\")\n",
+                   "import threading\nthread = threading.Thread(target=f)\nthread.start()\nother.start([\"open\"])\n",
+                   "from leafpeek import platform\nplatform.processes().start([sys.executable, \"-m\", \"x\"])\n",
+                   "import subprocess\nsubprocess.run([\"opener\", p], timeout=5)\nsubprocess.run(f\"{tool} open\", shell=True, timeout=5)\n",
+                   "import subprocess\nsubprocess.run(f\"open{suffix} x\", shell=True, timeout=5)\n",  # the word goes on
+                   "import os\nos.sep in parts\nc == os.sep\n",
+                   "import multiprocessing\nmultiprocessing.get_start_method() == \"spawn\"\n"
+                   "multiprocessing.get_start_method() != \"spawn\"\nmultiprocessing.get_start_method()\n"):
         assert sites_in(source) == Counter(), source
 
 
@@ -771,6 +904,16 @@ def _keyword(node: ast.Call, name: str) -> ast.expr | None:
 
 def _text_constant(node: ast.expr | None) -> str | None:
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _texts(node: ast.expr) -> list[str]:
+    """The text one side of a comparison holds: a text constant, or the text constants in a tuple, list or set written out
+    (`("\\\\",)`, `["\\r\\n"]`, `{"fork", "forkserver"}`)."""
+    if (text := _text_constant(node)) is not None:
+        return [text]
+    if isinstance(node, ast.Tuple | ast.List | ast.Set):
+        return [text for item in node.elts if (text := _text_constant(item)) is not None]
+    return []
 
 
 def encoding_sites_in(source: str, in_tests: bool = False) -> Counter:
