@@ -63,7 +63,7 @@ COMMANDS = {"open", "explorer", "xdg-open", "osascript", "cmd", "powershell", "s
 RUN_FUNCTIONS = {"subprocess.run", "subprocess.Popen", "subprocess.call", "subprocess.check_call", "subprocess.check_output",
                  "subprocess.getoutput", "subprocess.getstatusoutput", "os.system", "os.popen",
                  "asyncio.create_subprocess_exec", "asyncio.create_subprocess_shell"}
-COMMAND_KEYWORDS = ("args", "command", "cmd")
+COMMAND_KEYWORDS = ("args", "command", "cmd", "program")
 PROCESSES = "leafpeek.platform.processes"
 # What the name table holds for a name assigned a command (`command = ["open", p]`): no module's name starts with it.
 HOLDS_COMMAND = "command:"
@@ -105,11 +105,15 @@ def _kind(name: str) -> str | None:
     return None
 
 
-def _program(text: str) -> str | None:
-    """The program a command written as text runs, as COMMANDS writes it: its first word (or, when the text starts with a
-    quotation mark, what is inside the quotation marks), the last part of its path, in lower case, without ".exe"."""
+def _program(text: str, whole: bool = False) -> str | None:
+    """The program a command runs, as COMMANDS writes it: the last part of its path, in lower case, without ".exe". `whole`:
+    the text is a list's first item, the program's path itself (`C:\\Program Files\\...\\pwsh.exe`); otherwise it is a
+    command written as text, whose program is its first word (or, when it starts with a quotation mark, what is inside the
+    quotation marks)."""
     text = text.lstrip()
-    if text[:1] in ("\"", "'"):
+    if whole:
+        word = text
+    elif text[:1] in ("\"", "'"):
         end = text.find(text[0], 1)
         word = text[1:end] if end > 0 else text[1:]
     else:
@@ -365,8 +369,8 @@ class _Finder(ast.NodeVisitor):
     def _command_word(self, node: ast.expr | None) -> str | None:
         """The program of one system only (a word of COMMANDS) that a command, given to a function that runs one, runs; None
         if it is none of them or cannot be told. Read: text (its first word), an f-string whose first part is text with a
-        space in it, a list or tuple (its first item; `*x` is read as `x`), `a + b` (`a`), a dictionary (the first of its
-        values that holds such a program), `d[k]` (`d`), and a name this scope assigned one of these to."""
+        space in it, a list or tuple (its first item, whole: a program's path; `*x` is read as `x`), `a + b` (`a`), a dictionary (the
+        first of its values that holds such a program), `{...}[k]` (the dictionary written there), and a name this scope assigned one of these to."""
         word = None
         if (text := _text_constant(node)) is not None:
             word = _program(text)
@@ -375,12 +379,15 @@ class _Finder(ast.NodeVisitor):
             word = _program(first)
         elif isinstance(node, ast.List | ast.Tuple) and node.elts:
             first = node.elts[0]
-            return self._command_word(first.value if isinstance(first, ast.Starred) else first)
+            if (text := _text_constant(first)) is not None:
+                word = _program(text, whole=True)
+            else:
+                return self._command_word(first.value if isinstance(first, ast.Starred) else first)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             return self._command_word(node.left)
         elif isinstance(node, ast.Dict):
             return next((word for value in node.values if (word := self._command_word(value)) is not None), None)
-        elif isinstance(node, ast.Subscript):
+        elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Dict):  # not `command[1:]`
             return self._command_word(node.value)
         elif isinstance(node, ast.Name) and self.names.get(node.id, "").startswith(HOLDS_COMMAND):
             return self.names[node.id].removeprefix(HOLDS_COMMAND)
@@ -654,6 +661,10 @@ NEW_SITES = {
     # ... or held in a name of the same function:
     "import subprocess\ndef f(p):\n    command = [\"open\", p]\n    subprocess.run(command, timeout=5)\n": {"open command": 1},
     "import subprocess\nbase = [\"open\"]\nsubprocess.run([*base, p], timeout=5)\n": {"open command": 1},
+    # Spec review: a list's first item is the program's whole path, spaces and all; create_subprocess_exec's `program=`.
+    "import subprocess\nsubprocess.run([\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\", \"-c\", s], timeout=5)\n":
+        {"pwsh command": 1},
+    "import asyncio\nasyncio.create_subprocess_exec(program=\"osascript\")\n": {"osascript command": 1},
     # A separator compared with a tuple, list or set of text, and the start method read back and compared with text:
     "import os\nif os.sep in (\"\\\\\",):\n    pass\n": {"separator comparison": 1},
     "import os\nos.linesep in [\"\\r\\n\"]\n": {"separator comparison": 1},
@@ -732,9 +743,11 @@ def test_a_program_that_is_not_a_system_command_or_is_not_run_is_not_a_site():
                    "from leafpeek import platform\nplatform.processes().start([sys.executable, \"-m\", \"x\"])\n",
                    "import subprocess\nsubprocess.run([\"opener\", p], timeout=5)\nsubprocess.run(f\"{tool} open\", shell=True, timeout=5)\n",
                    "import subprocess\nsubprocess.run(f\"open{suffix} x\", shell=True, timeout=5)\n",  # the word goes on
-                   "import os\nos.sep in parts\nc == os.sep\n",
+                   "import os\nos.sep in parts\nc == os.sep\nch in (os.sep, \"/\")\n",
+                   "import subprocess\ncommand = [\"open\", p]\nsubprocess.run(command[1:], timeout=5)\n",  # runs p, not open
                    "import multiprocessing\nmultiprocessing.get_start_method() == \"spawn\"\n"
-                   "multiprocessing.get_start_method() != \"spawn\"\nmultiprocessing.get_start_method()\n"):
+                   "multiprocessing.get_start_method() != \"spawn\"\nmultiprocessing.get_start_method()\n"
+                   "multiprocessing.get_start_method() in (\"spawn\",)\n"):
         assert sites_in(source) == Counter(), source
 
 

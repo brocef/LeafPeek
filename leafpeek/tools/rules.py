@@ -6,10 +6,17 @@ send keystrokes, mouse input or messages to another program, or that watch its i
 these things (pymem, pyautogui, scapy and others) and the system commands that list processes or network connections or
 capture network traffic (tasklist, netstat, lsof, tcpdump and others), wherever they appear, strings included.
 
+Some of these have names ordinary code uses, so they are found only where they can mean nothing else: the packages
+keyboard, mouse, wmi and ahk only as the module an import line imports (`import keyboard`, `from mouse import click`) or
+`__import__` and `import_module` are given as text; the command `ps` only as the whole first item of a list (`["ps", "-A"]`),
+as the text given alone to a function that runs a program (`subprocess.run("ps")`), or at the start of a command written as
+text (`"ps aux"`). Windows and PowerShell commands ignore capitals, so the command words (COMMAND_WORDS, with PowerShell's
+short name `gps`) are found in any capitals (`NETSTAT`, `get-process`); every other name is matched with its capitals as
+written, as Python's names are.
+
 It is an early warning, not proof. It reads only the `.py` files in the folder it is given, not packages installed outside
-that folder. A package or command not on the list, or a name built while the program runs, slips past it. Packages and
-commands with ordinary names (keyboard, mouse, ps) are left off, since a whole word matched anywhere in a line would report
-harmless code. Names are matched with their capitals as written, so `NETSTAT` and `get-process` are not found.
+that folder. A package or command not on the list, or a name built while the program runs, slips past it, and so do `ps` as
+the first item of a tuple and an import split over two lines.
 
 Windows functions that take text come in two forms whose names end in `A` or `W` (`PostMessageW`), and a program
 calling them through ctypes must name one of them, so each name also matches with one `A` or `W` after it, and a
@@ -77,6 +84,7 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "memory_maps",
     "tasklist",  # commands that list processes, run through subprocess or PowerShell
     "Get-Process",
+    "gps",  # PowerShell's short name for Get-Process
     "pgrep",
     "wmic",
     "Win32_Process",  # the WMI class the wmi package and Get-CimInstance ask for to list processes
@@ -133,9 +141,39 @@ FORBIDDEN_NAMES: tuple[str, ...] = (
     "SetWindowsHookEx",
 )
 
-# Longest names first, so that of two names where one begins the other the longer is tried first.
-_NAMES = sorted(FORBIDDEN_NAMES, key=len, reverse=True)
-_PATTERN = re.compile(r"(?<![A-Za-z0-9_])((?:" + "|".join(map(re.escape, _NAMES)) + r")[AW]?)(?![A-Za-z0-9_])")
+# The commands among FORBIDDEN_NAMES: Windows and PowerShell ignore capitals, and so does WMI's query for Win32_Process, so these
+# are found in any capitals.
+COMMAND_WORDS: tuple[str, ...] = ("tasklist", "Get-Process", "gps", "pgrep", "wmic", "Win32_Process", "netstat", "lsof", "nettop",
+                                  "Get-NetTCPConnection", "tshark", "tcpdump", "dumpcap")
+# Packages whose names ordinary code uses as words: found only as the module an import imports. keyboard and mouse are
+# boppreh's packages that send and watch input; wmi asks Windows Management Instrumentation about processes; ahk runs AutoHotkey.
+IMPORTED_PACKAGES: tuple[str, ...] = ("keyboard", "mouse", "wmi", "ahk")
+# Commands whose names ordinary text uses: found only where they are run (`_COMMAND_ONLY`).
+COMMAND_ONLY: tuple[str, ...] = ("ps",)
+
+
+def _words(names) -> str:
+    """The pattern of one of `names` as a whole word, longest first, so that of two names where one begins the other the
+    longer is tried first, with one `A` or `W` allowed after it."""
+    longest_first = sorted(names, key=len, reverse=True)
+    return r"(?<![A-Za-z0-9_])((?:" + "|".join(map(re.escape, longest_first)) + r")[AW]?)(?![A-Za-z0-9_])"
+
+
+_PATTERN = re.compile(_words(name for name in FORBIDDEN_NAMES if name not in COMMAND_WORDS))
+_COMMANDS = re.compile(_words(COMMAND_WORDS), re.IGNORECASE)
+_MODULE = r"[A-Za-z_][\w.]*"
+# An import statement at the start of a line or after `;` or `:` (`try: import x`): the modules it names.
+_IMPORT = re.compile(r"(?:^|[;:])\s*(?:import\s+(?P<modules>" + _MODULE + r"(?:\s+as\s+\w+)?(?:\s*,\s*" + _MODULE
+                     + r"(?:\s+as\s+\w+)?)*)|from\s+(?P<module>" + _MODULE + r")\s+import\b)")
+# `__import__("x")` and `import_module("x")` (or `name="x"`).
+_IMPORTER = re.compile(r"(?<!\w)(?:__import__|import_module)\(\s*(?:name\s*=\s*)?(?P<q>[\"'])(?P<module>" + _MODULE + r")(?P=q)")
+_RUNS = r"(?:run|Popen|call|check_call|check_output|system|popen|start)"
+_PATH = r"(?:/usr)?(?:/bin/)?"
+_COMMAND_ONLY = re.compile("|".join((
+    r"(?<![\w\])])\[\s*(?P<q1>[\"'])" + _PATH + r"(?P<w1>{0})(?P=q1)\s*[,\]]",  # the whole first item of a list (not `d["ps"]`)
+    r"(?<!\w)" + _RUNS + r"\(\s*(?P<q2>[\"'])" + _PATH + r"(?P<w2>{0})(?P=q2)",  # the text given alone to a run function
+    r"(?P<q3>[\"'])" + _PATH + r"(?P<w3>{0})\s+[^\s\"']",  # the start of a command written as text
+)).format("|".join(map(re.escape, COMMAND_ONLY))))
 _THIS_FILE = Path(__file__).resolve()
 
 
@@ -147,8 +185,20 @@ class Match:
 
 
 def find_names(text: str) -> list[str]:
-    """The forbidden names in one line of text, as whole words, each in the form found (with its `A` or `W`, if any)."""
-    return _PATTERN.findall(text)
+    """The forbidden names in one line of text, in the order they appear in it, each in the form found (with its `A` or `W`,
+    if any, and its capitals): names as whole words, the command words in any capitals, the packages with ordinary names
+    where an import names them, and `ps` where it is run."""
+    found = [(match.start(1), match.group(1)) for pattern in (_PATTERN, _COMMANDS) for match in pattern.finditer(text)]
+    for match in _IMPORT.finditer(text):
+        modules = match.group("modules").split(",") if match.group("modules") else [match.group("module")]
+        offset = match.start("modules") if match.group("modules") else match.start("module")
+        found.extend((offset, top) for module in modules if (top := module.split()[0].split(".")[0]) in IMPORTED_PACKAGES)
+    found.extend((match.start("module"), top) for match in _IMPORTER.finditer(text)
+                 if (top := match.group("module").split(".")[0]) in IMPORTED_PACKAGES)
+    for match in _COMMAND_ONLY.finditer(text):
+        word = next(group for group in ("w1", "w2", "w3") if match.group(group) is not None)
+        found.append((match.start(word), match.group(word)))
+    return [name for _, name in sorted(found, key=lambda item: item[0])]
 
 
 def scan(folder: Path) -> list[Match]:
