@@ -380,15 +380,15 @@ def _letters(target: np.ndarray, words: str, font: Font, size: int, left: int, t
         _blend(target, left, top, coverage(words, font, size).astype(np.float32) / 255.0, colour, alpha, clip)
 
 
-def _pixels(size: float, scale: float) -> int:
-    """A font's height in screen pixels."""
+def font_pixels(size: float, scale: float) -> int:
+    """A font's height in screen pixels: a text's `size` and its measure's."""
     return max(1, round(size * scale))
 
 
 def _text_rect(shape: Text, scale: float, measure: Measure) -> tuple[int, Clip, int]:
     """Its font's height in pixels, the rectangle of its backing (its line, with `line`), and the top of its letters. Without a
     `line` the letters fill the backing; with one, their measured height (GDI's ascent plus descent) is centred in it."""
-    size = _pixels(shape.size, scale)
+    size = font_pixels(shape.size, scale)
     width, height = measure(shape.text, font_for(shape.face, shape.weight), size)
     left, top = round(shape.x * scale) - (width if shape.right else 0), round(shape.y * scale)
     if shape.line <= 0:
@@ -454,7 +454,7 @@ def _button(target: np.ndarray, shape: Button, scale: float, measure: Measure, c
     if inside is None:
         return
     left, top, right, bottom = rect
-    size, font = _pixels(shape.size, scale), font_for(shape.face, shape.weight)
+    size, font = font_pixels(shape.size, scale), font_for(shape.face, shape.weight)
     width, height = measure(shape.text, font, size)
     y = top + round((bottom - top - height) / 2)
     if not shape.detail:

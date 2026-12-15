@@ -9,7 +9,7 @@ import logging
 
 import pytest
 
-from leafpeek.overlay import Box, Button, Dialog, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, RoundedBox, Text
 from leafpeek.platform.base import GameWindow, Rect, Size
 from leafpeek.platform.win import _own_windows
 from leafpeek.platform.win import controls as mouse
@@ -124,11 +124,32 @@ class FakeOwn:
         self.quit_put_back = code
 
 
+SYMBOL_HAS = set("✓✕▲▼▸▾−")  # the fake Segoe UI Symbol's letters; the fake main fonts have every letter below U+2000
+
+
 class FakeGdi:
-    """Drawing contexts, DIB sections and fonts, counted so that the test can see every one is freed."""
+    """Drawing contexts, DIB sections and fonts, counted so that the test can see every one is freed. A main font's letters are
+    8 pixels wide, 14 high (ascent 11, descent 3); Segoe UI Symbol's 10 wide, 16 high (ascent 12, descent 4)."""
 
     def __init__(self):
         self.live, self.next, self.buffers, self.selected = set(), 1, {}, {}
+        self.fonts, self.font_of, self.texts, self.extents = {}, {}, [], 0  # each font's (face, weight, height); TextOutW calls
+
+    def _face(self, dc):
+        return self.fonts[self.font_of[dc]][0] if dc in self.font_of else "Segoe UI"
+
+    def GetGlyphIndicesW(self, dc, text, count, indices, flags):
+        symbol = self._face(dc) == "Segoe UI Symbol"
+        for i, letter in enumerate(text[:count]):
+            has = letter in SYMBOL_HAS if symbol else ord(letter) < 0x2000
+            indices[i] = 7 if has else 0xFFFF
+        return count
+
+    def GetTextMetricsW(self, dc, metrics_ref):
+        metrics = metrics_ref._obj
+        metrics.tmAscent, metrics.tmDescent = (12, 4) if self._face(dc) == "Segoe UI Symbol" else (11, 3)
+        metrics.tmHeight = metrics.tmAscent + metrics.tmDescent
+        return 1
 
     def _new(self, kind):
         self.next += 1
@@ -152,6 +173,9 @@ class FakeGdi:
 
     def SelectObject(self, dc, thing):
         """A drawing context holds a bitmap and a font at once; selecting one keeps the other."""
+        if thing in self.fonts:
+            previous, self.font_of[dc] = self.font_of.get(dc, 1), thing
+            return previous
         if thing in self.buffers or thing == 1:
             previous, self.selected[dc] = self.selected.get(dc, 1), thing
             return previous
@@ -163,11 +187,15 @@ class FakeGdi:
         self.buffers.pop(thing, None)
         return 1
 
-    def CreateFontW(self, height, *rest):
-        return self._new("font")
+    def CreateFontW(self, height, width, escapement, orientation, weight, *rest):
+        handle = self._new("font")
+        self.fonts[handle] = (rest[-1], weight, height)
+        return handle
 
     def GetTextExtentPoint32W(self, dc, text, count, size_ref):
-        size_ref._obj.cx, size_ref._obj.cy = 8 * count, 14
+        self.extents += 1
+        symbol = self._face(dc) == "Segoe UI Symbol"
+        size_ref._obj.cx, size_ref._obj.cy = (10 if symbol else 8) * count, 16 if symbol else 14
         return 1
 
     def SetTextColor(self, dc, colour):
@@ -177,6 +205,7 @@ class FakeGdi:
         return 0
 
     def TextOutW(self, dc, x, y, text, count):
+        self.texts.append((self._face(dc), x, y, text[:count]))
         buffer, width, height = self.buffers[self.selected[dc]]
         for i in range(0, width * height * 4, 4):  # letters cover every pixel
             buffer[i] = buffer[i + 1] = buffer[i + 2] = 255
@@ -253,7 +282,8 @@ def made():
     user = FakeUser(calls)
     system = overlay.System(own=FakeOwn(calls, holder), gdi=FakeGdi(), kernel=Kernel(), user=user, dwm=FakeDwm(calls, user),
                             look=look, physical=contextlib.nullcontext, procedure_type=lambda function: function,
-                            structures=(WindowClass, _own_windows.BLENDFUNCTION, _own_windows.BITMAPINFOHEADER))
+                            structures=(WindowClass, _own_windows.BLENDFUNCTION, _own_windows.BITMAPINFOHEADER,
+                                        _own_windows.TEXTMETRICW))
     holder.append(system)
     canvas = WinCanvas(system)
     canvas.calls, canvas.system, canvas.state = calls, system, state
@@ -630,3 +660,92 @@ def test_a_class_windows_refused_to_unregister_keeps_its_procedure_and_is_used_a
         system.own.unregister = 1
         again.close()
     assert not system.registered and system.route is None
+
+
+# Fonts by face and weight, marks from Segoe UI Symbol, the measure, and buttons drawn from shapes (overlay canvases item, step 3)
+
+
+def test_fonts_are_made_with_the_table_s_face_and_weight_and_two_weights_are_two_fonts_and_two_pictures(made):
+    """Criterion 6, the Windows half."""
+    made.show(GAME_WINDOW, [Text(5, 5, "ab"), Text(5, 30, "ab", face="system", weight=600), Text(5, 60, "ab", face="system", weight=400),
+                            Text(5, 90, "ab", face="mono", weight=600), Button(10, 120, 50, 20, "b", lambda: None, weight=700)])
+    made_fonts = {(face, weight) for face, weight, _ in made.system.gdi.fonts.values()}
+    assert made_fonts == {("Consolas", 500), ("Segoe UI Semibold", 600), ("Segoe UI", 400), ("Consolas", 700), ("Segoe UI", 700)}
+    assert {height for _, _, height in made.system.gdi.fonts.values()} == {-12}
+    text = made.text
+    regular, bold = text.coverage("same", ("Segoe UI", 400), 12), text.coverage("same", ("Segoe UI", 700), 12)
+    assert regular is not bold and {key for key in text._kept if key[0] == "same"} == {("same", "Segoe UI", 400, 12),
+                                                                                      ("same", "Segoe UI", 700, 12)}
+
+
+def test_a_mark_the_main_font_lacks_is_measured_and_drawn_from_segoe_ui_symbol_on_one_baseline(made):
+    """Criterion 11, the fake half."""
+    text, gdi = made.text, made.system.gdi
+    assert text.measure("ok ✓▲", ("Segoe UI", 600), 12) == (3 * 8 + 2 * 10, 12 + 4)  # ascent the larger, descent the larger
+    gdi.texts.clear()
+    found = text.coverage("ok ✓▲", ("Segoe UI", 600), 12)
+    assert found.shape == (16, 44)
+    assert gdi.texts == [("Segoe UI", 0, 1, "ok "), ("Segoe UI Symbol", 24, 0, "✓▲")]  # the main font's top 1 lower: one baseline
+    symbol = [(weight, height) for face, weight, height in gdi.fonts.values() if face == "Segoe UI Symbol"]
+    assert symbol == [(400, -12)]  # regular, whatever the main text's weight, and one for the size
+    text.measure("✓", ("Consolas", 700), 12)
+    assert [(weight, height) for face, weight, height in gdi.fonts.values() if face == "Segoe UI Symbol"] == [(400, -12)]
+    assert ("Segoe UI Symbol", 400, 12) in text._fonts
+
+
+def test_a_letter_neither_font_has_stays_with_the_main_font_where_font_linking_draws_it(made):
+    """Criterion 11: Korean and Chinese letters, which the fake main font and the fake Segoe UI Symbol both lack, stay one main run."""
+    text, gdi = made.text, made.system.gdi
+    for words in ("메이플", "枫叶", "Lv 메이플 枫叶"):
+        gdi.texts.clear()
+        assert text.measure(words, ("Segoe UI", 400), 12) == (8 * len(words), 14)
+        text.coverage(words, ("Segoe UI", 400), 12)
+        assert gdi.texts == [("Segoe UI", 0, 0, words)]
+
+
+def test_close_deletes_every_font_of_every_weight_segoe_ui_symbol_s_included(made):
+    made.show(GAME_WINDOW, [Text(5, 5, "a ✓", face="system", weight=w) for w in (400, 600, 700)])
+    assert any(face == "Segoe UI Symbol" for face, _, _ in made.system.gdi.fonts.values())
+    made.close()
+    assert made.system.gdi.live == set()
+
+
+def test_the_measure_is_in_pixels_of_the_game_s_picture_and_kept_in_screen_pixels(made):
+    """Final check: a kept width is in screen pixels, divided by the scale after the lookup."""
+    gdi = made.system.gdi
+    assert made.measure("abc", 12, "system", 400, 1.0) == 24.0
+    before = gdi.extents
+    assert made.measure("abc", 11, "system", 400, 1.1) == pytest.approx(24 / 1.1)  # 11 x 1.1 rounds to the same 12 pixels
+    assert gdi.extents == before  # kept: GDI was not asked again
+    assert made.measure("abc", 12, "system", 400, 2.0) == 24 / 2  # a 24-pixel font: measured again
+    assert gdi.extents > before
+    made._measures.update({(str(i), 1, "mono", 400): 1 for i in range(overlay.WinCanvas.KEPT - len(made._measures))})
+    made.measure("new", 12, "mono", 400, 1.0)
+    assert len(made._measures) == 1  # cleared when full
+
+
+def test_a_change_to_a_button_s_drawn_shape_or_a_dialog_s_frame_is_drawn_again(made):
+    """Criterion 9: what a button looks like includes its face, weight and drawing."""
+    def show(*shapes):
+        before = len(made.calls.named("UpdateLayeredWindowIndirect"))
+        made.show(GAME_WINDOW, list(shapes))
+        return [c[1] for c in made.calls.named("UpdateLayeredWindowIndirect")[before:]]
+
+    def switch(fill):
+        return Button(10, 10, 40, 20, "", lambda: None, drawn=(RoundedBox(10, 10, 40, 20, fill, 1, 10, 10), Dot(40, 20, 14, "#ffffff")))
+
+    show(switch("#2a3a30"))
+    assert show(switch("#2a3a30")) == []
+    assert show(switch("#9be37a")) == [made.controls_window]
+    assert show(Button(10, 10, 40, 20, "b", lambda: None)) == [made.controls_window]
+    assert show(Button(10, 10, 40, 20, "b", lambda: None, weight=700)) == [made.controls_window]
+    assert show(Dialog(0, 0, 100, 100)) == [made.controls_window]
+    assert show(Dialog(0, 0, 100, 100, framed=False)) == [made.controls_window]
+
+
+def test_surfaces_and_dots_go_to_the_drawing_window_and_a_drawn_button_takes_its_whole_rectangle(made):
+    made.show(GAME_WINDOW, [RoundedBox(10, 10, 50, 30, "#203040", 1, 8, 2), Dot(100, 100, 7, "#40ff80"),
+                            Button(200, 200, 40, 20, "", lambda: None, drawn=(RoundedBox(200, 200, 40, 20, "#ffffff", 1, 10, 10),))])
+    picture, controls = made._drawing.surface.pixels, made._controls.surface.pixels
+    assert picture[20, 30, 3] == 255 and picture[100, 100, 3] > 0 and controls[20, 30, 3] == 0
+    assert (controls[200:220, 200:240, 3] >= 1).all() and tuple(controls[200, 200]) == (0, 0, 0, 1)  # a clear corner still takes clicks

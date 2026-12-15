@@ -30,7 +30,8 @@ def window_procedure():
 
 @functools.cache
 def structures():
-    """WNDCLASSEXW (which holds a window procedure, so it is built on first use too), BLENDFUNCTION and BITMAPINFOHEADER."""
+    """WNDCLASSEXW (which holds a window procedure, so it is built on first use too), BLENDFUNCTION, BITMAPINFOHEADER and
+    TEXTMETRICW."""
 
     class WNDCLASSEXW(ctypes.Structure):
         _fields_ = [("cbSize", wintypes.UINT), ("style", wintypes.UINT), ("lpfnWndProc", window_procedure()),
@@ -38,7 +39,7 @@ def structures():
                     ("hIcon", wintypes.HICON), ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
                     ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR), ("hIconSm", wintypes.HICON)]
 
-    return WNDCLASSEXW, BLENDFUNCTION, BITMAPINFOHEADER
+    return WNDCLASSEXW, BLENDFUNCTION, BITMAPINFOHEADER, TEXTMETRICW
 
 
 class BLENDFUNCTION(ctypes.Structure):
@@ -53,6 +54,18 @@ class BITMAPINFOHEADER(ctypes.Structure):
                 ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
                 ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
                 ("biClrImportant", wintypes.DWORD)]
+
+
+class TEXTMETRICW(ctypes.Structure):
+    """A font's measures, as GetTextMetricsW gives them: its ascent and descent place letters of two fonts on one baseline."""
+
+    _fields_ = [("tmHeight", wintypes.LONG), ("tmAscent", wintypes.LONG), ("tmDescent", wintypes.LONG),
+                ("tmInternalLeading", wintypes.LONG), ("tmExternalLeading", wintypes.LONG), ("tmAveCharWidth", wintypes.LONG),
+                ("tmMaxCharWidth", wintypes.LONG), ("tmWeight", wintypes.LONG), ("tmOverhang", wintypes.LONG),
+                ("tmDigitizedAspectX", wintypes.LONG), ("tmDigitizedAspectY", wintypes.LONG), ("tmFirstChar", wintypes.WCHAR),
+                ("tmLastChar", wintypes.WCHAR), ("tmDefaultChar", wintypes.WCHAR), ("tmBreakChar", wintypes.WCHAR),
+                ("tmItalic", ctypes.c_ubyte), ("tmUnderlined", ctypes.c_ubyte), ("tmStruckOut", ctypes.c_ubyte),
+                ("tmPitchAndFamily", ctypes.c_ubyte), ("tmCharSet", ctypes.c_ubyte)]
 
 
 class UPDATELAYEREDWINDOWINFO(ctypes.Structure):
@@ -97,7 +110,8 @@ def own_windows():
 
 @functools.cache
 def gdi32():
-    """GDI's functions for drawing text into memory: fonts, drawing contexts and DIB sections (bitmaps NumPy can read)."""
+    """GDI's functions for drawing text into memory: fonts, drawing contexts and DIB sections (bitmaps NumPy can read). Each works on
+    a drawing context of LeafPeek's own in memory, never on a window."""
     lib = ctypes.WinDLL("gdi32", use_last_error=True)
     dc, dword = wintypes.HDC, wintypes.DWORD
     _declare(lib.CreateCompatibleDC, dc, dc)
@@ -112,6 +126,11 @@ def gdi32():
     _declare(lib.SetBkMode, ctypes.c_int, dc, ctypes.c_int)
     _declare(lib.TextOutW, wintypes.BOOL, dc, ctypes.c_int, ctypes.c_int, wintypes.LPCWSTR, ctypes.c_int)
     _declare(lib.GetTextExtentPoint32W, wintypes.BOOL, dc, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(wintypes.SIZE))
+    # Which letters the selected font itself has (not those GDI's font linking borrows), its ascent and descent, and which face
+    # GDI chose for it (asked only by tests/test_win_text.py).
+    _declare(lib.GetGlyphIndicesW, dword, dc, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(wintypes.WORD), dword)
+    _declare(lib.GetTextMetricsW, wintypes.BOOL, dc, ctypes.POINTER(TEXTMETRICW))
+    _declare(lib.GetTextFaceW, ctypes.c_int, dc, ctypes.c_int, wintypes.LPWSTR)
     return lib
 
 
