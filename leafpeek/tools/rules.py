@@ -22,7 +22,9 @@ Windows functions that take text come in two forms whose names end in `A` or `W`
 calling them through ctypes must name one of them, so each name also matches with one `A` or `W` after it, and a
 match reports the form found.
 
-This file holds the list itself, so the scan skips this one file and nothing else.
+This file holds the list itself, so the scan skips one file and nothing else: `tools/rules.py` inside the `leafpeek` package
+that holds the scanned folder, found from the folder itself (`_list_file`) rather than from where the running program is
+installed, so a copy of LeafPeek in another folder, such as a Git worktree, is judged as the main tree is.
 """
 
 from __future__ import annotations
@@ -183,7 +185,6 @@ _COMMAND_ONLY = re.compile("|".join((
     + r"(?P<w2>{0})(?P=q2)",  # the text given alone to a run function
     r"(?P<q3>[\"'])" + _PATH + r"(?P<w3>{0})\s+[^\s\"']",  # the start of a command written as text
 )).format("|".join(map(re.escape, COMMAND_ONLY))))
-_THIS_FILE = Path(__file__).resolve()
 
 
 @dataclass(frozen=True)
@@ -210,11 +211,23 @@ def find_names(text: str) -> list[str]:
     return [name for _, name in sorted(found, key=lambda item: item[0])]
 
 
+def _list_file(folder: Path) -> Path | None:
+    """The one file a scan of `folder` skips: `tools/rules.py` of the outermost folder, among `folder` and its parents, named
+    `leafpeek` and holding an `__init__.py`; None when there is no such folder. Only parents are looked at, so a folder below
+    the scanned one cannot claim to be LeafPeek, and the outermost wins, so a fake package inside LeafPeek's own cannot."""
+    package = None
+    for candidate in (folder.resolve(), *folder.resolve().parents):
+        if candidate.name == "leafpeek" and (candidate / "__init__.py").is_file():
+            package = candidate
+    return package / "tools" / "rules.py" if package is not None else None
+
+
 def scan(folder: Path) -> list[Match]:
     """Every forbidden name in every Python file under `folder`, in file and line order."""
     matches = []
+    skipped = _list_file(Path(folder))
     for path in sorted(Path(folder).rglob("*.py")):
-        if path.resolve() == _THIS_FILE:
+        if path.resolve() == skipped:
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
             matches.extend(Match(path, number, name) for name in find_names(line))
