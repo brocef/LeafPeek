@@ -299,8 +299,11 @@ def test_text_reads_only_the_look_files():
         look.text("__init__.py")
 
 
-def test_nothing_reads_the_look_yet():
-    """Nothing visible changes in this part (spec, Non-goals): the overlay and the pages start using it in later parts."""
-    users = [path for path in (REPOSITORY / "leafpeek").rglob("*.py")
-             if "look" not in path.relative_to(REPOSITORY / "leafpeek").parts[:1] and "leafpeek.look" in path.read_text(encoding="utf-8")]
-    assert users == []
+def test_only_the_ui_parts_read_the_look_so_far():
+    """Nothing read the look in its own part (spec, Non-goals); the UI parts item (part 3) is the first to: tones' colours on
+    today's overlay and in panel.html, and /look.css. The canvases and the new layout follow in later parts."""
+    reads = re.compile(r"leafpeek\.look|from leafpeek import [^\n]*\blook\b")
+    users = sorted(str(path.relative_to(REPOSITORY)) for path in (REPOSITORY / "leafpeek").rglob("*.py")
+                   if "look" not in path.relative_to(REPOSITORY / "leafpeek").parts[:1] and reads.search(path.read_text(encoding="utf-8")))
+    assert users == ["leafpeek/host/process.py", "leafpeek/host/screen.py", "leafpeek/host/ui_parts.py", "leafpeek/host/web_page.py",
+                     "leafpeek/ui_parts.py"]

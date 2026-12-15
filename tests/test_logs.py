@@ -354,7 +354,7 @@ def test_no_log_keeps_other_players_names_shop_titles_or_chat(tmp_path, monkeypa
     try:
         def told_all():
             text = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8")
-            return all(f"spills_{part} sent something wrong" in text for part in ("colour", "shape", "text", "key", "row"))
+            return all(f"the plugin spills_{part}: spills's drawing was refused: " in text for part in ("colour", "shape", "text", "key", "row"))
 
         end = time.monotonic() + 15
         sequence = 1000
