@@ -48,8 +48,12 @@ pictures' fingerprint parts (18 × 16, cut from the owner's pictures; `tier-icon
 player shop names such a row by the tier its picture shows, when exactly one of the names it could be has that tier. A
 sold row shows its picture blended over white, which is computed: 68/255 of each colour over white, exact on all four
 tiers' sold rows seen. A covered picture, or one a game update redraws, leaves the row unread, never named with another
-tier. Other names shortened the same way (the NPC shop, other families such as "Black Sack: …") are not named by their
-picture.
+tier. The NPC shop names such rows too (on the player's side, where scrolls are sold to the shop). It draws an item's picture
+where the inventory does, not where the player shop does: cut as the inventory cuts its slots, a scroll's picture is 2 pixels
+lower and 2 to the left of the player shop's (rows 6-21, columns 12-29 of the row's 36 × 36 `shop.slot`), so it cuts the slot
+2 pixels lower and 2 to the left (`shop.TIER_CUT`) before looking the picture up. Exact for Greater (an NPC-shop row) and
+Intermediate (inventory slots) in the owner's recordings; Lesser and Chaos were not seen there, and a picture found
+elsewhere names nothing. Other families shortened the same way ("Black Sack: …") are not named by their picture.
 
 ## Other sites
 

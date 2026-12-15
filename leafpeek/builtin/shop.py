@@ -42,11 +42,17 @@ NEAR_BACKGROUND = 24  # a pixel this near a background colour is background; so 
 NEAR_COIN = 400  # the coin's mean squared difference per value: 40.9 at most where it is, 1,836 at least anywhere else
 ALL, BUY_BACK = 26, 91
 CHOSEN, NOT_CHOSEN = (129, 101, 234), (175, 172, 172)
+# The part of a row's `slot` cut as the player shop cuts its slots, where the scroll tiers' pictures were measured
+# (`items.tier_icons`). The NPC shop draws an item's picture where the inventory does (its 32 x 32 picture is `slot` from 2, 2, as
+# `learning.py` cuts it), which is not where the player shop does: a scroll's 18 x 16 fingerprint part is at rows 6-21, columns
+# 12-29 of `slot`, 2 pixels lower and 2 to the left of where that cut's fingerprint part is. Exact for Greater (an NPC shop row, auto-session-20261204-105026)
+# and Intermediate (inventory slots, capture-20261208-122122); Lesser and Chaos not seen, and a picture elsewhere names nothing.
+TIER_CUT = (slice(4, 36), slice(0, 32))
 
 
 @dataclass(frozen=True)
 class ShopItem:
-    name: str  # the game shortens long names
+    name: str  # the full name, also when the game shortened it and the tables leave one name it can be (`_named`); else as shown
     price: int
     count: int | None = None  # None when the game shows none, as for what a shop always has
     id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
@@ -149,6 +155,20 @@ def slot(window: np.ndarray, side: int, row: int) -> np.ndarray:
     return window[y + row * PITCH:y + row * PITCH + 36, x:x + 36]
 
 
+def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray) -> tuple[str, items.Item | None]:
+    """The row's name and item. A name the game shortened ("Return Scroll - Nearest To...") is given in full when the tables leave
+    one name it can be: of the chosen tab's category on the player's side, else of any category, an equipment scroll's tier then
+    told by its picture (`picture`, the row's `slot`). Otherwise the shown text and None, as for a name not in the tables."""
+    if not shown.endswith("..."):
+        return shown, items.named(shown, among)
+    if among is not None and len(among) == 1 and (item := items.identify(shown, next(iter(among)))) is not None:
+        return item.name, item
+    found = items.shown_anywhere(shown, slots.fingerprint(picture[TIER_CUT]))
+    if found is None or (among is not None and not any(items.known(found[0], category) for category in among)):
+        return shown, None
+    return found[0], items.named(found[0], among)
+
+
 def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over: np.ndarray | None = None) -> tuple[ShopItem | None, ...]:
     """`over`: where the pointer's hand is over the window (`pointer.hand_over`), or None."""
     found: list[ShopItem | None] = []
@@ -163,7 +183,7 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         if not name or not price:
             found.append(None)
             continue
-        item = items.named(name, among)
+        name, item = _named(name, among, slot(window, x, row))
         left, first = PICTURE[x]
         place = (left, first + row * PITCH, x + WIDTH - left, 36)
         found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row)), item.id if item else None, place))

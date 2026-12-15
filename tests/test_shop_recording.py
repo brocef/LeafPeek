@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.owner_data, pytest.mark.skipif(not SHOP.exists(), reas
 
 # Written down by eye. The price differs by side: what the player sells for, and what the shop asks.
 STOCK = {"Red Potion": 50, "Orange Potion": 150, "White Potion": 350, "Blue Potion": 220, "Apple": 20, "Egg": 30, "Meat": 80, "Orange": 50,
-         "Lemon": 150, "Pure Water": 1120, "Unagi": 1000, "Return Scroll - Nearest To...": 400, "Return Scroll to Sleepywood": 600,
+         "Lemon": 150, "Pure Water": 1120, "Unagi": 1000, "Return Scroll - Nearest Town": 400, "Return Scroll to Sleepywood": 600,
          "Arrows for Bows": 1, "Arrows for Crossbows": 1, "Subi Throwing Stars": 500}
 BOUGHT_BACK = {"Snail Shell": 3, "Slime Bubble": 50, "Squishy Liquid": 18, "Tree Branch": 15, "Leaf": 22, "Wild Boar Tooth": 75}
 OWN = {"Blood Avarice": 12000, "Blue Bamboo Hat": 1500, "Mithril Maul": 6500, "Red Sauna Robe": 5400, "Sky Sneak Pants": 2000, "Niam": 9000,
