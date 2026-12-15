@@ -11,7 +11,7 @@ from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer
 from leafpeek.plugins.market_analyzer.store import Store
-from tests.test_market_analyzer import listed, row, shop
+from test_market_analyzer import listed, row, shop
 
 NOW = 1_000_000.0
 SELLER = "Seller X"
@@ -294,7 +294,7 @@ ARTEN = {"Gloves Magic Attack Scroll: Lesser": 300_000, "Gloves Magic Attack Scr
 
 
 def _capture(moved=0):
-    from tests import test_scroll_price_hover as crops
+    import test_scroll_price_hover as crops
 
     _, readings, areas = crops.read()
     value = plain(readings["player_shop"].value)

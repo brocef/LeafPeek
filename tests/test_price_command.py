@@ -13,7 +13,7 @@ import pytest
 from leafpeek import cli
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row, Visit
-from tests.test_market_analyzer import folder_state, hot_journal
+from test_market_analyzer import folder_state, hot_journal
 
 PRICES = {"Overall Armor LUK Scroll: Greater": 49_000, "Overall Armor LUK Scroll: Intermediate": 675_700, "Overall Armor LUK Scroll: Lesser": 70_000,
           "Overall Armor DEX Scroll: Greater": 27_000, "Overall Armor DEX Scroll: Intermediate": 420_000, "Overall Armor DEX Scroll: Lesser": 65_000,

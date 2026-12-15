@@ -186,7 +186,7 @@ def test_every_pinned_equipment_description_fits_the_table():
     """Criterion 3: for every equipment description the descriptions tests pin, total - added is the table's standard for each
     stat, and a clean one's enhancements are the table's slots."""
     from leafpeek.tables import equipment
-    from tests.test_descriptions import SEEN
+    from test_descriptions import SEEN
 
     for name, improved, seen in SEEN.values():
         found = equipment.of(name, None, equipment.kind_of_type(seen.type))
