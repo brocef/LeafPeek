@@ -177,7 +177,9 @@ Why per side, in pixels, and against the expected scale, rather than comparing t
 **Chrome shrinking a large window's picture** would make both sides smaller by the same factor. It is refused, not
 allowed for: accepting it means working the scale out from the picture again, and a scale worked out from a picture
 with a border absorbs the border, which is the error the check exists to catch. The 2026-12-08 test shows no shrinking
-at 2732 x 1592. The share page asks for no size limit, and when both sides are
+at 2732 x 1592, but that is under Chrome's default largest share size (believed to be about 2880 x 1620 when none is
+asked for, not confirmed), so a full-screen game on a Retina screen could still be shrunk. The share page therefore
+asks for a generous largest size (`width: {max: 8192}, height: {max: 8192}`) so that default cannot apply, and when both sides are
 short by the same factor (within the 2 pixels) the notice says "The browser is shrinking the share; make the game's
 window smaller". If the Mac QA or the owner's Windows check shows Chrome shrinking ordinary game sizes, a later change
 decides whether to accept an equal shrink.

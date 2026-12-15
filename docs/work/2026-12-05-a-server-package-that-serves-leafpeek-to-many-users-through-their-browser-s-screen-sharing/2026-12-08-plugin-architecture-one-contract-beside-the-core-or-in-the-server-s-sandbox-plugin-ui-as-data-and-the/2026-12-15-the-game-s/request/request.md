@@ -8,7 +8,7 @@ Part A of the plugin-architecture item. Chrome's picture of a window includes it
 - Until the overlay redesign's layout child brings the dock, the warning goes on the notice line today's overlay draws beside its toolbar (`leafpeek/host/screen.py:269,312-314`); so this part does not wait for that child.
 
 ## Constraints
-The design, notices, examples and tests are in the parent's spec, "Where the game sits in the picture" and "Criteria the parts must meet", A. No size rule decides anything. No reader changes. The platform layer's change (`GameWindow.frame`) is reviewed by a person, as all platform code is. Design section 2 holds: the overlay reads only the game window's place, as now.
+The design, notices, examples and tests are in the parent's spec, "Where the game sits in the picture" and "Criteria the parts must meet", A. Nothing guesses where the game sits in the picture from the picture's size; the size is only checked against the window's frame. The share page (`browser_share.html:62`) sends the surface it got and asks for a largest size of 8192 x 8192, so Chrome's default cap cannot shrink a Retina full-screen share. No reader changes. The platform layer's change (`GameWindow.frame`) is reviewed by a person, as all platform code is. Design section 2 holds: the overlay reads only the game window's place, as now.
 
 ## References
 - Parent: `spec/spec.md`.
