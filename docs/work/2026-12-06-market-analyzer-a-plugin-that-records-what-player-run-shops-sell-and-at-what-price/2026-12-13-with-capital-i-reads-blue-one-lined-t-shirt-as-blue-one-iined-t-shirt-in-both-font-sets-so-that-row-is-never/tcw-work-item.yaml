@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: with_capital_i reads 'Blue One-lined T-Shirt' as 'Blue One-Iined T-Shirt' in
   both font sets, so that row is never read
-stage: plan
+stage: implement
 priority: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

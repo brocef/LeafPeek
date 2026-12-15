@@ -40,7 +40,7 @@ def test_a_name_the_capital_i_rule_gets_wrong_is_read(font_set, shown, full, cat
     """Criterion 1: the row reads with its full name and the table's item, in both font sets."""
     item = items.named(full)
     assert item is not None and item.category == category
-    found = reading(font_set, player_shop._row, window_with(row_of(shown)), 0)
+    found = reading(font_set, lambda: player_shop._row(window_with(row_of(shown)), 0))  # drawn with the set's letters too
     assert isinstance(found, player_shop.PlayerShopRow)
     assert (found.name, found.id, found.category, found.count, found.price) == (full, item.id, category, 8, 9999)
 
@@ -50,7 +50,7 @@ def test_a_name_the_table_has_both_ways_stays_unread(font_set, monkeypatch):
     """Criterion 2: when the table has the name with an l and with an I, the line is not read as either, nor as the rule's
     guess ("Blue Inky Hat", which the rule would give alone)."""
     monkeypatch.setattr(items, "known", lambda shown, category=None: shown in ("Blue lnky Hat", "Blue Inky Hat"))
-    assert reading(font_set, player_shop._row_line, drawn("Blue Inky Hat"), *player_shop.FOR_SALE, False) is None
+    assert reading(font_set, lambda: player_shop._row_line(drawn("Blue Inky Hat"), *player_shop.FOR_SALE, False)) is None
 
 
 @pytest.mark.parametrize("font_set", FONT_SETS)
