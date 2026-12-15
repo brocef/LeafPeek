@@ -113,7 +113,8 @@ and the first may stop getting them until the second ends. Several engines insid
 `revived`). `examples/exp_tracker.py` uses them to show your EXP per hour in a small window. You can write your own; see `leafpeek/helpers/`.
 
 LeafPeek knows every item and map in the game, by the game's own IDs. `leafpeek items --find <text>` looks them up, `leafpeek items` says where the tables come from,
-and `leafpeek tables update` brings them up to date after a patch (`docs/game-data.md`). Item and map data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0;
+and `leafpeek tables update` brings them up to date after a patch (`docs/game-data.md`). `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`
+says what a scrolled piece of equipment costs on average to make from a clean one, from the Market Analyzer's scans. Item and map data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0;
 the game's names are © Nexon.
 
 `leafpeek browser-check` shows what LeafPeek reads from your browser's screen sharing of the game (`docs/displays.md`).

@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Look up equipment's standard stats and slots, and equipment scrolls' effects
+Status: Supported
+Gaps: 'OSMS has no slot count for 7 test and starter items. Speed and Jump are named as the scrolls name them; no equipment description showing them has been seen yet.'
+Subject:
+- leafpeek.taxonomy/fixed-game-table

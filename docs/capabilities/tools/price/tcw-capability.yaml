@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: Price a scrolled item against the cost to make it
+Status: Supported
+Gaps: 'Prices come only from the Market Analyzer''s own scans: an item with too few scans in the look-back has no price, and the command then names what is missing and gives no figure. The clean price is the lower quartile of the shops'' newest listings of the name, which mix clean and scrolled items, so it is too high when fewer than a quarter of them are clean. Unpriced Chaos scrolls are left out, and items set aside are valued at nothing, which can only raise the cost; so a price below the cost is reported as less than making one, never as a good deal. The range shown beside the figure rests on an assumed rule for how a clean item''s stats vary. A database in WAL mode, which LeafPeek never sets, is not read.'
+Subject:
+- leafpeek.taxonomy/cost-to-make
