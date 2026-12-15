@@ -61,6 +61,7 @@ def kind_of_type(type: str | None) -> int | None:
 @dataclass(frozen=True)
 class _Table:
     by_name: dict[str, tuple[Equipment, ...]]
+    by_id: dict[int, Equipment]
     scrolls: dict[int, tuple[Scroll, ...]]
     stat_names: frozenset[str]
 
@@ -78,13 +79,23 @@ def _table() -> _Table:
         scrolls.setdefault(r["kind"], {}).setdefault(r["name"], Scroll(r["name"], r["kind"], r["tier"], r["success"], r["destroy"],
                                                                      MappingProxyType(dict(r["adds"]))))
     names = {name for e in doc["equipment"] for name in e["stats"]} | {name for s in doc["scrolls"] for name in s["adds"]}
-    return _Table(by_name, {k: tuple(v.values()) for k, v in scrolls.items()}, frozenset(names))
+    return _Table(by_name, {e.id: e for found in by_name.values() for e in found}, {k: tuple(v.values()) for k, v in scrolls.items()}, frozenset(names))
 
 
 def of(name: str, gender: str | None = None, kind: int | None = None) -> tuple[Equipment, ...]:
     """Every piece of equipment with this name, narrowed by gender and kind when they are given. Several can be left; the
     caller decides what that means."""
     return tuple(e for e in _table().by_name.get(name, ()) if (gender is None or e.gender == gender) and (kind is None or e.kind == kind))
+
+
+def by_id(item_id: int) -> Equipment | None:
+    return _table().by_id.get(item_id)
+
+
+def named(text: str) -> str | None:
+    """The table's name for this text in any case, or None."""
+    wanted = text.strip().casefold()
+    return next((name for name in _table().by_name if name.casefold() == wanted), None)
 
 
 def scrolls_for(kind: int) -> tuple[Scroll, ...]:
