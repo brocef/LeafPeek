@@ -118,7 +118,8 @@
     table starts with `command:` (so `import cmd` or `from webbrowser import open` are never read as commands) (`command = ["open", p]`): the visit's name table
     (`_Finder.names`) records it with the value `"command:<word>"`, through `_stands_for`, so the scoping rules of the
     earlier item apply unchanged (a later assignment, a parameter, a loop variable, `with ... as`, `except ... as`, a `case`
-    name and `:=` replace or forget it; a function's assignment stays in that function). A name an import made is kept, as
+    name and `:=` replace or forget it; a function's assignment stays in that function; a `:=` inside a comprehension is
+  made in the scope around it, as in Python, review round 1). A name an import made is kept, as
     before. No module path starts with `command:`, so the value never turns into a site of another kind (`_kind` of it is
     None).
   - anything else (a call, `sys.executable`, an attribute, a parameter): nothing.
@@ -128,12 +129,15 @@
   `asyncio.create_subprocess_exec`, `asyncio.create_subprocess_shell` (all through the visit's imports and aliases, as every
   name in the test is); and a method named `start` called directly on the result of `leafpeek.platform.processes()`
   however imported (`platform.processes().start([...])` with `from leafpeek import platform`). `shell=True` makes no
-  difference: a string's first word is the program either way.
+  difference: a string's first word is the program either way. `create_subprocess_exec`'s first argument (or `program=`)
+  is a program's whole path, not a command, so text there is read whole (`"C:\\Program Files\\...\\pwsh.exe"`) (review round 1).
 - **Kind**: `"<word> command"` (`"open command"`, `"explorer command"` for `explorer.exe`), one per line as every kind is.
   Found by `_Finder.visit_Call`, so it is part of `sites_in`, and `ALLOWED` stays empty.
 
 ### B. The two comparisons
 
+- `visit_Compare` looks at each pair of neighbouring operands by itself: a chained comparison `a == b in c` is
+  `a == b and b in c` (review round 1).
 - `visit_Compare`: a side counts as text if it is a text constant (as today) or a tuple, list or set literal with at least
   one text-constant item. `os.sep in parts` (a name) and `c == os.sep` stay unreported.
 - `visit_Compare` also reports `"start method other than spawn"` when one side is the start method read back and another side
@@ -151,7 +155,8 @@ returns every word it finds in the order it appears in the line, and `scan`, the
 1. **Packages with ordinary names**: `IMPORTED_PACKAGES = ("keyboard", "mouse", "wmi", "ahk")`, reported when one is the top
    module of an import statement: `import keyboard`, `import os, keyboard as kb`, `import keyboard.mouse`,
    `from mouse import click`, `from wmi.x import y`, at the start of a line or after `;` or `:` (`try: import wmi`); and the
-   constant first argument of `__import__` or `import_module` (`importlib.import_module("ahk")`, `import_module(name="wmi")`).
+   constant first argument of `__import__` or `import_module` (spaces before `(` and a string prefix such as `r` allowed;
+   not `f`) (`importlib.import_module("ahk")`, `import_module(name="wmi")`).
    Case-sensitive, as Python is.
 2. **Command words in any capitals**: a tuple `COMMAND_WORDS`, the commands already on the list (`tasklist`, `Get-Process`,
    `pgrep`, `wmic`, `Win32_Process`, `netstat`, `lsof`, `nettop`, `Get-NetTCPConnection`, `tshark`, `tcpdump`, `dumpcap`) and
@@ -160,8 +165,10 @@ returns every word it finds in the order it appears in the line, and `scan`, the
    `Win32_Process` is in the set because WMI's queries ignore capitals (`select * from win32_process`).
 3. **`ps`** (`COMMAND_ONLY = ("ps",)`), case-sensitive, optionally as `/bin/ps` or `/usr/bin/ps`, only:
    - as the whole first item of a list (`["ps", "-A"]`, `["/bin/ps"]`),
-   - as the whole one-word string first argument of `run`, `Popen`, `call`, `check_call`, `check_output`, `system`, `popen`
-     or `start` (`subprocess.run("ps")`),
+   - as the whole one-word string first argument of `run`, `Popen`, `call`, `check_call`, `check_output`, `getoutput`,
+     `getstatusoutput`, `system`, `popen`, `create_subprocess_exec`, `create_subprocess_shell` or `start`
+     (`subprocess.run("ps")`), or of the keyword `args`, `command`, `cmd` or `program` given first, with spaces before
+     `(` allowed (review round 1),
    - or at the start of a string followed by a space and more (`"ps -A"`, `"ps aux | grep x"`).
 4. The docstring, design.md, plugins.md and the capability description list what is still left out (the non-goals above):
    tuples and one-word strings for `ps`, imports split over lines, Python names in other capitals, and anything not on the
