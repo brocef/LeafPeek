@@ -30,9 +30,8 @@ ICONS = Path(items.__file__).with_name("tier-icons")
 TIER_OF = {"lesser": "Lesser", "intermediate": "Intermediate", "greater": "Greater", "chaos": "Chaos"}
 FOR_SALE = {"Lesser": "0255e2739811e37c", "Intermediate": "3cb8aa807af1b781", "Greater": "300c00f90de4636f", "Chaos": "89475af393cad2ab"}
 SOLD = {"Lesser": "1bf48ef904801fbc", "Intermediate": "810d59d04c8da053", "Greater": "de6374fdd91c0a77", "Chaos": "19c229d4f69c9e11"}
-# Sold icons seen in the game, not only computed: Lesser and Greater in the Windows recordings (spec, Measurement), Intermediate
-# in fixtures/windows/row-pet-equip-speed-scroll-intermediate-sold.png, Chaos in fixtures/tier-icons/shoes-speed-chaos-sold.png
-OBSERVED_SOLD = {"Lesser": "1bf48ef904801fbc", "Intermediate": "810d59d04c8da053", "Greater": "de6374fdd91c0a77", "Chaos": "19c229d4f69c9e11"}
+# Every sold icon is seen in the game, not only computed: Lesser and Greater in the Windows recordings (spec, Measurement; not
+# committed), Intermediate and Chaos in committed rows (`test_the_computed_sold_icons_are_the_ones_seen`).
 
 # (name, count, per bundle, price, sold) of each committed row: spec criterion 2
 CROPS = {
@@ -96,7 +95,6 @@ def test_the_four_icons_give_their_table_fingerprints():
 
 
 def test_the_computed_sold_icons_are_the_ones_seen():
-    assert SOLD == OBSERVED_SOLD
     seen = {"Intermediate": Path(__file__).parent / "fixtures" / "windows" / "row-pet-equip-speed-scroll-intermediate-sold.png",
             "Chaos": ROWS / "shoes-speed-chaos-sold.png"}
     for tier, path in seen.items():
@@ -216,7 +214,23 @@ def test_a_real_shortened_row_reads_with_each_tier_s_icon(stem):
     assert as_tuple(read(items.sold_icon(row))) == (f"Overall Armor STR Scroll: {tier}", 0, 1, 31999, True)
 
 
-# Criterion 6 is in tests/test_player_shop.py (`ROWS`); criterion 3 waits for the Windows session (spec, Acceptance criteria).
+# Windows rows of every tier, in the covered crops committed for the Debugger (tests/fixtures/windows/covered): (crop, row from
+# 1, name, count, price). 184311's Greater row is probably the one whose description was read by eye (spec, Measurement).
+WINDOWS_ROWS = [("ps-184227.png", 3, "Overall Armor LUK Scroll: Lesser", 1, 100000),
+                ("ps-t5.png", 1, "Overall Armor STR Scroll: Intermediate", 1, 410000),
+                ("ps-184311.png", 3, "Earring Crit. Damage Scroll: Greater", 1, 59999),
+                ("ps-184020.png", 4, "Earring Crit. Damage Scroll: Chaos", 1, 249999)]
+
+
+@pytest.mark.parametrize("crop, row, name, count, price", WINDOWS_ROWS)
+def test_windows_shortened_rows_read_with_their_tier(crop, row, name, count, price):
+    import test_remembered_on_real_pictures as covered
+
+    found = covered.reading(crop)["rows"][row - 1]
+    assert (found["name"], found["count"], found["price"], found["sold"]) == (name, count, price, False)
+
+
+# Criterion 6 is in tests/test_player_shop.py (`ROWS`); criterion 3 (the 45 rows) waits for the Windows item.
 
 # Criterion 4: a newly named row reaches the Market Analyzer
 
