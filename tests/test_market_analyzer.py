@@ -11,6 +11,7 @@ import pytest
 from leafpeek.plugin import Area, Box, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.main import Analyzer
+from leafpeek.plugins.market_analyzer.store import SCHEMA as STORE_SCHEMA
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, IN_PLACE, JOIN, LONGEST, OTHERWISE, SAME, Row, Visits, change, compare, confirmed
 
@@ -940,3 +941,140 @@ def test_the_panel_says_when_the_database_was_set_aside():
     game.analyzer.open(Store(":memory:"), "scans.sqlite3 could not be read")
     drawn = [r for r in game.show(None) if isinstance(r, PanelRow)]
     assert (drawn[1].parts, drawn[1].colour) == (("scans.sqlite3 could not be read",), RED)
+
+
+# Reading the database without changing it, for `leafpeek price` (the scrolled-item price item: spec decision 7, criterion 9)
+
+
+def folder_state(folder):
+    """Every file in the folder, by name, with its bytes and modification time."""
+    return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in sorted(folder.iterdir())}
+
+
+def _filled(path):
+    store = Store(path)
+    listed(store, "Seller A", "Opal", 800, NOW - 100)
+    listed(store, "Seller B", "Opal", 900, NOW - 100)
+    sold(store, "Seller A", "Opal", 850, NOW - 50)
+    store.close()
+
+
+def test_a_read_only_store_reads_what_a_running_one_holds_and_changes_nothing(tmp_path):
+    import threading
+
+    path = tmp_path / "scans.sqlite3"
+    _filled(path)
+    running = Store(path)
+    from leafpeek.plugins.market_analyzer.visits import Visit
+    visit = Visit("Seller C", "t", None, None, None, NOW - 10, NOW - 10, Counter({Row("Opal", None, "Etc", 700, 1, 1, False): 1}))
+    threading.Thread(target=running.write, args=(visit, False, [], {})).start()  # a visit left open, written from another thread
+    while running.changes == 0:
+        pass
+    before = folder_state(tmp_path)
+    reader = Store.read_only(path)
+    assert reader.listings("Opal") == running.listings("Opal") and reader.sales("Opal") == running.sales("Opal")
+    with pytest.raises(sqlite3.Error):
+        reader.write(visit, True, [], {})
+    reader.close()
+    assert folder_state(tmp_path) == before
+    assert running._db.execute("select finished from visits where seller = 'Seller C'").fetchone() == (0,)  # still open
+    running.close()
+
+
+def test_a_read_only_store_reads_an_older_database_without_the_own_column(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    db = sqlite3.connect(path)
+    db.executescript(STORE_SCHEMA.replace(", own integer", ""))
+    db.execute("insert into visits (seller, started, seen, finished) values ('Seller A', ?, ?, 1)", (NOW, NOW))
+    db.execute("insert into listings values (1, 'Opal', null, 'Etc', 800, 1, 1, 0, 1, null)")
+    db.commit()
+    db.close()
+    before = folder_state(tmp_path)
+    reader = Store.read_only(path)
+    found = reader.listings("Opal")
+    reader.close()
+    assert [(r["name"], r["each"], r["own"]) for r in found] == [("Opal", 800, None)]
+    assert folder_state(tmp_path) == before
+
+
+def test_a_read_only_store_refuses_a_database_in_wal_mode_before_connecting(tmp_path):
+    from leafpeek.plugins.market_analyzer.store import NotRollbackMode
+
+    path = tmp_path / "scans.sqlite3"
+    _filled(path)
+    db = sqlite3.connect(path)
+    assert db.execute("pragma journal_mode = wal").fetchone() == ("wal",)
+    db.close()
+    for companion in ("-wal", "-shm"):
+        (tmp_path / f"scans.sqlite3{companion}").unlink(missing_ok=True)
+    before = folder_state(tmp_path)
+    with pytest.raises(NotRollbackMode):
+        Store.read_only(path)
+    assert folder_state(tmp_path) == before and list(before) == ["scans.sqlite3"]
+
+
+def test_a_read_only_store_says_when_there_is_no_database_or_a_damaged_one(tmp_path):
+    from leafpeek.plugins.market_analyzer.store import Damaged
+
+    with pytest.raises(FileNotFoundError):
+        Store.read_only(tmp_path / "missing.sqlite3")
+    assert not (tmp_path / "missing.sqlite3").exists()
+    (tmp_path / "empty.sqlite3").write_bytes(b"")
+    with pytest.raises(FileNotFoundError):
+        Store.read_only(tmp_path / "empty.sqlite3")
+    (tmp_path / "short.sqlite3").write_bytes(b"x" * 50)
+    with pytest.raises(Damaged):
+        Store.read_only(tmp_path / "short.sqlite3")
+    (tmp_path / "other.sqlite3").write_bytes(b"not a database " * 20)
+    with pytest.raises(Damaged):
+        Store.read_only(tmp_path / "other.sqlite3")
+    other = tmp_path / "tables.sqlite3"
+    db = sqlite3.connect(other)
+    db.execute("create table visits (id integer primary key)")
+    db.commit()
+    db.close()
+    with pytest.raises(Damaged):
+        Store.read_only(other)
+
+
+def hot_journal(tmp_path):
+    """A database with a journal left by an interrupted write, made in this process: a connection with a tiny page cache
+    changes far more pages than it holds, so pages spill into the database file and their old forms are in the journal;
+    the two files are copied while the transaction is open, and no program is killed."""
+    path = tmp_path / "live" / "scans.sqlite3"
+    path.parent.mkdir()
+    _filled(path)
+    db = sqlite3.connect(path, isolation_level=None)
+    db.execute("pragma cache_size = 10")
+    db.execute("begin")
+    db.executemany("insert into listings values (1, ?, null, 'Etc', 1, 1, 1, 0, 1, null)", [("x" * 500,) for _ in range(20_000)])
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    for name in ("scans.sqlite3", "scans.sqlite3-journal"):
+        (copy / name).write_bytes((path.parent / name).read_bytes())
+    db.execute("rollback")
+    db.close()
+    return copy / "scans.sqlite3"
+
+
+def test_a_read_only_store_says_a_database_needs_recovery_and_changes_nothing(tmp_path):
+    from leafpeek.plugins.market_analyzer.store import NeedsRecovery
+
+    path = hot_journal(tmp_path)
+    before = folder_state(path.parent)
+    with pytest.raises(NeedsRecovery):
+        Store.read_only(path)
+    assert folder_state(path.parent) == before
+
+
+def test_the_data_folder_can_be_found_without_being_made(tmp_path, monkeypatch):
+    from leafpeek.frames import data
+
+    missing = tmp_path / "missing"
+    monkeypatch.setenv("LEAFPEEK_DATA", str(missing))
+    assert data.data_folder(make=False) == missing and not missing.exists()
+    settings = tmp_path / "home" / "settings"
+    settings.mkdir(parents=True)
+    (settings / "core.yaml").write_text(f"data_folder: {tmp_path / 'elsewhere'}\n", encoding="utf-8")
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "home"))
+    assert data.data_folder(make=False) == tmp_path / "elsewhere" and not (tmp_path / "elsewhere").exists()

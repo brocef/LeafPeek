@@ -61,6 +61,18 @@ class Damaged(Exception):
     """The file is not a database the Market Analyzer can use. It is moved aside, never deleted."""
 
 
+class NotRollbackMode(Exception):
+    """The database is in WAL mode (or a later format), which a read-only connection could change: SQLite would make its -wal
+    and -shm files beside it. LeafPeek never sets that mode."""
+
+
+class NeedsRecovery(Exception):
+    """The database has a journal left by an interrupted write, which only a connection that may write can roll back."""
+
+
+HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
+
+
 class Store:
     def __init__(self, path: Path | str) -> None:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
@@ -93,6 +105,52 @@ class Store:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
+        self._listing, self._read_only = LISTING, False
+
+    @classmethod
+    def read_only(cls, path: Path | str) -> Store:
+        """The database at `path`, opened so that nothing in its folder changes: no file is made, written or removed, and an
+        open visit stays open (the scrolled-item price item's spec, decision 7). It is opened only in SQLite's rollback mode,
+        read from its header with a plain file read first: a read-only connection to a database in WAL mode makes its -wal
+        and -shm files. Raises FileNotFoundError when there is no database (no file, or an empty one), Damaged when it is
+        not one the Market Analyzer can read (too short, or a table or column its queries read is missing), NotRollbackMode,
+        and NeedsRecovery when a journal left by a crash would have to be rolled back. A column added after the first
+        databases were made (`ADDED`) is read as null where it is missing; nothing is added."""
+        path = Path(path)
+        if not path.is_file():
+            raise FileNotFoundError(f"no database at {path}")
+        with open(path, "rb") as file:
+            header = file.read(HEADER)
+        if not header:
+            raise FileNotFoundError(f"{path.name} is empty")
+        if len(header) < HEADER or not header.startswith(b"SQLite format 3\x00"):
+            raise Damaged(f"{path.name} is not a database")
+        if (header[18], header[19]) != (1, 1):
+            raise NotRollbackMode(f"{path.name} is in a mode this command does not read")
+        store = cls.__new__(cls)
+        store._db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+        store.changes, store._read_only = 0, True
+        try:
+            tables = {name for (name,) in store._db.execute("select name from sqlite_master where type = 'table'")}
+            for table, columns in REQUIRED.items():
+                if table not in tables or (missing := columns - _present(store._db, table)):
+                    raise Damaged(f"its table {table} is missing" if table not in tables else f"its table {table} has no {', '.join(sorted(missing))}")
+            listing = LISTING
+            for table, added in ADDED.items():
+                for name in set(added) - _present(store._db, table):
+                    listing = listing.replace(f"{table[0]}.{name}", f"null as {name}")
+            store._listing = listing
+        except sqlite3.DatabaseError as error:
+            store._db.close()
+            if getattr(error, "sqlite_errorname", "") == "SQLITE_READONLY_ROLLBACK":
+                raise NeedsRecovery(str(error)) from error
+            if getattr(error, "sqlite_errorname", "") in DAMAGED:
+                raise Damaged(str(error)) from error
+            raise
+        except BaseException:
+            store._db.close()
+            raise
+        return store
 
     def _check(self) -> None:
         """Before the schema, which would fail on a table made without its columns with an error that does not say the
@@ -136,6 +194,8 @@ class Store:
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings and sales, replacing what was written of it before. A sale's time is when the
         visit began, the first sight of the shop since the visit it is compared with."""
+        if self._read_only:
+            raise sqlite3.OperationalError("this store was opened read-only")
         with self._db:
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
@@ -168,7 +228,7 @@ class Store:
 
     def listings(self, name: str | None = None, since: float = 0.0, newest: int | None = None) -> list[dict[str, Any]]:
         """Listings with their visit, newest first: of one item, or of all."""
-        query = LISTING + " where v.seen >= ?" + (" and l.name = ?" if name is not None else "") + " order by v.seen desc, l.rowid"
+        query = self._listing + " where v.seen >= ?" + (" and l.name = ?" if name is not None else "") + " order by v.seen desc, l.rowid"
         query += f" limit {int(newest)}" if newest is not None else ""
         given = (since, name) if name is not None else (since,)
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
