@@ -66,33 +66,38 @@ def count(results: Path | None, task: str) -> int:
     return _count_in(results / task, task)
 
 
-Signature = tuple[tuple[int, int, int] | None, tuple[int, int, int] | None]
-# What `_counts` last said of each result, in this process, by (the folder counted, the task) and then by the result's name,
-# with its files' signature taken before they were read. Both the panel and the collector count a task again after every
-# answer; this keeps that from reading every result's `recording.jsonl` each time. The lock is held only to look up and to
-# store, never while a file is read: `_count_in` runs on several threads, under the collector's lock and without it.
-_verdicts: dict[tuple[Path, str], dict[str, tuple[Signature, bool]]] = {}
+Stat = tuple[int, int, int, int]
+Signature = tuple[Stat | None, Stat | None]
+# The results that counted when last read, in this process, by (the folder counted, the task) and then by the result's name,
+# each with its files' signature taken before they were read. Both the panel and the collector count a task again after every
+# answer; this keeps that from reading every counted result's `recording.jsonl` each time. Only results that counted are
+# kept: one that did not, or could not be read (a moment's lock, too many open files), is read again at every count, as
+# before. The lock is held only to look up and to store, never while a file is read: `_count_in` runs on several threads,
+# under the collector's lock and without it.
+_verdicts: dict[tuple[Path, str], dict[str, Signature]] = {}
 _verdicts_lock = threading.Lock()
 
 
-def _stat(file: Path) -> tuple[int, int, int] | None:
+def _stat(file: Path) -> Stat | None:
     try:
         found = os.stat(file)
     except OSError:
         return None
-    return found.st_mtime_ns, found.st_size, found.st_ino
+    # The change time catches a change of permissions on the Mac and Linux (on Windows it is the creation time, and a change
+    # of permissions there is not seen until the file changes or the process starts again).
+    return found.st_mtime_ns, found.st_ctime_ns, found.st_size, found.st_ino
 
 
 def _signature(folder: Path) -> Signature:
-    """The time, size and file number of the two files `read_entries` reads, `recording.jsonl` and `about.json`, each None
+    """The times, size and file number of the two files `read_entries` reads, `recording.jsonl` and `about.json`, each None
     when it cannot be looked at. A file written to, or replaced by another, has another signature."""
     return _stat(folder / ENTRIES_FILE), _stat(folder / ABOUT_FILE)
 
 
 def _count_in(folder: Path, task: str) -> int:
-    """How many results of the task are directly in `folder`, counted as `count` counts; 0 when it cannot be listed. A result is
-    read again only when its signature differs from the one kept with its verdict, so a recount after one result was saved
-    reads only that one."""
+    """How many results of the task are directly in `folder`, counted as `count` counts; 0 when it cannot be listed. A result
+    that counted is read again only when its signature differs from the one kept for it, so a recount after one result was
+    saved reads only that one (and any that did not count)."""
     name = re.compile(re.escape(task) + r"-[0-9]+")
     try:
         folders = [p for p in folder.iterdir() if name.fullmatch(p.name)]
@@ -100,14 +105,16 @@ def _count_in(folder: Path, task: str) -> int:
         return 0
     with _verdicts_lock:
         kept = _verdicts.get((folder, task), {})
-    fresh: dict[str, tuple[Signature, bool]] = {}
+    found, counted = 0, dict[str, Signature]()
     for p in folders:
         signature = _signature(p)  # before the read: a change during it gives another signature at the next count
-        known = kept.get(p.name)
-        fresh[p.name] = (signature, known[1] if known is not None and known[0] == signature else _counts(p, task))
-    with _verdicts_lock:  # only the results listed now are kept: a discarded or removed one is forgotten
-        _verdicts[(folder, task)] = fresh
-    return sum(1 for _, counts in fresh.values() if counts)
+        if (signature[0] is not None and kept.get(p.name) == signature) or _counts(p, task):
+            found += 1
+            if signature[0] is not None:
+                counted[p.name] = signature
+    with _verdicts_lock:  # only the results counted now are kept: a discarded or removed one is forgotten
+        _verdicts[(folder, task)] = counted
+    return found
 
 
 def _numbered(folder: Path, task: str, folders_only: bool = True) -> dict[int, Path]:

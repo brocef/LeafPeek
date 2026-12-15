@@ -1270,3 +1270,35 @@ def test_a_count_sees_every_change_to_a_result(tmp_path, reads):
     assert new.stat().st_size == old.st_size
     os.replace(new, folder / "t-3" / recording.ENTRIES_FILE)
     assert collecting.count(tmp_path, "t") == 0 == fresh_count(tmp_path)
+
+
+def test_a_result_that_could_not_be_read_is_read_again(tmp_path, reads, monkeypatch):
+    """A read that fails for a moment (a lock, too many open files) is not kept: the next count reads the result again."""
+    from leafpeek.host import collecting
+    result(tmp_path / "t", "t-1")
+    real, failing = collecting.read_entries, [True]
+
+    def once(path):
+        if failing.pop() if failing else False:
+            raise PermissionError("held for a moment")
+        return real(path)
+
+    monkeypatch.setattr(collecting, "read_entries", once)
+    assert collecting.count(tmp_path, "t") == 0
+    assert collecting.count(tmp_path, "t") == 1
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32", reason="chmod does not remove read access on Windows")
+def test_a_counted_result_made_unreadable_is_no_longer_counted(tmp_path, reads):
+    import os
+
+    from leafpeek.host.collecting import count
+    result(tmp_path / "t", "t-1")
+    file = tmp_path / "t" / "t-1" / recording.ENTRIES_FILE
+    assert count(tmp_path, "t") == 1
+    os.chmod(file, 0)
+    try:
+        assert count(tmp_path, "t") == 0
+    finally:
+        os.chmod(file, 0o644)
+    assert count(tmp_path, "t") == 1

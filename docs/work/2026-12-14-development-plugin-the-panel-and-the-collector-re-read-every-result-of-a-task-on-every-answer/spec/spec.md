@@ -46,10 +46,32 @@ collector's under its lock). Files not in the cache, a slower disk, or Windows (
 antivirus program can read each file opened) make it slower **(assumption: not measured here; the Windows session measures
 it, see Acceptance criterion 6)**.
 
+**How realistic the large rows are (added after the spec review, 2026-12-14).** A 600-second recording's pictures take about
+3 GB (`LONGEST`, collecting.py:31), so the 300 x 1800 row stands for about 900 GB in one task folder and the 50 x 1800 row for
+about 150 GB; the task files in `tasks/` ask for 1 to 5 results each. On the Mac, then, every case anyone will make stays well
+under a tenth of a second, and by the request's own rule the Mac numbers alone would close the item. **Decided 2026-12-14 to
+make the change anyway**, because the cost it removes is per result opened (Windows opens files more slowly, and an
+antivirus program may read each one), one of the two counts holds the collector's lock, the change is small and confined to
+`_count_in`, and the orchestrator's brief asked for it. If the Windows numbers (criterion 6) also come in far below a tenth of
+a second, the reviewer may reasonably discard the change and close the item with the measurements; that choice is left to
+review.
+
+Measured again on 2026-12-14 with the tool's final form (one more result added before each count, as a real answer does), on
+the same Mac with less other work running, before and after the change:
+
+| Results | Pictures each | Before: each count after one more result | After |
+|---|---|---|---|
+| 50 | 1 | 2.5 to 3.3 ms | 0.9 to 1.2 ms |
+| 300 | 1 | 14.8 to 15.9 ms | 5.3 to 5.9 ms |
+| 50 | 1800 | 15.1 to 19.1 ms | 1.4 to 1.9 ms |
+| 300 | 1800 | 93.6 to 98.8 ms | 7.1 to 7.3 ms |
+
 ## Goals
 
-- A count with no result changed since the last count, in the same process, opens no `recording.jsonl` or `about.json`.
-- A count after one result was saved reads only that result.
+- A count with no counted result changed since the last count, in the same process, opens no counted result's
+  `recording.jsonl` or `about.json`.
+- A count after one result was saved reads only that result (and any result that did not count, which is read every time,
+  as now).
 - Every count gives exactly what it gives today, whatever changed on disk between two counts.
 
 ## Non-goals
@@ -62,19 +84,21 @@ it, see Acceptance criterion 6)**.
 
 ## Design
 
-### Decision 1: keep each result's verdict while its files are unchanged (decided 2026-12-14)
+### Decision 1: keep each counted result while its files are unchanged (decided 2026-12-14; narrowed after the spec review)
 
-`collecting.py` keeps, for each process, what `_counts` last said of each result, with a signature of its two files taken
-before they were read:
+`collecting.py` keeps, for each process, the results that counted when last read, each with a signature of its two files taken
+before they were read. A result that did not count, or could not be read, is not kept and is read at every count as today:
+`_counts` turns every exception into "does not count" (collecting.py:51-58), including ones that pass (a moment's lock, too
+many open files), and keeping that answer would leave a finished recording uncounted until the process restarts.
 
 - The signature of a result folder `p` is the pair of `os.stat` of `p/recording.jsonl` and of `p/about.json`, each reduced to
-  `(st_mtime_ns, st_size, st_ino)`, or None when that `stat` raises `OSError` (no such file, not a folder, no permission).
+  `(st_mtime_ns, st_ctime_ns, st_size, st_ino)`, or None when that `stat` raises `OSError` (no such file, not a folder, no permission).
   Those are the only two files `read_entries` reads to decide (recording.py:146-149, :171-173).
 - `_count_in(folder, task)` lists `folder` as now; for each matching name it takes the signature, and when the kept entry for
-  `(folder, task, name)` has the same signature it uses the kept verdict; otherwise it calls `_counts` and keeps the new
-  verdict with the signature taken **before** the read. A file that changes during or after the read therefore has another
+  `(folder, task, name)` has the same signature (and `recording.jsonl`'s part is not None) the result counts with no read;
+  otherwise it calls `_counts`, and keeps the result with the signature taken **before** the read only when it counts. A file that changes during or after the read therefore has another
   signature at the next count and is read again.
-- The kept entries of `(folder, task)` are replaced, at each count, by those of the names listed in that count, so a result
+- The kept entries of `(folder, task)` are replaced, at each count, by the results counted in that count, so a result
   discarded or deleted is forgotten and memory stays bounded by the results on disk.
 - The store is a module-level dictionary guarded by its own `threading.Lock`, held only to look up and to store, never while
   reading a file: `_count_in` runs on Clips' threads, the plugin's reading thread and the discard's thread, and `task_folders`
@@ -88,6 +112,11 @@ written grows. `stat` is a cheap call that opens no file's contents.
 Why the inode number: a file replaced by another (`os.replace`, as cutting does, or a folder moved back from `discarded/`)
 gets another inode even when its size and time are the same.
 
+Why the change time (`st_ctime_ns`): on the Mac and Linux it changes when the file's permissions change, which leaves the other
+three the same, so a counted result made unreadable by hand is no longer counted, as today. On Windows `st_ctime` is the
+creation time, and a change of permissions there is not seen until the file changes or the process starts again **(accepted
+limit)**.
+
 ### Decision 2: nothing else moves
 
 `count`, `newest`, `_numbered`, `_count_in`'s signature and result, `_note`, the discard and the panel are unchanged in what
@@ -99,6 +128,8 @@ they do and when. `newest` already only lists names (collecting.py:89-95) and is
   it changes `_counted`, whose rules the discard item's spec decision 5 settled, and misses results discarded, moved back or
   removed by hand, so the `count` written to the events file could drift from what the panel shows.
 - **Keep the verdict once saved, with no signature**: misses the changes listed under decision 1.
+- **Keep both verdicts, "counts" and "does not count"** (this spec's first version): rejected after the spec review, since
+  a read that fails for a moment would be kept as "does not count" for the rest of the process.
 - **Read `recording.jsonl` only up to its first picture**: makes each read cost the same for a long recording as for a
   capture, but still opens every result's file on every answer (300 captures: 20 to 39 ms above), and would copy the checks
   of `read_entries` into a second reader that could drift from it.
@@ -126,12 +157,16 @@ none other was found.
    count with the kept verdicts cleared): a result holding only its header then gains a picture line (0 then 1); an
    `about.json` with other notes replaces one (`os.replace`, as cutting does: counted then not); a result is moved into
    `discarded/` (count drops by one, and its entry is no longer kept); a result folder is replaced by another of the same
-   name with no picture (counted then not).
+   name with no picture (counted then not); `recording.jsonl` replaced by `os.replace` with a file of the same size and the
+   same modification time but other notes, so that only its file number (and change time) differ (counted then not).
+3a. A result whose read raises `PermissionError` once is not counted by that count and is counted by the next one; on the
+   Mac and Linux, a counted result whose `recording.jsonl` is made unreadable with `chmod 0` is no longer counted, and is
+   counted again once readable.
 4. `tests/test_tasks.py`, `tests/test_development*.py`, `tests/test_collecting.py`, `tests/test_collect.py` and
    `tests/test_task_folders.py` pass unchanged, five runs each.
 5. `pytest` (the whole suite), `leafpeek check-rules leafpeek/` (exit 0) and `tcw validate` (0 errors) pass.
-6. Measured with the same script after the change, on the Mac: a repeated recount of 300 results of 1800 pictures takes under
-   a tenth of a second; the numbers before and after are recorded in the implement round. On Windows the Windows session runs
+6. Measured with `tools/measure_recount.py` after the change, on the Mac: the count after one more result is added, for 300
+   results of 1800 picture lines, takes under a tenth of a second; the numbers before and after are recorded in the implement round. On Windows the Windows session runs
    the same script (`python tools/measure_recount.py 300 1800` and `50 1800`) and records both numbers in a comment.
 7. docs/design.md 12.5 says in one sentence that each process reads a result's recording again only when its
    `recording.jsonl` or `about.json` has changed.
@@ -139,7 +174,9 @@ none other was found.
 ## Risks
 
 - **A change the signature misses**: a file rewritten in place to the same size within the disk's time resolution (2 seconds
-  on FAT, much finer on APFS and NTFS) keeps its old verdict until its next change. Nothing in LeafPeek rewrites a result in
+  on FAT; on NTFS times are stored to 100 nanoseconds but Windows stamps them from a clock that by default moves about every
+  15.6 ms; finer on APFS), with the same file number and, on Windows, the same creation time, keeps its old verdict until its next change. Nothing in LeafPeek rewrites a result in
   place; only a hand edit could, and the panel's next start reads every result afresh.
 - **A wrong verdict kept from a read that raced a write**: ruled out by taking the signature before the read (decision 1).
-- **Memory**: one small entry per result on disk, per process; a few hundred at most.
+- **Memory**: one small entry per counted result on disk, per process; a few hundred at most. In the test run, entries for
+  each test's temporary folder stay until the run ends; the paths are unique, so nothing passes between tests.

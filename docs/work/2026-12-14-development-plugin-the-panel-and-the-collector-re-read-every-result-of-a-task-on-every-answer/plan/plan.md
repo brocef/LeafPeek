@@ -7,21 +7,22 @@ changed these files (spec "Non-goals") are merged on `main`, and this change tou
 ## Step 1: the measuring tool (tools/measure_recount.py, new)
 
 Done in the spec stage: `tools/measure_recount.py <results> <picture lines> [repeats]` makes a task folder of generated
-recordings in a new temporary folder, and prints the first `count` plus `newest` and the range of the repeats after it.
+recordings in a new temporary folder, and prints the first `count` plus `newest`, then the range of the counts made each
+after one more result of the same length is added (changed after the spec review: with nothing added, every count after the
+first is all kept results, and a real answer always follows a new result).
 Begins with `from __future__ import annotations`. Proof: run on the code before step 2 for `50 1`, `300 1`, `50 1800` and
 `300 1800`; the numbers go into the implement round as "before".
 
 ## Step 2: keep each result's verdict (leafpeek/host/collecting.py)
 
-- `_signature(folder: Path) -> tuple[tuple[int, int, int] | None, tuple[int, int, int] | None]`: for `ENTRIES_FILE` and
-  `ABOUT_FILE` (imported from `leafpeek.frames.recording`) in `folder`, `(st_mtime_ns, st_size, st_ino)` of `os.stat`, or
-  None when it raises `OSError` (spec decision 1).
-- Module-level `_verdicts: dict[tuple[Path, str], dict[str, tuple[signature, bool]]]` and `_verdicts_lock =
+- `_signature(folder: Path) -> Signature`: for `ENTRIES_FILE` and `ABOUT_FILE` (imported from `leafpeek.frames.recording`)
+  in `folder`, `(st_mtime_ns, st_ctime_ns, st_size, st_ino)` of `os.stat`, or None when it raises `OSError` (spec decision 1).
+- Module-level `_verdicts: dict[tuple[Path, str], dict[str, Signature]]` (the counted results only) and `_verdicts_lock =
   threading.Lock()`, with a comment saying what they hold and why the lock is held only to look up and store.
-- `_count_in(folder, task)`: list as now (`folders`), then under the lock copy `kept = _verdicts.get((folder, task), {})`;
-  outside the lock, for each `p` take `sig = _signature(p)`, use `kept[p.name][1]` when `kept.get(p.name)` has `sig`,
-  otherwise `_counts(p, task)`; build `fresh = {p.name: (sig, verdict)}`; under the lock `_verdicts[(folder, task)] = fresh`;
-  return the number of true verdicts. Its docstring says a result's files are read again only when the signature changed.
+- `_count_in(folder, task)`: list as now (`folders`), then under the lock `kept = _verdicts.get((folder, task), {})`;
+  outside the lock, for each `p` take `sig = _signature(p)`; it counts with no read when `sig[0]` is not None and
+  `kept.get(p.name) == sig`, otherwise when `_counts(p, task)`; each counted one with `sig[0]` not None goes into `counted`;
+  under the lock `_verdicts[(folder, task)] = counted`; return how many counted. Its docstring says a result's files are read again only when the signature changed.
 - `count`, `newest`, `_counts`, `_note`, the discard and `tasks.py` are not touched.
 
 Tests, new in `tests/test_collecting.py` (they use `RecordingWriter` or write `recording.jsonl` directly in `tmp_path`, and
@@ -33,10 +34,14 @@ first count is a fresh one):
 - `test_a_count_sees_every_change_to_a_result` (criterion 3), each change followed by a comparison with a count made after
   `_verdicts.clear()`: a header-only result gains a picture line; `about.json` with other notes put in by `os.replace`; the
   newest result moved into `discarded/` (also: its name is no longer a key of `_verdicts[(folder, task)]`); a result folder
-  removed and made again under the same name with a header only.
+  removed and made again under the same name with a header only; `recording.jsonl` replaced by one of the same size and
+  time but other notes (only its file number differs);
+- `test_a_result_that_could_not_be_read_is_read_again` and `test_a_counted_result_made_unreadable_is_no_longer_counted`
+  (criterion 3a; the second skipped on Windows, where `chmod` does not remove read access).
 
-Proof: those tests fail with step 2 reverted (the first two on the call counts; the third passes either way, since it checks
-behaviour that must not change) and pass with it; then criterion 4's runs.
+Proof: the first three fail with step 2 reverted (the first two on the call counts, the third on the kept entries), the two of
+criterion 3a fail on this spec's first design (both verdicts kept, no change time), and all pass with step 2; then criterion
+4's runs.
 
 ## Step 3: documents and checks
 
