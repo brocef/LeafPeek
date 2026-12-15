@@ -123,6 +123,12 @@ layer. By default everything listens only on the same computer
 anything but pictures and the window list. Plugins and extensions receive values, events and, when they ask,
 pictures; never a window handle or any path back to the game's computer.
 
+**The overlay connected to a server** (decided 2026-12-15, plugin-architecture item, part C). A server can now drive a
+program on the game's computer: the overlay, joined to a player's sign-in. Connected to a server, the overlay receives
+only views to draw and sends only display messages. It reads nothing of the game but its window's place, which is
+already allowed, and it sends no pictures and no values. Its network code, and the WebSocket package it needs, are
+reviewed by a person like the platform layer.
+
 **How the rules are checked:**
 
 - A test scans the framework's own source and fails if it finds the names of forbidden system functions:
@@ -1523,8 +1529,15 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
-The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its
-own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer.
+
+**A plugin's panel is UI parts** (decided 2026-12-15, plugin-architecture item). A plugin describes its panel with the UI
+parts of the overlay redesign (`docs/work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch/spec/foundation.md`
+section 6: rows, pairs, stats, tables, charts, inputs and the rest, each with a
+tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or browser code. This reverses the approval of
+2026-12-08 of the Market Analyzer's own page: plugin pages (`web/index.html`, `Host.page()`) are removed by part B of that
+item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
+type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
 
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws below the description what it would
@@ -1642,6 +1655,20 @@ user names. A web application that embeds engines (12.2) does not need the host 
 run the core and the plugins from pictures that a browser shares, and show the plugins on a web page, while the player runs nothing. A page and an overlay can be used at the same time. One core and its plugins serve one player and one
 game. Running many of them, consent, accounts and privacy are up to whoever makes the server. This repository will provide one, the LeafPeek server (section 1, decided 2026-12-05); others can still build their own. `docs/displays.md` says how.
 
+**Three ways of deploying** (decided 2026-12-15, plugin-architecture item; web-first, as the owner directed). The same parts
+run in each:
+
+| Way | Player installs | Runs on the server | Recommended |
+|---|---|---|---|
+| Server only | nothing | core, plugins, web app | yes |
+| Local overlay only | the overlay | core, plugins, web app | yes, for drawings on the game |
+| All local (`leafpeek run`) | everything | nothing | for players who share nothing, and developers |
+
+All local keeps the web app too: it is prebuilt and served by `leafpeek run --page` with no Node. In "local overlay only"
+the player signs in on a LeafPeek server, shares the game's window there, and runs the overlay on the same computer. The
+overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
+shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
+
 ### 12.6 Writing an extension
 
 An extension is an ordinary Python package that adds panels, readers, value definitions, group checks,
@@ -1751,7 +1778,18 @@ and is not in LeafPeek's own pictures, which are of the game's window alone. The
 Only clicks on a button or the settings window do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its toolbar and the plugins' panels. A button may have a `detail`, drawn at its right with its text at its left.
 Mac and Windows have one: on the Mac, each button is a small window of its own; on Windows, one see-through controls window
 holds every button and the settings window, and takes the mouse only where they are drawn (section 5.3a). On the game's own
-computer, all plugins share the host's overlay; for other computers see open question 10.
+computer, all plugins share the host's overlay.
+
+**The overlay for a server, and a browser's share** (decided 2026-12-15, plugin-architecture item). With the core on a
+LeafPeek server, the same overlay draws that server's view (part C of that item). When the pictures come from a browser,
+the view's `share` says what was shared: `{"surface": "window"}`, `"monitor"` (a whole screen), `"browser"` (a tab) or
+`"unknown"`, and `null` only for the platform layer's own capture. Chrome's picture of a window includes its title bar,
+so the overlay places a `window` share on the game window's whole frame (`GameWindow.frame`: `kCGWindowBounds` on the
+Mac, the visible frame on Windows), not on the drawing area. It does so only when the picture is the frame's size times
+the screen's scale, within 2 pixels on each side; nothing guesses the game's place from the picture's size (part A).
+
+Any other share draws no shapes, keeps the cards, and shows a warning saying what to share instead. A drawing in the
+wrong place marks the wrong thing, so it is hidden rather than stretched.
 
 The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it; it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
@@ -2187,9 +2225,9 @@ piece of work.
    11). Asked by the owner (2026-12-06).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
    are noticeably late or missed? Milestone 4 measures this.
-10. **Overlays across machines.** An overlay plugin on the game's computer works with a remote engine (section
-    12.3); should the host offer a ready-made overlay that plugins can draw into, as RuneLite does, instead of each
-    plugin drawing its own window?
+10. **Overlays across machines.** Answered (2026-12-15, plugin-architecture item): one overlay, the host's, draws every
+    plugin, either on the game's computer or connected to a player's sign-in on a LeafPeek server (12.5, 12.8). Plugins
+    do not draw windows of their own.
 11. **Resource use with many engines.** A hosted service running many engines, each with several extension
     processes, may run short of processor time, and readers inside one engine process compete for Python's
     global lock (only one thread runs Python code at a time), which could cause `timed_out` readings under load.
@@ -2345,3 +2383,15 @@ project owner's direction. It found twelve problems in the change; all were fixe
 - Each app and extension is installed in its own Python environment (12.5, 12.6); removing and re-adding
   extensions mid-session is defined (12.6).
 - Moved to open questions: resource use with many engines (18).
+
+**Plugin architecture, spec review (2026-12-08) and review round (2026-12-15)**: the plugin-architecture item, under the
+LeafPeek server's item. An adversarial spec review on 2026-12-08, then two Codex review rounds and a final check on
+2026-12-15. Changes made as a result:
+
+- Plugins bring no HTML: a plugin's panel is UI parts, drawn by the web app and the overlay; plugin pages go (12.5).
+- The overlay can be a client of a LeafPeek server, joined to a player's sign-in; section 2 says what it may receive
+  and send (2, 12.5, 12.8; open question 10 answered).
+- A browser's window share is placed on the game window's whole frame, checked against the frame's size times the
+  screen's scale, rather than guessed from the picture's size; any other share shows a warning (12.8).
+- Pairing an overlay is bound to a secret only the overlay holds, so a code seen or guessed gets no token.
+- Every plugin's data is kept per player on a server; pooling the Market Analyzer's scans is a later item.

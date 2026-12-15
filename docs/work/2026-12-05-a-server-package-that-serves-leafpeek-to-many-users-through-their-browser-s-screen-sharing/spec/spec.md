@@ -111,13 +111,14 @@ Three facts measured on 2026-12-05 shape the design:
 - Payments; phones and tablets (request).
 - Running across several server machines. One machine serves everyone; above its limit, new players are told the
   server is full (no queue).
-- Plugins that players upload. Only the operator installs plugins on a server.
+- Plugins that players upload. Only the operator installs plugins on a server. Postponed by the owner, 2026-12-08
+  (plugin-architecture item, decision 1).
 - The native capture agent and frame streams over the network between LeafPeek's own parts (milestone 4).
 - Sharing what players learn with everyone: each player's learned items stay in their own folder. Gathering them
   for the shipped table is a later idea.
-- Drawing the plugins' shapes over the shared picture in the browser, and the overlay on the player's computer for
-  a server. A player can already run `leafpeek overlay` against any host (`docs/displays.md`), but connecting it
-  to a server is left out.
+- Drawing the plugins' shapes over the shared picture in the browser. The overlay on the player's computer for a
+  server is no longer left out: it is part C of the plugin-architecture item
+  (`2026-12-08-plugin-architecture-one-contract-beside-the-core-or-in-the-server-s-sandbox-plugin-ui-as-data-and-the`).
 - Chat reading (design section 18, question 5).
 - Hosting on platforms that cannot run long-lived Python processes, such as Vercel's serverless functions.
 
@@ -128,7 +129,7 @@ Three facts measured on 2026-12-05 shape the design:
 ```
 browser ── HTTPS, one WebSocket per player ──► LeafPeek server (Node, Next.js) ──► one host process per player
   share the game window                         accounts, sessions,              (Python: leafpeek host-process)
-  plugin pages in sandboxed iframes              limits, kept pictures            └─► plugin processes
+  plugin panels drawn from UI parts              limits, kept pictures            └─► plugin processes
                                                  │
                                                  └── Postgres: accounts, choices, consent, list of kept pictures
                                                      data folder: one folder per account (plugin data, learned
@@ -200,9 +201,9 @@ section 2 and `leafpeek check-rules` apply to it unchanged.
 
 - Every page of the web app is a React component in the Next.js application; there are no plain HTML pages (the
   owner's decision, below). A plugin's panel, which every plugin has, is drawn by a React component from the view.
-- A plugin that brings its own page (`web/index.html`, written by the plugin's author) is shown in an iframe with
-  `sandbox="allow-scripts"`, and gets views and clicks with `postMessage`, exactly as `docs/displays.md` describes. The pages are served with
-  `Content-Security-Policy: sandbox allow-scripts`.
+- A plugin's panel is UI parts (the overlay redesign's `foundation.md` section 6), drawn by the web app's components.
+  No plugin page is served: plugins bring no HTML (the plugin-architecture item, decision 3, 2026-12-08; its part B
+  removes `web/index.html` and `Host.page()`).
 - Views reach the browser over the same WebSocket. Clicks and turning plugins on and off go back over it, and the
   server passes them on unchanged, since `Host.send` refuses anything else.
 - The plugins are the built-in ones (the Debugger and the Progression Tracker) plus any the operator installs.
@@ -292,8 +293,8 @@ Each is checked as written, by the person named or by a test.
    seconds after reading has failed for 5 seconds; **Keep this moment** adds one; deleting one removes its file;
    turning the setting off removes all; a picture dated 31 days ago is deleted within an hour of the server
    starting.
-10. **Plugin pages are sandboxed.** `curl -I` on a plugin page's address shows
-    `Content-Security-Policy: sandbox allow-scripts`.
+10. **No plugin page is served** (the plugin-architecture item's part B, its criteria). This replaces the earlier
+    check of a sandboxed plugin page's security header (changed 2026-12-15).
 11. **Self-hosting.** On a computer without the repository's development tools, following `docs/server.md` with
     `docker compose up` and a filled-in `.env.example` starts a server where Discord sign-in and criterion 2 work.
 12. **The host process.** Python tests drive `leafpeek host-process` through its input and output: pictures in, views out;
@@ -357,4 +358,15 @@ Confirmed by the project owner in chat on 2026-12-05:
   plugin's panel, by the panel component; and `leafpeek/tools/browser_check.html`, the check of a browser's
   pictures, by a page of the server that does the same check. Until the server exists both stay, because nothing
   replaces them yet: `browser-check` is how the owner tests the real game now, and `host.page()` gives
-  `examples/web_page.py` its panels. Plugin authors' own pages are theirs to write and are not affected.
+  `examples/web_page.py` its panels. Plugin authors' own pages are theirs to write and are not affected (reversed on
+  2026-12-08: no HTML from plugins, plugin-architecture item, decision 3).
+
+Confirmed by the project owner in chat on 2026-12-08 and 2026-12-15, for the plugin-architecture item:
+
+- **Players' own plugins are left out for now** (2026-12-08). Every plugin runs beside the core, installed by the
+  operator.
+- **Windows from the start** (2026-12-08). The overlay already runs on Windows; the overlay without Python is the
+  downloads item's.
+- **No HTML from plugins** (2026-12-08). A plugin's panel is UI parts; this reverses the bullet above.
+- **Assume Chrome on Windows works** (2026-12-15): readable pictures, as on the Mac, with the game's place given by the
+  window's frame. The owner's `leafpeek browser-check` on Windows is a later check and blocks nothing.

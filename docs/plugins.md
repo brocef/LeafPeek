@@ -150,7 +150,13 @@ why).
 
 ## On a web page, and for other programs
 
-A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). Two things are optional:
+A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md).
+
+**Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `web/index.html` and
+`host.page()` will be removed, and a plugin's panel will be described with UI parts that the web app and the overlay draw.
+Write new plugins' panels with UI parts rather than a page of their own.
+
+Two things are optional:
 
 ```python
 @plugin.data                     # for programs and pages that want more than the panel
