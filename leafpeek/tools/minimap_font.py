@@ -13,7 +13,8 @@ Two letters can also touch, with no empty column between them, as the W and a of
 single letters fits is tried with one adjacent pair of its letters as one piece, learned as an entry of two characters. The pair must be
 exactly one piece, must not have the ink of any known letter, and must be wider than each of its letters that is known; it is taken only
 when exactly one grouping fits. A word that nothing fits even then stops the run, and nothing is written: the title was named wrongly,
-or a letter's ink is unlike the one known.
+or a letter's ink is unlike the one known. So does a line whose spaces are not its widest gaps, or whose ink has fewer gaps than its title
+has spaces. The cutting and grouping are shared with `leafpeek description-font` (`leafpeek.tools.letter_groups`).
 """
 
 from __future__ import annotations
