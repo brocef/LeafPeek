@@ -1228,7 +1228,9 @@ artwork, so it never depends on the font set.
   a Mac letter.
 - **The bold name letters on Windows label themselves** (2026-12-13, at the owner's request for a way that needs no
   labelling by hand). In a picture of a description, the shop row or inventory slot under the mouse (the point 9 columns
-  left of and 38 rows above the dot's corner, at the interface's size) usually says which item it is: a read row, or a name
+  left of and 38 rows above the dot's corner, at the interface's size; measured from the box's top, as the owner's Mac
+  captures of 2026-12-14 showed: a line above the name naming the player who made or first owned the item begins the box
+  24 rows higher, `descriptions.OWNER`, and the point is then that much higher than the name alone gives) usually says which item it is: a read row, or a name
   line that shows itself whole or shortened with "..." (a covered line gives nothing: half a letter can read as another).
   Its text gives the names the description can show, and `description-font` (`leafpeek/tools/description_font.py`) cuts the
   name's exact-white ink at each name's spaces and groups each word's pieces into its letters. A line is taken only when
@@ -1324,6 +1326,23 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   hat). A reading names the item but gives no ID when the name is shared, and is never guessed (6.4). The one exception
   is a description's "(M)" or "(F)", which picks the male or female version by the ID's digit for thousands (0 male,
   1 female), checked on the tables and every gendered description recorded (`docs/game-data.md`).
+- **Equipment and scrolls** (2026-12-14, for the Market Analyzer's verdict on scrolled items): `leafpeek/tables/equipment.json`
+  holds every piece of equipment's gender, standard stats (named as the game's descriptions name them) and slot count, and
+  every equipment scroll's effect, success rate, destroy rate and the equipment kind it is for (its ID without the last two
+  digits, less 20300, is the first three digits of the equipment's IDs), from OSMS's same `items.json`. The update refuses
+  the whole run, writing no table, on anything it does not expect: a stat or effect key in neither its list of stats nor its
+  list of keys known not to be stats, a rate or amount out of bounds, a scroll for a kind with no equipment (but pet
+  equipment), two scrolls of one name with different effects. One number written as text in OSMS's file (Ribboned Pig
+  Headband's Weapon Def. "26") is read as that number.
+- **One run's three tables belong together.** `items.json`, `maps.json` and `equipment.json` are written beside their
+  places first and moved in one after another; a file system cannot replace three files at once, so a run stopped between
+  two moves would leave tables from two sets of files. Each carries the run's generation id (the sha256 of each OSMS file
+  read, `meta.json` included), and every loader of the three refuses them, naming each id, unless all three have the same
+  one; running the update again puts it right. `meowdb.json` and `pictures.json` are not made from OSMS and are outside it.
+- **How a clean item's stats vary is an assumption, not a table**: a stat whose standard is S > 0 can differ by up to
+  min(ceil(S / 10), 5) either way, and one whose standard is 0 never shows on a clean item (the game's long-known drop rule;
+  it fits every clean description pinned in the tests). It is used only for the range the Market Analyzer and
+  `leafpeek price` show as information, never for their figure or verdict.
 - Links to meowdb.com's articles come from a separate table, `leafpeek/tables/meowdb.json` (game ID to meowdb's item
   number; a map's page is its ID padded to 9 digits). Nothing else uses it, and removing it only removes the links: it
   stays while NiaDB is asked for permission, and goes if they refuse.
@@ -1487,6 +1506,23 @@ other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keep
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer. A plugin may bring its own web page (`web/index.html`), which can send clicks of its
 own, such as a search, that the plugin gets with `on_click` (decided 2026-12-08, for the Market Analyzer, whose data is too large to send whole with every drawing).
+
+**The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
+equipment in another player's shop and its description is read whole, the plugin draws below the description what it would
+cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean
+one whenever that can no longer happen (an exact solver, `scrolling.py`), the clean price used, the asking price and how far
+it is from that cost; the panel says the same in words, with a range for how a clean item's stats vary (an assumption,
+section 11). A price far above the cost is a bad deal; one below it is never called a good deal, since every known error in
+the cost raises it. Every price is the Market Analyzer's own from its scans over the look-back: a scroll's usual price, and
+for the clean item the lower quartile of the shops' newest listings, since shop rows do not show stats and listings of one
+name mix clean and scrolled items. A missing price gives no figure and is named. The description is paired with the shop
+row under the mouse at both points the mouse can be on (with and without a line naming the item's maker above the name,
+which the reader does not read), and a price is given only when they agree; a box at the picture's edge, a point near a row
+boundary beside a row of the same name or an unread one, a sold row of the name, and a remembered row unless the scroll bar
+was read and unchanged in both pictures, all give none. Prices are kept a minute at most. `leafpeek price NAME --stats
+STAT+N ...` gives the same verdict by hand; it reads the Market Analyzer's database read-only, only in SQLite's rollback mode
+(a read-only connection to a database in WAL mode makes files), and changes nothing in its folder. Work item
+2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a.
 
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
@@ -1882,7 +1918,10 @@ LeafPeek/
       data.py              # the data folder, outside the repository
       guide.py  sampling.py  labels.py  labelling.py     # collection guides, sampling, labels, the label form
       agent.py             # capture agent
-    tools/                 # the command-line tools: record, collect, label, doctor, recording info, check-rules
+    tools/                 # the command-line tools: record, collect, label, doctor, recording info, check-rules; price.py: `leafpeek price`
+    tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
+    plugins/
+      market_analyzer/     # main.py, store.py, prices.py, visits.py; scrolling.py (the cost to make) and verdict.py (its wording and pairing)
     engine/
       analysis.py          # everything that can be read from one frame
       state.py             # accepted values, gaps, stints and events

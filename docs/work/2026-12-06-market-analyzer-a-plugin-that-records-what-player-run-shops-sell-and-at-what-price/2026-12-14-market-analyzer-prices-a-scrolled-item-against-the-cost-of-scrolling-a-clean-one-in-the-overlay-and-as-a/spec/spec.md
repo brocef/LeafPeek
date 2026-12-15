@@ -24,6 +24,12 @@ unnoticed; in its place the verdict checks both points the pointer can be on, wi
 price only when they agree (decision 1). Criterion 8's cases are rewritten so that each fails if that check is wrong, and
 one question the review raised is open (Open questions).
 
+Corrected during implement (2026-12-14; implement round 1 says why each): OSMS's file has one standard stat written as text
+(Ribboned Pig Headband's `incPDD` "26"), which is read as its number rather than refusing the update (decision 3); the
+solver's starting sequence is chosen state by state, not as the overall smallest figure (decision 5); a clean item is one with
+`(+0)` and every stat within the variation, whatever its scrolled amounts (decision 4); the icon item has landed, so overall
+stat scrolls' rows are named (decision 2).
+
 ## Capability changes
 
 - `plugins/market-analyzer` changes: hovering a scrolled piece of equipment in another player's shop shows, below its
@@ -253,9 +259,9 @@ lands, the overlay works there with no change here.
 
 ### Decision 2: until cut-short scroll rows are named
 
-Nothing is done around it. Overall stat scrolls' prices are missing from the scans until the icon item lands, so a Blue
-Avenger's verdict says "No price seen yet for 6 items it needs" and lists them on the panel and in the command; no figure
-is given (goal 5). Scrolls whose whole names fit a row ("Cape DEX Scroll: Chaos", "Dagger Attack Scroll: Chaos") are
+Nothing is done around it. Overall stat scrolls' prices were missing from the scans until the icon item landed (it has, on
+2026-12-14); until such rows have been recorded in play, a Blue Avenger's verdict says "No price seen yet for 6 items it
+needs" and lists them on the panel and in the command; no figure is given (goal 5). Scrolls whose whole names fit a row ("Cape DEX Scroll: Chaos", "Dagger Attack Scroll: Chaos") are
 already recorded, so capes, earrings, gloves, weapons and the like can be priced as soon as their scrolls have been seen.
 The dependency is recorded as a blocker in TCW (`blocked-by` the icon item), because the request's own case, the Blue
 Avenger, cannot be checked in play before it.
@@ -297,7 +303,9 @@ by running the update again; the tables are committed files, so `git status` sho
 - each scroll effect key and each equipment stat key is either in the list below or in a fixed list of keys known not to be
   description stats (equipment: `tuc`, the `req*` requirements, `attackSpeed`, `knockback`, `recovery`; scrolls:
   `accountSharable`). An unknown key stops the update rather than being dropped, so a new kind of stat or effect is seen;
-- `tuc`, when present, is a whole number from 0 up, and each standard stat a whole number.
+- `tuc`, when present, is a whole number from 0 up, and each standard stat a whole number. A stat written as text of digits
+  is read as that number: OSMS's file of 2026-12-09 has exactly one, Ribboned Pig Headband's `incPDD` "26", and refusing it
+  would stop every update; any other text still refuses.
 OSMS's stat keys are turned into the description's names by a fixed list: `incSTR` STR, `incDEX` DEX, `incINT` INT,
 `incLUK` LUK, `incMHP` MaxHP, `incMMP` MaxMP, `incWAT` Weapon Attack, `incPDD` Weapon Def., `incMDD` Magic Def., `incACC`
 Accuracy, `incEVA` Evasion (all seen in descriptions, `tests/test_descriptions.py:212-223`), `incMAD` Magic Attack,
@@ -345,8 +353,10 @@ Negative `added` on a stat scrolls can add means nothing to scroll (0). Stats wh
 not targets. If the figure's target cannot be reached in the slots, there is no verdict ("can't be made from a clean one
 of standard stats"), and the panel and the command give the lucky end alone, as information, when it can be reached.
 
-**A clean item.** `improved` 0 and every stat within the variation (and every scrolled amount 0) is a clean item: no
-verdict.
+**A clean item.** `improved` 0 and every stat within the variation is a clean item: no verdict. (With `(+0)` no scroll has
+worked, so whatever a stat shows as added is the clean item's own roll, even where its scrolled amount for the figure would be
+above 0, such as Blue Axe's Weapon Attack +2.) An item whose every scrolled amount is 0 has nothing to scroll and gets no
+verdict either. The command does not know `(+N)`, so for it only the second rule applies.
 
 **Slots.** The item's slot count is the table's (none: no verdict). If the hovered item still has K enhancements, an equal
 item is one that reaches the target with at least K slots to spare, so the solver gets `slots - K` slots to use. K greater
@@ -387,7 +397,8 @@ New module `leafpeek/plugins/market_analyzer/scrolling.py`, pure (no store, no p
 - **The starting guess is above the answer.** C0 = (clean + the summed prices of an all-success sequence found by the
   reachability check) / (the product of those scrolls' success chances): at least the expected cost of the policy "buy a
   clean one, use that sequence, start again at any failure", which can be carried out, so C0 is at least the answer (the
-  check keeps the sequence with the smallest such figure, which only saves rounds). From a
+  check keeps, state by state, the choice with the smallest such figure; any sequence that reaches the target gives a guess
+above the answer, and a lower one only saves rounds). From a
   guess C above the answer, f(C) < C; a policy with s = 1 would give f(C) = clean + a + C > C, so the policy chosen there
   has s < 1, and its line meets f's own fixed point from above: each next guess is between the answer and the last guess,
   and the guesses stop when a policy repeats or C changes by less than 1e-9 of itself (a few rounds; 4 for the Blue

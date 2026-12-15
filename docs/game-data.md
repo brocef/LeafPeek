@@ -7,11 +7,14 @@ name every item and map the game shows, not only those someone happened to see (
 | --- | --- |
 | `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, and whether the Cash Shop sells it. |
 | `leafpeek/tables/maps.json` | Every map: its ID, name, street, region, and whether it is a town. |
+| `leafpeek/tables/equipment.json` | Every piece of equipment's gender, standard stats and slot count, and every equipment scroll's effect, success rate, destroy rate and the kind of equipment it is for. |
 | `leafpeek/tables/meowdb.json` | Links only: game item ID to meowdb.com's item number. See below. |
 
 `leafpeek items` shows where the tables come from and how many records they hold; `leafpeek items --find <text>` looks
 items and maps up by name. Programs use `leafpeek.tables.items` (`named`, `identify`, `by_id`) and
-`leafpeek.tables.maps` (`by_id`, `titled`). The minimap's reader gives a map only when `titled` has its title.
+`leafpeek.tables.maps` (`by_id`, `titled`), and `leafpeek.tables.equipment` (`of`, `scrolls_for`, `kind_of_type`). The
+minimap's reader gives a map only when `titled` has its title. The three tables carry one generation id, and are used only
+when all three have the same one (below).
 
 ## Source and credit
 
@@ -30,6 +33,13 @@ date of each file are kept in each table's `about` block.
   IDs start with 1, is therefore Equip; the game keeps it in the inventory's decoration tab (seen by the owner,
   2026-12-06).
 - The two item files are joined into one table.
+- **In their own table, `equipment.json`** (2026-12-14), from `items.json` only: each piece of equipment's gender, slot count
+  (OSMS's `tuc`; null for the 7 records without one) and standard stats, and each equipment scroll's tier, success and
+  destroy rates (as fractions) and effect. Stats are named as the game's descriptions name them (`incDEX` DEX, `incPDD`
+  Weapon Def., `incCRT` Critical Rate, ...), and stats of 0 are left out. A scroll's kind, the first three digits of the
+  IDs of the equipment it is for, is its ID without the last two digits, less 20300. Requirements, attack speed and the
+  rest are left out. One stat written as text in the files of 2026-12-09 (Ribboned Pig Headband's `incPDD` "26") is read as
+  its number.
 
 **The game's names are © Nexon.** No licence here covers them. LeafPeek is not made or endorsed by Nexon.
 
@@ -89,8 +99,17 @@ After a game patch, once OSMS has updated its files:
 ```
 
 It downloads OSMS's `meta.json`, `items.json`, `cash_shop.json` and `maps.json`, refuses any file whose sha256 or
-record count differs from `meta.json` or that lacks a field the tables use, rewrites the two tables, and prints the IDs
-added and removed and the names changed. `--from FOLDER` reads files already downloaded instead. It never touches
+record count differs from `meta.json` or that lacks a field the tables use, rewrites the three tables, and prints the IDs
+added and removed and the names and other fields changed. It also refuses, naming the record and writing no table, any
+equipment or scroll it does not expect: a stat or effect key it does not know, a success or destroy rate, effect, slot
+count or standard stat out of bounds, an equipment scroll's ID without a scroll block or a scroll block on another record,
+a scroll for a kind of equipment the file does not have (pet equipment, 180, is the one allowed), or two scrolls of one name
+with different effects.
+
+The three tables are written beside their places first and moved in one after another. Each carries the run's
+**generation id**, the sha256 of the lines `<file name> <sha256 of its bytes>` for every OSMS file read; if a run is stopped
+between two moves, LeafPeek refuses the tables, naming each one's id, until the update is run again. `git status` shows a
+half-finished run. `--from FOLDER` reads files already downloaded instead. It never touches
 `meowdb.json`. Review the changes, run `.venv/bin/pytest`, and commit the tables.
 
 LeafPeek never fetches anything while it reads the game.

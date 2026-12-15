@@ -1,8 +1,15 @@
 tcw-version: 4.3.0
 name: Record player shops' prices and see good and bad deals
 Status: Partial
-Gaps: 'The server and channel are kept as unknown until they are read. Equipment gets
-  no percent, since its stats are not read. The page''s usual price always looks back
+Gaps: 'The server and channel are kept as unknown until they are read. Equipment rows
+  still get no percent. A hovered scrolled item gets a verdict on the Mac only (Windows
+  reads no equipment stats yet); the clean price includes scrolled listings of the
+  name, so it is a low figure taken as the lower quartile; overall stat scrolls are
+  priced only once their shortened rows have been recorded; the range shown beside
+  the figure rests on an assumed rule for how clean stats vary; a price below the
+  figure is not called a good deal; the verdict is left out when the two points the
+  mouse can be on (with and without a line naming the item''s maker) fall on rows of
+  the name at different prices, or on an unread row. The page''s usual price always looks back
   7 days and counts the shop''s own sales, so it can differ from the market price beside
   a row. Two equal stacks on different
   parts of a shop''s list count as one, and a stock drop hidden by a price change

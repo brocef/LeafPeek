@@ -2,7 +2,12 @@
 
 Revised after review round 1 with the spec (`comments/20261214T142409Z.md`), and again after round 2
 (`comments/20261214T145934Z.md`: steps 2, 3, 4, 5, 6, 7 and 8), and step 7 again after the spec review of D1 and C8
-(round 3, the comment of 2026-12-14 that records it: the two-point check replaces the owner's-line colour rule). The spec's decisions are numbered D1 to D8
+(round 3, the comment of 2026-12-14 that records it: the two-point check replaces the owner's-line colour rule). Corrected during implement (implement round 1 lists each): `generation` takes the bytes read, not a folder; the
+fixture also gains a hat, since the hat scroll needs equipment of its kind; one standard stat written as text is read as its
+number; `judge` takes `improved` None from the command; `at_edge` measures the box's right edge along the name's top row
+from what was read, since the reader's area has no row above the name; the grey of a line with no figure is a darker grey
+(`#606060`) that reads on the white backing; a point is near a boundary when it is within 4 pixels of its row place's edge.
+The spec's decisions are numbered D1 to D8
 and its acceptance criteria C1 to C12. Each step leaves `.venv/bin/pytest`
 passing. The tables come first, since everything reads them; the solver next, alone and pure, so its exactness is settled
 before anything depends on it; then the verdict built on both; then the two places that show it, the command before the

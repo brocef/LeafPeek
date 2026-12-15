@@ -1,1 +1,1 @@
-As a player or developer, I can see where LeafPeek's tables of items and maps come from, look items and maps up by name, see which names seen in play the tables lack, and bring the tables up to date after a game patch.
+As a player or developer, I can see where LeafPeek's tables of items, maps, and equipment and scrolls come from, look items and maps up by name, see which names seen in play the tables lack, and bring the tables up to date after a game patch.
