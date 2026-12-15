@@ -112,7 +112,9 @@ and plan), implementation, review and QA.
 - The vocabulary and features: [docs/taxonomy/](docs/taxonomy/).
 - What a user can do: [docs/capabilities/](docs/capabilities/).
 - The work items: [docs/work/](docs/work/).
-- The project's TCW configuration: [.tcw/tcw-config.yaml](.tcw/tcw-config.yaml).
+- The project's TCW configuration: [.tcw/tcw-config.yaml](.tcw/tcw-config.yaml). It also lists which documents each kind
+  of change must update (`tcw work docs` prints them). A change that players or plugin authors will notice adds a note
+  in [docs/release-notes/upcoming/](docs/release-notes/upcoming/README.md).
 
 Keep the taxonomy and capabilities up to date as part of each change, and run `tcw validate` before committing; it must
 pass. [AGENTS.md](AGENTS.md) has the details for coding agents.
