@@ -24,7 +24,7 @@ date of each file are kept in each table's `about` block.
 - Only IDs, names, categories, sub-categories, streets, regions, whether a map is a town, and whether an item is sold in
   the Cash Shop are kept. Descriptions, stats, prices, pictures, links, portals and everything else are left out.
 - Names and streets have spaces and line breaks at their ends removed. Records with no name are left out (212 Cash
-  Shop records in the files of 2026-11-18); their number is recorded.
+  Shop records, in the files of 2026-11-18 and in those of 2026-12-09); their number is recorded.
 - An item's category is taken from the first digit of its ID (1 Equip, 2 Use, 3 Setup, 4 Etc, 5 Cash), which is the
   inventory tab it goes in. For OSMS's `items.json` this is always the category OSMS gives. Cash Shop equipment, whose
   IDs start with 1, is therefore Equip; the game keeps it in the inventory's decoration tab (seen by the owner,
@@ -40,6 +40,10 @@ which is both an Etc item and a cash hat. A reading still names the item, and gi
 - `id` only when one ID has the name in the categories the reader can tell (an inventory tab, a shop's own tab,
   whether a description shows equipment);
 - otherwise `id` None (`items.named(...).ids` lists every candidate).
+
+Equipment scrolls are one such case: the tables hold 218 equipment-scroll IDs under 208 names, since ten Lesser scrolls
+have two IDs each ("Topwear DEF Scroll: Lesser" is 2040400 and 2040412, and so on), and a reading of one of those names
+gives no single ID. These counts are the same in OSMS's files of 2026-11-24 and of 2026-12-09.
 
 **The male and female versions.** Eleven names belong to a male and a female version of a piece of equipment (Red, Blue
 and Black Cloth Vest; Green, Blue and Red Bennis Chainmail; Dark Shadow; Red, Blue and Black Cloth Pants; Dark Shadow

@@ -26,8 +26,8 @@ Spec: `spec/spec.md`. Branch `b-tables`, from main at e3794f9 (the scroll-icon i
    ("Manhole Cover", item with id 1092023); `items.named("Manhole Cover", among={"Equip"}).id == 1092023` (the
    description's lookup, `descriptions.py:336`); `items.identify("Codex Page", "Etc").id == 4031154`;
    `items.identify("Delicious Snow...", "Etc").id == 4031253`. Done when it passes (criterion 3), and fails on the old
-   table (checked by running it against `git show e3794f9:leafpeek/tables/items.json` put in place temporarily, then
-   restored).
+   table (checked in a separate Python process that reads `git show e3794f9:leafpeek/tables/items.json` from a scratch
+   copy in place of the table, never touching the committed file).
 
 4. **Check the facts the spec says do not change** (no file changes unless one fails):
    - Scrolls: count `id // 10000 == 204` IDs and names in the old and new tables (218 and 208 both), every kind of
@@ -38,12 +38,24 @@ Spec: `spec/spec.md`. Branch `b-tables`, from main at e3794f9 (the scroll-icon i
      `meowdb.json`.
    - Results recorded in the implement round.
 
+4b. **Compare every lookup, old table against new** (criterion 9): for every whole name and every shortened form of
+   4 letters and up, of both tables, `identify` in its category and `shown_anywhere`, loaded from scratch copies of the
+   old and new `items.json`. List the names whose readings change in the implement round, grouped; each is one of the
+   spec's Design changes or is added there. Changes no repository file.
+
+4c. **The kept OSMS files** (criterion 10): `check` passes on the scratch folder and its sha256s equal the `about`
+   blocks; the report asks the orchestrator to copy it to the main checkout's `build/osms-2026-12-09/`.
+
+4d. **Follow-up items** for what the comparison shows the refresh makes unreadable (filed in the inbox on 2026-12-14):
+   the player-shop rows whose name now belongs to several categories, and the two curly-apostrophe maps.
+
 5. **Documentation** (`docs/game-data.md`): in "What was changed", the left-out line names the files of 2026-11-18 and
    2026-12-09 (212 Cash Shop records with no name in both); after "Names that several items share"'s first list, a
    sentence that the 218 equipment-scroll IDs have 208 names, ten Lesser names each having two IDs, and that a reading of
    one of them gives no single ID. Done when the file says so.
 
-6. **Whole checks**: the full suite; `PYTHONPATH=$PWD .venv/bin/leafpeek check-rules leafpeek/` exits 0; `tcw validate`
+6. **Whole checks**: the full suite, run on the Mac with the owner's data folder present, reporting the skipped
+   tests and why (criterion 6); `PYTHONPATH=$PWD .venv/bin/leafpeek check-rules leafpeek/` exits 0; `tcw validate`
    no errors (criteria 6 and 7). A timing test that fails under the other builders' load is re-run alone and both results
    reported.
 
