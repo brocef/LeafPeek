@@ -54,9 +54,10 @@ the limit) remain its own. Its frame times before and after are measured once th
 
 ## Goals
 
-1. The engine hands the readers the picture they are pieces of and notes that last while it is read, through the extension
-   interface, so that a reader can share what it works out from the picture with the others in the same pass (design 6.1,
-   6.4).
+1. The engine hands the built-in readers the picture they are pieces of and notes that last while it is read, so that a
+   reader can share what it works out from the picture with the others in the same pass (design 6.1, 6.4). Not part of the
+   extension interface **(decided here, after the spec review: design 6.4 says a reader reads one area, and the worker
+   processes of 12.6 would not have it; a second user would make it worth a public form)**.
 2. The pointer's hand is searched once a picture in the game's pictures: once one window's search finds the pointer, wholly
    inside the picture, the other windows take it and are not searched.
 3. Every reading identical to `main`'s over every Mac recording.
@@ -74,13 +75,12 @@ the limit) remain its own. Its frame times before and after are measured once th
 
 ## Design
 
-1. **`leafpeek.extend.Frame` and `frame()`.** A frozen record of the picture being read (`pixels`, the interface at its normal
+1. **`leafpeek.extend.Frame` and `_frame()`** (private: for the engine and the built-in readers). A record of the picture being read (`pixels`, the interface at its normal
    size, read-only) and `notes`, a dictionary that lives only while the picture is read. `Frame.place(area)` says where an
    area lies in the picture (top, left) when the area is a piece cut from it as a reader is given it (same element size and
    steps between rows and columns, memory within the picture), and None for anything else (a copy, a piece taken every other
-   pixel, an unrelated array). `frame()` gives the current `Frame` while `analyse` runs the readers, None otherwise. The rule
-   written beside it: a note must depend on the picture alone, never on which reader asked first, so every reader stays a
-   function of its inputs.
+   pixel, an unrelated array, another number of channels). `_frame()` gives the current `Frame` while `analyse` runs the readers,
+   None otherwise. A note's key is an object private to the module that writes it, so no other code can change the note.
 2. **`analyse`** (`leafpeek/engine/analysis.py`) sets it around the readers' loop, after the panels are found, with the picture
    the readers' areas are cut from (the halved copy when the interface is doubled), and resets it after, also on an error.
 3. **`pointer.finds(area)`**, which `hand_over` uses, decides per call:
@@ -98,8 +98,14 @@ the limit) remain its own. Its frame times before and after are measured once th
      picture could pass for it, and the window that holds the real hand would then go unsearched and a count beside the hand
      could be read short. A hand at the edge is simply searched per window, as today.
    - **Why exactly one**: two whole hands in one picture would mean that one of them is not the pointer; then nothing is
-     shared **(assumption: no picture the game draws, other than the pointer, holds a whole 32 by 32 hand form in exactly its
-     colours; the replay of every recording, criterion 1, would show one as a changed reading)**.
+     shared. This is checked only within the window searched, not the whole picture: a whole hand picture that is not the
+     pointer, in a window searched first, would be taken as the pointer and a later window holding the real one would not be
+     searched (the spec review showed it with two pasted hands). **Accepted limit (decided here)**: the game draws one pointer,
+     no picture it draws is known to hold another whole hand in exactly the pointer's colours, and the replay of every
+     recording (criterion 1) changed no reading. Checking the whole picture would cost the whole-frame search the design
+     avoids. A test states the limit.
+   - **`SHARE_THE_POINTER`**, a constant in `pointer.py`, turns the sharing off (every window searched alone), so that undoing
+     it after the owner's QA is one line.
 4. **What can differ from today, and why it is not worse.** Once the pointer is known, a window gets only the pointer, not
    other placements its own search might have found (a form whose pixels inside the window match by chance, at its edge).
    With one pointer drawn, those cannot be the hand, so the mask can only lose pixels that were not the hand. Criterion 1
@@ -108,24 +114,31 @@ the limit) remain its own. Its frame times before and after are measured once th
    window from then on gets what its own search gives for that pointer. A window searched before the pointer was known keeps
    its own search's answer, which differs from the pointer's part only where its search found a placement that is not the
    pointer; there the readings could depend on the readers' order, and nowhere else (criterion 1 counts such cases over the
-   recorded order: a changed reading or mask).
+   recorded order: a changed reading or mask). So the rule written for the notes is not "independent of order" but: a note
+   holds only what any reader would find of the picture (here, the pointer), and the order matters only in the two cases
+   named here.
 
 ## Acceptance criteria
 
 1. Over every Mac recorded frame (6,841), `analyse(pixels, BUILT_IN_EXTENSIONS)` gives the same readings as `main` at
    `b0e1066` (compared by their `repr`, every value), and every `hand_over` answer the three count readers get is the same
    mask (packed bits compared). Counts of frames compared, values compared and differences are reported (differences: 0).
+   Each run prints which copy of `leafpeek` it imported (the shared virtual environment's editable install points at the
+   main checkout, so each run puts its tree first on the path). Also reported: how many windows were answered from the
+   note, by scale, by plain or mouse form, and whether the hand crosses the window's edge.
 2. `tests/test_one_pointer_finder.py`: a piece of the picture knows its place and a copy does not; a window searched after the
    pointer was found is not searched and gets its own search's answer; across the border of two windows, at every column, and
    for three forms (one with the mouse picture), the second window gets its own search's answer, and is searched only when the
    first found nothing (both orders of the two windows); a hand cut by the picture's edge, browser pictures and copies are searched per window; two whole hands
-   share nothing; `analyse` gives its readers the frame and one search. The sharing tests fail when the note is never written
+   share nothing; a second whole hand in a later window is not looked for (the accepted limit); sharing can be turned off;
+   `analyse` gives its readers the frame and one search, at scale 1 and with a doubled interface (the halved copy). The sharing tests fail when the note is never written
    (seen red).
 3. Time, over the same frames, `main` and this change alternately, twice: the hand search's time a frame (sum, median, 95th
    percentile, largest) over all frames, frames with a search, and frames with two windows; reported, with the load. Frames
    with two windows where the first holds the hand take one search's time; no frame class is slower beyond the runs' own
    spread **(decided here: a timing on a shared machine cannot be a pass or fail limit; the counted searches are the firm
-   part, criterion 2)**.
+   part, criterion 2)**. Worth keeping when the frames with two windows take less time in both runs; if they do not, the
+   change is dropped (`SHARE_THE_POINTER` set False and the item reported so).
 4. The related 50 ms test's frame times (its 20 runs' median, and alone) measured on `main` and this change, reported.
 5. The full suite passes; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` 0 errors.
 6. Design sections 6.4, 6.5 (inventory bullet: "found once per window") and 12.6 describe the shared picture and notes and the
@@ -139,6 +152,14 @@ the limit) remain its own. Its frame times before and after are measured once th
 - **The future worker processes** (design 12.6): an extension in another process gets a copy; `place` is then None and it
   searches alone, as today. Nothing breaks, nothing is shared there.
 - **A slow reader on another thread** (design 6.1): the context does not cross threads, so it searches alone.
-- **A reader that changes the note's meaning**: the note's key is named after the pointer module; another extension using the
-  same key would be its own mistake.
+- **Another extension changing the note**: the key is an object private to `pointer.py`, so no other code can reach it.
+- **Learning** (`leafpeek/engine/learning.py:114`) still searches the inventory window alone after `analyse`; in the accepted
+  limit's case it could get another mask than the inventory reader did in the same pass.
 - **Mac pictures only**: the sharing rests on exact colours; a browser's picture never reaches it (`from_browser()`).
+
+## Added 2026-12-14: after the spec review
+
+One adversarial spec review (comment of this date) found the "exactly one" guard checks one window, not the picture; the
+public `frame()` widened the reader contract; the note was open to other extensions; the order rule was overstated; the
+comparison runs had to pin their code; and asked for a doubled-interface test, per-path counts and a worth-keeping line. Each
+is answered above; the comment lists them.
