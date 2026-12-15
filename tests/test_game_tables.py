@@ -29,9 +29,9 @@ def _items_doc() -> dict:
 def test_the_tables_are_complete():
     doc, map_doc = _items_doc(), _doc("maps.json")
     files = doc["about"]["files"]
-    assert len(doc["items"]) == sum(f["records"] - f["left_out"] for f in files.values()) == 5275
+    assert len(doc["items"]) == sum(f["records"] - f["left_out"] for f in files.values()) == 5386
     assert files["cash_shop.json"]["left_out"] == 212 and files["items.json"]["left_out"] == 0
-    assert len(map_doc["maps"]) == map_doc["about"]["files"]["maps.json"]["records"] == 364
+    assert len(map_doc["maps"]) == map_doc["about"]["files"]["maps.json"]["records"] == 396
     assert len({r["id"] for r in doc["items"]}) == len(doc["items"])
 
 
