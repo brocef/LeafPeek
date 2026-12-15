@@ -1,14 +1,9 @@
-new:
-  - leafpeek.capabilities/server/overlay-connection
-changed:
-  - leafpeek.capabilities/apps/overlay
-  - leafpeek.capabilities/apps/displays
-  - leafpeek.capabilities/host/process
+# A design item: it changes documents only. The capabilities and taxonomy entries it decided are declared by the parts that
+# build them (see the comments on 2026-12-15-the-game-s, 2026-12-15-plugins-bring and 2026-12-15-the-overlay).
+new: []
+changed: []
 removed: []
 taxonomy:
-  new:
-    - leafpeek.taxonomy/frame/shared-surface
-    - leafpeek.taxonomy/overlay/overlay-pairing
-  changed:
-    - leafpeek.taxonomy/overlay
+  new: []
+  changed: []
   removed: []
