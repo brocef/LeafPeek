@@ -5,6 +5,7 @@ local web page's `/look.css` (spec criteria 1, 2, 4, 6 and 8)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import time
@@ -187,7 +188,7 @@ def _plugin_folder(tmp_path, drawings):
     folder.mkdir(parents=True)
     (folder / "plugin.yaml").write_text("title: Author's Plugin\ncommand: [python, main.py]\n", encoding="utf-8")
     (folder / "drawings.json").write_text(json.dumps(drawings), encoding="utf-8")
-    (folder / "mode").write_text("good", encoding="utf-8")
+    _mode(folder, "good")
     (folder / "main.py").write_text(
         "import json, pathlib, sys\n"
         "drawings = json.loads(pathlib.Path('drawings.json').read_text(encoding='utf-8'))\n"
@@ -197,6 +198,13 @@ def _plugin_folder(tmp_path, drawings):
         "    mode = pathlib.Path('mode').read_text(encoding='utf-8')\n"
         "    print(drawings[mode] if isinstance(drawings[mode], str) else json.dumps(drawings[mode]), flush=True)\n", encoding="utf-8")
     return folder
+
+
+def _mode(folder, mode):
+    """Which drawing the plugin sends next. Written whole and then put in place, so the plugin never reads a half-written file
+    (an empty one would end it with a KeyError)."""
+    (folder / "mode.new").write_text(mode, encoding="utf-8")
+    os.replace(folder / "mode.new", folder / "mode")
 
 
 def _until(plugins, true, seconds=10.0):
@@ -217,7 +225,7 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
     refusals = lambda: [r for r in caplog.records if "drawing was refused" in r.getMessage()]  # noqa: E731
     try:
         _until(plugins, lambda: author.drawing.panel == ({"type": "notice", "text": "fine"},))
-        (folder / "mode").write_text("bad", encoding="utf-8")
+        _mode(folder, "bad")
         _until(plugins, lambda: author.shown_problem)
         for _ in range(10):  # the same mistake again and again: one line in the core's log
             plugins.step(time.monotonic(), STATE)
@@ -226,12 +234,12 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
         assert author.shown_problem == f"Author's Plugin's drawing was refused: panel 1, table, row 1, cell 2: a price below 0 (LeafPeek {version})"
         assert marked["marker"] not in author.shown_problem and author.drawing.panel == ({"type": "notice", "text": "fine"},)
         assert len(refusals()) == 1 and author.shown_problem in refusals()[0].getMessage()
-        (folder / "mode").write_text("good", encoding="utf-8")
+        _mode(folder, "good")
         _until(plugins, lambda: not author.shown_problem)
         for mode, why in (("long", "the drawing was too long"), ("garbled", "the drawing was not readable")):
-            (folder / "mode").write_text(mode, encoding="utf-8")
+            _mode(folder, mode)
             _until(plugins, lambda: author.shown_problem == f"Author's Plugin's drawing was refused: {why} (LeafPeek {version})")
-            (folder / "mode").write_text("good", encoding="utf-8")
+            _mode(folder, "good")
             _until(plugins, lambda: not author.shown_problem)
         assert len(refusals()) == 3  # once for each change from accepted to refused
         author.crashed(time.monotonic(), "stopped")  # a crash's problem is shown instead
@@ -253,9 +261,9 @@ def test_every_refused_case_is_the_plugin_s_problem_never_quoting(tmp_path):
             with pytest.raises(bridge.Wrong) as refused:
                 bridge.Drawing.of(case["message"])
             shown = f"Author's Plugin's drawing was refused: {refused.value} (LeafPeek {leafpeek.__version__})"
-            (folder / "mode").write_text("good", encoding="utf-8")
+            _mode(folder, "good")
             _until(plugins, lambda: not author.shown_problem and author.drawing.panel == fine)
-            (folder / "mode").write_text(str(number), encoding="utf-8")
+            _mode(folder, str(number))
             _until(plugins, lambda: author.shown_problem == shown)
             assert case["marker"] not in author.shown_problem and author.drawing.panel == fine, case["name"]
     finally:
