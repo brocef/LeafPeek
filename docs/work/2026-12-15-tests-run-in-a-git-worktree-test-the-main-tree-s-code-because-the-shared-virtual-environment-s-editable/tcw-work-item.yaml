@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: Tests run in a Git worktree test the main tree's code, because the shared virtual
+  environment's editable install points there
+stage: request
+priority: medium
