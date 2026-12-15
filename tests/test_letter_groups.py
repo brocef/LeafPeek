@@ -47,7 +47,7 @@ def letter(c: str) -> np.ndarray:
 
 def drawn(spec: str) -> np.ndarray:
     """A line: letters 1 column apart; "+" between two letters makes them touch and "~" sets them 2 columns apart; a space is
-    3 columns and "_" a word gap of 1 column (as wide as a letter gap)."""
+    3 columns and "_" a word gap of 1 column (as wide as a letter gap). An empty spec is a line of 3 columns with no ink."""
     parts: list[np.ndarray] = []
     gap = None
     for c in spec:
@@ -58,7 +58,7 @@ def drawn(spec: str) -> np.ndarray:
             parts.append(np.zeros((ROWS, 1 if gap is None else gap), bool))
         parts.append(letter(c))
         gap = None
-    return np.hstack(parts)
+    return np.hstack(parts) if parts else np.zeros((ROWS, 3), bool)
 
 
 def outcome(call: Callable[[], Any]) -> Any:
@@ -103,6 +103,7 @@ WORD_LINES = [
     ("a leading space", "ab cd", " ab cd"),
     ("a trailing space", "ab cd", "ab cd "),
     ("only a space", "ab", " "),
+    ("no ink", "", "a"),
 ]
 
 # (case, ink spec, word, letters known as the text of a line, a pair known): both tools' `_groupings`
@@ -124,6 +125,7 @@ GROUPINGS = [
     ("a pair no wider than its known letter", "Hc", "aHc", "a", None),
     ("a new letter with a known pair's ink", "a+bc", "dc", "", "ab"),
     ("more letters than pieces by two", "a+b+c", "abc", "", None),
+    ("no ink", "", "a", "", None),
 ]
 
 
@@ -157,6 +159,7 @@ MINIMAP_LEARN = [
     ("nothing fits", [("ab", "cd")], "abcd"),
     ("an empty word", [("ab cd", "ab  cd")], ""),
     ("a known letter unlike its ink", [("ac", "ab")], "b"),
+    ("no ink", [("", "a")], ""),
 ]
 
 # (case, ink spec, text, letters known, pairs): description-font's `_fits`

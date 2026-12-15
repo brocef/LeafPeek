@@ -18,8 +18,9 @@ Two letters can touch, with no empty column between them, as the tt of "Attack" 
 with single letters, the lines left are tried again with one adjacent pair of a word's letters as one entry, by minimap-font's
 rules (`leafpeek.tools.letter_groups`: the pair is one piece, unlike every known entry, and wider than its known letters), and
 only when no candidate fits the line without one. A pair is learned, like a letter, when lines of two different names agree
-on it. What the lines taken so teach is kept only when it changes nothing learned without them (no disagreement, the same
-ink and spacing for every letter a gap placed); otherwise they are set aside, saying so.
+on it. What the lines taken so teach is kept only when it changes nothing learned without them that reading depends on (no
+disagreement, the same ink for every letter, the same gap between any two letters whose sides the gaps linked, and the
+space's width when a word gap settled it); otherwise they are set aside, saying so.
 
 The description follows the pointer one frame late, so in a recording a line counts only when the frame before showed the same
 line over the same row's text; a single picture (a report's, a task's) was checked by eye and counts alone. A run never drops
@@ -143,28 +144,30 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
     say about the spacing. Raises `Clash` when the lines disagree.
 
     The lines are learned first with single letters only. Then the lines left may take two touching letters as one entry
-    (the tt of Attack), and what they teach is kept only when it leaves everything learned without them as it was: no
-    disagreement, and every letter's ink and spacing (and the space's width) the same. Otherwise the lines taken that way
-    are set aside, and the rest is written as learned without them. (A letter no gap placed, and a space no word gap
-    settled, have spacing chosen only for want of one; a gap shown by the new lines may settle it.)"""
+    (the tt of Attack), and what they teach is kept only when it leaves what reading depends on, of everything learned
+    without them, as it was (`_changed`): no disagreement, every letter's ink the same, every gap between letters whose sides
+    the gaps linked the same, and the space's width when a word gap settled it. Otherwise the lines taken with a pair are
+    set aside, and the rest is written as learned without them; a line taken only after them, with single letters, keeps
+    the reason it had. (A side no gap set, a group's free offset, and a space no word gap settled are chosen only for want
+    of a gap; the new lines may settle them.)"""
     known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
     taken: Taken = {}
     why: dict[int, str] = {}
     _rounds(lines, known, taken, why, pairs=False)
     said: list[str] = []
-    written, placed = _written(lines, taken, known, said)
+    written, sides, space_settled = _written(lines, taken, known, said)
     if len(taken) < len(lines):
         known_more, taken_more, why_more, said_more = dict(known), dict(taken), dict(why), []
         try:
             _rounds(lines, known_more, taken_more, why_more, pairs=True)
-            more, _ = _written(lines, taken_more, known_more, said_more)
-            changed = sorted(c for c, entry in written.items()
-                             if entry["rows"] != more[c]["rows"] or c in placed and entry != more[c])
+            more, _, _ = _written(lines, taken_more, known_more, said_more)
+            changed = _changed(written, more, sides, space_settled)
             if changed:
                 raise Clash(f"it changes {', '.join(map(repr, changed))}")
         except Clash as clash:
             for i in set(taken_more) - set(taken):
-                why[i] = WITH_PAIRS_DISAGREES.format(clash)
+                if _with_pair(taken_more[i][1]):  # a line single letters fitted, once a pair line taught a letter, keeps its reason
+                    why[i] = WITH_PAIRS_DISAGREES.format(clash)
         else:
             written, taken, why, said = more, taken_more, why_more, said_more
     if notes is not None:
@@ -191,18 +194,52 @@ def _rounds(lines: Sequence[Line], known: dict[str, np.ndarray], taken: Taken, w
             break
 
 
-def _written(lines: Sequence[Line], taken: Taken, known: Mapping[str, np.ndarray], notes: list[str]) -> tuple[dict[str, dict], set[str]]:
-    """The letters file of what was learned, with the spacing solved from the taken lines' gaps; and the entries whose spacing
-    a gap placed (the space among them when a word gap settled its width). Raises `Clash`."""
+def _written(lines: Sequence[Line], taken: Taken, known: Mapping[str, np.ndarray],
+             notes: list[str]) -> tuple[dict[str, dict], list[set[tuple[str, str]]], bool]:
+    """The letters file of what was learned, with the spacing solved from the taken lines' gaps; the groups of sides
+    (("before", c) or ("after", c)) that the gaps link; and whether a word gap settled the space's width. Raises `Clash`."""
     observed, spaces = _gaps(lines, taken, known)
     said = len(notes)
     befores, afters, width = spacing(observed, spaces, notes)
-    placed = {c for pair in [*observed, *spaces] for c in pair} | ({" "} if len(notes) == said and spaces else set())
     written = {c: {"rows": ["".join("#" if p else "." for p in row) for row in ink], "before": befores.get(c, 0),
                    "after": afters.get(c, 0)} for c, ink in sorted(known.items())}
     if written:
         written[" "] = {"rows": [""] * descriptions.NAME_HEIGHT, "before": 0, "after": width}
-    return written, placed
+    return written, _linked([*observed, *spaces]), len(notes) == said and bool(spaces)
+
+
+def _linked(pairs: Iterable[tuple[str, str]]) -> list[set[tuple[str, str]]]:
+    """The groups of sides that gaps link: a gap between a and b links ("after", a) with ("before", b)."""
+    group: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for a, b in pairs:
+        one, two = group.get(("after", a), {("after", a)}), group.get(("before", b), {("before", b)})
+        if one is not two:
+            one |= two
+        for side in one:
+            group[side] = one
+    return list({id(found): found for found in group.values()}.values())
+
+
+def _changed(before: Mapping[str, dict], after: Mapping[str, dict], sides: list[set[tuple[str, str]]],
+             space_settled: bool) -> list[str]:
+    """The entries learned without pair lines that learning with them changes, as reading sees them: an entry's ink; a
+    group of sides the gaps linked, unless it moved as one (its befores down and its afters up by the same amount, which
+    keeps every sum `after[a] + before[b]` inside it, and so every gap read between its letters); and the space's width,
+    when a word gap settled it. A side no gap set (a capital's before when the capital only ever starts a word) may be
+    set; groups may join. Both only settle what was chosen for want of a gap."""
+    changed = {c for c, entry in before.items() if entry["rows"] != after[c]["rows"]}
+    for group in sides:
+        moves = {after[c][side] - before[c][side] if side == "after" else before[c][side] - after[c][side]
+                 for side, c in group}
+        if len(moves) > 1:
+            changed |= {c for side, c in group if after[c][side] != before[c][side]}
+    if space_settled and before[" "] != after[" "]:
+        changed.add(" ")
+    return sorted(changed)
+
+
+def _with_pair(grouping: list[list[Placed]]) -> bool:
+    return any(len(c) == 2 for word in grouping for c, _, _ in word)
 
 
 def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
@@ -231,6 +268,12 @@ def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Plac
         ink, names, _ = next(iter(inks.values()))
         if len(names) >= 2:
             agreed[c] = ink
+    # A grouping never gives a new letter a known pair's ink, nor a new pair a known letter's; a pair and a letter agreed in
+    # the same round are both new to it, so they are compared here
+    for c, ink in agreed.items():
+        for other, same_ink in {**known, **agreed}.items():
+            if len(c) != len(other) and letter_groups.same(ink, same_ink):
+                raise Clash(f"the pair {max(c, other, key=len)!r} has the ink of the letter {min(c, other, key=len)!r}")
     return agreed
 
 

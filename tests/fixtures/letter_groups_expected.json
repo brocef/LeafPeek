@@ -565,6 +565,7 @@
   ]
  ],
  "description _groupings with pairs: more letters than pieces by two": [],
+ "description _groupings with pairs: no ink": [],
  "description _groupings with pairs: tt touching": [
   [
    [
@@ -870,6 +871,7 @@
   ]
  ],
  "description _groupings: more letters than pieces by two": [],
+ "description _groupings: no ink": [],
  "description _groupings: tt touching": [],
  "description _groupings: tt touching, the pair known": [],
  "description _groupings: two touching, all known": [],
@@ -1170,6 +1172,7 @@
   ]
  ],
  "description _settled: more letters than pieces by two": [],
+ "description _settled: no ink": [],
  "description _settled: tt touching": [
   [
    [
@@ -1435,6 +1438,12 @@
    ]
   ]
  },
+ "description _words with pairs: no ink": {
+  "gaps": [],
+  "words": [
+   []
+  ]
+ },
  "description _words with pairs: no ink gaps at all": {
   "refused": null
  },
@@ -1648,6 +1657,9 @@
     ]
    ]
   ]
+ },
+ "description _words: no ink": {
+  "refused": null
  },
  "description _words: no ink gaps at all": {
   "refused": null
@@ -2555,6 +2567,7 @@
   }
  ],
  "minimap _groupings with pairs: more letters than pieces by two": [],
+ "minimap _groupings with pairs: no ink": [],
  "minimap _groupings with pairs: tt touching": [
   {
    "entries": [
@@ -3041,6 +3054,7 @@
   }
  ],
  "minimap _groupings: more letters than pieces by two": [],
+ "minimap _groupings: no ink": [],
  "minimap _groupings: tt touching": [],
  "minimap _groupings: tt touching, the pair known": [],
  "minimap _groupings: two touching, all known": [],
@@ -3190,6 +3204,12 @@
      10
     ]
    ]
+  ]
+ },
+ "minimap _words: no ink": {
+  "gaps": [],
+  "words": [
+   []
   ]
  },
  "minimap _words: no ink gaps at all": {
@@ -3457,6 +3477,12 @@
   "raised": [
    "SystemExit",
    "'a b c': its ink has fewer gaps (1) than the text has spaces (2)"
+  ]
+ },
+ "minimap learn: no ink": {
+  "raised": [
+   "SystemExit",
+   "'a': no grouping of its 0 pieces fits the letters already known, even with two letters touching; nothing was written"
   ]
  },
  "minimap learn: nothing fits": {

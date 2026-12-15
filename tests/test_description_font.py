@@ -218,22 +218,34 @@ def test_a_line_single_letters_fit_never_tries_a_pair():
 # 2026-12-14). Made-up letters, and every name taken as one of the item table.
 
 
-def made_up(*pieces: str) -> np.ndarray:
-    """A line of made-up blocks, 1 column apart: each named piece a block of its own ink (4 columns wide for those named
-    with two capitals, so they can stand for a pair wider than its letters)."""
+def block(name: str) -> np.ndarray:
+    """A made-up block of its own ink (4 columns wide for those named with two capitals, so they can stand for a pair wider
+    than its letters)."""
     order = ["x", "y", "z", "B", "q", "XA", "P2", "D", "W", "XF", "C"]
-    found = []
-    for name in pieces:
-        code, width = order.index(name) + 1, 4 if name in ("XA", "XF") else 2
-        block = np.zeros((5, width), bool)
-        for row in range(5):
-            block[row, (code >> row) % width] = True
-        block[0, :] = True
-        block[4, code % width] = True
-        if code % 3 == 0:
-            block[2, :] = True
-        found += [block, np.zeros((5, 1), bool)]
-    return np.concatenate(found[:-1], axis=1)
+    code, width = order.index(name) + 1, 4 if name in ("XA", "XF") else 2
+    found = np.zeros((5, width), bool)
+    for row in range(5):
+        found[row, (code >> row) % width] = True
+    found[0, :] = True
+    found[4, code % width] = True
+    if code % 3 == 0:
+        found[2, :] = True
+    return found
+
+
+def made_up(*pieces: str | int) -> np.ndarray:
+    """A line of made-up blocks (`block`), 1 column apart, or as many columns as a number between two of them says."""
+    found: list[np.ndarray] = []
+    gap = 1
+    for piece in pieces:
+        if isinstance(piece, int):
+            gap = piece
+            continue
+        if found:
+            found.append(np.zeros((5, gap), bool))
+        found.append(block(piece))
+        gap = 1
+    return np.concatenate(found, axis=1)
 
 
 def test_a_line_a_pair_lets_in_never_stops_a_run_that_learns_without_it(monkeypatch):
@@ -259,6 +271,76 @@ def test_a_line_a_pair_lets_in_may_teach_more_when_it_changes_nothing_learned_wi
     letters, report = df.learn(lines)
     assert outcomes(report)["S"] == "taken: cd" and "d" in letters
     assert all(letters[c] == entry for c, entry in without.items() if c != " ")
+
+
+def test_a_line_a_pair_lets_in_may_set_a_capital_s_before_that_no_gap_set():
+    """The committed Windows names, then an Attack line with a touching tt: the M of Magic only ever starts a word in the
+    names, so no gap set its `before` (written 0 for want of one); the new line's " M" sets it. That changes nothing
+    learned, and the line is taken (found by the code review of 2026-12-14, round 1)."""
+    names = list(json.loads((df.FIXTURES / "windows" / "bold14" / "names.json").read_text(encoding="utf-8")).values())
+    attack = "Wand Magic Attack Scroll: Greater"
+    without, _ = df.learn([line(n) for n in names])
+    letters, report = df.learn([line(n) for n in names] + [line(attack, ink=touching(attack, attack.index("tt")))])
+    assert outcomes(report)[attack] == f"taken: {attack}"
+    assert letters["M"]["before"] != without["M"]["before"]  # the side no gap had set
+    assert all(letters[c]["rows"] == entry["rows"] and (c == "M" or letters[c] == entry) for c, entry in without.items())
+
+
+def test_a_line_a_pair_lets_in_may_join_two_groups_of_linked_letters(monkeypatch):
+    """xy and zw are two groups of linked sides, each with its own free offset; a pair line showing x before w joins them.
+    w's `before` and z's `after` move (the joined group's smallest `before` is 0 again), every gap seen before stays, and
+    the line is taken."""
+    monkeypatch.setattr(df.items, "known", lambda name: True)
+    lines = [Line(made_up("x", "y"), ("xy",), "L1"), Line(made_up("x", "y", "B"), ("xyb",), "L2"),
+             Line(made_up("z", "W"), ("zw",), "L3"), Line(made_up("z", "W", "q"), ("zwq",), "L4")]
+    without, _ = df.learn(lines)
+    letters, report = df.learn([*lines, Line(made_up("x", 3, "W", "XA"), ("xwab",), "pair")])
+    assert outcomes(report)["pair"] == "taken: xwab"
+    assert (letters["w"]["before"], letters["z"]["after"]) != (without["w"]["before"], without["z"]["after"])
+    for a, b in (("x", "y"), ("z", "w")):
+        assert letters[a]["after"] + letters[b]["before"] == without[a]["after"] + without[b]["before"]
+    assert letters["x"]["after"] + letters["w"]["before"] == 3
+
+
+def width_lines() -> list[Line]:
+    """x, y and z, each in two names, linked by gaps only in chains: no word gap settles the space's width, so the Mac's 4
+    is written, and y's `after` and z's `before` share the 6 columns of "y z" with it."""
+    return [Line(made_up("x", "y"), ("xy",), "L1"), Line(made_up("y", 6, "z"), ("y z",), "L2"),
+            Line(made_up("z", "x"), ("zx",), "L3")]
+
+
+def test_a_line_a_pair_lets_in_that_changes_what_reading_depends_on_is_set_aside(monkeypatch):
+    """The pair line shows y and z 1 column apart in a word, so the space is 5, not the 4 written without it, and y and z
+    would read 1 column apart, not 2: what was learned changes, so the line is set aside."""
+    monkeypatch.setattr(df.items, "known", lambda name: True)
+    without, report_without = df.learn(width_lines())
+    assert without[" "]["after"] == 4 and without["y"]["after"] + without["z"]["before"] == 2
+    letters, report = df.learn([*width_lines(), Line(made_up("y", "z", "XA"), ("yzab",), "pair")])
+    assert outcomes(report)["pair"] == ("touching letters (taken with two letters as one entry, it disagrees with the other "
+                                        "lines: it changes 'y')")
+    assert letters == without
+
+
+def test_a_line_taken_only_after_a_pair_line_keeps_its_reason_when_the_pair_lines_are_set_aside(monkeypatch):
+    """As above, with a pair line that teaches d (xf touching, then d) and a line of c and d that only then is taken, with
+    single letters: when the pair lines are set aside, it is "several fit" still, as without them."""
+    monkeypatch.setattr(df.items, "known", lambda name: True)
+    more = [Line(made_up("D", "W"), ("dw",), "L4"), Line(made_up("C", "D"), ("cd", "dc"), "S")]
+    _, report_without = df.learn([*width_lines(), *more])
+    assert outcomes(report_without)["S"] == "several fit"
+    _, report = df.learn([*width_lines(), *more, Line(made_up("y", "z", "XA"), ("yzab",), "pair"),
+                          Line(made_up("XF", "D"), ("xfd",), "pair 2")])
+    assert outcomes(report)["S"] == "several fit"
+    assert all(outcomes(report)[label].startswith("touching letters (taken with two letters") for label in ("pair", "pair 2"))
+
+
+def test_a_pair_and_a_letter_agreed_in_one_round_with_one_ink_write_nothing():
+    ink = made_up("x", "XA", "y", "XA")
+    lines = [Line(ink, ("x",), str(i)) for i in range(4)]
+    taken = {0: ("xab", [[("x", 0, 2), ("ab", 3, 7)]]), 1: ("yab", [[("y", 8, 10), ("ab", 11, 15)]]),
+             2: ("xc", [[("x", 0, 2), ("c", 3, 7)]]), 3: ("yc", [[("y", 8, 10), ("c", 11, 15)]])}
+    with pytest.raises(Clash, match="the pair 'ab' has the ink of the letter 'c'"):
+        df._agreed(lines, taken, {"x": block("x"), "y": block("y")})
 
 
 def test_the_command_says_which_pair_it_learned(templates, tmp_path, capsys):

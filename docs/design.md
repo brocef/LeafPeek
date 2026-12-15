@@ -1236,8 +1236,10 @@ artwork, so it never depends on the font set.
   Two letters that touch (`tt` in Attack) are learned as one entry, as the minimap title's are (2026-12-14): once nothing
   more is learned with single letters, a line no name fits without a pair is tried with one adjacent pair per word (one
   piece, unlike every known entry, wider than its known letters), and what such lines teach is kept only when it changes
-  nothing learned without them (no disagreement; the same ink, and the same spacing for every letter a gap placed);
-  otherwise they are set aside. Both tools cut and group through one shared module (`leafpeek/tools/letter_groups.py`),
+  nothing learned without them that reading depends on (no disagreement; the same ink; the same gap between any two
+  letters whose sides the gaps linked, a linked group being free to move as one; the space's width when a word gap settled
+  it); otherwise they are set aside. A side no gap set (the `before` of a capital seen only starting words) may be set by
+  them, and two linked groups may become one. Both tools cut and group through one shared module (`leafpeek/tools/letter_groups.py`),
   each keeping its own count of how few pieces a line may have. The spacing is learned as gaps: a picture shows only the `after`
   of a letter plus the `before` of the next (plus the space's width across a space), so all gaps are solved together, each
   group of letters they link keeping one free offset (set so that its smallest `before` is 0); a pair of letters never seen

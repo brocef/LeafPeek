@@ -70,7 +70,10 @@ def groupings(ink: np.ndarray, runs: list[Run], word: str, known: Mapping[str, n
     `pairs`, one adjacent pair of letters is one entry instead: it must be exactly one piece, must not have the ink of any
     known entry, and must be wider than each of its letters that is known. A new letter never has a known pair's ink.
 
-    `known` is looked in each time a grouping is tested, never copied: a caller that adds to it while this runs is heard."""
+    `known` is looked in each time a grouping is tested, never copied: a caller that adds to it while this runs is heard.
+    A word with no pieces of ink has no grouping."""
+    if not runs:
+        return
     for entries in units(word, pairs):
         for cuts in combinations(range(1, len(runs)), len(entries) - 1):
             bounds = [0, *cuts, len(runs)]
