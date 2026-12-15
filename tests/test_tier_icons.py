@@ -159,17 +159,21 @@ def test_a_beginning_shared_by_several_kinds_stays_unnamed():
         assert items.shown_anywhere("Earring ...", icon) is None
 
 
-def patched_names(monkeypatch, extra):
-    """The item table's names with these added to "Use"."""
+def patched_names(monkeypatch, extra=(), removed=()):
+    """The item table's names with these added to "Use" and those removed from it."""
     index = items._index()
     names = dict(index.names)
-    names["Use"] = tuple(sorted((*names["Use"], *extra)))
+    assert set(removed) <= set(names["Use"])
+    names["Use"] = tuple(sorted((*(n for n in names["Use"] if n not in removed), *extra)))
     monkeypatch.setattr(items, "_index", lambda: items._Index(index.by_key, index.by_name, index.by_id, names))
 
 
-def test_two_candidates_of_the_icon_s_tier_stay_unnamed(monkeypatch):
-    patched_names(monkeypatch, ["Overall Armor DEX Scroll: Greater "])  # a second name ending in the same tier
-    assert items.shown_anywhere(DEX, FOR_SALE["Greater"]) is None
+def test_a_kind_without_the_icon_s_tier_stays_unnamed(monkeypatch):
+    """A table refresh could leave a kind without one of the four tiers; its icon must then name nothing, not another tier."""
+    patched_names(monkeypatch, removed=["Overall Armor DEX Scroll: Chaos"])
+    assert items.shown_anywhere(DEX, FOR_SALE["Chaos"]) is None
+    assert items.shown_anywhere(DEX, SOLD["Chaos"]) is None
+    assert items.shown_anywhere(DEX, FOR_SALE["Greater"])[0] == "Overall Armor DEX Scroll: Greater"
 
 
 def test_a_candidate_of_another_kind_stays_unnamed(monkeypatch):
