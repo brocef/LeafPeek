@@ -2,5 +2,5 @@ tcw-version: 4.3.0
 title: 'check-rules and the boundary test: command words as a subprocess''s first
   argument, imports of ordinary-named packages, commands in any capitals, separators
   compared with a tuple of text, and start methods compared with text'
-stage: implement
+stage: review
 priority: medium
