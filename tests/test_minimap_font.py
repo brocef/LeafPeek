@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 
@@ -103,7 +105,25 @@ def test_a_line_with_one_piece_fewer_than_its_letters_is_split_into_words():
     assert len(columns(ink)) == 2
     words, spaces = minimap_font._words(ink, "Wa Vi")
     assert [len(w) for w in words] == [1, 1] and spaces == [SPACE_GAP]
-    assert minimap_font._words(drawn(["Wa"]), "Wai") is None  # two pieces fewer
+    assert minimap_font._words(drawn(["Wa"]), "Wai") == "its spaces are not the widest gaps between its letters"  # two pieces fewer
+
+
+def test_a_line_with_fewer_gaps_than_spaces_is_refused_never_cut_short():
+    """W2: two pieces (one gap) named "Wa V i" (two spaces) once gave two words, and "i" was silently dropped."""
+    ink = drawn(["Wa", "Vi"])
+    assert len(columns(ink)) == 2
+    assert minimap_font._words(ink, "Wa V i") == "its ink has fewer gaps (1) than the text has spaces (2)"
+    with pytest.raises(SystemExit, match=r"'Wa V i': its ink has fewer gaps \(1\) than the text has spaces \(2\)"):
+        minimap_font.learn([(ink, "Wa V i")], known_but("W", "V"))
+
+
+@pytest.mark.parametrize("text", ["a  b", " ab", "ab ", "a b  c"])
+def test_a_text_with_an_empty_word_is_refused_with_a_message_naming_it(text):
+    ink = drawn(["a", " ", "b", " ", "c"])
+    with pytest.raises(minimap_font.EmptyWord, match=re.escape(repr(text))):
+        minimap_font._words(ink, text)
+    with pytest.raises(SystemExit, match=re.escape(repr(text)) + ".*empty word.*nothing was written"):
+        minimap_font.learn([(ink, text)], known_but())
 
 
 def test_a_pair_already_known_is_learned_again_from_the_same_title():

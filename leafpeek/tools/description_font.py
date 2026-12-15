@@ -38,7 +38,7 @@ from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.glyphs import SHARED, Font, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import data, pictures
 from leafpeek.tables import items
-from leafpeek.tools.minimap_font import frames
+from leafpeek.tools.minimap_font import EmptyWord, _empty_word, frames
 
 EXTENSIONS = (descriptions.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inventory.EXTENSION)
 # The name lines of the pictures learned from, committed (only their white ink), read by every run with `names.json` (file to
@@ -82,8 +82,9 @@ class Clash(Exception):
 # tool learns touching letters.
 def _words(ink: np.ndarray, text: str, pairs: bool = False) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
     """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps or a word has
-    fewer pieces than letters (letters that touch). With `pairs`, a word may have one piece fewer than its letters: two of
-    them may touch."""
+    fewer pieces than letters (letters that touch), or the ink has fewer gaps than the text has spaces. With `pairs`, a word
+    may have one piece fewer than its letters: two of them may touch. Raises `EmptyWord`."""
+    _empty_word(text)
     runs = columns(ink)
     words = text.split(" ")
     gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
