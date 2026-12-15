@@ -179,3 +179,12 @@ What the tests cannot check, in the owner's QA (the QA plan comment):
 - Tell part 6 at implement: the built-ins' `short_title`s are set; their cards will draw parts as the spec's table says.
 - Separate items to raise at implement: a `summary` field for folded cards; the whole-screen-sharing loop, unless
   part A takes it; a reading of the minimap's height (spec, Risks).
+
+## Final check additions, 2026-12-15
+
+- Step 1: `MinimapReader.produces = ("map", "minimap_edge")` in that order; the edge's `Reading.none` reason is `not_open`.
+- Step 3: `Steady` holds the last `minimap_right` with the `minimap` area; only settled rectangles are held when replaced or
+  gone, compared within 2 pixels against the settled one. Criterion 2's tests add the one-missed-edge sequence and the drag.
+- Step 4, "Done when": criteria 1 to 11 pass, except that a card left with no room at 1024 x 768 and text size 1.5 is
+  recorded in the implement round as a finding for the orchestrator instead of failing the step.
+- Windows hover fallback: `TrackMouseEvent` is declared in the platform layer with the other new calls.

@@ -548,3 +548,26 @@ Review round 1 (of commit 7a4e2b0): NOT DONE. Every finding was accepted.
 | N4. Which areas only dim | Only the descriptions reader's; its 480 × 380 cut area dims more than the description itself, accepted (Keep-out areas; criterion 3) |
 | N5. Notices while the settings window is open | They still show and keep clear of it; cards do not move for it (Notices; criterion 7) |
 | Risk: whole-screen sharing feedback loop | Named in Risks as a separate change; a comment on plugin-architecture part A |
+
+## Final check answers, 2026-12-15
+
+The last review round (after 770edc5) found three gaps; they are settled here and take precedence over earlier text.
+
+- **The minimap's edge is held too.** While the `minimap` area is held (its 3 seconds after it was last seen), the last
+  `minimap_right` is held with it, so the area stays cut at the minimap's edge and the dock does not jump when the WORLD
+  button is missed for a picture. Criterion 2 adds a sequence where the edge is missing for one picture.
+- **Only settled rectangles are held.** A rectangle is held for its 3 seconds when it is replaced or gone only if it had
+  settled (been seen for 0.5 s). The 2-pixel comparison is made against the settled rectangle. A drag therefore leaves held
+  only the places where the player paused for at least 0.5 s. Criterion 2 adds a drag sequence (the inventory moved 300 u
+  over ten pictures without a pause), after which only the start and end are kept clear.
+- **Criterion 1 at text size 1.5.** At 1280 x 720 and 1366 x 768 it must pass. At 1024 x 768 with text size 1.5 the
+  built-in cards may not all fit beside the fixed rectangles; there, a card left with no room is reported in the implement
+  round as a finding (which card, and by how much), and the orchestrator decides. It does not by itself block "done". Plan
+  step 4's "Done when" says the same.
+- **Smaller points.** `MinimapReader.produces` stays in the order `("map", "minimap_edge")`, because an area's reason is taken
+  from the first output listed with no value; `Reading.none` for the edge uses the reason `not_open`, as `read_title` does.
+  On Windows, every button sits in one controls window, so the hover fallback needs `WM_MOUSEMOVE` and, to see the mouse
+  leave, `TrackMouseEvent` (a new platform call, reviewed by a person). A dimmed notice has no title-bar button, so under the
+  fallback it stays dimmed; that is accepted.
+- **Separate change (Risks).** When the 30-button share-out leaves a later card's buttons as plain text, nothing tells the
+  player why, and a click there goes to the game. A visible cue (a caption on that card) is a later change.
