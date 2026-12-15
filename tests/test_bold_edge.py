@@ -74,3 +74,13 @@ def test_no_sample_is_kept_of_the_lagging_frame(tmp_path, monkeypatch):
         assert kept.keep(pixels, readings, areas, "crossover") is False
     kept.wait()
     assert not list((tmp_path / "samples").glob("**/*.json"))
+
+
+@pytest.mark.parametrize("number, at_edge", [(529, True), (721, True), (624, True), (129, False), (130, False)])
+def test_the_reader_s_at_edge_agrees_with_the_name_line_s_edge_guard(number, at_edge):
+    """The scrolled-item price item, plan step 7: the reader marks a description `at_edge` from its own area, which has no row
+    above the name, and agrees with `_name_line`'s guard, which measures on the whole picture."""
+    pixels = frame(number)
+    readings, areas = read(pixels)
+    assert [found.at_edge for found in readings["descriptions"].value] == [at_edge]
+    assert (d.why_no_line(pixels, readings, areas, "crossover") == "the box is at the frame's edge") == at_edge

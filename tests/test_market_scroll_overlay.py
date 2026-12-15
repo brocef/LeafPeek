@@ -1,0 +1,312 @@
+"""The Market Analyzer's verdict on a hovered scrolled item (the scrolled-item price item: spec decisions 1, 6 and 7; criteria 6,
+7, 8 and 10), with invented shops and sellers, and on the crops of the owner's Mac capture scrolled-item-hover-4 (criterion 8,
+cases a and b)."""
+
+from __future__ import annotations
+
+import pytest
+
+from leafpeek.host.plugins import areas_for_plugins, plain
+from leafpeek.plugin import Area, Row, State, Text, Value
+from leafpeek.plugins.market_analyzer import prices
+from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, Analyzer
+from leafpeek.plugins.market_analyzer.store import Store
+from tests.test_market_analyzer import listed, row, shop
+
+NOW = 1_000_000.0
+SELLER = "Seller X"
+REQUEST = {"Overall Armor LUK Scroll: Greater": 49_000, "Overall Armor LUK Scroll: Intermediate": 675_700, "Overall Armor LUK Scroll: Lesser": 70_000,
+           "Overall Armor DEX Scroll: Greater": 27_000, "Overall Armor DEX Scroll: Intermediate": 420_000, "Overall Armor DEX Scroll: Lesser": 65_000}
+SHOP_AREA = Area(100, 50, 300, 400, "", 1)
+TOP = 206  # row 0's top in the frame: the area's y and player_shop.ROW_PLACE's
+PITCH = 40
+AVENGER_STATS = [{"name": "DEX", "total": 9, "added": 3}, {"name": "LUK", "total": 10, "added": 10}, {"name": "MaxMP", "total": 5, "added": 0},
+                 {"name": "Weapon Def.", "total": 83, "added": 0}]
+
+
+def store_with(prices=REQUEST, clean=(11_000, 12_000, 13_000, 500_000, 2_000_000)):
+    """Invented shops: three listing each scroll at its price, and one Blue Avenger in each of five shops."""
+    store = Store(":memory:")
+    for seller in ("Shop A", "Shop B", "Shop C"):
+        for name, each in prices.items():
+            listed(store, seller, name, each, NOW - 100)
+    for i, each in enumerate(clean):
+        listed(store, f"Shop {i}", "Blue Avenger", each, NOW - 100)
+    return store
+
+
+def described(name="Blue Avenger", improved=6, gender="F", stats=AVENGER_STATS, enhancements=0, type="Outfit", at_edge=False, height=250,
+              equipment=True):
+    kit = {"type": type, "attack_speed": None, "requirements": [], "jobs": [], "stats": stats, "enhancements": enhancements} if equipment else None
+    return {"name": name, "improved": improved, "gender": gender, "id": None, "equipment": kit, "place": [0, 0, 224, height], "at_edge": at_edge}
+
+
+def box_area(k, into, height=380):
+    """The descriptions area placed so that the lower point (from the name alone) is `into` rows below row k's top."""
+    return Area(250, TOP + PITCH * k + into + 36, 480, height, "", 1)
+
+
+class Hover:
+    def __init__(self, store=None):
+        self.now = NOW
+        self.analyzer = Analyzer(clock=lambda: self.now)
+        self.analyzer.open(store or store_with())
+
+    def draw(self, rows, description=None, place=None, settings=None, seller=SELLER, value=None):
+        value = value or shop(rows, seller)
+        values = {"player_shop": Value(value, self.now, True)}
+        areas = {"player_shop": SHOP_AREA}
+        if description is not None:
+            values["descriptions"] = Value([description], self.now, True)
+            areas["descriptions"] = place
+        drawn = list(self.analyzer.rows(State(self.now, values, areas), settings or {}))
+        self.now += 0.2
+        return drawn
+
+    def twice(self, *args, **kwargs):
+        first = self.draw(*args, **kwargs)
+        return first, self.draw(*args, **kwargs)
+
+
+def at(k, name, price, **kwargs):
+    return row(name, price, category=kwargs.pop("category", "Equip"), place=(5, 156 + PITCH * k, 199, 36), **kwargs)
+
+
+def avenger_rows(price=3_999_999):
+    return [at(0, "Work Gloves", 50_000), at(1, "Blue Avenger", price), at(2, "Red Potion", 50, category="Use")]
+
+
+def texts(drawn):
+    return [d for d in drawn if isinstance(d, Text) and d.background == "#ffffff" and d.text.startswith(("Cost", "Asking", "one", "a bad"))]
+
+
+def verdict_lines(drawn, place):
+    return [d for d in drawn if isinstance(d, Text) and d.y >= place.y]
+
+
+def panel(drawn):
+    return [" ".join(p for p in d.parts if isinstance(p, str)) for d in drawn if isinstance(d, Row)]
+
+
+def test_the_verdict_shows_below_the_description_on_the_second_drawing():
+    place = box_area(1, 30)
+    first, second = Hover().twice(avenger_rows(), described(), place)
+    assert verdict_lines(first, place) == [] and not any("costs" in line for line in panel(first))
+    lines = verdict_lines(second, place)
+    assert [t.text for t in lines] == ["Cost to make: 2.16M (clean 12k)", "Asking 4.00M: 85% more than making", "one: a bad deal"]
+    assert [t.colour for t in lines] == [BLACK, BAD_FULL, BAD_FULL]
+    bottom = place.y + 250
+    assert all(t.y >= bottom + 2 for t in lines) and lines[0].y == bottom + 2
+    assert all(t.x == place.x and len(t.text) * LETTER * t.size <= 224 for t in lines)
+    hovered = (105, TOP + PITCH, 199, 36)
+    assert not any(t.y < hovered[1] + hovered[3] and t.y + LINE * t.size > hovered[1] for t in lines)  # nothing over the hovered row
+    assert any(line.startswith("Blue Avenger (+6), DEX +3, LUK +10: costs 2.16M to make from a clean one of standard stats (clean 12k); "
+                               "asking 4.00M, 85% more than making one: a bad deal. From a lucky to an unlucky clean one, if clean stats "
+                               "vary as assumed: 1.23M to 3.57M.") for line in panel(second))
+
+
+@pytest.mark.parametrize("price, second", [(1_900_000, "Asking 1.90M: 12% less than making"), (2_300_000, "Asking 2.30M: about the cost to make")])
+def test_a_price_below_or_near_the_cost_is_in_black_and_never_a_good_deal(price, second):
+    place = box_area(1, 30)
+    _, drawn = Hover().twice(avenger_rows(price), described(), place)
+    lines = verdict_lines(drawn, place)
+    assert lines[1].text == second and all(t.colour == BLACK for t in lines)
+    assert not any("good deal" in text for text in [line for line in panel(drawn) if "costs" in line] + [t.text for t in lines])
+
+
+def test_a_missing_price_gives_one_grey_line_and_the_names_on_the_panel():
+    place = box_area(1, 30)
+    store = store_with({k: p for k, p in REQUEST.items() if not k.startswith("Overall Armor DEX")})
+    _, drawn = Hover(store).twice(avenger_rows(), described(), place)
+    lines = verdict_lines(drawn, place)
+    assert [t.text for t in lines] == ["Cost to make: no price seen yet for 3", "items"] and all(t.colour == LINE_GREY for t in lines)
+    assert "Blue Avenger (+6): no price seen yet for Overall Armor DEX Scroll: Greater, Overall Armor DEX Scroll: Intermediate and " \
+           "Overall Armor DEX Scroll: Lesser." in panel(drawn)
+
+
+def test_an_unpriced_chaos_scroll_is_said_on_the_panel_and_the_clean_price_is_the_lower_quartile():
+    place = box_area(1, 30)
+    _, drawn = Hover().twice(avenger_rows(), described(), place)
+    assert verdict_lines(drawn, place)[0].text == "Cost to make: 2.16M (clean 12k)"  # 11k, 12k, 13k, 500k and 2M: 12k
+    assert any(line.endswith("(Chaos scrolls not counted: no price seen)") for line in panel(drawn))
+
+
+def _nothing(drawn, place):
+    return verdict_lines(drawn, place) == [] and not any("costs" in line or "Cost to make" in line for line in panel(drawn))
+
+
+def test_no_verdict_without_stats_and_the_panel_says_so_once():
+    hover = Hover()
+    place = box_area(1, 30)
+    first, second = hover.twice(avenger_rows(), described(equipment=False), place)
+    assert _nothing(first, place) and _nothing(second, place)
+    assert panel(first).count("Can't price Blue Avenger: its stats were not read") == 1
+    assert "Can't price Blue Avenger: its stats were not read" not in panel(second)
+    potion = hover.draw(avenger_rows(), described(name="Red Potion", equipment=False), box_area(2, 30))
+    assert not any("Can't price" in line for line in panel(potion))  # not equipment
+
+
+@pytest.mark.parametrize("case", ["at_edge", "mismatch", "other_name", "sold", "not_equip", "no_row", "clean", "own"])
+def test_no_verdict_is_drawn(case):
+    place, description, rows, player = box_area(1, 30), described(), avenger_rows(), None
+    if case == "at_edge":
+        description = described(at_edge=True)
+    elif case == "mismatch":
+        description = described(stats=[{"name": "DEX", "total": 10, "added": 3}, *AVENGER_STATS[1:]])
+    elif case == "other_name":
+        rows = [at(0, "Work Gloves", 50_000), at(1, "Purple Avenger", 3_999_999)]
+    elif case == "sold":
+        rows = [at(0, "Work Gloves", 50_000), at(1, "Blue Avenger", 3_999_999, sold=True)]
+    elif case == "not_equip":
+        rows = [at(0, "Work Gloves", 50_000), at(1, "Blue Avenger", 3_999_999, category="Etc")]
+    elif case == "no_row":
+        rows = [at(0, "Work Gloves", 50_000)]
+    elif case == "clean":
+        description = described(improved=0, enhancements=10, stats=[{"name": "DEX", "total": 7, "added": 1}, {"name": "MaxMP", "total": 5, "added": 0},
+                                                                     {"name": "Weapon Def.", "total": 80, "added": -3}])
+    hover = Hover()
+    if case == "own":
+        own_state = State(hover.now, {"player_shop": Value(shop(rows, SELLER), hover.now, True), "descriptions": Value([description], hover.now, True),
+                                      "character_name_folded": Value(SELLER, hover.now, True)}, {"player_shop": SHOP_AREA, "descriptions": place})
+        drawn = list(hover.analyzer.rows(own_state, {}))
+        drawn += list(hover.analyzer.rows(own_state, {}))
+        assert "Your shop" in panel(drawn)
+    else:
+        drawn = hover.twice(rows, description, place)[1]
+    assert _nothing(drawn, place)
+
+
+def test_a_duplicate_name_in_the_next_row_refuses_only_near_the_boundary():
+    """The row above sells another name, so only the lower point's distance from the boundary decides."""
+    rows = [at(0, "Work Gloves", 50_000), at(1, "Blue Avenger", 3_999_999), at(2, "Blue Avenger", 1_000_000)]
+    near = box_area(1, 34)  # 2 rows above row 1's bottom
+    assert _nothing(Hover().twice(rows, described(), near)[1], near)
+    middle = box_area(1, 30)
+    lines = verdict_lines(Hover().twice(rows, described(), middle)[1], middle)
+    assert lines[1].text.startswith("Asking 4.00M")  # the hovered row's price, not the other's
+
+
+def test_the_lines_are_dropped_when_the_area_ends_just_below_the_box():
+    place = box_area(1, 30, height=255)
+    _, drawn = Hover().twice(avenger_rows(), described(), place)
+    assert verdict_lines(drawn, place) == [] and any("costs 2.16M" in line for line in panel(drawn))
+
+
+def test_the_other_rows_labels_are_unchanged():
+    store = store_with()
+    for seller in ("Shop A", "Shop B", "Shop C"):
+        listed(store, seller, "Red Potion", 50, NOW - 100)
+    place = box_area(1, 30)
+    _, drawn = Hover(store).twice(avenger_rows(), described(), place)
+    labels = [d for d in drawn if isinstance(d, Text) and d.text == "0%"]
+    assert len(labels) == 1 and labels[0].y < place.y  # the potion's, level with its row
+
+
+# The two-point check through the plugin, on generated rows (criterion 8, c to g): the lower point 10 rows below row 2's top,
+# the higher one 26 rows below row 1's top.
+
+@pytest.mark.parametrize("above, priced", [(("Blue Avenger", 1_000_000), None), (("Blue Avenger", 3_999_999), "4.00M"),
+                                           (("Purple Avenger", 1_000_000), "4.00M"), (None, None), (("Blue Avenger", 1_000_000, "sold"), None)])
+def test_the_two_points_through_the_plugin(above, priced):
+    rows = [at(0, "Work Gloves", 50_000)]
+    if above is None:
+        rows.append(None)
+    else:
+        rows.append(at(1, above[0], above[1], sold=len(above) > 2))
+    rows.append(at(2, "Blue Avenger", 3_999_999))
+    place = box_area(2, 10)
+    drawn = Hover().twice(rows, described(), place)[1]
+    if priced is None:
+        assert _nothing(drawn, place)
+    else:
+        assert verdict_lines(drawn, place)[1].text.startswith(f"Asking {priced}")
+
+
+# Codex's case: a remembered row is used only when the whole key was read and unchanged
+
+def _scrolled(rows, scroll):
+    value = shop(rows, SELLER)
+    value.update(first_row_visible=None if scroll is None else scroll == 0, last_row_visible=None if scroll is None else scroll == 186,
+                 scroll_position=scroll)
+    return value
+
+
+def test_a_remembered_row_is_used_only_under_a_wholly_read_key():
+    s, t = ("Blue Avenger", 100_000), ("Blue Avenger", 4_000_000)
+    before = [at(k, *r) for k, r in enumerate((s, s, s, s, s, t))]
+    after = [None, None, None, None, None, at(5, *t)]  # scrolled by one: S, S, S, S, T, T, with rows 1 to 5 covered
+    place = box_area(4, 30)  # both points on row 5 (index 4)
+    hover = Hover()
+    hover.draw(before, value=_scrolled(before, None))
+    hover.draw(after, described(), place, value=_scrolled(after, None))
+    assert _nothing(hover.draw(after, described(), place, value=_scrolled(after, None)), place)
+
+    hover = Hover()
+    covered = [None, None, None, None, None, at(5, *t)]  # not scrolled; the bar read and the same in both pictures
+    hover.draw(before, value=_scrolled(before, 93))
+    hover.draw(covered, described(), place, value=_scrolled(covered, 93))
+    drawn = hover.draw(covered, described(), place, value=_scrolled(covered, 93))
+    assert verdict_lines(drawn, place)[1].text.startswith("Asking 100k")
+
+
+def test_a_point_on_an_unread_row_gives_none():
+    rows = [at(0, "Work Gloves", 50_000), None, at(2, "Red Potion", 50, category="Use")]
+    place = box_area(1, 30)
+    assert _nothing(Hover().twice(rows, described(), place)[1], place)
+
+
+# Prices expire after a minute (criterion 10)
+
+def test_a_kept_price_is_worked_out_again_after_a_minute_with_no_write():
+    hover = Hover()
+    analyzer = hover.analyzer
+    first = analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    assert first.price == 65_000
+    for seller in ("Shop D", "Shop E", "Shop F", "Shop G"):  # written past the store's count of writes
+        analyzer.store._db.execute("insert into visits (seller, started, seen, finished) values (?, ?, ?, 1)", (seller, NOW - 50, NOW - 50))
+        analyzer.store._db.execute("insert into listings values (last_insert_rowid(), 'Overall Armor DEX Scroll: Lesser', null, 'Use', 1000, 1, 1, 0, 1, null)")
+    hover.now += 59
+    assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER) == first
+    hover.now += 2
+    assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER).price != first.price
+
+
+# The owner's Mac capture (criterion 8, cases a and b): read from the committed crops, a seller supplied (the crops have none)
+
+ARTEN = {"Gloves Magic Attack Scroll: Lesser": 300_000, "Gloves Magic Attack Scroll: Intermediate": 900_000,
+         "Gloves Magic Attack Scroll: Greater": 150_000}
+
+
+def _capture(moved=0):
+    from tests import test_scroll_price_hover as crops
+
+    _, readings, areas = crops.read()
+    value = plain(readings["player_shop"].value)
+    value["seller"] = SELLER
+    description = plain(readings["descriptions"].value[0])
+    description["place"][1] += moved  # as if the box had been 18 rows lower; the rows crop already holds the box's left edge
+    found = {name: Area(**area) for name, area in areas_for_plugins(areas).items()}
+    store = Store(":memory:")
+    for seller in ("Shop A", "Shop B", "Shop C"):
+        for name, each in {**ARTEN, "Blue Arten": 20_000}.items():
+            listed(store, seller, name, each, NOW - 100)
+    return Hover(store), value, description, found
+
+
+def _drawn(hover, value, description, areas):
+    values = {"player_shop": Value(value, hover.now, True), "descriptions": Value([description], hover.now, True)}
+    state = State(hover.now, values, {"player_shop": areas["player_shop"], "descriptions": areas["descriptions"]})
+    list(hover.analyzer.rows(state, {}))
+    return list(hover.analyzer.rows(state, {}))
+
+
+def test_the_captured_blue_arten_is_priced_at_its_own_row():
+    hover, value, description, areas = _capture()
+    drawn = _drawn(hover, value, description, areas)
+    assert any(line.startswith("Blue Arten (+2), Magic Attack +8: costs") and "asking 1.00M" in line for line in panel(drawn))
+
+
+def test_the_captured_blue_arten_18_rows_lower_gets_no_verdict():
+    hover, value, description, areas = _capture(18)
+    drawn = _drawn(hover, value, description, areas)
+    assert not any("costs" in line for line in panel(drawn)) and not any(isinstance(d, Text) and d.text.startswith("Cost to make") for d in drawn)

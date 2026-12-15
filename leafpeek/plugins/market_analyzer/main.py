@@ -13,7 +13,15 @@ Each label is the percent between a row's price for one item and the market pric
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). Work item:
-2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s."""
+2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
+
+Equipment rows get no label, since a piece of equipment's price depends on its stats. While the mouse is on a scrolled piece
+of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
+under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn below the description: what
+it would cost on average to buy a clean one and scroll it to the same stats (`scrolling`, `verdict`), the clean price used,
+the asking price and how far it is from that cost; the panel says the same in words. Work item:
+2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a. The
+prices it works from are kept for a minute at most, and until the store's next write."""
 
 from __future__ import annotations
 
@@ -22,12 +30,15 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
+from leafpeek.builtin import player_shop
+from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import covered
 from leafpeek.plugin import Area, Plugin, Row, State, Text
-from leafpeek.plugins.market_analyzer import prices
+from leafpeek.plugins.market_analyzer import prices, verdict
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import Visits, compare, own, row_of
+from leafpeek.tables import equipment
 
 GREEN = "#40ff80"
 OWN = "#60c0ff"  # the player's own shop, here and on the page
@@ -39,6 +50,9 @@ GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size (a little more than the Mac's needs)
+BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
+KEPT = 60.0  # seconds a worked-out price is kept, even with no write to the store
+BOX_WIDTH, BELOW = 224, 2  # an equipment description's width, and the gap between it and the verdict's first line (interface pixels)
 
 
 def _known(state: State, name: str) -> Any:
@@ -70,6 +84,13 @@ def _deals(n: int, kind: str) -> str:
     return f"{n} {kind} deal{'s' * (n != 1)}"
 
 
+class _Placed:
+    """A description's place, as `hovered_points` reads it."""
+
+    def __init__(self, place: Any) -> None:
+        self.place = tuple(place)
+
+
 def _same(a: ShopRow, b: ShopRow) -> bool:
     return (a.name, a.price, a.per_bundle, a.count, a.sold) == (b.name, b.price, b.per_bundle, b.count, b.sold)
 
@@ -79,7 +100,11 @@ class Analyzer:
         self.clock, self.store, self.visits = clock, None, Visits()
         self.asked: str | None = None
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
-        self._usual: tuple[int, dict[tuple[str, str | None, int], prices.Usual | None]] = (-1, {})
+        # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
+        # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts)
+        self._kept: tuple[int, float, dict, dict, dict] = (-1, 0.0, {}, {}, {})
+        self._hover: tuple | None = None  # the description and the row it was paired with, in the last drawing
+        self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
         self.notice = ""  # what happened to the database at start, shown on the panel
@@ -108,13 +133,27 @@ class Analyzer:
         for visit, finished in self.visits.see(value, context, self.clock()):
             self._write(visit, finished)
 
+    def _caches(self) -> tuple[dict, dict, dict]:
+        """The kept usual prices, clean prices and verdicts: begun again after a write to the store, or once `KEPT` seconds
+        have passed, so that no price is used long after its listings left the look-back."""
+        now = self.clock()
+        if self._kept[0] != self.store.changes or now - self._kept[1] >= KEPT:
+            self._kept = (self.store.changes, now, {}, {}, {})
+        return self._kept[2], self._kept[3], self._kept[4]
+
     def usual(self, name: str, seller: str | None, days: int = 7) -> prices.Usual | None:
-        """The market price a row of this seller's shop is judged against, looking back `days`, kept until the next write."""
-        if self._usual[0] != self.store.changes:
-            self._usual = (self.store.changes, {})
-        cache = self._usual[1]
+        """The market price a row of this seller's shop is judged against, looking back `days`, kept until the next write and
+        for a minute at most."""
+        cache = self._caches()[0]
         if (name, seller, days) not in cache:
             cache[(name, seller, days)] = prices.usual(self.store, name, self.clock(), leave_out=seller, days=days)
+        return cache[(name, seller, days)]
+
+    def low(self, name: str, seller: str | None, days: int = 7) -> prices.Usual | None:
+        """The clean price of a piece of equipment (`prices.low`), kept as `usual` is."""
+        cache = self._caches()[1]
+        if (name, seller, days) not in cache:
+            cache[(name, seller, days)] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days)
         return cache[(name, seller, days)]
 
     def _thresholds(self, good: int, bad: int) -> tuple[int, int, bool]:
@@ -144,6 +183,7 @@ class Analyzer:
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
         self._memory, memory = None, self._memory  # kept again below only where labels are drawn
+        self._hover, hover = None, self._hover  # kept again below only where a description is paired
         if shop is None or not shop.visible or not isinstance(shop.value, Mapping) or area is None:
             return
         seller = self._seller(shop.value)
@@ -162,7 +202,8 @@ class Analyzer:
         # a covered place stands in for the row remembered there, while the list has surely not moved
         # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
         # what says where the list is (only shifts that compare nothing are not counted any more).
-        self._memory, merged = covered.remember(memory, (seller, first, last, scroll), picture, state.time, _same, unknown_differs=True)
+        key = (seller, first, last, scroll)
+        self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
         judged = [(row, place) for row, place, _, _ in merged]
         counts = [0, 0]
         for row, place in judged:
@@ -173,6 +214,65 @@ class Analyzer:
             counts[0] += p < 0 and p <= good
             counts[1] += p > 0 and p >= bad
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
+        # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
+        # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
+        # a wrong asking price.
+        strict = memory is not None and None not in key and tuple(memory.key) == key
+        rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
+        yield from self._verdict(state, area, seller, rows, hover, given["lookback_days"], good, bad)
+
+    def _verdict(self, state: State, area: Area, seller: str, rows: list[ShopRow | None], hover: tuple | None, days: int, good: int,
+                 bad: int) -> Iterator[Row | Text]:
+        """The verdict on the scrolled item under the mouse, below its description, and its row on the panel; nothing when no
+        description is read, it is not equipment, the box is at the picture's edge, or it cannot be paired with one row. It
+        is drawn only when the last drawing paired the same description with the same row (`hover`)."""
+        found = state.values.get("descriptions")
+        box_area = state.areas.get("descriptions")
+        hovered = found.value[0] if found is not None and found.visible and found.value and isinstance(found.value[0], Mapping) else None
+        if hovered is None or box_area is None or not hovered.get("place"):
+            return
+        name, kit = hovered.get("name") or "", hovered.get("equipment")
+        if kit is None:
+            if name not in self._told and equipment.of(name):
+                self._told.add(name)
+                yield Row(f"Can't price {name}: its stats were not read", colour=GREY)
+            return
+        if hovered.get("at_edge", True):
+            return
+        place = hovered["place"]
+        points = [(box_area.x / box_area.scale + x, box_area.y / box_area.scale + y) for x, y in hovered_points(_Placed(place))]
+        places = []
+        for k in range(len(rows)):
+            x, y, w, h = player_shop.ROW_PLACE
+            row = rows[k]
+            here = (area.x / area.scale + x, area.y / area.scale + y + k * player_shop.PITCH, w, h)
+            places.append(verdict.Place(*here) if row is None else
+                          verdict.Place(*here, row.name, row.each, row.sold, row.category == "Equip"))
+        paired = verdict.pair(points, places, name)
+        stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
+        described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
+        now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
+        confirmed, self._hover = hover == now, now  # the description follows the mouse one picture late
+        if paired is None or not confirmed:
+            return
+        verdicts = self._caches()[2]
+        wanted = (described, paired.price, seller, days, good, bad)
+        if wanted not in verdicts:
+            verdicts[wanted] = verdict.judge(name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
+                                             lambda n: self.usual(n, seller, days), lambda n: self.low(n, seller, days), good, bad)
+        judged = verdicts[wanted]
+        if (text := verdict.sentence(name, described[1], judged)) is not None:
+            yield Row(text)
+        size = 10 * box_area.scale * state.text_size
+        lines = verdict.lines(judged, max(1, math.floor(BOX_WIDTH / (LETTER * 10 * state.text_size))))
+        left = box_area.x + place[0] * box_area.scale
+        top = box_area.y + (place[1] + place[3] + BELOW) * box_area.scale
+        if not lines or top + len(lines) * LINE * size > box_area.y + box_area.height:
+            return  # below the area's bottom, where the picture may end: the panel alone says it
+        colour = LINE_GREY if not isinstance(judged, verdict.Priced) else None
+        for i, line in enumerate(lines):
+            shade = colour or (deal_colour(judged.percent, good, bad) if i > 0 and judged.judgement == "more" else BLACK)
+            yield Text(left, top + i * LINE * size, line, shade, size, background=WHITE)
 
     def _seller(self, value: Mapping[str, Any]) -> str | None:
         """The shop's seller: the one read now, or while it is covered, the open visit's, as long as the visit lasts (2

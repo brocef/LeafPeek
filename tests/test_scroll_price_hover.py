@@ -113,3 +113,15 @@ def test_both_points_fall_in_row_0_and_with_the_box_18_rows_lower_in_rows_0_and_
     moved = [row_at(areas, px, py + 18) for px, py in (higher, lower)]
     assert moved == [(0, 23), (1, 7)]
     assert all(4 < into < height - 4 for _, into in moved)
+
+
+def test_hovered_points_gives_the_two_points():
+    """Plan step 7: `hovered_points` of the crop's description gives the lower point (from the name alone) and the higher one."""
+    _, readings, areas = read()
+    description = readings["descriptions"].value[0]
+    x, y = name_corner(areas, description)
+    left, top = corner(areas["descriptions"])
+    lower, higher = d.hovered_points(description)
+    assert (left + lower[0], top + lower[1]) == (x + d.DOT_AT[0] + d.HOVERED[0], y + d.DOT_AT[1] + d.HOVERED[1])
+    assert [row_at(areas, left + px, top + py) for px, py in (higher, lower)] == [(0, 5), (0, 29)]
+    assert not description.at_edge
