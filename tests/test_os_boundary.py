@@ -189,6 +189,9 @@ class _Finder(ast.NodeVisitor):
         # Inside a class body: the names and assigned names around the class, and the names the class body's imports make.
         # A function written in the class body starts from these (`visit_FunctionDef`). None anywhere else.
         self.around_class: tuple[dict[str, str], set[str], set[str]] | None = None
+        # Inside a comprehension: the `:=` assignments made in it, (name, what it stands for), in order. Python makes them
+        # in the scope around the comprehension, so they are made there again when it ends (`_in_scope`). None elsewhere.
+        self.walrus: list[tuple[str, str | None]] | None = None
 
     def _note(self, node: ast.AST, name: str | None) -> None:
         if name is not None and (kind := _kind(name)) is not None:
@@ -220,11 +223,13 @@ class _Finder(ast.NodeVisitor):
             self.names[name] = stands_for
             self.assigned.add(name)
 
-    def _in_scope(self, imports_of: list[ast.AST], parameters: list[str], visit_body) -> None:
+    def _in_scope(self, imports_of: list[ast.AST], parameters: list[str], visit_body, comprehension: bool = False) -> None:
         """Visits a new scope: from a copy of the names around it, with its parameters forgotten and its own imports known
-        first (so that a use above an import in the same scope is resolved), and back to the names around it afterwards."""
-        saved = dict(self.names), set(self.assigned), self.around_class
+        first (so that a use above an import in the same scope is resolved), and back to the names around it afterwards.
+        A comprehension's `:=` assignments are then made again in the scope around it, where Python makes them."""
+        saved = dict(self.names), set(self.assigned), self.around_class, self.walrus
         self.around_class = None  # a scope inside a class body is not the class body
+        self.walrus = [] if comprehension else None  # a `:=` in a function or lambda stays in it
         try:
             for parameter in parameters:
                 self._bind_name(parameter, None)
@@ -232,7 +237,12 @@ class _Finder(ast.NodeVisitor):
                 self.visit(node)
             visit_body()
         finally:
-            self.names, self.assigned, self.around_class = saved
+            made = self.walrus or []
+            self.names, self.assigned, self.around_class, self.walrus = saved
+        for name, stands_for in made:
+            self._bind_name(name, stands_for)
+            if self.walrus is not None:  # a comprehension inside another: on out to the scope around both
+                self.walrus.append((name, stands_for))
 
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         for decorator in node.decorator_list:
@@ -284,7 +294,7 @@ class _Finder(ast.NodeVisitor):
                     self.visit(condition)
             for result in results:
                 self.visit(result)
-        self._in_scope([], [], visit_body)
+        self._in_scope([], [], visit_body, comprehension=True)
 
     def visit_ListComp(self, node: ast.ListComp | ast.SetComp | ast.GeneratorExp) -> None:
         self._comprehension(node, [node.elt])
@@ -366,14 +376,15 @@ class _Finder(ast.NodeVisitor):
             return None
         return _text_constant(node.args[0] if node.args else _keyword(node, "name"))
 
-    def _command_word(self, node: ast.expr | None) -> str | None:
+    def _command_word(self, node: ast.expr | None, whole: bool = False) -> str | None:
         """The program of one system only (a word of COMMANDS) that a command, given to a function that runs one, runs; None
         if it is none of them or cannot be told. Read: text (its first word), an f-string whose first part is text with a
         space in it, a list or tuple (its first item, whole: a program's path; `*x` is read as `x`), `a + b` (`a`), a dictionary (the
-        first of its values that holds such a program), `{...}[k]` (the dictionary written there), and a name this scope assigned one of these to."""
+        first of its values that holds such a program), `{...}[k]` (the dictionary written there), and a name this scope assigned one of these to.
+        `whole`: text is a program's whole path, not a command (create_subprocess_exec's first argument)."""
         word = None
         if (text := _text_constant(node)) is not None:
-            word = _program(text)
+            word = _program(text, whole=whole)
         elif isinstance(node, ast.JoinedStr) and node.values and (first := _text_constant(node.values[0])) is not None \
                 and re.match(r"\s*\S+\s", first):  # the first word ends inside the text, not in what follows it
             word = _program(first)
@@ -431,9 +442,12 @@ class _Finder(ast.NodeVisitor):
             self._bind(node.target, self._stands_for(node.value))
 
     def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
-        """`(sep := ",")` is an assignment like `sep = ","`."""
+        """`(sep := ",")` is an assignment like `sep = ","`; in a comprehension, of the scope around it (`_in_scope`)."""
         self.generic_visit(node)
-        self._bind(node.target, self._stands_for(node.value))
+        stands_for = self._stands_for(node.value)
+        self._bind(node.target, stands_for)
+        if self.walrus is not None:
+            self.walrus.append((node.target.id, stands_for))
 
     def _start_method_read(self, node: ast.expr) -> bool:
         """`multiprocessing.get_start_method()`, however imported, or any method of that name called
@@ -442,12 +456,15 @@ class _Finder(ast.NodeVisitor):
             isinstance(node.func, ast.Attribute) and node.func.attr == "get_start_method"))
 
     def visit_Compare(self, node: ast.Compare) -> None:
+        """A chained comparison compares each operand with the next only (`a == b in c` is `a == b and b in c`), so each
+        pair of neighbours is looked at by itself."""
         sides = [node.left, *node.comparators]
-        texts = [text for side in sides for text in _texts(side)]
-        if any(self._dotted(side) in SEPARATORS for side in sides) and texts:
-            self.sites.add((node.lineno, "separator comparison"))
-        if any(self._start_method_read(side) for side in sides) and any(text != "spawn" for text in texts):
-            self.sites.add((node.lineno, "start method other than spawn"))
+        for pair in zip(sides, sides[1:]):
+            texts = [text for side in pair for text in _texts(side)]
+            if any(self._dotted(side) in SEPARATORS for side in pair) and texts:
+                self.sites.add((node.lineno, "separator comparison"))
+            if any(self._start_method_read(side) for side in pair) and any(text != "spawn" for text in texts):
+                self.sites.add((node.lineno, "start method other than spawn"))
         self.generic_visit(node)
 
     def visit_Dict(self, node: ast.Dict) -> None:
@@ -484,7 +501,8 @@ class _Finder(ast.NodeVisitor):
                 self.sites.add((node.lineno, "start method other than spawn"))
         if self._runs(node):
             command = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg in COMMAND_KEYWORDS), None)
-            if (word := self._command_word(command)) is not None:
+            whole = self._dotted(node.func) == "asyncio.create_subprocess_exec"  # its program is a path, not a command
+            if (word := self._command_word(command, whole=whole)) is not None:
                 self.sites.add((node.lineno, f"{word} command"))
         for keyword in node.keywords:
             if keyword.arg in KEYWORDS:
@@ -673,6 +691,16 @@ NEW_SITES = {
     "import multiprocessing\nmultiprocessing.get_context().get_start_method() == \"fork\"\n": {"start method other than spawn": 1},
     "from multiprocessing import get_start_method\nget_start_method() in (\"fork\", \"forkserver\")\n":
         {"start method other than spawn": 1},
+    # Review round 1: a `:=` inside a comprehension assigns the name of the scope around it, which keeps it afterwards; and
+    # create_subprocess_exec's first argument (or `program=`) is the program's whole path, spaces and all.
+    "import subprocess\ncommand = [\"git\"]\n[(command := [\"open\"]) for _ in [0]]\nsubprocess.run(command, timeout=5)\n":
+        {"open command": 1},
+    "import subprocess\ndef f():\n    command = [\"git\"]\n    {k: [(command := [\"open\"]) for _ in k] for k in ks}\n"
+    "    subprocess.run(command, timeout=5)\n": {"open command": 1},
+    "import asyncio\nasyncio.create_subprocess_exec(\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\", \"-c\", s)\n":
+        {"pwsh command": 1},
+    "import asyncio\nasyncio.create_subprocess_exec(program=\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\")\n":
+        {"pwsh command": 1},
 }
 
 
@@ -747,7 +775,17 @@ def test_a_program_that_is_not_a_system_command_or_is_not_run_is_not_a_site():
                    "import subprocess\ncommand = [\"open\", p]\nsubprocess.run(command[1:], timeout=5)\n",  # runs p, not open
                    "import multiprocessing\nmultiprocessing.get_start_method() == \"spawn\"\n"
                    "multiprocessing.get_start_method() != \"spawn\"\nmultiprocessing.get_start_method()\n"
-                   "multiprocessing.get_start_method() in (\"spawn\",)\n"):
+                   "multiprocessing.get_start_method() in (\"spawn\",)\n",
+                   # Review round 1: a `:=` in a comprehension replaces the name around it; a lambda's `:=` stays in it.
+                   "import subprocess\ncommand = [\"open\"]\n[(command := [\"git\"]) for _ in [0]]\nsubprocess.run(command, timeout=5)\n",
+                   "import subprocess\ncommand = [\"git\"]\n[(lambda: (command := [\"open\"])) for _ in [0]]\n"
+                   "subprocess.run(command, timeout=5)\n",
+                   # A chained comparison compares each operand only with the next: `a == b in c` is `a == b and b in c`.
+                   "import multiprocessing as mp\nmp.get_start_method() == \"spawn\" in (\"spawn\", \"fork\")\n",
+                   "import os\nos.sep == sep in (\"/\", \"\\\\\")\n",
+                   # A name an import made is never read as a command, whatever it is called.
+                   "from webbrowser import open\nimport subprocess\nsubprocess.run([open, p], timeout=5)\n",
+                   "import cmd\nimport subprocess\nsubprocess.run([cmd.x], timeout=5)\nsubprocess.run([cmd], timeout=5)\n"):
         assert sites_in(source) == Counter(), source
 
 

@@ -155,6 +155,20 @@ def test_longer_words_holding_a_package_or_command_are_not_found(line):
     ("select * from win32_process", ["win32_process"]),
     ('import keyboard; subprocess.run(["Netstat"])', ["keyboard", "Netstat"]),
     ('subprocess.run(["ps"]); import psutil', ["ps", "psutil"]),
+    # Review round 1: spaces before `(`, a string prefix, the other run functions and `args=`.
+    ('__import__ ("keyboard")', ["keyboard"]),
+    ('importlib.import_module ("wmi")', ["wmi"]),
+    ('__import__(r"ahk")', ["ahk"]),
+    ("import_module(R'mouse')", ["mouse"]),
+    ('subprocess.run ("ps")', ["ps"]),
+    ('subprocess.run(r"ps")', ["ps"]),
+    ('subprocess.run([r"ps", "-A"])', ["ps"]),
+    ('subprocess.getoutput("ps")', ["ps"]),
+    ('subprocess.getstatusoutput("ps")', ["ps"]),
+    ('asyncio.create_subprocess_exec("ps")', ["ps"]),
+    ('asyncio.create_subprocess_shell("ps")', ["ps"]),
+    ('subprocess.run(args="ps")', ["ps"]),
+    ('asyncio.create_subprocess_exec(program="/usr/bin/ps")', ["ps"]),
 ])
 def test_ordinary_named_packages_ps_and_commands_in_any_capitals_are_found(line, found):
     assert rules.find_names(line) == found
@@ -177,6 +191,10 @@ def test_ordinary_named_packages_ps_and_commands_in_any_capitals_are_found(line,
     ('"gpsd"', []),
     ("PSUTIL = 1", []),
     ("Pymem = 1", []),
+    # Review round 1: a path ends in `/bin/` before the command; an f-string's text is not a constant.
+    ('["/usrps"]', []),
+    ('subprocess.run("/usrps")', []),
+    ('subprocess.run(f"ps")', []),
 ])
 def test_ordinary_uses_of_those_words_and_python_names_in_other_capitals_are_not_found(line, found):
     assert rules.find_names(line) == found

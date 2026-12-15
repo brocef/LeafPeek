@@ -165,13 +165,22 @@ _MODULE = r"[A-Za-z_][\w.]*"
 # An import statement at the start of a line or after `;` or `:` (`try: import x`): the modules it names.
 _IMPORT = re.compile(r"(?:^|[;:])\s*(?:import\s+(?P<modules>" + _MODULE + r"(?:\s+as\s+\w+)?(?:\s*,\s*" + _MODULE
                      + r"(?:\s+as\s+\w+)?)*)|from\s+(?P<module>" + _MODULE + r")\s+import\b)")
-# `__import__("x")` and `import_module("x")` (or `name="x"`).
-_IMPORTER = re.compile(r"(?<!\w)(?:__import__|import_module)\(\s*(?:name\s*=\s*)?(?P<q>[\"'])(?P<module>" + _MODULE + r")(?P=q)")
-_RUNS = r"(?:run|Popen|call|check_call|check_output|system|popen|start)"
-_PATH = r"(?:/usr)?(?:/bin/)?"
+# A string's prefix that leaves its text as written (`r"ps"`, `b"ps"`); not `f`, whose text is built while the program runs.
+_PREFIX = r"(?:[rR][bB]?|[bB][rR]?|[uU])?"
+# `__import__("x")` and `import_module("x")` (or `name="x"`), with spaces before `(` allowed.
+_IMPORTER = re.compile(r"(?<!\w)(?:__import__|import_module)\s*\(\s*(?:name\s*=\s*)?" + _PREFIX
+                       + r"(?P<q>[\"'])(?P<module>" + _MODULE + r")(?P=q)")
+# The functions that run the program their first argument names (the boundary test's RUN_FUNCTIONS, and processes().start),
+# and the keywords that name it there (its COMMAND_KEYWORDS).
+_RUNS = (r"(?:run|Popen|call|check_call|check_output|getoutput|getstatusoutput|system|popen|create_subprocess_exec"
+         r"|create_subprocess_shell|start)")
+_RUN_KEYWORDS = r"(?:(?:args|command|cmd|program)\s*=\s*)?"
+_PATH = r"(?:(?:/usr)?/bin/)?"
 _COMMAND_ONLY = re.compile("|".join((
-    r"(?<![\w\])])\[\s*(?P<q1>[\"'])" + _PATH + r"(?P<w1>{0})(?P=q1)\s*[,\]]",  # the whole first item of a list (not `d["ps"]`)
-    r"(?<!\w)" + _RUNS + r"\(\s*(?P<q2>[\"'])" + _PATH + r"(?P<w2>{0})(?P=q2)",  # the text given alone to a run function
+    # the whole first item of a list (not `d["ps"]`)
+    r"(?<![\w\])])\[\s*" + _PREFIX + r"(?P<q1>[\"'])" + _PATH + r"(?P<w1>{0})(?P=q1)\s*[,\]]",
+    r"(?<!\w)" + _RUNS + r"\s*\(\s*" + _RUN_KEYWORDS + _PREFIX + r"(?P<q2>[\"'])" + _PATH
+    + r"(?P<w2>{0})(?P=q2)",  # the text given alone to a run function
     r"(?P<q3>[\"'])" + _PATH + r"(?P<w3>{0})\s+[^\s\"']",  # the start of a command written as text
 )).format("|".join(map(re.escape, COMMAND_ONLY))))
 _THIS_FILE = Path(__file__).resolve()
