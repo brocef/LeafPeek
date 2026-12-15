@@ -39,6 +39,11 @@ a page of six at a time, and its thumb stood at 0, 93 and 186 (frames 300, 305 a
 part of the track, and every line it does not cover is the empty track or the thumb, as at the ends). How the mouse wheel and
 the arrow buttons move the list and the thumb has not been recorded.
 
+A name the game shortens ("Overall Armor DEX Scroll:...") that could be several items leaves the row unread, except when they
+are one kind's equipment scrolls of the four tiers: the row's picture shows the tier (`items.tier_icons`, docs/items.md), for
+sale or sold, and names it when exactly one of them has that tier. A cover over the picture changes its fingerprint, and the
+row stays unread.
+
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
 or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
@@ -296,13 +301,15 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None) -> Player
     if name == "" and price == "":
         return ""
     found = PRICE.fullmatch(price or "")
-    named = items.shown_anywhere(name) if name else None  # several items may share the name: then the row has no ID
+    x, y = SLOT[0], SLOT[1] + row * PITCH
+    slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
+    # several items may share the name: then the row has no ID. The picture settles a shortened name of one kind's scrolls.
+    named = items.shown_anywhere(name, slots.fingerprint(slot)) if name else None
     if not found or named is None:
         return None
     full, item = named
-    x, y = SLOT[0], SLOT[1] + row * PITCH
     hand = None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
-    count = 0 if sold else slots.count(window[y:y + slots.SIZE, x:x + slots.SIZE], hand=hand)
+    count = 0 if sold else slots.count(slot, hand=hand)
     if count is None:
         return None
     left, first, width, height = ROW_PLACE
