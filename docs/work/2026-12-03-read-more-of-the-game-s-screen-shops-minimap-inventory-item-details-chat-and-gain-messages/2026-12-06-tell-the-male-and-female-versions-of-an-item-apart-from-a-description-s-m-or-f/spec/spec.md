@@ -106,5 +106,10 @@ the female. Checked against everything this project has:
   agree with their sub-category split and the 5 recorded cases.
 - **A misread gender** (an F read as an M) would give the other version's ID. The bold letters F and M are far apart in
   shape, and the ending is read as part of one whole-name reading; no misread ending was seen in the recordings.
+- **A Cash Shop item that only men or only women can wear** (added after review round 1). The eight Cash Shop names that
+  end in "(M)" or "(F)" are read whole on the assumption that the game adds no ending of its own to Cash Shop items, whose
+  IDs carry no gender digit. No recording shows such an item, so this is not seen, only assumed. If the game adds the
+  ending from a gender requirement instead, the picture "Dark Force Horns (M)" would be 1007171, not 1007167, and a Cash
+  Shop item with one ID and an added ending would lose its ID (a safe failure). Filed as a low-priority follow-up.
 - **The merged filter changes the crossover set**: a reading with an ending that was dropped before is now kept.
   That is the fix; a reading without an ending is checked as before.

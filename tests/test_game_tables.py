@@ -134,3 +134,11 @@ def test_the_male_and_female_versions_of_a_name_are_told_apart():
     for item in items.table():
         genders = [items.gender(i) for i in item.ids if items.gender(i)]
         assert len(genders) == len(set(genders)), item.name  # never two IDs of one name with one gender
+
+
+def test_only_the_game_s_own_tops_bottoms_and_overalls_have_a_gender():
+    """The digit rule (docs/game-data.md) holds only while every ID with the digit 0 or 1 is a top, a bottom or an overall
+    that the Cash Shop does not sell. When the tables are fetched again and this fails, check the rule again before
+    changing the test."""
+    kinds = {(r["sub_category"], r["cash"]) for r in _items_doc()["items"] if items.gender(r["id"])}
+    assert kinds == {("Top", False), ("Bottom", False), ("Overall", False)}

@@ -49,7 +49,7 @@ ID says which version is which: its digit for thousands is 0 for the male versio
 gives the ID of that version (`Item.of_gender`), and none when no ID of the name, or more than one, has that gender.
 - Evidence (2026-12-14): each of the eleven names has one ID with each digit, in one sub-category; of the game's own
   equipment, only tops, bottoms and overalls have the digits 0 and 1 (a few of them 2, for both), and every other kind 2
-  or 3; Cash Shop equipment has 2, 5, 6 or 7. Every description
+  or 3; Cash Shop equipment has 2, 5, 6 or 7 (`tests/test_game_tables.py` checks this split on every run). Every description
   with "(M)" or "(F)" in the owner's Mac recordings agrees (Dark Master Sergeant (M) 1040032, Blue Shark (F) 1041037,
   Red Sauna Robe (F) 1051004, Dark Avenger (F) 1051016, Sky Sneak Pants (F) 1061039), and no other name read there has
   an ID with the digit 0 or 1. OSMS's files were not needed for it, and the tables keep no gender.
