@@ -68,6 +68,13 @@ def test_the_gender_shown_picks_the_version(shown, colour, expected):
     assert [(f.name, f.improved, f.gender, f.id) for f in found] == [expected]
 
 
+@pytest.mark.parametrize("shown, expected", [("Dark Force Horns (M)", 1007167), ("Dark Force Mail (F)", 1057237)])
+def test_a_name_that_itself_ends_in_a_gender(shown, expected):
+    """A few Cash Shop items have "(M)" or "(F)" in their own name; "Dark Force Horns" without it is another item."""
+    found = read(picture((shown, d.WHITE))).value
+    assert [(f.name, f.improved, f.gender, f.id) for f in found] == [(shown, 0, None, expected)]
+
+
 def test_a_covered_name_is_never_read_as_another():
     pixels = picture(("Iron Ore", d.WHITE))
     pixels[200:214, 330:334] = 255  # the mouse's hand has white in it

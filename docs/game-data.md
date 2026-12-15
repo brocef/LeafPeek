@@ -39,7 +39,7 @@ Some names belong to more than one ID: the male and female versions of a piece o
 which is both an Etc item and a cash hat. A reading still names the item, and gives:
 - `id` only when one ID has the name in the categories the reader can tell (an inventory tab, a shop's own tab,
   whether a description shows equipment);
-- otherwise `id` None, with `ids` listing every candidate.
+- otherwise `id` None (`items.named(...).ids` lists every candidate).
 
 **The male and female versions.** Eleven names belong to a male and a female version of a piece of equipment (Red, Blue
 and Black Cloth Vest; Green, Blue and Red Bennis Chainmail; Dark Shadow; Red, Blue and Black Cloth Pants; Dark Shadow
@@ -48,12 +48,15 @@ ID says which version is which: its digit for thousands is 0 for the male versio
 (`items.gender`; 1040010 is the male Red Cloth Vest, 1041011 the female). So a description that shows "(M)" or "(F)"
 gives the ID of that version (`Item.of_gender`), and none when no ID of the name, or more than one, has that gender.
 - Evidence (2026-12-14): each of the eleven names has one ID with each digit, in one sub-category; of the game's own
-  equipment, only tops, bottoms and overalls have the digits 0 and 1, and every other kind 2 or 3. Every description
+  equipment, only tops, bottoms and overalls have the digits 0 and 1 (a few of them 2, for both), and every other kind 2
+  or 3; Cash Shop equipment has 2, 5, 6 or 7. Every description
   with "(M)" or "(F)" in the owner's Mac recordings agrees (Dark Master Sergeant (M) 1040032, Blue Shark (F) 1041037,
   Red Sauna Robe (F) 1051004, Dark Avenger (F) 1051016, Sky Sneak Pants (F) 1061039), and no other name read there has
   an ID with the digit 0 or 1. OSMS's files were not needed for it, and the tables keep no gender.
 - A description without an ending is not taken to mean the item is for both: Blue Moon, an earring (1032011) and a
   female top (1041078), gives no ID unless "(F)" shows.
+- Eight Cash Shop items have "(M)" or "(F)" in their own name (Dark Force Horns (M), Dark Force Mail (F) and others);
+  a description of one is read with that whole name and no gender.
 - Only descriptions show the gender; inventory, shop and message readings of these names still give no ID.
 
 The game's messages shorten long names ("Horny Mushroo..."). A shortened name names an item only when exactly one name

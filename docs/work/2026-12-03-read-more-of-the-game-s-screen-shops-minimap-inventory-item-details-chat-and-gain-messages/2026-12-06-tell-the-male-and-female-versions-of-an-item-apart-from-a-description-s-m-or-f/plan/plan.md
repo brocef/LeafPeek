@@ -14,6 +14,12 @@ Each step leaves the suite passing. Tests run with
   and the windows description tests (`tests/test_description_font.py`, and any test that sets the windows set on
   descriptions) pass.
 
+## Step 1b: names that themselves end in (M) or (F) (goal 3, criterion 4b; added after the spec review)
+
+- Change `leafpeek/builtin/descriptions.py`: `_own_name(text)` is true for a whole Equip name ending in " (M)" or " (F)";
+  the filter keeps such a reading, and `_name` returns a white one whole, with no gender.
+- Add to `tests/test_descriptions.py`: criterion 4b, red before the change.
+
 ## Step 2: the gender rule in the item table (criteria 1, 2)
 
 - Change `leafpeek/tables/items.py`: add `gender(item_id)` ("M" for thousands digit 0, "F" for 1, of a seven-digit ID
