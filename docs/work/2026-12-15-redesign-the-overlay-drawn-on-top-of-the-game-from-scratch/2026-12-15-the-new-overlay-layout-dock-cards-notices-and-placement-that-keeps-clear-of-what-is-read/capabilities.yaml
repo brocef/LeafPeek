@@ -3,6 +3,7 @@ changed:
   - leafpeek.capabilities/apps/overlay
   - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/apps/connect
+  - leafpeek.capabilities/reading/more-panels
 removed: []
 taxonomy:
   new:

@@ -7,19 +7,26 @@ passing.
 The riskiest change, rewriting `Screen`, is step 4: by then the view has what it needs (step 1), the pointer exists
 (step 2), and every rule of the layout is written and tested in a pure module (step 3).
 
-## Step 1. The view gains `areas`, `notices` and `short_title`
+## Step 1. The view gains `areas`, `minimap_right`, `notices` and `short_title`
 
+- **Changes:** `leafpeek/builtin/minimap.py`: `MinimapReader` also produces `minimap_edge` (the WORLD button's x + 40
+  from `_button`, in pixels of the interface from its area's left; `Reading.none` without the button); `EXTENSION`
+  gains `ValueDefinition("minimap_edge", announced=False)`.
 - **Changes:** `leafpeek/host/host.py`: `view()` adds `areas` (each `engine.state.areas()` entry as
-  `[x, y, width, height]`) and `notices` (the engine's problem as `warning`; each `_report` text as `warning`, or
-  `info` for the `logging.INFO` report at `:303`); `notice` stays as it is. `_report` keeps each text with its level.
-- **Changes:** `leafpeek/host/plugins.py`: `Manifest` gains `short_title` (optional text, at most 16 letters; more is
-  refused with a message naming the field, like `title`); the view's plugin entry carries it.
+  `[x, y, width, height]`), `minimap_right` (the `minimap` area's `x` + `minimap_edge` × its `scale`, else `null`) and
+  `notices` (the engine's problem as `warning`; each `_report` text as `warning`, or `info` for the `logging.INFO`
+  report at `:303`); `notice` stays as it is. `_report` keeps each text with its level.
+- **Changes:** `leafpeek/host/plugins.py`: `Manifest` gains `short_title` (optional text, at most 16 letters; longer,
+  or not text, is ignored with one log line naming the plugin and the field, and the plugin still loads); the view's
+  plugin entry carries it.
 - **Changes:** `leafpeek/host/diagnostics.py`: `Watcher.notice` gives `(text, tone)`: a failed save `bad`, "saved" and
   "saving" `info`.
 - **Changes:** `leafpeek/plugins/progression_tracker/plugin.yaml` (`short_title: Tracker`),
   `leafpeek/plugins/market_analyzer/plugin.yaml` (`Market`), `leafpeek/plugins/debugger/plugin.yaml` (`Debugger`).
-- **Tests:** `tests/test_host.py` (the view's `areas` equal the engine's; `notices` tones; an older display reading
-  `notice` still works), `tests/test_plugins.py` (`short_title` read, refused past 16 letters, absent is none), the
+- **Tests:** `tests/test_host.py` (the view's `areas` equal the engine's; `minimap_right` at scales 1 and 2 and `null`
+  without the area or the value; `notices` tones; an older display reading `notice` still works),
+  `tests/test_minimap.py` (`minimap_edge` on its pictures, none without the button), `tests/test_plugins.py`
+  (`short_title` read, ignored with a log line past 16 letters or when not text, absent is none), the
   Watcher's tests where `notice` is read (`tests/test_record_and_doctor.py`, `tests/test_run.py`).
 - **Done when:** spec criterion 15 passes. `Screen` still reads only what it read before, so nothing drawn changes.
 
@@ -27,14 +34,20 @@ The riskiest change, rewriting `Screen`, is step 4: by then the view has what it
 
 - **Changes:** `leafpeek/platform/base.py` (`Canvas.pointer() -> tuple[float, float] | None`, not abstract: `None`
   by default, so fake canvases keep working); `leafpeek/platform/mac/overlay.py` (`NSEvent.mouseLocation()`, flipped to
-  top-left screen points); `leafpeek/platform/win/overlay.py` and `leafpeek/platform/win/_own_windows.py`
-  (`GetCursorPos`, declared); `leafpeek/overlay.py` (`Overlay.pointer()`: the screen point less the drawing area's
+  top-left screen points); `leafpeek/platform/win/overlay.py`
+  (`GetCursorPos`, declared in `leafpeek/platform/win/_system.py`, beside the other calls that only ask);
+  `leafpeek/overlay.py` (`Overlay.pointer()`: the screen point less the drawing area's
   corner, divided by `canvas_scale`, or `None` with no window).
 - **Tests:** `tests/test_overlay.py` (the mapping with a fake canvas, at scales 1 and 2, and `None` without a window),
   `tests/test_win_overlay_logic.py` (fake `GetCursorPos`), `tests/test_mac_overlay.py` (a point is returned on the
   Mac), `tests/test_win_act_only.py` unchanged.
+- **Changes:** `docs/design.md` section 2, "Ordinary things the framework does for itself, which are allowed": a
+  sentence that reading where the mouse pointer is on the screen is allowed (it reads only; the pointer is never moved
+  and nothing is sent to the game).
 - **Done when:** criterion 16 passes and `.venv/bin/leafpeek check-rules leafpeek/` exits 0. **A person reviews this
-  step** as platform code (design section 2): it only reads the mouse's place.
+  step** as platform code (design section 2): it only reads the mouse's place. If the review refuses it, the step
+  instead lets each canvas tell when the mouse enters and leaves one of LeafPeek's own button windows (spec, "Dimming
+  and the pointer"), and the design sentence is not added.
 
 ## Step 3. The layout, as a pure module
 
@@ -42,29 +55,37 @@ The riskiest change, rewriting `Screen`, is step 4: by then the view has what it
   and a `now` value:
   - `Sizes(scale, text_size)`: every size in the spec's "Sizes" table, from `leafpeek.look`'s steps and corners;
   - `MARK`: the mark's leaf radii, border and three circles in its 32-unit box, and `mark_shapes(x, y, side)`;
-  - `keep_out(view, sizes)`: the status bar band (or the 55 u band) and each area grown by 4 u, the description's
-    marked as "dims only";
-  - `Steady`: areas by reader name with first-seen and last-seen times (0.5 s in, 3 s out);
-  - `place_dock`, `place_column`, `place_notices`: the spec's "Placement" rules, returning rectangles and whether
-    each is dimmed;
+  - `keep_out(view, sizes)`: the status bar band (or the 55 u band) and each area grown by 4 u, the `minimap` area
+    cut at `minimap_right`, the descriptions reader's area alone marked as "dims only";
+  - `Steady`: areas by reader name and rectangle with first-seen and last-seen times (0.5 s in, 3 s out; a rectangle
+    moved more than 2 pixels is a new one, the old held);
+  - `Held`: each card's width and height (grow at once, shrink after 3 s) and its column (changed at most once in
+    3 s);
+  - `place(view, items, sizes, now)`: the spec's "Placement" in its order (dragged, dock, notices, cards), each
+    avoiding the earlier ones, the line cap shrunk to the column (at least 4), everything kept inside the picture,
+    returning rectangles and whether each is dimmed;
   - `card_shapes(plugin, parts, x, y, sizes, folded, more_open, budget)`: the surface, title bar `Button` (`drawn`),
-    each part as the spec's table says, marks, "N more", cut texts, and the 30-button budget;
+    each part as the spec's table says, marks, "N more", cut texts; `budget` is what is left of the 30 plugin buttons
+    for the whole overlay, and the call returns how many it used;
   - `notice_shapes(notices, x, y, sizes)`: wrapping by measure at word breaks to 3 lines, stripe, mark, "N more in
     Settings";
   - `game_shapes(shapes, sizes, picture)`: outlines, lines and labels as the spec's "Shapes on the game" table.
 - **Creates:** `tests/test_overlay_layout.py`, with a fake measure (letters × 0.6 × size, so results are exact) and a
-  fake clock: placement against the status bar band and each area, a new column when the first is full, the dimmed
-  fallback with no room; steady timing (criterion 2's numbers); every part type (criterion 9); 40 buttons give 30
-  (criterion 10); the game shapes (criterion 11); widths at least the measure plus padding and 20 u, the 3-second
+  fake clock: placement against the status bar band and each area, the order and mutual avoidance, a new column when
+  the first is full, the dimmed fallbacks with no room; steady timing, moved rectangles and the column hold
+  (criterion 2); every part type and the line cap (criterion 9); the shared 30 (criterion 10); the game shapes (criterion 11); widths at least the measure plus padding and 20 u, the 3-second
   shrink (criterion 6's logic); text sizes 0.6 to 2.5 (criterion 13); the mark against `leafpeek.look.text("mark.svg")`,
-  read with `xml.etree.ElementTree` (circles' centres, radii and colours by look name, the path's stroke width).
+  read with `xml.etree.ElementTree` (circles' centres, radii and colours by look name, the leaf path's large and small
+  radii, the path's stroke width).
 - **Done when:** these tests pass; nothing calls the module yet.
 
 ## Step 4. `Screen` draws through the layout
 
 - **Changes:** `leafpeek/host/screen.py`, rewritten around the layout: the dock (grip, chips, countdown chip,
   Settings, Hide, the hidden state), cards in view order, notices from every source with their tones, folds and
-  "more" open, dimming with `pointer`, `overlay.json`'s `folded` (read and written, nothing else in the file changed),
+  "more" open, dimming with `pointer`, `overlay.json`'s `folded` (read and written, nothing else in the file changed;
+  a malformed `folded` ignored with a log line, places kept), the open settings window passed to placement for the
+  notices,
   the dock under group `""`; `shapes(view, notices=())` takes the caller's notices as `(text, tone)` pairs. Removes
   `RED`, `LETTER`, `TEXT_ROW`, `BUTTON_ROW`, `HANDLE`, `HANDLE_WIDTH`, `_panels`, `_panel`, `_width`. Reads `areas`,
   `notices` and `short_title` leniently (missing is none).
@@ -78,8 +99,8 @@ The riskiest change, rewriting `Screen`, is step 4: by then the view has what it
   buttons and cards instead of the toolbar and rows, with a fake measure.
 - **Creates:** in `tests/test_overlay_layout.py`, the screen-level tests: criterion 1 (the 1366 × 768 view with the
   three built-in plugins' drawings, made by running each plugin's draw with its existing test fakes and converting
-  through `Drawing.of`, a 30-line fourth plugin, and `areas` typed in from the readers' `AreaSpec`s at their expected
-  places; text sizes 1 and 1.5), criteria 3, 4, 5, 7, 8 and 14 (a `warning` notice passed in).
+  through `Drawing.of`, a 30-line fourth plugin, and the spec's table of `areas` for 1366 × 768, 1280 × 720 and
+  1024 × 768; text sizes 1 and 1.5), criteria 3, 4, 5, 7, 8 and 14 (a `warning` notice passed in).
 - **Done when:** criteria 1 to 11, 13 and 14 pass, and the whole suite passes.
 
 ## Step 5. Colours from the look
@@ -88,15 +109,15 @@ The riskiest change, rewriting `Screen`, is step 4: by then the view has what it
   `leafpeek.look`: `glass`, Understory, `glass`, Bark, Vellum) and `leafpeek/platform/mac/overlay.py` (the same at
   `:25`, `:85-91`, `:132-134`); `leafpeek/overlay.py:191` (the error line in the `bad` colour).
 - **Changes:** `tests/test_look.py`: test 6 covers `leafpeek/host/`, `leafpeek/overlay.py`,
-  `leafpeek/platform/mac/overlay.py` and `leafpeek/platform/win/`, with the allowed values listed with their reasons
-  (spec, "Colours"), failing for a listed value that is gone; `tests/test_win_drawing.py` and
+  `leafpeek/platform/mac/overlay.py` and `leafpeek/platform/win/`, with the allowed (file, value) pairs listed with
+  their reasons (spec, "Colours"; no line numbers), failing for a listed pair that is gone; `tests/test_win_drawing.py` and
   `tests/test_mac_overlay.py` expect the look's colours where they asserted the old backing, button and dialog colours.
 - **Done when:** criterion 12 passes. A person reviews the canvas files' change (platform code).
 
 ## Step 6. Measures and speed on the Mac
 
 - **Does:** runs criterion 6 with the Mac canvas's real `measure` (a test skipped off the Mac) and with the Windows
-  canvas's measure on fake GDI; times criterion 17's worst case.
+  canvas's measure on fake GDI; times criterion 17's worst case (with the settings window open, at scale 1.5).
 - **Changes:** `tests/test_overlay_layout.py` (the two measured runs; the timing test, skipped unless on the Mac).
 - **Done when:** both pass; the time is written in the implement round. Real GDI waits for the owner's Windows check.
 
@@ -118,15 +139,17 @@ The riskiest change, rewriting `Screen`, is step 4: by then the view has what it
   `notice` kept for older displays; "The overlay for a host somewhere else" mentions the pointer is read locally.
   `examples/web_page.py` is unaffected (it ignores unknown keys); run it once to confirm.
 - `docs/design.md` [Design-Decision] 12.8 (`:1778`, `:1794`): the toolbar paragraph becomes the dock, cards, notices,
-  keep-out areas and dimming; `Canvas.pointer`; the canvases' defaults now in the look.
-- `README.md` [Public-API]: only if it describes the toolbar (it does not today); the README's overlay picture is the
-  separate picture item, told when part 6 lands.
+  keep-out areas and dimming; `Canvas.pointer`; the canvases' defaults now in the look. Section 2: the pointer sentence
+  (step 2). The minimap's entry in the values list (`:771`): `minimap_edge`, not announced.
+- `README.md` [Public-API]: the values table (`:342`) gains `minimap_edge` beside `map`.
+- `README.md` [Public-API], otherwise: only if it describes the toolbar (it does not today); the README's overlay
+  picture is the separate picture item, told when part 6 lands.
 - `docs/release-notes/upcoming/2026-12-15-the-new-overlay-layout-dock-cards-notices-and-placement-that-keeps-clear-of-what-is-read.md`
   [User-Visible]: for players (the dock, cards, notices, nothing covering what is read) and for plugin authors
   (`short_title`; parts and marks now drawn on the overlay).
-- Capabilities records (`docs/capabilities/apps/overlay`, `apps/displays`, `apps/connect`): their descriptions as in
-  the spec's "Capability changes"; `apps/overlay`'s gaps add "only what LeafPeek reads is kept clear: the chat box and
-  game windows it does not read are not".
+- Capabilities records (`docs/capabilities/apps/overlay`, `apps/displays`, `apps/connect`, `reading/more-panels`):
+  their descriptions as in the spec's "Capability changes"; `apps/overlay`'s gaps add "only what LeafPeek reads is kept
+  clear: the chat box, the minimap's map picture and game windows it does not read are not".
 - Taxonomy: new `docs/taxonomy/overlay/keep-out-area/`; `docs/taxonomy/overlay/description.md` reworded (dock,
   cards, notices).
 - Not fired: `docs/compatibility.md` (no system, picture route, window size, full-screen mode or reader limit
@@ -151,6 +174,8 @@ What the tests cannot check, in the owner's QA (the QA plan comment):
 - Done at this plan: a comment on part 5 (the settings window): keep `open_at(name)`; list every notice in the window, since
   "N more in Settings" opens it; remove `host/settings_window.py`'s entry from the hex search's allowed list.
 - Done at this plan: a comment on plugin-architecture part A: the stack takes its warning (spec, "The share warning").
+- Done at the review round: a comment on part A naming the whole-screen-sharing loop (spec, Risks), a separate change.
 - Comment on the web app item, at implement: `host/web_page.py` is allowed in the hex search until it replaces it.
 - Tell part 6 at implement: the built-ins' `short_title`s are set; their cards will draw parts as the spec's table says.
-- Separate items to raise at implement: a `summary` field for folded cards (spec, Risks).
+- Separate items to raise at implement: a `summary` field for folded cards; the whole-screen-sharing loop, unless
+  part A takes it; a reading of the minimap's height (spec, Risks).
