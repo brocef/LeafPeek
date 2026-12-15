@@ -67,7 +67,7 @@ class Equipment:
 
 @dataclass(frozen=True)
 class Description:
-    name: str  # without (F), (M) and (+N), as in lists
+    name: str  # without (F), (M) and (+N), as in lists, except where the item's own name ends in one
     improved: int = 0  # the N of (+N)
     gender: str | None = None  # "F" or "M" when only they can wear it
     id: int | None = None  # the game's ID; None when several items have the name and the gender shown does not pick one (docs/game-data.md)
@@ -140,7 +140,9 @@ NAME_FORM = r"(.+?)(?: \(([FM])\))?(?: \(\+(\d+)\))?"  # the name, its gender an
 
 def _own_name(text: str) -> bool:
     """Whether the text is a whole name of equipment that itself ends in "(M)" or "(F)": eight Cash Shop items, such as
-    "Dark Force Horns (M)", whose name without it is another item or none. Their IDs give no gender, so the game adds none."""
+    "Dark Force Horns (M)", whose name without it is another item or none. Their IDs give no gender (digits 2, 5, 6 and 7),
+    so this takes it that the game adds no "(M)" or "(F)" of its own to them; no recording yet shows a Cash Shop item that
+    only men or only women can wear, so that is an assumption, not something seen."""
     return bool(re.search(r" \([FM]\)$", text)) and items.named(text, among={"Equip"}) is not None
 
 

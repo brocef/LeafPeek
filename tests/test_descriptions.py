@@ -62,6 +62,7 @@ def test_a_name_read_two_ways_is_checked_without_its_endings():
     ("Blue Moon (F)", d.WHITE, ("Blue Moon", 0, "F", 1041078)),  # an earring and a female top share the name
     ("Blue Moon (M)", d.WHITE, ("Blue Moon", 0, "M", None)),  # no version of it is for men
     ("Blue Moon", d.WHITE, ("Blue Moon", 0, None, None)),  # without an ending, nothing says which it is
+    ("Blue Shark (M)", d.WHITE, ("Blue Shark", 0, "M", None)),  # its only ID is for women, so the gender shown contradicts it
 ])
 def test_the_gender_shown_picks_the_version(shown, colour, expected):
     found = read(picture((shown, colour))).value
