@@ -26,3 +26,23 @@ deliberate differences.
   tests (where `tests/conftest.py` guards writes), not from a separate script outside it. Keep it to function-level cases,
   and record groupings as placements (letter, first column, one past the last) plus counts, not as full ink pictures: the
   earlier plan's file would have been over 1 MB.
+
+## Added (2026-12-14): merged in from the minimap-font refusal item
+
+The backlog consolidation of 2026-12-14 merged
+`leafpeek.work/2026-12-14-minimap-font-refuses-a-line-with-fewer-gaps-than-spaces-w2-silently-drops-words-and-both-letter-tools-refuse`
+into this item (see its comment of that day). Its two asks become part of this one:
+
+3. **W2.** The shared `_words` refuses a line whose ink has fewer gaps than its text has spaces. Today minimap-font cuts such
+   a line at every gap it has and `learn` pairs words with pieces by `zip`, so the words left over are silently dropped;
+   description-font already refuses.
+4. **An empty word.** Both tools refuse a text with an empty word (two spaces in a row, or a space at its start or end)
+   with a plain message naming the text, instead of a traceback or something odd. Check what each does today first, and
+   add a test for each tool.
+
+## Added (2026-12-14): the orchestrator's brief for this run
+
+- Do the touching-pairs learning first, then the shared helper only if Codex's three conditions above can be met; if they
+  cannot, say why and stop there.
+- The letters learned must not change for any picture that learns correctly today: compare before and after on the
+  owner's kept pictures (read only) and report the counts.
