@@ -59,11 +59,12 @@ tool pages are out of scope, moved to the web app item (Non-goals); the icon dec
   of `look.css` (3 fail); the generator writing opacity × 100, regenerated (5 fail, the hand-written declarations);
   one weight changed in `docs/look.md`'s table (2 fail); bad 2 put back to the mockup's `#BF6152` and regenerated
   (4 fail, contrast among them); a hex added to `build.py` (1 fail).
-- Full suite, from the worktree with the main tree's `.venv/bin/pytest -q -x -p no:cacheprovider`: FULL_SUITE.
-- `leafpeek check-rules leafpeek/` with the worktree's own code (`PYTHONPATH=$PWD .venv/bin/python -c "... main()"`):
-  "No forbidden names found.", exit 0. Note: the main tree's `.venv/bin/leafpeek` run inside a worktree imports the
-  main tree's `leafpeek`, which skips only its own `rules.py`, so it reports the worktree's copy (138 names, exit 1).
-  That is how the command is run, not this change; the orchestrator may want a line about it beside the worktree rule.
+- Full suite, from the worktree with the main tree's `.venv/bin/pytest -p no:cacheprovider -v`, after merging main
+  (28bea87): 3,553 passed, 46 skipped (the owner-data and live tests), in 16 minutes. An earlier run, before the merge,
+  stopped at 84% with "Fatal Python error" and exit code 144, with no failure before it and no detail after; the rerun
+  with every test's name logged passed whole, so it was not repeatable and its cause is unknown.
+- `leafpeek check-rules leafpeek/`, the main tree's command after merging main's fix for worktrees: "No forbidden names
+  found.", exit 0.
 - `tcw validate`: 0 errors, 0 warnings, 0 unresolved.
 
 Wheel, criterion 4 (built with `pip wheel . --no-deps`, installed into a fresh `venv` in the scratch folder, run with
