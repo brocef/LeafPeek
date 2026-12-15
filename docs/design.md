@@ -136,9 +136,14 @@ pictures; never a window handle or any path back to the game's computer.
   input meant for the game, is. It also finds packages made to read memory (pymem, frida), send input (pyautogui, pynput)
   or read network traffic (scapy, pydivert), and commands that list processes or connections or capture traffic
   (tasklist, Get-Process, pgrep, wmic, netstat, lsof, nettop, Get-NetTCPConnection, tshark, tcpdump, dumpcap), wherever
-  they appear, strings included. This test is an early warning, not proof: it reads only the `.py` files in the folder it
-  is given, not packages installed outside that folder. A package or command not on the list, one with an ordinary name
-  (keyboard, mouse, ps), a name built at run time, or a word written in other capitals (`NETSTAT`) slips past it.
+  they appear, strings included. Packages and commands with ordinary names are found only where they can mean nothing
+  else: keyboard, mouse, wmi and ahk as the module an import line imports (or `__import__` and `import_module` are given),
+  and `ps` as the whole first item of a list, as the text given alone to a function that runs a program, or at the start of
+  a command written as text (`"ps aux"`). Windows and PowerShell ignore capitals, so the command words (with PowerShell's
+  short name `gps`) are found in any capitals (`NETSTAT`, `get-process`); Python names are matched as written. This test is
+  an early warning, not proof: it reads only the `.py` files in the folder it is given, not packages installed outside that
+  folder. A package or command not on the list, a name built at run time, `ps` as the first item of a tuple, or an import
+  split over two lines slips past it.
 - Every change to the platform layer (section 5) or to the list of dependencies is reviewed by a person against
   these rules before it is merged.
 - **The Windows overlay changes only its own windows.** The functions that make or change a window are declared only in
@@ -1815,10 +1820,12 @@ display.
 - **Rules test** (section 2) runs everywhere.
 - **The whole suite runs on Windows** as on the Mac (`.venv\Scripts\pytest`). On Windows the tests choose
   `C:\Temp\leafpeek-tests` as their temporary folder themselves, since Windows' own is inside the home folder.
-- **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer; no test uses
+- **Boundary test** (`tests/test_os_boundary.py`): system-specific calls only through the platform layer, including a
+  program of one system (`open`, `explorer`, `cmd`, `powershell`, ...) given to a function that runs it, written at the call
+  or held in a name it can see; no test uses
   `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py` (a test stops a program it started with
   `stoppable=True` through `Child.ask_to_stop`); every text read and write names UTF-8; every picture file in leafpeek/ is read and written by
-  `leafpeek/frames/pictures.py`; programs are started only through `Processes` (one exception, the opener in `desktop.py`, is listed in the test).
+  `leafpeek/frames/pictures.py`; programs are started only through `Processes`, and every run has a `timeout=`.
 - **State tests** for acceptance rules, groups, gaps, stints, identity check, the helpers and event delivery
   (including subscription limits) use made-up observations and need no frames.
 - **Extension tests**: an example extension in `tests/` that adds a panel, reader and value, loaded both in a

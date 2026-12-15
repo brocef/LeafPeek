@@ -21,9 +21,11 @@
 - The request says leafpeek/desktop.py "did exactly this" before commit 96aee2e. Not quite: `git show 96aee2e^:leafpeek/desktop.py`
   lines 94-95 and 46-48 show the command built from a dictionary into a variable (`command = {"show": ["open", "-R", where],
   ...}[target.kind]`), passed to `_run(command, ...)`, and from there through a parameter to `subprocess.Popen(command, ...)`.
-  No check that reads one function at a time can follow a list through a parameter of another function. What this item can
-  find is the command written at the call, or held in a name of the same function (Design A1), and the dictionary form when
-  it is written at the call or assigned in the same function.
+  No check that reads one function at a time can follow a list through a parameter of another function. **This check would
+  not have caught that incident**: `_run` is not a function that runs a program, so even the dictionary assigned in the same
+  function is not read there. (That file was caught anyway, by three existing kinds: commit 96aee2e removed its `ALLOWED`
+  entries `os.startfile`, `probe of os` and `sys.platform`.) What this item finds is a command written at the call, or held
+  in a name the call can see (Design A1).
 - Measured on 2026-12-14 (tests/ and leafpeek/, every list or tuple whose first item's first word is one of the command words
   of Design A1): outside leafpeek/platform/ the only hits are `("Open logs", ...)` tuples in leafpeek/host/settings_window.py
   (menu items); tests/ holds many (`("open", "pointing", "closed")`, the pointer's states, tests/test_pointer_hand.py:178;
@@ -79,6 +81,10 @@
 - Lists and strings that hold a command word but are not given to a function that runs a program (Problem A, measured).
 - `os.exec*`, `os.spawn*` and `pty.spawn` (the last already reported: `pty` is a system module). A program started that way
   outside leafpeek/platform/ is already unusual; adding them is a follow-up if one appears.
+- The start method held in a name (`method = mp.get_start_method()` then `method == "fork"`): a call's result is not
+  followed by the name table.
+- A `processes()` reached through a relative import (`from . import platform`), which the visit does not resolve; every
+  use in leafpeek/ imports it absolutely.
 - A `processes()` object held in a name (`p = platform.processes()` then `p.start([...])`): only `processes().start(...)`
   written as one expression is read. Every use in leafpeek/ today is written that way (desktop.py:61, host/plugins.py:246).
 - check-rules: `ps` as the first item of a tuple, or as a one-word string given to a function that is not a run function;
@@ -103,18 +109,21 @@
 - **What holds a command** (`_command_word(expression)`, returning a word of `COMMANDS` or None):
   - a text constant: its word;
   - an f-string whose first part is text with a space in it: the word before the space (`f"open {path}"`);
-  - a list or tuple literal: its first item, read the same way; a first item `*x` is read as `x`;
+  - a list or tuple literal: its first item. Written as text, the whole item is the program's path (spaces and all:
+    `["C:\\Program Files\\PowerShell\\7\\pwsh.exe", ...]`); a first item `*x` is read as `x`, anything else as above;
   - `a + b`: `a`, read the same way (`["open"] + rest`);
-  - a dictionary literal: the first of its values that holds a command; a subscript `d[k]`: `d`, read the same way
-    (`{"show": ["open", "-R", p]}[kind]`);
-  - a plain name the same scope assigned one of the above to (`command = ["open", p]`): the visit's name table
+  - a dictionary literal: the first of its values that holds a command; a subscript of a dictionary literal written there
+    (`{"show": ["open", "-R", p]}[kind]`), and no other subscript (`command[1:]` runs `p`, not `open`);
+  - a plain name the same scope (or a scope around it) assigned one of the above to, read only when its value in the name
+    table starts with `command:` (so `import cmd` or `from webbrowser import open` are never read as commands) (`command = ["open", p]`): the visit's name table
     (`_Finder.names`) records it with the value `"command:<word>"`, through `_stands_for`, so the scoping rules of the
     earlier item apply unchanged (a later assignment, a parameter, a loop variable, `with ... as`, `except ... as`, a `case`
     name and `:=` replace or forget it; a function's assignment stays in that function). A name an import made is kept, as
     before. No module path starts with `command:`, so the value never turns into a site of another kind (`_kind` of it is
     None).
   - anything else (a call, `sys.executable`, an attribute, a parameter): nothing.
-- **Which calls**: the first positional argument, or the keyword `args`, `command` or `cmd`, of: `subprocess.run`, `Popen`,
+- **Which calls**: the first positional argument, or the keyword `args`, `command`, `cmd` or `program`
+  (`create_subprocess_exec`'s), of: `subprocess.run`, `Popen`,
   `call`, `check_call`, `check_output`, `getoutput`, `getstatusoutput`; `os.system`, `os.popen`;
   `asyncio.create_subprocess_exec`, `asyncio.create_subprocess_shell` (all through the visit's imports and aliases, as every
   name in the test is); and a method named `start` called directly on the result of `leafpeek.platform.processes()`
@@ -128,7 +137,7 @@
 - `visit_Compare`: a side counts as text if it is a text constant (as today) or a tuple, list or set literal with at least
   one text-constant item. `os.sep in parts` (a name) and `c == os.sep` stay unreported.
 - `visit_Compare` also reports `"start method other than spawn"` when one side is the start method read back and another side
-  is text, or a tuple/list/set holding text, other than `"spawn"`. The start method read back: a call of
+  is text, or a tuple/list/set holding text, with at least one text other than `"spawn"` (so `in ("spawn",)` is not a site). The start method read back: a call of
   `multiprocessing.get_start_method` (any import form), or a call of any method named `get_start_method`
   (`multiprocessing.get_context().get_start_method()`, `ctx.get_start_method()`) *(assumption: no other library LeafPeek
   uses has a method of that name; it was checked over site-packages in the implement round)*. `== "spawn"` and
@@ -178,8 +187,10 @@ returns every word it finds in the order it appears in the line, and `scan`, the
    `multiprocessing.get_start_method() == "spawn"`; `... != "spawn"`; `multiprocessing.get_start_method()` not compared.
 3. Every source in `NEW_SITES` and every assertion in `test_what_is_not_system_specific_is_not_a_site` and the other tests of
    tests/test_os_boundary.py passes unchanged; a comparison script run over every `.py` file in leafpeek/ (platform included)
-   and tests/ gives, for `sites_in`, `starts_in`, `console_events_in` and `picture_calls_in`, the same results as origin/main's
-   copy of the test, except for the new kinds, which are listed in the implement round with each file and line.
+   and tests/, and every source in both copies' `NEW_SITES`, gives, for `sites_in`, `starts_in`, `console_events_in` and
+   `picture_calls_in`, nothing lost against origin/main's copy of the test, and as additions only `"<word> command"` kinds
+   and new lines of the two widened kinds (`separator comparison`, `start method other than spawn`), each listed in the
+   implement round with its file or source.
 4. `rules.find_names` returns: `["keyboard"]` for `import keyboard`, `import os, keyboard as kb`, `try: import keyboard`,
    `x = 1; import keyboard`; `["mouse"]` for `from mouse import click`; `["wmi"]` for `import wmi` and
    `importlib.import_module("wmi")`; `["ahk"]` for `__import__("ahk")` and `from ahk import AHK`; `["ps"]` for
@@ -192,7 +203,9 @@ returns every word it finds in the order it appears in the line, and `scan`, the
 6. `leafpeek check-rules leafpeek/` exits 0 (run with `PYTHONPATH` set to the worktree), every existing test in
    tests/test_rules.py passes unchanged, and the implement round reports the count of `scan` results over leafpeek/,
    examples/, tools/, tests/, the virtual environment's site-packages and the standard library with origin/main's rules.py and
-   with the new one, listing every added result.
+   with the new one, listing every added result. Pass: no result lost; no result added in leafpeek/, examples/ or tools/;
+   in tests/ only lines of tests/test_rules.py (the test's own example lines); elsewhere only Pygments' lists of names
+   (expected two: `get-process` in lisp.py and `gps` in shell.py).
 7. The full suite passes on the Mac; `tcw validate` reports no errors; the documents of goal 6 say what each check finds and
    what it leaves out, in the same words.
 
@@ -207,5 +220,20 @@ returns every word it finds in the order it appears in the line, and `scan`, the
   picture and encoding checks) must give the same result as before for any source without a command; criterion 3's comparison
   is the guard. A name assigned a command, then used as a module (`command.killpg`), resolves to `command:open.killpg`, which
   `_kind` does not know: the same result as before, when the name was forgotten.
+- **`ps` in a list of units** (`["ps", "ns", "us"]`) is reported; only tuples are left out. And a plugin's own top-level
+  module named `mouse` or `keyboard`, imported absolutely, is reported. Both accepted: none was measured, and the report
+  names the word.
 - **More words could be in `COMMANDS`**, and each one is a word a future LeafPeek list could hold. They are read only where
   a program is run, so a word there is a program name.
+
+## Spec review (adversarial spec reviewer, one round, 2026-12-14): READY WITH FIXES
+
+Accepted and fixed: criterion 3 contradicted goals 2-3 (now allows new lines of the two widened kinds); criterion 6 had no
+pass rule (now has one); the 96aee2e incident is stated plainly as one this check would not have caught; a list's first item
+is read whole (a path with spaces); `program=` added; the subscript rule is limited to a dictionary written at the call
+(`command[1:]`); a name is read only through its `command:` value; `in ("spawn",)`, `ch in (os.sep, "/")`, `units["ps"]`
+and an indented import are pinned by tests; the start method held in a name and a relative `processes()` import are
+non-goals; `["ps", "ns"]` and a plugin's own `mouse` module are risks. The `A`/`W` ending is kept for the command words
+(it also matches lower-case `a` and `w`, which does no harm), and words found are ordered by position, never merged by word.
+Not changed: the reviewer's point 3 on criterion 2's "a variable first" is answered by the test source itself (an unbound
+name); its point on criterion 4's `NETSTAT -an` the same (the test line is quoted text).
