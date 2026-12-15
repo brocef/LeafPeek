@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/leafpeek-banner.png" alt="LeafPeek: An Open Source Ecosystem. Play smarter." width="100%"></p>
+
 # LeafPeek
 
 LeafPeek is an open-source Python framework for building read-only analysis tools for MapleStory Classic World. It works only
@@ -404,3 +406,5 @@ Read the game's Terms of Service, and use LeafPeek at your own risk.
 - [Maple-Classic-Exp-Overlay](https://github.com/beanguri/Maple-Classic-Exp-Overlay) (MIT licensed), the source of much of
   LeafPeek's knowledge of the game's screen; no code is copied from it
   ([design, section 16](docs/design.md#16-knowledge-taken-from-the-reference-project)).
+- The icon and banner in [docs/brand/](docs/brand/) were made with ChatGPT's image generation for LeafPeek; the SVG
+  icon is a copy of the picture that ChatGPT wrote as SVG code.
