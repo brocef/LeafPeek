@@ -125,3 +125,67 @@ def test_every_package_and_command_is_on_the_list():
 @pytest.mark.parametrize("line", ["pynput_helper = 1", "Get-ProcessMitigation", "self.frida_count"])
 def test_longer_words_holding_a_package_or_command_are_not_found(line):
     assert rules.find_names(line) == []
+
+
+# Packages with ordinary names where they are imported, `ps` where it is run, and the command words in any capitals
+# (leafpeek.work/2026-12-14-the-boundary-test-finds-system-specific-commands-run-outside-the-platform-layer).
+@pytest.mark.parametrize("line, found", [
+    ("import keyboard", ["keyboard"]),
+    ("import os, keyboard as kb", ["keyboard"]),
+    ("try: import keyboard", ["keyboard"]),
+    ("x = 1; import keyboard", ["keyboard"]),
+    ("    import keyboard.mouse", ["keyboard"]),
+    ("        import mouse", ["mouse"]),
+    ("from mouse import click", ["mouse"]),
+    ("import wmi", ["wmi"]),
+    ('importlib.import_module("wmi")', ["wmi"]),
+    ('import_module(name="wmi")', ["wmi"]),
+    ('__import__("ahk")', ["ahk"]),
+    ("from ahk import AHK", ["ahk"]),
+    ('subprocess.run(["ps", "-A"], timeout=5)', ["ps"]),
+    ('["/bin/ps"]', ["ps"]),
+    ('subprocess.run("ps")', ["ps"]),
+    ('os.system("ps aux | grep x")', ["ps"]),
+    ('"NETSTAT -an"', ["NETSTAT"]),
+    ('["Tasklist"]', ["Tasklist"]),
+    ('"get-process"', ["get-process"]),
+    ('"powershell -c get-nettcpconnection"', ["get-nettcpconnection"]),
+    ('"powershell -c gps"', ["gps"]),
+    ('"GPS"', ["GPS"]),
+    ("select * from win32_process", ["win32_process"]),
+    ('import keyboard; subprocess.run(["Netstat"])', ["keyboard", "Netstat"]),
+    ('subprocess.run(["ps"]); import psutil', ["ps", "psutil"]),
+])
+def test_ordinary_named_packages_ps_and_commands_in_any_capitals_are_found(line, found):
+    assert rules.find_names(line) == found
+
+
+@pytest.mark.parametrize("line, found", [
+    ("keyboard = Keyboard()", []),
+    ("self.mouse.x = 2", []),
+    ("from pynput import mouse", ["pynput"]),
+    ("from .keyboard import layout", []),
+    ("# import keyboard to type", []),
+    ('unit = "ps"', []),
+    ('("ps", "ns")', []),
+    ('x.endswith("ps")', []),
+    ('units["ps"]', []),
+    ('d[ "ps" ] = 1', []),
+    ('"apps -A"', []),
+    ('["psx"]', []),
+    ("import Psutil", []),
+    ('"gpsd"', []),
+    ("PSUTIL = 1", []),
+    ("Pymem = 1", []),
+])
+def test_ordinary_uses_of_those_words_and_python_names_in_other_capitals_are_not_found(line, found):
+    assert rules.find_names(line) == found
+
+
+def test_the_command_words_are_on_the_list_and_python_names_are_not_among_them():
+    assert set(rules.COMMAND_WORDS) <= set(rules.FORBIDDEN_NAMES)
+    assert "gps" in rules.COMMAND_WORDS
+    assert not {"psutil", "pymem", "pynput", "scapy", "frida"} & set(rules.COMMAND_WORDS)
+    for word in rules.COMMAND_WORDS:
+        assert rules.find_names(f"call({word.upper()}, 1)") == [word.upper()], word
+        assert rules.find_names(f"call({word.lower()}, 1)") == [word.lower()], word

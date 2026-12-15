@@ -29,12 +29,13 @@ script is written (step 1) so that every step can be checked against origin/main
    and the start method read back. Tests first (criterion 1's separator and start-method entries, criterion 2's
    `os.sep in parts`, `== "spawn"`, `!= "spawn"`, not compared), seen red. Check over site-packages that no other library
    defines a method named `get_start_method` (grep), as the spec assumes. Done when the file passes and the comparison shows
-   only the new kinds.
+   only new lines of the two widened kinds, all in `NEW_SITES` sources.
 5. **Boundary test docstring** (tests/test_os_boundary.py lines 1-14): add one sentence on commands run outside the platform
    layer and that a command held in a parameter is not followed.
 6. **check-rules** (leafpeek/tools/rules.py): `IMPORTED_PACKAGES`, `COMMAND_WORDS` (with `gps` also added to
    `FORBIDDEN_NAMES`), `COMMAND_ONLY`, the three patterns, and `find_names` merging every pattern's matches in the order they
-   appear in the line (the case-sensitive pattern no longer holds the command words, so no word is found twice). Tests first
+   appear in the line (the case-sensitive pattern no longer holds the command words, so no position is found twice; a word found at two
+   positions is reported twice, as `ReadWriteMemory` is today). Tests first
    in tests/test_rules.py (criteria 4 and 5, parametrized), seen red; then the code. Done when tests/test_rules.py passes
    unchanged plus the new tests, `PYTHONPATH=$PWD leafpeek check-rules leafpeek/` exits 0, and `compare_rules.py` lists only
    added results (expected, from the spec's measurement: two, Pygments' `get-process` in lisp.py:1882 and `gps` in
