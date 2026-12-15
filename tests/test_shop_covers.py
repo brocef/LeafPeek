@@ -346,7 +346,7 @@ def real_covers(line, column, hand_too, price=False):
     return out
 
 
-SAMPLED = 15  # names drawn at random, and as many holding "." or "1 ": the sweep takes about 15 seconds a font set
+SAMPLED = 15  # names drawn at random, and as many holding "." or "1 ": the sweep takes about 25 seconds a font set on an idle machine, about a minute under load
 
 
 @pytest.fixture
