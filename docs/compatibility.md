@@ -1,0 +1,272 @@
+# Compatibility: what LeafPeek is known to work with
+
+**Supported**: a test, a recording or the owner's use shows it working (linked). **Not supported**: known not to work.
+**Untested**: no evidence either way.
+
+A "Supported" reader still has its own limits (levels with a 9, names with I or l, and others). Each feature's full list of
+limits is in its record in [capabilities/](capabilities/); this page gathers the ones that depend on your setup.
+
+## Sizes and UI Size
+
+Under UI Size **Ideal** the game copies its interface at 1×, or at exactly 2× from 1440 pixels tall. Under **Default** it is
+smoothed to fit any window taller than 768 pixels, which no reader can read yet; at 768 or less both settings draw the same
+picture, filter or not ([design.md][design], 6.2).
+
+Sizes are the game's resolution, as its Resolution menu names it; in a window the captured picture is that size too (on a
+Retina screen after the capture keeps one pixel of each 2 × 2 block). In full screen the picture is stretched to fill the
+screen: Default's interface is stretched with it, and Ideal's step to 2× goes by the stretched picture's height, so 1024 × 768
+in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_sizes_recording.py][t-sizes]).
+
+## Mac
+
+### Versions
+
+| macOS version | Mark | Note | Evidence |
+|---|---|---|---|
+| 26 | Supported | Measured on 26.6.2. | [findings-m0.md][m0] (question 2), [design.md][design] (5.3), [platform tests][contract] |
+| Earlier versions | Untested | | |
+
+### Running the game
+
+| Way to run the game | Mark | Note | Evidence |
+|---|---|---|---|
+| CrossOver | Supported | | [findings-m0.md][m0] (question 2), [design.md][design] (5.3), [platform tests][contract] |
+| Whisky, or other ways | Untested | Which letters Whisky substitutes is an open question. | [design.md][design] (18, question 6) |
+
+### Capture
+
+| Capture | Mark | Note | Evidence |
+|---|---|---|---|
+| The Mac's own capture | Supported | | [design.md][design] (5.3), [local capture][cap-local] |
+| A second program taking pictures of the game at the same time | Not supported | Only one program at a time gets pictures of the game. | [design.md][design] (5.3), [local capture][cap-local], [overlay tool][cap-overlay-tool] |
+
+### In a window
+
+| Window size | Ideal | Default | Note | Evidence |
+|---|---|---|---|---|
+| 1024 × 768, 1280 × 720 or 1366 × 768 | Supported | Supported | | [findings-m0.md][m0] (question 4), [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
+| 800 × 600 | Untested | Untested | Layout measured at 1×; read only in made-up pictures, never in play. | [findings-m0.md][m0] (question 4), [test_status_bar.py][t-bar] |
+| Other sizes 768 tall or less | Untested | Untested | Only the sizes above were measured. | |
+| 1920 × 1080 or 1920 × 1200 | Supported | Not supported | Under Default the enlarged interface is reported as unsupported. | [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
+| 2560 × 1440 | Supported | Not supported | Ideal draws the interface at 2×. | [test_sizes_recording.py][t-sizes], [status bar][cap-bar] |
+| Taller than 1440 (2560 × 1600, 3840 × 2160) | Untested | Not supported | Default is smoothed there. At 1536 tall Ideal would draw a whole 2×, untested. | [status bar][cap-bar], [design.md][design] (6.2) |
+
+### In full screen
+
+| Resolution | Ideal | Default | Note | Evidence |
+|---|---|---|---|---|
+| 1024 × 768, 1280 × 720 or 1366 × 768 | Supported | Not supported | Ideal stays at 1× (2× on a screen 1440 tall); Default is stretched and smoothed. Shown on a screen 1440 tall, and 1366 × 768 also on one 1168 tall, where Default was reported as unsupported. | [findings-m0.md][m0] (question 4), [test_sizes_recording.py][t-sizes], [test_status_bar_recordings.py][t-bar-rec] |
+| Other resolutions (800 × 600, 1920 × 1080 and up) | Untested | Not supported | Default is stretched and smoothed: 800 × 600 was measured at 1.95×, and an enlarged interface is reported as unsupported. | [findings-m0.md][m0] (question 4), [test_status_bar_recordings.py][t-bar-rec] |
+
+### Screens
+
+| Screen | Mark | Note | Evidence |
+|---|---|---|---|
+| Retina (high-density) | Supported | The capture keeps one pixel of each 2 × 2 block. | [findings-m0.md][m0] (question 3), [design.md][design] (5.1), [test_mac_capture_pixels.py][t-mac-pixels] |
+| Ordinary | Supported | | [findings-m0.md][m0] (question 3) |
+| Dragging the game between screens | Supported | | [findings-m0.md][m0] (question 3) |
+
+### Readers
+
+| Reader | Mark | Note | Evidence |
+|---|---|---|---|
+| Status bar | Supported | | [status bar][cap-bar] |
+| Inventory | Supported | | [inventory][cap-inventory] |
+| NPC shops | Supported | | [shops][cap-shops] |
+| Player shops | Supported | | [player shops][cap-player-shops] |
+| Item names in descriptions | Supported | | [item descriptions][cap-descriptions] |
+| Equipment stats in descriptions | Supported | | [item descriptions][cap-descriptions] |
+| EXP, meso and item messages | Supported | | [gain messages][cap-gains] |
+| Map name from the minimap | Supported | | [minimap][cap-minimap] |
+
+### Learning items, the overlay and plugins
+
+| Feature | Mark | Note | Evidence |
+|---|---|---|---|
+| Learning items' pictures | Supported | | [learned items][cap-learned] |
+| Overlay on the game | Supported | | [overlay][cap-overlay] |
+| Market Analyzer's verdict on a scrolled item | Supported | | [Market Analyzer][cap-market] |
+| Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
+
+## Windows
+
+### Versions
+
+| Windows version | Mark | Note | Evidence |
+|---|---|---|---|
+| 11 | Supported | Measured on build 26300; the whole test suite passes there. | [design.md][design] (5.3a), [tests pass on Windows][w-tests] |
+| 10, version 2004 or later | Untested | The oldest LeafPeek accepts. Before build 20348 Windows may draw a yellow border around the game. | [local capture][cap-local] |
+| Earlier versions | Not supported | `leafpeek doctor` says so. | [design.md][design] (5.3a, Permissions) |
+
+### Capture
+
+| Capture | Mark | Note | Evidence |
+|---|---|---|---|
+| Windows' own capture | Supported | It sees through covering windows. | [design.md][design] (5.3a), [local capture][cap-local], [platform layer][w-platform] |
+| A window Windows hides (on another virtual desktop) | Not supported | It gives no pictures. | [design.md][design] (5.3a), [local capture][cap-local], [platform layer][w-platform] |
+
+### In a window
+
+| Window size | Ideal | Default | Note | Evidence |
+|---|---|---|---|---|
+| 768 tall or less | Untested | Untested | The owner's checks of windowed mode were planned; no result is recorded. | [platform layer][w-platform] |
+| Taller than 768 | Untested | Not supported | Windowed mode is untested, as above; Default is smoothed there. | [platform layer][w-platform], [status bar][cap-bar] |
+
+### In full screen
+
+| Resolution | Ideal | Default | Note | Evidence |
+|---|---|---|---|---|
+| 2560 × 1440 | Supported | Not supported | The game's own full screen, a borderless window. Ideal draws the interface at 2×. Default is smoothed; the readers are the same on every system. | [design.md][design] (5.3a), [platform layer][w-platform], [status bar][cap-bar] |
+| Other resolutions | Untested | Not supported | Default is stretched and smoothed, as on a Mac. | [status bar][cap-bar] |
+
+### Screens
+
+| Screen | Mark | Note | Evidence |
+|---|---|---|---|
+| Display scaling 100% | Supported | | [platform layer][w-platform] |
+| Display scaling 125% or 150% | Untested | Handled in code and tested without the game; the owner's check was not run. | [test_win_dpi.py][t-win-dpi], [design.md][design] (5.3a), [platform layer][w-platform] |
+| Monitors at different scaling | Untested | Handled in code and tested without the game; the owner's check was not run. | [test_win_dpi.py][t-win-dpi], [design.md][design] (5.3a), [platform layer][w-platform] |
+
+### Readers
+
+| Reader | Mark | Note | Evidence |
+|---|---|---|---|
+| Status bar | Supported | | [status bar][cap-bar] |
+| Inventory | Supported | | [inventory][cap-inventory] |
+| NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
+| Player shops | Supported | | [player shops][cap-player-shops] |
+| Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
+| Equipment stats in descriptions | Not supported | | [item descriptions][cap-descriptions], [Windows stat letters][w-bold12] |
+| EXP, meso and item messages | Supported | Shown in one recording. | [gain messages][cap-gains] |
+| Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
+
+### Learning items, the overlay and plugins
+
+| Feature | Mark | Note | Evidence |
+|---|---|---|---|
+| Learning items' pictures | Untested | | [learned items][cap-learned] |
+| Overlay on the game | Supported | | [overlay][cap-overlay] |
+| Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
+| Market Analyzer's verdict on a scrolled item | Not supported | It needs equipment stats. | [Market Analyzer][cap-market] |
+| Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
+
+## Linux
+
+### Capture
+
+| Capture | Mark | Note | Evidence |
+|---|---|---|---|
+| Capturing the game | Not supported | No capture is written for Linux. | [platform/\_\_init\_\_.py][platform] |
+
+### Pictures pushed to it
+
+| Source | Mark | Note | Evidence |
+|---|---|---|---|
+| Pictures pushed by a program (`Host`, `leafpeek host-process`) | Untested | | |
+
+## A browser's screen sharing (a way pictures arrive, not a system)
+
+The game runs on a Mac or a Windows PC, and a browser on that computer shares the game's window with LeafPeek.
+
+### Browsers
+
+| Browser | Host system | Mark | Note | Evidence |
+|---|---|---|---|---|
+| Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
+| Chrome | Windows | Untested | Read with the Mac's letters unless the `font_set` setting says `windows`. | [double-size request][b-double], [pushed frames][cap-push] |
+| Edge | Mac or Windows | Untested | Not tried on either. | |
+| Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
+| Firefox | Windows | Untested | Not tried. | |
+| Safari | Mac | Untested | Not tried. | [browser findings][browser-findings] |
+
+### Readers
+
+Read from Chrome on a Mac. **2× interface**: the game draws its interface at double size (UI Size Ideal, 1440 pixels tall or
+more). **1× interface**: the interface at its normal size.
+
+| Reader | 1× interface | 2× interface | Note | Evidence |
+|---|---|---|---|---|
+| Status bar | Supported | Supported | At 1×, name and job are reported covered. | [status bar][cap-bar], [name and job][b-namejob] |
+| Inventory | Not supported | Supported | | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [normal size][b-normal-shops] |
+| NPC shops | Not supported | Supported | | [shops][cap-shops], [normal size][b-normal-shops] |
+| Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
+| Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
+| Equipment stats in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
+| EXP, meso and item messages | Untested | Untested | | [gain messages][cap-gains] |
+| Map name from the minimap | Not supported | Not supported | | [minimap][cap-minimap], [map name from a browser][b-map] |
+
+### Learning items, the overlay and plugins
+
+| Feature | 1× interface | 2× interface | Note | Evidence |
+|---|---|---|---|---|
+| Learning items' pictures | Not supported | Not supported | | [learned items][cap-learned] |
+| Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
+| Market Analyzer's verdict on a scrolled item | Not supported | Not supported | It needs player shops. | [Market Analyzer][cap-market] |
+| Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
+
+## Other picture sources
+
+| Source | Mark | Note | Evidence |
+|---|---|---|---|
+| Pictures pushed by a program (`Host`, `leafpeek host-process`), on a Mac or Windows | Supported | PNG of the game's window at full size. On Linux untested (see Linux). | [displays.md][displays], [pushed frames][cap-push], [tests pass on Windows][w-tests] |
+| Replay of a recording | Supported | | [test_replay.py][t-replay] |
+| A capture agent sending frames from another computer | Not supported | Not built yet. | [capture agent][cap-agent], [Windows capture agent][w-agent] |
+
+## Worth testing next
+
+1. Windows in a window (not full screen), and at 125% or 150% display scaling: the owner's checks were planned and not run.
+2. Chrome, Edge and Firefox on Windows sharing the game: most players of a public server would arrive this way.
+3. Firefox, Safari and Edge on a Mac, with `leafpeek browser-check`.
+4. Item descriptions and gain messages from a browser's pictures.
+5. An 800 × 600 window in play, and UI Size Ideal taller than 1440.
+6. macOS before 26, and Windows 10.
+7. A Progression Tracker session on Windows.
+
+## Keeping this current
+
+Update this page in the same change when a change adds or removes a system or a way pictures arrive; changes which window sizes,
+full-screen modes or UI Size settings are read; or changes a reader's or plugin's limits on one system or from a browser (a
+capability's gaps that name Windows, a browser, a size or UI Size). Also update it when a test, recording or QA round first
+shows an untested row working or failing. Every mark links its evidence; a mark that loses its evidence becomes untested.
+
+
+[design]: design.md
+[displays]: displays.md
+[m0]: findings-m0.md
+[browser-findings]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/spec/browser-capture-findings.md
+[platform]: ../leafpeek/platform/__init__.py
+[contract]: ../tests/platform_contract/test_contract.py
+[t-browser]: ../tests/test_browser_recordings.py
+[t-replay]: ../tests/test_replay.py
+[t-sizes]: ../tests/test_sizes_recording.py
+[t-bar-rec]: ../tests/test_status_bar_recordings.py
+[t-bar]: ../tests/test_status_bar.py
+[t-mac-pixels]: ../tests/test_mac_capture_pixels.py
+[t-win-dpi]: ../tests/test_win_dpi.py
+[t-tracker]: ../tests/test_progression_tracker.py
+[q-tables]: work/2026-12-06-ship-complete-tables-of-the-game-s-items-and-maps-taken-in-bulk-from-a-comprehensive-source/qa/round-1.md
+[q-host]: work/2026-12-01-milestone-3-apps-and-the-host/2026-12-03-plugins-the-host-the-bridge-to-the-core-the-debugger-and-the-progression-tracker/qa/round-1.md
+[cap-local]: capabilities/frames/local-capture/tcw-capability.yaml
+[cap-push]: capabilities/frames/push/tcw-capability.yaml
+[cap-agent]: capabilities/frames/capture-agent/tcw-capability.yaml
+[cap-overlay]: capabilities/apps/overlay/tcw-capability.yaml
+[cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
+[cap-share]: capabilities/tools/browser-share/tcw-capability.yaml
+[cap-bar]: capabilities/reading/status-bar/tcw-capability.yaml
+[cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml
+[cap-shops]: capabilities/reading/shops/tcw-capability.yaml
+[cap-player-shops]: capabilities/reading/player-shops/tcw-capability.yaml
+[cap-descriptions]: capabilities/reading/item-descriptions/tcw-capability.yaml
+[cap-gains]: capabilities/helpers/gain-messages/tcw-capability.yaml
+[cap-minimap]: capabilities/reading/more-panels/tcw-capability.yaml
+[cap-learned]: capabilities/reading/learned-items/tcw-capability.yaml
+[cap-market]: capabilities/plugins/market-analyzer/tcw-capability.yaml
+[cap-tracker]: capabilities/plugins/progression-tracker/tcw-capability.yaml
+[w-tests]: work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
+[w-platform]: work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
+[w-agent]: work/2026-12-01-milestone-6-windows/2026-12-12-a-capture-agent-on-windows-feeds-an-engine-on-another-computer
+[w-bold12]: work/2026-12-01-milestone-6-windows/2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures
+[b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
+[b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
+[b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size
+[b-map]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing

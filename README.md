@@ -22,11 +22,21 @@ LeafPeek is early (version 0.0.1), and its interfaces may still change. Each fea
 
 ### Systems and screen size
 
-- **macOS** (tested with the game under CrossOver) and **Windows 10** version 2004 or newer. Linux has no capture.
-- The game's **UI Size** must be **Ideal** (any window size or full screen; 800 × 600 is untried), or **Default** with the
-  window at most 768 pixels tall. Larger Default sizes smooth the interface, which is not supported yet.
+- **Supported:** macOS 26 with the game under CrossOver, and Windows 11 with the game in its own full screen. Other macOS
+  versions, Windows 10, and the game in a window on Windows are untested.
+- **UI Size Ideal** on a Mac in a window of 1024 × 768, 1280 × 720, 1366 × 768, 1920 × 1080, 1920 × 1200 or 2560 × 1440,
+  and in full screen at 1024 × 768, 1280 × 720 or 1366 × 768; on Windows only full screen at 2560 × 1440 (a window there
+  is untested). 800 × 600 and anything taller than 1440 are untested. **UI Size Default** only on a Mac in a window of
+  1024 × 768, 1280 × 720 or 1366 × 768: taller windows and full screen smooth the interface, which is not supported yet.
+- **Not supported:** capturing the game on Linux (reading pictures pushed to LeafPeek on Linux is untested), Windows older
+  than 10 version 2004, and the overlay over exclusive full screen.
 - **On a Mac only one program at a time can take pictures of the game.** A second one (`leafpeek record` included) gets
   none, and the first may get none until the second ends. Several engines inside one program work.
+- A browser's screen sharing is supported only from Chrome on a Mac, and fewer readers work from it. Other browsers, and
+  any browser on Windows, are untested.
+
+[docs/compatibility.md](docs/compatibility.md) lists every setup tested so far and what is still untested, with the
+evidence for each.
 
 ### Not read yet
 
@@ -360,6 +370,8 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 ## Documentation
 
 - [docs/design.md](docs/design.md): the design, the rules, and every interface in full.
+- [docs/compatibility.md](docs/compatibility.md): what LeafPeek is known to work with — systems, browsers, window sizes and
+  UI Size — and what is untested.
 - [docs/plugins.md](docs/plugins.md): the overlay and settings window, settings, logs, and writing plugins.
 - [docs/displays.md](docs/displays.md): running without an overlay, web pages, and browser screen sharing.
 - [docs/recordings.md](docs/recordings.md): recordings, captures and debug pictures.
