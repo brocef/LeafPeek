@@ -3,7 +3,8 @@
 This item settles how plugins, their UI and the overlay fit the LeafPeek server, before the server's held parts are
 built. It is a design item: its own output is the changed design documents and three child items that carry the code.
 It rewrites the draft of 2026-12-08 (in Git history) into one design, following the owner's decisions of 2026-12-08
-and 2026-12-15 and the spec review of 2026-12-08 (answered in "Answers to the spec review").
+and 2026-12-15, the spec review of 2026-12-08 (answered in "Answers to the spec review"), and the review round of
+2026-12-15 (answered in "Review round answers, 2026-12-15").
 
 Words, as the one-name item fixed them: **plugin** (never "app"); **sign-in** for a player's place on a web server;
 **share** for the game's window being shared from a browser. "Session" is left to the Progression Tracker.
@@ -13,10 +14,10 @@ Words, as the one-name item fixed them: **plugin** (never "app"); **sign-in** fo
 | Capability | Change |
 |---|---|
 | `server/overlay-connection` (new) | As a player, I can run only the overlay on my computer and see my plugins, running on a LeafPeek server, drawn on the game. |
-| `apps/overlay` | changed: draws a server's view, and lines its drawings up with the game when the picture includes the title bar |
-| `apps/displays` | changed: the view says where the game sits in the picture; plugins no longer bring their own web page |
+| `apps/overlay` | changed: draws a server's view, and lines its drawings up with a browser's share of the game's window, in a window or in full screen |
+| `apps/displays` | changed: the view says what a browser share shows (a window, a whole screen or a tab); plugins no longer bring their own web page |
 | `host/process` | changed: the host process no longer answers requests for a plugin's page (`G`) |
-| Taxonomy | new `frame/game-area` (where the game's drawing sits inside a picture) and `overlay/overlay-pairing` (joining an overlay to a player's sign-in); changed `overlay` |
+| Taxonomy | new `frame/shared-surface` (what a browser share shows: a window, a whole screen or a tab) and `overlay/overlay-pairing` (joining an overlay to a player's sign-in); changed `overlay` |
 
 `apps/connect` ("write a plugin in any language") does not change: plugins stay programs beside the core.
 
@@ -47,7 +48,8 @@ Words, as the one-name item fixed them: **plugin** (never "app"); **sign-in** fo
 3. **The overlay is a client of the server.** A player signs in on the website, shares the game's window there, and
    runs the overlay on the same computer; the overlay draws every plugin's shapes and cards on the game and sends clicks
    and settings back. It takes no pictures. In the first version, on the Mac and on Windows.
-4. **Drawings line up** with the game whatever the share includes, because the view says where the game sits.
+4. **Drawings line up** with the game for a share of the game's window, in a window or in full screen, without guessing
+   from the picture's size. Any other share is said to the player, never guessed.
 5. **Every plugin is optional and kept apart**: its own process, its own folder per player, turned on or off per
    player. A plugin that fails is stopped and shown as a problem; the core and other plugins go on (as now,
    `docs/plugins.md`).
@@ -119,36 +121,90 @@ The host stays strict towards plugins (it refuses a drawing it cannot check), si
 
 ### Where the game sits in the picture
 
-- The view gains **`game_area`**: `[x, y, width, height]` in pixels of the picture, the part of the picture that is
-  the game's drawing.
-- The host works it out from the picture's size alone, by the rule the Mac already uses for its window list
-  (`leafpeek/platform/mac/windows.py:33-43`): for a scale `s` of 1 or 2, a picture whose width is one of the game's
-  sizes times `s`, and whose height is that size's height times `s` plus at most 40 times `s`, has the title bar on
-  top and the game below it. A picture that is exactly a game size is all game. Any other size gives `null`.
-- The overlay maps `game_area` onto the game window's drawing area. With `null` it maps the whole picture, as now,
-  and the dock shows a `warning` notice, "Drawings may not line up with this share".
-- The web app's share page uses the same field to warn before the player starts (server's pages, web redesign part 3).
-- Why the host and not the overlay: one rule, tested once in Python, that every display and the share page agree on;
-  and it needs nothing from the player's computer.
+The picture's size cannot say where the game is (design 5.1, "Some frames must not be read"). A full-screen game on a
+1920 x 1100 screen gives a 1920 x 1100 picture, which the Mac's title-bar rule (`leafpeek/platform/mac/windows.py:37-41`)
+would read as a 1920 x 1080 game under a 20-row title bar, with no warning. So nothing here guesses from the size. The
+overlay uses two facts it can trust instead.
+
+- **What was shared.** The share page reads `displaySurface` from its video track's settings, which Chrome sets for
+  every share: `window`, `monitor` (a whole screen) or `browser` (a tab). It passes it to the host when the share starts
+  (part A's plan chooses a host-process option or message). The view gains **`share`**: `{"surface": "window"}` and so
+  on, or `null` when the pictures do not come from a browser. The host refuses any other value and puts `null`.
+- **The game window's whole frame.** Chrome's picture of a window is the whole window, title bar included (2732 x 1592
+  for a window of 1366 x 796 points with a 28-point title bar, the 2026-12-08 test); in full screen the window is the
+  whole screen and has none. The system already gives the overlay the window's whole place before the title bar is taken
+  off: `kCGWindowBounds` on the Mac (`leafpeek/platform/mac/windows.py:47`), and the visible frame on Windows
+  (`DWMWA_EXTENDED_FRAME_BOUNDS`, `leafpeek/platform/win/windows.py:112-113`). `GameWindow` gains it as `frame`. Nothing
+  depends on whether there is a title bar or how tall it is.
+
+The overlay then places the picture as follows.
+
+| The view's `share` | What the overlay does |
+|---|---|
+| `null` (the platform layer's own capture, whose picture is exactly the drawing area) | maps the picture onto the drawing area, as now |
+| `window`, and the picture has the frame's shape | places the picture on the frame: a picture point (x, y) is at frame x + x × frame width ÷ picture width, and the same for y; its canvas covers the frame |
+| `window` with another shape, `monitor`, or `browser` | draws no shapes, keeps cards, and shows a `warning` notice |
+
+"The frame's shape" means picture width ÷ frame width and picture height ÷ frame height differ by at most 1%. The scale
+itself does not matter (1 or 2, or Chrome's own if it shrinks a large window). Full screen is not a special case: the
+frame and the picture are both the whole screen.
+
+The notices say what to do: "Share the game's window, not the whole screen" for `monitor`, "Share the game's window, not
+a tab" for `browser`, and "This share is not the game's window" for a shape that does not match. Drawings are hidden
+rather than stretched, for the reason of decision 11: a drawing in the wrong place marks the wrong thing.
+
+**When it could still be wrong.** Only if the player shares a different window that has exactly the game window's
+shape. Then the core reads nothing from the pictures (no status bar is found, so the view's `status_bar` is `null`), so
+plugins have nothing of the game to mark; and the server's share page tells the player it cannot see the game when
+`status_bar` stays `null` (the server's pages item).
+
+**Until the overlay layout child lands** (overlay redesign, "The new overlay layout: dock, cards, notices"), today's
+overlay has no dock. The warning is then added to the notice line today's overlay already draws beside its toolbar
+(`leafpeek/host/screen.py:269,312-314`), and moves into the dock with that child. So part A does not wait for it.
+
+Why on the overlay and not the host: only the overlay knows the game window's frame, and it can know it exactly; the host
+would have to guess from the size. The web app's share page uses `share` too, to warn before the player starts.
 
 ### The overlay as a client of the server
 
-**Pairing**, in the way a TV app is joined to an account (the OAuth "device" flow), so the overlay never needs the
-keyboard (`foundation.md` section 7, rule 4):
+**Pairing**, in the way a TV app is joined to an account (the OAuth "device" flow, RFC 8628), so the overlay never
+needs the keyboard (`foundation.md` section 7, rule 4):
 
-1. The overlay asks the server for a pairing; the server answers with a code of 8 letters and digits.
-2. The overlay shows the code in its settings window and opens `<server>/pair` in the player's browser.
-3. The signed-in player checks that the code matches and presses **Connect this overlay**.
-4. The overlay, asking every 5 seconds, receives a token for that account.
+1. The overlay asks the server for a pairing (no sign-in needed). The server makes two things and keeps them together
+   in one pairing record: a **code** of 8 letters and digits for people to read (from an alphabet without look-alikes
+   such as 0 and O), and a **pairing secret** of 32 random bytes that only the overlay receives. The server keeps only a
+   hash of the secret. Both last 10 minutes.
+2. The overlay shows the code in its settings window and opens `<server>/pair?code=<code>` in the player's browser. The
+   page reads the code from the address; a player who opened `/pair` by hand types it there.
+3. The page asks the player to sign in if needed, shows the code large beside "Check that your overlay shows this code"
+   and when the pairing was asked for ("20 seconds ago"), and the player presses **Connect this overlay**. That binds the
+   pairing to the signed-in account. A pairing can be bound once; a second account's press is refused.
+4. The overlay asks every 5 seconds, sending the **secret**, never the code. Once the pairing is bound, the server
+   issues the token, marks the pairing used and returns the token in one database transaction that changes the pairing
+   only if it is still bound and unused. So a token is issued at most once, and only to whoever holds the secret: the
+   code alone, seen over someone's shoulder or guessed, gets nothing.
 
-A code is valid once, for 10 minutes; the page refuses after 5 wrong codes in 10 minutes per account. The overlay keeps
-the token in its data folder and needs no pairing again.
+**Limits on asking and guessing.** Starting a pairing: 10 an hour from one network address. Asking for the token: once
+in 5 seconds per pairing (faster gets "slow down" and a longer wait, as RFC 8628 says), and 60 a minute from one network
+address for secrets the server does not know. Codes on `/pair`: 5 wrong in 10 minutes per account, and 100 wrong in 10
+minutes across all accounts, after which `/pair` refuses every code for 10 minutes. With 31 ^ 8 (about 850 thousand
+million) codes and a few live ones at a time, the server-wide limit keeps the chance of hitting a live code negligible.
 
-**The token** lets the overlay do only what a display does: receive the account's view, and send `click`, `turn`,
-`setting` (any the host accepts there; `local` ones are refused by the host, `docs/displays.md`) and `text_size`. It
-cannot open pages, kept pictures, logs or the account. The web app lists the account's overlays with when each last
-connected, and **Disconnect** revokes one. A token unused for 90 days expires. One overlay per account is connected at
-a time; a newer one replaces the older, as a second share does (epic decisions).
+The overlay keeps the token in its data folder, readable only by the player's own account, and needs no pairing again.
+
+**The token** lets the overlay do what a display does, and nothing else. It receives the account's views, without
+`data`: every plugin's cards and shapes, with the values they show (EXP, mesos, market figures), and the settings'
+values. It may send `click`, `turn` (starting and stopping plugins), `setting` (any the host accepts from a display;
+`local` ones are refused by the host, `docs/displays.md`) and `text_size`. Every other message type is refused: `input`
+(only the web app sends it), pictures, and anything unknown. It cannot open pages, kept pictures, logs, the account, or
+another account's anything. The web app lists the account's overlays with when each last connected, and **Disconnect**
+revokes one. A token unused for 90 days expires.
+
+**One overlay at a time.** A newer overlay that connects for the same account replaces the older, as a second share
+does (epic decisions). The server closes the older one's connection with a "replaced" reason; the older overlay then
+stops, shows "Replaced by another overlay" and a **Connect** button, and does not reconnect by itself. Only the player's
+press reconnects it (and then it replaces the other in turn). Its token is not revoked, since the player may use two
+computers. Reconnecting by itself happens only after a lost connection, never after "replaced".
 
 **The connection** is a WebSocket over HTTPS with a verified certificate; the overlay refuses plain `ws://` except to
 `127.0.0.1` (for tests and a server on the same computer). The server sends the view whenever the host process sends
@@ -191,8 +247,8 @@ items:
 
 | Part | What | Blocked by |
 |---|---|---|
-| A. The game's place in the picture | `game_area` in the view; the overlay maps it; the dock's warning | nothing |
-| B. No plugin pages | removing `web/index.html`, `Host.page()`, `G`, the interim frame; the log warning | web redesign parts 1 and 2 |
+| A. The game's place in the picture | `share` in the view; `GameWindow.frame`; the overlay places a window share on the frame; the warning (today's notice line until the dock) | nothing |
+| B. No plugin pages | removing `web/index.html`, `Host.page()`, `G`, the interim frame, and every test and document that uses them (the list is in B's request); the log warning | web redesign parts 1 and 2 |
 | C. The overlay connects to a server | pairing, the token, the WebSocket client and server end, the states above, displays ignoring unknown keys | A; the server's held part; the UI-parts child |
 
 Players' own plugins, if they come back, start from the review's alternative: a Web Worker in the player's own browser
@@ -200,19 +256,38 @@ tab, with no network, so the server never runs players' code (decision 1).
 
 ### Criteria the parts must meet
 
-- **A:** a host test gives 2732 x 1592 → `[0, 56, 2732, 1536]`; 1366 x 796 → `[0, 28, 1366, 768]`; 2560 x 1440 →
-  `[0, 0, 2560, 1440]`; 1000 x 1000 → `null`. An overlay test with a fake canvas, a 2732 x 1592 picture and a game
-  window whose 1366 x 768 drawing area is at (50, 128) on the screen, draws a box placed at picture (100, 156) at (50, 50)
-  of the drawing area, which is (100, 178) on the screen. On the owner's Mac (QA) the drawings line up with
-  Chrome's window share, windowed and in full screen.
-- **B:** `grep -rn '"web" / "index.html"\|def page' leafpeek/ --include=*.py` finds nothing; a host process sent `G` ends with
-  2 as for any unknown kind (`docs/displays.md`); a test plugin folder with `web/index.html` gives one warning line; the
-  Market Analyzer's search works on the web app (web redesign criterion 5).
-- **C:** tests of the server end: a code works once, expires after 10 minutes, and is refused after 5 wrong tries; a
-  token cannot fetch a page, kept pictures or logs (each answered 403); a revoked token is refused at once, on an open
-  connection too; a second overlay replaces the first. Tests of the overlay: unknown keys and part types are drawn as
-  said above; a dropped connection hides cards and shapes and shows the notice; `ws://` to another address is refused.
-  QA: the owner's story on the Mac and on Windows.
+- **A:** a host test gives `share` `{"surface": "window"}` when the share starts as a window, `null` without a
+  browser, and `null` with a log line for an unknown surface. Platform tests: `GameWindow.frame` is `kCGWindowBounds`
+  on the Mac and the visible frame on Windows. Overlay tests with a fake canvas:
+  - a 2732 x 1592 window share, frame at (50, 100) of 1366 x 796: a box at picture (100, 156) is drawn at screen (100, 178);
+  - full screen, frame (0, 0, 1920, 1100), with the drawing area as the title-bar rule misreads it (0, 20, 1920, 1080),
+    and a 1920 x 1100 picture: a box at picture (10, 10) is drawn at screen (10, 10);
+  - a 1920 x 1080 picture with that 1366 x 796 frame, and a `monitor` share: no shapes, a card still drawn, and the
+    notice;
+  - `share` `null`: as today (the existing tests unchanged).
+
+  On the owner's Mac (QA) the drawings line up with Chrome's window share, windowed and in full screen, and a share of
+  the whole screen shows the notice and no drawings.
+- **B:** behaviour and the removed interface, not spelling: `Host` has no `page` attribute; a host process sent `G` ends
+  with 2 as for any unknown kind (`docs/displays.md`), and the malformed-number tests now sent through `G` pass through
+  `M` instead; the shared web server serves no `/plugins/…` address (404) and its page has no `iframe`; a test plugin
+  folder with `web/index.html` gives exactly one warning line, and its panel is drawn from its parts; `leafpeek run
+  --page` and `leafpeek browser-app` both still serve the web app; the Market Analyzer's search works on the web app
+  (web redesign criterion 5).
+- **C:** tests of the server end:
+  - a code is bound once and expires after 10 minutes; a poll with the code but not the secret gets nothing; two polls
+    at once with the secret get one token between them; a second account's press on a bound code is refused;
+  - the per-account (5), server-wide (100) and per-address limits each refuse the next request;
+  - a token cannot fetch a page, kept pictures or logs (each 403); its messages `input`, a picture and an unknown type are
+    refused, and a `local` setting is refused by the host;
+  - account A's token receives only A's views, and its clicks reach only A's host process;
+  - a revoked token is refused at once, on an open connection too; a token unused for 90 days is refused (a clock set
+    ahead);
+  - a second overlay replaces the first, which receives "replaced" and does not reconnect.
+
+  Tests of the overlay: unknown keys and part types are drawn as said above; a dropped connection hides cards and shapes
+  and shows the notice; after "replaced" it waits for Connect; `ws://` to another address is refused. QA: the owner's
+  story on the Mac and on Windows.
 
 ## Decisions
 
@@ -225,7 +300,7 @@ From the owner (2026-12-08, in chat, after review round 1; and 2026-12-15):
 3. **No HTML from plugins.** This reverses, on purpose, the epic's "plugin authors' own pages are not affected"
    (2026-12-05) and design 12.5's approval of the Market Analyzer's page (2026-12-08).
 4. **Assume Chrome on Windows works** (2026-12-15): readable pictures, as on the Mac, with the game's place given by
-   `game_area`. The owner's `leafpeek browser-check` on Windows is a later check and blocks nothing.
+   the window's frame (part A). The owner's `leafpeek browser-check` on Windows is a later check and blocks nothing.
 
 Made here, each with its reason:
 
@@ -233,26 +308,40 @@ Made here, each with its reason:
    web app, the overlay and plugin authors. It also covers the review's finding 7 (coloured cells, second lines, buttons,
    several series, reference lines, suggestion buttons).
 6. **Every plugin's data is per player on a server.** Each player has their own host process and folder, so a plugin
-   cannot see another player's data. Pooling the Market Analyzer's scans needs its own consent and privacy design; it
-   stays with the stub "Keep the Market Analyzer's scans on the public server", which this decision answers for now.
+   cannot see another player's data. Pooling the Market Analyzer's scans needs its own consent and privacy design, so
+   it is a later item of its own; the stub "Keep the Market Analyzer's scans on the public server" carries it. (Decided
+   by the orchestrator on 2026-12-15: per player now, pooling later with a consent design.)
 7. **The web app runs on one computer too**, prebuilt and shipped in the Python package (web redesign, decision 1). This
    answers the draft's open question 1, and so `leafpeek run` keeps the Market Analyzer's search (review finding 8).
-8. **The view says where the game sits** (`game_area`), worked out by the host from the picture's size: see above.
+8. **The overlay places a window share on the game window's whole frame**, which the system gives it exactly, and the
+   view says only what kind of share it is (`share`). This replaces the draft's `game_area`, which the host worked out
+   from the picture's size and which a full-screen picture can fool (review round of 2026-12-15, finding 1).
 9. **Pairing by a code shown on the overlay and confirmed on the website**: no typing on the overlay, and the website,
    where the player is signed in, is the one that grants the token.
-10. **The overlay's token is a display's and nothing more**: a stolen token can at worst click the player's plugins.
+10. **The overlay's token is a display's and nothing more.** That is still a good deal: a stolen token can watch the
+    player's views (their plugins' cards and values) while a share runs, click their plugins' buttons, start and stop
+    their plugins and change their display settings. It cannot see pictures, logs, the account or other players, and
+    **Disconnect** ends it at once. So the token is kept readable only by the player, and pairing is bound to a secret
+    only the overlay holds.
 11. **Hide drawings while disconnected**: a drawing that no longer follows the game marks the wrong place.
 12. **Displays ignore what they do not know**, and the host stays strict: a downloaded overlay and a server are updated
     at different times (the comment of 2026-12-08 on `Drawing.of`).
 13. **Plugin pages go at once, with a log warning, not after a period of both**: the interfaces are version 0.x and
     may change without notice (design 1.3), and the only known plugin page is the Market Analyzer's, which moves first.
+14. **A replaced overlay stops until the player presses Connect**, so two overlays on one account never take turns
+    replacing each other.
+15. **This item completes before its children.** It is a design item; its children carry the code and are tracked on
+    their own. Its implement step removes the web-app child's blocker on this item, since part B, a child of this item,
+    waits for the web-app child.
 
 ## If the Windows check fails
 
 The owner's later `leafpeek browser-check` with Chrome on Windows may show unreadable pictures, black pictures with the
-overlay in front, or a frame the size rule does not recognise. Then:
+overlay in front, or a picture that is not the shape of the window's frame. Then:
 
-- **Size rule only** (borders on the sides or bottom): part A's rule grows to allow them; nothing else changes.
+- **Chrome's picture of a window is not the visible frame** (it includes invisible borders, or leaves something out):
+  the frame part A reads on Windows changes to what Chrome captures. Until then the shape check does not match, so the
+  overlay draws nothing and says so, rather than drawing in the wrong place.
 - **Black or unreadable pictures:** the "local overlay only" and "server only" ways are not offered on Windows. Windows
   players use the all-local install (Windows capture, milestone 6), and this spec is revisited for another route, such
   as the overlay sending pictures to the server, which is a non-goal now.
@@ -263,7 +352,7 @@ Part C's Windows QA scenario waits for the check either way.
 
 | Finding | Answer |
 |---|---|
-| 1. Alignment | `game_area` (part A) |
+| 1. Alignment | Part A (revised on 2026-12-15: the window's frame, not `game_area`) |
 | 2. Black pictures | None in 99 pictures on the Mac with the overlay in front (2026-12-08 test); Windows: decision 4 |
 | 3. Delay | Measured: one picture a second, set by the share page; "Delay" above |
 | 4. The overlay on Windows, and without Python | The overlay runs on Windows (milestone 6); without Python is the downloads item's |
@@ -273,6 +362,26 @@ Part C's Windows QA scenario waits for the check either way.
 | 8. Local search without `--page` | Decision 7 |
 | 9. Pairing details, and section 2 | "The overlay as a client of the server"; "Design section 2" |
 | 10. Market data, and old risks | Decision 6; Risks below |
+
+## Review round answers, 2026-12-15
+
+The Codex review of 2026-12-15 (verdict NOT DONE); every finding was accepted.
+
+| Finding | Where it is answered |
+|---|---|
+| 1. The picture's size cannot establish where the game is; full screen at 1920 x 1100 is misread | "Where the game sits in the picture" (no size rule: the share's kind and the window's frame); decision 8; part A's criteria; QA scenario 3 (revised QA plan) |
+| 2. Pairing: no secret binding the overlay's polling to the code; how `/pair` gets the code; one-step issue; limits beyond one account | "Pairing", steps 1 to 4, and "Limits on asking and guessing" |
+| 2. Decision 10's "at worst click" is wrong | Decision 10 rewritten; "The token" lists what it reaches |
+| 2. Two overlays could take turns replacing each other | "One overlay at a time"; decision 14 |
+| 2. No checks for other accounts, refused message types and the 90-day expiry | Part C's criteria |
+| 3. Part B's list misses tests, `docs/displays.md` rows, and the two programs that use the shared web server | Part B's criteria; B's request, "What goes, and what changes with it" |
+| 4. The web-app child and part B could wait on each other | Decision 15; plan step 4 removes the blocker; acceptance criterion 4 |
+| 5. Design section 2 | No defect |
+| 6. QA scenario 3 cannot pass with the size rule | Revised QA plan, scenario 3 |
+| 6. Part B's grep on `"web" / "index.html"` | Part B's criteria check behaviour and the removed interface |
+| 6. Part A promises a dock warning that does not exist yet | "Until the overlay layout child lands" (today's notice line) |
+| Separate: the server's held child still keeps `Host.page()` and removes `panel.html` | A comment on that item (2026-12-15) says B and the web-app child replace that request |
+| Separate: the Mac window list's title-bar rule has the same full-screen risk | Risks; a separate item, filed by the orchestrator |
 
 ## Acceptance criteria
 
@@ -284,7 +393,7 @@ For this item (the design); the parts' own are above.
    - 12.5 "The parts and where they run" names the three ways of deploying, the overlay connecting to a server, and
      this item.
    - Section 2 has the paragraph of "Design section 2" above.
-   - 12.8 says the overlay lines up a browser's picture by `game_area`.
+   - 12.8 says the overlay places a browser's window share on the game window's whole frame, by the view's `share`.
    - Open question 10 is marked answered, naming this item.
    - Section 19 has a dated line for the review of 2026-12-08.
 2. The epic's spec: its non-goals no longer exclude connecting the overlay to a server; its "Plugin pages" section says
@@ -292,7 +401,9 @@ For this item (the design); the parts' own are above.
    check; its decisions list records decisions 1 to 4 above.
 3. `docs/plugins.md` ("On a web page, and for other programs") and `docs/displays.md` ("On a web page") each say, in
    one or two sentences naming this item, that plugin pages are going and new plugins should use UI parts.
-4. Child items A, B and C exist under this item with the blockers in "The parts"; this item blocks nothing new.
+4. Child items A, B and C exist under this item with the blockers in "The parts"; this item blocks nothing new; the
+   web-app child is no longer blocked by this item (`tcw work show` on it lists its other blockers only). This item may
+   complete while its children are open (decision 15).
 5. `tcw validate` reports 0 errors, and `.venv/bin/pytest` passes.
 
 ## Risks
@@ -307,13 +418,21 @@ For this item (the design); the parts' own are above.
   from a browser.
 - **A server drives a program on the player's computer.** Kept narrow by the token (decision 10) and section 2's new
   paragraph; the overlay's WebSocket package is a new dependency, reviewed by a person.
+- **The Mac's window list guesses the title bar from the size** (`leafpeek/platform/mac/windows.py:37-41`), so a
+  full-screen game on a screen 1 to 40 points taller than a game size is taken to have a title bar, and the platform
+  layer's own capture would cut off its top. Part A does not depend on it (it uses the whole frame), but the guess is
+  wrong for native capture too: **a separate item**, "The Mac's window list tells a full-screen game window from one
+  with a title bar", to be filed by the orchestrator.
+- **A pairing link sent by someone else.** A player could be tricked into opening another person's `/pair` link and
+  connecting that person's overlay to their own account. The page shows the code and when it was asked for, and asks the
+  player to compare it with their overlay; the overlay list shows every connected overlay with Disconnect. RFC 8628
+  names the same risk.
 - **The level is not read from Chrome's pictures** today (epic comment of 2026-12-05), so the Progression Tracker counts
   no EXP from a browser until it is; that is the reading items', not this one's.
 
 ## Questions only the owner can answer
 
-1. **Pool the Market Analyzer's scans on the public server?** Decision 6 keeps each player's scans to themselves.
-   Pooling would make prices better for everyone, but needs players' consent and a privacy note. Recommended: per
-   player now; pooling as its own item when the public server runs.
-2. **The public server's address**, for the overlay download that is set up for it (downloads item). Nothing is built
+1. **The public server's address**, for the overlay download that is set up for it (downloads item). Nothing is built
    into the Python package either way.
+
+Pooling the Market Analyzer's scans is no longer a question here: decision 6.

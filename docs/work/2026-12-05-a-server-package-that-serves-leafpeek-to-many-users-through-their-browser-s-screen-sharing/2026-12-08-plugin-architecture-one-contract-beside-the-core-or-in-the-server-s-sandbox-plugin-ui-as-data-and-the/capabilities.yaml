@@ -7,7 +7,7 @@ changed:
 removed: []
 taxonomy:
   new:
-    - leafpeek.taxonomy/frame/game-area
+    - leafpeek.taxonomy/frame/shared-surface
     - leafpeek.taxonomy/overlay/overlay-pairing
   changed:
     - leafpeek.taxonomy/overlay
