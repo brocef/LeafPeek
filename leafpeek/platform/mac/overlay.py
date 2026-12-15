@@ -42,6 +42,25 @@ def measure(text: str, face: str, weight: int, points: float) -> float:
     return AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font(face, weight, points)}).width
 
 
+def text_widths(texts) -> list[float]:
+    """Each (text, face, weight, size)'s width at one point per pixel of the game's picture."""
+    return [measure(text, face, weight, size) for text, face, weight, size in texts]
+
+
+def sample_picture(shapes, size: tuple[int, int], scale: float):
+    """The shapes drawn by `OverlayView` into a picture in memory, no window: (height, width, 4) blue, green, red, alpha."""
+    import numpy as np
+
+    width, height = size
+    view = OverlayView.alloc().initWithFrame_(((0, 0), (width, height)))
+    view.shapes, view.scale = tuple(shapes), scale
+    bitmap = AppKit.NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
+        None, width, height, 8, 4, True, False, AppKit.NSDeviceRGBColorSpace, 0, 0)
+    view.cacheDisplayInRect_toBitmapImageRep_(view.bounds(), bitmap)  # the view is flipped: rows come out top to bottom
+    rows = np.frombuffer(bytes(bitmap.bitmapData()), np.uint8).reshape(height, bitmap.bytesPerRow())[:, :width * 4]
+    return rows.reshape(height, width, 4)[..., [2, 1, 0, 3]].copy()
+
+
 def _whole(length: float) -> int:
     return max(1, math.floor(length + 0.5))  # as Windows rounds a line's width: halves up, at least 1
 

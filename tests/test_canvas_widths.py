@@ -22,7 +22,7 @@ def kept() -> dict:
 
 def test_the_kept_file_holds_the_mac_s_widths_of_every_text_in_every_step():
     found = kept()
-    assert found["measured on"] == "darwin"
+    assert found["measured on"] == "mac"
     assert set(found["steps"]) == set(canvas_sample.WIDTH_STEPS) == {"body", "label", "chip", "title", "mono"}
     for step in found["steps"].values():
         assert set(step["widths"]) == set(canvas_sample.WIDTH_TEXTS) and all(width > 0 for width in step["widths"].values())
@@ -57,4 +57,5 @@ def test_the_sample_sheet_is_drawn_over_a_dark_and_a_light_ground(tmp_path):
     left, right = sheet[:, : sheet.shape[1] // 2, :3], sheet[:, sheet.shape[1] // 2:, :3]
     assert left.mean() < 80 < 160 < right.mean()  # dark, then light
     assert len({tuple(p) for p in left.reshape(-1, 3)[::7]}) > 20  # something is drawn on it
-    assert json.loads((tmp_path / "widths.json").read_text(encoding="utf-8"))["measured on"] == sys.platform
+    from leafpeek.platform import system_name
+    assert json.loads((tmp_path / "widths.json").read_text(encoding="utf-8"))["measured on"] == system_name()

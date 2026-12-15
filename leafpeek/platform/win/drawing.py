@@ -243,9 +243,7 @@ def _line(target: np.ndarray, shape: Line, scale: float, clip: Clip) -> None:
 # Rounded surfaces and dots
 
 CORNERS_KEPT = 256  # corner masks kept, by radius and inset; cleared when full
-SURFACES_KEPT = 256  # whole surface masks kept, by size, radii and inset; cleared when full
 _corners: dict[tuple[float, float], tuple[np.ndarray, np.ndarray] | None] = {}
-_surfaces: dict[tuple, np.ndarray] = {}
 
 
 def _corner(radius: float, inset: float) -> tuple[np.ndarray, np.ndarray] | None:
@@ -267,14 +265,14 @@ def _corner(radius: float, inset: float) -> tuple[np.ndarray, np.ndarray] | None
     return _corners[key]
 
 
-def _surface(width: int, height: int, radii: tuple[float, float, float, float], inset: float) -> np.ndarray:
+def _surface(width: int, height: int, radii: tuple[float, float, float, float], inset: float,
+             part: Clip | None = None) -> np.ndarray:
     """How much of each pixel of a width × height rectangle a rounded rectangle covers: the rectangle inset by `inset` on every
     side, its corners (top-left, top-right, bottom-right, bottom-left) rounded with `radii`, less the inset. Straight edges cover
-    exactly the part of a pixel inside them; corners by each pixel centre's distance to the arc."""
-    key = (width, height, radii, inset)
-    if key in _surfaces:
-        return _surfaces[key]
-    columns, rows = np.arange(width, dtype=np.float32), np.arange(height, dtype=np.float32)
+    exactly the part of a pixel inside them; corners by each pixel centre's distance to the arc. Only `part` of it (left, top,
+    right, bottom within the rectangle), or all of it."""
+    x0, y0, x1, y1 = part or (0, 0, width, height)
+    columns, rows = np.arange(x0, x1, dtype=np.float32), np.arange(y0, y1, dtype=np.float32)
     across = np.clip(np.minimum(columns + 1, width - inset) - np.maximum(columns, inset), 0.0, 1.0)
     down = np.clip(np.minimum(rows + 1, height - inset) - np.maximum(rows, inset), 0.0, 1.0)
     mask = np.outer(down, across).astype(np.float32)
@@ -285,13 +283,15 @@ def _surface(width: int, height: int, radii: tuple[float, float, float, float], 
         where, values = found
         size = where.shape[0]
         flip = (slice(None, None, -1) if corner in (2, 3) else slice(None), slice(None, None, -1) if corner in (1, 2) else slice(None))
-        rows_at = slice(height - size, height) if corner in (2, 3) else slice(0, size)
-        columns_at = slice(width - size, width) if corner in (1, 2) else slice(0, size)
-        region = mask[rows_at, columns_at]
-        region[where[flip]] = values[flip][where[flip]]
-    if len(_surfaces) >= SURFACES_KEPT:
-        _surfaces.clear()
-    _surfaces[key] = mask
+        where, values = where[flip], values[flip]
+        top = height - size if corner in (2, 3) else 0  # the corner's square within the rectangle
+        left = width - size if corner in (1, 2) else 0
+        a0, b0, a1, b1 = max(left, x0), max(top, y0), min(left + size, x1), min(top + size, y1)
+        if a0 >= a1 or b0 >= b1:
+            continue
+        region = mask[b0 - y0:b1 - y0, a0 - x0:a1 - x0]
+        inside = where[b0 - top:b1 - top, a0 - left:a1 - left]
+        region[inside] = values[b0 - top:b1 - top, a0 - left:a1 - left][inside]
     return mask
 
 
@@ -319,29 +319,31 @@ def _rounded(target: np.ndarray, shape: RoundedBox, scale: float, clip: Clip) ->
     bordered = shape.border is not None and shape.border_width > 0 and shape.border_opacity > 0
     inset = min(shape.border_width * scale, most) if bordered else 0.0
     corner = max(math.ceil(large), math.ceil(small), math.ceil(inset))
-    outer = _surface(width, height, radii, 0.0)
-    ring = np.maximum(outer - _surface(width, height, radii, inset), 0.0) if bordered else None
+
+    def ring(part: Clip | None = None) -> np.ndarray:
+        return np.maximum(_surface(width, height, radii, 0.0, part) - _surface(width, height, radii, inset, part), 0.0)
+
     if 2 * corner + 2 > min(width, height):  # small: the whole masks
         if shape.fill is not None and shape.opacity > 0:
-            _blend(target, left, top, outer, shape.fill, shape.opacity, clip)
-        if ring is not None:
-            _blend(target, left, top, ring, shape.border, shape.border_opacity, clip)
+            _blend(target, left, top, _surface(width, height, radii, 0.0), shape.fill, shape.opacity, clip)
+        if bordered:
+            _blend(target, left, top, ring(), shape.border, shape.border_opacity, clip)
         return
-    corners = [(0, 0), (width - corner, 0), (width - corner, height - corner), (0, height - corner)]
+    corners = [(x0, y0, x0 + corner, y0 + corner) for x0, y0 in ((0, 0), (width - corner, 0), (width - corner, height - corner),
+                                                                    (0, height - corner))]
     if shape.fill is not None and shape.opacity > 0:
-        for x0, y0 in corners:
-            _blend(target, left + x0, top + y0, outer[y0:y0 + corner, x0:x0 + corner], shape.fill, shape.opacity, clip)
+        for part in corners:
+            _blend(target, left + part[0], top + part[1], _surface(width, height, radii, 0.0, part), shape.fill, shape.opacity, clip)
         for x0, y0, x1, y1 in ((corner, 0, width - corner, corner), (0, corner, width, height - corner),
                                (corner, height - corner, width - corner, height)):
             _fill(target, (left + x0, top + y0, left + x1, top + y1), shape.fill, shape.opacity, clip)
-    if ring is None:
+    if not bordered:
         return
     edge = math.ceil(inset)  # at most `corner`, so the strips and the corners do not overlap
-    for x0, y0 in corners:
-        _blend(target, left + x0, top + y0, ring[y0:y0 + corner, x0:x0 + corner], shape.border, shape.border_opacity, clip)
-    for x0, y0, x1, y1 in ((corner, 0, width - corner, edge), (corner, height - edge, width - corner, height),
-                           (0, corner, edge, height - corner), (width - edge, corner, width, height - corner)):
-        _blend(target, left + x0, top + y0, ring[y0:y1, x0:x1], shape.border, shape.border_opacity, clip)
+    for part in (*corners, (corner, 0, width - corner, edge), (corner, height - edge, width - corner, height),
+                 (0, corner, edge, height - corner), (width - edge, corner, width, height - corner)):
+        if part[2] > part[0] and part[3] > part[1]:
+            _blend(target, left + part[0], top + part[1], ring(part), shape.border, shape.border_opacity, clip)
 
 
 def _dot_centre(shape: Dot, scale: float) -> tuple[float, float, float]:

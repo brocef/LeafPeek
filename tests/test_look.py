@@ -299,8 +299,26 @@ def test_text_reads_only_the_look_files():
         look.text("__init__.py")
 
 
-def test_nothing_reads_the_look_yet():
-    """Nothing visible changes in this part (spec, Non-goals): the overlay and the pages start using it in later parts."""
-    users = [path for path in (REPOSITORY / "leafpeek").rglob("*.py")
-             if "look" not in path.relative_to(REPOSITORY / "leafpeek").parts[:1] and "leafpeek.look" in path.read_text(encoding="utf-8")]
-    assert users == []
+# Who reads the look so far: the canvases, for font names and weights (overlay canvases item), and the sample sheet. A later part
+# that starts drawing with it adds its files here.
+READERS = {"platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py"}
+
+
+def test_only_the_canvases_read_the_look_yet():
+    """Nothing visible changes in the shared look's part (spec, Non-goals); the canvases read only fonts and weights from it, and
+    the overlay and the pages start drawing with it in later parts."""
+    import ast
+
+    def reads(path) -> bool:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import) and any(a.name.startswith("leafpeek.look") for a in node.names):
+                return True
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("leafpeek.look"):
+                return True
+            if isinstance(node, ast.ImportFrom) and node.module == "leafpeek" and any(a.name == "look" for a in node.names):
+                return True
+        return False
+
+    root = REPOSITORY / "leafpeek"
+    users = {path.relative_to(root).as_posix() for path in root.rglob("*.py") if "look" not in path.relative_to(root).parts[:1] and reads(path)}
+    assert users == READERS

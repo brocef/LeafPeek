@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
 
-from leafpeek import look
+from leafpeek import look, platform
+from leafpeek.frames import pictures
 from leafpeek.overlay import Box, Dot, Line, RoundedBox, Text
 
 COLUMN = 560  # each ground's width, in pixels of the game's picture
@@ -81,71 +81,28 @@ def shapes() -> list:
     return sheet(True, 0) + sheet(False, COLUMN)
 
 
+def _canvas():
+    found = platform.drawing_in_memory()
+    if found is None:
+        raise SystemExit("the sample sheet needs the Mac's or Windows' canvas")
+    return found
+
+
 def picture(scale: float) -> np.ndarray:
     """The sheet as (height, width, 4) blue, green, red, alpha, drawn by this system's canvas."""
-    width, height = round(2 * COLUMN * scale), round(HEIGHT * scale)
-    if sys.platform == "darwin":
-        return _mac(width, height, scale)
-    if sys.platform == "win32":
-        return _windows(width, height, scale)
-    raise SystemExit("the sample sheet needs the Mac's or Windows' canvas")
-
-
-def _mac(width: int, height: int, scale: float) -> np.ndarray:
-    import AppKit
-
-    from leafpeek.platform.mac.overlay import OverlayView
-
-    view = OverlayView.alloc().initWithFrame_(((0, 0), (width, height)))
-    view.shapes, view.scale = tuple(shapes()), scale
-    bitmap = AppKit.NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
-        None, width, height, 8, 4, True, False, AppKit.NSDeviceRGBColorSpace, 0, 0)
-    view.cacheDisplayInRect_toBitmapImageRep_(view.bounds(), bitmap)  # the view is flipped: rows come out top to bottom
-    rows = np.frombuffer(bytes(bitmap.bitmapData()), np.uint8).reshape(height, bitmap.bytesPerRow())[:, :width * 4]
-    return rows.reshape(height, width, 4)[..., [2, 1, 0, 3]].copy()
-
-
-def _windows(width: int, height: int, scale: float) -> np.ndarray:
-    from leafpeek.platform.win import _own_windows, drawing
-    from leafpeek.platform.win.overlay import GdiText
-
-    text = GdiText(_own_windows.gdi32(), _own_windows.structures())  # a drawing context in memory: no window
-    try:
-        return drawing.picture(shapes(), (width, height), scale, text.measure, text.coverage)
-    finally:
-        text.close()
+    return _canvas().sample_picture(shapes(), (round(2 * COLUMN * scale), round(HEIGHT * scale)), scale)
 
 
 def widths() -> dict:
     """Each fixed text's width per type step, in pixels of the game's picture at scale 1, as this system's canvas measures it."""
-    if sys.platform == "darwin":
-        from leafpeek.platform.mac import overlay
-
-        def measure(words: str, face: str, weight: int, size: float) -> float:
-            return overlay.measure(words, face, weight, size)
-    elif sys.platform == "win32":
-        from leafpeek.platform.win import _own_windows, drawing
-        from leafpeek.platform.win.overlay import GdiText
-
-        text = GdiText(_own_windows.gdi32(), _own_windows.structures())
-
-        def measure(words: str, face: str, weight: int, size: float) -> float:
-            return float(text.measure(words, drawing.font_for(face, weight), drawing.font_pixels(size, 1.0))[0])
-    else:
-        raise SystemExit("measuring needs the Mac's or Windows' canvas")
+    asked = [(words, look.step(name).face, look.step(name).weight, look.step(name).size) for name in WIDTH_STEPS for words in WIDTH_TEXTS]
+    found = iter(_canvas().text_widths(asked))
     steps = {}
     for name in WIDTH_STEPS:
         step = look.step(name)
         steps[name] = {"size": step.size, "face": step.face, "weight": step.weight,
-                       "widths": {words: round(measure(words, step.face, step.weight, step.size), 2) for words in WIDTH_TEXTS}}
-    return {"measured on": sys.platform, "steps": steps}
-
-
-def save(pixels: np.ndarray, path: Path) -> None:
-    import cv2
-
-    if not cv2.imwrite(str(path), pixels):
-        raise SystemExit(f"could not write {path}")
+                       "widths": {words: round(next(found), 2) for words in WIDTH_TEXTS}}
+    return {"measured on": platform.system_name(), "steps": steps}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -154,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scale", type=float, default=1.0, help="screen pixels per pixel of the game's picture")
     parser.add_argument("--widths", type=Path, help="also write the fixed texts' widths per type step to this .json file")
     given = parser.parse_args(argv)
-    save(picture(given.scale), given.picture)
+    pictures.write(given.picture, picture(given.scale))
     if given.widths is not None:
         given.widths.write_text(json.dumps(widths(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 0

@@ -298,6 +298,31 @@ class GdiText:
         self._dc = None
 
 
+def _memory_text() -> GdiText:
+    from leafpeek.platform.win import _own_windows
+
+    return GdiText(_own_windows.gdi32(), _own_windows.structures())  # a drawing context in memory: no window
+
+
+def text_widths(texts) -> list[float]:
+    """Each (text, face, weight, size)'s width as GDI measures it at one screen pixel per pixel of the game's picture."""
+    text = _memory_text()
+    try:
+        return [float(text.measure(words, drawing.font_for(face, weight), drawing.font_pixels(size, 1.0))[0])
+                for words, face, weight, size in texts]
+    finally:
+        text.close()
+
+
+def sample_picture(shapes, size: tuple[int, int], scale: float) -> np.ndarray:
+    """The shapes drawn by `drawing.picture` with GDI's text, in memory, no window."""
+    text = _memory_text()
+    try:
+        return drawing.picture(list(shapes), size, scale, text.measure, text.coverage)
+    finally:
+        text.close()
+
+
 class _Layer:
     """One of the two windows, with its bitmap and what it last showed."""
 
