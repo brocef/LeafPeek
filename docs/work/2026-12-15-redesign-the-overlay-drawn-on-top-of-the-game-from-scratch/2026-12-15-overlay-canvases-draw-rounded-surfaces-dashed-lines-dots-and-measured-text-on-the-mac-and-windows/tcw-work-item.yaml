@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: Overlay canvases draw rounded surfaces, dashed lines, dots and measured text
   on the Mac and Windows
-stage: request
+stage: plan
 priority: medium
 effort: high
 complexity: high
