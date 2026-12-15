@@ -8,6 +8,7 @@
   "changes": "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records with no name are left out. An item's category is taken from the first digit of its ID. Made with `leafpeek tables update` (docs/game-data.md).",
   "names": "The game's names are (c) Nexon. No licence here covers them.",
   "client_build": "02576acaad3c1500e01ac72bb0418b0f2f822b36",
+  "generation": "fee9af63346a64a473592ac6cc6299b3f78dca780643cebb4731779561ac4ba9",
   "files": {
    "items.json": {
     "sha256": "d4c60f2bc88f452427f7ac04c668e8bd8e91d4e317050a718114a755b9fbd059",

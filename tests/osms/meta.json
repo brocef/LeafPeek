@@ -5,9 +5,9 @@
  "data_updated_at": "2026-11-24T19:06:14Z",
  "files": {
   "items.json": {
-   "sha256": "783f5f3445d73b8b610a425f0829b0dd9169d0a929d6acdf244c1a90fe7cb13d",
-   "bytes": 1027,
-   "records": 6,
+   "sha256": "67f852ed61e7b2a9f78e2b06d2ec1bfc30db0170c83bdb2d014063b032fdbda4",
+   "bytes": 4772,
+   "records": 18,
    "updated_at": "2026-11-24T19:06:14Z"
   },
   "cash_shop.json": {

@@ -31,7 +31,7 @@ def _rewrite(folder: Path, name: str, records: list, records_in_meta: int | None
 
 
 def test_the_tables_keep_only_clean_facts():
-    items, maps = tables.build(FIXTURE)
+    items, maps, _ = tables.build(FIXTURE)
     by_id = {r["id"]: r for r in items["items"]}
     assert by_id[4000000]["name"] == "Blue Snail Shell" and by_id[5070000]["name"] == "Megaphone"
     assert by_id[1017057] == {"id": 1017057, "name": "Leaf", "category": "Equip", "sub_category": "Equipment", "cash": True}
@@ -80,11 +80,11 @@ def test_writing_twice_gives_the_same_bytes_and_reports_changes(tmp_path, capsys
     out = tmp_path / "tables"
     out.mkdir()
     first = tables.update(FIXTURE, out)
-    written = (out / "items.json").read_bytes(), (out / "maps.json").read_bytes()
+    written = tuple((out / name).read_bytes() for name in tables.WRITTEN)
     assert "added item 2000000: Red Potion" in first and "added map 100000000: Henesys" in first
     assert tables.update(FIXTURE, out) == []
-    assert ((out / "items.json").read_bytes(), (out / "maps.json").read_bytes()) == written
-    assert json.loads(written[0])["items"][0]["id"] == 1017057
+    assert tuple((out / name).read_bytes() for name in tables.WRITTEN) == written
+    assert json.loads(written[0])["items"][0]["id"] == 1002083  # sorted by ID: the fixture's hat comes first
 
     folder = _copy(tmp_path)
     records = json.loads((FIXTURE / "items.json").read_text(encoding="utf-8"))
@@ -120,7 +120,7 @@ def test_neither_table_changes_when_one_cannot_be_written(tmp_path, monkeypatch)
     out.mkdir()
     tables.update(FIXTURE, out)
     before = (out / "items.json").read_bytes(), (out / "maps.json").read_bytes()
-    items, maps = tables.build(FIXTURE)
+    items, maps, equipment = tables.build(FIXTURE)
     items["items"] = items["items"][:1]
     real = Path.write_text
 
@@ -132,5 +132,182 @@ def test_neither_table_changes_when_one_cannot_be_written(tmp_path, monkeypatch)
 
     monkeypatch.setattr(Path, "write_text", failing)
     with pytest.raises(OSError):
-        tables.write(items, maps, out)
-    assert ((out / "items.json").read_bytes(), (out / "maps.json").read_bytes()) == before and sorted(p.name for p in out.iterdir()) == ["items.json", "maps.json"]
+        tables.write(items, maps, equipment, out)
+    assert ((out / "items.json").read_bytes(), (out / "maps.json").read_bytes()) == before
+    assert sorted(p.name for p in out.iterdir()) == ["equipment.json", "items.json", "maps.json"]
+
+
+# The equipment-and-scrolls table (the scrolled-item price item: spec decision 3, criteria 1 and 2)
+
+
+def _records(folder: Path = FIXTURE) -> list:
+    return json.loads((folder / "items.json").read_text(encoding="utf-8"))
+
+
+def _changed(tmp_path: Path, change) -> Path:
+    """A copy of the fixture with one record of items.json changed by `change(records)`."""
+    folder = _copy(tmp_path)
+    records = _records()
+    change(records)
+    _rewrite(folder, "items.json", records)
+    return folder
+
+
+def _record(records: list, item_id: int) -> dict:
+    return next(r for r in records if r["id"] == item_id)
+
+
+def test_the_equipment_table_keeps_stats_slots_and_scroll_effects():
+    _, _, equipment = tables.build(FIXTURE)
+    assert set(equipment) == {"about", "equipment", "scrolls"}
+    by_id = {r["id"]: r for r in equipment["equipment"]}
+    assert by_id[1051014] == {"id": 1051014, "name": "Blue Avenger", "gender": "F", "slots": 10, "stats": {"DEX": 6, "Weapon Def.": 83, "MaxMP": 5}}
+    assert by_id[1032011]["gender"] is None and by_id[1041078]["gender"] == "F"
+    assert by_id[1302000] == {"id": 1302000, "name": "Sword", "gender": None, "slots": None, "stats": {}}
+    scrolls = {r["id"]: r for r in equipment["scrolls"]}
+    assert scrolls[2040510] == {"id": 2040510, "name": "Overall Armor DEX Scroll: Greater", "kind": 105, "tier": "Greater",
+                                "success": 0.1, "destroy": 0, "adds": {"DEX": 3}}
+    assert scrolls[2040511]["destroy"] == 0.5 and scrolls[2040511]["adds"] == {"DEX": 4}
+    assert scrolls[2040521]["adds"] == {"DEX": 1} and scrolls[2048000]["kind"] == 180  # accountSharable is no effect; pet equipment
+    assert all(set(r) == {"id", "name", "gender", "slots", "stats"} for r in equipment["equipment"])
+    assert all(set(r) == {"id", "name", "kind", "tier", "success", "destroy", "adds"} for r in equipment["scrolls"])
+    assert equipment["about"]["files"].keys() == {"items.json"} and "CC BY 4.0" in equipment["about"]["credit"]
+
+
+def _no_scroll_block(records):
+    del _record(records, 2040510)["scroll"]
+
+
+def _stray_scroll_block(records):
+    _record(records, 1051014)["scroll"] = dict(_record(records, 2040510)["scroll"])
+
+
+def _unknown_effect(records):
+    _record(records, 2040510)["scroll"]["stats"]["incHealing"] = 1
+
+
+def _unknown_stat(records):
+    _record(records, 1051014)["stats"]["incHealing"] = 1
+
+
+def _success(value):
+    return lambda records: _record(records, 2040510)["scroll"].update(success_rate=value)
+
+
+def _destroy(value):
+    return lambda records: _record(records, 2040511)["scroll"].update(destroy_rate=value)
+
+
+def _effect(value):
+    return lambda records: _record(records, 2040510)["scroll"]["stats"].update(incDEX=value)
+
+
+def _slots(value):
+    return lambda records: _record(records, 1051014)["stats"].update(tuc=value)
+
+
+def _standard(value):
+    return lambda records: _record(records, 1051014)["stats"].update(incDEX=value)
+
+
+def _no_equipment_for_kind(records):
+    copy = json.loads(json.dumps(_record(records, 2040000)))
+    copy["id"], copy["name"] = 2041000, "Cape Accuracy Scroll: Lesser"  # kind 110, and the fixture has no cape
+    records.insert(0, copy)
+
+
+def _same_name_other_effect(records):
+    _record(records, 2040521)["scroll"]["stats"]["incDEX"] = 2
+
+
+@pytest.mark.parametrize("change, named", [
+    (_no_scroll_block, "2040510"), (_stray_scroll_block, "1051014"), (_unknown_effect, "incHealing"), (_unknown_stat, "incHealing"),
+    (_success(0), "success_rate 0"), (_success(101), "success_rate 101"), (_success(10.5), "success_rate 10.5"),
+    (_destroy(-1), "destroy_rate -1"), (_destroy(101), "destroy_rate 101"), (_effect(0), "2040510"), (_effect(-3), "2040510"),
+    (_slots(-1), "tuc -1"), (_slots(2.5), "tuc 2.5"), (_standard(6.5), "incDEX 6.5"), (_standard("six"), "incDEX 'six'"),
+    (_no_equipment_for_kind, "2041000"), (_same_name_other_effect, "2040521")])
+def test_the_update_refuses_what_it_does_not_expect_and_writes_nothing(tmp_path, change, named):
+    out = tmp_path / "tables"
+    out.mkdir()
+    tables.update(FIXTURE, out)
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    folder = _changed(tmp_path, change)
+    with pytest.raises(ValueError, match=named):
+        tables.update(folder, out)
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before  # all three unchanged, and no .new file left
+
+
+def test_a_standard_stat_written_as_text_is_taken_as_its_number(tmp_path):
+    _, _, equipment = tables.build(_changed(tmp_path, _standard("6")))
+    assert next(r for r in equipment["equipment"] if r["id"] == 1051014)["stats"]["DEX"] == 6
+
+
+def test_the_three_tables_carry_one_generation_that_changes_with_any_file(tmp_path):
+    made = {doc["about"]["generation"] for doc in tables.build(FIXTURE)}
+    assert len(made) == 1
+    first = made.pop()
+    assert {doc["about"]["generation"] for doc in tables.build(_copy(tmp_path / "again"))} == {first}
+    seen = {first}
+    for name in ("items.json", "maps.json", "cash_shop.json", "meta.json"):
+        folder = _copy(tmp_path / name)
+        if name == "meta.json":
+            meta = json.loads((folder / name).read_text(encoding="utf-8"))
+            meta["data_updated_at"] = "2026-12-14T00:00:00Z"
+            (folder / name).write_text(json.dumps(meta), encoding="utf-8")
+        else:
+            _rewrite(folder, name, json.loads((folder / name).read_text(encoding="utf-8")))  # the same records, other bytes
+        found = {doc["about"]["generation"] for doc in tables.build(folder)}
+        assert len(found) == 1 and not found & seen, name
+        seen |= found
+
+
+def _tables(tmp_path: Path) -> Path:
+    out = tmp_path / "tables"
+    out.mkdir()
+    tables.update(FIXTURE, out)
+    return out
+
+
+def test_tables_of_one_run_pass_the_check(tmp_path):
+    from leafpeek.tables import check_generation
+
+    check_generation(_tables(tmp_path))
+
+
+def test_a_failure_between_two_moves_leaves_tables_the_loaders_refuse(tmp_path, monkeypatch):
+    from leafpeek.tables import check_generation
+
+    out = _tables(tmp_path)
+    folder = _changed(tmp_path, lambda records: _record(records, 1051014)["stats"].update(tuc=9))
+    real, moved = Path.replace, []
+
+    def failing(path, target):
+        if path.name == "equipment.json.new":
+            raise OSError("the process was stopped")
+        moved.append(path.name)
+        return real(path, target)
+
+    monkeypatch.setattr(Path, "replace", failing)
+    with pytest.raises(OSError):
+        tables.update(folder, out)
+    assert moved == ["items.json.new", "maps.json.new"] and not list(out.glob("*.new"))
+    with pytest.raises(ValueError) as refused:
+        check_generation(out)
+    ids = {json.loads((out / name).read_text(encoding="utf-8"))["about"]["generation"] for name in tables.WRITTEN}
+    assert len(ids) == 2 and all(i in str(refused.value) for i in ids)
+
+
+@pytest.mark.parametrize("name", ["maps.json", "equipment.json"])
+def test_a_table_of_another_generation_or_none_is_refused(tmp_path, name):
+    from leafpeek.tables import check_generation
+
+    out = _tables(tmp_path)
+    doc = json.loads((out / name).read_text(encoding="utf-8"))
+    doc["about"]["generation"] = "another"
+    (out / name).write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"{name} another"):
+        check_generation(out)
+    del doc["about"]["generation"]
+    (out / name).write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"{name} none"):
+        check_generation(out)

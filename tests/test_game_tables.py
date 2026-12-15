@@ -152,3 +152,66 @@ def test_only_the_game_s_own_tops_bottoms_and_overalls_have_a_gender():
     changing the test."""
     kinds = {(r["sub_category"], r["cash"]) for r in _items_doc()["items"] if items.gender(r["id"])}
     assert kinds == {("Top", False), ("Bottom", False), ("Overall", False)}
+
+
+# The equipment-and-scrolls table (the scrolled-item price item: spec decision 3, criteria 1 and 3)
+
+
+def test_the_equipment_table_holds_the_blue_avenger_and_its_scrolls():
+    from leafpeek.tables import equipment
+
+    doc = _doc("equipment.json")
+    by_id = {r["id"]: r for r in doc["equipment"]}
+    assert by_id[1051014] == {"id": 1051014, "name": "Blue Avenger", "gender": "F", "slots": 10, "stats": {"DEX": 6, "Weapon Def.": 83, "MaxMP": 5}}
+    scrolls = {r["id"]: r for r in doc["scrolls"]}
+    assert (scrolls[2040510]["kind"], scrolls[2040510]["success"], scrolls[2040510]["destroy"], scrolls[2040510]["adds"]) == (105, 0.1, 0, {"DEX": 3})
+    assert (scrolls[2040511]["destroy"], scrolls[2040511]["adds"]) == (0.5, {"DEX": 4})
+    assert len(doc["equipment"]) == 1240 and len(doc["scrolls"]) == 218
+    kinds = {r["id"] // 10000 for r in doc["equipment"]}
+    assert all(r["kind"] in kinds for r in doc["scrolls"] if r["kind"] != 180)
+    assert {r["success"] for r in doc["scrolls"]} == {0.1, 0.6, 1.0} and {r["destroy"] for r in doc["scrolls"]} == {0, 0.5}
+    assert [s.name for s in equipment.scrolls_for(105) if "DEX" in s.adds] == [
+        "Overall Armor DEX Scroll: Lesser", "Overall Armor DEX Scroll: Intermediate", "Overall Armor DEX Scroll: Greater", "Overall Armor DEX Scroll: Chaos"]
+
+
+def test_the_three_generated_tables_are_of_one_run():
+    from leafpeek.tables import GENERATED, check_generation, generations
+
+    check_generation()
+    found = generations(TABLES)
+    assert set(found) == set(GENERATED) and len(set(found.values())) == 1 and None not in found.values()
+
+
+def test_every_pinned_equipment_description_fits_the_table():
+    """Criterion 3: for every equipment description the descriptions tests pin, total - added is the table's standard for each
+    stat, and a clean one's enhancements are the table's slots."""
+    from leafpeek.tables import equipment
+    from tests.test_descriptions import SEEN
+
+    for name, improved, seen in SEEN.values():
+        found = equipment.of(name, None, equipment.kind_of_type(seen.type))
+        assert len(found) == 1, name
+        record = found[0]
+        assert {s.name: s.total - s.added for s in seen.stats} == {s.name: record.stats.get(s.name, 0) for s in seen.stats}, name
+        assert set(record.stats) <= {s.name for s in seen.stats}, name
+        if improved == 0:
+            assert seen.enhancements == record.slots, name
+        else:
+            assert improved + seen.enhancements <= record.slots, name
+
+
+def test_blue_moon_is_two_items_until_its_type_is_known():
+    from leafpeek.tables import equipment
+
+    both = equipment.of("Blue Moon")
+    assert sorted(e.id for e in both) == [1032011, 1041078] and not both[0].same_build(both[1])
+    assert [e.id for e in equipment.of("Blue Moon", None, equipment.kind_of_type("Earrings"))] == [1032011]
+
+
+def test_every_description_type_has_a_kind_with_equipment():
+    from leafpeek.builtin import descriptions
+    from leafpeek.tables import equipment
+
+    assert set(equipment.TYPE_KINDS) == descriptions.TYPES
+    kinds = {r["id"] // 10000 for r in _doc("equipment.json")["equipment"]}
+    assert set(equipment.TYPE_KINDS.values()) <= kinds

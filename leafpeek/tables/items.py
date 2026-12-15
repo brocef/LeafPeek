@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from leafpeek.frames import pictures
+from leafpeek.tables import check_generation
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class _Index:
 
 @cache
 def _index() -> _Index:
+    check_generation()
     groups: dict[tuple[str, str], list[dict]] = {}
     for record in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"]:
         groups.setdefault((record["name"], record["category"]), []).append(record)

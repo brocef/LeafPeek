@@ -1,8 +1,13 @@
-"""`leafpeek tables update`: brings the tables of the game's items and maps up to date from OSMS Data Explorer
-(docs/game-data.md). A developer runs it; LeafPeek never fetches anything while it reads the game (design section 11).
+"""`leafpeek tables update`: brings the tables of the game's items, maps, and equipment and scrolls up to date from OSMS Data
+Explorer (docs/game-data.md). A developer runs it; LeafPeek never fetches anything while it reads the game (design section 11).
 
-Only facts are kept: IDs, names, categories, streets and regions. Descriptions, stats, prices, pictures and links are
-left out. The meowdb link table (`meowdb.json`) is never touched here.
+Only facts are kept: IDs, names, categories, streets and regions; and, in their own table (`equipment.json`), each piece of
+equipment's gender, standard stats and slot count, and each equipment scroll's effect, success and destroy rates. Descriptions,
+prices, pictures and links are left out. The meowdb link table (`meowdb.json`) is never touched here.
+
+The three tables one run writes carry one generation id, made from every OSMS file the run reads, and `leafpeek.tables` refuses
+to use them unless all three have the same one: three files cannot be replaced at once, so a run stopped between two moves
+leaves tables that do not belong together (the scrolled-item price item's spec, decision 3).
 """
 
 from __future__ import annotations
@@ -10,11 +15,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import tempfile
 import urllib.request
 from pathlib import Path
 
 SOURCE = "https://osmsdataexplorer.com/data/api/v1/"
+# Every OSMS file the update reads besides meta.json. A file the builder comes to read must be added here, so that it is checked
+# against meta.json and joins the generation id (`generation`).
 FILES = ("items.json", "cash_shop.json", "maps.json")
 NEEDED = {  # each field the tables use, and its type in OSMS's files (a name may be null)
     "items.json": {"id": int, "name": (str, type(None)), "category": str, "sub_category": (str, type(None))},
@@ -35,7 +43,42 @@ ABOUT = {
                "digit of its ID. Made with `leafpeek tables update` (docs/game-data.md).",
     "names": "The game's names are (c) Nexon. No licence here covers them.",
 }
+EQUIPMENT_CHANGES = ("Only equipment's IDs, names, genders, slot counts (OSMS's tuc) and standard stats, and equipment scrolls' IDs, "
+                     "names, tiers, success and destroy rates and effects are kept, from items.json. Stats are named as the game's "
+                     "descriptions name them, and stats of 0 are left out. A scroll's kind is its ID without its last two digits, "
+                     "less 20300: the first three digits of the IDs of the equipment it is for. Names have spaces and line breaks at "
+                     "their ends removed, and records with no name are left out. Made with `leafpeek tables update` (docs/game-data.md).")
 TABLES = Path(__file__).resolve().parent.parent / "tables"
+# The tables one run writes, in the order they are moved into place
+WRITTEN = ("items.json", "maps.json", "equipment.json")
+
+# OSMS's stat keys, as the game's item descriptions name them. Seen in descriptions: all but Speed and Jump (tests of the
+# descriptions reader, and the owner's Mac captures of 2026-12-14, which showed "Critical Rate" and "Critical Damage" written in
+# full). Speed and Jump are the scrolls' own wording; a wrong name there can only fail to match a description, which gives no
+# verdict, never a wrong one.
+STAT_NAMES = {"incSTR": "STR", "incDEX": "DEX", "incINT": "INT", "incLUK": "LUK", "incMHP": "MaxHP", "incMMP": "MaxMP",
+              "incWAT": "Weapon Attack", "incPDD": "Weapon Def.", "incMDD": "Magic Def.", "incACC": "Accuracy", "incEVA": "Evasion",
+              "incMAD": "Magic Attack", "incCRT": "Critical Rate", "incCRD": "Critical Damage", "incSpeed": "Speed", "incJump": "Jump"}
+# Keys known not to be stats a description shows; any other key stops the update, so a new kind of stat is seen. Every key
+# beginning with "req" is a requirement.
+NOT_STATS = frozenset({"tuc", "attackSpeed", "knockback", "recovery"})
+NOT_EFFECTS = frozenset({"accountSharable"})
+PET_EQUIPMENT = 180  # the one kind of scroll with no equipment in OSMS's items.json
+
+
+def kind(scroll_id: int) -> int:
+    """The first three digits of the IDs of the equipment an equipment scroll is for: 2040508 (an overall's) gives 105."""
+    return scroll_id // 100 - 20300
+
+
+def is_equipment_scroll(item_id: int) -> bool:
+    return item_id // 10000 == 204
+
+
+def generation(files: dict[str, bytes]) -> str:
+    """The id of one set of OSMS files: the sha256 of the lines "<name> <sha256 of its bytes>", one per file, by name."""
+    lines = "".join(f"{name} {hashlib.sha256(files[name]).hexdigest()}\n" for name in sorted(files))
+    return hashlib.sha256(lines.encode()).hexdigest()
 
 
 def check(folder: Path) -> dict:
@@ -72,10 +115,86 @@ def _category(item_id: int, name: str) -> str:
     return category
 
 
-def build(folder: Path) -> tuple[dict, dict]:
-    """The items and maps tables, from OSMS's files in `folder`, checked first."""
+def _whole(value, low: int | None = None, high: int | None = None) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and (low is None or value >= low) and (high is None or value <= high)
+
+
+def _stats(found: dict, allowed: frozenset[str], where: str) -> dict[str, int]:
+    """The stats among `found` under the descriptions' names, with those of 0 left out. A key that is neither a stat nor known
+    not to be one, or a stat that is not a whole number, raises ValueError naming `where`. A whole number written as text is
+    taken as that number: OSMS's file of 2026-12-09 has one, Ribboned Pig Headband's incPDD "26"."""
+    stats = {}
+    for key, value in found.items():
+        if key in STAT_NAMES:
+            if isinstance(value, str) and re.fullmatch(r"-?[0-9]+", value):
+                value = int(value)
+            if not _whole(value):
+                raise ValueError(f"{where} has {key} {value!r}, not a whole number")
+            if value:
+                stats[STAT_NAMES[key]] = value
+        elif key not in allowed and not (allowed is NOT_STATS and key.startswith("req")):
+            raise ValueError(f"{where} has {key}, which is not a stat known here")
+    return stats
+
+
+def _equipment(records: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Every piece of equipment and every equipment scroll in OSMS's items.json, checked (decision 3 of the scrolled-item
+    price item's spec): anything not as expected raises ValueError naming the record."""
+    equipment, scrolls = {}, {}
+    for record in records:
+        item_id, name = int(record["id"]), _clean(record["name"])
+        where = f"item {item_id} ({name or 'no name'})"
+        scroll = record.get("scroll")
+        if is_equipment_scroll(item_id) != isinstance(scroll, dict):
+            raise ValueError(f"{where} has an equipment scroll's ID and no scroll block" if is_equipment_scroll(item_id)
+                             else f"{where} has a scroll block without an equipment scroll's ID")
+        if not name:
+            continue
+        if record["category"] == "Equipment":
+            stats = record.get("stats") or {}
+            if not isinstance(stats, dict):
+                raise ValueError(f"{where} has stats that are not a record")
+            slots = stats.get("tuc")
+            if slots is not None and not _whole(slots, 0):
+                raise ValueError(f"{where} has tuc {slots!r}, not a whole number from 0 up")
+            gender = {"female": "F", "male": "M"}.get(record.get("gender") or "")
+            equipment[item_id] = {"id": item_id, "name": name, "gender": gender, "slots": slots, "stats": _stats(stats, NOT_STATS, where)}
+        if scroll is not None:
+            success, destroy, effects = scroll.get("success_rate"), scroll.get("destroy_rate"), scroll.get("stats")
+            if not _whole(success, 1, 100):
+                raise ValueError(f"{where} has success_rate {success!r}, not a whole number from 1 to 100")
+            if destroy is not None and not _whole(destroy, 0, 100):
+                raise ValueError(f"{where} has destroy_rate {destroy!r}, not a whole number from 0 to 100")
+            if not isinstance(effects, dict):
+                raise ValueError(f"{where} has a scroll block without its stats")
+            adds = _stats(effects, NOT_EFFECTS, where)
+            if not adds or any(amount <= 0 for amount in adds.values()):
+                raise ValueError(f"{where} has an effect that is not a whole number above 0")
+            scrolls[item_id] = {"id": item_id, "name": name, "kind": kind(item_id), "tier": scroll.get("tier"),
+                                "success": success / 100, "destroy": (destroy or 0) / 100, "adds": adds}
+    kinds = {item_id // 10000 for item_id in equipment}
+    by_name: dict[str, dict] = {}
+    for scroll in scrolls.values():
+        if scroll["kind"] not in kinds and scroll["kind"] != PET_EQUIPMENT:
+            raise ValueError(f"item {scroll['id']} ({scroll['name']}) is a scroll for kind {scroll['kind']}, and no equipment has it")
+        same = by_name.setdefault(scroll["name"], scroll)
+        if any(same[k] != scroll[k] for k in ("kind", "success", "destroy", "adds")):
+            raise ValueError(f"items {same['id']} and {scroll['id']} are both {scroll['name']}, with different effects")
+    return [equipment[i] for i in sorted(equipment)], [scrolls[i] for i in sorted(scrolls)]
+
+
+def build(folder: Path) -> tuple[dict, dict, dict]:
+    """The items, maps and equipment tables, from OSMS's files in `folder`, checked first. All three carry the generation id
+    of the files read."""
     meta = check(folder)
-    files = {name: json.loads((folder / name).read_text(encoding="utf-8")) for name in FILES}
+    raw = {name: (folder / name).read_bytes() for name in ("meta.json", *FILES)}
+    if json.loads(raw["meta.json"]) != meta:  # the file changed between the check and this read
+        raise ValueError("meta.json changed while it was read")
+    for name in FILES:
+        if hashlib.sha256(raw[name]).hexdigest() != meta["files"][name]["sha256"]:
+            raise ValueError(f"{name} does not match the sha256 in meta.json")
+    made = generation(raw)
+    files = {name: json.loads(raw[name]) for name in FILES}
     found, left_out = {}, {}
     for name, key, sub, cash in (("items.json", "id", "sub_category", False), ("cash_shop.json", "item_id", "category", True)):
         for record in files[name]:
@@ -96,25 +215,36 @@ def build(folder: Path) -> tuple[dict, dict]:
             raise ValueError(f"map {map_id} is in OSMS's files twice")
         maps[map_id] = {"id": map_id, "name": map_name, "street": _clean(record["street_name"]), "region": _clean(record["region"]), "town": bool(record["is_town"])}
 
-    def about(names: tuple[str, ...]) -> dict:
-        return ABOUT | {"client_build": meta.get("client_build", ""),
-                        "files": {n: {k: meta["files"][n][k] for k in ("sha256", "records", "updated_at")} | {"left_out": left_out.get(n, 0)} for n in names}}
+    equipment, scrolls = _equipment(files["items.json"])
+
+    def about(names: tuple[str, ...], **changed: str) -> dict:
+        return ABOUT | changed | {"client_build": meta.get("client_build", ""), "generation": made,
+                                  "files": {n: {k: meta["files"][n][k] for k in ("sha256", "records", "updated_at")} | {"left_out": left_out.get(n, 0)} for n in names}}
 
     return ({"about": about(("items.json", "cash_shop.json")), "items": [found[i] for i in sorted(found)]},
-            {"about": about(("maps.json",)), "maps": [maps[i] for i in sorted(maps)]})
+            {"about": about(("maps.json",)), "maps": [maps[i] for i in sorted(maps)]},
+            {"about": about(("items.json",), changes=EQUIPMENT_CHANGES), "equipment": equipment, "scrolls": scrolls})
+
+
+def _lists(doc: dict) -> list[str]:
+    return [key for key in doc if key != "about"]
 
 
 def text(doc: dict) -> str:
     """A table as written: the about block, then one record per line, so that a change shows as a few changed lines."""
-    key = "items" if "items" in doc else "maps"
     about = json.dumps(doc["about"], indent=1, ensure_ascii=False).replace("\n", "\n ")
-    records = ",\n".join("  " + json.dumps(record, ensure_ascii=False) for record in doc[key])
-    return f'{{\n "about": {about},\n "{key}": [\n{records}\n ]\n}}\n'
+    parts = [f' "about": {about}']
+    for key in _lists(doc):
+        records = ",\n".join("  " + json.dumps(record, ensure_ascii=False) for record in doc[key])
+        parts.append(f' "{key}": [\n{records}\n ]')
+    return "{\n" + ",\n".join(parts) + "\n}\n"
 
 
-def write(items: dict, maps: dict, into: Path, items_name: str = "items.json") -> None:
-    """Both tables, or neither: each is written beside its place first, and both are moved in only once both are written."""
-    written = [(into / f"{name}.new", into / name, doc) for name, doc in ((items_name, items), ("maps.json", maps))]
+def write(items: dict, maps: dict, equipment: dict, into: Path, items_name: str = "items.json") -> None:
+    """The three tables: each is written beside its place first, and they are moved in, in the order of `WRITTEN`, only once
+    all three are written, so a failure while writing leaves the tables as they were. A failure between two moves is not
+    undone (no file system replaces three files as one); the generation id makes the loaders refuse the mix."""
+    written = [(into / f"{name}.new", into / name, doc) for name, doc in ((items_name, items), ("maps.json", maps), ("equipment.json", equipment))]
     try:
         for new, _, doc in written:
             new.write_text(text(doc), encoding="utf-8", newline="\n")
@@ -125,14 +255,23 @@ def write(items: dict, maps: dict, into: Path, items_name: str = "items.json") -
             new.unlink(missing_ok=True)
 
 
+SINGULAR = {"items": "item", "maps": "map", "equipment": "equipment", "scrolls": "scroll"}
+
+
 def changes(old: dict | None, new: dict) -> list[str]:
-    """The IDs added and removed, and the names changed, between two versions of a table."""
-    key = "items" if "items" in new else "maps"
-    before = {r["id"]: r["name"] for r in (old or {}).get(key, [])}
-    after = {r["id"]: r["name"] for r in new[key]}
-    lines = [f"added {key[:-1]} {i}: {after[i]}" for i in sorted(after.keys() - before.keys())]
-    lines += [f"removed {key[:-1]} {i}: {before[i]}" for i in sorted(before.keys() - after.keys())]
-    lines += [f"renamed {key[:-1]} {i}: {before[i]} -> {after[i]}" for i in sorted(before.keys() & after.keys()) if before[i] != after[i]]
+    """The IDs added and removed, and the names and other fields changed, between two versions of a table."""
+    lines = []
+    for key in _lists(new):
+        one = SINGULAR[key]
+        before = {r["id"]: r for r in (old or {}).get(key, [])}
+        after = {r["id"]: r for r in new[key]}
+        lines += [f"added {one} {i}: {after[i]['name']}" for i in sorted(after.keys() - before.keys())]
+        lines += [f"removed {one} {i}: {before[i]['name']}" for i in sorted(before.keys() - after.keys())]
+        for i in sorted(before.keys() & after.keys()):
+            if before[i]["name"] != after[i]["name"]:
+                lines.append(f"renamed {one} {i}: {before[i]['name']} -> {after[i]['name']}")
+            elif before[i] != after[i]:
+                lines.append(f"changed {one} {i}: {after[i]['name']}")
     return lines
 
 
@@ -156,14 +295,14 @@ def update(source: Path | None, into: Path = TABLES, items_name: str = "items.js
         folder = source or Path(temporary)
         if source is None:
             _download(folder)
-        items, maps = build(folder)
-    found = changes(_old(into / items_name), items) + changes(_old(into / "maps.json"), maps)
-    write(items, maps, into, items_name)
+        items, maps, equipment = build(folder)
+    found = changes(_old(into / items_name), items) + changes(_old(into / "maps.json"), maps) + changes(_old(into / "equipment.json"), equipment)
+    write(items, maps, equipment, into, items_name)
     return found
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=["update"], help="update: fetch OSMS Data Explorer's files and rewrite the tables")
+    parser.add_argument("action", choices=["update"], help="update: fetch OSMS Data Explorer's files and rewrite the three tables")
     parser.add_argument("--from", dest="source", type=Path, help="a folder holding OSMS's meta.json and files, instead of fetching them")
 
 
@@ -177,4 +316,4 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
-COMMAND = ("tables", "bring the tables of the game's items and maps up to date (docs/game-data.md)", _arguments, _run)
+COMMAND = ("tables", "bring the tables of the game's items, maps, and equipment and scrolls up to date (docs/game-data.md)", _arguments, _run)
