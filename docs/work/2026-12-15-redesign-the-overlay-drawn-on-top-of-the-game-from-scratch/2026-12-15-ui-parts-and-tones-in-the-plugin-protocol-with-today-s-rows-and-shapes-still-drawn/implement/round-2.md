@@ -29,8 +29,7 @@ What changed after the code review of round 1, and the merge of the overlay canv
   now that text itself. Every marker is stored in full (the cut-short "MARKER-1" inside "MARKER-10" is gone). The file is
   kept by hand rather than by a generator: it is the shared contract hosts in other languages read, and a generator would
   be a second place for it. Tests check its rules instead: each marker is in its message exactly once, the text faults'
-  markers are the bad field's own value, and a new test sends every case from a running plugin and checks the plugin's
-  problem, as the view shows it, is the refusal with its place and never holds the marker. Three cases were added
+  markers are the bad field's own value, and a new test gives every case to the host as a line the plugin wrote and checks that the plugin's problem, as the view shows it, is the refusal with its place and never holds the marker. Three cases were added
   (a time before year 1, after year 9999, and the old rows' shared limit): 77 in all.
 - **An old line without `colour`** was green on main; the host now gives it tone `good`, as it does a box without one.
 - **`data` shares the 1 MB message** with the drawing: `docs/plugins.md` says so beside the limits.
@@ -51,4 +50,4 @@ What changed after the code review of round 1, and the merge of the overlay canv
 
 ## Checks
 
-The full suite on the merged branch: one full run (1490a4c) gave 3,945 passed, 62 skipped and 1 failed: the new every-case test stalled, because the test rewrote the plugin's mode file in place and the plugin could read it empty. Fixed in 68fbfaa (the file is written whole, then put in place); after that only the failed and new tests were run again, at the owner's request (315 passed), not the whole suite. `leafpeek check-rules leafpeek/` exits 0; `tcw validate` gives 0 errors.
+The full suite on the merged branch, run twice (1490a4c, then 1f76a43): 3,945 passed, 62 skipped and 1 failed each time, the same test: the new one that sent all 77 refused cases from a running plugin waited more than 10 seconds for one case's reply (case 27 the first time, case 22 the second; no crash was logged). Writing the plugin's mode file whole (68fbfaa) did not cure it, and it could not be made to fail outside the full suite, even under load. That test now gives each case to the host's own code for a plugin's line (`_Process._take`) without a running program, and the running-plugin path keeps its one-case test; its file then passed (221 passed). The whole suite was not run again after that change. Why a running plugin's reply was late in the full suite is not known. `leafpeek check-rules leafpeek/` exits 0; `tcw validate` gives 0 errors.

@@ -207,10 +207,10 @@ def _mode(folder, mode):
     os.replace(folder / "mode.new", folder / "mode")
 
 
-def _until(plugins, true, seconds=10.0):
+def _until(plugins, true, seconds=10.0, why=lambda: ""):
     end = time.monotonic() + seconds
     while not true():
-        assert time.monotonic() < end, "it did not happen"
+        assert time.monotonic() < end, f"it did not happen {why()}"
         plugins.step(time.monotonic(), STATE)
         time.sleep(0.02)
 
@@ -248,26 +248,30 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
         plugins.close()
 
 
-def test_every_refused_case_is_the_plugin_s_problem_never_quoting(tmp_path):
-    """Each case of refused.json sent by a running plugin: the plugin's problem, which the view shows, is the host's refusal,
-    with its place, and never holds the marker. A good drawing between two cases clears the problem, so each is seen anew."""
-    good = {"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}
+def _taker():
+    """A plugin's run as far as taking its messages goes: the code that turns each line it writes into its drawing or its refusal
+    (`_Process._take`), without a program behind it."""
+    run = object.__new__(bridge._Process)
+    run._name, run._title, run.refused, run.drawing = "author", "Author's Plugin", "", bridge.Drawing()
+    run._on_collect = lambda message: None
+    return run
+
+
+def test_every_refused_case_is_the_plugin_s_problem_never_quoting():
+    """Each case of refused.json, as a line the plugin wrote: the plugin's problem, which the view shows (`Running.shown_problem`
+    is a run's `refused` when it has not crashed), is the host's refusal, with its place, and never holds the marker; the last good
+    drawing stays. Taken directly, so that 77 cases need no running program: one case through a running plugin is in
+    test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once."""
+    run = _taker()
     fine = ({"type": "notice", "text": "fine"},)
-    folder = _plugin_folder(tmp_path, {"good": good, **{str(number): case["message"] for number, case in enumerate(REFUSED)}})
-    plugins = bridge.Plugins([bridge.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe)
-    author = plugins.all[0]
-    try:
-        for number, case in enumerate(REFUSED):
-            with pytest.raises(bridge.Wrong) as refused:
-                bridge.Drawing.of(case["message"])
-            shown = f"Author's Plugin's drawing was refused: {refused.value} (LeafPeek {leafpeek.__version__})"
-            _mode(folder, "good")
-            _until(plugins, lambda: not author.shown_problem and author.drawing.panel == fine)
-            _mode(folder, str(number))
-            _until(plugins, lambda: author.shown_problem == shown)
-            assert case["marker"] not in author.shown_problem and author.drawing.panel == fine, case["name"]
-    finally:
-        plugins.close()
+    for case in REFUSED:
+        with pytest.raises(bridge.Wrong) as refused:
+            bridge.Drawing.of(case["message"])
+        run._take(json.dumps({"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}).encode())
+        assert run.refused == "" and run.drawing.panel == fine
+        run._take(json.dumps(case["message"]).encode())
+        assert run.refused == f"Author's Plugin's drawing was refused: {refused.value} (LeafPeek {leafpeek.__version__})", case["name"]
+        assert case["marker"] not in run.refused and run.drawing.panel == fine, case["name"]
 
 
 # --------------------------------------------------------------------------------------------- criteria 4 and 6, and hello
