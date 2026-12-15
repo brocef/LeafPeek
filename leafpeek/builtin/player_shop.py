@@ -9,9 +9,12 @@ sold row is greyed and shows no stock. Its text is not smoothed, on one colour, 
 mouse or something else covers it. A row's line covered only where its text can no longer be is still read: its own text
 shows that it is complete when it is a name shortened with "..." (the game draws nothing after it, and no item name has two
 dots in a row), a whole "N for P mesos", or a whole name with more than `TEXT_GAP` empty columns between its last letter and
-the cover (no item name has a wider gap inside it). Otherwise the row is not read (None), as in NPC shops (`shop`). A
-cover's outline in the ink's colour, one column wide, just left of its other colours (the pointer's hand has one) is left
-out of the text, so a letter right against a cover leaves the line unread. The title (black on white) and
+the cover (no item name has a wider gap inside it). Otherwise the row is not read (None), as in NPC shops (`shop`). Ink in
+the column just left of a cover's other colours may be the cover's own outline, one column wide (the pointer's hand has
+one), or the text's last column (an item's description box has no outline). It is first left out of the text; only when
+the line then cannot be read is it taken as text, where only a name ending in "..." or a whole price can pass. So a
+shortened name's last dot, or a price's last "s", right against a cover with no outline is read, while a whole name's last
+letter right against any cover leaves the line unread. The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
 background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
 `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
@@ -251,8 +254,24 @@ def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     if not other.any():
         return _line(area, ink_colour, background)
     edge = int(np.argmax(other.any(axis=0)))  # the cover's first column
-    if edge > 0 and ink[:, edge - 1].any():  # perhaps the cover's own outline, in the ink's colour
-        edge -= 1
+    if edge == 0 or not ink[:, edge - 1].any():
+        return _complete(ink, edge, price)
+    # Ink right against the cover is either the cover's own outline (the pointer's hand has one, in the ink's colour) or the
+    # text's last column (an item's description box has no outline, so a name's last dot can touch it). It is first left out,
+    # as an outline: whatever that reads is the reading. Only when that reads nothing is it taken as text, and then only a
+    # name ending in "..." or a whole price can pass (its last ink touches the cover, so the gap rule cannot). That is safe:
+    # - a name: its last "." is that column, and the ink before it reads "X.." with two empty columns after each dot. In both
+    #   font sets no character but "." has a column like a dot's with two empty columns round it, so those two dots are real,
+    #   and as no item name holds "..", the game shortened the name there and its third dot is in exactly that column. A
+    #   reading "X...." never gets here: without its last dot it reads "X...", which is accepted first.
+    # - a price: the line is always "N for P mesos", and everything but its last column is in view.
+    found = _complete(ink, edge - 1, price)
+    return found if found is not None else _complete(ink, edge, price)
+
+
+def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
+    """The text of the ink before column `edge` when it shows that it is complete: a whole price; a name ending in "..."; or a
+    name followed by more than `TEXT_GAP` empty columns before `edge`. Otherwise None, never "" (no ink there)."""
     before = ink[:, :edge]
     if not before.any():
         return None
