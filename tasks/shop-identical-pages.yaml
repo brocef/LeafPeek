@@ -1,7 +1,7 @@
 # A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
 # The results go to tasks/shop-identical-pages/ in the data folder.
 title: A shop whose pages look the same
-work: leafpeek.work/2026-12-13-market-analyzer-count-every-page-of-a-shop-whose-pages-show-the-same-items-telling-the-pages-apart-by-the
+work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-13-market-analyzer-count-every-page-of-a-shop-whose-pages-show-the-same-items-telling-the-pages-apart-by-the
 kind: recording        # recording or capture
 platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
