@@ -1,7 +1,8 @@
 # Spec: description-font learns two touching letters as one entry, and the two letter tools share one grouping helper
 
-Written 2026-12-14 with the owner away. Line numbers are at commit b3c177e (origin/main when this item started). Each
-decision taken in the owner's place is listed at the end.
+Written 2026-12-14 with the owner away, and revised the same day after the adversarial spec review (see "Revised after the
+spec review" at the end). Line numbers are at commit b3c177e (origin/main when this item started). Each decision taken in
+the owner's place is listed at the end.
 
 ## Capability changes
 
@@ -44,9 +45,12 @@ decision taken in the owner's place is listed at the end.
 1. description-font takes a line whose name has two touching letters, when exactly one candidate fits it in exactly one
    way with one adjacent pair of letters as one entry in some of its words, and learns that line's letters as it learns any
    taken line's. The pair itself is learned (written) when lines of two different names agree on its ink.
-2. **Nothing learned today changes.** Every line taken today is taken the same way, every line reported "several fit" or
-   "not in the table" today is reported the same, and so the letters and spacing learned from any set of lines that learns
-   correctly today are the same. Only lines reported "touching letters" or "none fits" today can now be taken.
+2. **Nothing learned today changes.** For any set of lines that learns today without a `Clash`, every letter learned today
+   keeps its ink, every letter a gap placed today keeps its `before` and `after`, a space width a word gap settled today
+   stays, and every line taken today is taken the same way. A set that stops with `Clash` today stops with the same one.
+   What may change: lines that a pair lets in are taken, and with what they teach, a line "several fit" or "touching
+   letters" today may be taken too, and more letters may be learned (and a letter no gap placed, or a space no word gap
+   settled, may get spacing from the new gaps).
 3. One shared module holds the parts both tools use: cutting a line into words, and grouping a word's pieces into its
    entries (single letters, and one touching pair). Each tool keeps only its own rules around it.
 4. The shared cut refuses a line with fewer gaps than spaces (W2), in both tools, and refuses a text with an empty word with
@@ -60,7 +64,8 @@ decision taken in the owner's place is listed at the end.
 - Learning orange (+N) names, (F)/(M), bold12, or more than one touching pair per word (minimap-font allows one per word;
   so does this).
 - Changing minimap-font's learning, other than the W2 and empty-word refusals.
-- Changing what "touching letters", "none fits" and the other report reasons say about a line that is still not taken.
+- Changing what "touching letters", "none fits" and the other report reasons mean. (A line that a pair could fit in more
+  than one way is now "several fit" rather than "touching letters": it is no longer set aside for touching alone.)
 - Reading names with a pair: `Font.texts` (`leafpeek/engine/glyphs.py` 212-245) already matches entries of any length, so a
   learned pair reads with no reader change. `Font.read` (247-260) is not used for bold names.
 - Running the tool over the Windows pictures: they are on the Windows PC (see Verification in the plan).
@@ -69,11 +74,16 @@ decision taken in the owner's place is listed at the end.
 
 ### Touching pairs in description-font
 
-- **Two passes per line.** `_settle` first tries every candidate as today (single letters only). Only when no candidate
-  fits that way (today's "touching letters" and "none fits") does it try every candidate again allowing one touching pair
-  per word. The line is taken when exactly one candidate fits in exactly one way in the second pass; when the second pass
-  finds more than one, the line is "several fit"; when it finds none, the line keeps the reason the first pass gave. This
-  is what keeps goal 2: a line that fits in the first pass never reaches the second.
+- **Two phases per run, two passes per line.** `learn` first runs its rounds exactly as today, with single letters only,
+  and solves the spacing from that (phase 1; a `Clash` here is today's). Then, with copies of what phase 1 learned, it runs
+  rounds again over the lines left, where `_settle` may allow pairs (phase 2). Within a phase-2 call, `_settle` tries every
+  candidate with single letters first and only when none fits, every candidate again allowing one touching pair per word;
+  the line is taken when exactly one candidate fits in exactly one way; more than one is "several fit"; none keeps the
+  first pass's reason. Phase 2's result is kept only when it raises no `Clash` and changes nothing phase 1 learned (each
+  letter's ink; `before`, `after` of every letter a gap placed; the space when a word gap settled it). Otherwise phase 1's
+  result is written, and the lines phase 2 took are reported "touching letters (taken with two letters as one entry, it
+  disagrees with the other lines: ...)". This is what keeps goal 2 across rounds: the spec review showed that a single
+  two-pass `_settle` inside today's rounds lets a pair line, taken in an early round, change what later rounds learn.
 - **In the second pass,** `_words` allows each word one piece fewer than its letters (one pair), and each word is grouped
   as minimap-font groups it: every grouping of single letters, and only when there is none, every grouping with one adjacent
   pair as one entry.
@@ -156,8 +166,11 @@ Windows PC), so the counts reported are those of the committed Windows name line
    the two tools and the module).
 6. `tests/test_letter_groups.py` passes against the expected file written before the merge (the commit before the merge
    holds both); the file is under 100 KB; a test shows the shared generators read `known` as they go.
-7. Over every name line of the data folder and the committed lines, the letters and spacing learned are the same before and
-   after, and no line taken before is reported otherwise; the counts are given in the implement round.
+7. Over every name line of the data folder and the committed lines, the letters file and every line's outcome are the
+   same before and after (or, for a set that has a line touching letters, goal 2 holds); the implement round gives the
+   counts, how many lines changed from each outcome to "taken", and says plainly when the new path was not exercised.
+   Tests show goal 2 on made-up lines: a pair line whose letters disagree with another line's sets itself aside rather than
+   stopping the run; a pair line that agrees may let a "several fit" line be taken.
 8. The existing tests pass, with only these changed: `test_letters_that_touch_are_set_aside` (its line now has a pair, and
    is reported "several fit" rather than "touching letters", since nothing is known around it) and the minimap `_words`
    check that compares with None (it now gives the reason).
@@ -168,9 +181,12 @@ Windows PC), so the counts reported are those of the committed Windows name line
 
 - **A wrong name taken through a pair.** A line no name fits with single letters is sometimes a picture labelled with the
   wrong row. A pair gives a wrong name more ways to fit. Guarded as minimap-font's are (one pair per word, the pair rules,
-  exactly one candidate in exactly one way), and by the two-names rule before any letter is written; a wrong ink then
-  meets the known letters and stops the run with `Clash` rather than writing. The comparison over the owner's pictures
-  checks this did not happen there.
+  exactly one candidate in exactly one way), by the two-names rule before any letter is written, and by phase 2 being
+  dropped whole when it disagrees with anything: a wrongly named pair line sets itself (and anything taken with it)
+  aside, never stopping a run that learns today. A wrong pair line that agrees with everything else can still add a
+  wrong letter once a second name agrees with it; that is the same risk any taken line carries today.
+- **All or nothing.** When phase 2 disagrees, every line it took is set aside, also good ones taken alongside a bad one.
+  Accepted: simple, and never worse than today.
 - **G2 now applies to description-font.** It fires only when `known` holds a pair, which never happens today, so it
   changes nothing learned today; once a pair is learned it refuses a new letter with the pair's ink, as minimap-font does.
 - **The expected file could pin a mistake.** It is written from the code just before the merge; the tests of the earlier
@@ -187,3 +203,16 @@ Windows PC), so the counts reported are those of the committed Windows name line
   description-font the command cannot reach it, so it is left as the exception.
 - **The characterisation test stays** after the merge, on synthetic letters, as a guard for the shared module.
 - **Learned pairs are printed on their own line** in `description-font`'s output.
+
+## Revised after the spec review (2026-12-14)
+
+The adversarial spec reviewer (NOT READY) showed, by running made-up lines against b3c177e and the first step's commit, that
+a two-pass `_settle` inside today's rounds does not keep goal 2: a wrongly labelled line taken through a pair stopped a run
+that learns today with `Clash`, and a pair line's agreed letter turned a "several fit" line into "taken". Accepted. The
+design now runs today's rounds first and keeps what pairs add only when it changes nothing learned without them (the
+reviewer's option B, made all-or-nothing). Also accepted: the characterisation file records a short digest of each ink, not
+only its size and pixel count; the comparison reports changes of outcome by type and whether the new path was exercised;
+the module docstrings of both tools are updated; the empty-word check comes first in the shared cut; the contradiction
+between a non-goal and criterion 8 is resolved. A "several fit" line taken thanks to a pair line is accepted as more
+learning (the reviewer's open question): nothing learned without pairs changes. Noted: with only the one Attack picture,
+the tool takes that line and learns its other letters, but the `tt` entry itself waits for a second name that shows it.

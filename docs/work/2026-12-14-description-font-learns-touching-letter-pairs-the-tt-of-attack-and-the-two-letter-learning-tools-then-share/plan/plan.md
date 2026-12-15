@@ -33,6 +33,15 @@ the space) and each line's outcome, or the exception's type and message.
 **Done when:** `tests/test_description_font.py` and `tests/test_minimap_font.py` pass; the step 0 comparison over this
 commit shows no change for any line taken or "several fit" before.
 
+## Step 1b (added after the spec review). Pairs only after today's rounds, all or nothing
+
+**Changes** `leafpeek/tools/description_font.py` (`learn` split into `_rounds` and `_written`; `_settle(..., pairs)`) and
+`tests/test_description_font.py` (a pair line whose letter disagrees is set aside and the run learns as without it; a pair
+line that agrees may let a "several fit" line be taken, with every earlier letter unchanged). The characterisation file is
+written again from this code, with ink digests; it must differ from the step 3 file only by the digests.
+
+**Done when:** both test files pass, and the new set-aside test fails on the step 1 code.
+
 ## Step 2. W2 and the empty word, in both copies
 
 **Changes** `leafpeek/tools/minimap_font.py`, `leafpeek/tools/description_font.py` and both test files.
