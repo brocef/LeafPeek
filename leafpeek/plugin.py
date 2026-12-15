@@ -61,8 +61,8 @@ def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
     parts = asdict(shape)
     beyond = [field.name for field in fields(shape) if field.name not in FIELDS[name] and parts[field.name] != field.default]
     if beyond:
-        raise ValueError(f"a plugin's {type(shape).__name__} cannot have {', '.join(beyond)}: the plugin protocol has no such field "
-                         "(docs/plugins.md, \"UI parts\")")
+        raise ValueError(f"a plugin's {type(shape).__name__} cannot have {', '.join(beyond)}: those fields are for LeafPeek's "
+                         "own drawing; use the kit's Outline, Label or Line for a thickness or a tone (docs/plugins.md, \"UI parts\")")
     parts = {key: value for key, value in parts.items() if key in FIELDS[name]}
     if parts.get("background", "") is None:
         del parts["background"]

@@ -260,7 +260,7 @@ def test_a_plugin_s_shapes_keep_the_protocol_s_fields_only():
     assert shape_message(Box(1, 2, 3, 4, thickness=None, dash=0, opacity=1)) == shape_message(Box(1, 2, 3, 4))  # the defaults, given
     for shape, field in ((Box(1, 2, 3, 4, dash=3), "dash"), (Line(1, 2, 3, 4, thickness=2), "thickness"), (Text(1, 2, "a", face="system"), "face"),
                          (Text(1, 2, "a", weight=700, opacity=0.5), "weight, opacity")):
-        with pytest.raises(ValueError, match=f"a plugin's {type(shape).__name__} cannot have {field}: the plugin protocol has no such field"):
+        with pytest.raises(ValueError, match=f"a plugin's {type(shape).__name__} cannot have {field}: those fields are for LeafPeek"):
             shape_message(shape)
     # a plugin yielding the overlay's own Line still draws it, as before UI parts; one with a field beyond the protocol shows the error
     plugin = Plugin()

@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: The host reads plugin output with a pause after each line, so replies can pile
+  up behind stale ones; read on arrival instead of sleeping
+stage: spec
+priority: medium

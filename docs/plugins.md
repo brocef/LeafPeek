@@ -206,8 +206,9 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 
 `box` and `text`, the shapes from before, are still taken and drawn as an `outline` and a `label`. In Python a plugin may still
 yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); their other fields (a `thickness`, `dash`, `face`,
-`weight`, `opacity` and the rest) are for LeafPeek's own drawing, not the protocol, and a plugin that sets one gets an error in its
-panel rather than a shape drawn without it.
+`weight`, `opacity` and the rest) are for LeafPeek's own drawing, and a plugin that sets one gets an error in its panel rather than a
+shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
+of the protocol. Today's overlay draws every outline and line one pixel wide; thickness 2 is drawn once the new overlay layout lands.
 
 **Limits.** A drawing beyond one is refused whole (see "In another language"):
 

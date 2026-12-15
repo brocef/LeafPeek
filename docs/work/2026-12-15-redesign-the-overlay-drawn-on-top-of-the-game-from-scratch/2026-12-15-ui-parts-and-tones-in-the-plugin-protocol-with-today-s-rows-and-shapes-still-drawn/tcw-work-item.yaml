@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: UI parts and tones in the plugin protocol, with today's rows and shapes still
   drawn
-stage: implement
+stage: qa
 priority: medium
 effort: high
 complexity: medium
