@@ -1,2 +1,16 @@
 tcw-version: 4.1.2
 id: leafpeek
+work:
+    stages:
+        implement:
+            prompt:
+                - inherit: true
+                - blob: >-
+                      Always do implementation work in a Git worktree, never in the main working tree, which other
+                      agents and the owner share. Before changing any file, make one for this item under
+                      .claude/worktrees/ (ignored by Git) on a branch of its own, for example
+                      `git worktree add .claude/worktrees/<item folder name> -b <item folder name>`, and do all of the
+                      stage's edits, tests and commits there. The item's records in docs/work are written in the
+                      worktree too, so they travel with the change. When the stage is done, say in the implement
+                      round which branch and worktree hold the work; merging it into main is left to whoever moves the
+                      item on.
