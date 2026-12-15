@@ -1286,8 +1286,11 @@ look wider.
 - **The pointer's hand** (`leafpeek/builtin/templates/pointer-hand/`, one picture per form the game draws) is cut from lossless
   recordings by `tools/cut_pointer_hand.py`, which finds the hand with no picture to start from (a region closed by black
   holding white and the hand's cream colours, seen at three or more places; item pictures known to look like that are named
-  and left out), and with `--check` tells whether another computer's recordings show the same forms. Work item
-  2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the.
+  and left out), and with `--check` tells whether another computer's recordings show the same forms. A hand whose inside lies
+  within another form's (the game draws a small picture of a computer mouse over its lower right) is cut as a form of its own,
+  together with what is drawn over it. Work items
+  2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the and
+  2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their.
 - Templates are kept as small as possible: single characters and small anchors. They are pieces of Nexon's
   artwork, so the repository holds only what is needed to read the screen.
 
