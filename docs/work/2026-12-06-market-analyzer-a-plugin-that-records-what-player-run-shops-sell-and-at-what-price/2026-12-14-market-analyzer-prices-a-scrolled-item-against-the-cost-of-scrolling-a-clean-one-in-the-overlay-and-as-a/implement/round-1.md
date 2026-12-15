@@ -35,7 +35,8 @@ maps beyond the new `generation` in their `about`; a second run printed "the tab
   (the WAL and hot-journal cases fail); `pair` taking only the lower point (C8 b, c, f and g fail, and the 18-rows-lower crop
   case) and only the higher point (C8 b, c and e fail, and the duplicate-row boundary case). The first run of the random
   comparison also failed for a real reason, in the test: the owner's method stopped at 1e-7, and with a chance q of finishing
-  a round gains only q of what is left, so it was 2 mesos off; it now stops at 1e-12.
+  a round gains only q of what is left, so it was 2 mesos off; that test method now stops at 1e-12. The solver itself
+  stops at 1e-9 of C (`scrolling.CLOSE`, spec decision 5), unchanged.
 
 ## What the plan or spec got wrong
 
@@ -88,7 +89,8 @@ maps beyond the new `generation` in their `about`; a second run printed "the tab
 - "Can't price NAME: its stats were not read" is said only for names the equipment table has, so hovering a potion (whose
   description never has stats) says nothing.
 - The random comparison of criterion 4 counts 20 cases on which the owner's fixed-point method settles within 20,000
-  rounds, from a fixed seed (20 compared, 0 skipped, 5 unreachable cases checked as such); the stop is 1e-12 (above).
+  rounds, from a fixed seed (20 compared, 0 skipped, 5 unreachable cases checked as such); the owner's method in the test
+  stops at 1e-12, the solver at 1e-9 (above).
 - Not changed outside this item's area: `descriptions._box_touches_edge` gained an optional argument (its existing caller is
   unchanged); `frames/data.py` gained `make=False`; `leafpeek/tables/items.py` and `maps.py` call the generation check.
 
@@ -100,8 +102,9 @@ and fixed on branch `fix-scrollprice`; each code fix has a test that failed befo
 1. **`scrolling.cost` with no scroll left.** With slots left, something needed, and no scroll adding a wanted stat (an
    empty list, or one emptied by leaving out the scrolls that add none of them, as when the only scroll for a stat is an
    unpriced Chaos one), NumPy raised "attempt to get argmin of an empty sequence". It now answers `Unreachable`
-   (`tests/test_scrolling.py`, `test_no_scroll_left_for_a_needed_stat_is_unreachable`). In the verdict that is "can't be
-   made from a clean one of standard stats", as for any target out of reach.
+   (`tests/test_scrolling.py`, `test_no_scroll_left_for_a_needed_stat_is_unreachable`). In the verdict that was "can't be
+   made from a clean one of standard stats"; when only an unpriced Chaos scroll could make it, that is now a missing
+   price instead (item 7).
 2. **A sold row of the name near a boundary.** `pair`'s boundary check counted a matching and an unread neighbour but not
    a sold row of the same name; it now counts all three (case added to
    `test_a_point_near_a_boundary_with_a_duplicate_or_an_unread_row_gives_none`; spec decision 1).
@@ -126,6 +129,19 @@ and fixed on branch `fix-scrollprice`; each code fix has a test that failed befo
    one can have")`, shown as that line under the description and on the panel; with `(+1)` the same stats are priced
    (`test_an_item_marked_plus_0_with_stats_beyond_the_variation_gets_no_verdict`; spec decision 4 and the out-of-scope list,
    design section 11's note on the assumed variation).
+7. **Codex's review: a target only an unpriced Chaos scroll reaches.** Unpriced Chaos scrolls were left out before
+   solving, so LUK +4 in one slot (ordinary scrolls add at most +3, Chaos +4) was called "can't be made from a clean one
+   of standard stats". Now, when the target is out of reach without the unpriced Chaos scrolls but within reach with
+   them (decided with every scroll working, prices aside, by the new `scrolling.reachable`), their prices are missing and
+   named, in the overlay, on the panel and in `leafpeek price` alike ("No price seen yet for:"; the Chaos row there no
+   longer says "not counted"). "Can't be made" stays for a target out of reach even with every scroll
+   (`test_a_target_only_an_unpriced_chaos_scroll_reaches_names_its_price_as_missing` and
+   `test_a_target_only_an_unpriced_chaos_scroll_reaches_asks_for_its_price`, both failing before the fix; spec decision
+   6's Chaos paragraph). Codex also noted the solver stops at 1e-9 while this round mentioned 1e-12: the 1e-12 is the
+   test's own comparison method; the two places above and spec decision 5 now say which is which.
+   Tests after this fix: `test_scrolling.py`, `test_scroll_verdict.py`, `test_price_command.py`,
+   `test_market_scroll_overlay.py` and `test_market_analyzer.py`: 173 passed. `leafpeek check-rules leafpeek/` exit 0;
+   `tcw validate` 0 errors, 0 warnings.
 
 Filed as low-priority children of the Market Analyzer item:
 

@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from leafpeek.plugins.market_analyzer.scrolling import LIMIT, Choice, Cost, TooMany, Unreachable, cost
+from leafpeek.plugins.market_analyzer.scrolling import LIMIT, Choice, Cost, TooMany, Unreachable, cost, reachable
 
 CLEAN = 12_000
 LUK = [Choice("Overall Armor LUK Scroll: Greater", 49_000, 0.1, 0, (3, 0)), Choice("Overall Armor LUK Scroll: Intermediate", 675_700, 0.6, 0, (2, 0)),
@@ -106,6 +106,15 @@ def test_what_cannot_be_made_in_the_slots_is_unreachable():
     assert not isinstance(cost(CLEAN, [greater, chaos], (7,), 2), Unreachable)
     assert not isinstance(cost(CLEAN, [greater, chaos], (8,), 2), Unreachable)
     assert isinstance(cost(CLEAN, [greater, chaos], (9,), 2), Unreachable)
+
+
+def test_reachable_ignores_prices_and_agrees_with_the_solver():
+    greater, chaos = Choice("Greater", 0, 0.1, 0, (3,)), Choice("Chaos", 0, 0.1, 0.5, (4,))
+    assert reachable([greater], (3,), 1) and not reachable([greater], (4,), 1) and reachable([greater, chaos], (4,), 1)
+    assert reachable([greater, chaos], (8,), 2) and not reachable([greater, chaos], (9,), 2)
+    assert reachable([], (0,), 0) and not reachable([], (1,), 5) and not reachable([Choice("Never", 0, 0, 0, (5,))], (1,), 5)
+    for target in ((4,), (7,), (8,), (9,)):
+        assert reachable([greater, chaos], target, 2) == (not isinstance(cost(10_000, [greater, chaos], target, 2), Unreachable)), target
 
 
 def test_no_scroll_left_for_a_needed_stat_is_unreachable():

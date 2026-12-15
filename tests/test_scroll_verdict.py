@@ -108,6 +108,26 @@ def test_a_figure_out_of_reach_gives_the_lucky_end_alone():
     assert v.lines(found, 70) == ["Cost to make: can't be made from a clean one of standard stats"]
 
 
+def test_a_target_only_an_unpriced_chaos_scroll_reaches_names_its_price_as_missing():
+    """LUK +4 with one slot to use: an ordinary scroll adds at most +3, a Chaos one +4. With the Chaos scroll's price unseen
+    the item can still be made, so the answer is its missing price, not "can't be made"; once it is priced, a figure. A
+    target out of reach even with every scroll still can't be made."""
+    stats = [("DEX", 6, 0), ("LUK", 4, 4), ("MaxMP", 5, 0), ("Weapon Def.", 83, 0)]
+    found = avenger(stats=stats, enhancements=9)
+    assert isinstance(found, v.Missing) and found.names == ("Overall Armor LUK Scroll: Chaos",)
+    assert ("Overall Armor LUK Scroll: Chaos", None, True) in found.used
+    assert v.sentence("Blue Avenger", 6, found) == "Blue Avenger (+6): no price seen yet for Overall Armor LUK Scroll: Chaos."
+    assert v.lines(found, 60) == ["Cost to make: no price seen yet for 1 item"]
+    assert isinstance(avenger(stats=stats, enhancements=9, prices=dict(PRICES, **{"Overall Armor LUK Scroll: Chaos": 300_000})), v.Priced)
+    beyond = [("DEX", 6, 0), ("LUK", 5, 5), ("MaxMP", 5, 0), ("Weapon Def.", 83, 0)]  # +5 in one slot: no scroll gives it
+    assert avenger(stats=beyond, enhancements=9) == v.CannotMake(v.NOT_STANDARD)
+    # with an ordinary scroll's price missing too, both are named
+    prices = {k: p for k, p in PRICES.items() if k != "Overall Armor LUK Scroll: Lesser"}
+    assert avenger(stats=stats, enhancements=9, prices=prices).names == ("Overall Armor LUK Scroll: Chaos", "Overall Armor LUK Scroll: Lesser")
+    # reachable with ordinary scrolls alone: the Chaos scroll is left out as before, and no price is asked for
+    assert avenger(stats=stats, enhancements=8).chaos_left_out
+
+
 def test_a_clean_item_gets_no_verdict():
     assert avenger(stats=[("DEX", 7, 1), ("MaxMP", 5, 0), ("Weapon Def.", 80, -3)], improved=0, enhancements=10) == v.Clean()
     assert v.lines(v.Clean(), 37) == [] and v.sentence("Blue Avenger", 0, v.Clean()) is None

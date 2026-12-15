@@ -67,6 +67,14 @@ def test_a_missing_scroll_price_is_listed_and_no_cost_given(tmp_path, capsys):
     assert folder_state(path.parent) == before
 
 
+def test_a_target_only_an_unpriced_chaos_scroll_reaches_asks_for_its_price(tmp_path, capsys):
+    """LUK +4 in one slot: only the Chaos scroll (+4) gives it, and its price has not been seen."""
+    _store(tmp_path)
+    code, out = run(capsys, "price", "Blue Avenger", "--stats", "LUK+4", "--slots-left", "9", "--data", str(tmp_path))
+    assert code == 1 and "No price seen yet for:\n  Overall Armor LUK Scroll: Chaos\n" in out
+    assert "can't be made" not in out and "Cost to make" not in out and "(not counted)" not in out.split("Overall Armor LUK Scroll: Chaos")[1].splitlines()[0]
+
+
 def test_an_unknown_stat_lists_the_stat_names(tmp_path, capsys):
     path = _store(tmp_path)
     before = folder_state(path.parent)

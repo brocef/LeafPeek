@@ -52,6 +52,19 @@ class TooMany:
     """Too many stats, slots or scrolls to work out (`LIMIT`)."""
 
 
+def reachable(choices: list[Choice] | tuple[Choice, ...], target: tuple[int, ...], slots: int) -> bool:
+    """Whether some sequence of at most `slots` of the choices, every one working, gives at least `target`; prices play no
+    part. The verdict asks it with scrolls whose price has not been seen, to tell "a price is missing" from "can't be made"."""
+    target = tuple(max(0, int(t)) for t in target)
+    adds = [c.adds for c in choices if c.success > 0 and any(a > 0 and t > 0 for a, t in zip(c.adds, target))]
+    needs = {target}
+    for _ in range(slots):
+        if tuple(0 for _ in target) in needs:
+            break
+        needs |= {tuple(max(0, n - a) for n, a in zip(need, add)) for need in needs for add in adds}
+    return not any(target) or tuple(0 for _ in target) in needs
+
+
 def _needs(target: tuple[int, ...]) -> list[tuple[int, ...]]:
     return list(itertools.product(*(range(n + 1) for n in target)))
 

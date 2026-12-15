@@ -414,7 +414,9 @@ above the answer, and a lower one only saves rounds). From a
   guess C above the answer, f(C) < C; a policy with s = 1 would give f(C) = clean + a + C > C, so the policy chosen there
   has s < 1, and its line meets f's own fixed point from above: each next guess is between the answer and the last guess,
   and the guesses stop when a policy repeats or C changes by less than 1e-9 of itself (a few rounds; 4 for the Blue
-  Avenger). **When q = 0** all the same, which the argument rules out (the policy chosen above the answer always has
+  Avenger). That 1e-9 is the solver's own stop (`scrolling.CLOSE`); the 1e-12 in the tests is the stop of the owner's
+  fixed-point method, written apart in `tests/test_scrolling.py` to compare against, which needs a tighter stop because
+  it gains only q of what is left each round. **When q = 0** all the same, which the argument rules out (the policy chosen above the answer always has
   q > 0), the solver raises an error rather than divide: it is a defect, never a figure. There is no tolerance near 0:
   a small q is a real, very unlikely item, priced exactly. For example one +3 scroll at 10%, a need of 39 and 13 slots
   must succeed 13 times in a row, q = 1e-13, and the cost is about ten million million clean items and their scrolls;
@@ -464,6 +466,11 @@ look-back has no price.
 - **Chaos scrolls** are used when priced and left out when not, and the verdict then says "Chaos scrolls not counted (no
   price seen)". Leaving out a choice can only raise the cost, never lower it, and making an item without them is how
   most players scroll; requiring them would leave almost every verdict without a figure, since they are rarely sold.
+  **Except when only Chaos can make it** (after review): when the target cannot be made in the slots without the unpriced
+  Chaos scrolls but can with them (for example LUK +4 in one slot: an ordinary scroll adds at most +3, Chaos +4), their
+  prices are missing like any other needed price, and the verdict names them; "can't be made from a clean one of standard
+  stats" is said only when the target is out of reach even with every scroll. Whether it can be made is decided with every
+  scroll working, whatever their prices.
 
 **The clean price is a low figure.** Each meso of clean price adds about 15 mesos to the Blue Avenger's cost (C is about
 (clean + a) / q, and restarts are many), so the clean price matters far more than its size suggests. Shop rows do not

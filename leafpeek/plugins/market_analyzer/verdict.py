@@ -151,20 +151,30 @@ def judge(name: str, gender: str | None, type: str | None, improved: int | None,
     used: list[tuple[str, Usual | None, bool]] = [(found.name, clean, True)]
     missing = [] if clean is not None else [found.name]
     choices, chaos_left_out = [], False
+    usable, unpriced_chaos = [], []  # every scroll that adds a wanted stat, priced or not; the Chaos ones with no price
     for scroll in choices_all:
         adds = tuple(scroll.adds.get(stat, 0) for stat in order)
         if not any(adds):
             continue
         price = scroll_price(scroll.name)
+        choice = scrolling.Choice(scroll.name, price.price if price is not None else 0.0, scroll.success, scroll.destroy, adds)
         if price is None and scroll.destroy > 0:
             chaos_left_out = True
             used.append((scroll.name, None, False))
+            unpriced_chaos.append(choice)
             continue
+        usable.append(choice)
         used.append((scroll.name, price, True))
         if price is None:
             missing.append(scroll.name)
             continue
-        choices.append(scrolling.Choice(scroll.name, price.price, scroll.success, scroll.destroy, adds))
+        choices.append(choice)
+    # An unpriced Chaos scroll is left out because it can only lower the figure; but when the target can be made only with
+    # one, leaving it out would say the item can't be made. Then its price is missing like any other scroll's, and is named.
+    if unpriced_chaos and not scrolling.reachable(usable, target, slots) and scrolling.reachable(usable + unpriced_chaos, target, slots):
+        needed = {choice.name for choice in unpriced_chaos}
+        missing += sorted(needed)
+        used = [(name, price, counted or name in needed) for name, price, counted in used]
     if missing:
         return Missing(tuple(sorted(missing)), tuple(used))
     figure = scrolling.cost(clean.price, choices, target, slots)
