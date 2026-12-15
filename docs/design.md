@@ -1492,6 +1492,9 @@ starts, so that a task recording left by a run of it that crashed ends. The host
 plugin ends while LeafPeek runs, turned off or crashed (`Running._forget`), so that none goes on to its longest with no panel to
 stop it; it is then saved as usual. A task recording that fails part way keeps the pictures written before the failure, as a
 moment recording does, is counted by the panel once it holds a picture, and is named with its folder in the core's log.
+The panel and the collector each read a result's recording again only when its `recording.jsonl` or `about.json` has changed
+since they last read it (its time, size or file number), so an answer's recount does not grow with the length of the recordings
+already there (decided 2026-12-14).
 `leafpeek host-process` never looks for it.
 Its panel also has **Discard Last** (decided 2026-12-13; docs/recordings.md, "Collection tasks"): after a confirmation, the
 plugin sends `collect` with `kind` `discard`, the task, `name` (its newest result) and `amount`, and the collector moves that

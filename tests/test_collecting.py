@@ -1174,3 +1174,99 @@ def test_a_held_file_stops_the_move_on_windows(clips, collector, tmp_path):
         assert collecting.count(tmp_path / "tasks", "t") == 1
     (answer,) = discard(collector, name="t-1")
     assert answer["status"] == "discarded"
+
+
+# Each result is read again only when its files changed (work item
+# 2026-12-14-development-plugin-the-panel-and-the-collector-re-read-every-result-of-a-task-on-every-answer).
+
+@pytest.fixture
+def reads(monkeypatch):
+    """The results `collecting.read_entries` was called for, with the kept verdicts cleared before and after the test."""
+    from leafpeek.host import collecting
+    called, real = [], collecting.read_entries
+
+    def counting(path):
+        called.append(path.name)
+        return real(path)
+
+    monkeypatch.setattr(collecting, "read_entries", counting)
+    collecting._verdicts.clear()
+    yield called
+    collecting._verdicts.clear()
+
+
+def result(folder, name, notes="task t", pictures=1):
+    """A result folder holding a recording with the notes and that many picture lines (the pictures themselves are not needed
+    for counting)."""
+    (folder / name).mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps({"type": "header", "format": recording.FORMAT, "notes": notes})]
+    lines += [json.dumps({"type": "frame", "t": n / 3, "file": f"frames/{n + 1:06}.png"}) for n in range(pictures)]
+    (folder / name / recording.ENTRIES_FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def fresh_count(results, task="t"):
+    """The count a new process would give: with nothing kept."""
+    from leafpeek.host import collecting
+    with collecting._verdicts_lock:
+        kept = dict(collecting._verdicts)
+        collecting._verdicts.clear()
+    try:
+        return collecting.count(results, task)
+    finally:
+        with collecting._verdicts_lock:
+            collecting._verdicts.clear()
+            collecting._verdicts.update(kept)
+
+
+def test_a_second_count_reads_no_result_again(tmp_path, reads):
+    from leafpeek.host.collecting import count
+    for n in (1, 2, 3):
+        result(tmp_path / "t", f"t-{n}")
+    assert count(tmp_path, "t") == 3 and sorted(reads) == ["t-1", "t-2", "t-3"]
+    reads.clear()
+    assert count(tmp_path, "t") == 3 and reads == []
+
+
+def test_a_new_result_is_the_only_one_read(tmp_path, reads):
+    from leafpeek.host.collecting import count
+    for n in (1, 2, 3):
+        result(tmp_path / "t", f"t-{n}")
+    count(tmp_path, "t")
+    reads.clear()
+    result(tmp_path / "t", "t-4")
+    assert count(tmp_path, "t") == 4 and reads == ["t-4"]
+
+
+def test_a_count_sees_every_change_to_a_result(tmp_path, reads):
+    import os
+
+    from leafpeek.host import collecting
+    folder = tmp_path / "t"
+    result(folder, "t-1")
+    result(folder, "t-2", pictures=0)  # still being written: its header only
+    assert collecting.count(tmp_path, "t") == 1 == fresh_count(tmp_path)
+    with open(folder / "t-2" / recording.ENTRIES_FILE, "a", encoding="utf-8") as file:  # its first picture's line
+        file.write(json.dumps({"type": "frame", "t": 0.0, "file": "frames/000001.png"}) + "\n")
+    assert collecting.count(tmp_path, "t") == 2 == fresh_count(tmp_path)
+    new = folder / "t-1" / (recording.ABOUT_FILE + ".new")  # other notes put in as `recording cut` does
+    new.write_text(json.dumps({"notes": "something else"}), encoding="utf-8")
+    os.replace(new, folder / "t-1" / recording.ABOUT_FILE)
+    assert collecting.count(tmp_path, "t") == 1 == fresh_count(tmp_path)
+    (folder / "discarded").mkdir()
+    os.rename(folder / "t-2", folder / "discarded" / "t-2")
+    assert collecting.count(tmp_path, "t") == 0 == fresh_count(tmp_path)
+    assert "t-2" not in collecting._verdicts[(folder, "t")]
+    os.rename(folder / "discarded" / "t-2", folder / "t-2")  # moved back by hand
+    assert collecting.count(tmp_path, "t") == 1 == fresh_count(tmp_path)
+    shutil.rmtree(folder / "t-2")
+    result(folder, "t-2", pictures=0)  # made again under the same name, with no picture
+    assert collecting.count(tmp_path, "t") == 0 == fresh_count(tmp_path)
+    result(folder, "t-3")
+    assert collecting.count(tmp_path, "t") == 1
+    old = (folder / "t-3" / recording.ENTRIES_FILE).stat()
+    result(folder, "t-3.new", notes="task x")  # the same size, and given the same time below: only its file number differs
+    new = folder / "t-3.new" / recording.ENTRIES_FILE
+    os.utime(new, ns=(old.st_atime_ns, old.st_mtime_ns))
+    assert new.stat().st_size == old.st_size
+    os.replace(new, folder / "t-3" / recording.ENTRIES_FILE)
+    assert collecting.count(tmp_path, "t") == 0 == fresh_count(tmp_path)
