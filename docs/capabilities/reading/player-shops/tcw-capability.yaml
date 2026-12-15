@@ -54,6 +54,7 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   This rests on the dot being the only character with a dot-like column between two
   empty ones in both font sets, and on no item name holding "..". A count partly under
   the mouse pointer is left unread. The pointer''s hand is known in the forms recorded
-  on the Mac (its finger moves, so in seven forms); another form, or the hand with something
-  drawn over it, is caught only by the colours of the hand beside the count, and could
-  leave a count read short.'
+  on the Mac (its finger moves, so in seven forms, and two of them also with the small
+  mouse picture the game draws over the hand''s lower right); another form, or the hand
+  with something else drawn over it (the mouse picture over another form included), is
+  caught only by the colours of the hand beside the count, and could leave a count read short.'
