@@ -48,7 +48,12 @@ Each rule broken by hand, one at a time, against its test file (scratchpad `muta
 ## Test results (run just now)
 
 - tests/test_os_boundary.py and tests/test_rules.py: 105 passed.
-- Full suite: see "Full suite" below.
+- Full suite (`PYTHONPATH=$PWD .venv/bin/python -m pytest -q -p no:cacheprovider tests`, with other builders running):
+  3114 passed, 46 skipped, 3 failed. Two are timing tests under load (tests/test_minimap.py::test_speed,
+  tests/test_shop_recording.py::test_one_frame_takes_less_than_50_ms); run again alone, both pass. The third,
+  tests/test_tasks.py's check of tasks/shop-identical-pages.yaml, fails on origin/main too: that task names the market-analyzer
+  item by its old top-level folder, which backlog commit 9222efc moved under its parent. Not this item's files.
+- `tcw validate`: 0 errors, 0 warnings.
 - `PYTHONPATH=$PWD .venv/bin/leafpeek check-rules leafpeek/`: "No forbidden names found.", exit 0.
 
 ## What the plan or spec got wrong
