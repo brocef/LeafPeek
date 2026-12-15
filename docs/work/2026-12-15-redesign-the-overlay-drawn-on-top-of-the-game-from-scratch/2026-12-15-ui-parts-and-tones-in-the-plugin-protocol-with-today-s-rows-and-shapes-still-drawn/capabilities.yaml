@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/connect
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/apps/displays
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/ui-part
+    - leafpeek.taxonomy/tone
+  changed: []
+  removed: []
