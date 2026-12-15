@@ -3,7 +3,8 @@ Part A of the plugin-architecture item. Chrome's picture of a window includes it
 
 ## Product changes
 - Drawings line up with the game when the pictures come from a browser's share of the game's window, windowed or in full screen.
-- A share of the whole screen, of a tab, or of a window whose shape is not the game window's shows a warning notice saying what to share instead, and no drawings.
+- A share of the whole screen, of a tab, of a kind the browser did not say, or of a window whose picture does not match the game window's frame (each side within 2 pixels of the frame times the screen's scale) shows a warning notice saying what to share instead, and no drawings.
+- The share page sends the kind of share it actually got (`track.getSettings().displaySurface`); a missing or unexpected kind is `unknown`, never taken for a picture from the platform layer.
 - Until the overlay redesign's layout child brings the dock, the warning goes on the notice line today's overlay draws beside its toolbar (`leafpeek/host/screen.py:269,312-314`); so this part does not wait for that child.
 
 ## Constraints

@@ -66,7 +66,9 @@ Each as a comment (`tcw work comment <item>`), so the other items' owners see it
   unknown keys and draw an unknown part type as one `unknown` line (spec, "Displays ignore what they do not know"),
   so its overlay parsers should be written that way; part C tests it across versions.
 - **The server's held part**: what part C needs from it (the WebSocket, `/pair` and the pairing records, the overlay
-  list with Disconnect, `/settings` and `/logs`), and that its notes of 2026-12-08 on the overlay's token are answered
+  list with Disconnect, `/settings` and `/logs`); what part A needs from it: (a) its share page sends the share kind it
+  actually got (`track.getSettings().displaySurface`) to the host with every share, and (b) its pages say "LeafPeek
+  cannot see the game" while the view's `status_bar` stays `null`; and that its notes of 2026-12-08 on the overlay's token are answered
   by the spec's "The token". Its request's "Added 2026-12-05" (keep `Host.page()` for plugins' own pages; this part
   removes `panel.html`) was already answered by a comment of 2026-12-15, made at the spec's review round: part B removes
   `Host.page()`, and the web-app child replaces `panel.html`.
@@ -74,6 +76,8 @@ Each as a comment (`tcw work comment <item>`), so the other items' owners see it
   for now; pooling is a later item of its own with a consent design.
 - **The downloads item**: the overlay download carries its server's address in a file beside the program; "local
   overlay only" on Windows waits for the owner's browser check (spec, "If the Windows check fails").
+  Points (a) and (b) were posted as a comment on the held part on 2026-12-15, at the spec's second review round; this
+  step's comment repeats them with the rest.
 - **Done when:** each comment is listed by `tcw work show` on its item, and `tcw work show` on the web-app child no
   longer lists this item among its blockers.
 

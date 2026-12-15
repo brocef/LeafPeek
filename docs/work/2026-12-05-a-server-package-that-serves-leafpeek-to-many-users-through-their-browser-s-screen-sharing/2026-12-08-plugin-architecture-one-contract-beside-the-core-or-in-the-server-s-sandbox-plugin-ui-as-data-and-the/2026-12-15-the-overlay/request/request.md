@@ -3,8 +3,8 @@ Part C of the plugin-architecture item, and the owner's story of 2026-12-08: a p
 
 ## Product changes
 - The overlay connects to a LeafPeek server by a code confirmed on the website, and draws the player's view.
-- Pairing is bound to a secret only the overlay holds, the token is issued once, and guessing is limited per account, per network address and across the whole server.
-- A second overlay on the same account replaces the first, which stops and offers Connect rather than reconnecting by itself.
+- Pairing is bound to a secret only the overlay holds, the token is issued once, and guessing is limited per account and per network address (an IPv6 /64 counts as one), and slowed across the whole server with an alert to the operator, never locked out. The token travels only in a header.
+- A second overlay on the same account replaces the first, which stops and offers **Use this overlay** rather than reconnecting by itself. Pairing's buttons are **Pair with `<server>`** and **Pair this overlay**; nothing is called "Connect".
 - The web app lists the account's overlays and can disconnect each.
 - The overlay's Configure and Open logs open the server's pages in the browser.
 
