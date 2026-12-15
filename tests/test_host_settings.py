@@ -49,7 +49,7 @@ def entry(host, name):
 
 
 def rows(host, name):
-    return [part["text"] for row in entry(host, name)["panel"] for part in row["parts"] if "text" in part]
+    return [piece["text"] for part in entry(host, name)["panel"] if part["type"] == "row" for piece in part["pieces"] if "text" in piece]
 
 
 def row(host, name, start):

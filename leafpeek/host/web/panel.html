@@ -1,18 +1,23 @@
 <!doctype html>
-<!-- Shows any plugin's panel. The page around it passes the plugin's part of the host's view in, and gets clicks back (docs/displays.md). -->
+<!-- Shows any plugin's panel. The page around it passes the plugin's part of the host's view in, and gets clicks back (docs/displays.md).
+     Its colours are the shared look's (leafpeek/look/look.css); handed to a program elsewhere, the link below is replaced by the file. -->
 <meta charset="utf-8">
 <title>LeafPeek plugin</title>
+<link rel="stylesheet" href="/look.css">
 <style>
-  body { margin: 0; padding: 12px; background: #202830; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  body { margin: 0; padding: 12px; background: var(--canopy); color: var(--vellum); font: 14px/1.4 var(--face); }
   .row { white-space: pre; min-height: 1.4em; }
-  button { font: 600 13px system-ui, sans-serif; color: #fff; background: #35424e; border: 1px solid #a0b0c0; border-radius: 4px; padding: 4px 12px; margin: 0 8px 6px 0; cursor: pointer; }
-  button:hover { background: #465666; }
-  .problem { color: #ff8080; }
+  .mono { font-family: var(--mono); }
+  button { font: 600 13px var(--face); color: var(--vellum); background: var(--understory); border: 1px solid var(--bark); border-radius: 4px; padding: 4px 12px; margin: 0 8px 6px 0; cursor: pointer; }
+  button:hover { border-color: var(--lantern); }
+  .problem { color: var(--bad); }
 </style>
 <div id="problem" class="problem" role="status"></div>
 <div id="panel"></div>
 <script>
   const panel = document.getElementById("panel");
+  const TONES = ["good", "bad", "warning", "unknown", "remembered", "info", "neutral"];
+  const UNKNOWN = {pieces: [{text: "Needs a newer LeafPeek"}], tone: "unknown", mono: false};
 
   // Elements are changed and not replaced, since a click on a button that is replaced meanwhile is lost.
   function fit(parent, count, make) {
@@ -20,16 +25,27 @@
     while (parent.children.length < count) parent.append(make());
   }
 
+  // The view's parts, read leniently (docs/displays.md): this page draws `row` parts, in their tone or the colour a converted
+  // row kept, and no marks yet; any other part, or a row it cannot read, is the "Needs a newer LeafPeek" line.
+  function row(part) {
+    if (!part || part.type !== "row" || !Array.isArray(part.pieces)) return UNKNOWN;
+    const pieces = part.pieces.filter(p => p && (typeof p.button === "string" && typeof p.id === "string" || typeof p.text === "string"));
+    const colour = typeof part.colour === "string" && /^#[0-9a-fA-F]{6}$/.test(part.colour) ? part.colour : null;
+    return {pieces, colour, tone: TONES.includes(part.tone) ? part.tone : "neutral", mono: part.mono === true};
+  }
+
   function show(plugin) {
     document.title = plugin.title;
     document.getElementById("problem").textContent = plugin.problem;
-    fit(panel, plugin.panel.length, () => Object.assign(document.createElement("div"), {className: "row"}));
-    plugin.panel.forEach((row, i) => {
+    const rows = (Array.isArray(plugin.panel) ? plugin.panel : []).map(row);
+    fit(panel, rows.length, () => document.createElement("div"));
+    rows.forEach((one, i) => {
       const line = panel.children[i];
-      line.style.color = row.colour;
-      fit(line, row.parts.length, () => document.createElement("span"));
-      row.parts.forEach((part, j) => {
-        const isButton = "button" in part;
+      line.className = one.mono ? "row mono" : "row";
+      line.style.color = one.colour || `var(--${one.tone})`;
+      fit(line, one.pieces.length, () => document.createElement("span"));
+      one.pieces.forEach((part, j) => {
+        const isButton = typeof part.button === "string";
         let element = line.children[j];
         if ((element.tagName === "BUTTON") !== isButton) {
           const other = document.createElement(isButton ? "button" : "span");

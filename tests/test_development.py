@@ -1013,7 +1013,7 @@ def test_the_development_plugin_runs_draws_its_panel_and_ends_a_leftover_recordi
             time.sleep(0.05)
         first = plugins.all[0].drawing.panel
         assert collector.asked[:1] == [{"type": "collect", "task": "", "kind": "stop"}]  # a recording left from an earlier run ends
-        words = json.dumps([p.to_json() if hasattr(p, "to_json") else str(p) for p in first])
+        words = json.dumps(list(first))  # the view's parts
         assert "Development" in words or "No collection tasks" in words
         if '"Next"' in words:
             plugins.all[0].click("Next")
@@ -1047,7 +1047,7 @@ def test_a_development_host_shows_report_and_passes_a_report_to_the_collector(tm
 
     def panel():
         (plugin,) = [p for p in built.view()["plugins"] if p["name"] == "development"]
-        return [part.get("button", part.get("text")) for row in plugin["panel"] for part in row["parts"]]
+        return [piece.get("button", piece.get("text")) for part in plugin["panel"] if part["type"] == "row" for piece in part["pieces"]]
 
     def until(seen, what):
         end = time.monotonic() + 20

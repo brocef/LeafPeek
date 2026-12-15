@@ -251,7 +251,7 @@ import json  # noqa: E402
 import time  # noqa: E402
 
 from leafpeek.host.targets import ISSUES, LocalTargets, RemoteTargets  # noqa: E402
-from test_host import Display, flat, plugin  # noqa: E402
+from test_host import DRAWN_BOX, Display, flat, plugin  # noqa: E402
 
 SMALL = (1366, 768)
 
@@ -376,11 +376,11 @@ def test_hiding_everything_closes_the_window_and_show_or_settings_bring_it_all_b
         assert [s.text for s in screen.now(picture=SMALL)] == ["⠿", "Settings", "Show"]
         screen.press("Show", SMALL)
         shapes = screen.now(picture=SMALL)
-        assert Box(1, 2, 3, 4) in shapes and "Go" in [getattr(s, "text", "") for s in shapes] and screen.window(SMALL) is None
+        assert DRAWN_BOX in shapes and "Go" in [getattr(s, "text", "") for s in shapes] and screen.window(SMALL) is None
     screen.press("Hide", SMALL)
     screen.press("Settings", SMALL)
     shapes = screen.now(picture=SMALL)
-    assert Box(1, 2, 3, 4) in shapes and isinstance(shapes[-1], Dialog) and "Hide" in [getattr(s, "text", "") for s in shapes[:3]]
+    assert DRAWN_BOX in shapes and isinstance(shapes[-1], Dialog) and "Hide" in [getattr(s, "text", "") for s in shapes[:3]]
 
 
 def test_remotely_the_last_button_closes_the_overlay_after_a_second_click_and_sends_nothing(monkeypatch):

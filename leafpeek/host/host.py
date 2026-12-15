@@ -22,6 +22,7 @@ from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
 from leafpeek.host.collecting import REPORT_WAIT
 from leafpeek.host import settings as declared
+from leafpeek.host.ui_parts import BIGGEST  # the largest page offset: JavaScript and Python's floats both hold it exactly
 
 log = logging.getLogger("leafpeek")
 STOP_WAIT = 5.0  # seconds `stop` waits for the host's own thread to finish its step
@@ -32,6 +33,19 @@ PANEL = Path(__file__).with_name("web") / "panel.html"
 CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
+LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
+
+
+def _sendable(value: Any, longest: int) -> bool:
+    """Text a display may pass to a plugin: at most `longest` letters, and no half a letter (a lone UTF-16 surrogate), which could
+    not be written to the plugin as UTF-8."""
+    if not isinstance(value, str) or len(value) > longest:
+        return False
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def font_set_of(value: Any) -> tuple[str, list[str]]:
@@ -200,20 +214,24 @@ class Host:
         told = self._told if time.monotonic() < self._told_until else ""
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "notice": "   ".join(t for t in (self._notice, told) if t), "settings": dict(self._values[CORE]),
-                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "on": p.on, "problem": p.problem, "started": self._values[p.manifest.name]["started"],
+                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "on": p.on, "problem": p.shown_problem, "started": self._values[p.manifest.name]["started"],
                              "shown": self._values[p.manifest.name]["shown"], **p.drawing.to_json()} for p in self._plugins.all]}
 
     def send(self, message: Mapping[str, Any]) -> None:
-        """What somebody did at a display: `click` with `plugin` and `id`, `turn` with `plugin` and `on`, `text_size` with `size`, or
-        `setting` with `owner`, `name` and `value`. ValueError for anything else."""
+        """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an
+        `input` part), `page` with `plugin`, `id` and `offset` (a paged table's), `turn` with `plugin` and `on`, `text_size` with
+        `size`, or `setting` with `owner`, `name` and `value`. ValueError for anything else."""
         kind = message.get("type") if isinstance(message, Mapping) else None
         if kind == "setting":
             self._check_setting(message)
         else:
-            if kind in ("click", "turn") and not (isinstance(message.get("plugin"), str) and message["plugin"] in self._by_name):
+            if kind in ("click", "input", "page", "turn") and not (isinstance(message.get("plugin"), str) and message["plugin"] in self._by_name):
                 raise ValueError(f"there is no plugin {message.get('plugin')!r}")
-            size = message.get("size") if kind == "text_size" else None
-            if not (kind == "click" and isinstance(message.get("id"), str) and len(message["id"]) <= bridge.LONGEST_TEXT or kind == "turn" and isinstance(message.get("on"), bool)
+            size, offset = message.get("size") if kind == "text_size" else None, message.get("offset") if kind == "page" else None
+            if not (kind in ("click", "input", "page") and _sendable(message.get("id"), bridge.LONGEST_ID)
+                    and (kind != "input" or _sendable(message.get("text"), LONGEST_TYPED))
+                    and (kind != "page" or isinstance(offset, int) and not isinstance(offset, bool) and 0 <= offset <= BIGGEST)
+                    or kind == "turn" and isinstance(message.get("on"), bool)
                     or kind == "text_size" and isinstance(size, (int, float)) and 0 < size < 1000):
                 raise ValueError(f"a display cannot send {message!r}")
         self._messages.put(dict(message))
@@ -274,6 +292,10 @@ class Host:
             try:
                 if message["type"] == "click":
                     self._by_name[message["plugin"]].click(message["id"])
+                elif message["type"] == "input":
+                    self._by_name[message["plugin"]].input(message["id"], message["text"])
+                elif message["type"] == "page":
+                    self._by_name[message["plugin"]].page(message["id"], message["offset"])
                 elif message["type"] == "turn":
                     self._change(message["plugin"], "started", message["on"])
                 elif message["type"] == "setting":

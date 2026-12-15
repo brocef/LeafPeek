@@ -17,10 +17,12 @@ import numpy as np
 import pytest
 
 import leafpeek
+from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.engine.inputs import PushInput
 from leafpeek.desktop import Target
-from leafpeek.host.plugins import Drawing, Part
+from leafpeek.host.plugins import Drawing
+from leafpeek.plugin import shape_message
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import ISSUES, Targets
 from leafpeek.overlay import Box, Button, Dialog, Text
@@ -30,8 +32,14 @@ from test_overlay import Remembering
 from test_status_bar import frame_with
 
 
+DRAWN_BOX = Box(1, 2, 3, 4, look.tone("good").colour.hex)  # a plugin's Box(1, 2, 3, 4): today's green is the good tone
+
+
 def plugin(title, rows, shapes=()):
-    return {"name": title, "title": title, "on": True, "problem": "", **Drawing(tuple(shapes), tuple((tuple(Part(*p) for p in row), "#ffffff") for row in rows)).to_json()}
+    """A plugin's part of the view, made by the host from a plugin's message of today's rows (white, so neutral) and shapes."""
+    message = {"shapes": [shape_message(s) for s in shapes],
+               "panel": [{"colour": "#ffffff", "parts": [{"text": p[0]} if len(p) == 1 else {"button": p[0], "id": p[1]} for p in row]} for row in rows]}
+    return {"name": title, "title": title, "on": True, "problem": "", **Drawing.of(message).to_json()}
 
 
 class Here(Targets):
@@ -135,7 +143,7 @@ def tracker(host):
 
 
 def buttons(shown):
-    return [part["button"] for row in shown["panel"] for part in row["parts"] if "button" in part]
+    return [piece["button"] for part in shown["panel"] if part["type"] == "row" for piece in part["pieces"] if "button" in piece]
 
 
 def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
@@ -253,7 +261,7 @@ def test_each_group_is_dragged_by_its_handle_and_stays_there(tmp_path):
     assert (find(screen, "Hide").x, find(screen, "Hide").y) == (before["Hide"][0] - 200, before["Hide"][1] + 300) and (find(screen, "Go").x, find(screen, "Go").y) == after["Go"]
     again = Display([one], tmp_path / "overlay.json")
     assert again.now(picture=(1366, 768))[2].x == find(screen, "Hide").x and find(again, "Go").x == after["Go"][0]
-    assert Box(1, 2, 3, 4) in screen.now()
+    assert DRAWN_BOX in screen.now()
 
 
 def test_nothing_can_be_dragged_out_of_reach():

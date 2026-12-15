@@ -88,18 +88,22 @@ def test_text_can_have_a_solid_backing_of_a_colour_checked_like_its_own():
 
 
 def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
-    """Plan step 1, criterion 15 (placed here rather than in tests/test_plugins.py, which another item is changing)."""
+    """Plan step 1, criterion 15; since the UI parts item, through the conversion: a text with a backing becomes a `chip` label
+    keeping both its colours and no mark, and `read` gives what the overlay draws, the same Text as before."""
     from leafpeek.host import plugins as host
+    from leafpeek.host.screen import drawn
+    from leafpeek.host.ui_parts import read
     from leafpeek.plugin import shape_message
     text = {"shape": "text", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "size": 12, "right": False}
     message = {"shapes": [{**text, "background": "#ffffff"}, {**text, "background": None}, text], "panel": []}  # the last as a plugin in another language may send it
-    drawing = host.Drawing.of(message)
-    assert drawing.shapes == (Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12), Text(1, 2, "+8%", "#d00000", 12))
-    again = host.Drawing.of(drawing.to_json())  # as the overlay's side rebuilds it from the view (leafpeek/host/screen.py)
-    assert again == drawing and "background" not in again.to_json()["shapes"][1]  # left out, so a text's message is as before
-    assert again.to_json()["shapes"][0]["background"] == "#ffffff"
+    view = host.Drawing.of(message).to_json()
+    assert view["shapes"][0] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "style": "chip", "colour": "#d00000", "background": "#ffffff",
+                                 "mark": "none", "size": 12}
+    assert view["shapes"][1] == view["shapes"][2] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "mark": "none", "size": 12}
+    assert [drawn(shape) for shape in read(view)["shapes"]] == [Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12),
+                                                                Text(1, 2, "+8%", "#d00000", 12)]
     assert shape_message(Text(1, 2, "a")) == {"shape": "text", "x": 1, "y": 2, "text": "a", "colour": "#ffffff", "size": 12, "right": False}
-    with pytest.raises(host.Wrong, match="a text has wrong parts"):  # through the same path as a bad colour
+    with pytest.raises(host.Wrong, match="shape 1, text: background does not look like #00ff00"):  # through the same path as a bad colour
         host.Drawing.of({"shapes": [{**text, "background": "white"}], "panel": []})
     with pytest.raises(host.Wrong):
         host.Drawing.of({"shapes": [{**text, "size": None}], "panel": []})  # nothing is still refused for every other part
