@@ -251,3 +251,21 @@ def test_results_are_those_written_before_the_two_copies_became_one():
     assert sorted(found) == sorted(expected)
     for case in expected:
         assert found[case] == expected[case], case
+
+
+def test_the_shared_groupings_read_the_known_letters_as_they_go():
+    """Codex's condition for the merge: `known` is looked in each time a grouping is tested, never copied when called. Here a
+    letter learned after the first grouping was given rules out the second, and leaves the third."""
+    from leafpeek.tools import letter_groups
+
+    ink = drawn("aHb")  # four pieces (H is two) for "ab": three ways to cut them
+    runs = columns(ink)
+    for name, start in (("groupings", lambda known: letter_groups.groupings(ink, runs, "ab", known)),
+                        ("settled", lambda known: letter_groups.settled(ink, runs, "ab", known)),
+                        ("minimap _groupings", lambda known: mf._groupings(ink, runs, "ab", known))):
+        assert len(list(start({}))) == 3, name
+        known: dict[str, np.ndarray] = {}
+        found = start(known)
+        next(found)
+        known["b"] = letter("b")  # the second grouping gives b the ink of half of H and b together; the third b alone
+        assert len(list(found)) == 1, name
