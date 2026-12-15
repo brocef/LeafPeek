@@ -1791,6 +1791,14 @@ the screen's scale, within 2 pixels on each side; nothing guesses the game's pla
 Any other share draws no shapes, keeps the cards, and shows a warning saying what to share instead. A drawing in the
 wrong place marks the wrong thing, so it is hidden rather than stretched.
 
+**The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
+corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The
+overlay will read it through `leafpeek.look`; the web pages through `look.css`, which `python -m leafpeek.look.build`
+writes from it, with the plain mark `mark.svg` and `docs/look.md`'s tables. Tests fail when anything written from it is
+out of date or when text falls below its contrast floor. Sizes are interface pixels; the host applies the interface
+scale and text size, the canvas its own scale, and only the canvas rounds (`docs/look.md`, "Units"). Nothing draws with
+it yet: the redesigns' later parts connect the canvases and the pages.
+
 The host's toolbar at the top of the game holds only a handle, a Settings button and a Hide button (which hides every drawing at once, and reads Show), with the notices beside them. Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it; it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Show or Hide, Open logs and Report issue for the one chosen; for LeafPeek itself it holds the text size, Capture with its delay, View screenshots, Configure, Open logs, Report issue, Hide all drawings and Shut down. Configure, Open logs, View screenshots and Report issue start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
 ## 13. Tools for program and extension authors

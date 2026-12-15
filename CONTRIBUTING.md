@@ -26,6 +26,9 @@ Before each commit, run this; it must exit 0:
 It scans the Python files for forbidden system functions, packages and commands. It is an early warning, not proof, so a
 person also checks every change to the platform layer (`leafpeek/platform/`) or to the dependencies against the rules.
 
+After editing LeafPeek's look (`leafpeek/look/look.json`), run `.venv/bin/python -m leafpeek.look.build`; never edit
+what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
+
 ## Setting up
 
 Set up as the [README](README.md#install) says, adding the `dev` extra, which brings pytest:

@@ -3,6 +3,9 @@
 One data file holds LeafPeek's look. The overlay reads it through Python; the web pages read CSS custom properties
 (CSS variables, named values a stylesheet can use) written from it. The values are the approved mockups'.
 
+Revised on 2026-12-15 after the spec and plan review (comment of 2026-12-15T16:39:51Z) and the owner's comment on the
+icon (2026-12-15T16:56:04Z): Decisions 1, 3 and 4, tests 1 and 7 to 9, and criterion 4 changed.
+
 ## Capability changes
 
 | Capability | Change |
@@ -27,10 +30,13 @@ change to one side would split them again.
 
 1. One file, `leafpeek/look/look.json`, holds every value of the parent's `foundation.md` sections 2 to 5, as the
    approved mockups draw them.
-2. The overlay reads it through `leafpeek.look`; the web pages through `look.css`, written from it by a program.
-3. A test fails when `look.css` and `look.json` differ, so the two sides cannot drift apart.
+2. The overlay will read it through `leafpeek.look`; the web pages through `look.css`, written from it by a program.
+3. A test fails when `look.css`, the mark or `docs/look.md`'s tables differ from `look.json`, so nothing can drift.
 4. A test fails when a text colour falls below its stated contrast, so a later edit cannot make text unreadable.
-5. A second set of values (a light theme) can be added later without changing the format or any caller.
+5. A second set of values (a light theme) can be added later as a second entry in the file, without changing its
+   format. How a theme is then chosen is designed by the item that adds one (see Decision 1, "Themes").
+6. LeafPeek's plain mark (the leaf outline and the eye, from the owner's icon) is packaged beside the look, so the
+   overlay's dock and the web app draw it from one file.
 
 ## Non-goals
 
@@ -40,8 +46,10 @@ change to one side would split them again.
 - Old plugin colours mapped to tones: the parent's part 3.
 - Layout sizes of single parts (card width 236, window 360, dock heights): they belong to the parts that draw them.
 - A light theme: dark only for now (owner, 2026-12-15).
-- The two browser tools' pages (`tools/browser_check.html`, `tools/browser_share.html`): neither redesign item names
-  them; listed for the orchestrator.
+- The two browser tools' pages (`tools/browser_check.html`, `tools/browser_share.html`): the orchestrator moved them
+  to the web app item (comment of 2026-12-15T16:38:17Z).
+- The full icon as a tidied SVG. Only the plain mark is packaged here (Decision 4); the full icon stays in
+  `docs/brand/`, and the item that first shows it large (the web app item, for its large icon) tidies it.
 
 ## Design
 
@@ -49,12 +57,19 @@ change to one side would split them again.
 
 - **JSON, not Python or YAML.** The Python side and the web side (TypeScript, a bundler) both read JSON with no extra
   library. YAML would need one in the browser build; a Python file could not be read by the web build at all.
-- **`look.css` is generated** by `python -m leafpeek.look.build_css`, which writes `leafpeek/look/look.css`. It is
-  committed (the local web server and the web build both need it without running Python), and starts with a line
-  saying it is generated and from what.
-- **Themes.** The file has a `themes` object with one entry, `dark`. Colours, tones and strengths live inside a theme;
-  type, spacing, corners and sizes are shared by all themes. `leafpeek.look` reads `dark`, the only theme now. A light
-  theme later is a second entry and a CSS selector; no caller changes.
+- **Three files are generated** by `python -m leafpeek.look.build`, from `look.json` only:
+  - `leafpeek/look/look.css`, the CSS variables;
+  - `leafpeek/look/mark.svg`, the plain mark, its colours taken from the file (Decision 4);
+  - the value tables in `docs/look.md`, between two marker lines; the words around them are written by hand.
+
+  The first two are committed and packaged (the local web server and the web build need them without running
+  Python). Each generated file says it is generated, from what, and by which command. Run from an installed copy, the
+  command has no `docs/` to write and says so.
+- **Themes.** The file has a `themes` object with one entry, `dark`. Colours, tones, strengths and colours with
+  opacity live inside a theme; type, spacing, corners and sizes are shared by all themes. `leafpeek.look` reads
+  `dark`, and `look.css` puts it under `:root`. Nothing selects a theme yet, because there is only one: the item that
+  adds a light theme also decides how it is chosen (a Python argument, a CSS selector) and tests that. The promise
+  here is only that the file's format already has room for it.
 
 ### Decision 2. How each side reads it
 
@@ -63,23 +78,66 @@ change to one side would split them again.
   - `colour(name)`: a colour with its hex and its red, green, blue and opacity, for the canvases;
   - `tone(name, strength=3)`: the fill, the text colour on that fill, and the mark;
   - `step(name)`: an overlay type step's size, weight and line height;
-  - `corners(kind)`: the large and small radius; and the spacing steps, hit target, border and opacities as constants.
+  - `corners(kind)`: the large and small radius; and the spacing steps, hit target, border and opacities as constants;
+  - `face(name)`: a family's name for the web, the Mac and Windows;
+  - `text(name)`: the packaged text of `look.css`, `look.json` or `mark.svg`, for the local web server.
   - A malformed file stops the import with a message naming the bad key.
-- **The canvases** are the Mac's AppKit overlay and Windows' GDI drawing. Tk is not an overlay canvas (it draws only
-  the developers' label window), so it does not read the look.
+- **Nothing reads it yet.** Its future readers are the Mac's AppKit overlay (its drawing, button and dialog views)
+  and Windows' drawing (`win/drawing.py`'s shapes, and GDI text for the controls). The parent's parts 2 to 6 connect
+  them. Tk is not an overlay canvas (it draws only the developers' label window), so it will not read the look.
 - **Weights** are kept as CSS numbers (500, 600, 650, 700). The canvases have named weights, so `leafpeek.look` maps
-  them: 400 regular, 500 medium, 600 and 650 semibold, 700 and above bold.
+  them: 400 regular, 500 medium, 600 and 650 semibold, 700 and above bold. The test of that mapping proves only the
+  policy. Neither canvas takes a weight per shape today (both draw medium); passing the weight to font creation and
+  measurement, and keying Windows' font caches by it, belongs to the parent's part 2.
 - **The web.** Components use only `var(--…)` from `look.css`, for SVG too. The web library's build copies
-  `look.css` and `look.json` unchanged into its package, so the server's Next.js app gets the same files; the web
-  item's own test checks the copies match.
+  `look.css`, `look.json` and `mark.svg` unchanged into its package, so the server's Next.js app gets the same files;
+  the web item's own test compares each copy with the source in `leafpeek/look/`.
 
-### Decision 3. CSS names
+### Decision 3. Units and who scales them
+
+A size in the file is a number with no unit. What it means depends on the side:
+
+- **Web:** CSS pixels. The browser applies its zoom and the screen's pixel density; nothing in LeafPeek does.
+- **Overlay:** interface pixels, the game's interface at 1× and the player's text size at 100%. A type step's `size`
+  is the font's em size (a Mac point size, and the height Windows' `CreateFontW` is given as a negative number);
+  its `line` is the line's height.
+
+Each scale is applied by exactly one place, and only the canvas rounds:
+
+| Step | Who | Multiplies by | Gives | Rounds |
+|---|---|---|---|---|
+| 1 | `leafpeek.look` | nothing | the number as written | no |
+| 2 | the host (`host/screen.py`) | the interface scale (`view["scale"]`, how much the game enlarges its interface), and, for type and the spacing around text, the player's text size | pixels of the game's picture | no |
+| 3 | the canvas | its own scale: screen units per pixel of the picture | screen units | Windows only |
+
+- **Mac:** the canvas's screen units are points (`area.width / drawing.width`). AppKit then applies the Retina
+  factor itself. LeafPeek never rounds there: AppKit draws fractional point sizes.
+- **Windows:** LeafPeek is per-monitor DPI aware, so the canvas's scale is in physical pixels and already includes
+  Windows' display scaling. The canvas rounds once, at the end (`win/drawing.py`'s `_pixels` and positions).
+- So Retina and Windows' scaling are never applied by the host, the interface scale is never applied by a canvas,
+  and nothing rounds before the last step.
+- Borders, outlines, the focus ring and the hit target follow the interface scale only, never the text size; the hit
+  target is at least 20 interface pixels whatever the text size.
+
+### Decision 4. The mark
+
+- The owner's icon (`docs/brand/`, commit 4cbf6e5) is a detailed picture; its SVG is a rough copy. What the overlay's
+  dock (14 pixels) and a web page's favicon need is a plain mark: the leaf-corner outline and the eye.
+- That mark is drawn by hand, from `leafpeek-icon.svg`'s shapes, as a template inside `leafpeek/look/build.py` that
+  names look colours (canopy, good, vellum, lantern), never a hex. The command writes it as
+  `leafpeek/look/mark.svg`, so its colours change with the look's. It is packaged with `look.json` and `look.css`.
+- The full icon is not packaged here (Non-goals).
+
+### Decision 5. CSS names
 
 - Names the mockups use are kept, so the approved mockups' CSS ports as it is: `--canopy` … `--lantern`, `--good` …
   `--info`, `--glass`, `--leaf`, `--leaf-btn`, `--leaf-chip`, `--s1` … `--s8`, `--face`, `--mono`.
-- New names: `--loam`; `--good-1` … `--good-3` and `--bad-1` … `--bad-3` with `--good-1-text` and so on;
-  `--neutral-chip`; `--line-soft`, `--chip-ring`, `--danger-edge`, `--band`; `--type-<step>-size`, `-weight`,
-  `-line`, `-tracking` for the web column; `--focus-width`, `--focus-offset`.
+- New names: `--loam`; `--neutral`; for every tone `--<tone>-chip` and `--<tone>-chip-text`; `--good-1` …
+  `--good-3` and `--bad-1` … `--bad-3` with `--good-1-text` and so on; `--line-soft`, `--chip-ring`,
+  `--danger-edge`, `--band`; `--dimmed`; `--leaf-mark`; `--type-<step>-size`, `-weight`, `-line`, `-tracking` for
+  the web column; `--border`, `--outline-1`, `--outline-2`, `--focus-width`, `--focus-offset`.
+- Units in CSS: sizes in `px`, web line heights with no unit, tracking in `em` (`0` when none), colours as
+  `#RRGGBB` in capitals, colours with opacity as `rgba(r, g, b, a)`, weights as plain numbers.
 
 ### The values
 
@@ -153,7 +211,7 @@ monospaced system font; Windows `Consolas`). Those are the fonts the canvases us
   no step held them.
 - `display` is 30, as drawn (`.page-head h2`), not `foundation.md`'s 40. The sign-in page's 56-pixel word mark is a
   one-off of that page, not a step.
-- Overlay sizes are interface pixels; the canvas multiplies by scale and text size, then rounds to whole pixels.
+- Overlay sizes are interface pixels; Decision 3 says who scales them and where they are rounded.
 - Other one-off sizes in the mockups (12.5, 13.5, 15, 16, 17 px) are snapped to the nearest step when those parts
   are built.
 
@@ -163,8 +221,10 @@ small): surface 10 / 2, button 6 / 2, chip 5 / 1, and the leaf mark 9 / 1 (its 1
 
 ### Tests (`tests/test_look.py`)
 
-1. **No drift:** `look.css` equals what `build_css` writes from `look.json`, byte for byte. The failure message gives
-   the command that fixes it.
+1. **No drift:** `look.css`, `mark.svg` and `docs/look.md`'s generated tables equal what the command writes from
+   `look.json`, byte for byte. The failure message gives the command that fixes it. Since every value in the
+   document's tables comes from the file, a wrong strength, size, weight, line, tracking, corner, spacing or opacity
+   there fails this test, not only a wrong colour.
 2. **Complete:** every colour, tone, strength, step, corner and spacing value in the tables above is present; every
    name a value refers to (such as `glass` → canopy) exists; every hex is six digits.
 3. **The approved values:** the colours and tones equal the tables above, so a change to the look is a deliberate
@@ -174,36 +234,49 @@ small): surface 10 / 2, button 6 / 2, chip 5 / 1, and the leaf mark 9 / 1 (its 1
 5. **Weights** map as Decision 2 says.
 6. **No hand-written colour** in the covered Python files (`#` and six hex digits), the parent's criterion 2. It
    covers `leafpeek/look/` now; the parent's part 4 adds `leafpeek/host/`, `leafpeek/overlay.py` and the canvases.
-7. **Documents agree:** every name and hex in `docs/look.md`'s colour and tone tables matches `look.json`.
+7. **The CSS, checked by hand:** a list of declarations written out in the test, not produced by the generator
+   (such as `--glass: rgba(23, 33, 30, 0.9);`, `--leaf: 10px 2px 10px 2px;`, `--type-figure-size: 28px;`,
+   `--type-figure-weight: 650;`, `--type-figure-line: 1.15;`, `--type-figure-tracking: -0.015em;`, `--s8: 32px;`,
+   `--bad-2: #C56F61;`, `--dimmed: 0.4;`), each found in `look.css`. This catches a generator that maps a unit or a
+   value wrongly, which test 1 cannot: it would compare the same mistake with itself.
+8. **The mark:** `mark.svg` is well-formed SVG and every colour in it is a look colour.
+9. **The packaged files:** `pyproject.toml` lists `look.json`, `look.css` and `mark.svg`, and `text()` reads each.
+   The installed wheel is checked by hand once (Acceptance criterion 4), since building one in a test is slow.
 
 ### Records kept current
 
 - Parent's `foundation.md`: strengths, the new steps, `display` 30, loam and the opacity colours, pointing to
   `docs/look.md` for the values from now on.
-- `docs/look.md` (new): the tables above, what each tone means, how to change the look (edit the JSON, run the
-  command, run the tests).
+- `docs/look.md` (new): the tables above (generated), what each tone means, the units and who scales them, how to
+  change the look (edit the JSON, run the command, run the tests).
 - `docs/design.md` 12.8: one paragraph on where the look lives. `CONTRIBUTING.md` and `AGENTS.md`: one line each,
   "never edit `look.css` by hand".
-- `pyproject.toml`: `look/look.json` and `look/look.css` packaged.
+- `pyproject.toml`: `look/look.json`, `look/look.css` and `look/mark.svg` packaged.
+- `docs/brand/README.md`: where the plain mark lives now.
 - Taxonomy: the term `look`.
 - No release note: nothing a player or plugin author sees changes until the parent's part 3.
 
 ## Acceptance criteria
 
 1. `leafpeek/look/look.json` holds every value in "The values" above, under `themes.dark` where it is a colour.
-2. `python -m leafpeek.look.build_css` writes `leafpeek/look/look.css`; running it twice changes nothing.
-3. Tests 1 to 7 above pass; changing one hex in `look.json` without running the command fails test 1.
-4. `from leafpeek.look import colour, tone, step, corners` works in a freshly installed wheel (the JSON is packaged),
-   and `tone("bad", 2)` gives fill `#C56F61` with canopy text.
+2. `python -m leafpeek.look.build` writes `look.css`, `mark.svg` and `docs/look.md`'s tables; running it twice
+   changes nothing.
+3. Tests 1 to 9 above pass; changing one hex in `look.json` without running the command fails test 1.
+4. In a fresh virtual environment with only the built wheel installed, and run from a folder outside the source tree:
+   `leafpeek.look.__file__` is inside that environment's `site-packages`, `from leafpeek.look import colour, tone,
+   step, corners` works, `tone("bad", 2)` gives fill `#C56F61` with canopy text, and `text()` reads `look.json`,
+   `look.css` and `mark.svg`. Recorded in the implement round with the commands' output.
 5. `docs/look.md` exists and the records in "Records kept current" are updated.
 6. `.venv/bin/pytest`, `leafpeek check-rules leafpeek/` and `tcw validate` pass.
 
 ## Risks
 
 - **Mockup values against `foundation.md`.** Three differ (strengths, display, the bad-2 contrast fix). The spec takes
-  the mockups' side, except where text would be unreadable; the orchestrator should confirm.
-- **A forgotten regeneration.** Test 1 catches it in this repository. The web library's copy is caught by the web
-  item's own test, not here.
+  the mockups' side, except where text would be unreadable; the orchestrator confirmed the bad-2 change
+  (comment of 2026-12-15T16:38:17Z).
+- **A forgotten regeneration.** Test 1 catches it in this repository. The web library's copies are caught by the web
+  item's own test, not here; that test must compare both copied files with the source in `leafpeek/look/`, not only
+  with each other, or a stale pair would pass.
 - **Test 3 freezes the palette.** Deliberate: changing the look takes two edits. The price is small; the look is
   meant to change rarely.
 - **Weight 650** does not exist in the system fonts; it draws as semibold on the overlay and is matched by the

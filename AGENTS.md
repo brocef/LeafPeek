@@ -36,6 +36,8 @@ Run `tcw validate` before committing.
   (docs/recordings.md, "Collection tasks") rather than asking in chat, and watch `tasks/events.jsonl` in the data folder to
   process each result as it arrives, and each report the owner files, whenever the owner plays in development mode
   (docs/recordings.md, "Watching for results" and "Reports").
+- LeafPeek's look (colours, type, spacing, corners) lives only in `leafpeek/look/look.json`. After editing it, run
+  `python -m leafpeek.look.build`; never edit what that writes (`look.css`, `mark.svg`, `docs/look.md`'s tables) by hand.
 
 ## Development
 

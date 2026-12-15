@@ -1,0 +1,306 @@
+"""The shared look: one file of colours, type, spacing and corners (leafpeek/look, docs/look.md)."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import tomllib
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+import pytest
+
+from leafpeek import look
+from leafpeek.look import build
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+FOLDER = REPOSITORY / "leafpeek" / "look"
+COMMAND = "python -m leafpeek.look.build"
+DATA = json.loads((FOLDER / "look.json").read_text(encoding="utf-8"))
+
+# The approved values (spec, "The values"). Changing the look means changing these too, on purpose.
+COLOURS = {"canopy": "#17211E", "understory": "#1F2C28", "bark": "#34463F", "vellum": "#ECE7D8", "lichen": "#A8B3A5",
+           "moss": "#6E7C72", "lantern": "#9FB7FF", "loam": "#121A17"}
+TONES = {"good": ("#7FD68A", "✓", "▼"), "bad": ("#FF7A66", "✕", "▲"), "warning": ("#F2C14E", "!", None),
+         "unknown": ("#97A09A", "?", None), "remembered": ("#C9A6F5", None, None), "info": ("#9FB7FF", None, None),
+         "neutral": ("#ECE7D8", None, None)}
+STRENGTHS = {("good", 1): ("#3E6A47", "#ECE7D8"), ("good", 2): ("#5EA56A", "#17211E"), ("good", 3): ("#7FD68A", "#17211E"),
+             ("bad", 1): ("#7A4038", "#ECE7D8"), ("bad", 2): ("#C56F61", "#17211E"), ("bad", 3): ("#FF7A66", "#17211E")}
+WITH_OPACITY = {"glass": ((23, 33, 30), 0.9), "line-soft": ((52, 70, 63), 0.55), "chip-ring": ((23, 33, 30), 0.55),
+                "danger-edge": ((255, 122, 102), 0.45), "band": ((159, 183, 255), 0.22)}
+STEPS = {  # overlay size, overlay line, weight
+    "caption": (10, 14, 500), "small": (11, 14, 400), "body": (12, 16, 400), "label": (12, 16, 600), "chip": (11, 15, 650),
+    "title": (14, 18, 650), "figure": (18, 22, 650), "mono": (11.5, 15, 400)}
+CORNERS = {"surface": (10, 2), "button": (6, 2), "chip": (5, 1), "mark": (9, 1)}
+
+# Declarations written out by hand, not by the generator, so that a wrong unit or mapping in it fails (spec test 7).
+DECLARATIONS = [
+    "--canopy: #17211E;", "--loam: #121A17;", "--lantern: #9FB7FF;", "--info: #9FB7FF;", "--neutral: #ECE7D8;",
+    "--good: #7FD68A;", "--good-chip: #7FD68A;", "--good-chip-text: #17211E;", "--neutral-chip: #A8B3A5;",
+    "--good-1: #3E6A47;", "--good-1-text: #ECE7D8;", "--good-2: #5EA56A;", "--good-3: #7FD68A;", "--bad-2: #C56F61;",
+    "--bad-2-text: #17211E;", "--bad-3-text: #17211E;",
+    "--glass: rgba(23, 33, 30, 0.9);", "--line-soft: rgba(52, 70, 63, 0.55);", "--chip-ring: rgba(23, 33, 30, 0.55);",
+    "--danger-edge: rgba(255, 122, 102, 0.45);", "--band: rgba(159, 183, 255, 0.22);", "--dimmed: 0.4;",
+    "--leaf: 10px 2px 10px 2px;", "--leaf-btn: 6px 2px 6px 2px;", "--leaf-chip: 5px 1px 5px 1px;", "--leaf-mark: 9px 1px 9px 1px;",
+    "--s1: 2px;", "--s4: 8px;", "--s8: 32px;",
+    '--face: system-ui, -apple-system, "Segoe UI", sans-serif;', '--mono: ui-monospace, "SF Mono", Consolas, monospace;',
+    "--type-caption-size: 12px;", "--type-caption-weight: 500;", "--type-caption-line: 1.45;", "--type-caption-tracking: 0;",
+    "--type-chip-size: 12px;", "--type-chip-weight: 650;", "--type-chip-line: 1;",
+    "--type-figure-size: 28px;", "--type-figure-weight: 650;", "--type-figure-line: 1.15;", "--type-figure-tracking: -0.015em;",
+    "--type-display-size: 30px;", "--type-display-weight: 700;", "--type-display-line: 1.1;", "--type-display-tracking: -0.02em;",
+    "--border: 1px;", "--outline-1: 1px;", "--outline-2: 2px;", "--focus-width: 2px;", "--focus-offset: 2px;",
+]
+
+
+def _luminance(hex_colour: str) -> float:
+    channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    red, green, blue = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG's contrast ratio."""
+    light, dark = sorted((_luminance(one), _luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+# Spec test 1: nothing generated drifts from look.json
+
+@pytest.mark.parametrize("name, written", [("look.css", lambda: build.css_text(DATA)), ("mark.svg", lambda: build.mark_text(DATA))])
+def test_each_generated_file_is_what_the_command_writes(name, written):
+    assert (FOLDER / name).read_text(encoding="utf-8") == written(), f"{name} is out of date: run `{COMMAND}`"
+
+
+def test_the_tables_in_docs_look_md_are_what_the_command_writes():
+    document = (REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8")
+    assert build.with_tables(document, build.tables_text(DATA)) == document, f"docs/look.md's tables are out of date: run `{COMMAND}`"
+
+
+def test_the_tables_hold_every_kind_of_value():
+    tables = build.tables_text(DATA)
+    for found in ("#C56F61", "0.55", "−0.015em", "11.5 / 15", "10 / 2", "9 / 1", "32", "Segoe UI", "Consolas", "▲", "0.4"):
+        assert found in tables, found
+
+
+def test_a_changed_colour_without_the_command_is_caught():
+    changed = copy.deepcopy(DATA)
+    changed["themes"]["dark"]["colours"]["canopy"]["hex"] = "#17211F"
+    assert build.css_text(changed) != (FOLDER / "look.css").read_text(encoding="utf-8")
+    assert build.tables_text(changed) not in (REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8")
+
+
+def test_the_command_writes_the_same_bytes_twice(tmp_path):
+    document = tmp_path / "look.md"
+    document.write_text((REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8"), encoding="utf-8")
+    places = ["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(document)]
+    build.main(places)
+    first = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    build.main(places)
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == first
+    assert first["look.css"] == (FOLDER / "look.css").read_bytes()
+    assert first["mark.svg"] == (FOLDER / "mark.svg").read_bytes()
+    assert first["look.md"] == (REPOSITORY / "docs" / "look.md").read_bytes()
+
+
+def test_the_command_says_when_there_is_no_document(tmp_path, capsys):
+    build.main(["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(tmp_path / "none.md")])
+    assert "skipped" in capsys.readouterr().out
+    assert not (tmp_path / "none.md").exists()
+
+
+def test_each_generated_file_says_it_is_generated():
+    for name in ("look.css", "mark.svg"):
+        head = (FOLDER / name).read_text(encoding="utf-8").splitlines()[0]
+        assert "generated" in head and "look.json" in head and COMMAND in head, name
+
+
+# Spec test 7: the CSS, checked against declarations written by hand
+
+@pytest.mark.parametrize("declaration", DECLARATIONS)
+def test_the_css_declares(declaration):
+    assert declaration in (FOLDER / "look.css").read_text(encoding="utf-8")
+
+
+def test_every_mockup_name_is_defined():
+    css = (FOLDER / "look.css").read_text(encoding="utf-8")
+    for name in ("canopy", "understory", "bark", "vellum", "lichen", "moss", "lantern", "good", "bad", "warning", "unknown",
+                 "remembered", "info", "glass", "leaf", "leaf-btn", "leaf-chip", *(f"s{n}" for n in range(1, 9)), "face", "mono"):
+        assert re.search(rf"^  --{name}: ", css, re.MULTILINE), name
+
+
+def test_the_css_is_one_root_block():
+    css = (FOLDER / "look.css").read_text(encoding="utf-8")
+    assert css.count("{") == 1 and ":root {" in css and css.rstrip().endswith("}")
+
+
+# Spec test 8: the mark
+
+def test_the_mark_is_svg_in_look_colours():
+    text = (FOLDER / "mark.svg").read_text(encoding="utf-8")
+    root = ElementTree.fromstring(text)
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", text))
+    assert used and used <= set(COLOURS.values()) | {colour for colour, *_ in TONES.values()}
+
+
+# Spec tests 2 and 3: complete, and the approved values
+
+def test_the_colours_are_the_approved_ones():
+    for name, hex_colour in COLOURS.items():
+        assert look.colour(name).hex == hex_colour
+    assert set(DATA["themes"]["dark"]["colours"]) == set(COLOURS)
+
+
+def test_a_colour_has_its_channels():
+    lantern = look.colour("lantern")
+    assert (lantern.red, lantern.green, lantern.blue, lantern.opacity) == (159, 183, 255, 1.0)
+
+
+def test_the_tones_are_the_approved_ones():
+    assert set(DATA["themes"]["dark"]["tones"]) == set(TONES)
+    for name, (hex_colour, mark, price_mark) in TONES.items():
+        found = look.tone(name)
+        assert (found.colour.hex, found.mark, found.price_mark) == (hex_colour, mark, price_mark), name
+        assert found.text.hex == COLOURS["canopy"], name
+    assert look.tone("neutral").fill.hex == COLOURS["lichen"]
+    assert look.tone("remembered").shows_age and not look.tone("good").shows_age
+
+
+def test_the_strengths_are_the_approved_ones():
+    for (name, strength), (fill, text) in STRENGTHS.items():
+        found = look.tone(name, strength)
+        assert (found.fill.hex, found.text.hex) == (fill, text), (name, strength)
+
+
+def test_only_good_and_bad_have_strengths():
+    with pytest.raises(ValueError):
+        look.tone("warning", 2)
+    with pytest.raises(ValueError):
+        look.tone("good", 4)
+
+
+def test_the_colours_with_opacity():
+    for name, (channels, opacity) in WITH_OPACITY.items():
+        found = look.colour(name)
+        assert ((found.red, found.green, found.blue), found.opacity) == (channels, opacity), name
+    assert look.DIMMED == 0.4
+
+
+def test_the_steps():
+    for name, (size, line, weight) in STEPS.items():
+        found = look.step(name)
+        assert (found.size, found.line, found.weight) == (size, line, weight), name
+    assert look.step("mono").face == "mono" and look.step("body").face == "system"
+    with pytest.raises(KeyError, match="web only"):
+        look.step("display")
+
+
+def test_the_faces():
+    assert look.face("system").windows == "Segoe UI" and look.face("mono").windows == "Consolas"
+    assert look.face("system").web == 'system-ui, -apple-system, "Segoe UI", sans-serif'
+
+
+def test_the_corners_spacing_and_sizes():
+    for name, (large, small) in CORNERS.items():
+        assert (look.corners(name).large, look.corners(name).small) == (large, small), name
+    assert look.SPACING == (2, 4, 6, 8, 12, 16, 24, 32)
+    assert (look.BORDER, look.HIT_TARGET, look.OUTLINES, look.FOCUS_WIDTH, look.FOCUS_OFFSET) == (1, 20, (1, 2), 2, 2)
+
+
+def test_an_unknown_name_is_refused():
+    for reader in (look.colour, look.tone, look.step, look.corners, look.face):
+        with pytest.raises(KeyError):
+            reader("no such name")
+
+
+def test_every_hex_is_six_digits():
+    for hex_colour in re.findall(r'"(#[^"]*)"', (FOLDER / "look.json").read_text(encoding="utf-8")):
+        assert re.fullmatch(r"#[0-9A-F]{6}", hex_colour), hex_colour
+
+
+def _broken(tmp_path, change) -> Path:
+    data = copy.deepcopy(DATA)
+    change(data)
+    path = tmp_path / "look.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_a_missing_tone_is_refused(tmp_path):
+    path = _broken(tmp_path, lambda data: data["themes"]["dark"]["tones"].pop("warning"))
+    with pytest.raises(ValueError, match="warning"):
+        look.load(path)
+
+
+def test_a_reference_to_no_colour_is_refused(tmp_path):
+    path = _broken(tmp_path, lambda data: data["themes"]["dark"]["with_opacity"]["glass"].update(colour="nothing"))
+    with pytest.raises(ValueError, match="glass"):
+        look.load(path)
+
+
+def test_a_bad_hex_is_refused(tmp_path):
+    path = _broken(tmp_path, lambda data: data["themes"]["dark"]["colours"]["bark"].update(hex="#34463"))
+    with pytest.raises(ValueError, match="bark"):
+        look.load(path)
+
+
+def test_a_missing_step_is_refused(tmp_path):
+    path = _broken(tmp_path, lambda data: data["steps"].pop("chip"))
+    with pytest.raises(ValueError, match="chip"):
+        look.load(path)
+
+
+# Spec test 4: contrast on canopy
+
+def test_text_colours_are_readable_on_canopy():
+    canopy = COLOURS["canopy"]
+    for name in ("vellum", "lichen", "lantern"):
+        assert contrast(look.colour(name).hex, canopy) >= 4.5, name
+    assert contrast(look.colour("moss").hex, canopy) >= 3.0
+    for name in TONES:
+        assert contrast(look.tone(name).colour.hex, canopy) >= 6.0, name
+
+
+def test_every_chip_is_readable():
+    for name in TONES:
+        strengths = (1, 2, 3) if name in ("good", "bad") else (3,)
+        for strength in strengths:
+            found = look.tone(name, strength)
+            assert contrast(found.fill.hex, found.text.hex) >= 4.5, (name, strength)
+
+
+# Spec test 5: weights
+
+@pytest.mark.parametrize("weight, name", [(400, "regular"), (500, "medium"), (600, "semibold"), (650, "semibold"), (700, "bold"),
+                                          (900, "bold")])
+def test_weights_have_names(weight, name):
+    assert look.weight_name(weight) == name
+
+
+# Spec test 6: no hand-written colour in the covered Python files
+
+def test_no_hand_written_colour_in_the_look_code():
+    for path in FOLDER.glob("*.py"):
+        assert not re.findall(r"#[0-9A-Fa-f]{6}\b", path.read_text(encoding="utf-8")), path.name
+
+
+# Spec test 9: the packaged files
+
+def test_the_look_files_are_packaged():
+    found = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["leafpeek"]
+    for name in ("look/look.json", "look/look.css", "look/mark.svg"):
+        assert name in found
+        assert look.text(name.split("/")[1]) == (FOLDER / name.split("/")[1]).read_text(encoding="utf-8")
+
+
+def test_text_reads_only_the_look_files():
+    with pytest.raises(KeyError):
+        look.text("__init__.py")
+
+
+def test_nothing_reads_the_look_yet():
+    """Nothing visible changes in this part (spec, Non-goals): the overlay and the pages start using it in later parts."""
+    users = [path for path in (REPOSITORY / "leafpeek").rglob("*.py")
+             if "look" not in path.relative_to(REPOSITORY / "leafpeek").parts[:1] and "leafpeek.look" in path.read_text(encoding="utf-8")]
+    assert users == []
