@@ -2,9 +2,9 @@
 
 Recordings are large (about 300 MB a minute), and only parts of them are useful. After each one, cut out the key moments, give each a category, and delete the rest.
 
-Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"), and the reports filed from its panel are in `reports/` there (below, "Reports"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another (README, "Where recordings go").
+Recordings are in `recordings/` in the data folder, never in the repository: they show other players' names and chat. What the Development plugin collects for a collection task is in `tasks/` in the data folder instead (below, "Collection tasks"), and the reports filed from its panel are in `reports/` there (below, "Reports"). The same goes for overview pictures. The data folder is `~/LeafPeekData` (or `LEAFPEEK_DATA`), unless `data_folder` in that folder's `settings/core.yaml` names another ([README, "Where LeafPeek keeps its files"](../README.md#where-leafpeek-keeps-its-files)).
 
-`leafpeek run` records by itself each level-up, death and level it cannot read while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
+`leafpeek run` records by itself each level-up, death and level it cannot read, from 10 seconds before it, while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
 
 To collect single pictures (for example of each map, for the minimap's letters), use the overlay's **Capture** button in `leafpeek run` rather than a recording: each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the overlay says the name for a few seconds. To capture what shows only while the mouse is on something, such as an item's description, set a delay with ▾ and ▴ beside the button (up to 30 seconds), click Capture, and put the mouse there before the countdown on the game ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
 
@@ -144,7 +144,11 @@ the owner, collected inside `leafpeek run` with the overlay and the readers live
    branches it names, and any not yet pulled, before deleting it; one not made by LeafPeek was made by hand: ask first.
 
 4. **What may enter the repository**: never a whole frame or a task result; only cropped panel areas with other players' names
-   blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10).
+   blurred (design section 14.5), and never anything built from the game's own JPEG screenshots (design section 10). A
+   picture that shows players' names and must sit inside the repository's folders (beside a test, for example) is named
+   `<name>.untracked.png`: Git ignores that ending, a test fails if such a file is tracked, and a test that uses one asks for
+   it through `untracked_picture` (tests/untracked_pictures.py) so it skips where the picture is absent. Whole frames still
+   stay in the data folder.
 
 5. **Watching for results.** LeafPeek adds one line of JSON to `tasks/events.jsonl` in the data folder for each result of a
    capture or recording (saved, failed or refused), one for each discard, and one more when a task's count of results reaches

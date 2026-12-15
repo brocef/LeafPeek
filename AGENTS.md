@@ -26,6 +26,10 @@ Run `tcw validate` before committing.
 - Never use the game's own JPEG screenshots to build templates or tests; they lose detail (design section 10).
 - Whole recorded frames show other players' names and chat. Keep them out of the repository; only cropped,
   blurred panel areas may be committed (design section 14.5).
+- A picture that shows players' names may sit inside the repository's folders only if its name ends in `.untracked.png`.
+  Git ignores that ending and a test fails if such a file is tracked; never force one in with `git add -f`. A test that uses
+  one gets it through `untracked_picture` in `tests/untracked_pictures.py`, which skips the test where the picture is absent.
+  Whole frames still stay in the data folder (design section 14.5).
 - When a change needs the owner to record or capture something in the game, add a collection task in `tasks/`
   (docs/recordings.md, "Collection tasks") rather than asking in chat, and watch `tasks/events.jsonl` in the data folder to
   process each result as it arrives, and each report the owner files, whenever the owner plays in development mode
@@ -33,7 +37,7 @@ Run `tcw validate` before committing.
 
 ## Development
 
-- Use the virtual environment in `.venv/` (set up as the README says; it must be a Python that includes Tk,
+- Use the virtual environment in `.venv/` (set up as CONTRIBUTING.md says; it must be a Python that includes Tk,
   for the label window). Run `.venv/bin/pytest` after every change (on Windows, `.venv\Scripts\pytest`).
 - On Windows the tests choose their temporary folder themselves (`C:\Temp\leafpeek-tests`, outside the home folder), so no
   setting is needed. No test uses `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py`: a test stops a

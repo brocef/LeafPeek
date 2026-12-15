@@ -1,0 +1,151 @@
+# Contributing to LeafPeek
+
+Thank you for helping. Read [docs/design.md](docs/design.md) before changing anything, and keep it up to date when a
+decision changes. Coding agents also follow [AGENTS.md](AGENTS.md).
+
+## The rules
+
+These come from the game's Terms of Service ([design, section 2](docs/design.md#2-rules-that-cannot-be-broken)), and a
+change that weakens them is rejected. LeafPeek learns about the game only by asking the operating system which windows exist
+and where, and by taking pictures of the screen or the game's window. It never:
+
+- reads, writes or attaches to the game process's memory;
+- sends keystrokes, mouse clicks or any other input to the game;
+- changes, adds or removes game files, or reads the game's data files while running;
+- reads the game's network traffic, or asks the operating system about the game's network connections;
+- asks the operating system anything about the game's process other than its windows.
+
+### Checking each change
+
+Before each commit, run this; it must exit 0:
+
+```sh
+.venv/bin/leafpeek check-rules leafpeek/
+```
+
+It scans the Python files for forbidden system functions, packages and commands. It is an early warning, not proof, so a
+person also checks every change to the platform layer (`leafpeek/platform/`) or to the dependencies against the rules.
+
+## Setting up
+
+Set up as the [README](README.md#install) says, adding the `dev` extra, which brings pytest:
+
+- Mac: `.venv/bin/pip install -e '.[mac,dev]'`
+- Windows: `.venv\Scripts\python -m pip install -e ".[windows,dev]"`, after
+  [allowing long file paths](README.md#windows-allow-long-file-paths-first) for Windows and Git (some paths in `docs/work/`
+  are too long for Windows otherwise).
+
+### Pythons
+
+- Use a Python that includes Tk, which the label window (`leafpeek label`) needs. Pythons from uv and python.org include it.
+- Also install Python 3.13, the oldest LeafPeek supports, with `uv python install 3.13`. One test compiles every file with
+  it, and fails and says so when it is missing (it is skipped, with a warning, only where uv itself is missing).
+
+### On Windows
+
+The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
+variable is set by putting `$env:NAME = "value";` before the command.
+
+## Running the tests
+
+Run the tests after every change:
+
+```sh
+.venv/bin/pytest
+```
+
+### Live tests
+
+These need the running game and a person at the computer, and are skipped unless `LEAFPEEK_LIVE=1` is set. Run them only
+with the game open:
+
+```sh
+LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract
+```
+
+On Windows: `$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contract`.
+
+### Where tests may write
+
+- **Never in your home folder outside the repository, nor in LeafPeek's data folder.** `tests/conftest.py` refuses such
+  writes and deletions. A refusal is a defect to fix, not a check to loosen.
+- A test whose threads still run 5 seconds after it ends fails.
+- On Windows, where the system's temporary folder is inside the home folder, the tests use `C:\Temp\leafpeek-tests`,
+  which they make and clear themselves.
+
+### Test data
+
+- Each test reads and writes a temporary data folder of its own.
+- Most make their own small recordings from generated pictures, or use the cropped panel areas in
+  [tests/fixtures/](tests/fixtures/).
+- A test marked `owner_data` reads the project owner's recordings in the real data folder, for reading only, and is
+  skipped where they are missing.
+
+## Privacy: recordings and pictures
+
+Whole pictures of the game show other players' names and chat.
+
+- **Never commit a whole recorded frame**, a recording, a capture, a debug picture or a report; they stay in the data
+  folder. Only cropped panel areas, with other players' names blurred, may be committed
+  ([design, section 14.5](docs/design.md#145-privacy-and-copyright-of-test-data)).
+- **Never use the game's own screenshots** (JPEG files) for templates or tests: they lose the detail of one- and two-pixel
+  letters ([design, section 10](docs/design.md#10-templates)). Use LeafPeek's lossless recordings.
+- **A picture that shows players' names** may sit in the repository's folders only if its name ends in `.untracked.png`.
+  Git ignores that ending, and a test fails if such a file is tracked.
+- After each recording, cut out the key moments, sort them, and delete the rest
+  ([docs/recordings.md](docs/recordings.md)).
+
+## How work is tracked: TCW is required
+
+LeafPeek's whole development process is run with [TCW](https://github.com/brocef/TCW), a change-tracking tool. Using it
+is required for every contribution, not optional. Each change is a TCW work item that goes through planning (request, spec
+and plan), implementation, review and QA.
+
+### Getting TCW
+
+- In Claude Code: `/plugin marketplace add brocef/TCW`, then `/plugin install tcw`, then start a new session. The plugin
+  installs the `tcw` command-line tool itself.
+- Without the plugin: `pipx install tcw-cli`.
+
+### Its records
+
+- The vocabulary and features: [docs/taxonomy/](docs/taxonomy/).
+- What a user can do: [docs/capabilities/](docs/capabilities/).
+- The work items: [docs/work/](docs/work/).
+- The project's TCW configuration: [.tcw/tcw-config.yaml](.tcw/tcw-config.yaml).
+
+Keep the taxonomy and capabilities up to date as part of each change, and run `tcw validate` before committing; it must
+pass. [AGENTS.md](AGENTS.md) has the details for coding agents.
+
+### Writing
+
+Write in plain language in code comments, commit messages and documents: normal words, no insider shorthand.
+
+## Development mode and collection tasks
+
+Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** (`leafpeek/devtools/`, left out of a packaged
+release):
+
+```sh
+LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run
+```
+
+On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`.
+
+- **Collection tasks.** When a change needs something recorded or captured in the game, it is asked for as a file in
+  [tasks/](tasks/), not in conversation. The plugin's panel lists the tasks and records or captures for each; the results go
+  in `tasks/` in the data folder ([docs/recordings.md, "Collection tasks"](docs/recordings.md#collection-tasks)).
+- **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
+  recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
+
+## Reporting problems
+
+Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report issue**
+button opens the same page. Say which system you use, what you did, what you expected and what happened.
+
+Attach the relevant part of the log (`logs/core.log`, or `logs/plugins/<name>.log`, in the data folder). Do not attach whole
+pictures of the game: crop and blur other players' names first.
+
+## License
+
+By contributing, you agree that your contribution is released under the project's [MIT License](LICENSE).

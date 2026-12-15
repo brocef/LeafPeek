@@ -28,5 +28,9 @@ htmlcov/
 recordings/
 *.local.png
 
+# Pictures that show players' names may sit in the repository's folders only with this ending, so they are never committed
+# (design section 14.5; tests/test_untracked_pictures.py fails if one is tracked anyway)
+*.untracked.png
+
 # Working copies made by coding agents
 .claude/worktrees/

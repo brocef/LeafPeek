@@ -1915,6 +1915,12 @@ display.
 Frames show other players' names and chat. The public repository holds only **cropped panel areas** that tests
 need, with other players' names blurred. Whole frames stay on the developer's own machine. The label files
 record which areas were blurred, so readers are not tested on them.
+When a task needs a picture that shows players' names (nameplates, chat) inside the repository's folders, for example beside
+a test, its file name must end in `.untracked.png`. `.gitignore` ignores that ending in every folder, so such a picture never
+reaches the public repository, and tests/test_untracked_pictures.py fails if one is tracked anyway (as `git add -f` would
+do). Other machines and fresh clones do not have these pictures, so a test that uses one asks for it through
+`untracked_picture` in tests/untracked_pictures.py, which skips the test, naming the file, where the picture is absent. The
+ending is not a place for whole frames or recordings: those still stay in the data folder.
 A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in leafpeek/host/readings_file.py), and
 the report itself stays in the data folder like any whole frame.
 

@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: Keep pictures that show players' names out of Git with the .untracked.png ending
+stage: completed
+priority: high
+effort: low
+complexity: low

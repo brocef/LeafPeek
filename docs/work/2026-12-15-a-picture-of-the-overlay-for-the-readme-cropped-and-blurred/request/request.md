@@ -1,0 +1,8 @@
+The README has no pictures of LeafPeek at work. The owner wants them: one near the top, showing LeafPeek's overlay on the game, and one for each plugin that comes with it (Debugger, Progression Tracker, Market Analyzer). The README (rewritten in leafpeek.work/2026-12-15-make-the-readme-fit-for-public-release-with-a-license-and-contributor-guide) has no image links yet, and is laid out so these fit: one after the opening paragraphs, and one per row or plugin in its "Plugins" section.
+
+This needs the project owner, and these rules hold:
+
+1. **How the pictures are taken.** LeafPeek's own Capture button saves only the game's window, not the overlay, so it cannot be used. The pictures must be the owner's own system screenshots, with LeafPeek's overlay showing, saved as PNG (never the game's own JPEG screenshots) into a folder in the data folder, not the repository. Ask for them as a collection task in tasks/ (docs/recordings.md, "Collection tasks").
+2. **What is blurred.** Every character name (other players' and the owner's own), all chat text, and any shop or party title that names players are blurred beyond recovery: pixelated heavily, not lightly blurred. The picture's metadata is stripped.
+3. **Approval and place.** The owner approves each finished picture before it is committed. Pictures go under docs/images/.
+4. **Documents to update in the same change.** This relaxes the rule that a whole frame never enters the repository (docs/design.md section 14.5, and docs/recordings.md, "After each recording" and its privacy rules) for README pictures only. Both places must be updated to say so, with the rules above.
