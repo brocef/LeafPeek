@@ -17,7 +17,9 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   end reads as that end not visible. Only the game''s own pictures, not yet a browser''s.
   The window is found by its coin alone, which no other window captured shows, but
   not every window in the game has been checked. A capital I looks like a lowercase
-  l, so words are taken to begin with a capital. A seller''s name where that cannot
+  l, so in the title and seller words are taken to begin with a capital; a row''s
+  name is decided by the item table, each l tried both ways, so a game item the table
+  lacks could be read as a table name spelled with I and l the other way. A seller''s name where that cannot
   decide (a capital followed only by l''s) is read with l''s; the same name always reads
   the same. A name or title with a letter the shared font does not match there is
   left unread (for the seller this is counted in the log, with no name), as is a shortened
