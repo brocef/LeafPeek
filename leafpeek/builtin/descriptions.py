@@ -138,6 +138,12 @@ def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> 
 NAME_FORM = r"(.+?)(?: \(([FM])\))?(?: \(\+(\d+)\))?"  # the name, its gender and its +N, at the end only
 
 
+def _own_name(text: str) -> bool:
+    """Whether the text is a whole name of equipment that itself ends in "(M)" or "(F)": eight Cash Shop items, such as
+    "Dark Force Horns (M)", whose name without it is another item or none. Their IDs give no gender, so the game adds none."""
+    return bool(re.search(r" \([FM]\)$", text)) and items.named(text, among={"Equip"}) is not None
+
+
 def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
     """The name, its +N, the gender, and where the name ends."""
     for colour in (ORANGE, WHITE):
@@ -147,9 +153,11 @@ def _name(area: np.ndarray) -> tuple[str, int, str | None, int] | None:
         texts = _all(14, ink)
         # Only real names are kept when a point and a comma look alike (several readings), and always with the windows letters,
         # which are learned from few pictures (a misread name would be learned as a new item). The name is checked without its
-        # (M), (F) and (+N), which no item's name has.
+        # (M), (F) and (+N), or whole for the few items whose own name ends in "(M)" or "(F)".
         if len(texts) > 1 or extend.font_set() == "windows":
-            texts = tuple(t for t in texts if (parsed := re.fullmatch(NAME_FORM, t)) and items.known(parsed[1]))
+            texts = tuple(t for t in texts if _own_name(t) or ((parsed := re.fullmatch(NAME_FORM, t)) and items.known(parsed[1])))
+        if len(texts) == 1 and colour == WHITE and _own_name(texts[0]):
+            return texts[0], 0, None, NAME + ink.shape[1]
         found = re.fullmatch(NAME_FORM, texts[0]) if len(texts) == 1 else None
         if found and (found[3] is not None) == (colour == ORANGE):
             return found[1], int(found[3] or 0), found[2], NAME + ink.shape[1]
