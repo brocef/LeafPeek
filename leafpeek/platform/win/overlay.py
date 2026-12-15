@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek.overlay import Box, Button, Dialog, Line, Text
-from leafpeek.platform.base import Canvas, GameWindow, Rect
+from leafpeek.platform.base import Canvas, GameWindow, Rect, canvas_scale
 from leafpeek.platform.win import controls as mouse
 from leafpeek.platform.win import drawing, stacking
 
@@ -356,7 +356,7 @@ class WinCanvas(Canvas):
             try:
                 area = window.screen
                 self._area, self._shapes = area, shapes
-                self._scale = area.width / window.drawing.width if window.drawing.width else 1.0
+                self._scale = canvas_scale(window)
                 self._redraw(self._drawing, area, tuple(s for s in shapes if isinstance(s, (Box, Line, Text))), drawing.picture)
                 self._redraw(self._controls, area, tuple(s for s in shapes if isinstance(s, (Button, Dialog))), self._controls_picture)
                 self._stack(window.id, area)

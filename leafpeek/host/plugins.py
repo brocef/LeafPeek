@@ -29,7 +29,7 @@ from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Pl
 from leafpeek.host.settings import ADDED, excerpt
 from leafpeek.engine.subscriptions import RENAMED, Subscription
 from leafpeek.overlay import Shape
-from leafpeek.plugin import SHAPES, Area, shape_message
+from leafpeek.plugin import FIELDS, SHAPES, Area, shape_message
 
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
@@ -182,6 +182,8 @@ def _shape(entry: Any) -> Any:
     if kind is None:
         raise Wrong(f"a shape is {_kind(entry.get('shape'))} that is not one of {', '.join(SHAPES)}")
     parts = {k: None if k == "background" and v is None else _sound(v) for k, v in entry.items() if k != "shape"}  # a text's null backing is the dark one
+    if set(parts) - set(FIELDS[entry["shape"]]):  # a field of the core's own shapes that the protocol does not have
+        raise Wrong(f"a {entry['shape']} has wrong parts (TypeError)")
     try:
         return kind(**parts)
     except (TypeError, ValueError) as error:  # a part missing, one too many, or a colour that is not a colour; its message may quote them

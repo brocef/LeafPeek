@@ -9,7 +9,7 @@ import AppKit
 import objc
 
 from leafpeek.overlay import Box, Button, Dialog, Line, Text
-from leafpeek.platform.base import Canvas, GameWindow
+from leafpeek.platform.base import Canvas, GameWindow, canvas_scale
 from leafpeek.platform.mac import windows
 
 
@@ -178,7 +178,7 @@ class MacCanvas(Canvas):
         area = window.screen
         main_height = AppKit.NSScreen.screens()[0].frame().size.height  # AppKit counts y upwards from the bottom of the main screen
         self._panel.setFrame_display_(((area.x, main_height - area.y - area.height), (area.width, area.height)), False)
-        self._view.scale = area.width / window.drawing.width
+        self._view.scale = canvas_scale(window)
         shapes = tuple(shapes)
         self._view.shapes = tuple(s for s in shapes if not isinstance(s, (Button, Dialog)))
         self._view.setNeedsDisplay_(True)

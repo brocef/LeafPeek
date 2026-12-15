@@ -38,15 +38,20 @@ __all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "
 SHAPES = {"box": Box, "line": Line, "text": Text}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 NAMES = {kind: name for name, kind in SHAPES.items()}
+# The fields a plugin's shapes have in the protocol. The core's own shapes have more (a thickness, a dash, a face...), which are
+# not part of it: a message holds only these, and the host refuses any other.
+FIELDS = {"box": ("x", "y", "width", "height", "colour"), "line": ("x1", "y1", "x2", "y2", "colour"),
+          "text": ("x", "y", "text", "colour", "size", "right", "background")}
 
 
 def shape_message(shape: Box | Line | Text) -> dict[str, Any]:
     """A shape as the protocol sends it. A text without a backing of its own leaves `background` out, so its message is as it
     was before texts could have one (a missing or null background is the usual dark one)."""
-    parts = asdict(shape)
+    name = NAMES[type(shape)]
+    parts = {key: value for key, value in asdict(shape).items() if key in FIELDS[name]}
     if parts.get("background", "") is None:
         del parts["background"]
-    return {"shape": NAMES[type(shape)], **parts}
+    return {"shape": name, **parts}
 
 
 @dataclass(frozen=True)
