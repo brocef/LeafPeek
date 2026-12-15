@@ -1,0 +1,90 @@
+{
+  "measured on": "darwin",
+  "steps": {
+    "body": {
+      "size": 12,
+      "face": "system",
+      "weight": 400,
+      "widths": {
+        "LeafPeek": 52.01,
+        "Market Analyzer": 91.47,
+        "EXP 12,345,678 (45.67%)": 151.32,
+        "Meso 1,234,567,890": 120.36,
+        "Level 120 Hunter": 97.45,
+        "Snail Shell x 25": 86.44,
+        "Settings": 46.78,
+        "Shut down": 59.96,
+        "0123456789": 75.59,
+        "Price per unit: 1,250": 116.29
+      }
+    },
+    "label": {
+      "size": 12,
+      "face": "system",
+      "weight": 600,
+      "widths": {
+        "LeafPeek": 54.26,
+        "Market Analyzer": 95.88,
+        "EXP 12,345,678 (45.67%)": 158.34,
+        "Meso 1,234,567,890": 125.51,
+        "Level 120 Hunter": 101.28,
+        "Snail Shell x 25": 89.97,
+        "Settings": 49.32,
+        "Shut down": 62.48,
+        "0123456789": 78.74,
+        "Price per unit: 1,250": 121.49
+      }
+    },
+    "chip": {
+      "size": 11,
+      "face": "system",
+      "weight": 650,
+      "widths": {
+        "LeafPeek": 50.26,
+        "Market Analyzer": 88.86,
+        "EXP 12,345,678 (45.67%)": 146.63,
+        "Meso 1,234,567,890": 116.21,
+        "Level 120 Hunter": 93.88,
+        "Snail Shell x 25": 83.51,
+        "Settings": 45.72,
+        "Shut down": 57.85,
+        "0123456789": 72.82,
+        "Price per unit: 1,250": 112.72
+      }
+    },
+    "title": {
+      "size": 14,
+      "face": "system",
+      "weight": 650,
+      "widths": {
+        "LeafPeek": 62.11,
+        "Market Analyzer": 109.61,
+        "EXP 12,345,678 (45.67%)": 181.27,
+        "Meso 1,234,567,890": 143.73,
+        "Level 120 Hunter": 115.76,
+        "Snail Shell x 25": 102.56,
+        "Settings": 56.33,
+        "Shut down": 71.54,
+        "0123456789": 90.36,
+        "Price per unit: 1,250": 138.58
+      }
+    },
+    "mono": {
+      "size": 11.5,
+      "face": "mono",
+      "weight": 400,
+      "widths": {
+        "LeafPeek": 56.87,
+        "Market Analyzer": 106.63,
+        "EXP 12,345,678 (45.67%)": 163.5,
+        "Meso 1,234,567,890": 127.96,
+        "Level 120 Hunter": 113.74,
+        "Snail Shell x 25": 113.74,
+        "Settings": 56.87,
+        "Shut down": 63.98,
+        "0123456789": 71.09,
+        "Price per unit: 1,250": 149.29
+      }
+    }
+  }
+}
