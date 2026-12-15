@@ -143,7 +143,36 @@ def test_the_host_refuses_each_by_position_never_quoting(case):
         bridge.Drawing.of(case["message"])
     said = str(refused.value)
     assert said.startswith(f"{case['place']}: " if case["place"] else "") and case["marker"] not in said
-    assert case["marker"] in json.dumps(case["message"], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("case", REFUSED, ids=[c["name"] for c in REFUSED])
+def test_each_refused_case_s_marker_is_in_its_message_once(case):
+    """refused.json is kept by hand, so its own rules are checked here: the full marker, found once, so that a marker cut short
+    ("MARKER-1" inside "MARKER-10") or repeated elsewhere in the message cannot make the check above pass by chance."""
+    assert case["marker"] and json.dumps(case["message"], ensure_ascii=False).count(case["marker"]) == 1
+
+
+def test_where_the_fault_is_a_text_the_marker_is_that_text():
+    by_name = {c["name"]: c for c in REFUSED}
+    for name, field in (("an unknown part type", "type"), ("an unknown tone", "tone"), ("an unknown mark", "mark"),
+                        ("an unknown label style", "style"), ("an unknown anchor", "anchor"), ("an unknown time form", "time_form"),
+                        ("an unknown series style", "style"), ("an unknown chart kind", "kind"), ("an unknown shape", "shape"),
+                        ("a colour that is not a colour", "colour"), ("today's row with a colour that is not one", "colour"),
+                        ("chosen is not one of the chips", "chosen"), ("text is not a number", "fraction")):
+        found = []
+        _values(by_name[name]["message"], field, found)
+        assert by_name[name]["marker"] in found, name
+
+
+def _values(value, field, found):
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if key == field:
+                found.append(inner)
+            _values(inner, field, found)
+    elif isinstance(value, list):
+        for inner in value:
+            _values(inner, field, found)
 
 
 def test_the_refused_cases_cover_the_number_bounds_and_surrogates():
@@ -207,6 +236,28 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
         assert len(refusals()) == 3  # once for each change from accepted to refused
         author.crashed(time.monotonic(), "stopped")  # a crash's problem is shown instead
         assert author.shown_problem == "Author's Plugin stopped"
+    finally:
+        plugins.close()
+
+
+def test_every_refused_case_is_the_plugin_s_problem_never_quoting(tmp_path):
+    """Each case of refused.json sent by a running plugin: the plugin's problem, which the view shows, is the host's refusal,
+    with its place, and never holds the marker. A good drawing between two cases clears the problem, so each is seen anew."""
+    good = {"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}
+    fine = ({"type": "notice", "text": "fine"},)
+    folder = _plugin_folder(tmp_path, {"good": good, **{str(number): case["message"] for number, case in enumerate(REFUSED)}})
+    plugins = bridge.Plugins([bridge.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe)
+    author = plugins.all[0]
+    try:
+        for number, case in enumerate(REFUSED):
+            with pytest.raises(bridge.Wrong) as refused:
+                bridge.Drawing.of(case["message"])
+            shown = f"Author's Plugin's drawing was refused: {refused.value} (LeafPeek {leafpeek.__version__})"
+            (folder / "mode").write_text("good", encoding="utf-8")
+            _until(plugins, lambda: not author.shown_problem and author.drawing.panel == fine)
+            (folder / "mode").write_text(str(number), encoding="utf-8")
+            _until(plugins, lambda: author.shown_problem == shown)
+            assert case["marker"] not in author.shown_problem and author.drawing.panel == fine, case["name"]
     finally:
         plugins.close()
 
@@ -395,6 +446,47 @@ def test_each_limit_is_reached_but_not_passed(what):
     bridge.Drawing.of(_at(LIMITS[what], 0)[what]())
     with pytest.raises(bridge.Wrong, match=f"too much to draw: more than {LIMITS[what]:,} {what}"):
         bridge.Drawing.of(_at(LIMITS[what], 1)[what]())
+
+
+def _old_rows(rows, pieces):
+    return [{"parts": [{"text": "x"}] * pieces, "colour": "#ffe060"}] * rows
+
+
+@pytest.mark.parametrize("rows, pieces, shapes", [(1_000, 1, 0), (1, 2_000, 0), (2_000, 1, 0), (1_000, 1, 1_000)])
+def test_today_s_drawings_at_today_s_limits_are_still_taken(rows, pieces, shapes):
+    """Goal 4: today's rows are counted as before parts, by their pieces and together with the shapes, never among the panel's
+    entries, so every drawing the host took before is still taken: 1,000 rows of one piece, or one row of 2,000 pieces."""
+    line = {"shape": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 1}
+    drawing = bridge.Drawing.of({"shapes": [line] * shapes, "panel": _old_rows(rows, pieces)})
+    assert len(drawing.panel) == rows and sum(len(row["pieces"]) for row in drawing.panel) == rows * pieces
+
+
+def test_today_s_rows_and_shapes_together_are_limited_as_before():
+    line = {"shape": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 1}
+    for message in ({"shapes": [line] * 1_000, "panel": _old_rows(1_001, 1)}, {"shapes": [], "panel": _old_rows(1, 2_001)},
+                    {"shapes": [line], "panel": _old_rows(2_000, 0)}):  # a row without pieces counts as one
+        with pytest.raises(bridge.Wrong, match="too much to draw: more than 2,000 shapes and pieces of today's rows together"):
+            bridge.Drawing.of(message)
+    # parts are counted on their own: 1,500 entries beside 2,000 of today's pieces
+    bridge.Drawing.of({"shapes": [], "panel": [*_old_rows(1, 2_000), *[{"type": "notice", "text": ""}] * 1_500]})
+
+
+def test_today_s_line_without_a_colour_is_still_green():
+    drawing = bridge.Drawing.of({"shapes": [{"shape": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 1}], "panel": []})
+    assert drawing.shapes == ({"shape": "line", "x1": 0, "y1": 0, "x2": 1, "y2": 1, "tone": "good"},)
+    assert bridge.Drawing.of({"shapes": [Line(0, 0, 1, 1).message()], "panel": []}).shapes == drawing.shapes
+    assert bridge.Drawing.of({"shapes": [Line(0, 0, 1, 1, tone="info").message()], "panel": []}).shapes[0]["tone"] == "info"
+
+
+@pytest.mark.parametrize("time, taken", [(-62_135_596_800, True), (253_402_300_799, True), (-62_135_596_801, False), (253_402_300_800, False)])
+def test_a_time_is_in_the_years_1_to_9999(time, taken):
+    message = {"shapes": [], "panel": [{"type": "stat", "label": "When", "value": {"time": time}}]}
+    if taken:
+        bridge.Drawing.of(message)
+        ui_parts.clock_text(time)  # the computer's own zone: never raises
+    else:
+        with pytest.raises(bridge.Wrong, match="time is not in the years 1 to 9999"):
+            bridge.Drawing.of(message)
 
 
 # --------------------------------------------------------------------------------------------- docs/plugins.md (criterion 10)

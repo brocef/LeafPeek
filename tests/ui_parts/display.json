@@ -77,5 +77,8 @@
    "read": {"panel": [], "shapes": []}},
   {"name": "panel and shapes that are not lists",
    "plugin": {"panel": {"type": "row"}, "shapes": "outline"},
-   "read": {"panel": [], "shapes": []}}
+   "read": {"panel": [], "shapes": []}},
+  {"name": "a time outside the years 1 to 9999 is missing",
+   "plugin": {"panel": [{"type": "pairs", "pairs": [{"label": "before year 1", "value": {"time": -62135596801}}, {"label": "first moment", "value": {"time": -62135596800}}, {"label": "last second", "value": {"time": 253402300799}}, {"label": "after year 9999", "value": {"time": 253402300800, "time_form": "age"}}]}]},
+   "read": {"panel": [{"type": "pairs", "tone": "neutral", "pairs": [{"label": "before year 1", "value": {"text": "", "number": null, "decimals": 0, "price": null, "approx": false, "price_range": null, "time": null, "time_form": "clock", "button": null, "spark": null, "unit": null, "note": null, "tone": "neutral", "strength": 3, "mark": "auto", "chip": false, "hint": null}}, {"label": "first moment", "value": {"text": null, "number": null, "decimals": 0, "price": null, "approx": false, "price_range": null, "time": -62135596800, "time_form": "clock", "button": null, "spark": null, "unit": null, "note": null, "tone": "neutral", "strength": 3, "mark": "auto", "chip": false, "hint": null}}, {"label": "last second", "value": {"text": null, "number": null, "decimals": 0, "price": null, "approx": false, "price_range": null, "time": 253402300799, "time_form": "clock", "button": null, "spark": null, "unit": null, "note": null, "tone": "neutral", "strength": 3, "mark": "auto", "chip": false, "hint": null}}, {"label": "after year 9999", "value": {"text": "", "number": null, "decimals": 0, "price": null, "approx": false, "price_range": null, "time": null, "time_form": "age", "button": null, "spark": null, "unit": null, "note": null, "tone": "neutral", "strength": 3, "mark": "auto", "chip": false, "hint": null}}]}], "shapes": []}}
 ]}

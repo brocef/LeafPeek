@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -28,6 +28,9 @@ from leafpeek.look import TONES, WITH_STRENGTH
 
 BIGGEST = 2**53 - 1  # the largest whole number JavaScript and Python's floats both hold exactly
 FARTHEST = 20_000  # pixels from 0, for shapes' places and sizes only
+# A value's `time`: UTC seconds of the first moment of year 1 and the last second of year 9999, the years every display's clock
+# can write (Python's datetime and JavaScript's Date both hold them)
+EARLIEST_TIME, LATEST_TIME = -62_135_596_800, 253_402_300_799
 MARKS = ("auto", "down", "up", "none")
 TIME_FORMS = ("clock", "age")
 SERIES_STYLES = ("line", "dots")
@@ -83,6 +86,8 @@ class Count:
     """What one drawing holds, for the host's limits (leafpeek/host/plugins.py)."""
 
     entries: int = 0  # parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges
+    # today's rows (no `type`) by their pieces, a row without pieces as one: counted with the shapes, as they were before parts
+    today: int = 0
     points: int = 0  # chart points, band triples and spark numbers
     letters: int = 0  # every text, ids included
     ids: int = 0  # what can be clicked, typed in or paged
@@ -227,8 +232,8 @@ def check_value(value: Any, place: tuple[str, ...], count: Count | None = None) 
         _bool(value["approx"], place, "approx")
         if "price" not in value and "price_range" not in value:
             _fail(place, "approx without a price or price_range")
-    if "time" in value:
-        _number(value["time"], place, "time")
+    if "time" in value and not EARLIEST_TIME <= _number(value["time"], place, "time") <= LATEST_TIME:
+        _fail(place, "time is not in the years 1 to 9999")
     if "time_form" in value:
         _one_of(value["time_form"], TIME_FORMS, place, "time_form", "time form")
         if "time" not in value:
@@ -263,10 +268,13 @@ def _piece(piece: Any, place: tuple[str, ...], count: Count | None) -> dict:
     return {"text": _text(piece["text"], place, "text", count)}
 
 
-def _pieces(pieces: Any, place: tuple[str, ...], field: str, count: Count | None) -> list[dict]:
+def _pieces(pieces: Any, place: tuple[str, ...], field: str, count: Count | None, today: bool = False) -> list[dict]:
+    """A row's pieces. Those of today's rows are counted with the shapes (`Count.today`), the rest among the panel's entries."""
     found = []
     for number, piece in enumerate(_list(pieces, place, field), 1):
-        if count is not None:
+        if count is not None and today:
+            count.today += 1
+        elif count is not None:
             count.entries += 1
         found.append(_piece(piece, (*place, f"piece {number}"), count))
     return found
@@ -274,12 +282,13 @@ def _pieces(pieces: Any, place: tuple[str, ...], field: str, count: Count | None
 
 def _old_row(entry: Any, place: tuple[str, ...], count: Count | None) -> dict:
     """Today's row, `{"parts", "colour"}`, as a `row` part: monospaced, with no mark, its colour a tone where it is one of
-    today's colours, or kept."""
+    today's colours, or kept. It is counted as before parts: by its pieces, with the shapes, so every drawing today's limits
+    took is still taken (a row without pieces counts as one, so that rows cannot be sent without limit)."""
     place = (*place, "row")
     _object(entry, place, ("parts", "colour"), ("parts", "colour"))
-    if count is not None:
-        count.entries += 1
-    pieces = _pieces(entry["parts"], place, "parts", count)
+    pieces = _pieces(entry["parts"], place, "parts", count, today=True)
+    if count is not None and not pieces:
+        count.today += 1
     return {"type": "row", "pieces": pieces, "mono": True, "mark": "none", **_colour_or_tone(entry["colour"], place, "colour")}
 
 
@@ -557,6 +566,8 @@ def check_shape(entry: Any, place: tuple[str, ...] = (), count: Count | None = N
                 _fail(place, "a background is only for a chip")
     if kind == "line" and "colour" in entry:  # today's line, or a new one with a colour: today's colours become tones
         return {k: v for k, v in entry.items() if k != "colour"} | _colour_or_tone(entry["colour"], place, "colour")
+    if kind == "line" and "tone" not in entry:  # today's line without a colour was green, as a box without one is
+        return entry | _colour_or_tone(OLD_BOX, place, "colour")
     return entry
 
 
@@ -587,6 +598,11 @@ def _old_text(entry: dict, place: tuple[str, ...], count: Count | None) -> dict:
 def _n(value: Any) -> float | None:
     """A number a part may hold, or None for anything else (true and false, too large, not finite, not a number)."""
     return value if is_number(value) else None
+
+
+def _time(value: Any) -> float | None:
+    """A value's time, or None outside the years 1 to 9999."""
+    return value if _n(value) is not None and EARLIEST_TIME <= value <= LATEST_TIME else None
 
 
 def _s(value: Any) -> str | None:
@@ -630,7 +646,7 @@ def read_value(value: Any) -> dict:
     spark = [n for n in value["spark"] if _n(n) is not None] if isinstance(value.get("spark"), list) else []
     decimals = value.get("decimals")
     main = {"text": _s(value.get("text")), "number": _n(value.get("number")), "price": price if price is not None and price >= 0 else None,
-            "price_range": price_range, "time": _n(value.get("time")), "button": button}
+            "price_range": price_range, "time": _time(value.get("time")), "button": button}
     if sum(v is not None for v in main.values()) > 1:  # more than one figure: which to show is not known
         return filled | {"text": ""}
     filled |= main | {
@@ -889,9 +905,20 @@ def age_text(seconds: float) -> str:
 
 
 def clock_text(time: float, zone: str | tzinfo | None = None) -> str:
-    """A moment (UTC seconds since 1970) as date and time to the minute in a time zone, by default the computer's:
-    "2026-12-15 14:03"."""
+    """A moment (UTC seconds since 1970, in the years 1 to 9999, as a value's `time` is) as date and time to the minute in a
+    time zone, by default the computer's: "2026-12-15 14:03". Within a day of the first or last moment of those years, where
+    a zone's time could fall outside them, it is written in UTC followed by " UTC"; so is any moment the system cannot put
+    in the computer's zone (Windows cannot before 1970). Never raises for a time in those years."""
     if isinstance(zone, str):
         zone = timezone.utc if zone == "UTC" else ZoneInfo(zone)
-    moment = datetime.fromtimestamp(int(_decimal(time).to_integral_value(ROUND_FLOOR)), timezone.utc)
-    return (moment.astimezone(zone) if zone is not None else moment.astimezone()).strftime("%Y-%m-%d %H:%M")
+    whole = int(_decimal(time).to_integral_value(ROUND_FLOOR))
+    moment = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=whole)
+    written = lambda m: f"{m.year:04}-{m.month:02}-{m.day:02} {m.hour:02}:{m.minute:02}"  # noqa: E731  (strftime's %Y gives "1" on Linux)
+    if zone is timezone.utc:
+        return written(moment)
+    if not EARLIEST_TIME + 86_400 <= whole <= LATEST_TIME - 86_400:
+        return written(moment) + " UTC"
+    try:
+        return written(moment.astimezone(zone) if zone is not None else moment.astimezone())
+    except (OverflowError, OSError, ValueError):
+        return written(moment) + " UTC"

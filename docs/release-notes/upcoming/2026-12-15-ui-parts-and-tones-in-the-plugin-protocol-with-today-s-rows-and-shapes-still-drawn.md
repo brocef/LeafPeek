@@ -20,4 +20,8 @@
 - Until LeafPeek's new overlay and web app arrive, the overlay and the web page draw rows and shapes only: any other part
   shows as the line "Needs a newer LeafPeek", and the symbols beside tones are not drawn yet.
 - The limits on one drawing changed: up to 1,500 panel entries and 20,000 letters (a letter is one Unicode code point),
-  with 2,000 shapes as before.
+  with 2,000 shapes as before. Rows from before UI parts are counted as before, by their pieces together with the shapes,
+  so a drawing that was taken before is still taken, with two exceptions. Ids now count as letters too, and a `Button`
+  without an `id` sends its text again as its id, so its text counts twice: a drawing near 20,000 letters that has
+  buttons may now be refused. And a row with no pieces now counts as one, where before it counted as nothing.
+- A `time` must be in the years 1 to 9999. A plugin's `data` shares the 1 MB of its message with the drawing.

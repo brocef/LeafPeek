@@ -254,7 +254,8 @@ that keeps sending the same mistake does not fill it.
 | Limit | Value | What counts |
 |---|---|---|
 | shapes | 2,000 (2,000, `MOST_DRAWN`) | shapes only |
-| panel entries | 1,500 (rows and pieces within 2,000, shared with shapes) | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges |
+| panel entries | 1,500 (rows and pieces within 2,000, shared with shapes) | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not old rows (changed after review, implement round 2) |
+| shapes and old rows | 2,000 together (the same) | shapes, and the pieces of old rows (an old row with no pieces counts as one), so every old drawing today's limits take is still taken (goal 4) |
 | chart points | 4,000 (none) | each series point, each band triple and each spark number: all are points drawn, at about the same cost |
 | letters | 20,000 (20,000) | every text in the drawing, shapes and panel together |
 | ids | 200, each at most 500 letters (none) | everything that can be clicked, typed in or paged: row buttons, value buttons, table rows with an `id`, choices, inputs and paged tables |

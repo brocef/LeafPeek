@@ -155,7 +155,7 @@ side or a stat's figure holds. In JSON a value is a string or an object:
 | `number`, `decimals` | a number with thousands separators and 0 to 3 decimals (0) |
 | `price`, `approx` | mesos, at least 0, in a short form where space is tight (744K, 1.38M) and exact on hover; `approx` puts `~` before it |
 | `price_range` | `[low, high]` mesos, 0 ≤ low ≤ high: "744K – 1.38M"; `approx` applies |
-| `time`, `time_form` | a moment as UTC seconds since 1970; `clock` (the default: date and time in the player's time zone) or `age` ("53 s ago") |
+| `time`, `time_form` | a moment as UTC seconds since 1970, in the years 1 to 9999 (−62,135,596,800 to 253,402,300,799); `clock` (the default: date and time in the player's time zone) or `age` ("53 s ago") |
 | `button` | `{"text", "id"}`: a button; a click sends the `id` (in the kit, `Button(text, action, id=None)`) |
 | `spark` | 2 to 200 numbers, evenly spaced: a small line chart; `text` with it describes it |
 | `unit`, `note` | short text after the figure; a second line under it |
@@ -211,9 +211,10 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 | Limit | Value | What counts |
 |---|---|---|
 | shapes | 2,000 | shapes |
-| panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges |
+| panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
+| shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
 | chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes and panel together |
+| letters | 20,000 | every text and id in the drawing, shapes and panel together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
 | one text | 500 letters | every text but a button's |
@@ -221,7 +222,12 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and
 every id at its longest, is 992,282 bytes, under the 1 MB a message may be, and LeafPeek checks it in about 16 ms. Higher
-limits went over 1 MB. Send large parts only when they are asked for, and page long tables.
+limits went over 1 MB. Send large parts only when they are asked for, and page long tables. The drawing's `data` (at most
+200,000 bytes as JSON) is sent in the same message, so it shares that 1 MB with the drawing: a drawing at every limit leaves
+little room for it.
+
+Ids counting as letters is new: before UI parts only texts were counted, so a drawing from before that was near 20,000
+letters with buttons may now pass the limit.
 
 A **letter** is one Unicode code point, as Python's `len` counts. In JavaScript count `[...text].length`, not `.length`, which
 counts a letter outside the basic range (such as most emoji) twice.

@@ -41,8 +41,8 @@ MOST_DATA = 200_000  # bytes of a plugin's data, as JSON
 # basic range, every id at its longest, every number at its biggest), before they were fixed: the view is 992,352 bytes, under
 # the 1 MB of LONGEST, and checking it takes about 16 ms. At the first proposal (5,000 entries, 10,000 points, 50,000 letters)
 # it was 2,046,840 bytes, so those were lowered (UI parts item, implement round 1).
-MOST_DRAWN = 2_000  # shapes
-MOST_PANEL = 1_500  # parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges
+MOST_DRAWN = 2_000  # shapes, and also shapes and today's rows' pieces together, as before parts (a row without pieces counts as one)
+MOST_PANEL = 1_500  # parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges, but not today's rows
 MOST_POINTS = 4_000  # chart points, band triples and spark numbers
 MOST_LETTERS = 20_000  # in every text of the drawing, ids included
 MOST_IDS = 200  # what can be clicked, typed in or paged
@@ -162,7 +162,8 @@ class Drawing:
             raise Wrong("the drawing is nested too deep") from None
         for found, most, what in ((count.shapes, MOST_DRAWN, "shapes"), (count.entries, MOST_PANEL, "panel entries"),
                                   (count.points, MOST_POINTS, "chart points"), (count.letters, MOST_LETTERS, "letters"),
-                                  (count.ids, MOST_IDS, "ids"), (count.row_buttons, MOST_BUTTONS, "buttons in rows")):
+                                  (count.ids, MOST_IDS, "ids"), (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
+                                  (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together")):
             if found > most:
                 raise Wrong(f"too much to draw: more than {most:,} {what}")
         try:  # a browser cannot read NaN or half a letter

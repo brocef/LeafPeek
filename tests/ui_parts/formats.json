@@ -1,4 +1,4 @@
-{"about": "How a display writes numbers, prices, price ranges, ages and clocks (docs/plugins.md, \"Values\"), in English (United States) style: `,` between thousands and `.` before decimals. Rounding is half away from zero on the number's shortest decimal form (as JSON writes it), never Python's round or JavaScript's toFixed as they are. A price with a fraction is first rounded to whole mesos. An age is given as the seconds since the moment; a clock in the time zone named (UTC here), to the minute.",
+{"about": "How a display writes numbers, prices, price ranges, ages and clocks (docs/plugins.md, \"Values\"), in English (United States) style: `,` between thousands and `.` before decimals. Rounding is half away from zero on the number's shortest decimal form (as JSON writes it), never Python's round or JavaScript's toFixed as they are. A price with a fraction is first rounded to whole mesos. An age is given as the seconds since the moment; a clock in the time zone named, to the minute. A time is in the years 1 to 9999 (-62135596800 to 253402300799); within a day (86,400 seconds) of either end, a clock in any zone but UTC is written in UTC followed by \" UTC\", since the zone's own time could fall outside those years.",
  "numbers": [
   {"number": 0, "decimals": 0, "text": "0"},
   {"number": 7, "decimals": 0, "text": "7"},
@@ -65,6 +65,14 @@
   {"time": 0, "zone": "UTC", "text": "1970-01-01 00:00"},
   {"time": 1765807392, "zone": "UTC", "text": "2025-12-15 14:03"},
   {"time": 1765807439.9, "zone": "UTC", "text": "2025-12-15 14:03"},
-  {"time": 1798761599, "zone": "UTC", "text": "2026-12-31 23:59"}
+  {"time": 1798761599, "zone": "UTC", "text": "2026-12-31 23:59"},
+  {"time": -62135596800, "zone": "UTC", "text": "0001-01-01 00:00"},
+  {"time": 253402300799, "zone": "UTC", "text": "9999-12-31 23:59"},
+  {"time": 1765807392, "zone": "America/New_York", "text": "2025-12-15 09:03"},
+  {"time": -62135596800, "zone": "America/New_York", "text": "0001-01-01 00:00 UTC"},
+  {"time": -62135510401, "zone": "Pacific/Kiritimati", "text": "0001-01-01 23:59 UTC"},
+  {"time": -62135510400, "zone": "America/New_York", "text": "0001-01-01 19:03"},
+  {"time": 253402214399, "zone": "Pacific/Kiritimati", "text": "9999-12-31 13:59"},
+  {"time": 253402214400, "zone": "Pacific/Kiritimati", "text": "9999-12-31 00:00 UTC"}
  ]
 }
