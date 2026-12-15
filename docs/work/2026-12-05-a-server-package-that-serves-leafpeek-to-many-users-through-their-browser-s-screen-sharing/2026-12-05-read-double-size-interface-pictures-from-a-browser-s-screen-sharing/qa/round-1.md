@@ -9,7 +9,7 @@ Run on 2026-12-05 on the owner's Mac, Chrome 158, NV12 pictures (BT.709 limited 
 
 1. **Browser check, double size** (2560 x 1440, interface at double size, 40 pictures, folder
    `~/LeafPeekData/browser-check/20261205-211038`): double size recognised in 40 of 40. Level 44, EXP 232,836
-   (54.37%), HP 1447/1447, MP 1191/1191, SarahShahi and Bandit read in every picture; each of the nine kept pictures
+   (54.37%), HP 1447/1447, MP 1191/1191, the name and job read in every picture; each of the nine kept pictures
    was checked one by one. Passed.
 2. **Inventory and shop, measured, not promised:** the inventory was open for the whole run and a shop for most of
    it.
@@ -21,7 +21,7 @@ Run on 2026-12-05 on the owner's Mac, Chrome 158, NV12 pictures (BT.709 limited 
    - Both are filed as their own item under the epic.
 3. **The owner's five pictures from 17:07**, read again: every value right in all five. Passed.
 4. **Mac capture**, `leafpeek read --duration 5`: level 44, EXP 232,836 (54.37%), HP 1447/1447, MP 1046/1191,
-   SarahShahi, Bandit, as before. Passed.
+   the name and job, as before. Passed.
 
 Found on the way, outside this item: an earlier run the same evening had the game in a 1366 x 768 window (normal-size
 interface). Nothing on the status bar was read from Chrome's pictures. The test simulation shows the same failure
