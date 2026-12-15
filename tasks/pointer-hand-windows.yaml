@@ -14,4 +14,7 @@ instructions: |
   4. Move it slowly along the row of slots.
   5. Press and hold the mouse button on a potion stack, slide slowly over its count for a few seconds, and let go on the same stack.
   6. Rest it on the window's plain background for about 10 seconds.
-  7. Press Stop Recording.
+  7. If an NPC shop is near, open it and rest the pointer on its Buy and its Leave buttons, then over a character in the world,
+     about 5 seconds each: the game sometimes draws a small mouse picture beside the hand there, which LeafPeek also knows
+     (work item 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their).
+  8. Press Stop Recording.
