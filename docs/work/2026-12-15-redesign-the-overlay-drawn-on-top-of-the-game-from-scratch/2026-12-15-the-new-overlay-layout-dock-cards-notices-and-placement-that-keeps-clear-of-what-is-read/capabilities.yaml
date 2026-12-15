@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/apps/connect
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/overlay/keep-out-area
+  changed:
+    - leafpeek.taxonomy/overlay
+  removed: []
