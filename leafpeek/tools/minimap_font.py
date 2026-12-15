@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from itertools import combinations
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +31,8 @@ from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
 from leafpeek.engine.glyphs import SHARED, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import data
 from leafpeek.tables import maps
+from leafpeek.tools import letter_groups
+from leafpeek.tools.letter_groups import EmptyWord  # what `learn` turns into its stop
 
 Line = tuple[np.ndarray, str]  # a line's ink, and its text
 
@@ -78,99 +80,32 @@ def titled_lines(source: str, street: str, name: str) -> list[Line]:
     return [(street_ink, street), (name_ink, name)]
 
 
-# `_words` and `_groupings` here have a sister copy in leafpeek/tools/description_font.py (its `_words` and `_groupings`).
-# The two copies share three parts: the test that the spaces are the widest gaps, the loop that cuts the line into words,
-# and the loop over `combinations` that tries each way to group a word's pieces. They differ on purpose:
-#
-#   W1  too few pieces      here: refused only when the whole line has fewer pieces than its letters less one per word
-#                           there: refused when any one word has fewer pieces than its letters
-#   W2  fewer gaps than     here: not refused; the line is cut at every gap it has, so it gives fewer words than the text
-#       spaces              there: refused
-#   G1  touching pairs      here: with `pairs`, one adjacent pair of letters may be one entry of one piece (`_units`)
-#                           there: never; every entry is one letter
-#   G2  a new letter with   here: refused whenever `known` holds a two-letter entry
-#       a known pair's ink  there: never checked
-#   `_groupings` returns    here: (each entry's ink, the gaps between entries)
-#                           there: a list of (letter, first column, one past the last column)
-#
-# W1, G1 and G2 exist because minimap titles have letters that touch (Wa in Warning) and description-font does not learn
-# touching letters yet. W2 is a side effect of W1 and is to be fixed by its own work item. A fix to one of the three shared
-# parts must be made in both copies. The two are to become one helper once description-font learns touching letters.
-class EmptyWord(ValueError):
-    """A text with an empty word: two spaces in a row, or a space at its start or end."""
-
-
-def _empty_word(text: str) -> None:
-    if "" in text.split(" "):
-        raise EmptyWord(f"{text!r} has an empty word (two spaces in a row, or a space at its start or end)")
-
-
-WIDEST = "its spaces are not the widest gaps between its letters"
-
-
+# Cutting a line into words and grouping a word's pieces into its entries are shared with description-font
+# (leafpeek/tools/letter_groups.py). What stays here: how few pieces a line may have (counted over the whole line, below,
+# where description-font counts word by word), the shape `_groupings` gives, and what `learn` does with each refusal.
 def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | str:
     """The pieces of ink of each word, and the gaps between words; or why the line cannot be cut so: the spaces are not the
     widest gaps, or the whole line has fewer pieces than its letters less one per word (said as the first), or its ink has
     fewer gaps than the text has spaces. The allowance for two letters that touch is checked over the whole line, not word by
     word: one word may be short by more than one piece if another is not short; `_groupings` decides. Raises `EmptyWord`."""
-    _empty_word(text)
-    runs = columns(ink)
+    letter_groups.refuse_empty_word(text)
     spaces = text.count(" ")
-    gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
-    if len(runs) < len(text.replace(" ", "")) - (spaces + 1):
-        return WIDEST
-    if len(gaps) < spaces:
-        return f"its ink has fewer gaps ({len(gaps)}) than the text has spaces ({spaces})"
-    order = sorted(range(len(gaps)), key=lambda i: -gaps[i])
-    cuts = sorted(order[:spaces])
-    if spaces and len(gaps) > spaces and gaps[order[spaces - 1]] <= gaps[order[spaces]]:
-        return WIDEST
-    words, start = [], 0
-    for cut in cuts:
-        words.append(runs[start:cut + 1])
-        start = cut + 1
-    words.append(runs[start:])
-    return words, [gaps[c] for c in cuts]
+    if len(columns(ink)) < len(text.replace(" ", "")) - (spaces + 1):
+        return letter_groups.WIDEST
+    return letter_groups.words(ink, text)
 
 
-def _same(a: np.ndarray, b: np.ndarray) -> bool:
-    return a.shape == b.shape and bool((a == b).all())
-
-
-def _units(word: str, pairs: bool) -> list[list[str]]:
-    """The ways to cut the word into its entries: its letters, or with `pairs` its letters with one adjacent pair as one entry."""
-    if not pairs:
-        return [list(word)]
-    return [[*word[:i], word[i:i + 2], *word[i + 2:]] for i in range(len(word) - 1)]
-
-
-# Sister copy in leafpeek/tools/description_font.py; the comment above `_words` lists how the two differ (G1, G2, what is
-# returned). A fix to the loop over `combinations` must be made in both.
-def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: dict[str, np.ndarray], pairs: bool = False):
+def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: Mapping[str, np.ndarray],
+               pairs: bool = False) -> Iterator[tuple[dict[str, np.ndarray], list[int]]]:
     """Every way to group the word's pieces into its letters that fits the known letters, as (letter inks, gaps between letters).
-    With `pairs`, one adjacent pair of letters is one entry instead: it must be exactly one piece, must not have the ink of any known
-    letter, and must be wider than each of its letters that is known."""
-    for units in _units(word, pairs):
-        for cuts in combinations(range(1, len(runs)), len(units) - 1):
-            bounds = [0, *cuts, len(runs)]
-            inks: dict[str, np.ndarray] = {}
-            fits = True
-            for c, a, b in zip(units, bounds, bounds[1:]):
-                piece = ink[:, runs[a][0]:runs[b - 1][1]]
-                if len(c) == 2 and (b - a != 1 or any(_same(piece, g) for k, g in known.items() if k != c)
-                                    or any(piece.shape[1] <= known[k].shape[1] for k in c if k in known)):
-                    fits = False
-                    break
-                ref = known.get(c, inks.get(c))
-                if ref is not None and not _same(ref, piece):
-                    fits = False
-                    break
-                if ref is None and len(c) == 1 and any(len(k) == 2 and _same(piece, g) for k, g in known.items()):
-                    fits = False  # a new letter with a pair's ink: the other way round of a pair with a letter's ink
-                    break
-                inks[c] = piece
-            if fits:
-                yield inks, [runs[b][0] - runs[b - 1][1] for b in cuts]
+    With `pairs`, one adjacent pair of letters is one entry instead (`letter_groups.groupings` gives the rules)."""
+    return _inks(ink, letter_groups.groupings(ink, runs, word, known, pairs))
+
+
+def _inks(ink: np.ndarray, found: Iterable[list[letter_groups.Placed]]) -> Iterator[tuple[dict[str, np.ndarray], list[int]]]:
+    """Groupings as placements turned, one at a time as they come, into (entry inks, gaps between entries)."""
+    for placed in found:
+        yield {c: ink[:, a:b] for c, a, b in placed}, [start - end for (_, _, end), (_, start, _) in zip(placed, placed[1:])]
 
 
 def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont, list[str]]:
@@ -191,9 +126,7 @@ def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont
     while True:
         left = []
         for ink, runs, word in pending:
-            found = list(_groupings(ink, runs, word, known)) if len(runs) >= len(word) else []
-            if not found and len(runs) >= len(word) - 1:  # two of its letters may touch
-                found = list(_groupings(ink, runs, word, known, pairs=True))
+            found = list(_inks(ink, letter_groups.settled(ink, runs, word, known)))  # two of its letters may touch
             if not found:
                 raise SystemExit(f"{word!r}: no grouping of its {len(runs)} pieces fits the letters already known, even with two letters"
                                  " touching; nothing was written")
