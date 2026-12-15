@@ -53,6 +53,10 @@ plugin on starts it even when it was turned off after crashing. `send()` raises 
 
 ## On a web page
 
+**Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `host.page()` and plugins'
+`web/index.html` will be removed, and pages will draw each plugin's panel from its UI parts. New plugins should describe
+their UI with UI parts.
+
 `host.page("progression_tracker")` is an HTML file that shows the plugin: its own `web/index.html` if it has one, and otherwise one that shows the panel of any plugin. Put it in an iframe with `sandbox="allow-scripts"`, which keeps it away
 from your site's cookies, and exchange these with `postMessage`:
 
