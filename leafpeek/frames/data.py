@@ -21,9 +21,11 @@ def leafpeek_folder() -> Path:
     return Path(named).expanduser() if named else Path.home() / "LeafPeekData"
 
 
-def chosen_data_folder(value: Any, leafpeek: Path) -> tuple[Path, str]:
+def chosen_data_folder(value: Any, leafpeek: Path, make: bool = True) -> tuple[Path, str]:
     """The data folder that the `data_folder` setting's value gives, and why it cannot be used (empty when it can). Empty
-    means the LeafPeek folder; a value must be an absolute folder or start with ~, and the folder must be possible to make."""
+    means the LeafPeek folder; a value must be an absolute folder or start with ~, and the folder must be possible to make.
+    With `make` False the folder is never made: it is returned as the setting names it, whether it exists or not, and the
+    caller checks (`leafpeek price`, which must change nothing)."""
     if value in (None, ""):
         return leafpeek, ""
     if not isinstance(value, str):
@@ -31,6 +33,8 @@ def chosen_data_folder(value: Any, leafpeek: Path) -> tuple[Path, str]:
     folder = Path(value).expanduser()
     if not (value.startswith("~") or folder.is_absolute()):
         return leafpeek, f"data_folder must be a whole path from the top, or start with ~, not {value!r}; using {leafpeek}"
+    if not make:
+        return folder, ""
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as error:
@@ -38,9 +42,14 @@ def chosen_data_folder(value: Any, leafpeek: Path) -> tuple[Path, str]:
     return folder, ""
 
 
-def data_folder() -> Path:
-    """Reads `data_folder` from the core's settings once, quietly: the host reports what is wrong with it when it starts."""
+def data_folder(make: bool = True) -> Path:
+    """Reads `data_folder` from the core's settings once, quietly: the host reports what is wrong with it when it starts. With
+    `make` False the folder is found the same way but never made, and nothing is kept for later calls."""
     leafpeek = leafpeek_folder()
+    if not make:
+        from leafpeek.host.settings import read_values
+
+        return chosen_data_folder(read_values(leafpeek / "settings" / "core.yaml").get("data_folder", ""), leafpeek, make=False)[0]
     if leafpeek not in _chosen:
         from leafpeek.host.settings import read_values  # here, so that loading leafpeek.frames does not load the host
 
