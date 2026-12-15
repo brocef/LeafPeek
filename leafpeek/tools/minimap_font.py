@@ -96,20 +96,35 @@ def titled_lines(source: str, street: str, name: str) -> list[Line]:
 # W1, G1 and G2 exist because minimap titles have letters that touch (Wa in Warning) and description-font does not learn
 # touching letters yet. W2 is a side effect of W1 and is to be fixed by its own work item. A fix to one of the three shared
 # parts must be made in both copies. The two are to become one helper once description-font learns touching letters.
-def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
-    """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps, or when the whole
-    line has fewer pieces than its letters less one per word. That allowance, for two letters that touch, is checked over the whole
-    line, not word by word: one word may be short by more than one piece if another is not short; `_groupings` decides. A line
-    with fewer gaps than spaces is not refused: it is cut at every gap it has, and gives fewer words than the text."""
+class EmptyWord(ValueError):
+    """A text with an empty word: two spaces in a row, or a space at its start or end."""
+
+
+def _empty_word(text: str) -> None:
+    if "" in text.split(" "):
+        raise EmptyWord(f"{text!r} has an empty word (two spaces in a row, or a space at its start or end)")
+
+
+WIDEST = "its spaces are not the widest gaps between its letters"
+
+
+def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | str:
+    """The pieces of ink of each word, and the gaps between words; or why the line cannot be cut so: the spaces are not the
+    widest gaps, or the whole line has fewer pieces than its letters less one per word (said as the first), or its ink has
+    fewer gaps than the text has spaces. The allowance for two letters that touch is checked over the whole line, not word by
+    word: one word may be short by more than one piece if another is not short; `_groupings` decides. Raises `EmptyWord`."""
+    _empty_word(text)
     runs = columns(ink)
     spaces = text.count(" ")
     gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
     if len(runs) < len(text.replace(" ", "")) - (spaces + 1):
-        return None
+        return WIDEST
+    if len(gaps) < spaces:
+        return f"its ink has fewer gaps ({len(gaps)}) than the text has spaces ({spaces})"
     order = sorted(range(len(gaps)), key=lambda i: -gaps[i])
     cuts = sorted(order[:spaces])
     if spaces and len(gaps) > spaces and gaps[order[spaces - 1]] <= gaps[order[spaces]]:
-        return None
+        return WIDEST
     words, start = [], 0
     for cut in cuts:
         words.append(runs[start:cut + 1])
@@ -164,9 +179,12 @@ def learn(lines: list[Line], font: minimap.TitleFont) -> tuple[minimap.TitleFont
     letter_gaps, space_gaps = set(font.letter_gaps), set(font.space_gaps)
     pending = []
     for ink, text in lines:
-        split = _words(ink, text)
-        if split is None:
-            raise SystemExit(f"{text!r}: its spaces are not the widest gaps between its letters")
+        try:
+            split = _words(ink, text)
+        except EmptyWord as refusal:
+            raise SystemExit(f"{refusal}; nothing was written")
+        if isinstance(split, str):
+            raise SystemExit(f"{text!r}: {split}")
         words, spaces = split
         space_gaps.update(spaces)
         pending += [(ink, runs, word) for runs, word in zip(words, text.split(" "))]

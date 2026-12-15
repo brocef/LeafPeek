@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 
 import numpy as np
@@ -226,6 +227,19 @@ def test_the_command_says_which_pair_it_learned(templates, tmp_path, capsys):
     letters = next(line for line in out.splitlines() if line.startswith("letters: "))
     listed = letters.split("(")[1].split(")")[0]
     assert "t" in listed and "tt" not in listed and "new: " in letters and "'tt'" in letters  # apart from the letters, and new
+
+
+@pytest.mark.parametrize("text", ["Iron  Ore", " Iron Ore", "Iron Ore ", "Ir on  Ore"])
+def test_a_name_with_an_empty_word_is_refused_with_a_message_naming_it(text):
+    ink = drawn("Ir on O re")  # gaps enough for every space
+    for pairs in (False, True):
+        with pytest.raises(df.EmptyWord, match=re.escape(repr(text)) + ".*empty word"):
+            df._fits(ink, text, {}, pairs)
+
+
+def test_a_line_with_fewer_gaps_than_spaces_fits_no_name():
+    ink = drawn("Iron")
+    assert df._words(ink, "I r o n e") is None and df._fits(ink, "I r o n e", {}, pairs=True) is None
 
 
 def test_a_pair_with_a_known_letter_s_ink_or_of_two_pieces_or_no_wider_is_refused():
