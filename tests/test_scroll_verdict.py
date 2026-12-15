@@ -113,6 +113,17 @@ def test_a_clean_item_gets_no_verdict():
     assert v.lines(v.Clean(), 37) == [] and v.sentence("Blue Avenger", 0, v.Clean()) is None
 
 
+def test_an_item_marked_plus_0_with_stats_beyond_the_variation_gets_no_verdict():
+    """With (+0) no scroll worked, so stats beyond what a clean one can roll cannot be explained by scrolling: no figure
+    (decision 4, settled in the Mac session after review). With (+1) the same stats are priced."""
+    stats = [("DEX", 9, 3), ("LUK", 10, 10), ("MaxMP", 5, 0), ("Weapon Def.", 83, 0)]
+    found = avenger(stats=stats, improved=0)
+    assert found == v.CannotMake(v.NO_SCROLL_WORKED)
+    assert v.lines(found, 100) == [f"Cost to make: {v.NO_SCROLL_WORKED}"]
+    assert v.sentence("Blue Avenger", 0, found) == f"Blue Avenger: {v.NO_SCROLL_WORKED}."
+    assert isinstance(avenger(stats=stats, improved=1), v.Priced)
+
+
 def test_a_stat_no_scroll_can_add_beyond_the_variation_cannot_be_made():
     found = avenger(stats=[("DEX", 9, 3), ("LUK", 10, 10), ("MaxMP", 9, 4), ("Weapon Def.", 83, 0)])
     assert found == v.CannotMake(v.UNKNOWN_SCROLLS) and v.lines(found, 70) == ["Cost to make: can't be made from a clean one with known scrolls"]
@@ -193,6 +204,7 @@ def test_a_point_near_a_boundary_with_a_duplicate_or_an_unread_row_gives_none():
     assert v.pair(points(1, 34), places(("Other", 1), (ART, 100), None), ART) is None
     assert v.pair(points(1, 34), places(("Other", 1), (ART, 100), ("Other", 5)), ART).price == 100
     assert v.pair(points(1, 38), hovered, ART) is None  # the lower point between rows 1 and 2
+    assert v.pair(points(1, 34), places(("Other", 1), (ART, 100), (ART, 300, "sold")), ART) is None  # row 2 the same name, sold
 
 
 def test_a_shortened_row_name_matches_its_beginning():

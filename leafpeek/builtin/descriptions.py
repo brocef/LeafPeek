@@ -389,13 +389,18 @@ def _box_touches_edge(picture: np.ndarray, x: int, y: int, after: int | None = N
 
     The descriptions reader's own area begins at the name's top, so it has no row above the name: there `after`, the first
     column right of what was read (the white line's end, or the name's), is given, and the right edge is where the colour
-    ends along the name's top row from that column on, where only the box's margin is."""
+    ends along the name's top row from that column on, where only the box's margin is. The area also begins at the box's
+    left, `DOT_AT[0]` columns left of the dot, so the left margin's columns 6 and 4 left of the dot are outside it; there the
+    left margin is measured 3 and 2 left of the dot instead, the area's first two columns, which on the edge-guard frames hold
+    the box's tint from its top to its bottom as the outer columns do."""
     height, width = picture.shape[:2]
     if after is None:
         right = x + _box_end(_tinted(picture[max(0, y - 3), x:]))
+        left = (x - 6, x - 4)
     else:
         right = after + _box_end(_tinted(picture[y - DOT_AT[1], after:]))
-    margins = [c for c in (x - 6, x - 4, right - 6, right - 4) if 0 <= c < width]
+        left = (x - 6, x - 4) if x - 6 >= 0 else (x - DOT_AT[0], x - DOT_AT[0] + 1)
+    margins = [c for c in (*left, right - 6, right - 4) if 0 <= c < width]
     bottom = max(y + _box_end(_tinted(picture[y:, c])) for c in margins)
     return right >= width - EDGE or bottom >= height - EDGE
 

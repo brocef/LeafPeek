@@ -30,6 +30,13 @@ solver's starting sequence is chosen state by state, not as the overall smallest
 `(+0)` and every stat within the variation, whatever its scrolled amounts (decision 4); the icon item has landed, so overall
 stat scrolls' rows are named (decision 2).
 
+Corrected after the code review of implement round 1 (2026-12-14; implement round 1, "After review", says why each): an
+item marked `(+0)` whose stats lie beyond the assumed variation gets no verdict, since no scroll worked and scrolling cannot
+explain them (decision 4, decided in the Mac session); near a row's boundary a sold row of the name counts as a matching or
+unread one does (decision 1); the minute prices are kept is measured either way, so a clock set back keeps nothing longer
+(decision 6); the command refuses an `--id` that is not NAME's, `--good` not below `--bad`, and a database it may not open,
+each with a plain message and exit 2 (decision 7).
+
 ## Capability changes
 
 - `plugins/market-analyzer` changes: hovering a scrolled piece of equipment in another player's shop shows, below its
@@ -116,7 +123,8 @@ What exists today, checked in the code:
   as "N% less than making one", never as a good deal.
 - **The NPC shop, the inventory and the player's own shop.** NPC shops sell clean items; the inventory while setting up a
   shop is work item `2026-12-08-market-analyzer-overlay-the-market-value-of-the-inventory-item-under-the-mouse-...`.
-- **Clean items.** An item with `(+0)` and nothing added beyond what a clean one can roll gets no verdict.
+- **Clean items.** An item with `(+0)` gets no verdict: clean when nothing is added beyond what a clean one can roll, and
+  unexplained by scrolling otherwise (decision 4).
 - **Using `(+N)` to narrow the answer.** How many scrolls succeeded rarely settles how much of a stat came from the clean
   variation (the Blue Avenger's 6 successes fit more than one reading of its DEX), so it is not used.
 - **Resale of failed attempts.** An item set aside is taken as worth nothing, so the cost is a little high, never low.
@@ -245,7 +253,8 @@ learning letters:
   where to rest the pointer.
 - **Near a row's boundary**, checked for each of the two points. When two row places lie within 4 interface pixels of
   the point (the place holding it and its neighbour across the near edge, or, for a point between two places, both of
-  them), and one of them is a matching row while the other is a matching row too or is unread, there is no verdict,
+  them), and one of them is a matching row while the other is a matching row too, a sold row of the name, or is unread,
+  there is no verdict,
   whatever the two prices: an offset a few pixels off would put the point on the neighbour, perhaps at another price.
 
 The description follows the pointer one picture late (design section 9), so a verdict is shown only once two drawings in
@@ -355,8 +364,11 @@ of standard stats"), and the panel and the command give the lucky end alone, as 
 
 **A clean item.** `improved` 0 and every stat within the variation is a clean item: no verdict. (With `(+0)` no scroll has
 worked, so whatever a stat shows as added is the clean item's own roll, even where its scrolled amount for the figure would be
-above 0, such as Blue Axe's Weapon Attack +2.) An item whose every scrolled amount is 0 has nothing to scroll and gets no
-verdict either. The command does not know `(+N)`, so for it only the second rule applies.
+above 0, such as Blue Axe's Weapon Attack +2.) An item with `improved` 0 and a stat beyond the variation gets no verdict
+either: no scroll worked, so scrolling cannot explain its stats, and a figure for scrolling a clean one to them would price
+something that did not happen ("it shows (+0), but its stats are beyond what a clean one can have"; decided in the Mac
+session after the code review of implement round 1). An item whose every scrolled amount is 0 has nothing to scroll and
+gets no verdict either. The command does not know `(+N)`, so for it only the second rule applies.
 
 **Slots.** The item's slot count is the table's (none: no verdict). If the hovered item still has K enhancements, an equal
 item is one that reaches the target with at least K slots to spare, so the solver gets `slots - K` slots to use. K greater
@@ -478,7 +490,8 @@ listings from scrolled ones properly needs each hovered listing's stats recorded
 (`main.py:111-118`); a quiet stretch with no shop open would keep a price whose listings have since passed out of the
 look-back. The kept prices (the row labels' and the verdict's alike, and the verdicts built on them) are also dropped
 once 60 seconds have passed since they were worked out, so no price is used more than a minute after it was worked out,
-and none more than a minute after its listings left the look-back.
+and none more than a minute after its listings left the look-back. The seconds are counted either way (the difference's
+size), so a clock set back by the system begins the kept prices again rather than keeping them until it catches up.
 
 ### Decision 7: wording and display
 
@@ -535,11 +548,12 @@ The `show_deals` setting turns these off with the row labels; its description in
 [--good P] [--bad P] [--data FOLDER]`:
 
 - `NAME` as the item table has it, any case; when several pieces of equipment have it and differ (decision 1), the command
-  lists their IDs and kinds and exits 2, and `--id N` names one. `--stats` gives what the description shows as added, "the +3 in (6 + 3)":
+  lists their IDs and kinds and exits 2, and `--id N` names one; an ID that is not one of NAME's exits 2 ("the ID N is
+  OTHER, not NAME"). `--stats` gives what the description shows as added, "the +3 in (6 + 3)":
   each `STAT+N` with STAT one of the description's names (any case, spaces and dots optional: `WeaponDef`) or a short form
   (STR, DEX, INT, LUK, HP, MP, WATT, MATT, WDEF, MDEF, ACC, AVOID, SPEED, JUMP). `--slots-left` defaults to 0. `--gender`
   is needed only when the item's versions differ in standard stats or slots. `--days` defaults to 7, `--good` and `--bad`
-  to -10 and 10, as the plugin's defaults.
+  to -10 and 10, as the plugin's defaults; `--good` not below `--bad` exits 2.
 - It reads the Market Analyzer's database (`plugin-data/market_analyzer/scans.sqlite3` in the data folder) read-only, so
   it is safe while LeafPeek runs and never changes it (opening it normally would mark an open visit finished,
   `store.py:91`). **It creates nothing:** the data folder is found as the other tools find it (`LEAFPEEK_DATA` or
@@ -552,7 +566,8 @@ The `show_deals` setting turns these off with the row labels; its description in
   3.54.0, and changes neither file); the command then exits 2
   with a plain message ("The Market Analyzer's database needs LeafPeek to open it once after a crash; start LeafPeek, or
   try again while it runs"), not a traceback; so does a damaged file ("... is damaged; LeafPeek moves it aside when it
-  next starts").
+  next starts"), and a database it may not open (SQLite's "unable to open" or the system refusing access: "... could not
+  be read:" and the reason).
 - **Read-only must not make files, which holds only outside WAL mode.** `mode=ro` stops SQLite writing the database, but on
   a database in WAL mode (write-ahead logging, where changes go first to a `-wal` file with a `-shm` index beside it) a
   read-only connection makes the `-wal` and `-shm` files when they are missing and the folder can be written

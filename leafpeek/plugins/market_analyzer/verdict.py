@@ -48,7 +48,7 @@ class Missing:
 
 @dataclass(frozen=True)
 class CannotMake:
-    why: str  # "can't be made from a clean one with known scrolls" or "can't be made from a clean one of standard stats"
+    why: str  # UNKNOWN_SCROLLS, NOT_STANDARD or NO_SCROLL_WORKED
     lucky: scrolling.Cost | None = None  # the lucky end, as information, when it can be made
 
 
@@ -74,6 +74,7 @@ NO_MATCH = "its stats don't match the item table"
 NO_SLOTS = "its slots are not known"
 UNKNOWN_SCROLLS = "can't be made from a clean one with known scrolls"
 NOT_STANDARD = "can't be made from a clean one of standard stats"
+NO_SCROLL_WORKED = "it shows (+0), but its stats are beyond what a clean one can have"
 
 
 def variation(standard: int) -> int:
@@ -131,8 +132,8 @@ def judge(name: str, gender: str | None, type: str | None, improved: int | None,
             continue
         amounts[stat] = amount
     within = all(-variation(found.stats.get(stat, 0)) <= added <= variation(found.stats.get(stat, 0)) for stat, _, added in stats)
-    if improved == 0 and within:
-        return Clean()
+    if improved == 0:  # no scroll worked: within the variation it is clean, beyond it scrolling can't explain its stats
+        return Clean() if within else CannotMake(NO_SCROLL_WORKED)
     if beyond:
         return CannotMake(UNKNOWN_SCROLLS)
     wanted = tuple((stat, amount[0]) for stat, amount in amounts.items() if amount[0] > 0)
@@ -348,11 +349,11 @@ def pair(points: Sequence[tuple[float, float]], places: Sequence[Place], name: s
       row; or when both are on matching rows at the same asking price (the higher one is returned; its price is the same);
     - None when either point is on a sold row of the name or on an unread place, when neither is on a matching row, when they
       are on matching rows at different prices, or when for either point the places within `NEAR` pixels of it are a matching
-      row and a matching or unread one."""
+      row and a matching, sold matching or unread one."""
     sorts = []
     for point in points:
         near = [kind_of_place(p, name) for p in _near(point, places)]
-        if MATCHING in near and sum(k in (MATCHING, UNREAD) for k in near) > 1:
+        if MATCHING in near and sum(k in (MATCHING, SOLD_MATCH, UNREAD) for k in near) > 1:
             return None
         holding = _holding(point, places)
         sorts.append((holding, NO_ROW if holding is None else kind_of_place(holding, name)))

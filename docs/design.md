@@ -1341,8 +1341,10 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   one; running the update again puts it right. `meowdb.json` and `pictures.json` are not made from OSMS and are outside it.
 - **How a clean item's stats vary is an assumption, not a table**: a stat whose standard is S > 0 can differ by up to
   min(ceil(S / 10), 5) either way, and one whose standard is 0 never shows on a clean item (the game's long-known drop rule;
-  it fits every clean description pinned in the tests). It is used only for the range the Market Analyzer and
-  `leafpeek price` show as information, never for their figure or verdict.
+  it fits every clean description pinned in the tests). It is used for the range the Market Analyzer and
+  `leafpeek price` show as information, and to decide when they give no verdict at all (an item marked (+0) is clean
+  within it and unexplained by scrolling beyond it; a stat no scroll can add must lie within it), never for the figure or
+  for how a price is judged.
 - Links to meowdb.com's articles come from a separate table, `leafpeek/tables/meowdb.json` (game ID to meowdb's item
   number; a map's page is its ID padded to 9 digits). Nothing else uses it, and removing it only removes the links: it
   stays while NiaDB is asked for permission, and goes if they refuse.

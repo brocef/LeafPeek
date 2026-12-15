@@ -62,6 +62,8 @@ def cost(clean: float, choices: list[Choice] | tuple[Choice, ...], target: tuple
     choices = [c for c in choices if any(a > 0 and t > 0 for a, t in zip(c.adds, target))]
     if not any(target):
         return Cost(float(clean), None)
+    if not choices:  # something is needed and no scroll adds it
+        return Unreachable()
     needs = _needs(target)
     if (slots + 1) * len(needs) * len(choices) > LIMIT:
         return TooMany()

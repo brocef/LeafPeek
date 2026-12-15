@@ -271,6 +271,22 @@ def test_a_kept_price_is_worked_out_again_after_a_minute_with_no_write():
     assert analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER).price != first.price
 
 
+def test_a_clock_stepping_back_does_not_keep_a_price_longer(monkeypatch):
+    """The minute is measured either way: a clock set back by an hour begins the kept prices again, rather than keeping them
+    until it has caught up (review)."""
+    hover = Hover()
+    analyzer = hover.analyzer
+    worked = []
+    real = prices.usual
+    monkeypatch.setattr(prices, "usual", lambda *args, **kwargs: worked.append(args[1]) or real(*args, **kwargs))
+    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    assert len(worked) == 1
+    hover.now -= 3600
+    analyzer.usual("Overall Armor DEX Scroll: Lesser", SELLER)
+    assert len(worked) == 2
+
+
 # The owner's Mac capture (criterion 8, cases a and b): read from the committed crops, a seller supplied (the crops have none)
 
 ARTEN = {"Gloves Magic Attack Scroll: Lesser": 300_000, "Gloves Magic Attack Scroll: Intermediate": 900_000,
