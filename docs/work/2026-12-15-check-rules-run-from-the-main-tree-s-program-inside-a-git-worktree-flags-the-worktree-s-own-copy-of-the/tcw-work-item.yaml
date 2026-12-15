@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: check-rules run from the main tree's program inside a Git worktree flags the
   worktree's own copy of the forbidden-names list
-stage: spec
+stage: review
 priority: medium
