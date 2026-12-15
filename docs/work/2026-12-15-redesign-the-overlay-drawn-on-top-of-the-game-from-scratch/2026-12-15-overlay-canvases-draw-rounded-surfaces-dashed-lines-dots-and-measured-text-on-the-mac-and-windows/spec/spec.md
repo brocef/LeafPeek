@@ -399,3 +399,14 @@ Review round 1 (of commit 271d5b6). Every finding was accepted.
 | Note: 15 ms on Windows | Criterion 14 says it is a lower bound for Windows |
 | Note: clear Mac button takes clicks | Criterion 9 adds a cheap Mac test; plan step 4 |
 | Note: separate changes | Risks name the view-replaced race in `leafpeek/tools/overlay.py` and part 4's `thickness 1` choice as separate changes |
+
+## Final check answers, 2026-12-15
+
+The last review round (after 45b3480) found one defect; it is settled here and takes precedence over earlier text.
+
+- **Kept measures.** A canvas keeps each measured width in screen units (Mac points, or Windows pixels at the rounded pixel
+  size), keyed by text, screen size, face and weight, and divides by the current scale only after the lookup. A kept value
+  therefore never carries one scale's width into another: size 12 at scale 1 and size 8 at scale 1.5 share an entry and
+  both get the right width in game-picture pixels.
+- **Wording.** "`thickness=None` keeps today's code path" means with `dash=0`; a `Box(dash=3)` with no thickness takes the
+  new dashed one-pixel path (criterion 5).

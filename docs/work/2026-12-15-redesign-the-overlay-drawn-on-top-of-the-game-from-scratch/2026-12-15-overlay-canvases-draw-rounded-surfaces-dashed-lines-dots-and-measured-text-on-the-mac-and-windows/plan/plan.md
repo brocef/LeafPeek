@@ -148,3 +148,10 @@ What the Mac's tests cannot check:
   both canvases for any new window call or input to the game. `tests/test_win_act_only.py` and `leafpeek check-rules
   leafpeek/` are the automatic half.
 - **The overlay over the game looks as before** on the Mac (QA plan scenario 1), since nothing uses the new shapes yet.
+
+## Final check additions, 2026-12-15
+
+- Step 3: the canvases keep widths in screen units and divide by the scale after the lookup. Its test measures the same
+  screen size at two scales (size 12 at scale 1 and size 8 at scale 1.5 on the Mac; size 12 at scale 1 and size 11 at
+  scale 1.1 on Windows) and checks each result in game-picture pixels.
+- Step 2: today's path is kept for `thickness=None` with `dash=0` only.
