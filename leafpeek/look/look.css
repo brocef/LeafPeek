@@ -1,0 +1,113 @@
+/* generated from leafpeek/look/look.json by python -m leafpeek.look.build; do not edit. */
+:root {
+  /* colours */
+  --canopy: #17211E;
+  --understory: #1F2C28;
+  --bark: #34463F;
+  --vellum: #ECE7D8;
+  --lichen: #A8B3A5;
+  --moss: #6E7C72;
+  --lantern: #9FB7FF;
+  --loam: #121A17;
+  /* tones: the colour, a chip's fill and the chip's text */
+  --good: #7FD68A;
+  --good-chip: #7FD68A;
+  --good-chip-text: #17211E;
+  --bad: #FF7A66;
+  --bad-chip: #FF7A66;
+  --bad-chip-text: #17211E;
+  --warning: #F2C14E;
+  --warning-chip: #F2C14E;
+  --warning-chip-text: #17211E;
+  --unknown: #97A09A;
+  --unknown-chip: #97A09A;
+  --unknown-chip-text: #17211E;
+  --remembered: #C9A6F5;
+  --remembered-chip: #C9A6F5;
+  --remembered-chip-text: #17211E;
+  --info: #9FB7FF;
+  --info-chip: #9FB7FF;
+  --info-chip-text: #17211E;
+  --neutral: #ECE7D8;
+  --neutral-chip: #A8B3A5;
+  --neutral-chip-text: #17211E;
+  /* strengths: deal scales, 3 is the tone's own colour */
+  --good-1: #3E6A47;
+  --good-1-text: #ECE7D8;
+  --good-2: #5EA56A;
+  --good-2-text: #17211E;
+  --good-3: #7FD68A;
+  --good-3-text: #17211E;
+  --bad-1: #7A4038;
+  --bad-1-text: #ECE7D8;
+  --bad-2: #C56F61;
+  --bad-2-text: #17211E;
+  --bad-3: #FF7A66;
+  --bad-3-text: #17211E;
+  /* colours with opacity, and opacities */
+  --glass: rgba(23, 33, 30, 0.9);
+  --line-soft: rgba(52, 70, 63, 0.55);
+  --chip-ring: rgba(23, 33, 30, 0.55);
+  --danger-edge: rgba(255, 122, 102, 0.45);
+  --band: rgba(159, 183, 255, 0.22);
+  --dimmed: 0.4;
+  /* corners: top-left, top-right, bottom-right, bottom-left */
+  --leaf: 10px 2px 10px 2px;
+  --leaf-btn: 6px 2px 6px 2px;
+  --leaf-chip: 5px 1px 5px 1px;
+  --leaf-mark: 9px 1px 9px 1px;
+  /* spacing */
+  --s1: 2px;
+  --s2: 4px;
+  --s3: 6px;
+  --s4: 8px;
+  --s5: 12px;
+  --s6: 16px;
+  --s7: 24px;
+  --s8: 32px;
+  /* sizes */
+  --border: 1px;
+  --outline-1: 1px;
+  --outline-2: 2px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  /* type */
+  --face: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --type-caption-size: 12px;
+  --type-caption-weight: 500;
+  --type-caption-line: 1.45;
+  --type-caption-tracking: 0;
+  --type-small-size: 13px;
+  --type-small-weight: 400;
+  --type-small-line: 1.45;
+  --type-small-tracking: 0;
+  --type-body-size: 14px;
+  --type-body-weight: 400;
+  --type-body-line: 1.45;
+  --type-body-tracking: 0;
+  --type-label-size: 14px;
+  --type-label-weight: 600;
+  --type-label-line: 1;
+  --type-label-tracking: 0;
+  --type-chip-size: 12px;
+  --type-chip-weight: 650;
+  --type-chip-line: 1;
+  --type-chip-tracking: 0;
+  --type-title-size: 18px;
+  --type-title-weight: 650;
+  --type-title-line: 1.45;
+  --type-title-tracking: 0;
+  --type-figure-size: 28px;
+  --type-figure-weight: 650;
+  --type-figure-line: 1.15;
+  --type-figure-tracking: -0.015em;
+  --type-display-size: 30px;
+  --type-display-weight: 700;
+  --type-display-line: 1.1;
+  --type-display-tracking: -0.02em;
+  --type-mono-size: 13px;
+  --type-mono-weight: 400;
+  --type-mono-line: 1.45;
+  --type-mono-tracking: 0;
+}

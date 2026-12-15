@@ -14,9 +14,9 @@ shared look: `../spec/foundation.md`.
 
 ## Step 1. The shared look (child 1)
 
-- **Files:** new `leafpeek/look/look.json`, `leafpeek/look/__init__.py`, `leafpeek/look/look.css` (generated),
-  `leafpeek/look/build_css.py` (writes the CSS from the JSON), `tests/test_look.py`, `docs/look.md`; `pyproject.toml` so the JSON and
-  CSS are packaged.
+- **Files:** new `leafpeek/look/look.json`, `leafpeek/look/__init__.py`, `leafpeek/look/look.css` and
+  `leafpeek/look/mark.svg` (generated), `leafpeek/look/build.py` (writes them and `docs/look.md`'s tables from the JSON),
+  `tests/test_look.py`, `docs/look.md`; `pyproject.toml` so the JSON, CSS and mark are packaged.
 - **Done when:** spec criteria 1 and 2 have tests that pass (the second only for files changed so far; it is turned on
   for all of `leafpeek/host/` and the canvases in step 4).
 
