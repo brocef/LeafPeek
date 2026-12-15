@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/worn-item-taller-description/ in the data folder.
+# Wanted: whether the game moves both descriptions up together when the worn item's one is taller and near the bottom.
+title: Worn item's taller description near the bottom
+work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-14-market-analyzer-a-worn-item-s-taller-description-can-push-both-boxes-up-together
+kind: capture          # recording or capture
+platform: mac          # mac, windows or any
+amount: 3              # how many results finish the task
+delay: 5               # seconds counted down before each picture
+instructions: |
+  Find another player's shop selling equipment of a kind you are wearing, where your worn item has more stats than theirs.
+  1. Drag the shop window down so its lowest rows are near the bottom of the game.
+  2. Press Capture.
+  3. Within 5 seconds, rest the pointer on such an item in a low row, so both descriptions show, and keep still.
+  4. Best: the worn item's description reaches the game's bottom and the shop item's does not.
+  5. Repeat for 3 pictures, each a little higher or on another item.

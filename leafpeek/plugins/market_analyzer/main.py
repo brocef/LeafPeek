@@ -135,9 +135,10 @@ class Analyzer:
 
     def _caches(self) -> tuple[dict, dict, dict]:
         """The kept usual prices, clean prices and verdicts: begun again after a write to the store, or once `KEPT` seconds
-        have passed, so that no price is used long after its listings left the look-back."""
+        have passed, so that no price is used long after its listings left the look-back. The seconds are counted either way,
+        so a clock set back begins them again too rather than keeping them until it has caught up."""
         now = self.clock()
-        if self._kept[0] != self.store.changes or now - self._kept[1] >= KEPT:
+        if self._kept[0] != self.store.changes or abs(now - self._kept[1]) >= KEPT:
             self._kept = (self.store.changes, now, {}, {}, {})
         return self._kept[2], self._kept[3], self._kept[4]
 

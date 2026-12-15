@@ -108,6 +108,14 @@ def test_what_cannot_be_made_in_the_slots_is_unreachable():
     assert isinstance(cost(CLEAN, [greater, chaos], (9,), 2), Unreachable)
 
 
+def test_no_scroll_left_for_a_needed_stat_is_unreachable():
+    """With slots left and something needed, a list of scrolls that is empty, or empty once the scrolls adding none of the
+    wanted stats are left out, cannot make the item (review: this raised NumPy's error for an empty argmin)."""
+    assert isinstance(cost(CLEAN, [], (3,), 5), Unreachable)
+    assert isinstance(cost(CLEAN, DEX, (3, 0), 5), Unreachable)
+    assert isinstance(cost(CLEAN, [], (3,), 0), Unreachable)
+
+
 CHAOS = Choice("Chaos", 100_000, 0.1, 0.5, (4,))
 
 

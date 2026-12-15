@@ -84,3 +84,17 @@ def test_the_reader_s_at_edge_agrees_with_the_name_line_s_edge_guard(number, at_
     readings, areas = read(pixels)
     assert [found.at_edge for found in readings["descriptions"].value] == [at_edge]
     assert (d.why_no_line(pixels, readings, areas, "crossover") == "the box is at the frame's edge") == at_edge
+
+
+def test_the_reader_measures_the_left_margin_inside_its_own_area():
+    """The reader's area begins at the box's own left (the dot 3 columns in), so the margin columns `_name_line` uses on the
+    whole picture, 6 and 4 left of the dot, are outside it; the reader measures the left margin 3 and 2 left of the dot,
+    which on these frames is the box's tint from top to bottom. Here a box reaches the area's bottom with its right margin
+    covered (as by the pointer) a little below the name: only the left margin shows how low it goes (review)."""
+    tint = (100, 40, 40)  # blue, green and red within `TINTED`
+    area = np.zeros((120, 300, 3), np.uint8)
+    area[:116, :230] = tint
+    area[30:, 222:230] = 0  # the right margin covered from row 30 down
+    assert d._box_touches_edge(area, d.DOT_AT[0], d.DOT_AT[1], after=200)
+    area[60:116, :8] = 0  # and the left margin too: the box looks to end at row 60, away from the bottom
+    assert not d._box_touches_edge(area, d.DOT_AT[0], d.DOT_AT[1], after=200)

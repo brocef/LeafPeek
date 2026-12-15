@@ -153,8 +153,24 @@ def test_a_database_in_wal_mode_is_not_opened(tmp_path, capsys):
     assert code == 2 and "(WAL)" in out and folder_state(path.parent) == before and list(before) == ["scans.sqlite3"]
 
 
-@pytest.mark.parametrize("argv, wanted", [(["--slots-left", "11"], "--slots-left must be from 0 to 10"), (["--id", "42"], "no equipment has the ID 42")])
+@pytest.mark.parametrize("argv, wanted", [(["--slots-left", "11"], "--slots-left must be from 0 to 10"), (["--id", "42"], "no equipment has the ID 42"),
+                                          (["--id", "1032011"], "the ID 1032011 is Blue Moon, not Blue Avenger"),
+                                          (["--good", "10", "--bad", "10"], "--good (10) must be below --bad (10)"),
+                                          (["--good", "20", "--bad", "-5"], "--good (20) must be below --bad (-5)")])
 def test_arguments_it_cannot_use(tmp_path, capsys, argv, wanted):
     _store(tmp_path)
     code, out = run(capsys, *ASK, "--data", str(tmp_path), *argv)
     assert code == 2 and wanted in out
+
+
+@pytest.mark.parametrize("error, wanted", [(sqlite3.OperationalError("unable to open database file"), "could not be read: unable to open database file"),
+                                           (PermissionError(13, "Permission denied"), "could not be read: [Errno 13] Permission denied")])
+def test_a_database_it_may_not_open_gives_a_plain_message(tmp_path, capsys, monkeypatch, error, wanted):
+    _store(tmp_path)
+
+    def refuse(cls, path):
+        raise error
+
+    monkeypatch.setattr(Store, "read_only", classmethod(refuse))
+    code, out = run(capsys, *ASK, "--data", str(tmp_path))
+    assert code == 2 and wanted in out and "Traceback" not in out

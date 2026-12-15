@@ -5,12 +5,14 @@ Analyzer's own scans, and how an asking price compares (the scrolled-item price 
 It reads the Market Analyzer's database read-only, and changes nothing in its folder: no file is made, written or removed,
 and a visit LeafPeek has open stays open (`Store.read_only`). The data folder is found as the other tools find it, but never
 made. Nothing is fetched. Exit codes: 0 with a figure; 1 when a price is missing, the item can't be made or there are too
-many stats; 2 for a name, stat or argument it does not know, or no database."""
+many stats; 2 for a name, stat or argument it does not know or cannot use (an ID that is not the name's, --good not below
+--bad), or no database it can read."""
 
 from __future__ import annotations
 
 import argparse
 import re
+import sqlite3
 import time
 from pathlib import Path
 
@@ -53,7 +55,11 @@ def _stats(given: list[str]) -> list[tuple[str, int]] | str:
 def _record(args: argparse.Namespace) -> equipment.Equipment | str:
     if args.id is not None:
         found = equipment.by_id(args.id)
-        return found if found is not None else f"no equipment has the ID {args.id}"
+        if found is None:
+            return f"no equipment has the ID {args.id}"
+        if equipment.named(args.name) != found.name:
+            return f"the ID {args.id} is {found.name}, not {args.name}"
+        return found
     name = equipment.named(args.name)
     if name is None:
         return f"no equipment is named {args.name!r} in the item table"
@@ -126,6 +132,9 @@ def _run(args: argparse.Namespace) -> int:
     if isinstance(stats, str):
         print(stats)
         return 2
+    if args.good >= args.bad:
+        print(f"--good ({args.good}) must be below --bad ({args.bad})")
+        return 2
     record = _record(args)
     if isinstance(record, str):
         print(record)
@@ -150,6 +159,9 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     except Damaged:
         print("The Market Analyzer's database is damaged; LeafPeek moves it aside when it next starts")
+        return 2
+    except (sqlite3.OperationalError, PermissionError) as error:
+        print(f"The Market Analyzer's database at {path} could not be read: {error}")
         return 2
     try:
         now = time.time()

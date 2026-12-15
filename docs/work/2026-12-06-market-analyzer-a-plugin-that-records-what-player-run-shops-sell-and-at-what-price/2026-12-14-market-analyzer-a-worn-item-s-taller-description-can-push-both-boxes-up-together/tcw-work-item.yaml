@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'Market Analyzer: a worn item''s taller description can push both boxes up
+  together'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
