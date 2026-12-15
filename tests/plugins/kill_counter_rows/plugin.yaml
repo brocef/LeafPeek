@@ -1,0 +1,6 @@
+title: Kill Counter
+command: [python, main.py]       # "python" is the one LeafPeek runs with; any other program works too
+events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
+on: true                         # whether it starts with LeafPeek the first time; this is the default
+settings:                        # optional: what the player can change (below)
+  kills_counted: {type: integer, default: 10, minimum: 1, maximum: 100, description: Kills whose EXP is added up.}

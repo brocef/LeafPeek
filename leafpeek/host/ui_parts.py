@@ -179,7 +179,7 @@ def _bool(value: Any, place: tuple[str, ...], field: str) -> bool:
 
 def _one_of(value: Any, choices: tuple, place: tuple[str, ...], field: str, what: str) -> Any:
     if not isinstance(value, str) or value not in choices:
-        _fail(place, f"a {what} LeafPeek does not know")
+        _fail(place, f"{'an' if what[0] in 'aeiou' else 'a'} {what} LeafPeek does not know")
     return value
 
 
@@ -352,7 +352,7 @@ def _check_notice(entry: dict, place: tuple[str, ...], count: Count | None, dept
 
 def _parts(parts: Any, place: tuple[str, ...], field: str, count: Count | None, depth: int) -> None:
     for number, part in enumerate(_list(parts, place, field), 1):
-        check_part(part, (*place, f"part {number}"), count, depth)
+        check_part(part, (*place, f"{'detail' if field == 'detail' else 'part'} {number}"), count, depth)
 
 
 def _check_table(entry: dict, place: tuple[str, ...], count: Count | None, depth: int) -> None:

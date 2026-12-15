@@ -86,6 +86,27 @@ def flat(shapes):
     return [inner for s in shapes for inner in (s.contents if isinstance(s, Dialog) else (s,))]
 
 
+def test_today_s_overlay_reads_a_view_it_does_not_fully_know():
+    """UI parts criterion 7: an old row as today, two "Needs a newer LeafPeek" lines (a stat and an unknown type), a row with an
+    unknown key still drawn, no shape for an unknown kind, and a bad row in the shared look's bad colour, with no mark."""
+    view = {"name": "new", "title": "New", "on": True, "problem": "", "shapes": [
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "good"}, {"shape": "hexagon", "x": 1}], "panel": [
+        {"type": "row", "pieces": [{"text": "today's row"}], "mono": True, "mark": "none", "tone": "neutral"},
+        {"type": "stat", "label": "Kills", "value": {"number": 12}},
+        {"type": "sparkle", "text": "a part from a later LeafPeek"},
+        {"type": "row", "pieces": [{"text": "a key unknown"}], "mono": True, "mark": "none", "tone": "neutral", "glow": 3},
+        {"type": "row", "pieces": [{"text": "bad"}], "mono": True, "mark": "up", "tone": "bad"}]}
+    shown = flat(Display([view]).now())
+    texts = [s for s in shown if isinstance(s, Text)]
+    words = [t.text for t in texts]
+    assert words.count("Needs a newer LeafPeek") == 2 and "today's row" in words and "a key unknown" in words
+    newer = next(t for t in texts if t.text == "Needs a newer LeafPeek")
+    assert newer.colour == look.tone("unknown").colour.hex
+    bad = next(t for t in texts if t.text == "bad")
+    assert bad.colour == look.tone("bad").colour.hex and not any(m in t.text for t in texts for m in "▲▼")
+    assert [s for s in shown if isinstance(s, Box) and (s.x, s.y, s.width, s.height) == (1, 2, 3, 4)] == [DRAWN_BOX]
+
+
 def test_shutting_down_takes_two_clicks(monkeypatch):
     """Settings window criterion 12, the screen's half: the button is in the window now."""
     screen, now = Display([]), [100.0]

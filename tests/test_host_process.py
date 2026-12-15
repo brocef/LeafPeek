@@ -17,7 +17,7 @@ import pytest
 import yaml
 from test_status_bar import frame_with
 
-from leafpeek import platform
+from leafpeek import look, platform
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import process as host_process
 from leafpeek.host.process import message, read_message
@@ -87,6 +87,8 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
         running.send(b"G", {"plugin": "debugger", "id": 7})
         page = running.wait_for(b"G")
         assert page["id"] == 7 and page["plugin"] == "debugger" and page["html"].lower().startswith("<!doctype html>")
+        # the Debugger has no page of its own: panel.html, with the shared look inside it, since a program elsewhere cannot fetch it
+        assert look.text("look.css") in page["html"] and host_process.LOOK_LINK not in page["html"] and 'href="/look.css"' not in page["html"]
         running.send(b"G", {"plugin": "nobody", "id": 8})
         assert "problem" in running.wait_for(b"G", lambda answer: answer["id"] == 8)
         running.send(b"P", b"GIF89a not a png")
