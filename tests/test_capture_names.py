@@ -21,9 +21,10 @@ from leafpeek.frames import data, recording
 REPOSITORY = Path(__file__).parents[1]
 LEFT_OUT = {".git", ".venv", "__pycache__", ".pytest_cache"}  # pytest keeps test identifiers, such as a name joined to a frame, in its cache
 NAME = re.compile(rb"capture-[0-9]{8}-[0-9]{6}(?:-[0-9]+)?")
-EXAMPLES = {  # names that are not real captures: examples in the spec of the screenshot limit, and the length of a name in test_clips.py
+EXAMPLES = {  # names that are not real captures: examples in the spec of the screenshot limit, the length of a name in test_clips.py, and mockups
     "capture-20261201-000001", "capture-20261201-000001-2", "capture-20261201-000001-3", "capture-20261201-000009",
     "capture-20261207-101010",
+    "capture-20261215-142210",  # a made-up name in the overlay redesign's mockups (foundation.html, play.html)
 }
 # Named captures made on the Windows PC; every other named capture was made on the Mac.
 WINDOWS_CAPTURES = {
