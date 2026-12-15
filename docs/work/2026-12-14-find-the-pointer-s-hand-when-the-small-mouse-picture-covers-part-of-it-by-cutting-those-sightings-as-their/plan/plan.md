@@ -23,7 +23,9 @@ committing them with their tests, in this order.
 2. **The two pictures** (spec Design 2). Run the tool over every Mac recording with `--out` a scratch copy of
    `leafpeek/builtin/templates/pointer-hand/`; check the seven existing pictures come out byte for byte; copy the two new
    ones (`form-2.png`, `form-6.png` as the tool names them) to `pointing-thumb-mouse.png` and `leaning-mouse-red.png` in the
-   folder; look at each enlarged. `tests/test_pointer_hand.py`: `test_the_nine_forms_are_there` (and the two solid counts),
+   folder; look at each enlarged. `--check` also compares a covered hand's whole picture with its first sighting's frame, and
+   `which` needs the largest part to hold the hand's cream colours (test `test_the_check_tells_a_different_mouse_picture_from_the_known_one`).
+   `tasks/pointer-hand-windows.yaml` gains a step showing the mouse (a file of the earlier item). `tests/test_pointer_hand.py`: `test_the_nine_forms_are_there` (and the two solid counts),
    `MOUSE` colours allowed only for forms named `...mouse...`, and `RECORDED` with the places the tool printed. Run the tool
    again with `--check` over every recording: nine forms named, exit 0 (criterion 2). Done when `tests/test_pointer_hand.py`
    passes (the search and geometry sweeps now include the two forms).
@@ -31,15 +33,16 @@ committing them with their tests, in this order.
    pixel apart, Mac and browser, the new forms only: the places where the colour checks alone read a count short. Add them to
    `SHORT` (and its comment). Done when `test_a_count_whose_next_digit_the_hand_hides_is_never_read_short` passes on both,
    and fails on the Mac with the two pictures moved out of the folder (criterion 4).
-4. **The search** (spec Design 3, "What adding them costs the search"): in `leafpeek/builtin/pointer.py`, `HAND_COLOURS`;
-   `_forms` gives each form's other pixels and the other colours; `_inside` counts the other pixels inside; `finds` finds
-   candidates by the hand's own colours, in a browser's pictures asks the own-colour test first, then black and white, then
-   (only where candidates remain) the other colours, makes each colour's mask only when needed, and asks whether any
-   candidate is left before listing them; the docstring says the mouse picture is known over two forms. Test first:
-   `test_the_mouse_picture_alone_is_not_the_hand` (the form at the picture's corner with only the mouse inside: no find, Mac
-   and browser), seen to fail with the mouse's colours counted as own; and the search test's own-pixel count follows
-   `HAND_COLOURS`. Done when `tests/test_pointer_hand.py` passes and the replays of step 5 give, picture by picture, the
-   same finds as the prototype without changes 2 and 3 (spec).
+4. **The search** (spec Design 3, "What adding them costs the search"): in `leafpeek/builtin/pointer.py`, `HAND_COLOURS`
+   and `BROWSER_FORMS_ONLY_UNCOVERED`; `_forms` gives each form's other pixels; `finds` finds candidates by the hand's own
+   colours, skips the forms with other pixels in a browser's pictures, there asks the own-colour test before black and white,
+   makes each colour's mask only when needed, and asks whether any candidate is left before listing them; the docstrings say
+   so. Tests first: `test_the_mouse_picture_alone_is_not_the_hand` (the form at the picture's corner with only the mouse
+   inside: no find, Mac and browser), seen to fail with the mouse's colours counted as own; the search test's own-pixel count
+   follows `HAND_COLOURS`, and in a browser's pictures it asks of the covered forms only that the hand be found when whole
+   and that no count be read short. `tests/test_shop_covers.py`'s `HIDING` gains the two forms (measured). Done when
+   `tests/test_pointer_hand.py` passes and the replays of step 5 give, picture by picture, the same Mac finds as the first
+   replay (its search was `main`'s, kept in the scratch folder's `first/`) and the same browser finds as `main`.
 5. **Measure** (criteria 5 and 6), with a copy of `main` (`git archive origin/main`) beside this change: `replay.py` mac and
    browser for both, then `compare.py mac` and `compare.py browser`; the finds of the new forms on the Mac each matched to a
    tool sighting or looked at enlarged; `timing.py` mac and chrome for both, one after the other in one session; the
