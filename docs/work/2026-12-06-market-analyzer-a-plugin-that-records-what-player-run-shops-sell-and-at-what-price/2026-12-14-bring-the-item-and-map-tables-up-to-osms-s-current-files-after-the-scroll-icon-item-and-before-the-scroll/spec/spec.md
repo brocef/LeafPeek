@@ -126,7 +126,9 @@ refresh item, so that naming changes are again checked on their own.
    `tests/test_tier_icons.py` passes unchanged (its criteria 4 and 5 included).
 5. `tests/test_game_tables.py`'s gender tests pass unchanged (eleven pairs; only the game's own tops, bottoms and
    overalls have digit 0 or 1).
-6. No test's expectation changes other than the counts in criterion 2; every test on recorded frames passes, run on
+6. No test's expectation changes other than the counts in criterion 2 and, found while implementing (2026-12-14), the
+   Windows crops `ps-184541.png` and `ps-184550.png` (`tests/fixtures/windows/covered/crops.json`), whose row 6 shows
+   "Iron Truncheon" (1322027, added by the refresh) and was recorded as not read only because the table lacked the name; every test on recorded frames passes, run on
    the Mac with the owner's data folder present, and the number of skipped tests is reported with the reason for each
    kind of skip.
 7. The full suite passes; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` has no errors.

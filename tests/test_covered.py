@@ -53,7 +53,8 @@ def test_each_condition_alone_refuses(case):
                          ids=["first covered", "last covered", "all but the first covered"])
 def test_a_shift_that_compares_nothing_neither_keeps_nor_refuses(now):
     """The old rule took a shift comparing nothing as a match, so covering the first or last place always refused (the owner's
-    Windows pictures: report 184541's row 6, task captures 7, 9 and 10)."""
+    Windows pictures: report 184541's row 6, task captures 7, 9 and 10; that row 6 was unread because the item table lacked
+    its name, Iron Truncheon, until the tables' refresh of 2026-12-14)."""
     assert unmoved(memory(SIX), KEY, picture(now), _eq)
 
 
