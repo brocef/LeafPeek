@@ -14,6 +14,13 @@ neighbouring letters: a gap is the `after` of one letter plus the `before` of th
 so all of them are solved together (`spacing`). Nothing is written when a letter would get two inks, a pair two gaps, or the
 gaps no spacing at all; then `Clash` names the pictures and the letter or pair.
 
+Two letters can touch, with no empty column between them, as the tt of "Attack" does on Windows. Once nothing more is learned
+with single letters, the lines left are tried again with one adjacent pair of a word's letters as one entry, by minimap-font's
+rules (`leafpeek.tools.letter_groups`: the pair is one piece, unlike every known entry, and wider than its known letters), and
+only when no candidate fits the line without one. A pair is learned, like a letter, when lines of two different names agree
+on it. What the lines taken so teach is kept only when it changes nothing learned without them (no disagreement, the same
+ink and spacing for every letter a gap placed); otherwise they are set aside, saying so.
+
 The description follows the pointer one frame late, so in a recording a line counts only when the frame before showed the same
 line over the same row's text; a single picture (a report's, a task's) was checked by eye and counts alone. A run never drops
 letters the overlay has unless `--allow-fewer` is given, since each run learns from nothing again.

@@ -346,7 +346,9 @@ does not have.
 
   It prints the letters learned and, for each picture, the name taken or why not (no description, touching letters,
   several fit, none fits, not in the table, no row under the mouse shows its text, not in the frame before too, or an
-  unreadable sample). In a recording a line counts only when the frame before showed it over the same row's text. It also
+  unreadable sample). Two letters that touch (the tt of Attack) are learned as one entry, as minimap-font learns them, when
+  no name fits the line without them; it prints each such pair learned, and sets aside a line taken that way when what it
+  teaches would change what the other lines teach (it says so). In a recording a line counts only when the frame before showed it over the same row's text. It also
   prints the letters the overlay would lose; then it writes nothing unless given `--allow-fewer`. Check each name taken against its
   picture by eye, then run it without `--dry-run`, and add the name line of each new picture taken to the committed crops
   (its white ink only, two colours, with its name in `names.json`).
