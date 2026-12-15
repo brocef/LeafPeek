@@ -468,11 +468,11 @@ DIALOG = {"shape": "dialog", "x": 0, "y": 0, "width": 10, "height": 10}
 
 def test_a_plugin_cannot_draw_a_dialog():
     """Settings window criterion 18: `Drawing.of` refuses the settings window's shape like any other wrong one, and the
-    protocol's shapes are still the three."""
+    protocol's shapes are the three of today and the UI parts item's outline and label, never a dialog."""
     from leafpeek.plugin import SHAPES
     with pytest.raises(host.Wrong):
         host.Drawing.of({"shapes": [DIALOG], "panel": []})
-    assert set(SHAPES) == {"box", "line", "text"}
+    assert set(SHAPES) == {"box", "line", "text", "outline", "label"}
 
 
 def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, caplog):
