@@ -205,11 +205,11 @@ def refused_cases():
     short = "Gold Moon Sh..."
     dots = ink_columns(short)
     first_dot = ink_columns("Gold Moon Sh")[-1] + 1
-    for column in range(first_dot, dots[-1] + 2):  # over the "...", and right after its last dot
+    for column in range(first_dot, dots[-1] + 1):  # over the "..." (right after its last dot, it reads: see below)
         cases.append((f"'...' cut at {column}", covered(drawn(short), column), False))
     price = "1 for 25,555 mesos"
     ink = ink_columns(price)
-    for column in range(ink_columns("1 for 25,555 ")[-1] + 1, ink[-1] + 2):  # over "mesos", and right after its last ink
+    for column in range(ink_columns("1 for 25,555 ")[-1] + 1, ink[-1] + 1):  # over "mesos"
         cases.append((f"'mesos' cut at {column}", covered(drawn(price), column), True))
     for word in ("Gold", "Gold Mo", "Gold Moon Sho"):  # over part of a letter: each column of the next letter
         start, end = ink_columns(word)[-1] + 1, ink_columns(name[:len(word) + 1])[-1]
@@ -218,6 +218,9 @@ def refused_cases():
     outlined = covered(drawn(name), last + 3)
     outlined[:, last + 2] = INK  # a cover's outline in the ink's colour, one empty column after the name
     cases.append(("ink just left of the cover", outlined, False))
+    touching = covered(drawn(name), last + 2)  # a cover's black outline right against a whole name's last letter
+    touching[:, last + 1] = INK
+    cases.append(("an outline touching a whole name's end", touching, False))
     cases.append(("the whole line", covered(drawn(name), 0), False))
     # Z's first column is the "." glyph in both font sets. The cover starts right after it. No item name holds "..", so a
     # text before a cut that ends in ".." followed by such a column cannot be a real shortened name, and must not read.
@@ -246,8 +249,67 @@ def test_a_cover_after_the_text_is_read(font_set):
         assert read_line(covered(drawn(name), ink_columns(name)[-1] + 1 + player_shop.TEXT_GAP + 1)) == name
         assert read_line(covered(drawn(short), ink_columns(short)[-1] + 2)) == short
         assert read_line(covered(drawn(price), ink_columns(price)[-1] + 2), price=True) == price
+        # a cover with no outline right against the last dot, or the last "s": that column is the text's own
+        assert read_line(covered(drawn(short), ink_columns(short)[-1] + 1)) == short
+        assert read_line(covered(drawn(price), ink_columns(price)[-1] + 1), price=True) == price
+        # a cover whose own ink-coloured column looks like a fourth dot, a dot's step after the last one: as an outline it is
+        # left out, which reads, so it is never taken for text ("Gold Moon Sh...." would name items beginning "Gold Moon Sh.")
+        dotted = covered(drawn(short), ink_columns(short)[-1] + 4)
+        dotted[8, ink_columns(short)[-1] + 3] = INK
+        assert read_line(dotted) == short
+        # a cover's black outline right against the last dot is left out as an outline, and the dot is whole
+        touching = covered(drawn(short), ink_columns(short)[-1] + 2)
+        touching[:, ink_columns(short)[-1] + 1] = INK
+        assert read_line(touching) == short
         # without a cover the line reads as before
         assert read_line(drawn(name)) == name and read_line(drawn(price), price=True) == price
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+# An item's description box over a row's end, as the crops show it: columns 151 to 160 (the box's first ten) of each line.
+# It has no outline in the ink's colour: its first column is already its own colour, with the row's background before it.
+NAME_ROWS, PRICE_ROWS, LINE_LEFT = slice(5, 16), slice(22, 33), 37  # the lines' rows and first column in a crop
+DESCRIBED = ["row-3-description-over-row-end.png", "row-4-description-over-row-end.png", "row-5-description-over-row-end.png"]
+
+
+def description(name, price=False):
+    return crop(name)[PRICE_ROWS if price else NAME_ROWS, LINE_LEFT + 151:LINE_LEFT + 161]
+
+
+def described(line, column, piece):
+    """The line with a piece of the description box pasted from this column, cut at the line's end."""
+    out = line.copy()
+    width = min(piece.shape[1], out.shape[1] - column)
+    out[:, column:column + width] = piece[:, :width]
+    return out
+
+
+REPORT = ("Painting of Zombie Mush...", "1 for 249,999 mesos")  # report-item-20261214-160818's third row
+
+
+@pytest.mark.parametrize("font_set", FONT_SETS)
+def test_the_report_s_row_reads(font_set):
+    """A name's last dot right against an item's description box (the Mac's report, whose frame is gone, drawn again): that
+    column is the text's own, not the cover's outline."""
+    token = extend._FONT_SET.set(font_set)
+    try:
+        name, price = REPORT
+        last = ink_columns(name)[-1]
+        if font_set == "crossover":
+            assert last == 146  # the report's column, with the box from 147
+        left, top, width, height = player_shop.ROW_PLACE
+        row = np.empty((height, width, 3), np.uint8)
+        row[:] = BACKGROUND
+        row[3:3 + slots.SIZE, 0:slots.SIZE] = slot_of(INTERMEDIATE)  # an item picture whose count reads 8
+        line_top, line_left = player_shop.NAME_TOP - top, player_shop.TEXT_X - left
+        for below, text, price_line in ((0, name, False), (player_shop.PRICE_BELOW, price, True)):
+            line = described(drawn(text), last + 1, description(DESCRIBED[0], price_line))
+            row[line_top + below:line_top + below + player_shop.LINE, line_left:line_left + player_shop.TEXT_WIDTH] = line
+        found = player_shop._row(window_with(row), 0)
+        assert isinstance(found, player_shop.PlayerShopRow)
+        assert (found.name, found.id, found.count, found.per_bundle, found.price, found.sold) == (
+            "Painting of Zombie Mushmom", 3000060, 8, 1, 249999, False)
     finally:
         extend._FONT_SET.reset(token)
 
@@ -268,11 +330,12 @@ def shortened(text, within):
     return None
 
 
-def real_covers(line, column, hand_too):
-    """The line covered from this column by a block, by a block with a black outline 1 and 2 columns wide on its left, and
-    (with `hand_too`) by the open hand, its first column one left of this one, at heights from 30 rows above the line
-    to 10 below in steps of 3."""
-    out = [covered(line, column)]
+def real_covers(line, column, hand_too, price=False):
+    """The line covered from this column by a block, by a block with a black outline 1 and 2 columns wide on its left, by
+    the pieces of an item's description box in the crops (`DESCRIBED`, the price line's rows for a price), and (with
+    `hand_too`) by the open hand, its first column one left of this one, at heights from 30 rows above the line to 10 below
+    in steps of 3."""
+    out = [covered(line, column)] + [described(line, column, description(name, price)) for name in DESCRIBED]
     for wide in (1, 2):
         b = covered(line, column)
         b[:, max(column - wide, 0):column] = INK
@@ -286,27 +349,39 @@ def real_covers(line, column, hand_too):
 SAMPLED = 15  # names drawn at random, and as many holding "." or "1 ": the sweep takes about 15 seconds a font set
 
 
-@pytest.mark.parametrize("font_set", FONT_SETS)
-def test_real_covers_never_give_a_wrong_line(font_set, monkeypatch):
-    """Criterion 2's sweep: lines of item names (shortened as the game does) and prices, covered at every column. Every line
-    read is the drawn text, or for a name, a text that names the same item."""
-    import random
-    from leafpeek.tables import items
+@pytest.fixture
+def cached_text(monkeypatch):
+    """`player_shop._text` remembering its answers: the same ink before a cover recurs often, and `_text` depends on nothing
+    else (the font set is fixed within a test)."""
     text_of, known = player_shop._text, {}
 
-    def remembered(ink):  # the same ink before a cover recurs often; `_text` depends on nothing else
+    def remembered(ink):
         key = (ink.shape, ink.tobytes())
         if key not in known:
             known[key] = text_of(ink)
         return known[key]
 
     monkeypatch.setattr(player_shop, "_text", remembered)
+
+
+def sample_names():
+    """The sweep's names, in the current font set: some drawn at random, as many holding "." or "1 ", and "Gold Moon Shoes"."""
+    import random
+    from leafpeek.tables import items
+    full = glyphs.Font.load("names")
+    names = sorted(n for n in items._index().by_name if full.can_draw(n))
+    marked = [n for n in names if "." in n or "1 " in n]
+    return random.Random(1).sample(names, SAMPLED) + random.Random(2).sample(marked, SAMPLED) + ["Gold Moon Shoes"]
+
+
+@pytest.mark.parametrize("font_set", FONT_SETS)
+def test_real_covers_never_give_a_wrong_line(font_set, cached_text):
+    """Criterion 2's sweep: lines of item names (shortened as the game does) and prices, covered at every column. Every line
+    read is the drawn text, or for a name, a text that names the same item."""
+    from leafpeek.tables import items
     token = extend._FONT_SET.set(font_set)
     try:
-        full = glyphs.Font.load("names")
-        names = sorted(n for n in items._index().by_name if full.can_draw(n))
-        marked = [n for n in names if "." in n or "1 " in n]
-        sample = random.Random(1).sample(names, SAMPLED) + random.Random(2).sample(marked, SAMPLED) + ["Gold Moon Shoes"]
+        sample = sample_names()
         wrong, read = [], 0
         for text, price in [(n, False) for n in sample] + [(p, True) for p in PRICES]:
             shown = text if price else shortened(text, SHORTENED_WITHIN[font_set])
@@ -315,7 +390,7 @@ def test_real_covers_never_give_a_wrong_line(font_set, monkeypatch):
             truth = None if price else items.shown_anywhere(shown)
             line = drawn(shown)
             for column in range(2, player_shop.TEXT_WIDTH):
-                for cover in real_covers(line, column, hand_too=price or column % 4 == 0):
+                for cover in real_covers(line, column, hand_too=price or column % 4 == 0, price=price):
                     found = read_line(cover, price)
                     if found is None:
                         continue
@@ -325,5 +400,44 @@ def test_real_covers_never_give_a_wrong_line(font_set, monkeypatch):
         assert not wrong, wrong[:10]
         assert read > 0
         print(f"{font_set}: {len(sample)} names and {len(PRICES)} prices, {read} covered lines read")
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+@pytest.mark.parametrize("font_set", FONT_SETS)
+def test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line(font_set, cached_text):
+    """Where ink right against a cover is read as the text's own (a name's last dot), densely: each form of the hand at every
+    height from 31 rows above the line to 10 below, with its leftmost pixel within the line at every column from 6 before
+    the first dot of a shortened name's "..." to 3 after its last dot. Every line read is the drawn text, or a text naming
+    the same item."""
+    from leafpeek.tables import items
+    token = extend._FONT_SET.set(font_set)
+    try:
+        wrong, read, tried = [], 0, 0
+        for text in sample_names():
+            shown = shortened(text, SHORTENED_WITHIN[font_set])
+            if shown is None or shown == text:
+                continue
+            truth, line = items.shown_anywhere(shown), drawn(shown)
+            dots = ink_columns(shown)
+            first_dot = ink_columns(shown[:-3])[-1] + 1
+            for form in sorted(HAND_FORMS):
+                colours, where = hand(form)
+                for top in range(-31, 11):
+                    within = where[max(0, -top):max(0, player_shop.LINE - top)]  # its rows over the line
+                    if not within.any():
+                        continue
+                    leftmost = int(np.flatnonzero(within.any(axis=0))[0])
+                    for column in range(first_dot - 6, dots[-1] + 4):
+                        found = read_line(pasted(line, colours, where, top, column - leftmost))
+                        tried += 1
+                        if found is None:
+                            continue
+                        read += 1
+                        if found != shown and items.shown_anywhere(found) != truth:
+                            wrong.append((shown, form, column, top, found))
+        assert not wrong, wrong[:10]
+        assert read > 0
+        print(f"{font_set}: {tried} placements, {read} read")
     finally:
         extend._FONT_SET.reset(token)

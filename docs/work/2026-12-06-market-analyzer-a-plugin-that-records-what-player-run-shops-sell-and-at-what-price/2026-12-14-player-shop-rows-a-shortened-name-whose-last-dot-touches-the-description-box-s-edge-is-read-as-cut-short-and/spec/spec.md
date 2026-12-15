@@ -124,18 +124,20 @@ every reading of today, and its new readings are bounded by the font argument.
 ## Acceptance criteria
 
 1. **The report's row reads.** A player shop window (as `test_shop_covers.window_with` builds one) whose first row is drawn
-   for sale with the name "Painting of Zombie Mush..." and the price "1 for 249,999 mesos" in the names font, with a real
+   for sale with row-1's item picture in its slot (its count reads 8), the name "Painting of Zombie Mush..." and the price
+   "1 for 249,999 mesos" in the names font, with a real
    piece of an item's description box (columns 151 to 160 of row-3's crop, its name-line and price-line rows) pasted from
-   the column right after the name's last ink, reads with `player_shop._row` as ("Painting of Zombie Mushmom", 3000060, the
-   count drawn, 1, 249999, False), with each font set (`crossover`, where the last ink is column 146 as in the report, and
+   the column right after the name's last ink, reads with `player_shop._row` as ("Painting of Zombie Mushmom", 3000060, 8,
+   1, 249999, False), with each font set (`crossover`, where the last ink is column 146 as in the report, and
    `windows`). It reads None before the change (the name line is None).
 2. **The changed cases.** In `tests/test_shop_covers.py`, a plain block right after the last dot of "Gold Moon Sh..." and right
    after the last "s" of "1 for 25,555 mesos" now read the true text, in both font sets; every other case of
-   `refused_cases` stays None. Added refused cases, each None in both font sets:
-   - a block with a one-column black outline right against the last dot of "Gold Moon Sh..." (the dot and the outline touch);
-   - a block with a one-column black outline right against the last letter of the whole name "Gold Moon Shoes".
-   Added read cases: a cover whose own ink-coloured column is a single pixel in the dot's row, three columns after the last
-   dot of "Gold Moon Sh..." (it would read "Gold Moon Sh...." as text), reads "Gold Moon Sh...".
+   `refused_cases` stays None. Added refused case, None in both font sets: a block with a one-column black outline right
+   against the last letter of the whole name "Gold Moon Shoes" (outline and letter touch). Added read cases:
+   - a block with a one-column black outline right against the last dot of "Gold Moon Sh..." reads "Gold Moon Sh..." (the
+     outline is left out by the first try, as today, and the dot before it is whole);
+   - a cover whose own ink-coloured column is a single pixel in the dot's row, three columns after the last dot of
+     "Gold Moon Sh..." (taken as text it would read "Gold Moon Sh...."), reads "Gold Moon Sh...".
 3. **The sweep still holds.** `test_real_covers_never_give_a_wrong_line` passes unchanged in both font sets, and with the
    description box's pieces (columns 151 to 160 of the name lines of crops row-3, row-4 and row-5) added to its covers:
    every line read is the drawn text, or a name naming the same item.
