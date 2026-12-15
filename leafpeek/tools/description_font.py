@@ -80,9 +80,10 @@ class Clash(Exception):
 # letters yet (the tt of Attack is set aside). W2 is a side effect of minimap-font's W1 and is to be fixed by its own work
 # item. A fix to one of the three shared parts must be made in both copies. The two are to become one helper once this
 # tool learns touching letters.
-def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
+def _words(ink: np.ndarray, text: str, pairs: bool = False) -> tuple[list[list[tuple[int, int]]], list[int]] | None:
     """The pieces of ink of each word, and the gaps between words; None when the spaces are not the widest gaps or a word has
-    fewer pieces than letters (letters that touch)."""
+    fewer pieces than letters (letters that touch). With `pairs`, a word may have one piece fewer than its letters: two of
+    them may touch."""
     runs = columns(ink)
     words = text.split(" ")
     gaps = [b[0] - a[1] for a, b in zip(runs, runs[1:])]
@@ -95,7 +96,7 @@ def _words(ink: np.ndarray, text: str) -> tuple[list[list[tuple[int, int]]], lis
     for cut in [*cuts, len(runs) - 1]:
         found.append(runs[start:cut + 1])
         start = cut + 1
-    if any(len(pieces) < len(word) for pieces, word in zip(found, words)):
+    if any(len(pieces) < len(word) - pairs for pieces, word in zip(found, words)):
         return None
     return found, [gaps[c] for c in cuts]
 
@@ -105,27 +106,58 @@ Placed = tuple[str, int, int]  # a letter and its ink's columns: first, one past
 
 # Sister copy in leafpeek/tools/minimap_font.py; the comment above `_words` lists how the two differ (G1, G2, what is
 # returned). A fix to the loop over `combinations` must be made in both.
-def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: Mapping[str, np.ndarray]) -> Iterator[list[Placed]]:
-    """Every way to group a word's pieces into its letters that fits the known letters and gives a letter one ink."""
-    for cuts in combinations(range(1, len(runs)), len(word) - 1):
-        bounds = [0, *cuts, len(runs)]
-        inks: dict[str, np.ndarray] = {}
-        placed: list[Placed] = []
-        for c, a, b in zip(word, bounds, bounds[1:]):
-            left, right = runs[a][0], runs[b - 1][1]
-            piece = ink[:, left:right]
-            ref = known.get(c, inks.get(c))
-            if ref is not None and (ref.shape != piece.shape or not (ref == piece).all()):
-                break
-            inks[c] = piece
-            placed.append((c, left, right))
-        else:
-            yield placed
+def _same(a: np.ndarray, b: np.ndarray) -> bool:
+    return a.shape == b.shape and bool((a == b).all())
 
 
-def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray]) -> list[list[list[Placed]]] | None:
-    """Up to `MOST_GROUPINGS` ways the text fits the line (each a grouping of every word), or None when it cannot be cut so at all."""
-    split = _words(ink, text)
+def _units(word: str, pairs: bool) -> list[list[str]]:
+    """The ways to cut the word into its entries: its letters, or with `pairs` its letters with one adjacent pair as one entry."""
+    if not pairs:
+        return [list(word)]
+    return [[*word[:i], word[i:i + 2], *word[i + 2:]] for i in range(len(word) - 1)]
+
+
+def _groupings(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: Mapping[str, np.ndarray],
+               pairs: bool = False) -> Iterator[list[Placed]]:
+    """Every way to group a word's pieces into its letters that fits the known letters and gives a letter one ink. With
+    `pairs`, one adjacent pair of letters is one entry instead: it must be exactly one piece, must not have the ink of any
+    known entry, and must be wider than each of its letters that is known. A new letter never has a known pair's ink."""
+    for units in _units(word, pairs):
+        for cuts in combinations(range(1, len(runs)), len(units) - 1):
+            bounds = [0, *cuts, len(runs)]
+            inks: dict[str, np.ndarray] = {}
+            placed: list[Placed] = []
+            for c, a, b in zip(units, bounds, bounds[1:]):
+                left, right = runs[a][0], runs[b - 1][1]
+                piece = ink[:, left:right]
+                if len(c) == 2 and (b - a != 1 or any(_same(piece, g) for k, g in known.items() if k != c)
+                                    or any(piece.shape[1] <= known[k].shape[1] for k in c if k in known)):
+                    break
+                ref = known.get(c, inks.get(c))
+                if ref is not None and not _same(ref, piece):
+                    break
+                if ref is None and len(c) == 1 and any(len(k) == 2 and _same(piece, g) for k, g in known.items()):
+                    break  # a new letter with a pair's ink: the other way round of a pair with a letter's ink
+                inks[c] = piece
+                placed.append((c, left, right))
+            else:
+                yield placed
+
+
+def _settled(ink: np.ndarray, runs: list[tuple[int, int]], word: str, known: Mapping[str, np.ndarray]) -> Iterator[list[Placed]]:
+    """Every grouping of the word into single letters; only when there is none, every grouping with one touching pair."""
+    found = False
+    for placed in _groupings(ink, runs, word, known):
+        found = True
+        yield placed
+    if not found:
+        yield from _groupings(ink, runs, word, known, pairs=True)
+
+
+def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray], pairs: bool = False) -> list[list[list[Placed]]] | None:
+    """Up to `MOST_GROUPINGS` ways the text fits the line (each a grouping of every word), or None when it cannot be cut so at all.
+    With `pairs`, a word that no grouping of single letters fits may have two letters that touch, as one entry."""
+    split = _words(ink, text, pairs)
     if split is None:
         return None
     found: list[list[list[Placed]]] = []
@@ -137,7 +169,7 @@ def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray]) -> list[l
             found.append(done)
             return
         (runs, word), rest = left[0], left[1:]
-        for placed in _groupings(ink, runs, word, {**inks, **known}):
+        for placed in (_settled if pairs else _groupings)(ink, runs, word, {**inks, **known}):
             more = {c: ink[:, a:b] for c, a, b in placed}
             if all(c not in inks or (inks[c].shape == more[c].shape and (inks[c] == more[c]).all()) for c in more):
                 extend([*done, placed], {**inks, **more}, rest)
@@ -152,11 +184,11 @@ def _settle(line: Line, known: Mapping[str, np.ndarray]) -> tuple[str, list[list
     if not names:
         return "not in the table"
     fits = {name: _fits(line.ink, name, known) for name in names}
-    if all(found is None for found in fits.values()):
-        return "touching letters"
     fitting = {name: found for name, found in fits.items() if found}
+    if not fitting:  # only then may two letters touch: a line single letters fit is settled as before
+        fitting = {name: found for name in names if (found := _fits(line.ink, name, known, pairs=True))}
     if not fitting:
-        return "none fits"
+        return "touching letters" if all(found is None for found in fits.values()) else "none fits"
     if len(fitting) > 1:
         return "several fit"
     (name, found), = fitting.items()
@@ -462,8 +494,11 @@ def _run(args: argparse.Namespace) -> int:
         return 1
     before = set(overlaid("bold14", font_set)) - {" "} if font_set == SHARED or overlay_path("bold14", font_set).exists() else set()
     learned = sorted(set(letters) - {" "})
-    lost = "".join(sorted(before - set(learned)))
-    print(f"letters: {len(learned)} ({''.join(learned)}); new: {''.join(sorted(set(learned) - before)) or 'none'}; lost: {lost or 'none'}")
+    lost = _shown(before - set(learned))
+    singles = [c for c in learned if len(c) == 1]
+    print(f"letters: {len(singles)} ({''.join(singles)}); new: {_shown(set(learned) - before) or 'none'}; lost: {lost or 'none'}")
+    if len(singles) < len(learned):
+        print(f"two letters that touch, learned as one entry: {_shown(set(learned) - set(singles))}")
     if " " in letters:
         print(f"space: {letters[' ']['after']} columns" + "".join(f" ({note})" for note in notes))
     for label, outcome in [*report, *said]:
@@ -481,6 +516,13 @@ def _run(args: argparse.Namespace) -> int:
     if not args.dry_run:
         print(f"wrote {write_letters('bold14', font_set, letters, left_out_missing=True)}")
     return 0
+
+
+def _shown(entries: Iterable[str]) -> str:
+    """Letters run together, as "Sab"; two letters that touch (one entry) after them, quoted, as "Sab 'tt'"."""
+    entries = sorted(entries)
+    return " ".join(part for part in ("".join(c for c in entries if len(c) == 1), " ".join(repr(c) for c in entries if len(c) > 1))
+                    if part)
 
 
 COMMAND = ("description-font", "learn the bold letters of item descriptions' names from pictures that name their own item",

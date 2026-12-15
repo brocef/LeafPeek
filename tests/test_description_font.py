@@ -142,12 +142,106 @@ def test_a_line_two_candidates_fit_equally_is_not_taken():
     assert outcomes(report)["Red Hat"] == "taken: Red Hat"
 
 
-def test_letters_that_touch_are_set_aside():
-    ink = drawn("Iron Ore")
-    first, second = df.columns(ink)[1:3]  # r and o
-    ink = np.concatenate([ink[:, :first[1]], ink[:, second[0]:]], axis=1)  # o moved left against r
-    _, report = df.learn([line("Iron Ore", ink=ink)])
-    assert outcomes(report) == {"Iron Ore": "touching letters"}
+def touching(text: str, *at: int) -> np.ndarray:
+    """The text's ink with the letter after each index in `at` (of the text, spaces counted) moved left against it, so the
+    two touch: one piece of ink. Every letter of the text must be one piece when drawn apart."""
+    ink = drawn(text)
+    runs = df.columns(ink)
+    letters = [i for i, c in enumerate(text) if c != " "]
+    assert len(runs) == len(letters)
+    for i in sorted(at, reverse=True):  # from the right, so the columns of those to the left stay
+        first, second = runs[letters.index(i)], runs[letters.index(i) + 1]
+        ink = np.concatenate([ink[:, :first[1]], ink[:, second[0]:]], axis=1)
+    return ink
+
+
+def inked(ink: np.ndarray) -> np.ndarray:
+    """The columns of the ink from its first inked one to its last."""
+    filled = np.flatnonzero(ink.any(axis=0))
+    return ink[:, filled[0]:filled[-1] + 1]
+
+
+ATTACK = "Gloves Magic Attack Scroll: Greater"  # the tt of Attack touches (Windows, report-item-20261213-184227)
+TT = ATTACK.index("tt")
+
+
+def test_letters_that_touch_with_nothing_known_around_them_are_not_taken():
+    """With nothing known, a word with one piece fewer than its letters can take its pair at several places."""
+    _, report = df.learn([line("Iron Ore", ink=touching("Iron Ore", 1))])  # o moved left against r
+    assert outcomes(report) == {"Iron Ore": "several fit"}
+
+
+def known_from(*names):
+    """Inks of every letter of these names, as the learner would know them from other lines."""
+    return {c: SHARED.glyphs[c].ink for c in set("".join(names)) - {" "}}
+
+
+def test_a_line_with_two_touching_letters_is_taken_with_the_pair_as_one_entry():
+    ink = touching(ATTACK, TT)
+    known = known_from(ATTACK.replace("A", "").replace("k", ""))  # A and k new, t known
+    assert df._fits(ink, ATTACK, known) is None  # Attack has one piece fewer than its letters: "touching letters" today
+    outcome = df._settle(Line(ink, (ATTACK,), "Attack"), known)
+    assert outcome[0] == ATTACK
+    attack = outcome[1][2]
+    assert [c for c, _, _ in attack] == ["A", "tt", "a", "c", "k"]
+    drawn_apart = df.columns(drawn(ATTACK))
+    start = len("GlovesMagic")
+    assert attack[0][1:] == drawn_apart[start] and attack[2][1:][1] - attack[2][1:][0] == np.diff(drawn_apart[start + 3])[0]
+
+
+def test_a_pair_is_learned_only_when_two_names_show_it():
+    other = "Gloves Attack Scroll: Greater"
+    known = known_from(ATTACK.replace("A", "").replace("k", ""))
+    one, _ = df.learn([line(ATTACK, ink=touching(ATTACK, TT))], known)
+    assert "tt" not in one
+    two, report = df.learn([line(ATTACK, ink=touching(ATTACK, TT)), line(other, ink=touching(other, other.index("tt")))], known)
+    assert outcomes(report) == {ATTACK: f"taken: {ATTACK}", other: f"taken: {other}"}
+    assert {"tt", "A", "k"} <= set(two)
+    pair = np.array([[p == "#" for p in row] for row in two["tt"]["rows"]])
+    assert df._same(pair, inked(touching("tt", 0)))
+    reading = df.font(two)  # the pair reads like a letter
+    assert ATTACK in reading.texts(touching(ATTACK, TT))
+
+
+def test_a_line_single_letters_fit_never_tries_a_pair():
+    """Two candidates that fit the line with single letters stay "several fit", whatever a pair would allow."""
+    _, report = df.learn([line("Red Hat", "Fur Hat", "Red Hat")])
+    assert outcomes(report) == {"Red Hat": "several fit"}
+    # a word single letters fit is never grouped with a pair, even where one would fit too: "Ore" drawn apart, O unknown
+    ink = drawn("Ore")
+    known = known_from("re")
+    assert [[c for c, _, _ in placed] for placed in df._settled(ink, df.columns(ink), "Ore", known)] == [["O", "r", "e"]]
+
+
+def test_the_command_says_which_pair_it_learned(templates, tmp_path, capsys):
+    folder = samples(tmp_path / "samples", NAMES)
+    names = [ATTACK, "Gloves Attack Scroll: Greater", "Wand Magic Attack Scroll: Greater"]
+    for i, name in enumerate(names, 50):
+        pictures.write(folder / f"{i}.png", np.where(touching(name, name.index("tt"))[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
+        (folder / f"{i}.json").write_text(json.dumps({"text": name, "candidates": [name]}), encoding="utf-8", newline="\n")
+    assert run("--font-set", "windows", "--dry-run", str(folder)) == 0
+    out = capsys.readouterr().out
+    assert all(f"taken: {name}" in out for name in names), out
+    assert "two letters that touch, learned as one entry: 'tt'" in out
+    letters = next(line for line in out.splitlines() if line.startswith("letters: "))
+    listed = letters.split("(")[1].split(")")[0]
+    assert "t" in listed and "tt" not in listed and "new: " in letters and "'tt'" in letters  # apart from the letters, and new
+
+
+def test_a_pair_with_a_known_letter_s_ink_or_of_two_pieces_or_no_wider_is_refused():
+    known = known_from("Iron")
+    # "Ir" over the pieces of I and r drawn apart: a pair must be one piece
+    assert list(df._groupings(drawn("Ir"), df.columns(drawn("Ir")), "Ir", {}, pairs=True)) == []
+    # a pair with the known n's ink
+    ink = drawn("n")
+    assert list(df._groupings(ink, df.columns(ink), "Wq", known, pairs=True)) == []
+    # a pair no wider than its known letter: the ink of an unknown i named as the pair "nW", n known and wider than i
+    ink = drawn("i")
+    assert ink.shape[1] <= known["n"].shape[1]
+    assert list(df._groupings(ink, df.columns(ink), "nW", known, pairs=True)) == []
+    # a new letter with a known pair's ink
+    pair = inked(touching("tt", 0))
+    assert list(df._groupings(pair, df.columns(pair), "W", {"tt": pair})) == []
 
 
 def test_a_letter_with_two_inks_writes_nothing():
