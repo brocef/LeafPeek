@@ -73,9 +73,21 @@ By the clock (`hand_over` best of 5 per window, summed per frame; this change, t
 | Chrome, 95th percentile | 45.3 to 50.2 | 44.5 to 50.1 | 44.0 to 48.8 |
 | Chrome, largest | 66.6 to 72.4 | 60.5 to 70.9 | 61.3 to 68.7 |
 
-The Mac's largest frame is at the earlier item's 20 ms limit in these loaded runs (that item measured `main`'s at 11.9 ms on
-a quieter machine); its 95th percentile is over that item's 15 ms, as `main`'s is in the same runs. The browser's numbers
-are `main`'s work, so their differences are the load.
+These runs were at load average 8 to 13, where `main` also broke the earlier item's limits (its Mac 95th percentile over
+15 ms), so they say little about the limits themselves.
+
+The code reviewer measured again at a lower load (average 5 to 6), two rounds alternating this change with `main`:
+
+| | this change | limit | `main` |
+| --- | --- | --- | --- |
+| Mac, 95th percentile | 11.4 to 11.8 ms | 15 | 11.5 to 12.4 |
+| Mac, largest frame | 14.3 to 14.8 | 20 | 11.8 to 13.0 |
+| Mac, largest window | 10.2 to 10.7 | | |
+| Chrome, 95th percentile | 31.9 to 34.7 | 45 | slightly slower than this change |
+| Chrome, largest picture | 48.3 to 49.7 | 60 | slightly slower |
+| Chrome, largest window | 39.2 to 40.2 | 50 | |
+
+Every limit passes there. The earlier 19.4 to 20.2 ms for the Mac's largest frame was the load, not the change.
 
 ## Test results
 
@@ -94,9 +106,26 @@ fixed), 266 passed.
 4. Met (Mac and browser); the new `SHORT` places fail without the pictures.
 5. Met: no count changed on the Mac or in browser pictures; every new Mac find on the hand; browser finds `main`'s, and
    1 away from a Mac find against `main`'s 15.
-6. Correlations as stated; clock times above, the Mac's largest frame at the 20 ms line under load.
+6. Met: at the reviewer's lower load every limit passes (Mac 95th percentile 11.4 to 11.8 ms against 15, largest frame
+   14.3 to 14.8 against 20; Chrome 95th percentile 31.9 to 34.7 against 45, largest 48.3 to 49.7 against 60, largest
+   window 39.2 to 40.2 against 50). The earlier, heavily loaded runs are in the Time section.
 7. Met.
 8. Met.
+
+## Evidence only from the Mac
+
+The browser half of `test_the_mouse_picture_alone_is_not_the_hand` and the two new `SHORT` entries rest on the Mac's
+recordings and their browser copies made on the Mac: no Windows recording shows the mouse picture yet
+(`tasks/pointer-hand-windows.yaml` asks for one). The browser half shows only that the covered forms are not searched
+there; the `SHORT` places are where the Mac's pictures read short without the new forms.
+
+## After the code review
+
+The reviewer's notes, fixed before qa: `--check` now decides whether a named picture has something drawn over the hand
+from the picture itself (`drawn_over`: colours other than the hand's own, black and white), not from whether the recordings
+checked also show the uncovered hand at 3 or more places, so a different mouse picture is new even then
+(`test_the_check_tells_a_different_mouse_picture_without_the_uncovered_hand`, seen to fail before the fix);
+`BROWSER_FORMS_ONLY_UNCOVERED` is now a constant the search uses; `_forms` no longer returns the unused other colours.
 
 ## What the plan or spec got wrong
 

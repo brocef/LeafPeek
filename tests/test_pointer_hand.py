@@ -296,3 +296,20 @@ def test_the_check_tells_a_different_mouse_picture_from_the_known_one(monkeypatc
         seen = tool.regions(frame)
         assert len(seen) == 1 and tool.which(seen[0][2], FOLDER) == "pointing-thumb-mouse"
         assert (tool.place_of(known, ("r", "f.png", seen[0][0], seen[0][1])) is not None) == expected
+
+
+def test_the_check_tells_a_different_mouse_picture_without_the_uncovered_hand(monkeypatch, capsys):
+    """Whether `--check` needs the whole picture is decided by the picture it names, not by the recordings checked: a hand with
+    a different mouse picture, in recordings that show the plain hand at fewer than 3 places, is still new."""
+    tool = _tool()
+    other = form("pointing-thumb-mouse").copy()
+    greys = np.isin(other[..., 0], [102, 136, 170, 187, 204, 238]) & (other[..., 0] == other[..., 1]) & (other[..., 1] == other[..., 2])
+    other[greys, :3] = (34, 34, 204)  # the mouse's greys drawn red
+    frame = pasted(np.full((96, 96, 3), 128, np.uint8), other[..., :3], other[..., 3] > 0, 30, 30)
+    (top, left, seen), = tool.regions(frame)
+    monkeypatch.setattr(tool, "_frame", lambda recording, name: frame)
+    monkeypatch.setattr(tool, "search", lambda *_: {seen: [("r", "f.png", top, left + n) for n in range(3)]})
+    assert tool.main(["r", "--check"]) == 1
+    assert f"{tool.fingerprint(seen)}: new" in capsys.readouterr().out
+    assert tool.drawn_over(form("pointing-thumb-mouse")) and tool.drawn_over(form("leaning-mouse-red"))
+    assert not tool.drawn_over(form("pointing-thumb"))

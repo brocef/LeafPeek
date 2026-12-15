@@ -42,20 +42,21 @@ BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 # greys and reds of the mouse picture drawn over two forms, are common in the game's windows (its greys are the interface's), so
 # they only count in the full comparison: finding candidates by them would make nearly every place a candidate.
 #
-# BROWSER_FORMS_ONLY_UNCOVERED: in a browser's pictures the forms with something drawn over them are not searched. A share of a
-# form's pixels is enough there, so the uncovered form already finds that hand (about 0.84 of its pixels), and no count beside it
-# was read short in the sweeps (work item 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-
-# cutting-those-sightings-as-their); searching them too cost a browser's picture 20% to 46% more time.
 HAND_COLOURS = frozenset({*map(tuple, slots.HAND[:5].tolist()), *HAND_SHADES})
+# Whether, in a browser's pictures, only the forms with nothing drawn over them are searched (a form has something drawn over
+# it when it has pixels that are not its own, black or white). A share of a form's pixels is enough there, so the uncovered
+# form already finds that hand (about 0.84 of its pixels), and no count beside it was read short in the sweeps (work item
+# 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their);
+# searching them too cost a browser's picture 20% to 46% more time.
+BROWSER_FORMS_ONLY_UNCOVERED = True
 
 
 @cache
 def _forms() -> tuple[list[tuple[str, np.ndarray, np.ndarray, np.ndarray, dict[tuple[int, int, int], np.ndarray], np.ndarray]],
-                      tuple[tuple[int, int, int], ...], tuple[tuple[int, int, int], ...]]:
+                      tuple[tuple[int, int, int], ...]]:
     """Per form: its name, where it is solid, its colours, its own pixels (of HAND_COLOURS), where it has each colour, and its
-    other pixels (not black, not white, not its own: what is drawn over the hand); and the forms' own colours together, and their
-    other colours together."""
-    forms, own_colours, other_colours = [], set(), set()
+    other pixels (not black, not white, not its own: what is drawn over the hand); and the forms' own colours together."""
+    forms, own_colours = [], set()
     for path in sorted(FOLDER.glob("*.png")):
         picture = pictures.read(path, cv2.IMREAD_UNCHANGED)
         solid = picture[..., 3] > 0
@@ -65,9 +66,8 @@ def _forms() -> tuple[list[tuple[str, np.ndarray, np.ndarray, np.ndarray, dict[t
         other = solid & ~own & (colours != 0).any(-1) & (colours != 255).any(-1)
         by_colour = {c: (solid & (colours == c).all(-1)).astype(np.float32) for c in {tuple(v) for v in colours[solid].tolist()}}
         own_colours |= {tuple(v) for v in colours[own].tolist()}
-        other_colours |= {tuple(v) for v in colours[other].tolist()}
         forms.append((path.stem, solid, colours, own, by_colour, other))
-    return forms, tuple(sorted(own_colours)), tuple(sorted(other_colours))
+    return forms, tuple(sorted(own_colours))
 
 
 def _padded(mask: np.ndarray) -> np.ndarray:
@@ -124,7 +124,7 @@ def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     by correlations of black and white too, HAND_SHARE of all the pixels may be. Then each candidate is compared in full."""
     area = np.ascontiguousarray(area)
     height, width = area.shape[:2]
-    forms, own_colours, _ = _forms()
+    forms, own_colours = _forms()
     browser = from_browser()
     limit = NEAR_HAND_PICTURE if browser else 0
     own = np.logical_or.reduce([_near(area, c, limit) for c in own_colours])
@@ -139,8 +139,8 @@ def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     else:
         exact = _padded(own)
     for (name, solid, colours, mine, by_colour, other), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
-        if browser and other.any():
-            continue  # see BROWSER_FORMS_ONLY_UNCOVERED
+        if browser and BROWSER_FORMS_ONLY_UNCOVERED and other.any():
+            continue
         if browser:
             own_got = cv2.matchTemplate(rough[2], mine.astype(np.float32), cv2.TM_CCORR)
             candidates = (own_got >= HAND_SHARE * own_in - 0.5) & (own_got >= HAND_SEEN - 0.5)

@@ -33,10 +33,10 @@ frame and top left where the 32 by 32 picture appears exactly (for the tests).
 keeps that picture's name, and any other is written as `form-<n>.png` for a person to name.
 
 `--check` writes nothing: for each form it says which picture in the folder it is exactly (its inside is the picture's largest
-part closed by black, colours and all, and that part has the hand's cream colours; for the hand with something drawn over it,
-the whole picture must also appear exactly in its first sighting's frame, so a different picture drawn over it is new), or
-`new`; it counts how many times each picture was found, and exits 1 when a form is
-new.
+part closed by black, colours and all, and that part has the hand's cream colours; when that picture has something drawn
+over the hand (`drawn_over`: decided from the picture itself, not from the recordings checked), the whole picture must also
+appear exactly in the form's first sighting's frame, so a different picture drawn over it is new), or `new`; it counts how
+many times each picture was found, and exits 1 when a form is new.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
 from leafpeek.engine.analysis import _scale
 from leafpeek.frames import data, pictures
 
@@ -286,6 +286,13 @@ def which(picture: bytes, folder: Path) -> str | None:
     return None
 
 
+def drawn_over(form: np.ndarray) -> bool:
+    """Whether a picture of the hand (blue, green, red and see-through) has something drawn over it: a solid pixel of a colour
+    that is not one of the hand's own (`pointer.HAND_COLOURS`), black or white."""
+    colours = {tuple(c) for c in form[..., :3][form[..., 3] > 0].tolist()}
+    return bool(colours - pointer.HAND_COLOURS - {(0, 0, 0), (255, 255, 255)})
+
+
 def place_of(canvas: np.ndarray, sighting: tuple[str, str, int, int]) -> tuple[int, int] | None:
     """Where the 32 by 32 picture appears exactly, every solid pixel, within 32 pixels of a sighting's top left, or None."""
     recording, frame, t, l = sighting
@@ -319,7 +326,10 @@ def main(argv: list[str] | None = None) -> int:
         found, new = Counter(), 0
         for picture in forms:
             name = which(picture, args.out)
-            if name and picture in covered and place_of(pictures.read(args.out / f"{name}.png", cv2.IMREAD_UNCHANGED), groups[picture][0]) is None:
+            named = pictures.read(args.out / f"{name}.png", cv2.IMREAD_UNCHANGED) if name else None
+            # Decided by the named picture, not by `covered`: that depends on the recordings checked also showing the hand
+            # uncovered at PLACES or more places.
+            if named is not None and drawn_over(named) and place_of(named, groups[picture][0]) is None:
                 name = None  # the hand's part is that picture's, but what is drawn over it differs: a new form
             found[name or "new"] += len(groups[picture])
             new += name is None
