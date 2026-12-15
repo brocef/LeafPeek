@@ -41,7 +41,7 @@ keeps this rare.
 
 Every equipment scroll is "<kind> Scroll: <tier>", with one of four tiers (Lesser, Intermediate, Greater, Chaos), and every
 scroll of one tier has the same picture: blue grey, copper red, gold and dark grey. (Measured on the owner's pictures of
-player shops, 24 of the 52 kinds seen; and OSMS Data Explorer's pictures of all 218 equipment scroll IDs fall into exactly
+player shops, 21 of the 52 kinds seen with their tier in the row's text; and OSMS Data Explorer's pictures of all 218 equipment scroll IDs fall into exactly
 four, one per tier, compared on 2026-12-14 and not kept.) A player shop shortens many of these names before the tier
 ("Overall Armor DEX Scroll:..."), which could then be any of four items. `leafpeek/tables/tier-icons` keeps the four
 pictures' fingerprint parts (18 × 16, cut from the owner's pictures; `tier-icons.json` gives each one's source), and the

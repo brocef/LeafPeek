@@ -9,10 +9,11 @@ on the Windows PC.
 - Commit `tests/fixtures/windows/tier-icons/dropped-rows.json`: the 45 rows the Windows measurement found dropped (recording,
   frame, row, shown text, fingerprint, expected name; no pixels), and an `owner_data` test that reads each from its frame and
   gets its expected name (skipped where the recording is missing).
-- Commit Windows crops (cut at `player_shop.ROW_PLACE`, read with the `windows` font set) of a shortened Chaos row
-  (report-item-20261213-184020 row 4, "Earring Crit. Damage Scr..."), a shortened Lesser row (report-item-20261213-184227 row 3,
-  "Overall Armor LUK Scroll:...") and the 450,000 "Overall Armor DEX Scroll:..." row (report-item-20261214-081847 row 1), with
-  tests that they read with their tier. Each crop holds only the row's picture, name and price.
+- Commit Windows crops (cut at `player_shop.ROW_PLACE`, read with the `windows` font set) of a sold Lesser and a sold Greater
+  row (their sold icons are pinned only as values; the Mac's tests check the sold Intermediate and Chaos on real pixels), and
+  of the 450,000 "Overall Armor DEX Scroll:..." row (report-item-20261214-081847 row 1), with tests that they read with their
+  tier. Each crop holds only the row's picture, name and price. (Shortened rows of all four tiers for sale are already
+  committed and read: `tests/test_tier_icons.py` `WINDOWS_ROWS`.)
 - Report any row that reads otherwise.
 
 ## Origin

@@ -14,9 +14,9 @@ What it asks for:
 - Read the printed changes and run the whole suite. A test that fails because a new name now shares a beginning with
   another (cut-short names, `items.identify`, `items.shown_anywhere`) is a real change in what is named: change the test's
   expectation only when the new answer is what docs/game-data.md's rule says, and otherwise report it on this item.
-- Re-run the scroll-icon item's checks on the new table: its dropped-row check (its criterion 3, the 45 measured rows),
-  its criterion 4 (a newly named row reaches the Market Analyzer) and its criterion 5 (`shown_anywhere` with an icon,
-  including two candidates sharing a tier). A new scroll that shares a kind's beginning without being one of the four
+- Re-run the scroll-icon item's checks on the new table (`tests/test_tier_icons.py`): its criterion 4 (a newly named row reaches the Market Analyzer) and its criterion 5 (`shown_anywhere` with an icon,
+  including two candidates sharing a tier). Its criterion 3 (the 45 Windows rows) became a separate Windows item
+  (2026-12-14-windows-check-the-tier-icon-reading-on-the-45-dropped-windows-scroll-rows-...), which this item does not wait for. A new scroll that shares a kind's beginning without being one of the four
   tiers, or two scrolls sharing a name, make that kind's cut-short rows fall back to None until checked.
 - The commit message lists the counts added, removed and renamed.
 

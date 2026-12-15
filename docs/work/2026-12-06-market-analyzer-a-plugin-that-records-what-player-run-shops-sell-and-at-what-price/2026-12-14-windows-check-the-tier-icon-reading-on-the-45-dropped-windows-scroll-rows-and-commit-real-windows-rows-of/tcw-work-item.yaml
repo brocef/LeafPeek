@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Windows: check the tier-icon reading on the 45 dropped Windows scroll rows,
-  and commit real Windows rows of shortened Chaos and Lesser scrolls'
+  and commit real Windows sold Lesser and Greater rows'
 stage: request
 priority: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

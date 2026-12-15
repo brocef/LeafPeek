@@ -17,13 +17,13 @@ records these rows with no change of its own; its capability record does not cha
 
 ## Problem
 
-A player-shop row's name is looked up by `items.shown_anywhere` (`leafpeek/builtin/player_shop.py:279`). For a name shortened
+A player-shop row's name is looked up by `items.shown_anywhere` (`leafpeek/builtin/player_shop.py:288`). For a name shortened
 with "..." it takes every name of every category beginning with the shown text, at most two per category
 (`leafpeek/tables/items.py:104-116`, `_beginning` at `:83-91`), and returns None unless exactly one name is found. `_row` then
-returns None (`player_shop.py:280-281`): the row is dropped and the Market Analyzer never records it.
+returns None (`player_shop.py:289-290`): the row is dropped and the Market Analyzer never records it.
 
 The item table has 208 equipment scrolls, 52 kinds in four tiers each ("Overall Armor DEX Scroll: Lesser", "...: Intermediate",
-"...: Greater", "...: Chaos"; all in Use). A shop row 161 columns wide (`TEXT_WIDTH`, `player_shop.py:62`) shortens many of
+"...: Greater", "...: Chaos"; all in Use). A shop row 161 columns wide (`TEXT_WIDTH`, `player_shop.py:71`) shortens many of
 them before the tier, or inside the tier's first letters, so the four are left.
 
 ### Measurement (2026-12-14, Windows)
@@ -33,7 +33,7 @@ A script in the session's scratch folder read every frame of `~/LeafPeekData/rec
 seller's name or title), with `analyse(frame, [descriptions, player_shop, shop, inventory], font_set="windows")`. 269 frames
 show a player shop; none of these frames shows an NPC shop (the committed Windows NPC-shop crops, `tests/fixtures/windows/npc-row-*.png`,
 came from other pictures). For each row it took the row's own name text (`_row_line`) and the slot's fingerprint
-(`slots.fingerprint`, `leafpeek/builtin/slots.py:132-134`: a hash of rows 2-17, columns 12-29 of the 32 x 32 slot, which leaves
+(`slots.fingerprint`, `leafpeek/builtin/slots.py:137-139`: a hash of rows 2-17, columns 12-29 of the 32 x 32 slot, which leaves
 out the count).
 
 **Every scroll of one tier has one icon, and the tiers' icons differ.** 102 rows (counted once per frame) were read by the
@@ -52,20 +52,22 @@ No icon was seen with two tiers. 16 of the 52 kinds were seen with a known tier 
 Bow Attack, Cape Accuracy, Cape LUK, Claw Attack, Dagger Attack, Earring Evasion, Earring LUK, Gloves Accuracy, Gloves Attack,
 Gloves Crit. Rate, Hat Accuracy, Shoes Evasion, Shoes Speed, Topwear HP. The Mac session reports that the owner's Mac captures
 (capture-20261208-123008 to -123018) give the same fingerprints for Chaos, Intermediate, sold Intermediate and Greater; their
-rows (`tests/test_player_shop.py` `ROWS`) add 8 kinds with a tier read (Shield Accuracy, Topwear DEF, Spear Attack, Polearm
-Attack, Pet Equip Jump, and the three dropped rows' One-Handed Blunt Weapon Attack, Overall Armor DEF and Overall Armor STR).
-This session cannot read the Mac's captures and takes the fingerprints from that report. The Overall Armor DEX listings agree too: the 450,000
+rows (`tests/test_player_shop.py` `ROWS`) add 5 kinds whose tier the row's text shows (Shield Accuracy, Topwear DEF, Spear
+Attack, Polearm Attack, Pet Equip Jump); the three dropped rows' tiers (One-Handed Blunt Weapon Attack, Overall Armor DEF,
+Overall Armor STR) are known only from their pictures, so they are expectations of the rule, not evidence for it. (The Mac
+session later cut the Chaos icon and these rows itself.) The Overall Armor DEX listings agree too: the 450,000
 row in report-item-20261214-081847 has the copper red icon (Intermediate), and the 29,888 row the Windows session captured later
 the same morning (a single picture, not kept) had the gold icon and a description reading "Overall Armor DEX Scroll: Greater".
 
-**A sold row's icon is its for-sale icon blended over white.** The game greys a sold row (`player_shop.py:273`), and its icon
+**A sold row's icon is its for-sale icon blended over white.** The game greys a sold row (`player_shop.py:279`), and its icon
 with it. Every channel of every pixel of the fingerprint part follows
 
     sold = (68 * c + 187 * 255 + 127) // 255        (that is, round(c * 68/255 + 187): 68/255 of the colour over white)
 
 exactly: checked on every pixel (18 x 16 x 3) of the three pairs seen (Greater `300c...` to `de63...`, Intermediate `3cb8...` to
-`810d...`, Lesser `0255...` to `1bf48ef904801fbc`, the last from the committed crop
-`tests/fixtures/windows/shop-covers/row-0-lesser-scroll-count-1-icon-in-hand-colours.png` and from a recorded row alike). The
+`810d...`, Lesser `0255...` to `1bf48ef904801fbc`; the for-sale Lesser is the committed crop
+`tests/fixtures/windows/shop-covers/row-0-lesser-scroll-count-1-icon-in-hand-colours.png`, the sold one a recorded Windows row,
+not committed). The
 pixels take 19 values (0, 17, ..., 255 and the slot's 213, 221, 223, 225, 238), each mapping to one value with no conflict; among
 integer rules `(A * c + B) >> 8` only A = 68 fits. The Chaos icon has no value outside those 19, and its computed sold icon,
 `19c229d4f69c9e11`, is the one a sold row shows: capture-20261208-123018 (Mac) row 3, "Shoes Speed Scroll: Chaos", sold. So
@@ -80,7 +82,7 @@ Armor LUK Scroll:... (3), Overall Armor DEX Scroll:... (1), Overall Armor INT Sc
 count read, so the name alone dropped it. With the four for-sale icons and the four computed sold ones, all 45 have exactly one
 tier (the sold Overall Armor INT row has the computed sold Lesser icon). One Earring Crit. Damage Scr... row with the gold icon
 was under the pointer; its description's name, read by eye in the same frame, is "Earring Crit. Damage Scroll: Greater". The Mac
-session adds three rows of `tests/test_player_shop.py` `ROWS` (`:59-75`) that read None today and would be named:
+session adds three rows of `tests/test_player_shop.py` `ROWS` (`:61-77` before this change) that read None today and would be named:
 capture-20261208-123013 row 2, "One-Handed Blunt Weapon Attack Scroll: Intermediate", 1 for 29,999; row 5, "Overall Armor DEF
 Scroll: Intermediate", sold, 19,999; capture-20261208-123018 row 6, "Overall Armor STR Scroll: Greater", 1 for 31,999 (rows
 counted from 1).
@@ -98,7 +100,7 @@ sold for cash, so it cannot show which scrolls share a picture.
 ### Other places that shorten names
 
 - **NPC shop** (`leafpeek/builtin/shop.py`): the game shortens its names too (`ShopItem.name`, `shop.py:49`); the reader keeps
-  the shortened text and looks it up with `items.named` (`:165`), which takes only whole names, so a shortened row has no ID
+  the shortened text and looks it up with `items.named` (`:166`), which takes only whole names, so a shortened row has no ID
   (`docs/capabilities/reading/shops`). Its rows show the same slot (`slot`, `:146-149`). None of the measured frames shows an
   NPC-shop row of a shortened scroll.
 - **Inventory** (`leafpeek/builtin/inventory.py`): shows no names, only pictures, named through `pictures.json` (`:65-83`). A
@@ -110,7 +112,7 @@ So the player shop is the only place where an icon can settle a shortened name a
 
 ## Goals
 
-1. A player-shop row whose shortened name could be several items is read, with its full name and ID, when every candidate is
+1. A player-shop row whose shortened name could be several items is read, with its full name and its ID when the name has one (ten Lesser names have two IDs each, so none), when every candidate is
    "<kind> Scroll: <tier>" of one kind with a tier among Lesser, Intermediate, Greater and Chaos, and the row's icon is the icon
    of exactly one candidate's tier, for sale or sold.
 2. The four for-sale icons are committed as crops of the fingerprint part only (18 x 16, no count, no text, no player), with a
@@ -126,14 +128,14 @@ So the player shop is the only place where an icon can settle a shortened name a
   already. A later item can use the same icons there.
 - The inventory and descriptions: the inventory shows no names; a tier names no scroll alone.
 - Changing `items.shown_anywhere` for callers that pass no icon, `items.known`, `identify`, or how covered rows are refused.
-- A browser's pictures: the player-shop window is not found in them (`player_shop.py:196-197`).
+- A browser's pictures: the player-shop window is not found in them (`player_shop.py:201-202`).
 
 ## Design
 
 ### The icon table
 
 `leafpeek/tables/tier-icons/` holds four PNGs, `lesser.png`, `intermediate.png`, `greater.png`, `chaos.png`: the slot's rows 2-17
-and columns 12-29 (`items.FINGERPRINT`, `items.py:164`), 18 x 16 pixels, exactly the part `slots.fingerprint` hashes, cut from
+and columns 12-29 (`items.FINGERPRINT`, `items.py:224`), 18 x 16 pixels, exactly the part `slots.fingerprint` hashes, cut from
 the owner's pictures: Lesser, Intermediate and Greater from the Windows rows already committed in
 `tests/fixtures/windows/shop-covers` (rows 0, 1 and 2), Chaos from the Mac's capture-20261208-123008 row 6 ("Shoes Speed Scroll:
 Chaos"). The icon is the game's art, the same on both systems (the Mac's captures give the same four fingerprints). `leafpeek/tables/tier-icons.json` gives, as design section 11 asks of every table:
@@ -160,7 +162,7 @@ names, it takes every name beginning with the shown text (all of them, not two p
 3. exactly one candidate has the icon's tier.
 
 Otherwise it returns None, as now. A whole name, or a shortened one that only one name fits, is found as now, whatever the icon.
-`_row` passes the fingerprint of its slot (the slot it counts, `player_shop.py:283-285`), for sold rows too.
+`_row` passes the fingerprint of its slot (the slot it counts, `player_shop.py:286-287`), for sold rows too.
 
 A covered icon (the pointer, a description) changes the fingerprint, so the row stays dropped.
 
@@ -172,7 +174,7 @@ the item pictures) and the player shop's line in section 6.5 say the same in sho
 
 ## Acceptance criteria
 
-Every criterion is checked by a test on committed crops or on pictures the test draws; the Mac rows of criterion 6 are checked
+Every criterion but 3 (now a separate item) is checked by a test on committed crops or on pictures the test draws; the Mac rows of criterion 6 are checked
 on the owner's captures (tests marked `owner_data`, skipped where the captures are missing).
 
 New behaviour:
@@ -187,12 +189,15 @@ New behaviour:
    Intermediate", sold, 19,999; "Overall Armor STR Scroll:..." (gold) as "...: Greater", 1 for 31,999; and the whole name "Shoes
    Speed Scroll: Chaos", sold, as before. The STR row with each tier's icon put in its slot reads with that tier, Lesser and
    Chaos included, for sale and (the whole row by the sold rule) sold. Without the icon table, the three shortened rows read
-   None, as before this change. The Windows rows (the 450,000 "Overall Armor DEX Scroll:..." and the others the Measurement
-   names) are checked by the Windows item (criterion 3).
+   None, as before this change. Windows rows of every tier, already committed for the Debugger in
+   `tests/fixtures/windows/covered` and unread until now, read with the `windows` font set: ps-184227 row 3 "Overall Armor LUK
+   Scroll: Lesser" (100,000), ps-t5 row 1 "Overall Armor STR Scroll: Intermediate" (410,000), ps-184311 row 3 "Earring Crit.
+   Damage Scroll: Greater" (59,999), ps-184020 row 4 "Earring Crit. Damage Scroll: Chaos" (249,999); that file's expectations
+   (`crops.json`, `tests/test_remembered_on_real_pictures.py`) change with them.
 3. All 45 measured rows: waits for a Windows session, as a separate item (blocked by this one; "Changes on the Mac before
    implementing"): their recordings are only on the Windows PC. It commits the list of the 45 (recording, frame, row,
-   expected name; no crop), checked against those recordings where present (`owner_data`), and Windows crops of a Chaos and
-   a Lesser shortened row. Not part of this item's acceptance.
+   expected name; no crop), checked against those recordings where present (`owner_data`), and crops of a sold Lesser and a
+   sold Greater row. Not part of this item's acceptance.
 4. A newly named row reaches the Market Analyzer: the reading of a window holding the committed STR row, shown to the plugin
    through the test `Game` of `tests/test_market_analyzer.py`, is stored as a listing of "Overall Armor STR Scroll: Greater"
    with its ID and 31,999; a later visit of the same shop with the same row sold (the whole row by the sold rule) counts one
@@ -208,13 +213,14 @@ Must not change (regression guards, passing before and after; kept in their own 
 7. A covered icon leaves the row unread: each of the pointer's seven hand forms (`tests/fakes.py` `HAND_FORMS`), the real
    hand's piece of `row-2-hand-over-price-end.png` (`tests/test_shop_covers.py` `hand_fragment`) and the description's columns
    of `row-3-description-over-row-end.png`, pasted over the STR row's picture one pixel apart wherever they overlap the
-   fingerprint part, give a slot whose fingerprint names the row None or Greater, never another tier; one placement per cover
-   is read through the whole reader too.
+   fingerprint part, give a slot whose fingerprint names the row None or Greater; one placement per cover is read through
+   the whole reader too. As the lookup is by exact fingerprint, this guards against a later change to near matching rather
+   than finding anything today.
 8. A whole name, and a shortened one only one name fits, read as before whatever icon is in the slot (another tier's
    included): the `tests/fixtures/windows/shop-covers` rows read as `CROPS` there says, and with each tier's icon in their slot
    give the same name and ID (the count beside another picture may be left unread).
 9. Every other row of `ROWS` reads as before.
-10. `.venv\Scripts\pytest` passes, `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
+10. The test suite passes, `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
 
 ## Risks
 
@@ -233,7 +239,7 @@ Must not change (regression guards, passing before and after; kept in their own 
 - **Order with the table refresh.** This item lands first. The refresh item
   (2026-12-14-bring-the-item-and-map-tables-up-to-osms-s-current-files-after-the-scroll-icon-item-and-before-the-scroll,
   blocked by this one and blocking the scroll-price item) updates the tables (2,353 to 2,451 records; 208 to 218 scrolls, two
-  of which share a name) and then re-runs this item's criteria 3, 4 and 5.
+  of which share a name) and then re-runs this item's criteria 4 and 5 (criterion 3 is the separate Windows item).
   A new scroll that shares a kind's beginning but is not one of the four tiers, or two scrolls sharing a name, make that kind's
   rows fall back to None under rule 1 until checked.
 
@@ -258,7 +264,17 @@ recorded the OSMS audit, which bc33103's plan already does). Its recordings are 
   are seen, and that the sold rule gives a sold row's ink and background too;
 - replaced the Windows rows of criteria 2 and 4 with the Mac's real shortened rows (no player name, title or seller in them),
   plus the real STR row with each tier's icon put in;
-- moved criterion 3 (the list of the 45 Windows rows) and real Windows crops of shortened Chaos and Lesser rows to a separate
-  item for a Windows session, blocked by this one, so the table refresh is not held up by Windows;
+- moved criterion 3 (the list of the 45 Windows rows) and real crops of sold Lesser and Greater rows to a separate item for a
+  Windows session, blocked by this one, so the table refresh is not held up by Windows;
+- found, through the full suite, that the Windows crops already committed for the Debugger (`tests/fixtures/windows/covered`)
+  hold 22 shortened scroll rows, of all four tiers, that were unread and now read; their expectations are updated and four of
+  them, one per tier, are criterion 2's Windows rows;
 - in criterion 7, used the hand forms the tests already have: `white_hand` and `tests/fixtures/pointer-hand.png`, which the
   round-1 text named, do not exist.
+
+The adversarial spec reviewer read this revision (2026-12-14, verdict: proceed with notes; no way to name a wrong tier found).
+Taken: the stale line references and wording above; "ID when the name has one" (ten Lesser names have two IDs); the Mac's three
+dropped rows' tiers marked as expectations, not evidence, and removed from `kinds_seen`; a literal-against-literal test
+assertion dropped; the refresh item's request no longer waits for criterion 3; the Windows item also commits a sold Lesser and
+a sold Greater row. Left for the refresh item: whether its "208 to 218 scrolls" counts names or IDs (today's table already has
+218 IDs under 208 names).
