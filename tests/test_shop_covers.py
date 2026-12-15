@@ -65,7 +65,7 @@ def test_the_scroll_s_count_is_read():
 
 # Where 20 or more of a form's pixels fall in a digit's place, with the fewest of the hand's other four colours there.
 HIDING = {"open": (439, 7), "pointing": (406, 4), "pointing-thumb": (403, 4), "closed": (363, 4), "closed-thumb-out": (388, 4),
-          "leaning": (394, 4), "leaning-far": (378, 4)}
+          "leaning": (394, 4), "leaning-far": (378, 4), "pointing-thumb-mouse": (356, 14), "leaning-mouse-red": (347, 14)}
 
 
 @pytest.mark.parametrize("form", sorted(HAND_FORMS))
