@@ -41,6 +41,9 @@ Run `tcw validate` before committing.
 
 - Use the virtual environment in `.venv/` (set up as CONTRIBUTING.md says; it must be a Python that includes Tk,
   for the label window). Run `.venv/bin/pytest` after every change (on Windows, `.venv\Scripts\pytest`).
+- In a Git worktree the same command tests that worktree's code: the root `conftest.py` puts the tree first on the import path
+  and in `PYTHONPATH`, and stops the run (exit code 4) if `leafpeek` still comes from elsewhere (CONTRIBUTING.md, "Running
+  the tests").
 - On Windows the tests choose their temporary folder themselves (`C:\Temp\leafpeek-tests`, outside the home folder), so no
   setting is needed. No test uses `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py`: a test stops a
   program it started with `stoppable=True` through `Child.ask_to_stop` (on Windows, Ctrl+Break to that program's own group),

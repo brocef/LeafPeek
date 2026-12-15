@@ -10,7 +10,10 @@ work:
                       agents and the owner share. Before changing any file, make one for this item under
                       .claude/worktrees/ (ignored by Git) on a branch of its own, for example
                       `git worktree add .claude/worktrees/<item folder name> -b <item folder name>`, and do all of the
-                      stage's edits, tests and commits there. The item's records in docs/work are written in the
+                      stage's edits, tests and commits there. Run the tests there with the plain command
+                      (`../../../.venv/bin/pytest` from the worktree's folder, or the main tree's `.venv/bin/pytest` by
+                      its full path): the root conftest.py makes the run import the worktree's own `leafpeek`, and
+                      stops it with exit code 4 if it would not. The item's records in docs/work are written in the
                       worktree too, so they travel with the change. When the stage is done, say in the implement
                       round which branch and worktree hold the work; merging it into main is left to whoever moves the
                       item on.

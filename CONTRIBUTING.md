@@ -54,6 +54,12 @@ Run the tests after every change:
 .venv/bin/pytest
 ```
 
+The same command works in a Git worktree (for example one under `.claude/worktrees/`), with no other setup than giving the
+main tree's `.venv` by its path, since a worktree has none of its own: the root `conftest.py` makes the run, and every
+program its tests start, import that tree's `leafpeek`, not the copy the shared `.venv`'s editable install points at. If
+`leafpeek` still comes from elsewhere (something imported it before the tests started), the run stops at once with a message
+naming both folders and exit code 4, rather than test the wrong code.
+
 ### Live tests
 
 These need the running game and a person at the computer, and are skipped unless `LEAFPEEK_LIVE=1` is set. Run them only
