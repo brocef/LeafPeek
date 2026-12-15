@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: 'Development plugin: the panel and the collector re-read every result of a
   task on every answer'
-stage: plan
+stage: review
 priority: low
