@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: The discard-refuses-a-capture test can ask for the capture before the discard
+  has marked its task, and fails under load
+stage: request
+priority: low
