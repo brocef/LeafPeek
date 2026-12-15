@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: A free public LeafPeek server paid for by the owner, with a user limit and
+  a waiting queue
+stage: request
+priority: medium
+effort: high
+complexity: high
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing
