@@ -10,7 +10,7 @@ still learns in play is which **picture** is which item, because the inventory s
 - a shop shows the name beside the picture;
 - a description shows the name above the same picture at double size, so pointing at an unknown item once is enough.
 
-A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because they share pictures.
+A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because every scroll of one tier shares one picture.
 The pictures are kept in `~/LeafPeekData/items/`.
 
 A name seen in gain messages, shops or descriptions that the tables lack is recorded there too (`seen.json`), each one once. A shortened name and the whole one count as one item.
@@ -35,7 +35,21 @@ keeps this rare.
 
 1. Record an NPC shop, with the tabs of your own side, and the inventory.
 2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown.
-3. Name those by eye from their descriptions in the recording (`examples/descriptions.py RECORDING` prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture may be shared. Then run the tool again, so that the pictures of the items added by hand are kept too.
+3. Name those by eye from their descriptions in the recording (`examples/descriptions.py RECORDING` prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
+
+## The pictures of the scroll tiers
+
+Every equipment scroll is "<kind> Scroll: <tier>", with one of four tiers (Lesser, Intermediate, Greater, Chaos), and every
+scroll of one tier has the same picture: blue grey, copper red, gold and dark grey. (Measured on the owner's pictures of
+player shops, 24 of the 52 kinds seen; and OSMS Data Explorer's pictures of all 218 equipment scroll IDs fall into exactly
+four, one per tier, compared on 2026-12-14 and not kept.) A player shop shortens many of these names before the tier
+("Overall Armor DEX Scroll:..."), which could then be any of four items. `leafpeek/tables/tier-icons` keeps the four
+pictures' fingerprint parts (18 × 16, cut from the owner's pictures; `tier-icons.json` gives each one's source), and the
+player shop names such a row by the tier its picture shows, when exactly one of the names it could be has that tier. A
+sold row shows its picture blended over white, which is computed: 68/255 of each colour over white, exact on all four
+tiers' sold rows seen. A covered picture, or one a game update redraws, leaves the row unread, never named with another
+tier. Other names shortened the same way (the NPC shop, other families such as "Black Sack: …") are not named by their
+picture.
 
 ## Other sites
 

@@ -101,19 +101,47 @@ def identify(shown: str, category: str) -> Item | None:
     return None
 
 
-def shown_anywhere(shown: str) -> tuple[str, Item | None] | None:
+def shown_anywhere(shown: str, icon: str | None = None) -> tuple[str, Item | None] | None:
     """For a name as a list shows it, whole or shortened ("Spear Attack Scroll: Great..."), with no category: the full name, and its
-    item when only one item has that name; None when no item has it, or a shortened one could be several names."""
+    item when only one item has that name; None when no item has it, or a shortened one could be several names. `icon`, the
+    fingerprint of the row's picture (`leafpeek.builtin.slots.fingerprint`), settles a shortened name that could be several
+    equipment scrolls of one kind: the one whose tier the icon shows (`tier_icons`), when exactly one has it."""
     if found := _index().by_name.get(shown):
         return shown, found[0] if len(found) == 1 else None
     if not shown.endswith("..."):
         return None
     names = {name for category in _index().names for name in _beginning(shown[:-3], category, 2)}
     if len(names) != 1:
-        return None
+        name = _by_tier(shown[:-3], icon) if len(names) > 1 and icon is not None else None
+        if name is None:
+            return None
+        names = {name}
     name = names.pop()
     found = _index().by_name[name]
     return name, found[0] if len(found) == 1 else None
+
+
+TIERS = ("Lesser", "Intermediate", "Greater", "Chaos")  # the four tiers of every equipment scroll ("<kind> Scroll: <tier>")
+
+
+def _tiered(name: str) -> tuple[str, str] | None:
+    """The kind and tier of "<kind> Scroll: <tier>" with one of the four tiers, or None."""
+    kind, colon, tier = name.rpartition(" Scroll: ")
+    return (kind, tier) if colon and kind and tier in TIERS else None
+
+
+def _by_tier(prefix: str, icon: str) -> str | None:
+    """The one name beginning with `prefix` whose tier the icon shows, when every such name is one kind's scroll of one of the
+    four tiers; else None. Any other name among them (another kind, another family's ending, no tier) leaves it unnamed."""
+    tier = tier_icons().get(icon)
+    if tier is None:
+        return None
+    names = {name for category in _index().names for name in _beginning(prefix, category, len(_index().names[category]))}
+    tiered = [_tiered(name) for name in names]
+    if any(t is None for t in tiered) or len({kind for kind, _ in tiered}) != 1:  # type: ignore[misc]
+        return None
+    found = [name for name, (_, its) in zip(names, tiered) if its == tier]  # type: ignore[misc]
+    return found[0] if len(found) == 1 else None
 
 
 def known(shown: str, category: str | None = None) -> bool:
@@ -141,6 +169,38 @@ def meowdb_url(item_id: int | None) -> str | None:
     """The item's page on meowdb.com, when it is known."""
     number = _meowdb().get(item_id) if item_id is not None else None
     return MEOWDB_ITEMS.format(number) if number is not None else None
+
+
+# The four pictures that every equipment scroll of one tier shares, as a slot's fingerprint part (docs/items.md). A sold row
+# shows its picture blended over white, by this rule on each colour channel (exact on the four tiers' sold rows seen).
+TIER_ICONS = Path(__file__).with_name("tier-icons")
+
+
+def sold_icon(pixels: np.ndarray) -> np.ndarray:
+    """The pixels as a sold player-shop row shows them: 68/255 of each colour over white."""
+    return ((68 * pixels.astype(np.uint32) + 187 * 255 + 127) // 255).astype(np.uint8)
+
+
+@cache
+def tier_icons() -> dict[str, str]:
+    """Fingerprint to tier, for the four tiers' icons and their sold ones. Raises ValueError, naming the file, when a picture
+    does not give the fingerprint `tier-icons.json` states for it."""
+    from leafpeek.builtin import slots  # the builtin readers import this table
+    table = json.loads(TIER_ICONS.with_suffix(".json").read_text(encoding="utf-8"))["icons"]
+    found: dict[str, str] = {}
+    for stem, entry in table.items():
+        path = TIER_ICONS / f"{stem}.png"
+        part = pictures.read(path)
+        tier = stem.capitalize()
+        if part is None or part.shape != (16, 18, 3) or tier not in TIERS:
+            raise ValueError(f"{path}: not an 18 x 16 picture of a tier's icon")
+        for pixels, stated in ((part, entry["fingerprint"]), (sold_icon(part), entry["sold_fingerprint"])):
+            slot = np.zeros((32, 32, 3), np.uint8)
+            slot[FINGERPRINT] = pixels
+            if slots.fingerprint(slot) != stated:
+                raise ValueError(f"{path}: its fingerprint is not {stated}, as tier-icons.json states")
+            found[stated] = tier
+    return found
 
 
 @cache

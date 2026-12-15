@@ -1,6 +1,7 @@
 A program can read a shop a player runs, another player's or the player's own (the same window): the shop's title, the
 seller's name, and for each visible row the item (whole name and game ID, also when the game shortens the name, if only
-one item begins so), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A
+one item begins so, or, for an equipment scroll shortened so that its four tiers fit, by the tier its picture shows, for
+sale or sold), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A
 row's line that something covers is read when the cover begins only where that line's text can no longer be: after a name
 shortened with "...", after a whole "N for P mesos", or 8 or more empty columns after a whole name; otherwise the row is
 left unread. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
