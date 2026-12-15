@@ -207,3 +207,70 @@ def test_the_command_words_are_on_the_list_and_python_names_are_not_among_them()
     for word in rules.COMMAND_WORDS:
         assert rules.find_names(f"call({word.upper()}, 1)") == [word.upper()], word
         assert rules.find_names(f"call({word.lower()}, 1)") == [word.lower()], word
+
+
+# The list file is recognised in the tree being checked, not by the running program's own path, so a copy of LeafPeek in
+# another folder (a Git worktree, a second clone) gives the same answer as the main tree
+# (leafpeek.work/2026-12-15-check-rules-run-from-the-main-tree-s-program-inside-a-git-worktree-flags-the-worktree-s-own-copy-of-the).
+LIST_FILE = ROOT / "leafpeek" / "tools" / "rules.py"
+
+
+def _copy_of_leafpeek(folder: Path) -> Path:
+    """Every `.py` file of this tree's `leafpeek/`, copied with its folders to `folder/leafpeek`: a copy whose list file sits
+    at a different path from the running program's own."""
+    copy = folder / "leafpeek"
+    for path in (ROOT / "leafpeek").rglob("*.py"):
+        target = copy / path.relative_to(ROOT / "leafpeek")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes())
+    return copy
+
+
+def test_a_copy_of_leafpeek_in_another_folder_passes(tmp_path):
+    copy = _copy_of_leafpeek(tmp_path / "copy")
+    assert (copy / "tools" / "rules.py").resolve() != Path(rules.__file__).resolve()
+    assert cli.main(["check-rules", str(copy)]) == 0
+    assert rules.scan(copy / "tools") == []
+
+
+def _plant(copy: Path, place: str) -> Path:
+    """Puts something that must be caught at `place` in the copy, and returns the file it is in."""
+    if place == "ordinary file":
+        target, text = copy / "tools" / "helper.py", "import pyautogui\n"
+    elif place == "another rules.py":
+        target, text = copy / "plugins" / "rules.py", "import pyautogui\n"
+    elif place == "a copy of the list":
+        target, text = copy / "host" / "rules.py", LIST_FILE.read_text(encoding="utf-8")
+    else:  # a nested fake package holding the list where LeafPeek's own sits
+        (copy / "vendor" / "leafpeek" / "tools").mkdir(parents=True)
+        (copy / "vendor" / "leafpeek" / "__init__.py").write_text("", encoding="utf-8")
+        target, text = copy / "vendor" / "leafpeek" / "tools" / "rules.py", LIST_FILE.read_text(encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return target
+
+
+@pytest.mark.parametrize("place", ["ordinary file", "another rules.py", "a copy of the list", "nested package"])
+def test_a_copy_of_leafpeek_still_catches_real_uses(tmp_path, capsys, place):
+    copy = _copy_of_leafpeek(tmp_path / "copy")
+    planted = _plant(copy, place)
+    starts = [copy, planted.parent] + ([copy / "vendor" / "leafpeek"] if place == "nested package" else [])
+    for start in starts:
+        matches = rules.scan(start)
+        assert matches, start
+        assert {match.path.resolve() for match in matches} == {planted.resolve()}, start
+        if place in ("ordinary file", "another rules.py"):
+            assert [(match.line, match.name) for match in matches] == [(1, "pyautogui")]
+        else:
+            assert "ReadProcessMemory" in {match.name for match in matches}
+    assert cli.main(["check-rules", str(copy)]) == 1
+    assert f"{planted}:" in capsys.readouterr().out
+
+
+def test_nothing_is_skipped_outside_a_leafpeek_package(tmp_path):
+    plugin = tmp_path / "myplugin"
+    (plugin / "leafpeek" / "tools").mkdir(parents=True)
+    (plugin / "leafpeek" / "__init__.py").write_text("", encoding="utf-8")
+    hidden = plugin / "leafpeek" / "tools" / "rules.py"
+    hidden.write_text("import pymem\n", encoding="utf-8")
+    assert [(match.path.resolve(), match.line, match.name) for match in rules.scan(plugin)] == [(hidden.resolve(), 1, "pymem")]

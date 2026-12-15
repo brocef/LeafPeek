@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: The shop recording's 50 ms frame test fails under load since the pointer's
   hand search (17.7 ms a frame alone, 52-68 ms under load)
-stage: request
+stage: completed
 priority: low

@@ -175,7 +175,8 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
     the largest share is kept (another form fits the blurred hand nearly as well a few pixels away, and its outline would
     reach past the hand); there, the forms with something drawn over them are not searched (BROWSER_FORMS_ONLY_UNCOVERED).
     Two stages. First the candidates: in the game's pictures, where every own pixel inside the area has one of the forms' own
-    colours (one correlation per form); in a browser's pictures, where HAND_SHARE of the own pixels are near one, and then,
+    colours (one correlation per form, only round the placements whose square holds enough of those colours, `_regions`); in a
+    browser's pictures, where HAND_SHARE of the own pixels are near one, and then,
     by correlations of black and white too, HAND_SHARE of all the pixels may be. Then each candidate is compared in full."""
     area = np.ascontiguousarray(area)
     height, width = area.shape[:2]
@@ -193,6 +194,9 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
         rough = (_padded((area <= DARK_LIMIT).all(-1)), _padded((area >= 255 - limit).all(-1)), _padded(own))
     else:
         exact = _padded(own)
+        held, groups, regions = _regions(exact)
+        if not regions:
+            return []
     for (name, solid, colours, mine, by_colour, other), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
         if browser and BROWSER_FORMS_ONLY_UNCOVERED and other.any():
             continue
@@ -204,13 +208,10 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
             got = own_got + sum(cv2.matchTemplate(mask, part, cv2.TM_CCORR)
                                 for mask, part in zip(rough[:2], (by_colour.get(BLACK), by_colour.get(WHITE))) if part is not None)
             candidates &= got >= HAND_SHARE * every_in - 0.5
-        else:
-            got = cv2.matchTemplate(exact, mine.astype(np.float32), cv2.TM_CCORR)
-            candidates = (got >= own_in - 0.5) & (own_in >= HAND_SEEN - 0.5)
-        if not candidates.any():  # nearly always: much quicker to ask than to list them
-            continue
-        ys, xs = np.nonzero(candidates)
-        if browser:  # the share of the form's pixels near their colour, worked out only round the candidates
+            if not candidates.any():  # nearly always: much quicker to ask than to list them
+                continue
+            ys, xs = np.nonzero(candidates)
+            # The share of the form's pixels near their colour, worked out only round the candidates.
             top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
             hits = np.zeros((bottom - top, right - left), np.float32)
             for colour, where in by_colour.items():
@@ -224,6 +225,7 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
                        if hits[y - top, x - left] >= HAND_SHARE * every_in[y, x] - 0.5
                        and outline[y - top, x - left] >= OUTLINE_SHARE * outline_in[y, x] - 0.5]
             continue
+        ys, xs = _exact_candidates(exact, held, groups, mine.astype(np.float32), own_in, regions)
         for y, x in zip(ys, xs):  # the game's pictures: every pixel inside the area exactly the form's
             (y0, y1), (x0, x1) = _overlap(y - OUT, height), _overlap(x - OUT, width)
             part = solid[y0 - y + OUT:y1 - y + OUT, x0 - x + OUT:x1 - x + OUT]
@@ -233,6 +235,55 @@ def search(area: np.ndarray) -> list[tuple[str, int, int]]:
         if all(abs(top - other[1]) >= SIZE or abs(left - other[2]) >= SIZE for other in found):
             found.append((name, top, left))
     return found
+
+
+@lru_cache(maxsize=32)
+def _fewest_inside(height: int, width: int) -> np.ndarray:
+    """Per placement, the fewest own pixels any form has inside an area of this size, and never fewer than HAND_SEEN: the
+    fewest pixels of the forms' own colours a placement's 32 by 32 square must hold for any form to fit there."""
+    return np.maximum(np.minimum.reduce(_inside(height, width)[0]), HAND_SEEN)
+
+
+def _regions(exact: np.ndarray) -> tuple[np.ndarray, np.ndarray, list[tuple[int, int, int, int]]]:
+    """The cheap first test, in the game's pictures. For each placement, how many of the area's pixels in its 32 by 32 square
+    have one of the forms' own colours (`exact` is where they do, padded); each placement's group, numbered from 1 (0 for
+    none), of touching placements where that count is at least `_fewest_inside`; and each group's box (top, left, height,
+    width), in placements, in the order of its number. A form fits only where every one of
+    its own pixels inside the area has one of those colours, so at no placement outside these boxes, and only where the count
+    is at least its own pixels inside (`_exact_candidates`). One box sum over the area, instead of a correlation per form over
+    all of it: in a shop window of 376 by 461 the search took 10.7 ms, nearly 6 of them those correlations. Work item
+    2026-12-14-the-shop-recording-s-50-ms-frame-test-fails-under-load-since-the-pointer-s-hand-search-17-7-ms-a-frame-alone."""
+    height, width = exact.shape[0] - OUT, exact.shape[1] - OUT  # placements, as `cv2.matchTemplate` gives them
+    held = cv2.boxFilter(exact, -1, (SIZE, SIZE), normalize=False, anchor=(0, 0), borderType=cv2.BORDER_CONSTANT)[:height, :width]
+    possible = (held >= _fewest_inside(height - OUT, width - OUT) - 0.5).astype(np.uint8)
+    if not possible.any():
+        return held, possible, []
+    count, groups, stats, _ = cv2.connectedComponentsWithStats(possible)
+    return held, groups, [(int(top), int(left), int(tall), int(wide)) for left, top, wide, tall, _ in stats[1:count]]
+
+
+def _exact_candidates(exact: np.ndarray, held: np.ndarray, groups: np.ndarray, mine: np.ndarray, own_in: np.ndarray,
+                      regions: list[tuple[int, int, int, int]]) -> tuple[np.ndarray, np.ndarray]:
+    """The placements (rows, columns, row by row) where every one of the form's own pixels inside the area has one of the own
+    colours and HAND_SEEN of them are inside: the same placements a correlation over the whole area would give, looked for
+    only in each group's placements (`_regions`; boxes may overlap, so each box is cut to its own group), and correlated only
+    in a box where `held` reaches the form's own pixels inside at one of them."""
+    rows, columns = [], []
+    for number, (top, left, tall, wide) in enumerate(regions, 1):
+        box = np.s_[top:top + tall, left:left + wide]
+        inside = own_in[box]
+        may = (groups[box] == number) & (held[box] >= inside - 0.5) & (inside >= HAND_SEEN - 0.5)
+        if not may.any():
+            continue
+        got = cv2.matchTemplate(exact[top:top + tall + OUT, left:left + wide + OUT], mine, cv2.TM_CCORR)
+        ys, xs = np.nonzero(may & (got >= inside - 0.5))
+        rows.append(ys + top)
+        columns.append(xs + left)
+    if not rows:
+        return np.empty(0, np.intp), np.empty(0, np.intp)
+    ys, xs = np.concatenate(rows), np.concatenate(columns)
+    order = np.lexsort((xs, ys))  # row by row, as `np.nonzero` over the whole area gives them
+    return ys[order], xs[order]
 
 
 def _overlap(start: int, length: int) -> tuple[int, int]:

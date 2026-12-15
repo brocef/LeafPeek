@@ -313,3 +313,50 @@ def test_the_check_tells_a_different_mouse_picture_without_the_uncovered_hand(mo
     assert f"{tool.fingerprint(seen)}: new" in capsys.readouterr().out
     assert tool.drawn_over(form("pointing-thumb-mouse")) and tool.drawn_over(form("leaning-mouse-red"))
     assert not tool.drawn_over(form("pointing-thumb"))
+
+
+def searched_in_full(area):
+    """The search in the game's pictures as it was before its cheap first test: each form's correlation over the whole area
+    (work item 2026-12-14-the-shop-recording-s-50-ms-frame-test-fails-under-load-since-the-pointer-s-hand-search-17-7-ms-a-
+    frame-alone). The first test may only make the search quicker, never change what it finds."""
+    height, width = area.shape[:2]
+    forms, colours = pointer._forms()
+    own = np.logical_or.reduce([(area == c).all(-1) for c in colours])
+    if int(own.sum()) < pointer.HAND_SEEN:
+        return []
+    padded, out, found = np.pad(own.astype(np.float32), pointer.OUT), pointer.OUT, []
+    for (name, solid, picture, mine, *_), own_in in zip(forms, pointer._inside(height, width)[0]):
+        got = cv2.matchTemplate(padded, mine.astype(np.float32), cv2.TM_CCORR)
+        for y, x in zip(*np.nonzero((got >= own_in - 0.5) & (own_in >= pointer.HAND_SEEN - 0.5))):
+            top, left = int(y) - out, int(x) - out
+            (y0, y1), (x0, x1) = pointer._overlap(top, height), pointer._overlap(left, width)
+            part = solid[y0 - top:y1 - top, x0 - left:x1 - left]
+            if (area[y0:y1, x0:x1][part] == picture[y0 - top:y1 - top, x0 - left:x1 - left][part]).all():
+                found.append((name, top, left))
+    return found
+
+
+def test_the_first_test_finds_what_a_search_in_full_finds():
+    """Hands of every form anywhere over generated windows, often cut by an edge or one over another, among scattered pixels
+    and blocks of the hand's own colours that are not a hand."""
+    rng, forms = np.random.default_rng(5), pointer._forms()[0]
+    colours = np.array(pointer._forms()[1], np.uint8)
+    found = 0
+    for n in range(150):
+        height, width = int(rng.integers(8, 160)), int(rng.integers(8, 200))
+        area = rng.integers(0, 256, (height, width, 3), dtype=np.uint8)
+        scattered = rng.random((height, width)) < rng.choice([0.0, 0.05, 0.3])
+        area[scattered] = colours[rng.integers(0, len(colours), int(scattered.sum()))]
+        for _ in range(int(rng.integers(0, 3))):  # a block of one own colour: never a hand, but every square in it is full
+            top, left = int(rng.integers(0, height)), int(rng.integers(0, width))
+            area[top:top + int(rng.integers(4, 40)), left:left + int(rng.integers(4, 40))] = colours[rng.integers(0, len(colours))]
+        for _ in range(int(rng.integers(0, 3))):
+            _, solid, picture = forms[int(rng.integers(0, len(forms)))][:3]
+            top, left = int(rng.integers(-pointer.OUT, height)), int(rng.integers(-pointer.OUT, width))
+            (y0, y1), (x0, x1) = pointer._overlap(top, height), pointer._overlap(left, width)
+            part = solid[y0 - top:y1 - top, x0 - left:x1 - left]
+            area[y0:y1, x0:x1][part] = picture[y0 - top:y1 - top, x0 - left:x1 - left][part]
+        expected = searched_in_full(area)
+        assert pointer.search(area) == expected, n
+        found += bool(expected)
+    assert found >= 50  # the hands were found often enough for the comparison to mean something

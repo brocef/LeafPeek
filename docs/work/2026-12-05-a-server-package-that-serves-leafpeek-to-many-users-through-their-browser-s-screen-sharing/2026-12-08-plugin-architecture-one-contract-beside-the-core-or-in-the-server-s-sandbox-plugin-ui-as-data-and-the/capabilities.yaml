@@ -1,3 +1,5 @@
+# A design item: it changes documents only. The capabilities and taxonomy entries it decided are declared by the parts that
+# build them (see the comments on 2026-12-15-the-game-s, 2026-12-15-plugins-bring and 2026-12-15-the-overlay).
 new: []
 changed: []
 removed: []

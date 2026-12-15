@@ -1,0 +1,9 @@
+tcw-version: 4.3.0
+title: 'Plugins bring no web pages: remove web/index.html, Host.page() and the host
+  process''s page messages'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-08-plugin-architecture-one-contract-beside-the-core-or-in-the-server-s-sandbox-plugin-ui-as-data-and-the
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html
+- leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-market-analyzer-s-web-page-as-ui-parts-search-figures-history-chart-and-listings
