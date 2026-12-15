@@ -723,6 +723,18 @@ mode, the same idea as the reference project. General-purpose text recognition (
 free text that can be checked against a known list, such as map names (section 11). It is optional, and any
 result not in the list is `None`.
 
+**Work shared within one pass.** The built-in readers share some work within one pass: while `analyse` runs the readers,
+`leafpeek.extend._frame()` gives the picture their areas are cut from (the interface at its normal size, read-only) and notes
+that last only for that pass, and `Frame.place(area)` says where an area lies in it. This is not part of the extension
+interface (a reader still reads one area); outside `analyse`, for a copy of an area, and on another thread, it is None and a
+reader works alone. A note holds only what any reader would find of the picture. The pointer's hand uses it: the game draws one
+pointer a picture, so once one window's search finds exactly one hand wholly inside the picture with every pixel exact, every
+window from then on takes that hand instead of searching (`SHARE_THE_POINTER` turns this off). The answer can depend on the
+readers' order only where a window searched earlier found a placement that is not the pointer, and in an accepted limit: a
+whole hand picture that is not the pointer, in a window searched first, would hide the pointer in a later one; the game is not
+known to draw one, and the replay of every Mac recording changed no reading (work item
+2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader).
+
 **Readers that run only when needed.** A reader can supply a cheap `changed(area, last_area)` check. The loop then
 runs the full reader only when that check says the area changed, plus at its `interval` as a safety net. The map
 name reader is meant to use this: it would compare the minimap title area with the last pass, and read the name only when that
@@ -755,7 +767,7 @@ These ship with the framework and are added through the same extension interface
   is given only when it is read exactly, nothing covers its end, and it is in the table (`not_in_table` otherwise).
 - **Inventory** (when open): mesos.
 - **Inventory** (when open): the chosen tab, the mesos, and the item and count of each visible slot, as one value, `inventory`. Items are recognised by a fingerprint of their picture (`leafpeek/tables/pictures.json`),
-  which is the same in the inventory and in shops. Equipment improved with a scroll looks the same; its description tells them apart. A slot is known, empty or unknown, and a count that the mouse hides in part is not read. The pointer's hand is found once per window by its pictures, every form recorded (`leafpeek/builtin/templates/pointer-hand/`), and a count is not read when the hand reaches into its next digit's place; colour checks catch other covers (work item 2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the).
+  which is the same in the inventory and in shops. Equipment improved with a scroll looks the same; its description tells them apart. A slot is known, empty or unknown, and a count that the mouse hides in part is not read. The pointer's hand is found by its pictures, every form recorded (`leafpeek/builtin/templates/pointer-hand/`), once a picture in the game's pictures and shared by the inventory and shop windows (section 6.4), and once per window in a browser's pictures; and a count is not read when the hand reaches into its next digit's place; colour checks catch other covers (work item 2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the).
   In a browser's pictures no fingerprint matches, so an item is named by the kept picture it is clearly nearest to (`leafpeek/tables/item-pictures`, one per known item, kept since 2026-12-06 by the owner's choice). Two items
   whose pictures differ less than the browser's colours do are both left unnamed; an item that has no kept picture and is that near to one that has would be named as it (an accepted limit, docs/items.md).
   A slot the mouse covers only a little may be named there, where the Mac's capture leaves it unnamed.

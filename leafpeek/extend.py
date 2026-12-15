@@ -36,6 +36,41 @@ def font_set() -> str:
     return _FONT_SET.get()
 
 
+@dataclass(frozen=True, eq=False)
+class Frame:
+    """The picture being read, as `analyse` gives it to the readers (the interface at its normal size, read-only), and notes
+    that last only while it is read, through which the built-in readers share what they work out from it, so that it is
+    worked out once a picture rather than once a reader. Not part of the extension interface (design section 6.4: a reader
+    reads one area); only the engine and the built-in readers use it, through `_frame`. A note's key is an object private to
+    the module that writes it, so no other code can change it."""
+
+    pixels: np.ndarray
+    notes: dict[object, Any] = field(default_factory=dict)
+
+    def place(self, area: np.ndarray) -> tuple[int, int] | None:
+        """Where an area lies in the picture (its top and left) when it is a piece cut from it, as a reader is given its
+        area; None for anything else, such as a copy."""
+        whole = self.pixels
+        if (area.ndim != whole.ndim or area.shape[2:] != whole.shape[2:] or area.strides != whole.strides or area.dtype != whole.dtype
+                or not area.size):
+            return None
+        start, base = area.__array_interface__["data"][0], whole.__array_interface__["data"][0]
+        top, rest = divmod(start - base, whole.strides[0])
+        left, within = divmod(rest, whole.strides[1])
+        if start < base or within or not (0 <= left and top + area.shape[0] <= whole.shape[0] and left + area.shape[1] <= whole.shape[1]):
+            return None
+        return int(top), int(left)
+
+
+_FRAME: ContextVar[Frame | None] = ContextVar("leafpeek_frame", default=None)
+
+
+def _frame() -> Frame | None:
+    """The picture being read and its notes, while `analyse` runs the readers; None outside it, and for code that runs
+    elsewhere (a reader then works out alone what it needs). For the engine and the built-in readers only."""
+    return _FRAME.get()
+
+
 @dataclass(frozen=True)
 class Reading:
     """A value read from a frame, or None and the reason there is none. Readers never guess.

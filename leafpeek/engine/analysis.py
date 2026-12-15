@@ -187,9 +187,13 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
                 (pixels, (down, across)), scale, known = doubled, 2, {}
     places = located(pixels, known)
     readings: dict[str, Reading] = {}
-    for extension in extensions:
-        for reader in extension.readers:
-            readings.update(_read(reader, panels, places, pixels))
+    shared = extend._FRAME.set(extend.Frame(pixels))  # what readers work out from this picture, once (`leafpeek.extend._frame`)
+    try:
+        for extension in extensions:
+            for reader in extension.readers:
+                readings.update(_read(reader, panels, places, pixels))
+    finally:
+        extend._FRAME.reset(shared)
     for extension in extensions:
         for check in extension.checks:
             values = {name: readings[name].value for name in check.values if name in readings}

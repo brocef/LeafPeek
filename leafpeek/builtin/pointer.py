@@ -3,7 +3,8 @@ game draws: finger up or curled, thumb in or out, finger leaning, and the hand w
 game sometimes draws over its lower right), so that a count it partly covers is left unread.
 
 A reader calls `hand_over` once on its window and gives each slot the part of the shape over it (`slots.count(..., hand=)`). A
-hand cut by the window's edge is found by the part inside. The mouse picture is known only over the two forms the recordings
+hand cut by the window's edge is found by the part inside. In the game's pictures the pointer, once found in one window, is
+shared with the others in the same picture (`finds`, `leafpeek.extend._frame`). The mouse picture is known only over the two forms the recordings
 show it with (`pointing-thumb-mouse`, `leaning-mouse-red`); over another form, in the game's own pictures where every pixel must
 match exactly, that hand is not found, and the colour checks in `slots` remain for it and for any other cover. Work items
 2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the and
@@ -19,7 +20,7 @@ import cv2
 import numpy as np
 
 from leafpeek.builtin import slots
-from leafpeek.extend import from_browser
+from leafpeek.extend import _frame, from_browser
 from leafpeek.frames import pictures
 
 FOLDER = Path(__file__).parent / "templates" / "pointer-hand"
@@ -49,6 +50,11 @@ HAND_COLOURS = frozenset({*map(tuple, slots.HAND[:5].tolist()), *HAND_SHADES})
 # 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their);
 # searching them too cost a browser's picture 20% to 46% more time.
 BROWSER_FORMS_ONLY_UNCOVERED = True
+# Whether, in the game's pictures, the pointer found wholly inside the picture in one reader's window is given to the others
+# instead of searching them (`finds`). False searches every window alone, as before work item
+# 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader.
+SHARE_THE_POINTER = True
+_WHOLE = object()  # the key of the note (`leafpeek.extend.Frame.notes`) of the pointer found in a picture: form, top, left
 
 
 @cache
@@ -113,6 +119,52 @@ def hand_over(area: np.ndarray) -> np.ndarray | None:
 
 def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     """Each placement of a form that fits this area: the form's name, and its top and left in the area (up to 31 pixels outside).
+
+    The game draws one pointer a picture. In the game's pictures, while `analyse` runs the readers (`leafpeek.extend._frame`),
+    once one reader's window is searched and exactly one of the placements found lies wholly inside the picture with every
+    pixel the form's own (`_whole`), that is taken as the pointer: every window from then on, the one searched included, gets
+    that placement when HAND_SEEN of the form's own pixels fall inside it, as its own search would find that hand, or nothing,
+    and is not searched. A window searched before keeps what its search found. Accepted limit: a whole hand picture that is not
+    the pointer, in a window searched first, would hide the real pointer in a later window; no picture the game draws but the
+    pointer is known to hold one, and the replay of every Mac recording found no reading changed. Elsewhere (a browser's
+    pictures, a copy, outside `analyse`, SHARE_THE_POINTER False) each area is searched alone (`search`). Work item
+    2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader."""
+    shared = None if from_browser() or not SHARE_THE_POINTER else _frame()
+    place = None if shared is None else shared.place(area)
+    if place is None:
+        return search(area)
+    if _WHOLE not in shared.notes:
+        found = search(area)
+        complete = {(name, top + place[0], left + place[1]) for name, top, left in found
+                    if _whole(shared.pixels, name, top + place[0], left + place[1])}
+        if len(complete) != 1:
+            return found
+        shared.notes[_WHOLE] = complete.pop()
+    name, top, left = shared.notes[_WHOLE]
+    top, left = top - place[0], left - place[1]
+    own_inside = _inside(*area.shape[:2])[0][_index()[name]]
+    seen = 0 <= top + OUT < own_inside.shape[0] and 0 <= left + OUT < own_inside.shape[1] and own_inside[top + OUT, left + OUT] >= HAND_SEEN - 0.5
+    return [(name, top, left)] if seen else []
+
+
+def _whole(pixels: np.ndarray, name: str, top: int, left: int) -> bool:
+    """Whether this placement of the form lies wholly inside the picture with every one of its pixels exactly the form's colour.
+    A hand cut by the picture's edge is not taken as the pointer: with only a few of its pixels to compare, a piece of another
+    picture could pass for it, and the window holding the real hand would then go unsearched."""
+    solid, colours = _forms()[0][_index()[name]][1:3]
+    if top < 0 or left < 0 or top + SIZE > pixels.shape[0] or left + SIZE > pixels.shape[1]:
+        return False
+    return bool((pixels[top:top + SIZE, left:left + SIZE][solid] == colours[solid]).all())
+
+
+@cache
+def _index() -> dict[str, int]:
+    """Each form's place in `_forms`, by its name."""
+    return {form[0]: n for n, form in enumerate(_forms()[0])}
+
+
+def search(area: np.ndarray) -> list[tuple[str, int, int]]:
+    """Each placement of a form that fits this area, searched in this area alone.
 
     A placement fits when at least HAND_SEEN of its own pixels fall inside the area and, in the game's pictures, every pixel of
     it inside the area has exactly its colour; in a browser's pictures, HAND_SHARE of them are within NEAR_HAND_PICTURE of it,
