@@ -52,6 +52,22 @@ def current(system: str | None = None) -> Platform:
     raise UnsupportedPlatform(f"capturing the game window on {system} is not supported yet; only macOS and Windows are")
 
 
+def drawing_in_memory(system: str | None = None):
+    """This system's canvas drawing into memory, with no window and no game: a module with `sample_picture(shapes, size, scale)`
+    (blue, green, red, alpha rows from the top) and `text_widths([(text, face, weight, size)])` in pixels at scale 1. For the
+    canvases' sample sheet; None on another system. `system` is what `platform.system()` says."""
+    system = system or _platform.system()
+    if system == "Darwin":
+        from leafpeek.platform.mac import overlay
+
+        return overlay
+    if system == "Windows":
+        from leafpeek.platform.win import overlay
+
+        return overlay
+    return None
+
+
 def prepare_process(system: str | None = None, setter: Callable[[], bool] | None = None) -> None:
     """What LeafPeek's own commands set for the whole process before anything else (spec decision 3): on Windows, that every
     size and position it is told is in physical pixels, so that frames have the game's own size. Called only by

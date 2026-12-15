@@ -204,7 +204,10 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 | `label` | `Label` | `x`, `y`, `text`, [`tone`], [`strength`], [`mark`], [`style`]: `plain` or `chip` (`plain`), [`size`] (12), [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`), [`colour`], [`background`] (a chip's only) |
 | `line` | `Line` | `x1`, `y1`, `x2`, `y2`, [`tone`], [`thickness`], [`colour`] |
 
-`box` and `text`, the shapes from before, are still taken and drawn as an `outline` and a `label`.
+`box` and `text`, the shapes from before, are still taken and drawn as an `outline` and a `label`. In Python a plugin may still
+yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); their other fields (a `thickness`, `dash`, `face`,
+`weight`, `opacity` and the rest) are for LeafPeek's own drawing, not the protocol, and a plugin that sets one gets an error in its
+panel rather than a shape drawn without it.
 
 **Limits.** A drawing beyond one is refused whole (see "In another language"):
 

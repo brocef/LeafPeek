@@ -299,11 +299,28 @@ def test_text_reads_only_the_look_files():
         look.text("__init__.py")
 
 
-def test_only_the_ui_parts_read_the_look_so_far():
-    """Nothing read the look in its own part (spec, Non-goals); the UI parts item (part 3) is the first to: tones' colours on
-    today's overlay and in panel.html, and /look.css. The canvases and the new layout follow in later parts."""
-    reads = re.compile(r"leafpeek\.look|from leafpeek import [^\n]*\blook\b")
-    users = sorted(str(path.relative_to(REPOSITORY)) for path in (REPOSITORY / "leafpeek").rglob("*.py")
-                   if "look" not in path.relative_to(REPOSITORY / "leafpeek").parts[:1] and reads.search(path.read_text(encoding="utf-8")))
-    assert users == ["leafpeek/host/process.py", "leafpeek/host/screen.py", "leafpeek/host/ui_parts.py", "leafpeek/host/web_page.py",
-                     "leafpeek/ui_parts.py"]
+# Who reads the look so far: the UI parts (tones' colours on today's overlay and in panel.html, and /look.css; the UI parts item),
+# the canvases, for font names and weights (overlay canvases item), and the sample sheet. A later part that starts drawing with it
+# adds its files here. Paths are from leafpeek/.
+READERS = {"host/process.py", "host/screen.py", "host/ui_parts.py", "host/web_page.py", "ui_parts.py",
+           "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py"}
+
+
+def test_only_the_ui_parts_and_the_canvases_read_the_look_yet():
+    """Nothing read the look in its own part (spec, Non-goals); the UI parts are the first to draw with it, the canvases read only
+    fonts and weights from it, and the new layout follows in a later part."""
+    import ast
+
+    def reads(path) -> bool:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import) and any(a.name.startswith("leafpeek.look") for a in node.names):
+                return True
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("leafpeek.look"):
+                return True
+            if isinstance(node, ast.ImportFrom) and node.module == "leafpeek" and any(a.name == "look" for a in node.names):
+                return True
+        return False
+
+    root = REPOSITORY / "leafpeek"
+    users = {path.relative_to(root).as_posix() for path in root.rglob("*.py") if "look" not in path.relative_to(root).parts[:1] and reads(path)}
+    assert users == READERS

@@ -1784,7 +1784,16 @@ belongs in an extension.
 ### 12.8 Drawing on top of the game
 
 `leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a dark see-through backing, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). Plugins send `Outline` and `Label` (and `Line`) with tones instead of `Box` and `Text` with colours; the host turns both into the same shapes, and the overlay gives each tone its colour from the shared look (12.5, "UI parts in the protocol"). `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
-several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
+several times a second on the program's main thread. The core's own drawing (not a plugin's: the protocol keeps its fields, and
+a plugin that sets one of the others on the overlay's own `Box`, `Line` or `Text` gets an error) can
+also use filled surfaces with two corner radii and a border (`RoundedBox`), dots and rings (`Dot`), thicker, dashed and
+see-through boxes and lines, and text in the system or the fixed-width face at a chosen weight, with or without a backing, centred
+in a line of a given height. A `Button` with `drawn` shapes shows those in place of its own look and still takes the mouse in
+its whole rectangle; a `Dialog` that is not `framed` draws no background of its own. `Overlay.measure(text, size, face=,
+weight=)` gives the width the canvas draws a text at, in pixels of the game's picture, for laying text out. Sizes are in pixels of
+the game's picture, scaled once by the canvas (`base.canvas_scale`), which alone rounds (`docs/look.md`, "Units").
+`python -m leafpeek.devtools.canvas_sample sheet.png` draws every shape, face and weight with the system's own canvas, to compare
+the Mac's and Windows' (overlay canvases item, 2026-12-15). The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
 and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
 (`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).
 Only clicks on a button or the settings window do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the handles that move its toolbar and the plugins' panels. A button may have a `detail`, drawn at its right with its text at its left.

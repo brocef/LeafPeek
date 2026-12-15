@@ -13,10 +13,13 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
 from leafpeek.platform import Platform
-from leafpeek.platform.base import GameWindow, Size
+from leafpeek.platform.base import GameWindow, Size, canvas_scale
 
 log = logging.getLogger("leafpeek")
 SEARCH = 2.0  # seconds between searches for the game window
+
+
+FACES = ("system", "mono")  # the system font (with equal-width digits) and the fixed-width one, as `leafpeek.look` names them
 
 
 def _check(colour: str, *numbers: float) -> None:
@@ -27,16 +30,60 @@ def _check(colour: str, *numbers: float) -> None:
         number + 0.0  # TypeError unless it is a number
 
 
+def _colours(*colours: str | None) -> None:
+    """Colours that may be left out (None)."""
+    for colour in colours:
+        if colour is not None:
+            _check(colour)
+
+
+def _sizes(*sizes: float) -> None:
+    """Numbers that may not be negative: widths, radii, dash lengths and line heights."""
+    _check("#000000", *sizes)
+    if any(size < 0 for size in sizes):
+        raise ValueError(f"a size cannot be below 0: {sizes}")
+
+
+def _opacities(*opacities: float) -> None:
+    _check("#000000", *opacities)
+    if any(not 0 <= opacity <= 1 for opacity in opacities):
+        raise ValueError(f"an opacity is from 0 to 1: {opacities}")
+
+
+def _font(face: str, weight: int) -> None:
+    """A face of FACES, and a CSS weight: a whole number from 100 to 900."""
+    if face not in FACES:
+        raise ValueError(f"a face is one of {', '.join(FACES)}, not {face!r}")
+    if isinstance(weight, bool) or not isinstance(weight, int):
+        raise TypeError(f"a weight is a whole number, not {weight!r}")
+    if not 100 <= weight <= 900:
+        raise ValueError(f"a weight is from 100 to 900, not {weight}")
+
+
+def _line_style(thickness: float | None, dash: float, opacity: float) -> None:
+    if thickness is not None:
+        _sizes(thickness)
+    _sizes(dash)
+    _opacities(opacity)
+
+
 @dataclass(frozen=True)
 class Box:
+    """An outline. `thickness` None is one screen pixel at every scale (one point on the Mac); a number is a width in pixels of the
+    game's picture. `dash` above 0 is the length of each dash and each gap, from its top-left corner clockwise; 0 is solid."""
+
     x: float
     y: float
     width: float
     height: float
     colour: str = "#00ff00"
+    thickness: float | None = None  # these three after today's fields, so that no call giving the others in order changes
+    dash: float = 0
+    opacity: float = 1
 
     def __post_init__(self) -> None:
         _check(self.colour, self.x, self.y, self.width, self.height)
+        _line_style(self.thickness, self.dash, self.opacity)
 
 
 @dataclass(frozen=True)
@@ -46,15 +93,23 @@ class Line:
     x2: float
     y2: float
     colour: str = "#00ff00"
+    thickness: float | None = None  # as a Box's
+    dash: float = 0
+    opacity: float = 1
 
     def __post_init__(self) -> None:
         _check(self.colour, self.x1, self.y1, self.x2, self.y2)
+        _line_style(self.thickness, self.dash, self.opacity)
 
 
 @dataclass(frozen=True)
 class Text:
     """Text on a backing: dark and see-through by default, or the colour `background`, drawn solid. x and y are its top-left
-    corner, or its top-right corner with `right=True`."""
+    corner, or its top-right corner with `right=True`.
+
+    `face` is "system" or "mono" (the fixed-width font, today's) and `weight` a CSS weight (`leafpeek.look.weight_name` names it).
+    With `backed` False it has no backing, for text on a surface. A `line` above 0 is the height of its line: its letters (ascent
+    and descent) are centred in it, and a backing fills it. `opacity` multiplies its colours' own."""
 
     x: float
     y: float
@@ -62,7 +117,12 @@ class Text:
     colour: str = "#ffffff"
     size: float = 12
     right: bool = False
-    background: str | None = None  # last, so that no call giving the others in order changes
+    background: str | None = None  # after today's others, so that no call giving them in order changes
+    face: str = "mono"
+    weight: int = 500
+    backed: bool = True
+    line: float = 0
+    opacity: float = 1
 
     def __post_init__(self) -> None:
         _check(self.colour, self.x, self.y, self.size)
@@ -70,6 +130,56 @@ class Text:
             _check(self.background)
         if not isinstance(self.text, str):
             raise TypeError(f"the text must be text, not {self.text!r}")
+        _font(self.face, self.weight)
+        _sizes(self.line)
+        _opacities(self.opacity)
+
+
+@dataclass(frozen=True)
+class RoundedBox:
+    """One surface: filled with `fill`, then its border drawn over the fill, inside its edge. It covers exactly `width` x `height`
+    pixels of the game's picture. `large` is the radius of the top-left and bottom-right corners, `small` of the other two, each
+    cut to half the shorter side. `opacity` and `border_opacity` multiply the colours'."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    fill: str | None = None
+    opacity: float = 1
+    large: float = 0
+    small: float = 0
+    border: str | None = None
+    border_width: float = 1
+    border_opacity: float = 1
+
+    def __post_init__(self) -> None:
+        _check("#000000", self.x, self.y)
+        _sizes(self.width, self.height, self.large, self.small, self.border_width)
+        _colours(self.fill, self.border)
+        _opacities(self.opacity, self.border_opacity)
+
+
+@dataclass(frozen=True)
+class Dot:
+    """A filled circle round (x, y), a ring, or a ring round a fill. The ring lies inside the dot's edge."""
+
+    x: float
+    y: float
+    diameter: float
+    fill: str | None = None
+    opacity: float = 1
+    ring: str | None = None
+    ring_width: float = 1
+
+    def __post_init__(self) -> None:
+        _check("#000000", self.x, self.y)
+        _sizes(self.diameter, self.ring_width)
+        _colours(self.fill, self.ring)
+        _opacities(self.opacity)
+
+
+DRAWING = (Box, Line, Text, RoundedBox, Dot)  # the shapes a button may be drawn from, and the drawing window draws
 
 
 @dataclass(frozen=True)
@@ -77,7 +187,12 @@ class Button:
     """Calls `action` when it is clicked, on the program's main thread. The click does not reach the game, and the keyboard stays with the game.
 
     With `drag`, it can be dragged: that is called with how far the mouse is from where it was pressed, in pixels of the game's picture, and whether it was let go.
-    With `detail`, `text` is drawn at the button's left and `detail` at its right, instead of `text` in the middle."""
+    With `detail`, `text` is drawn at the button's left and `detail` at its right, instead of `text` in the middle. Its text is in
+    `face` at `weight`, as a `Text`'s.
+
+    With `drawn`, the canvas draws those shapes (placed in pixels of the game's picture, like any other), cut to the button's
+    rectangle, in place of its own background, border and text: a switch or a chip is one button with its own drawing. The button
+    takes the mouse in its whole rectangle all the same."""
 
     x: float
     y: float
@@ -88,11 +203,19 @@ class Button:
     size: float = 12
     drag: Callable[[float, float, bool], object] | None = None
     detail: str = ""  # after `drag`, so that no call giving the others in order changes
+    face: str = "system"
+    weight: int = 500
+    drawn: tuple = ()
 
     def __post_init__(self) -> None:
         _check("#000000", self.x, self.y, self.width, self.height, self.size)
         if not isinstance(self.text, str) or not isinstance(self.detail, str):
             raise TypeError(f"the text must be text, not {self.text!r} and {self.detail!r}")
+        _font(self.face, self.weight)
+        object.__setattr__(self, "drawn", tuple(self.drawn))
+        for shape in self.drawn:
+            if not isinstance(shape, DRAWING):
+                raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox or Dot")
 
     def press(self) -> None:
         self._safely(self.action)
@@ -110,9 +233,10 @@ class Button:
 
 @dataclass(frozen=True)
 class Dialog:
-    """A small window of LeafPeek's own overlay (the settings window), not for plugins. Its `contents` are boxes, lines, texts and
-    buttons, placed in pixels of the game's picture like any other shape. The canvas draws it above every other shape, buttons
-    included: its background, then its boxes, lines and texts, then its buttons. Every click and drag inside its rectangle goes to
+    """A small window of LeafPeek's own overlay (the settings window), not for plugins. Its `contents` are boxes, lines, texts,
+    rounded boxes, dots and buttons, placed in pixels of the game's picture like any other shape. The canvas draws it above every
+    other shape, buttons included: its background (none when not `framed`: its contents draw it), then its other shapes, then its
+    buttons. Every click and drag inside its rectangle goes to
     the overlay, never to the game or to a button beneath it; a click on its background does nothing. Like the rest of the overlay it
     never takes the keyboard. Only one is drawn at a time."""
 
@@ -121,6 +245,7 @@ class Dialog:
     width: float
     height: float
     contents: tuple = ()
+    framed: bool = True
 
     def __post_init__(self) -> None:
         _check("#000000", self.x, self.y, self.width, self.height)
@@ -128,11 +253,11 @@ class Dialog:
         for shape in self.contents:
             if isinstance(shape, Dialog):
                 raise ValueError("a Dialog cannot hold another Dialog")
-            if not isinstance(shape, (Box, Line, Text, Button)):
-                raise TypeError(f"{shape!r} is not a Box, Line, Text or Button")
+            if not isinstance(shape, (*DRAWING, Button)):
+                raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox, Dot or Button")
 
 
-Shape = Box | Line | Text | Button | Dialog
+Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot
 
 
 class Overlay:
@@ -151,6 +276,7 @@ class Overlay:
         self._window: GameWindow | None = None
         self._search_at = 0.0
         self._error = ""
+        self._scale = 1.0  # the canvas's screen units per pixel of the game's picture, at the last drawing; 1 before any
 
     def run(self, until: Callable[[], bool] = lambda: False) -> None:
         """Shows the overlay until `until()` is true, or Ctrl+C. Must be called on the program's main thread."""
@@ -171,14 +297,22 @@ class Overlay:
         if self._window is None:
             self._canvas.hide()
         else:
-            shapes, size = self._shapes(), self._picture()
-            self._canvas.show(replace(self._window, drawing=Size(*size)) if size else self._window, shapes)
+            size = self._picture()
+            shown = replace(self._window, drawing=Size(*size)) if size else self._window
+            self._scale = canvas_scale(shown)  # before the shapes are made, so that a measure inside them has this drawing's scale
+            self._canvas.show(shown, self._shapes())
+
+    def measure(self, text: str, size: float, *, face: str, weight: int) -> float:
+        """The width the canvas draws `text` at, in pixels of the game's picture, at the scale of the drawing under way (or the last
+        one; 1 before a game window was found). `size` is in pixels of the game's picture too. `face` and `weight` have no
+        defaults, so that a measure is never of another font than the one drawn."""
+        return self._canvas.measure(text, size, face, weight, self._scale)
 
     def _shapes(self) -> list[Shape]:
         try:
             shapes = list(self._draw())
             if wrong := [s for s in shapes if not isinstance(s, Shape)]:
-                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button or Dialog")
+                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button, Dialog, RoundedBox or Dot")
             if sum(isinstance(s, Dialog) for s in shapes) > 1:
                 raise ValueError("only one Dialog can be drawn at a time")
             self._error = ""

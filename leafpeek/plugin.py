@@ -26,13 +26,14 @@ import sys
 import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from leafpeek.engine.subscriptions import RENAMED  # old event names, warned about until the 1.0 freeze
 from leafpeek.overlay import Box, Text
+from leafpeek.overlay import Line as DrawnLine  # the overlay's own line, which a plugin could yield before UI parts, and still can
 from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, Input, Label, Line, Notice, Outline, Pairs, Part,
                                Progress, Reference, Row, Section, Series, Shape, Stat, Table, TableRow, TimeRange, actions_of)
 
@@ -41,18 +42,31 @@ __all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "
            "Text", "TimeRange", "Value", "same_name", "set_aside"]
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
-NAMES = {kind: name for name, kind in SHAPES.items()}
+# The overlay's own shapes that a plugin may yield, as they were before UI parts, by the name the protocol gives each
+NAMES = {Box: "box", DrawnLine: "line", Text: "text"}
+# The fields those shapes have in the protocol. The core's own shapes have more (a thickness, a dash, a face...), which are not
+# part of it: a message holds only these, and a plugin that sets another gets an error rather than a shape drawn otherwise.
+FIELDS = {"box": ("x", "y", "width", "height", "colour"), "line": ("x1", "y1", "x2", "y2", "colour"),
+          "text": ("x", "y", "text", "colour", "size", "right", "background")}
 
 
-def shape_message(shape: Box | Text | Shape) -> dict[str, Any]:
+def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
     """A shape as the protocol sends it. A text without a backing of its own leaves `background` out, so its message is as it
-    was before texts could have one (a missing or null background is the usual dark one)."""
+    was before texts could have one (a missing or null background is the usual dark one). ValueError for one of the overlay's
+    own shapes with a field set that the protocol does not have (a `Box` with a `dash`): `Outline`, `Label` and `Line` with a
+    tone are what a plugin draws with."""
     if isinstance(shape, Shape):
         return shape.message()
+    name = NAMES[type(shape)]
     parts = asdict(shape)
+    beyond = [field.name for field in fields(shape) if field.name not in FIELDS[name] and parts[field.name] != field.default]
+    if beyond:
+        raise ValueError(f"a plugin's {type(shape).__name__} cannot have {', '.join(beyond)}: the plugin protocol has no such field "
+                         "(docs/plugins.md, \"UI parts\")")
+    parts = {key: value for key, value in parts.items() if key in FIELDS[name]}
     if parts.get("background", "") is None:
         del parts["background"]
-    return {"shape": NAMES[type(shape)], **parts}
+    return {"shape": name, **parts}
 
 
 @dataclass(frozen=True)
@@ -268,7 +282,7 @@ class Plugin:
             for item in items:
                 if isinstance(item, Part):
                     panel.append(item.message())
-                elif isinstance(item, (Box, Text, Shape)):
+                elif isinstance(item, (Box, DrawnLine, Text, Shape)):
                     shapes.append(shape_message(item))
                 else:
                     raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")

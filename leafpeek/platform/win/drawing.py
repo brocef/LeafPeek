@@ -5,9 +5,15 @@ A layered window is handed its whole picture as a bitmap with an alpha (see-thro
 each of blue, green and red already multiplied by the alpha, so that no colour value is ever above its alpha. The pictures here
 are `uint8` arrays of shape (height, width, 4) in that order: blue, green, red, alpha.
 
-Shapes are placed in pixels of the game's picture; `scale` is screen pixels per such pixel (the Mac's `_view.scale`). Text comes
-from two functions the caller gives, since only Windows' GDI draws it: `measure(text, font, size) -> (width, height)` and
-`coverage(text, font, size) -> uint8 array (height, width)`, how much of each pixel the letters cover (0 to 255).
+Shapes are placed in pixels of the game's picture; `scale` is screen pixels per such pixel (`base.canvas_scale`). This module
+alone rounds them to whole screen pixels, once, as each shape is drawn. Text comes from two functions the caller gives, since only
+Windows' GDI draws it: `measure(text, font, size) -> (width, height)` and `coverage(text, font, size) -> uint8 array (height,
+width)`, how much of each pixel the letters cover (0 to 255). `font` is a GDI face and weight (`font_for`), `size` the font's
+height in screen pixels.
+
+Rounded surfaces, dots and rings are coverage masks: how much of each pixel the shape covers, worked out from each pixel centre's
+distance to an edge or an arc's centre and smoothed over one pixel, so their radii and widths need not be whole pixels. Thicker and
+dashed lines are laid in whole pixels (canvases item, spec "The Windows canvas").
 
 When two shapes overlap, what is drawn later lies on top. Buttons follow the Mac (`MacCanvas._show_buttons`): the first in the
 list lies highest, so they are painted last to first, and `TOP_FIRST` says so for the hit test.
@@ -15,18 +21,34 @@ list lies highest, so they are painted last to first, and `TOP_FIRST` says so fo
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 import numpy as np
 
-from leafpeek.overlay import Box, Button, Dialog, Line, Text
+from leafpeek import look
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
 
-Measure = Callable[[str, str, int], tuple[int, int]]
-Coverage = Callable[[str, str, int], np.ndarray]
+Font = tuple[str, int]  # a GDI face name and weight
+Measure = Callable[[str, Font, int], tuple[int, int]]
+Coverage = Callable[[str, Font, int], np.ndarray]
 
-FIXED = "Consolas"  # a text's font, fixed width, as the Mac's monospaced font
-PLAIN = "Segoe UI"  # a button's font, as the Mac's system font
+WEIGHTS = {"regular": 400, "medium": 500, "semibold": 600, "bold": 700}
+
+
+def font_for(face: str, weight: int) -> Font:
+    """The GDI face and weight for a face ("system" or "mono") at a CSS weight (spec, "Fonts by face and weight"). GDI groups a
+    family as regular and bold only, so Segoe UI's semibold is a family of its own name; Consolas has no semibold, so it is bold.
+    Neither has a medium face: GDI draws 500 as regular."""
+    name, step = look.face(face).windows, look.weight_name(weight)
+    if step == "semibold":
+        return (f"{name} Semibold", 600) if face == "system" else (name, 700)
+    return name, WEIGHTS[step]
+
+
+FIXED = font_for("mono", 500)  # a text's font by default, fixed width, as the Mac's monospaced font: ("Consolas", 500)
+PLAIN = font_for("system", 500)  # a button's font by default, as the Mac's system font: ("Segoe UI", 500)
 BACKING = ("#000000", 0.65)  # behind a text without a background
 BUTTON = ("#202830", 0.85)
 DIALOG = ("#202830", 0.92)
@@ -36,6 +58,32 @@ MARGIN = 4  # pixels of the game's picture between a button's edge and its text,
 TOP_FIRST = True  # of two overlapping buttons, the first in the list lies on top (as on the Mac)
 
 Clip = tuple[int, int, int, int]  # left, top, right, bottom, in pixels of the bitmap; right and bottom are outside it
+
+
+def half_up(value: float) -> int:
+    """`value` rounded to a whole number, halves upwards. Python's `round` takes a half to the even number, so 1.5 and 2.5 would
+    both become 2: then a length's rounding would depend on whether its whole part is odd or even."""
+    return math.floor(value + 0.5)
+
+
+def _whole(length: float, scale: float) -> int:
+    """A line's width or a dash's length in whole screen pixels, at least 1."""
+    return max(1, half_up(length * scale))
+
+
+def runs(text: str, in_main: Sequence[bool], in_symbol: Sequence[bool]) -> list[tuple[str, bool]]:
+    """The text cut into runs of letters drawn from one font: (letters, True) for those drawn from the fallback (Segoe UI Symbol),
+    (letters, False) for the main font. A letter goes to the fallback only when the main font lacks it **and** the fallback has it;
+    every other letter stays with the main font, where GDI's font linking still draws Korean or Chinese letters it lacks.
+    `in_main` and `in_symbol` say, letter by letter, whether each font has it."""
+    found: list[tuple[str, bool]] = []
+    for letter, main, symbol in zip(text, in_main, in_symbol):
+        fallback = not main and symbol
+        if found and found[-1][1] == fallback:
+            found[-1] = (found[-1][0] + letter, fallback)
+        else:
+            found.append((letter, fallback))
+    return found
 
 
 def _rgb(colour: str) -> tuple[int, int, int]:
@@ -56,30 +104,83 @@ def _blend(target: np.ndarray, left: int, top: int, mask: np.ndarray, colour: st
         return
     x0, y0, x1, y1 = area
     region = target[y0:y1, x0:x1]
-    strength = mask[y0 - top:y1 - top, x0 - left:x1 - left].astype(np.float32) * alpha
+    strength = mask[y0 - top:y1 - top, x0 - left:x1 - left].astype(np.float32) * np.float32(alpha)
+    found = region.astype(np.float32)
+    found *= (np.float32(1.0) - strength)[..., None]
+    np.rint(found, out=found)
+    over = strength[..., None] * _bgra(colour)
+    np.rint(over, out=over)
+    found += over
+    np.clip(found, 0, 255, out=found)
+    region[...] = found.astype(np.uint8)
+
+
+def _bgra(colour: str) -> np.ndarray:
     red, green, blue = _rgb(colour)
-    under = np.rint(region.astype(np.float32) * (1.0 - strength)[..., None])
-    over = np.rint(np.stack([blue * strength, green * strength, red * strength, 255.0 * strength], axis=-1))
-    region[...] = np.clip(under + over, 0, 255).astype(np.uint8)
+    return np.array([blue, green, red, 255], np.float32)
 
 
 def _fill(target: np.ndarray, rect: Clip, colour: str, alpha: float, clip: Clip) -> None:
-    left, top, right, bottom = rect
-    if right > left and bottom > top:
-        _blend(target, left, top, np.ones((bottom - top, right - left), np.float32), colour, alpha, clip)
+    """`colour` at `alpha` over a whole rectangle: the same pixels as `_blend` with a mask of ones, without the mask."""
+    area = _within(clip, *rect)
+    if area is None:
+        return
+    x0, y0, x1, y1 = area
+    region = target[y0:y1, x0:x1]
+    strength = np.float32(1.0) * np.float32(alpha)
+    over = np.rint(strength * _bgra(colour))
+    if not region.any():  # nothing beneath yet, as in most of a picture drawn whole: the colour alone, as the blend would give
+        region[...] = np.clip(over, 0, 255).astype(np.uint8)
+        return
+    found = region.astype(np.float32)
+    found *= np.float32(1.0) - strength
+    np.rint(found, out=found)
+    found += over
+    np.clip(found, 0, 255, out=found)
+    region[...] = found.astype(np.uint8)
 
 
-def _outline(target: np.ndarray, left: int, top: int, width: int, height: int, colour: str, clip: Clip) -> None:
+def _outline(target: np.ndarray, left: int, top: int, width: int, height: int, colour: str, clip: Clip, alpha: float = 1.0) -> None:
     """A 1-pixel outline of a width × height rectangle: four strips that do not overlap, so that each pixel of the outline is
     laid over once, and the see-through inside is not touched (a large box's inside cost the whole drawing's time)."""
     right, bottom = left + width, top + height
-    _fill(target, (left, top, right, top + 1), colour, 1.0, clip)
+    _fill(target, (left, top, right, top + 1), colour, alpha, clip)
     if height > 1:
-        _fill(target, (left, bottom - 1, right, bottom), colour, 1.0, clip)
+        _fill(target, (left, bottom - 1, right, bottom), colour, alpha, clip)
     if height > 2:
-        _fill(target, (left, top + 1, left + 1, bottom - 1), colour, 1.0, clip)
+        _fill(target, (left, top + 1, left + 1, bottom - 1), colour, alpha, clip)
         if width > 1:
-            _fill(target, (right - 1, top + 1, right, bottom - 1), colour, 1.0, clip)
+            _fill(target, (right - 1, top + 1, right, bottom - 1), colour, alpha, clip)
+
+
+def _plain(shape: Box | Line) -> bool:
+    """Today's one-pixel solid line: drawn by today's code."""
+    return shape.thickness is None and not shape.dash
+
+
+def _laid(xs: np.ndarray, ys: np.ndarray, shape: Box | Line, scale: float) -> tuple[int, int, np.ndarray, int]:
+    """A square of the line's width at each step (its top-left `width // 2` up and to the left of the step), on for a dash's
+    length of steps and off as long, counted along the steps from the first: the mask, where its top-left lies, and the width."""
+    width = 1 if shape.thickness is None else _whole(shape.thickness, scale)
+    if shape.dash:
+        on = (np.arange(len(xs)) // _whole(shape.dash, scale)) % 2 == 0
+        xs, ys = xs[on], ys[on]
+    back = width // 2
+    left, top = int(xs.min()) - back, int(ys.min()) - back
+    mask = np.zeros((int(ys.max()) - int(ys.min()) + width, int(xs.max()) - int(xs.min()) + width), np.float32)
+    for dy in range(width):
+        for dx in range(width):
+            mask[ys - top - back + dy, xs - left - back + dx] = 1.0
+    return left, top, mask, width
+
+
+def _grown(rect: Clip, shape: Box | Line, scale: float) -> Clip:
+    """A rectangle of steps grown by the squares laid at them."""
+    if shape.thickness is None:
+        return rect
+    width = _whole(shape.thickness, scale)
+    back = width // 2
+    return rect[0] - back, rect[1] - back, rect[2] + width - 1 - back, rect[3] + width - 1 - back
 
 
 def _box_rect(shape: Box, scale: float) -> Clip | None:
@@ -88,11 +189,35 @@ def _box_rect(shape: Box, scale: float) -> Clip | None:
     return (left, top, right + 1, bottom + 1) if right >= left and bottom >= top else None
 
 
+def _walk(rect: Clip) -> tuple[np.ndarray, np.ndarray]:
+    """The pixels of a box's outline, once each, clockwise from its top-left corner."""
+    left, top, right, bottom = rect[0], rect[1], rect[2] - 1, rect[3] - 1
+    if left == right or top == bottom:
+        xs = np.arange(left, right + 1) if top == bottom else np.full(bottom - top + 1, left)
+        ys = np.full(right - left + 1, top) if top == bottom else np.arange(top, bottom + 1)
+        return xs, ys
+    across, down = right - left, bottom - top
+    xs = np.concatenate([np.arange(left, right), np.full(down, right), np.arange(right, left, -1), np.full(down, left)])
+    ys = np.concatenate([np.full(across, top), np.arange(top, bottom), np.full(across, bottom), np.arange(bottom, top, -1)])
+    return xs, ys
+
+
 def _box(target: np.ndarray, shape: Box, scale: float, clip: Clip) -> None:
-    """A 1-pixel outline through the rectangle's corners: as the Mac strokes a 1-point path on its edges."""
+    """A 1-pixel outline through the rectangle's corners: as the Mac strokes a 1-point path on its edges. A thicker or dashed one
+    lays its steps along that outline, clockwise from the top-left corner."""
     rect = _box_rect(shape, scale)
-    if rect is not None:
-        _outline(target, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], shape.colour, clip)
+    if rect is None:
+        return
+    if _plain(shape):
+        _outline(target, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], shape.colour, clip, shape.opacity)
+        return
+    left, top, mask, width = _laid(*_walk(rect), shape, scale)
+    height, across = mask.shape
+    upper, lower = min(width, height), max(min(width, height), height - width)
+    near, far = min(width, across), max(min(width, across), across - width)
+    for x0, y0, x1, y1 in ((0, 0, across, upper), (0, lower, across, height), (0, upper, near, lower), (far, upper, across, lower)):
+        if x1 > x0 and y1 > y0:  # four strips along its edges: its see-through inside is not touched
+            _blend(target, left + x0, top + y0, mask[y0:y1, x0:x1], shape.colour, shape.opacity, clip)
 
 
 def _line_points(shape: Line, scale: float) -> tuple[np.ndarray, np.ndarray]:
@@ -103,41 +228,229 @@ def _line_points(shape: Line, scale: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _line(target: np.ndarray, shape: Line, scale: float, clip: Clip) -> None:
-    """One pixel at every step between the ends along the longer direction, ends included; no smoothing."""
+    """One pixel at every step between the ends along the longer direction, ends included; no smoothing. A thicker or dashed one
+    lays a square at each step, or at the steps of each dash."""
     xs, ys = _line_points(shape, scale)
+    if not _plain(shape):
+        _blend(target, *_laid(xs, ys, shape, scale)[:3], shape.colour, shape.opacity, clip)
+        return
     left, top = int(xs.min()), int(ys.min())
     mask = np.zeros((int(ys.max()) - top + 1, int(xs.max()) - left + 1), np.float32)
     mask[ys - top, xs - left] = 1.0
-    _blend(target, left, top, mask, shape.colour, 1.0, clip)
+    _blend(target, left, top, mask, shape.colour, shape.opacity, clip)
 
 
-def _letters(target: np.ndarray, words: str, font: str, size: int, left: int, top: int, colour: str, coverage: Coverage,
-             clip: Clip) -> None:
+# Rounded surfaces and dots
+
+CORNER_PIXELS_KEPT = 1_000_000  # corner masks kept, by radius and inset, up to this many pixels; cleared when over, as surfaces are
+_corners: dict[tuple[float, float], tuple[np.ndarray, np.ndarray] | None] = {}
+_corner_pixels = 0
+
+
+def _corner(radius: float, inset: float) -> tuple[np.ndarray, np.ndarray] | None:
+    """A top-left corner of `radius` screen pixels, of the shape inset by `inset` (whose corner has the same centre, and the
+    radius less the inset): which pixels of the corner's square lie nearer its centre than the square's far edges (their
+    centres both left of and above the centre), and how much of each the shape covers there. None: no rounding left. Kept by
+    pixel count, not by number, since one large radius is as many pixels as thousands of small ones."""
+    global _corner_pixels
+    key = (radius, inset)
+    if key in _corners:
+        return _corners[key]
+    found = None
+    if radius - inset > 0:
+        size = math.ceil(radius)
+        centres = np.arange(size, dtype=np.float32) + 0.5
+        where = (centres[None, :] < radius) & (centres[:, None] < radius)
+        distance = np.hypot(radius - centres[None, :], radius - centres[:, None])
+        found = where, np.clip(radius - inset - distance + 0.5, 0.0, 1.0).astype(np.float32)
+        for mask in found:
+            mask.flags.writeable = False
+    pixels = 1 if found is None else max(1, found[0].size)  # at least 1, so that no corner can be kept without limit
+    if _corner_pixels + pixels > CORNER_PIXELS_KEPT:
+        _corners.clear()
+        _corner_pixels = 0
+    if pixels <= CORNER_PIXELS_KEPT:
+        _corners[key] = found
+        _corner_pixels += pixels
+    return found
+
+
+SURFACE_PIXELS_KEPT = 1_000_000  # surface masks kept, by size, radii, inset and part, up to this many pixels; cleared when over
+_surfaces: dict[tuple, np.ndarray] = {}
+_surface_pixels = 0
+
+
+def _surface(width: int, height: int, radii: tuple[float, float, float, float], inset: float,
+             part: Clip | None = None) -> np.ndarray:
+    """`_masked`'s mask, kept so that an unchanged surface is not worked out again at every redraw: a large surface's parts
+    are its corner squares and edge strips, so few pixels are kept for it. The mask is read-only; `_blend` only reads it."""
+    global _surface_pixels
+    key = (width, height, radii, inset, part)
+    found = _surfaces.get(key)
+    if found is None:
+        found = _masked(width, height, radii, inset, part)
+        found.flags.writeable = False
+        if _surface_pixels + found.size > SURFACE_PIXELS_KEPT:
+            _surfaces.clear()
+            _surface_pixels = 0
+        if found.size <= SURFACE_PIXELS_KEPT:
+            _surfaces[key] = found
+            _surface_pixels += found.size
+    return found
+
+
+def _masked(width: int, height: int, radii: tuple[float, float, float, float], inset: float,
+            part: Clip | None = None) -> np.ndarray:
+    """How much of each pixel of a width × height rectangle a rounded rectangle covers: the rectangle inset by `inset` on every
+    side, its corners (top-left, top-right, bottom-right, bottom-left) rounded with `radii`, less the inset. Straight edges cover
+    exactly the part of a pixel inside them; corners by each pixel centre's distance to the arc. Only `part` of it (left, top,
+    right, bottom within the rectangle), or all of it."""
+    x0, y0, x1, y1 = part or (0, 0, width, height)
+    columns, rows = np.arange(x0, x1, dtype=np.float32), np.arange(y0, y1, dtype=np.float32)
+    across = np.clip(np.minimum(columns + 1, width - inset) - np.maximum(columns, inset), 0.0, 1.0)
+    down = np.clip(np.minimum(rows + 1, height - inset) - np.maximum(rows, inset), 0.0, 1.0)
+    mask = np.outer(down, across).astype(np.float32)
+    for corner, radius in enumerate(radii):
+        found = _corner(radius, inset)
+        if found is None:
+            continue
+        where, values = found
+        size = where.shape[0]
+        flip = (slice(None, None, -1) if corner in (2, 3) else slice(None), slice(None, None, -1) if corner in (1, 2) else slice(None))
+        where, values = where[flip], values[flip]
+        top = height - size if corner in (2, 3) else 0  # the corner's square within the rectangle
+        left = width - size if corner in (1, 2) else 0
+        a0, b0, a1, b1 = max(left, x0), max(top, y0), min(left + size, x1), min(top + size, y1)
+        if a0 >= a1 or b0 >= b1:
+            continue
+        region = mask[b0 - y0:b1 - y0, a0 - x0:a1 - x0]
+        inside = where[b0 - top:b1 - top, a0 - left:a1 - left]
+        region[inside] = values[b0 - top:b1 - top, a0 - left:a1 - left][inside]
+    return mask
+
+
+def _rounded_rect(shape: RoundedBox, scale: float) -> Clip | None:
+    """The pixels a surface covers: from `round(x × scale)` up to, not including, `round((x + width) × scale)`, and the same down."""
+    left, top = round(shape.x * scale), round(shape.y * scale)
+    right, bottom = round((shape.x + shape.width) * scale), round((shape.y + shape.height) * scale)
+    return (left, top, right, bottom) if right > left and bottom > top else None
+
+
+def _rounded(target: np.ndarray, shape: RoundedBox, scale: float, clip: Clip) -> None:
+    """Its fill, then its border over the fill, inside its edge. Radii and the border's width are not rounded.
+
+    Only the four corner squares need the masks: elsewhere the fill covers every pixel wholly, and the border only a strip along
+    each edge as wide as the border. So a large surface is drawn as its corners, its edge strips and a plain middle, which gives
+    the same pixels as the whole masks (a small one is drawn with them)."""
+    rect = _rounded_rect(shape, scale)
+    if rect is None:
+        return
+    left, top, right, bottom = rect
+    width, height = right - left, bottom - top
+    most = min(width, height) / 2
+    large, small = min(shape.large * scale, most), min(shape.small * scale, most)
+    radii = (large, small, large, small)
+    bordered = shape.border is not None and shape.border_width > 0 and shape.border_opacity > 0
+    inset = min(shape.border_width * scale, most) if bordered else 0.0
+    corner = max(math.ceil(large), math.ceil(small), math.ceil(inset))
+
+    def ring(part: Clip | None = None) -> np.ndarray:
+        return np.maximum(_surface(width, height, radii, 0.0, part) - _surface(width, height, radii, inset, part), 0.0)
+
+    if 2 * corner + 2 > min(width, height):  # small: the whole masks
+        if shape.fill is not None and shape.opacity > 0:
+            _blend(target, left, top, _surface(width, height, radii, 0.0), shape.fill, shape.opacity, clip)
+        if bordered:
+            _blend(target, left, top, ring(), shape.border, shape.border_opacity, clip)
+        return
+    corners = [(x0, y0, x0 + corner, y0 + corner) for x0, y0 in ((0, 0), (width - corner, 0), (width - corner, height - corner),
+                                                                    (0, height - corner))]
+    if shape.fill is not None and shape.opacity > 0:
+        for part in corners:
+            _blend(target, left + part[0], top + part[1], _surface(width, height, radii, 0.0, part), shape.fill, shape.opacity, clip)
+        for x0, y0, x1, y1 in ((corner, 0, width - corner, corner), (0, corner, width, height - corner),
+                               (corner, height - corner, width - corner, height)):
+            _fill(target, (left + x0, top + y0, left + x1, top + y1), shape.fill, shape.opacity, clip)
+    if not bordered:
+        return
+    edge = math.ceil(inset)  # at most `corner`, so the strips and the corners do not overlap
+    for part in (*corners, (corner, 0, width - corner, edge), (corner, height - edge, width - corner, height),
+                 (0, corner, edge, height - corner), (width - edge, corner, width, height - corner)):
+        if part[2] > part[0] and part[3] > part[1]:
+            _blend(target, left + part[0], top + part[1], ring(part), shape.border, shape.border_opacity, clip)
+
+
+def _dot_centre(shape: Dot, scale: float) -> tuple[float, float, float]:
+    """Its centre and radius in screen pixels, not rounded, as the Mac draws it."""
+    return shape.x * scale, shape.y * scale, shape.diameter * scale / 2
+
+
+def _dot_rect(shape: Dot, scale: float) -> Clip | None:
+    x, y, radius = _dot_centre(shape, scale)
+    if radius <= 0:
+        return None
+    return math.floor(x - radius - 1), math.floor(y - radius - 1), math.ceil(x + radius + 1), math.ceil(y + radius + 1)
+
+
+def _dot(target: np.ndarray, shape: Dot, scale: float, clip: Clip) -> None:
+    """Its fill over the whole circle, then its ring, inside its edge, over the fill."""
+    rect = _dot_rect(shape, scale)
+    if rect is None or shape.opacity <= 0:
+        return
+    x, y, radius = _dot_centre(shape, scale)
+    left, top, right, bottom = rect
+    across = np.arange(left, right, dtype=np.float32) + 0.5 - x
+    down = np.arange(top, bottom, dtype=np.float32) + 0.5 - y
+    distance = np.hypot(across[None, :], down[:, None])
+    disc = np.clip(radius - distance + 0.5, 0.0, 1.0)
+    if shape.fill is not None:
+        _blend(target, left, top, disc, shape.fill, shape.opacity, clip)
+    if shape.ring is not None and shape.ring_width > 0:
+        inside = np.clip(radius - min(shape.ring_width * scale, radius) - distance + 0.5, 0.0, 1.0)
+        _blend(target, left, top, np.maximum(disc - inside, 0.0), shape.ring, shape.opacity, clip)
+
+
+def _letters(target: np.ndarray, words: str, font: Font, size: int, left: int, top: int, colour: str, coverage: Coverage,
+             clip: Clip, alpha: float = 1.0) -> None:
     if words:
-        _blend(target, left, top, coverage(words, font, size).astype(np.float32) / 255.0, colour, 1.0, clip)
+        _blend(target, left, top, coverage(words, font, size).astype(np.float32) / 255.0, colour, alpha, clip)
 
 
-def _pixels(size: float, scale: float) -> int:
-    """A font's height in screen pixels."""
+def font_pixels(size: float, scale: float) -> int:
+    """A font's height in screen pixels: a text's `size` and its measure's."""
     return max(1, round(size * scale))
 
 
-def _text_rect(shape: Text, scale: float, measure: Measure) -> tuple[int, Clip]:
-    """Its font's height in pixels, and the rectangle of its backing, where its letters lie too."""
-    size = _pixels(shape.size, scale)
-    width, height = measure(shape.text, FIXED, size)
+def _text_rect(shape: Text, scale: float, measure: Measure) -> tuple[int, Clip, int]:
+    """Its font's height in pixels, the rectangle of its backing (its line, with `line`), and the top of its letters. Without a
+    `line` the letters fill the backing; with one, their measured height (GDI's ascent plus descent) is centred in it."""
+    size = font_pixels(shape.size, scale)
+    width, height = measure(shape.text, font_for(shape.face, shape.weight), size)
     left, top = round(shape.x * scale) - (width if shape.right else 0), round(shape.y * scale)
-    return size, (left, top, left + width, top + height)
+    if shape.line <= 0:
+        return size, (left, top, left + width, top + height), top
+    line = round((shape.y + shape.line) * scale) - top
+    return size, (left, top, left + width, top + line), top + round((line - height) / 2)
+
+
+def _text_bounds(shape: Text, scale: float, measure: Measure) -> Clip:
+    """Its backing's rectangle and its letters' together: with a `line` lower than the letters, they reach past it."""
+    size, (left, top, right, bottom), letters = _text_rect(shape, scale, measure)
+    if shape.line <= 0:
+        return left, top, right, bottom
+    height = measure(shape.text, font_for(shape.face, shape.weight), size)[1]
+    return left, min(top, letters), right, max(bottom, letters + height)
 
 
 def _text(target: np.ndarray, shape: Text, scale: float, measure: Measure, coverage: Coverage, clip: Clip) -> None:
-    """Its backing of the text's measured size, then the letters in its colour; its top-left, or with `right` its top-right,
-    at (x, y)."""
-    size, (left, top, right, bottom) = _text_rect(shape, scale, measure)
-    width, height = right - left, bottom - top
-    backing, alpha = (shape.background, 1.0) if shape.background else BACKING
-    _fill(target, (left, top, left + width, top + height), backing, alpha, clip)
-    _letters(target, shape.text, FIXED, size, left, top, shape.colour, coverage, clip)
+    """Its backing of the text's measured size (or its line), unless it is not `backed`, then the letters in its colour; its
+    top-left, or with `right` its top-right, at (x, y)."""
+    size, rect, letters = _text_rect(shape, scale, measure)
+    if shape.backed:
+        backing, alpha = (shape.background, 1.0) if shape.background else BACKING
+        _fill(target, rect, backing, alpha * shape.opacity, clip)
+    _letters(target, shape.text, font_for(shape.face, shape.weight), size, rect[0], letters, shape.colour, coverage, clip,
+             shape.opacity)
 
 
 def rect_of(shape: Button | Dialog, scale: float) -> Clip:
@@ -153,26 +466,42 @@ def _panel(target: np.ndarray, rect: Clip, background: tuple[str, float], clip: 
         _outline(target, left, top, right - left, bottom - top, BORDER, clip)
 
 
+def _floor(target: np.ndarray, area: Clip | None) -> None:
+    """Every pixel of `area` that is fully see-through becomes black at alpha 1 of 255: invisible, but Windows then sends the
+    controls window the mouse there, so a button or dialog takes clicks in its whole rectangle, its rounded corners and the gaps
+    in its drawing included. A replacement of empty pixels only, never a blend over drawn ones."""
+    if area is not None:
+        region = target[area[1]:area[3], area[0]:area[2]]
+        region[region[..., 3] == 0] = (0, 0, 0, 1)
+
+
 def _button(target: np.ndarray, shape: Button, scale: float, measure: Measure, coverage: Coverage, clip: Clip) -> None:
     """Its background and border, then its text in white: in the middle, or at its left with its detail at its right. The text
-    is cut to the button."""
+    is cut to the button. With `drawn`, those shapes, cut to the button, in place of all three. Then the alpha-1 floor."""
     rect = rect_of(shape, scale)
-    _panel(target, rect, BUTTON, clip)
     inside = _within(clip, *rect)
+    if shape.drawn:
+        if inside is not None:
+            for drawn in shape.drawn:
+                _drawn(target, drawn, scale, measure, coverage, inside)
+        _floor(target, inside)
+        return
+    _panel(target, rect, BUTTON, clip)
     if inside is None:
         return
     left, top, right, bottom = rect
-    size = _pixels(shape.size, scale)
-    width, height = measure(shape.text, PLAIN, size)
+    size, font = font_pixels(shape.size, scale), font_for(shape.face, shape.weight)
+    width, height = measure(shape.text, font, size)
     y = top + round((bottom - top - height) / 2)
     if not shape.detail:
-        _letters(target, shape.text, PLAIN, size, left + round((right - left - width) / 2), y, WHITE, coverage, inside)
-        return
-    margin = round(MARGIN * scale)
-    _letters(target, shape.text, PLAIN, size, left + margin, y, WHITE, coverage, inside)
-    width, height = measure(shape.detail, PLAIN, size)
-    _letters(target, shape.detail, PLAIN, size, right - margin - width, top + round((bottom - top - height) / 2), WHITE, coverage,
-             inside)
+        _letters(target, shape.text, font, size, left + round((right - left - width) / 2), y, WHITE, coverage, inside)
+    else:
+        margin = round(MARGIN * scale)
+        _letters(target, shape.text, font, size, left + margin, y, WHITE, coverage, inside)
+        width, height = measure(shape.detail, font, size)
+        _letters(target, shape.detail, font, size, right - margin - width, top + round((bottom - top - height) / 2), WHITE,
+                 coverage, inside)
+    _floor(target, inside)
 
 
 def _drawn(target: np.ndarray, shape: Any, scale: float, measure: Measure, coverage: Coverage, clip: Clip) -> None:
@@ -182,6 +511,10 @@ def _drawn(target: np.ndarray, shape: Any, scale: float, measure: Measure, cover
         _line(target, shape, scale, clip)
     elif isinstance(shape, Text):
         _text(target, shape, scale, measure, coverage, clip)
+    elif isinstance(shape, RoundedBox):
+        _rounded(target, shape, scale, clip)
+    elif isinstance(shape, Dot):
+        _dot(target, shape, scale, clip)
 
 
 def _empty(size: tuple[int, int], into: np.ndarray | None = None, area: Clip | None = None) -> tuple[np.ndarray, Clip]:
@@ -202,12 +535,17 @@ def bounds(shape: Any, scale: float, measure: Measure) -> Clip | None:
     if isinstance(shape, (Button, Dialog)):
         return rect_of(shape, scale)
     if isinstance(shape, Box):
-        return _box_rect(shape, scale)
+        rect = _box_rect(shape, scale)
+        return _grown(rect, shape, scale) if rect is not None else None
     if isinstance(shape, Line):
         xs, ys = _line_points(shape, scale)
-        return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+        return _grown((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1), shape, scale)
     if isinstance(shape, Text):
-        return _text_rect(shape, scale, measure)[1]
+        return _text_bounds(shape, scale, measure)
+    if isinstance(shape, RoundedBox):
+        return _rounded_rect(shape, scale)
+    if isinstance(shape, Dot):
+        return _dot_rect(shape, scale)
     return None
 
 
@@ -257,7 +595,7 @@ def painted(buttons: Sequence[Button]) -> list[Button]:
 
 def picture(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage,
             into: np.ndarray | None = None, area: Clip | None = None) -> np.ndarray:
-    """The drawing window's picture, `size` (width, height) in screen pixels: its boxes, lines and texts in order. Buttons and
+    """The drawing window's picture, `size` (width, height) in screen pixels: its boxes, lines, texts, surfaces and dots in order. Buttons and
     the dialog are the controls window's (`controls`). Given `into`, the last picture, it is drawn again there inside `area`
     only, and the rest is kept: the same pixels as drawing it whole, when nothing changed outside `area` (`changed`)."""
     target, clip = _empty(size, into, area)
@@ -268,9 +606,9 @@ def picture(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure:
 
 def controls(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage,
              floor: int = 0, into: np.ndarray | None = None, area: Clip | None = None) -> np.ndarray:
-    """The controls window's picture: every button outside a dialog, then the dialog (its background and border, then its boxes,
-    lines and texts where they are, then its buttons), all cut to the dialog's rectangle. Every other pixel is see-through, so
-    clicks there reach the game. With `floor` above 0 (a drag under way, spec decision 2), every pixel whose alpha is below it is
+    """The controls window's picture: every button outside a dialog, then the dialog (its background and border unless it is not
+    `framed`, then its other shapes where they are, then its buttons), all cut to the dialog's rectangle. Every pixel of a button
+    or the dialog is at least alpha 1 (`_floor`); every other pixel is see-through, so clicks there reach the game. With `floor` above 0 (a drag under way, spec decision 2), every pixel whose alpha is below it is
     black at that alpha, so that Windows sends this window the mouse wherever it goes. `into` and `area` as for `picture`."""
     target, clip = _empty(size, into, area)
     shapes = list(shapes)
@@ -280,11 +618,13 @@ def controls(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure
     if dialog is not None:
         inside = _within(clip, *rect_of(dialog, scale))
         if inside is not None:
-            _panel(target, rect_of(dialog, scale), DIALOG, clip)
+            if dialog.framed:
+                _panel(target, rect_of(dialog, scale), DIALOG, clip)
             for shape in dialog.contents:
                 _drawn(target, shape, scale, measure, coverage, inside)
             for button in painted([s for s in dialog.contents if isinstance(s, Button)]):
                 _button(target, button, scale, measure, coverage, inside)
+            _floor(target, inside)
     if floor > 0:
         region = target[clip[1]:clip[3], clip[0]:clip[2]]
         region[region[..., 3] < floor] = (0, 0, 0, floor)

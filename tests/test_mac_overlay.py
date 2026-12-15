@@ -179,3 +179,186 @@ def test_without_a_dialog_its_windows_are_put_away_and_hide_and_close_leave_none
     canvas.show(canvas.game, _settings())
     canvas.close()
     assert not any(p.isVisible() for p in canvas._all())
+
+
+# The new shapes, checked against Windows' drawing of them (overlay canvases item, plan step 4)
+
+
+def _alpha(shapes, width, height, scale):
+    """The Mac's drawing of the shapes, as alpha from 0 to 1, rows from the top: the bitmap is drawn without flipping, so its
+    rows run bottom to top and are reversed here. Only alpha is compared: colours are drawn in the device's colours."""
+    import numpy as np
+
+    view = OverlayView.alloc().initWithFrame_(((0, 0), (width, height)))
+    view.shapes, view.scale = tuple(shapes), scale
+    return np.array([[p[3] for p in row] for row in _pixels(view, width, height)], float)[::-1] / 255
+
+
+def _windows_alpha(shapes, width, height, scale):
+    import numpy as np
+
+    from leafpeek.platform.win import drawing
+
+    def measure(text, font, size):
+        return 8 * len(text), size
+
+    def coverage(text, font, size):
+        return np.zeros((size, 8 * len(text)), np.uint8)
+
+    return drawing.picture(list(shapes), (width, height), scale, measure, coverage)[..., 3].astype(float) / 255
+
+
+def _cross_check(shapes, width, height, scale, regions):
+    """Spec, "How each canvas is tested": every pixel more than one pixel from an edge agrees within 2 of 255 (wholly drawn, or
+    wholly clear), and the summed alpha of each region (a corner, a dot) within 5% or half a pixel, whichever is larger."""
+    import numpy as np
+
+    def inner(wholly):
+        """The pixels whose every neighbour within one pixel is in `wholly` too."""
+        padded = np.pad(wholly, 1, constant_values=True)
+        return np.logical_and.reduce([padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width] for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+
+    mac, windows = _alpha(shapes, width, height, scale), _windows_alpha(shapes, width, height, scale)
+    for wholly in (windows == 1, windows == 0):
+        inside = inner(wholly)
+        assert not inside.any() or np.abs(mac[inside] - windows[inside]).max() <= 2 / 255, np.argwhere(inside & (np.abs(mac - windows) > 2 / 255))[:5]
+    for x0, y0, x1, y1 in regions:
+        ours, theirs = mac[y0:y1, x0:x1], windows[y0:y1, x0:x1]
+        assert abs(ours.sum() - theirs.sum()) <= max(0.05 * theirs.sum(), 0.5), ((x0, y0, x1, y1), ours.sum(), theirs.sum())
+        # Beyond the spec's tolerances, which a shape moved by one whole pixel would pass: each region's middle agrees too.
+        rows, columns = np.mgrid[y0:y1, x0:x1]
+        if theirs.sum() > 1:
+            for at in (rows, columns):
+                assert abs((at * ours).sum() / ours.sum() - (at * theirs).sum() / theirs.sum()) < 0.25, (x0, y0, x1, y1)
+    return mac, windows
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_a_rounded_surface_is_drawn_as_windows_draws_it(scale):
+    """Criterion 3."""
+    from leafpeek.overlay import RoundedBox
+
+    shape = RoundedBox(10, 10, 100, 40, "#336699", 1, 10, 2, "#ffffff", 1)
+    left, top, right, bottom = (round(v * scale) for v in (10, 10, 110, 50))
+    big, small = int(10 * scale) + 2, int(2 * scale) + 2
+    corners = [(left, top, left + big, top + big), (right - small, top, right, top + small),
+               (right - big, bottom - big, right, bottom), (left, bottom - small, left + small, bottom)]
+    _cross_check([shape], round(130 * scale), round(70 * scale), scale, corners)
+    border = RoundedBox(10, 10, 100, 40, None, 1, 10, 2, "#ffffff", 1.5)
+    mac, _ = _cross_check([border], round(130 * scale), round(70 * scale), scale, corners)
+    assert abs(mac[top:(top + bottom) // 2, (left + right) // 2].sum() - 1.5 * scale) < 0.1  # the border's width, not rounded
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5, 2.0])
+def test_dots_and_rings_are_drawn_as_windows_draws_them(scale):
+    """Criterion 4."""
+    from leafpeek.overlay import Dot
+
+    size = round(100 * scale)
+    centre, reach = 50 * scale, 3.5 * scale + 2
+    region = [(int(centre - reach), int(centre - reach), int(centre + reach) + 1, int(centre + reach) + 1)]
+    for given in (dict(fill="#40ff80"), dict(ring="#ffffff", ring_width=1.5), dict(fill="#000000", ring="#ffffff", ring_width=1.5)):
+        mac, _ = _cross_check([Dot(50, 50, 7, **given)], size, size, scale, region)
+        if "fill" not in given:
+            assert mac[int(centre), int(centre)] == 0  # a ring's middle is see-through
+
+
+def _runs(row):
+    found, last = [], None
+    for value in row:
+        if value == last:
+            found[-1] += 1
+        else:
+            found.append(1)
+        last = value
+    return found
+
+
+def test_a_dashed_box_has_its_dashes_where_windows_has_them_and_lines_are_as_thick_as_asked():
+    """Criterion 5, the Mac half."""
+    from leafpeek.overlay import Box, Line
+
+    mac = _alpha([Box(10, 10, 40, 20, "#ffffff", dash=3)], 80, 40, 1.0)
+    assert mac[10, 10] > 0.5 and _runs(list(mac[10, 10:46] > 0.5)) == [3] * 12  # drawn first, from its top-left
+    assert (mac[12:29, 12:49] == 0).all()
+    for scale, thickness, across in ((1.0, 2, 2), (2.0, 2, 4), (1.5, 3, 4.5)):
+        drawn = _alpha([Line(10, 30, 50, 30, thickness=thickness)], round(60 * scale), round(60 * scale), scale)
+        assert abs(drawn[:, int(30 * scale)].sum() - across) < 0.1, (scale, thickness, drawn[:, int(30 * scale)].sum())
+    whole = _alpha([Line(10, 30, 50, 30, thickness=2)], 60, 60, 1.0)
+    assert set(whole[:, 30]) == {0.0, 1.0}  # an even width lies along the pixels' edges, as on Windows: no half pixels
+
+
+def test_measures_differ_by_face_and_weight_and_are_what_is_drawn():
+    """Criteria 6 and 7, the Mac half."""
+    import numpy as np
+
+    from leafpeek.platform.mac import overlay
+
+    words = "Market 12,345"
+    regular, semibold = overlay.measure(words, "system", 400, 12), overlay.measure(words, "system", 600, 12)
+    assert semibold > regular and overlay.measure(words, "mono", 400, 12) != regular
+    for scale in (1.0, 2.0):
+        for face, weight in (("system", 400), ("system", 650), ("mono", 400)):
+            width = overlay.measure(words, face, weight, 12 * scale) / scale
+            drawn = _alpha([Text(10, 5, words, face=face, weight=weight, backed=False)], round(140 * scale), round(30 * scale), scale)
+            columns = np.flatnonzero(drawn.max(axis=0) > 0)
+            assert columns.min() >= 10 * scale - 1 and columns.max() <= (10 + width) * scale + 1, (face, weight, scale)
+
+
+def test_the_canvas_measure_is_kept_in_points_and_divided_by_the_scale_after():
+    """Final check: size 12 at scale 1 and size 8 at scale 1.5 are one font, kept once, each in pixels of the game's picture."""
+    from leafpeek.platform.mac import overlay
+
+    canvas = overlay.MacCanvas.__new__(overlay.MacCanvas)  # no windows: only its measures
+    canvas._measures = {}
+    points = overlay.measure("abc", "system", 400, 12)
+    assert canvas.measure("abc", 12, "system", 400, 1.0) == points
+    assert canvas.measure("abc", 8, "system", 400, 1.5) == pytest.approx(points / 1.5)
+    assert list(canvas._measures) == [("abc", 12.0, "system", 400)]
+
+
+def test_text_without_a_backing_in_a_line_and_see_through():
+    """Criterion 10, the Mac half."""
+    import numpy as np
+
+    from leafpeek.platform.mac import overlay
+
+    bare = _alpha([Text(10, 10, "ab", "#ffffff", 20, face="system", weight=400, backed=False)], 80, 40, 1.0)
+    backed = _alpha([Text(10, 10, "ab", "#ffffff", 20, face="system", weight=400)], 80, 40, 1.0)
+    assert (bare > 0).sum() < (backed > 0).sum() and bare[11, 11] == 0 and backed[11, 11] > 0.5
+    lined = _alpha([Text(10, 20, "ab", "#ffffff", 12, face="system", weight=400, line=16)], 80, 60, 1.0)
+    rows = np.flatnonzero(lined.max(axis=1) > 0)
+    assert (rows.min(), rows.max()) == (20, 35)  # the backing fills the 16-pixel line
+    used = overlay.font("system", 400, 12)
+    top = 20 + (16 - (used.ascender() - used.descender())) / 2  # the letters' ascent and descent, centred in the line
+    centred = _alpha([Text(10, 20, "ab", "#ffffff", 12, face="system", weight=400, backed=False, line=16)], 80, 60, 1.0)
+    placed = _alpha([Text(10, top, "ab", "#ffffff", 12, face="system", weight=400, backed=False)], 80, 60, 1.0)
+    assert np.array_equal(centred, placed)
+    dim = _alpha([Text(10, 10, "ab", "#ffffff", 20, face="system", weight=400, backed=False, opacity=0.4)], 80, 40, 1.0)
+    assert abs(dim.max() - 0.4 * bare.max()) <= 2 / 255
+
+
+def test_a_button_drawn_from_shapes_and_a_dialog_without_a_frame_paint_only_their_shapes():
+    """Criterion 9, the Mac half: no background, border or text of their own."""
+    import numpy as np
+
+    from leafpeek.overlay import Dot, RoundedBox
+
+    view = ButtonView.alloc().initWithFrame_(((0, 0), (60, 20)))
+    view.button = Button(300, 200, 60, 20, "Debugger", lambda: None, drawn=(RoundedBox(300, 200, 60, 20, "#405060", 1, 10, 10),
+                                                                            Dot(350, 210, 7, "#40ff80")))
+    pixels = _pixels(view, 60, 20)
+    assert pixels[10][30][3] == 255 and pixels[0][0][3] == 0  # its surface, moved to its own corner; a rounded corner clear
+    assert not any(_white(p) for row in pixels for p in row)
+    dialog = DialogView.alloc().initWithFrame_(((0, 0), (100, 60)))
+    dialog.dialog = Dialog(300, 200, 100, 60, (Dot(350, 230, 9, "#40ff80"),), framed=False)
+    drawn = np.array([[p[3] for p in row] for row in _pixels(dialog, 100, 60)])
+    assert drawn[30, 50] == 255 and drawn[5, 5] == 0 and drawn[0, 50] == 0  # the dot alone: no background, no border
+
+
+def test_a_button_whose_drawing_is_all_clear_still_takes_the_mouse(canvas):
+    """Criterion 9: each button is a window that takes every click in its rectangle, whatever is drawn."""
+    from leafpeek.overlay import RoundedBox
+
+    canvas.show(canvas.game, [Button(110, 110, 40, 20, "", lambda: None, drawn=(RoundedBox(110, 110, 40, 20),))])
+    assert canvas._buttons[0].isVisible() and not canvas._buttons[0].ignoresMouseEvents()

@@ -25,8 +25,8 @@ from typing import Any
 
 import numpy as np
 
-from leafpeek.overlay import Box, Button, Dialog, Line, Text
-from leafpeek.platform.base import Canvas, GameWindow, Rect
+from leafpeek.overlay import DRAWING, Button, Dialog
+from leafpeek.platform.base import Canvas, GameWindow, Rect, canvas_scale
 from leafpeek.platform.win import controls as mouse
 from leafpeek.platform.win import drawing, stacking
 
@@ -53,7 +53,9 @@ WM_DPICHANGED = 0x02E0
 WM_QUIT = 0x0012
 PM_REMOVE = 0x0001
 QS_ALLINPUT = 0x04FF
-FW_MEDIUM, DEFAULT_CHARSET, ANTIALIASED_QUALITY, TRANSPARENT = 500, 1, 4, 1
+DEFAULT_CHARSET, ANTIALIASED_QUALITY, TRANSPARENT = 1, 4, 1
+GGI_MARK_NONEXISTING_GLYPHS, MISSING, GDI_ERROR = 1, 0xFFFF, 0xFFFFFFFF
+SYMBOL = ("Segoe UI Symbol", 400)  # where marks the main font lacks are drawn from; it has a regular face only
 
 
 def _number(value: Any) -> int | None:
@@ -75,9 +77,10 @@ def _look(shape: Any) -> Any:
     """What a shape looks like, without its actions: a button's action is often a new function at every drawing, and must not
     make it look changed."""
     if isinstance(shape, Button):
-        return ("button", shape.x, shape.y, shape.width, shape.height, shape.text, shape.size, shape.detail)
+        return ("button", shape.x, shape.y, shape.width, shape.height, shape.text, shape.size, shape.detail, shape.face, shape.weight,
+                shape.drawn)
     if isinstance(shape, Dialog):
-        return ("dialog", shape.x, shape.y, shape.width, shape.height, tuple(_look(s) for s in shape.contents))
+        return ("dialog", shape.x, shape.y, shape.width, shape.height, tuple(_look(s) for s in shape.contents), shape.framed)
     return shape
 
 
@@ -153,27 +156,37 @@ class Surface:
 class GdiText:
     """Text from GDI for `drawing`: its size, and how much of each pixel its letters cover. Drawn white on black with greyscale
     smoothing (not ClearType, whose coloured fringes look wrong on a see-through window); the coverage of a pixel is the largest
-    of its blue, green and red. Fonts are made once per face and size, and kept until `close()`."""
+    of its blue, green and red. A font is a GDI face and weight (`drawing.font_for`); fonts are made once per face, weight and
+    size, and kept until `close()`.
 
-    KEPT = 2000  # coverages kept, so that an unchanged text is not drawn again at every redraw
+    A letter the font itself lacks, and Segoe UI Symbol has, is measured and drawn from Segoe UI Symbol, on the same baseline:
+    the look's marks, in case GDI's font linking does not reach them. Every other letter stays with the font, where `TextOutW`'s
+    font linking draws it (Korean and Chinese letters among them), since `GetGlyphIndicesW` looks only at the font itself."""
+
+    KEPT = 2000  # coverages and layouts kept, so that an unchanged text is not drawn or measured again at every redraw
 
     def __init__(self, gdi: Any, structures: Any) -> None:
         self._gdi, self._structures = gdi, structures
         self._dc = gdi.CreateCompatibleDC(None)
         if not self._dc:
             raise OSError("Windows refused a drawing context for text")
-        self._fonts: dict[tuple[str, int], Any] = {}
-        self._kept: dict[tuple[str, str, int], np.ndarray] = {}
+        self._fonts: dict[tuple[str, int, int], Any] = {}
+        self._kept: dict[tuple[str, str, int, int], np.ndarray] = {}
+        # (width, height, and each run's letters, font and top-left; no runs when the font draws it all at (0, 0), as always before)
+        self._layouts: dict[tuple[str, str, int, int], tuple[int, int, tuple]] = {}
         self._first_font = None
 
-    def _use(self, face: str, size: int) -> None:
-        font = self._fonts.get((face, size))
+    def _font(self, face: str, weight: int, size: int) -> Any:
+        font = self._fonts.get((face, weight, size))
         if font is None:
-            font = self._gdi.CreateFontW(-size, 0, 0, 0, FW_MEDIUM, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face)
+            font = self._gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face)
             if not font:
-                raise OSError(f"Windows refused the font {face} at {size} pixels")
-            self._fonts[(face, size)] = font
-        previous = self._gdi.SelectObject(self._dc, font)
+                raise OSError(f"Windows refused the font {face} at weight {weight} and {size} pixels")
+            self._fonts[(face, weight, size)] = font
+        return font
+
+    def _use(self, font: tuple[str, int], size: int) -> None:
+        previous = self._gdi.SelectObject(self._dc, self._font(*font, size))
         if self._first_font is None:
             self._first_font = previous
 
@@ -181,29 +194,90 @@ class GdiText:
     def _units(text: str) -> int:
         return len(text.encode("utf-16-le")) // 2  # GDI counts UTF-16 units, so a letter outside the BMP counts twice
 
-    def measure(self, text: str, face: str, size: int) -> tuple[int, int]:
+    def _extent(self, text: str) -> tuple[int, int]:
         from ctypes import wintypes
 
-        self._use(face, size)
         extent = wintypes.SIZE()
         self._gdi.GetTextExtentPoint32W(self._dc, text, self._units(text), ctypes.byref(extent))
         return int(extent.cx), int(extent.cy)
 
-    def coverage(self, text: str, face: str, size: int) -> np.ndarray:
-        key = (text, face, size)
+    def _has(self, text: str, unknown: bool) -> list[bool]:
+        """Letter by letter, whether the selected font itself has it (a letter outside the BMP: both its halves). Where GDI cannot
+        say, every letter is `unknown`."""
+        count = self._units(text)
+        indices = (ctypes.c_ushort * count)()
+        if self._gdi.GetGlyphIndicesW(self._dc, text, count, indices, GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR:
+            return [unknown] * len(text)
+        found, unit = [], 0
+        for letter in text:
+            width = 2 if ord(letter) > 0xFFFF else 1
+            found.append(all(indices[unit + i] != MISSING for i in range(width)))
+            unit += width
+        return found
+
+    def _ascent_descent(self) -> tuple[int, int]:
+        from leafpeek.platform.win._own_windows import TEXTMETRICW
+
+        metrics = TEXTMETRICW()
+        self._gdi.GetTextMetricsW(self._dc, ctypes.byref(metrics))
+        return int(metrics.tmAscent), int(metrics.tmDescent)
+
+    def runs(self, text: str, font: tuple[str, int], size: int) -> list[tuple[str, tuple[str, int]]]:
+        """The text cut into runs, each with the font it is drawn from (`drawing.runs`)."""
+        if not text:
+            return []
+        self._use(font, size)
+        in_main = self._has(text, unknown=True)  # not known: left with the font, as before
+        if all(in_main):
+            return [(text, font)]
+        self._use(SYMBOL, size)
+        # not known: the fallback is taken to lack them, so they stay with the main font rather than move to a font not known to have them
+        return [(letters, SYMBOL if fallback else font) for letters, fallback in drawing.runs(text, in_main, self._has(text, unknown=False))]
+
+    def _layout(self, text: str, font: tuple[str, int], size: int) -> tuple[int, int, tuple]:
+        key = (text, *font, size)
+        found = self._layouts.get(key)
+        if found is not None:
+            return found
+        pieces = self.runs(text, font, size)
+        if len(pieces) <= 1 and (not pieces or pieces[0][1] == font):
+            self._use(font, size)
+            found = (*self._extent(text), ())
+        else:
+            measured = []
+            for letters, used in pieces:
+                self._use(used, size)
+                measured.append((letters, used, self._extent(letters)[0], *self._ascent_descent()))
+            baseline, below = max(m[3] for m in measured), max(m[4] for m in measured)
+            placed, x = [], 0
+            for letters, used, width, ascent, _ in measured:
+                placed.append((letters, used, x, baseline - ascent))
+                x += width
+            found = (x, baseline + below, tuple(placed))
+        if len(self._layouts) >= self.KEPT:
+            self._layouts.clear()
+        self._layouts[key] = found
+        return found
+
+    def measure(self, text: str, font: tuple[str, int], size: int) -> tuple[int, int]:
+        width, height, _ = self._layout(text, font, size)
+        return width, height
+
+    def coverage(self, text: str, font: tuple[str, int], size: int) -> np.ndarray:
+        key = (text, *font, size)
         if key in self._kept:
             return self._kept[key]
-        width, height = self.measure(text, face, size)
+        width, height, placed = self._layout(text, font, size)
         if width <= 0 or height <= 0:
             return np.zeros((max(height, 0), max(width, 0)), np.uint8)
         surface = Surface(self._gdi, self._structures, width, height)
         try:
             surface.pixels[...] = 0
-            font = self._fonts[(face, size)]
-            self._gdi.SelectObject(surface.dc, font)
             self._gdi.SetTextColor(surface.dc, 0x00FFFFFF)
             self._gdi.SetBkMode(surface.dc, TRANSPARENT)
-            self._gdi.TextOutW(surface.dc, 0, 0, text, self._units(text))
+            for letters, used, x, y in placed or ((text, font, 0, 0),):
+                self._gdi.SelectObject(surface.dc, self._font(*used, size))
+                self._gdi.TextOutW(surface.dc, x, y, letters, self._units(letters))
             found = surface.pixels[..., :3].max(axis=2).copy()
         finally:
             surface.close()
@@ -221,8 +295,34 @@ class GdiText:
             self._gdi.DeleteObject(font)
         self._fonts.clear()
         self._kept.clear()
+        self._layouts.clear()
         self._gdi.DeleteDC(self._dc)
         self._dc = None
+
+
+def _memory_text() -> GdiText:
+    from leafpeek.platform.win import _own_windows
+
+    return GdiText(_own_windows.gdi32(), _own_windows.structures())  # a drawing context in memory: no window
+
+
+def text_widths(texts) -> list[float]:
+    """Each (text, face, weight, size)'s width as GDI measures it at one screen pixel per pixel of the game's picture."""
+    text = _memory_text()
+    try:
+        return [float(text.measure(words, drawing.font_for(face, weight), drawing.font_pixels(size, 1.0))[0])
+                for words, face, weight, size in texts]
+    finally:
+        text.close()
+
+
+def sample_picture(shapes, size: tuple[int, int], scale: float) -> np.ndarray:
+    """The shapes drawn by `drawing.picture` with GDI's text, in memory, no window."""
+    text = _memory_text()
+    try:
+        return drawing.picture(list(shapes), size, scale, text.measure, text.coverage)
+    finally:
+        text.close()
 
 
 class _Layer:
@@ -267,6 +367,8 @@ def _quietly(write: Callable[..., None], *arguments: Any) -> None:
 
 
 class WinCanvas(Canvas):
+    KEPT = 2000  # measures kept, by text, size in screen pixels, face and weight
+
     def __init__(self, system: System | None = None) -> None:
         self._sys = system or windows_system()
         self._own: set[int] = set()
@@ -280,6 +382,7 @@ class WinCanvas(Canvas):
         self._area: Rect | None = None
         self._visible = False
         self._closed = False
+        self._measures: dict[tuple[str, int, str, int], int] = {}
         self._instance = self._sys.kernel.GetModuleHandleW(None)
         self._register()
         try:
@@ -356,8 +459,8 @@ class WinCanvas(Canvas):
             try:
                 area = window.screen
                 self._area, self._shapes = area, shapes
-                self._scale = area.width / window.drawing.width if window.drawing.width else 1.0
-                self._redraw(self._drawing, area, tuple(s for s in shapes if isinstance(s, (Box, Line, Text))), drawing.picture)
+                self._scale = canvas_scale(window)
+                self._redraw(self._drawing, area, tuple(s for s in shapes if isinstance(s, DRAWING)), drawing.picture)
                 self._redraw(self._controls, area, tuple(s for s in shapes if isinstance(s, (Button, Dialog))), self._controls_picture)
                 self._stack(window.id, area)
                 if not self._visible:
@@ -366,6 +469,19 @@ class WinCanvas(Canvas):
                     self._visible = True
             finally:
                 self._reference = None  # the game's handle is kept: refused at every later call too
+
+    def measure(self, text: str, size: float, face: str, weight: int, scale: float) -> float:
+        """GDI's width of the text in the font drawn at `size × scale` screen pixels (rounded, as drawn), over `scale`. The width
+        is kept in screen pixels, so a kept one serves every scale that rounds to the same font."""
+        pixels = drawing.font_pixels(size, scale)
+        key = (text, pixels, face, weight)
+        width = self._measures.get(key)
+        if width is None:
+            if len(self._measures) >= self.KEPT:
+                self._measures.clear()
+            width = self.text.measure(text, drawing.font_for(face, weight), pixels)[0]
+            self._measures[key] = width
+        return width / scale
 
     def _controls_picture(self, shapes, size, scale, measure, coverage, into=None, area=None):
         return drawing.controls(shapes, size, scale, measure, coverage, DRAG_FLOOR if self._drag.active else 0, into, area)
