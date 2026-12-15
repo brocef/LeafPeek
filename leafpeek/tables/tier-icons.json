@@ -13,10 +13,10 @@
              "kinds_seen": ["Gloves Attack", "Shoes Speed"]},
   "intermediate": {"fingerprint": "3cb8aa807af1b781", "sold_fingerprint": "810d59d04c8da053",
                    "from": "tests/fixtures/windows/shop-covers/row-1-reads.png (Windows; Shoes Speed Scroll: Intermediate)",
-                   "kinds_seen": ["Bottomwear DEF", "Bottomwear MP", "Cape LUK", "Claw Attack", "Gloves Attack", "Gloves Crit. Rate", "Hat Accuracy", "One-Handed Blunt Weapon Attack", "Overall Armor DEF", "Overall Armor DEX", "Pet Equip Jump", "Pet Equip Speed", "Shoes Speed", "Topwear HP"]},
+                   "kinds_seen": ["Bottomwear DEF", "Bottomwear MP", "Cape LUK", "Claw Attack", "Gloves Attack", "Gloves Crit. Rate", "Hat Accuracy", "Pet Equip Jump", "Pet Equip Speed", "Shoes Speed", "Topwear HP"]},
   "greater": {"fingerprint": "300c00f90de4636f", "sold_fingerprint": "de6374fdd91c0a77",
               "from": "tests/fixtures/windows/shop-covers/row-2-hand-over-price-end.png (Windows; Shoes Evasion Scroll: Greater)",
-              "kinds_seen": ["Bottomwear MP", "Bow Attack", "Claw Attack", "Earring Crit. Damage", "Earring Evasion", "Earring LUK", "Gloves Accuracy", "Hat Accuracy", "Overall Armor DEX", "Overall Armor STR", "Polearm Attack", "Shoes Evasion", "Shoes Speed", "Spear Attack"]},
+              "kinds_seen": ["Bottomwear MP", "Bow Attack", "Claw Attack", "Earring Crit. Damage", "Earring Evasion", "Earring LUK", "Gloves Accuracy", "Hat Accuracy", "Overall Armor DEX", "Polearm Attack", "Shoes Evasion", "Shoes Speed", "Spear Attack"]},
   "chaos": {"fingerprint": "89475af393cad2ab", "sold_fingerprint": "19c229d4f69c9e11",
             "from": "capture-20261208-123008 (Mac), row 6 (Shoes Speed Scroll: Chaos)",
             "kinds_seen": ["Cape Accuracy", "Dagger Attack", "Gloves Crit. Rate", "Shield Accuracy", "Shoes Speed", "Topwear DEF"]}

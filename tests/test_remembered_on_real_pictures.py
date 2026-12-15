@@ -6,8 +6,9 @@ shop's rows and scroll bar, and the inventory's tabs and slots, never a title, a
 crops.json says where each comes from, what the Windows session read in it, and which picture of the same shop or inventory
 came before it. Each crop is pasted at its region into a black window of its panel's size and read with the `windows` font
 set, so the title and the seller are None: the weak case of spec decision 3, common on Windows (the scroll bar is unread in 7
-of the 14 shop pictures too). Rows 1, 2, 4 and 6 of t5 to t9 are never read on Windows even uncovered: a limit of the reader,
-not of the rule. The expected results are those of the Windows session's simulation of the revised rule."""
+of the 14 shop pictures too). The expected results are those of the Windows session's simulation of the revised rule, except
+that rows 1, 2, 4 and 6 of t5 to t9 and the shortened scroll rows of 184020, 184227, 184236 and 184311, unread then, are now
+read by their tier's picture (the scroll-icon item, 2026-12-14), so t8 and t9 keep rows 2 and 4 from t5 to t7 as well."""
 
 from __future__ import annotations
 
@@ -90,7 +91,7 @@ def test_each_crop_reads_as_on_windows(crop):
 
 
 KEPT = [  # the Windows session's simulation of the revised rule: before, after, kept wholly, kept for their count only
-    *[(f"ps-{a}.png", f"ps-{b}.png", [3], []) for a in ("t5", "t6", "t7") for b in ("t8", "t9")],
+    *[(f"ps-{a}.png", f"ps-{b}.png", [2, 3, 4], []) for a in ("t5", "t6", "t7") for b in ("t8", "t9")],
     ("inv-t4.png", "inv-t5.png", [19, 24, 25], []),
     ("inv-t4.png", "inv-t6.png", [19, 24, 25], [20]),
     ("inv-t9.png", "inv-t8.png", [20, 25], [15]),  # backwards in time: t9 was taken before t8's pointer moved

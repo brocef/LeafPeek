@@ -31,7 +31,7 @@ the Mac or in the repository; the Windows-only checks are step 8, a separate ite
    - `shown_anywhere(shown, icon=None)`: as now when the text is whole or one name fits; when several fit and `icon` is given,
      `_by_tier(shown[:-3], icon)`; its item as now.
    Tests, new `tests/test_tier_icons.py` (criteria 1 and 5): the four crops, sizes, fingerprints, the four computed sold
-   fingerprints pinned as observed literals, the Intermediate and Chaos sold ones also on committed rows
+   fingerprints pinned as literals, the Intermediate and Chaos sold ones also on committed rows
    (`tests/fixtures/windows/row-pet-equip-speed-scroll-intermediate-sold.png`, step 2's Chaos row), the rule giving the sold
    row's colours from `FOR_SALE`, `from` and `about` present, a changed crop (a copy of the folder and table in `tmp_path`,
    `TIER_ICONS` monkeypatched) raising; `shown_anywhere` for each tier's icon and sold icon, an unknown icon, no icon,
@@ -62,6 +62,10 @@ the Mac or in the repository; the Windows-only checks are step 8, a separate ite
      name `shown_anywhere` gives for that slot's fingerprint is None or Greater, and one placement per cover read whole gives
      None or the Greater row; the shop-covers `CROPS` read as before with their own picture, and with each tier's give the same
      name and ID. Criterion 9 is the rest of `ROWS`, unchanged.
+   - the covered Windows crops of `tests/fixtures/windows/covered` (found by the full suite): 22 rows of 9 crops now read;
+     `crops.json` (readings, `not_read`, `kept`, `kept_against_a_made_up_clear_before`, the same-shop pairs) and `KEPT` in
+     `tests/test_remembered_on_real_pictures.py` are updated, and four of those rows, one per tier, are checked in
+     `tests/test_tier_icons.py` (`WINDOWS_ROWS`).
    Done when they pass, and the criterion 2 tests fail with this step's change undone.
 
 4. **The Market Analyzer stores a newly named row** (criterion 4). In `tests/test_tier_icons.py`: read a window holding
@@ -73,7 +77,7 @@ the Mac or in the repository; the Windows-only checks are step 8, a separate ite
 5. **Timing (optional).** Time `player_shop.read_window` on a window of six crops from step 2, 200 times, before and after step 3,
    in a scratch script; put the two means in the implement round. No test.
 
-6. **Records** (Documentation Sync below), then `.venv\Scripts\pytest`, `.venv\Scripts\leafpeek check-rules leafpeek/` (exit 0)
+6. **Records** (Documentation Sync below), then the test suite, `leafpeek check-rules leafpeek/` (exit 0)
    and `tcw validate` (0 errors).
 
 7. **Audit of every scroll's picture: done, 2026-12-14, with the owner's approval.** A scratch script downloaded
@@ -85,8 +89,8 @@ the Mac or in the repository; the Windows-only checks are step 8, a separate ite
 8. **Waiting for Windows: a separate item.** `tcw work new` under the Market Analyzer, blocked by this item and blocking
    nothing: a Windows session (no owner needed; the recordings are on the Windows PC) commits `dropped-rows.json`, the 45
    measured rows (recording, frame, row, shown text, fingerprint, expected name; no pixels), an `owner_data` test reading each
-   from its frame (spec criterion 3), and Windows crops of shortened Chaos and Lesser rows (report-item-20261213-184020 row 4,
-   report-item-20261213-184227 row 3) and of the 450,000 "Overall Armor DEX Scroll:..." row, read with the `windows` font set.
+   from its frame (spec criterion 3), and Windows crops of a sold Lesser and a sold Greater row (so the two sold icons pinned only as
+   literals are checked on real pixels), and of the 450,000 "Overall Armor DEX Scroll:..." row, read with the `windows` font set.
 
 ## Documentation Sync
 
@@ -99,7 +103,7 @@ the Mac or in the repository; the Windows-only checks are step 8, a separate ite
 - **docs/items.md**: the sentence on equipment scrolls (line 13) and its list's step 3: left out of `pictures.json` because every
   scroll of a tier shares one picture; a new section, "The pictures of the scroll tiers", on `tier-icons`.
 - **Capabilities** (TCW): `docs/capabilities/reading/player-shops` description (a shortened name of several scrolls of one kind
-  is read when the icon shows its tier) and Gaps (a covered icon, a sold Chaos icon never seen, an icon changed by a game
+  is read when the icon shows its tier) and Gaps (a covered icon, an icon changed by a game
   update, other shortened names still unread). Taxonomy: no change.
 
 ## Verification

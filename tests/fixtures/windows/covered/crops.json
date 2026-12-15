@@ -1,5 +1,5 @@
 {
- "about": "Covered rows and slots from the owner's Windows pictures, for the Debugger's remembered parts (work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state, plan step 6). Each crop is a lossless PNG at the interface's own size (the pictures are at scale 2 and were halved by leafpeek.engine.analysis.interface at the area the core gave), cut at `region` of the panel's window. `source` is in the data folder, never in the repository. `reading` is the crop pasted at `region` into a black window of the panel's size and read with the 'windows' font set; it is the same as the whole picture's reading for rows, slots and the bar's three fields (title and seller are then None, the weak case of spec decision 3, and are never written here). Row and slot numbers count from 1. `not_read`: places read as None (covered; or a slot neither empty nor named: slots 11, 12, 18, 29 and 30 are never named on Windows; or player-shop rows 1, 2, 4 and 6 of t5 to t9, which Windows does not read even uncovered, as t5 and t6 show). `before`: the same shop or inventory in another picture; `kept` is what the revised rule (spec decisions 2 to 4: shifts that compare nothing are no match, inventory shifts by whole grid rows only, a key field None on either side is no difference, an entry field None on either side is no difference) keeps against it with the key as these crops give it (title and seller None, the bar's three fields as read): places not read here and read there. `kept_count_only`: places read here with a count None that `before` fills. `refused` names the condition that refused. `kept_against_a_made_up_clear_before`: the same rule against a 'before' made from this crop's own reading, each place not read filled with a made-up row and the same bar fields; no real picture of these shops has those rows read. `pairs_same_shop_in_time_order`: every earlier-to-later pair of one shop or of the inventory. `pairs_other_shops`: every pair of two different shops; the rule refuses all of them.",
+ "about": "Covered rows and slots from the owner's Windows pictures, for the Debugger's remembered parts (work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state, plan step 6). Each crop is a lossless PNG at the interface's own size (the pictures are at scale 2 and were halved by leafpeek.engine.analysis.interface at the area the core gave), cut at `region` of the panel's window. `source` is in the data folder, never in the repository. `reading` is the crop pasted at `region` into a black window of the panel's size and read with the 'windows' font set; it is the same as the whole picture's reading for rows, slots and the bar's three fields (title and seller are then None, the weak case of spec decision 3, and are never written here). Row and slot numbers count from 1. `not_read`: places read as None (covered; or a slot neither empty nor named: slots 11, 12, 18, 29 and 30 are never named on Windows; ; player-shop rows 1, 2, 4 and 6 of t5 to t9, and the shortened scroll rows of 184020, 184227, 184236 and 184311, were not read before the scroll-icon item named a shortened scroll row by its tier's picture, 2026-12-14, and are read now). `before`: the same shop or inventory in another picture; `kept` is what the revised rule (spec decisions 2 to 4: shifts that compare nothing are no match, inventory shifts by whole grid rows only, a key field None on either side is no difference, an entry field None on either side is no difference) keeps against it with the key as these crops give it (title and seller None, the bar's three fields as read): places not read here and read there. `kept_count_only`: places read here with a count None that `before` fills. `refused` names the condition that refused. `kept_against_a_made_up_clear_before`: the same rule against a 'before' made from this crop's own reading, each place not read filled with a made-up row and the same bar fields; no real picture of these shops has those rows read. `pairs_same_shop_in_time_order`: every earlier-to-later pair of one shop or of the inventory. `pairs_other_shops`: every pair of two different shops; the rule refuses all of them.",
  "font_set": "windows",
  "time_order": [
   "t1",
@@ -3952,8 +3952,36 @@
    },
    "reading": {
     "rows": [
-     null,
-     null,
+     {
+      "name": "Overall Armor STR Scroll: Intermediate",
+      "id": 2040505,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 410000,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "One-Handed Axe Attack Scroll: Intermediate",
+      "id": 2043101,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 90000,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
      {
       "name": "Shield Accuracy Scroll: Intermediate",
       "id": 2040905,
@@ -3969,7 +3997,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Chaos",
+      "id": 2043203,
+      "category": "Use",
+      "count": 2,
+      "per_bundle": 1,
+      "price": 35000,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
      {
       "name": "Shield Accuracy Scroll: Chaos",
       "id": 2040907,
@@ -3985,26 +4027,30 @@
        36
       ]
      },
-     null
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Greater",
+      "id": 2043202,
+      "category": "Use",
+      "count": 8,
+      "per_bundle": 1,
+      "price": 9700,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
     ],
     "first_row_visible": true,
     "last_row_visible": false,
     "scroll_position": 0
    },
-   "not_read": [
-    1,
-    2,
-    4,
-    6
-   ],
+   "not_read": [],
    "painted": [],
    "before": null,
-   "kept_against_a_made_up_clear_before": [
-    1,
-    2,
-    4,
-    6
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-t6.png",
@@ -4019,8 +4065,36 @@
    },
    "reading": {
     "rows": [
-     null,
-     null,
+     {
+      "name": "Overall Armor STR Scroll: Intermediate",
+      "id": 2040505,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 410000,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "One-Handed Axe Attack Scroll: Intermediate",
+      "id": 2043101,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 90000,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
      {
       "name": "Shield Accuracy Scroll: Intermediate",
       "id": 2040905,
@@ -4036,7 +4110,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Chaos",
+      "id": 2043203,
+      "category": "Use",
+      "count": 2,
+      "per_bundle": 1,
+      "price": 35000,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
      {
       "name": "Shield Accuracy Scroll: Chaos",
       "id": 2040907,
@@ -4052,28 +4140,32 @@
        36
       ]
      },
-     null
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Greater",
+      "id": 2043202,
+      "category": "Use",
+      "count": 8,
+      "per_bundle": 1,
+      "price": 9700,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
     ],
     "first_row_visible": true,
     "last_row_visible": false,
     "scroll_position": 0
    },
-   "not_read": [
-    1,
-    2,
-    4,
-    6
-   ],
+   "not_read": [],
    "painted": [],
    "before": "ps-t5.png",
    "kept": [],
    "kept_count_only": [],
-   "kept_against_a_made_up_clear_before": [
-    1,
-    2,
-    4,
-    6
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-t7.png",
@@ -4088,8 +4180,36 @@
    },
    "reading": {
     "rows": [
-     null,
-     null,
+     {
+      "name": "Overall Armor STR Scroll: Intermediate",
+      "id": 2040505,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 410000,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
+     {
+      "name": "One-Handed Axe Attack Scroll: Intermediate",
+      "id": 2043101,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 90000,
+      "sold": false,
+      "place": [
+       5,
+       196,
+       199,
+       36
+      ]
+     },
      {
       "name": "Shield Accuracy Scroll: Intermediate",
       "id": 2040905,
@@ -4105,7 +4225,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Chaos",
+      "id": 2043203,
+      "category": "Use",
+      "count": 2,
+      "per_bundle": 1,
+      "price": 35000,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
      {
       "name": "Shield Accuracy Scroll: Chaos",
       "id": 2040907,
@@ -4121,28 +4255,32 @@
        36
       ]
      },
-     null
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Greater",
+      "id": 2043202,
+      "category": "Use",
+      "count": 8,
+      "per_bundle": 1,
+      "price": 9700,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
     ],
     "first_row_visible": null,
     "last_row_visible": null,
     "scroll_position": null
    },
-   "not_read": [
-    1,
-    2,
-    4,
-    6
-   ],
+   "not_read": [],
    "painted": [],
    "before": "ps-t6.png",
    "kept": [],
    "kept_count_only": [],
-   "kept_against_a_made_up_clear_before": [
-    1,
-    2,
-    4,
-    6
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-t8.png",
@@ -4157,7 +4295,21 @@
    },
    "reading": {
     "rows": [
-     null,
+     {
+      "name": "Overall Armor STR Scroll: Intermediate",
+      "id": 2040505,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 410000,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
      null,
      null,
      null,
@@ -4176,31 +4328,43 @@
        36
       ]
      },
-     null
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Greater",
+      "id": 2043202,
+      "category": "Use",
+      "count": 8,
+      "per_bundle": 1,
+      "price": 9700,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
     ],
     "first_row_visible": true,
     "last_row_visible": false,
     "scroll_position": 0
    },
    "not_read": [
-    1,
     2,
     3,
-    4,
-    6
+    4
    ],
    "painted": [],
    "before": "ps-t7.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": [],
    "kept_against_a_made_up_clear_before": [
-    1,
     2,
     3,
-    4,
-    6
+    4
    ]
   },
   {
@@ -4216,7 +4380,21 @@
    },
    "reading": {
     "rows": [
-     null,
+     {
+      "name": "Overall Armor STR Scroll: Intermediate",
+      "id": 2040505,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 410000,
+      "sold": false,
+      "place": [
+       5,
+       156,
+       199,
+       36
+      ]
+     },
      null,
      null,
      null,
@@ -4235,31 +4413,43 @@
        36
       ]
      },
-     null
+     {
+      "name": "One-Handed Blunt Weapon Attack Scroll: Greater",
+      "id": 2043202,
+      "category": "Use",
+      "count": 8,
+      "per_bundle": 1,
+      "price": 9700,
+      "sold": false,
+      "place": [
+       5,
+       356,
+       199,
+       36
+      ]
+     }
     ],
     "first_row_visible": null,
     "last_row_visible": null,
     "scroll_position": null
    },
    "not_read": [
-    1,
     2,
     3,
-    4,
-    6
+    4
    ],
    "painted": [],
    "before": "ps-t7.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": [],
    "kept_against_a_made_up_clear_before": [
-    1,
     2,
     3,
-    4,
-    6
+    4
    ]
   },
   {
@@ -4480,7 +4670,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "Earring Crit. Damage Scroll: Chaos",
+      "id": 2040319,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 249999,
+      "sold": false,
+      "place": [
+       5,
+       276,
+       199,
+       36
+      ]
+     },
      {
       "name": "Opal",
       "id": 4020104,
@@ -4516,14 +4720,10 @@
     "last_row_visible": null,
     "scroll_position": null
    },
-   "not_read": [
-    4
-   ],
+   "not_read": [],
    "painted": [],
    "before": null,
-   "kept_against_a_made_up_clear_before": [
-    4
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-184209.png",
@@ -4635,7 +4835,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "Overall Armor LUK Scroll: Lesser",
+      "id": null,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 100000,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
      {
       "name": "Earring Evasion Scroll: Greater",
       "id": 2040322,
@@ -4651,7 +4865,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "Wand Magic Attack Scroll: Greater",
+      "id": 2043702,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 60000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
      {
       "name": "Golden Mole",
       "id": 1422007,
@@ -4672,16 +4900,10 @@
     "last_row_visible": null,
     "scroll_position": null
    },
-   "not_read": [
-    3,
-    5
-   ],
+   "not_read": [],
    "painted": [],
    "before": null,
-   "kept_against_a_made_up_clear_before": [
-    3,
-    5
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-184236.png",
@@ -4726,7 +4948,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "Overall Armor LUK Scroll: Lesser",
+      "id": null,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 100000,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
      {
       "name": "Earring Evasion Scroll: Greater",
       "id": 2040322,
@@ -4742,7 +4978,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "Wand Magic Attack Scroll: Greater",
+      "id": 2043702,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 60000,
+      "sold": false,
+      "place": [
+       5,
+       316,
+       199,
+       36
+      ]
+     },
      {
       "name": "Golden Mole",
       "id": 1422007,
@@ -4763,18 +5013,12 @@
     "last_row_visible": null,
     "scroll_position": null
    },
-   "not_read": [
-    3,
-    5
-   ],
+   "not_read": [],
    "painted": [],
    "before": "ps-184227.png",
    "kept": [],
    "kept_count_only": [],
-   "kept_against_a_made_up_clear_before": [
-    3,
-    5
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-184311.png",
@@ -4819,7 +5063,21 @@
        36
       ]
      },
-     null,
+     {
+      "name": "Earring Crit. Damage Scroll: Greater",
+      "id": 2040318,
+      "category": "Use",
+      "count": 1,
+      "per_bundle": 1,
+      "price": 59999,
+      "sold": false,
+      "place": [
+       5,
+       236,
+       199,
+       36
+      ]
+     },
      {
       "name": "Bottomwear MP Scroll: Intermediate",
       "id": 2040609,
@@ -4870,14 +5128,10 @@
     "last_row_visible": null,
     "scroll_position": null
    },
-   "not_read": [
-    3
-   ],
+   "not_read": [],
    "painted": [],
    "before": null,
-   "kept_against_a_made_up_clear_before": [
-    3
-   ]
+   "kept_against_a_made_up_clear_before": []
   },
   {
    "crop": "ps-184541.png",
@@ -5117,7 +5371,9 @@
    "before": "ps-t5.png",
    "after": "ps-t8.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": []
   },
@@ -5125,7 +5381,9 @@
    "before": "ps-t5.png",
    "after": "ps-t9.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": []
   },
@@ -5139,7 +5397,9 @@
    "before": "ps-t6.png",
    "after": "ps-t8.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": []
   },
@@ -5147,7 +5407,9 @@
    "before": "ps-t6.png",
    "after": "ps-t9.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": []
   },
@@ -5155,7 +5417,9 @@
    "before": "ps-t7.png",
    "after": "ps-t8.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": []
   },
@@ -5163,7 +5427,9 @@
    "before": "ps-t7.png",
    "after": "ps-t9.png",
    "kept": [
-    3
+    2,
+    3,
+    4
    ],
    "kept_count_only": []
   },
