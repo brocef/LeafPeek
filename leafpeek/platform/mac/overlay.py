@@ -1,14 +1,20 @@
-"""The see-through window over the game on Mac (design section 12.8). Use it on the main thread only."""
+"""The see-through window over the game on Mac (design section 12.8). Use it on the main thread only.
+
+Shapes are AppKit paths at `scale` points per pixel of the game's picture, not rounded: AppKit smooths their edges itself. Where a
+new shape has a pixel grid of its own on Windows (a thicker or dashed line, a dashed box), its path runs along the same pixels
+here, so both canvases draw the same geometry (canvases item, spec "The Mac canvas")."""
 
 from __future__ import annotations
 
+import math
 import os
 import time
 
 import AppKit
 import objc
 
-from leafpeek.overlay import Box, Button, Dialog, Line, Text
+from leafpeek import look
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
 from leafpeek.platform.base import Canvas, GameWindow, canvas_scale
 from leafpeek.platform.mac import windows
 
@@ -18,17 +24,146 @@ def _colour(text: str, alpha: float = 1.0):
     return AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(red, green, blue, alpha)
 
 
-def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
-    """Draws a box, line or text, at `s` screen units per pixel of the game's picture, moved by (dx, dy) in those pixels."""
-    if isinstance(shape, Text):
-        attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
-                      AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour("#000000", 0.65),
-                      AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
-        text = AppKit.NSString.stringWithString_(shape.text)
-        left = (shape.x + dx) * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
-        text.drawAtPoint_withAttributes_((left, (shape.y + dy) * s), attributes)
+WEIGHTS = {"regular": "NSFontWeightRegular", "medium": "NSFontWeightMedium", "semibold": "NSFontWeightSemibold",
+           "bold": "NSFontWeightBold"}
+
+
+def font(face: str, weight: int, points: float):
+    """`system`: the system font with equal-width digits; `mono`: the fixed-width system font, each at the named weight. Letters
+    missing from it come from macOS's own fallback."""
+    named = getattr(AppKit, WEIGHTS[look.weight_name(weight)])
+    if face == "system":
+        return AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(points, named)
+    return AppKit.NSFont.monospacedSystemFontOfSize_weight_(points, named)
+
+
+def measure(text: str, face: str, weight: int, points: float) -> float:
+    """The width AppKit draws `text` at, in points."""
+    return AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font(face, weight, points)}).width
+
+
+def _whole(length: float) -> int:
+    return max(1, math.floor(length + 0.5))  # as Windows rounds a line's width: halves up, at least 1
+
+
+def _stroke(path, shape: Box | Line, s: float) -> None:
+    """Strokes a thicker or dashed line's path: one point wide without a thickness; dashes counted from the path's start, so a
+    whole pixel along it is on or off as on Windows (each pixel's middle lies on the path, so the pattern is moved half a pixel)."""
+    path.setLineWidth_(1.0 if shape.thickness is None else shape.thickness * s)
+    if shape.dash:
+        dash = shape.dash * s
+        path.setLineDash_count_phase_([dash, dash], 2, 0.5)
+    _colour(shape.colour, shape.opacity).set()
+    path.stroke()
+
+
+def _centre(shape: Box | Line, s: float) -> float:
+    """Where a thicker or dashed line runs, from a pixel's edge: through the middle of a pixel when its width in whole pixels is
+    odd, along the pixels' edges when even, as Windows lays its squares (`drawing._laid`)."""
+    width = 1 if shape.thickness is None else _whole(shape.thickness * s)
+    return 0.5 if width % 2 else 0.0
+
+
+def _rounded_path(left: float, top: float, width: float, height: float, large: float, small: float):
+    """A rectangle with `large` corners at the top-left and bottom-right, `small` at the other two, built from its top edge clockwise."""
+    right, bottom = left + width, top + height
+    path = AppKit.NSBezierPath.bezierPath()
+    path.moveToPoint_((left + large, top))
+    for corner, towards, radius in (((right, top), (right, bottom), small), ((right, bottom), (left, bottom), large),
+                                    ((left, bottom), (left, top), small), ((left, top), (right, top), large)):
+        if radius > 0:
+            path.appendBezierPathWithArcFromPoint_toPoint_radius_(corner, towards, radius)
+        else:
+            path.lineToPoint_(corner)
+    path.closePath()
+    return path
+
+
+def _surface(shape: RoundedBox, s: float, dx: float, dy: float) -> None:
+    """Its fill, then its border inside its edge: the border's path lies half its width inside, with radii less that half."""
+    left, top, width, height = (shape.x + dx) * s, (shape.y + dy) * s, shape.width * s, shape.height * s
+    if width <= 0 or height <= 0:
         return
-    _colour(shape.colour).set()
+    most = min(width, height) / 2
+    large, small = min(shape.large * s, most), min(shape.small * s, most)
+    if shape.fill is not None and shape.opacity > 0:
+        _colour(shape.fill, shape.opacity).set()
+        _rounded_path(left, top, width, height, large, small).fill()
+    if shape.border is not None and shape.border_width > 0 and shape.border_opacity > 0:
+        border = min(shape.border_width * s, most)
+        half = border / 2
+        path = _rounded_path(left + half, top + half, width - border, height - border, max(large - half, 0), max(small - half, 0))
+        path.setLineWidth_(border)
+        _colour(shape.border, shape.border_opacity).set()
+        path.stroke()
+
+
+def _dot(shape: Dot, s: float, dx: float, dy: float) -> None:
+    x, y, radius = (shape.x + dx) * s, (shape.y + dy) * s, shape.diameter * s / 2
+    if radius <= 0 or shape.opacity <= 0:
+        return
+    if shape.fill is not None:
+        _colour(shape.fill, shape.opacity).set()
+        AppKit.NSBezierPath.bezierPathWithOvalInRect_(((x - radius, y - radius), (2 * radius, 2 * radius))).fill()
+    if shape.ring is not None and shape.ring_width > 0:
+        width = min(shape.ring_width * s, radius)
+        inner = radius - width / 2
+        path = AppKit.NSBezierPath.bezierPathWithOvalInRect_(((x - inner, y - inner), (2 * inner, 2 * inner)))
+        path.setLineWidth_(width)
+        _colour(shape.ring, shape.opacity).set()
+        path.stroke()
+
+
+def _text(shape: Text, s: float, dx: float, dy: float) -> None:
+    """Its letters in its face and weight, on its backing unless it is not `backed`. With a `line`, the backing fills the line and
+    the letters' ascent and descent are centred in it."""
+    used = font(shape.face, shape.weight, shape.size * s)
+    backing = (_colour(shape.background, shape.opacity) if shape.background else _colour("#000000", 0.65 * shape.opacity)) if shape.backed else None
+    attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour, shape.opacity), AppKit.NSFontAttributeName: used}
+    if backing is not None and shape.line <= 0:
+        attributes[AppKit.NSBackgroundColorAttributeName] = backing
+    text = AppKit.NSString.stringWithString_(shape.text)
+    width = text.sizeWithAttributes_(attributes).width
+    left, top = (shape.x + dx) * s - (width if shape.right else 0), (shape.y + dy) * s
+    if shape.line > 0:
+        line = shape.line * s
+        if backing is not None:
+            backing.set()
+            AppKit.NSBezierPath.fillRect_(((left, top), (width, line)))
+        top += (line - (used.ascender() - used.descender())) / 2
+    text.drawAtPoint_withAttributes_((left, top), attributes)
+
+
+def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
+    """Draws a box, line, text, surface or dot, at `s` screen units per pixel of the game's picture, moved by (dx, dy) in those pixels."""
+    if isinstance(shape, Text):
+        if shape.face == "mono" and shape.weight == 500 and shape.backed and shape.line <= 0 and shape.opacity == 1:
+            _today_text(shape, s, dx, dy)
+        else:
+            _text(shape, s, dx, dy)
+        return
+    if isinstance(shape, RoundedBox):
+        _surface(shape, s, dx, dy)
+        return
+    if isinstance(shape, Dot):
+        _dot(shape, s, dx, dy)
+        return
+    if shape.thickness is not None or shape.dash:
+        offset = _centre(shape, s)
+        path = AppKit.NSBezierPath.bezierPath()
+        if isinstance(shape, Box):  # from its top-left corner, clockwise, along the pixels Windows' outline lies on
+            left, top = (shape.x + dx) * s + offset, (shape.y + dy) * s + offset
+            right, bottom = left + shape.width * s, top + shape.height * s
+            path.moveToPoint_((left, top))
+            for corner in ((right, top), (right, bottom), (left, bottom)):
+                path.lineToPoint_(corner)
+            path.closePath()
+        else:
+            path.moveToPoint_(((shape.x1 + dx) * s + offset, (shape.y1 + dy) * s + offset))
+            path.lineToPoint_(((shape.x2 + dx) * s + offset, (shape.y2 + dy) * s + offset))
+        _stroke(path, shape, s)
+        return
+    _colour(shape.colour, shape.opacity).set()
     path = AppKit.NSBezierPath.bezierPath()
     if isinstance(shape, Box):
         path.appendBezierPathWithRect_((((shape.x + dx) * s - 0.5, (shape.y + dy) * s - 0.5), (shape.width * s + 1, shape.height * s + 1)))
@@ -36,6 +171,16 @@ def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
         path.moveToPoint_(((shape.x1 + dx) * s, (shape.y1 + dy) * s))
         path.lineToPoint_(((shape.x2 + dx) * s, (shape.y2 + dy) * s))
     path.stroke()
+
+
+def _today_text(shape: Text, s: float, dx: float, dy: float) -> None:
+    """A text as it was always drawn: fixed-width, medium, on its backing."""
+    attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
+                  AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour("#000000", 0.65),
+                  AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
+    text = AppKit.NSString.stringWithString_(shape.text)
+    left = (shape.x + dx) * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
+    text.drawAtPoint_withAttributes_((left, (shape.y + dy) * s), attributes)
 
 
 class OverlayView(AppKit.NSView):
@@ -81,6 +226,11 @@ class ButtonView(AppKit.NSView):
             self.held.dragged((now.x - self.pressed_at.x) / self.scale, (self.pressed_at.y - now.y) / self.scale, done)
 
     def drawRect_(self, _) -> None:
+        """Its background, border and text; or, with `drawn`, those shapes moved to its own corner (cut to it by its window) alone."""
+        if self.button is not None and self.button.drawn:
+            for shape in self.button.drawn:
+                _draw(shape, self.scale, -self.button.x, -self.button.y)
+            return
         area = self.bounds()
         _colour("#202830", 0.85).set()
         AppKit.NSRectFill(area)
@@ -89,7 +239,7 @@ class ButtonView(AppKit.NSView):
         if self.button is None:
             return
         attributes = {AppKit.NSForegroundColorAttributeName: _colour("#ffffff"),
-                      AppKit.NSFontAttributeName: AppKit.NSFont.systemFontOfSize_weight_(self.button.size * self.scale, AppKit.NSFontWeightMedium)}
+                      AppKit.NSFontAttributeName: font(self.button.face, self.button.weight, self.button.size * self.scale)}
         text = AppKit.NSString.stringWithString_(self.button.text)
         size = text.sizeWithAttributes_(attributes)
         if not self.button.detail:
@@ -128,11 +278,12 @@ class DialogView(AppKit.NSView):
         pass
 
     def drawRect_(self, _) -> None:
-        area = self.bounds()
-        _colour("#202830", 0.92).set()
-        AppKit.NSRectFill(area)
-        _colour("#a0b0c0").set()
-        AppKit.NSFrameRect(area)
+        if self.dialog is None or self.dialog.framed:
+            area = self.bounds()
+            _colour("#202830", 0.92).set()
+            AppKit.NSRectFill(area)
+            _colour("#a0b0c0").set()
+            AppKit.NSFrameRect(area)
         if self.dialog is None:
             return
         for shape in self.dialog.contents:
@@ -161,6 +312,8 @@ SMOOTH = 0.03  # seconds between two pictures of the overlay while something is 
 
 
 class MacCanvas(Canvas):
+    KEPT = 2000  # measures kept, by text, size in points, face and weight
+
     def __init__(self) -> None:
         self._app = AppKit.NSApplication.sharedApplication()
         self._app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)  # no icon in the Dock, and never active
@@ -169,6 +322,19 @@ class MacCanvas(Canvas):
         self._buttons: list = []  # a small window for each button, so that all other clicks go to the game
         self._dialog = None  # the settings window's own window, made when first needed
         self._dialog_buttons: list = []  # and one for each of its buttons, above it
+        self._measures: dict[tuple[str, float, str, int], float] = {}
+
+    def measure(self, text: str, size: float, face: str, weight: int, scale: float) -> float:
+        """AppKit's width of the text at `size × scale` points, over `scale`. Kept in points, so a kept width serves every scale
+        with the same font size."""
+        key = (text, size * scale, face, weight)
+        width = self._measures.get(key)
+        if width is None:
+            if len(self._measures) >= self.KEPT:
+                self._measures.clear()
+            width = measure(text, face, weight, size * scale)
+            self._measures[key] = width
+        return width / scale
 
     def show(self, window: GameWindow, shapes) -> None:
         info = windows.window_info(window.id)
