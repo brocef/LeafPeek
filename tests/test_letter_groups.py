@@ -3,8 +3,8 @@ compared with `tests/fixtures/letter_groups_expected.json`.
 
 The file was written from the code just before the two tools' copies of `_words` and `_groupings` became one shared module
 (`leafpeek/tools/letter_groups.py`), so this test says the move changed no result. Its letters are drawn here, not taken from
-the template files, so that a change of a template never changes it. Every result is kept as placements and counts, never as
-ink, and every exception as its type and message.
+the template files, so that a change of a template never changes it. Every result is kept as placements, counts and short digests,
+never as ink, and every exception as its type and message.
 
 To write the file again after a change meant to alter results: `LEAFPEEK_WRITE_EXPECTED=1 pytest tests/test_letter_groups.py`
 (the test then writes it, inside the tests' guarded run, and is skipped), and read the difference before committing it.
@@ -12,6 +12,7 @@ To write the file again after a change meant to alter results: `LEAFPEEK_WRITE_E
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from collections.abc import Callable
@@ -67,8 +68,9 @@ def outcome(call: Callable[[], Any]) -> Any:
         return {"raised": [type(refusal).__name__, str(refusal)]}
 
 
-def counted(ink: np.ndarray) -> list[int]:
-    return [int(ink.shape[0]), int(ink.shape[1]), int(ink.sum())]
+def counted(ink: np.ndarray) -> list[Any]:
+    """An ink's height, width and count of inked pixels, and the start of a digest of its pixels: exact, and short."""
+    return [int(ink.shape[0]), int(ink.shape[1]), int(ink.sum()), hashlib.sha1(np.packbits(ink).tobytes()).hexdigest()[:12]]
 
 
 def known_of(text: str) -> dict[str, np.ndarray]:

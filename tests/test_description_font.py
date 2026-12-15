@@ -181,7 +181,7 @@ def test_a_line_with_two_touching_letters_is_taken_with_the_pair_as_one_entry():
     ink = touching(ATTACK, TT)
     known = known_from(ATTACK.replace("A", "").replace("k", ""))  # A and k new, t known
     assert df._fits(ink, ATTACK, known) is None  # Attack has one piece fewer than its letters: "touching letters" today
-    outcome = df._settle(Line(ink, (ATTACK,), "Attack"), known)
+    outcome = df._settle(Line(ink, (ATTACK,), "Attack"), known, pairs=True)
     assert outcome[0] == ATTACK
     attack = outcome[1][2]
     assert [c for c, _, _ in attack] == ["A", "tt", "a", "c", "k"]
@@ -212,6 +212,53 @@ def test_a_line_single_letters_fit_never_tries_a_pair():
     ink = drawn("Ore")
     known = known_from("re")
     assert [[c for c, _, _ in placed] for placed in df._settled(ink, df.columns(ink), "Ore", known)] == [["O", "r", "e"]]
+
+
+# Lines that a pair lets in come after everything learned without them, and may not change it (found by the spec review of
+# 2026-12-14). Made-up letters, and every name taken as one of the item table.
+
+
+def made_up(*pieces: str) -> np.ndarray:
+    """A line of made-up blocks, 1 column apart: each named piece a block of its own ink (4 columns wide for those named
+    with two capitals, so they can stand for a pair wider than its letters)."""
+    order = ["x", "y", "z", "B", "q", "XA", "P2", "D", "W", "XF", "C"]
+    found = []
+    for name in pieces:
+        code, width = order.index(name) + 1, 4 if name in ("XA", "XF") else 2
+        block = np.zeros((5, width), bool)
+        for row in range(5):
+            block[row, (code >> row) % width] = True
+        block[0, :] = True
+        block[4, code % width] = True
+        if code % 3 == 0:
+            block[2, :] = True
+        found += [block, np.zeros((5, 1), bool)]
+    return np.concatenate(found[:-1], axis=1)
+
+
+def test_a_line_a_pair_lets_in_never_stops_a_run_that_learns_without_it(monkeypatch):
+    """A wrongly named line that fits only with a pair, whose b disagrees with another line's: the run learns what it
+    learned before, and the line is set aside, saying why."""
+    monkeypatch.setattr(df.items, "known", lambda name: True)
+    lines = [Line(made_up("x", "y"), ("xy",), "L1"), Line(made_up("x", "z"), ("xz",), "L2"),
+             Line(made_up("B", "q"), ("bq",), "L3"), Line(made_up("XA", "P2"), ("xab",), "wrongly named")]
+    letters, report = df.learn(lines)
+    assert sorted(letters) == [" ", "x"]
+    assert letters == df.learn(lines[:3])[0]
+    assert outcomes(report)["wrongly named"].startswith("touching letters (taken with two letters as one entry, it disagrees")
+    assert outcomes(report)["L3"] == "taken: bq"
+
+
+def test_a_line_a_pair_lets_in_may_teach_more_when_it_changes_nothing_learned_without_it(monkeypatch):
+    """With a pair line's d agreed, a line two names fitted is now taken: more is learned, nothing learned before changes."""
+    monkeypatch.setattr(df.items, "known", lambda name: True)
+    lines = [Line(made_up("x", "y"), ("xy",), "L1"), Line(made_up("x", "z"), ("xz",), "L2"), Line(made_up("D", "W"), ("dw",), "L4"),
+             Line(made_up("XF", "D"), ("xfd",), "pair"), Line(made_up("C", "D"), ("cd", "dc"), "S")]
+    without, report_without = df.learn([line for line in lines if line.label != "pair"])
+    assert outcomes(report_without)["S"] == "several fit"
+    letters, report = df.learn(lines)
+    assert outcomes(report)["S"] == "taken: cd" and "d" in letters
+    assert all(letters[c] == entry for c, entry in without.items() if c != " ")
 
 
 def test_the_command_says_which_pair_it_learned(templates, tmp_path, capsys):

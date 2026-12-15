@@ -179,14 +179,15 @@ def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray], pairs: bo
     return found
 
 
-def _settle(line: Line, known: Mapping[str, np.ndarray]) -> tuple[str, list[list[Placed]]] | str:
-    """The name the line shows and how its letters lie, or why it cannot be taken (yet)."""
+def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False) -> tuple[str, list[list[Placed]]] | str:
+    """The name the line shows and how its letters lie, or why it cannot be taken (yet). With `pairs`, when no candidate fits
+    with single letters, two letters of a word may touch: a line single letters fit is settled the same either way."""
     names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
     if not names:
         return "not in the table"
     fits = {name: _fits(line.ink, name, known) for name in names}
     fitting = {name: found for name, found in fits.items() if found}
-    if not fitting:  # only then may two letters touch: a line single letters fit is settled as before
+    if not fitting and pairs:
         fitting = {name: found for name in names if (found := _fits(line.ink, name, known, pairs=True))}
     if not fitting:
         return "touching letters" if all(found is None for found in fits.values()) else "none fits"
@@ -196,19 +197,55 @@ def _settle(line: Line, known: Mapping[str, np.ndarray]) -> tuple[str, list[list
     return (name, found[0]) if len(found) == 1 else "several fit"
 
 
+Taken = dict[int, tuple[str, list[list[Placed]]]]
+WITH_PAIRS_DISAGREES = "touching letters (taken with two letters as one entry, it disagrees with the other lines: {})"
+
+
 def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None,
           notes: list[str] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
     """The letters the lines teach, as a bold14 letters file (with the space as a letter " "), and what became of each line
     ("taken: NAME" or why not), in order. `letters` are inks known before; `notes`, when given, gets what the report should
-    say about the spacing. Raises `Clash` when the lines disagree."""
+    say about the spacing. Raises `Clash` when the lines disagree.
+
+    The lines are learned first with single letters only. Then the lines left may take two touching letters as one entry
+    (the tt of Attack), and what they teach is kept only when it leaves everything learned without them as it was: no
+    disagreement, and every letter's ink and spacing (and the space's width) the same. Otherwise the lines taken that way
+    are set aside, and the rest is written as learned without them. (A letter no gap placed, and a space no word gap
+    settled, have spacing chosen only for want of one; a gap shown by the new lines may settle it.)"""
     known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
-    taken: dict[int, tuple[str, list[list[Placed]]]] = {}
+    taken: Taken = {}
     why: dict[int, str] = {}
+    _rounds(lines, known, taken, why, pairs=False)
+    said: list[str] = []
+    written, placed = _written(lines, taken, known, said)
+    if len(taken) < len(lines):
+        known_more, taken_more, why_more, said_more = dict(known), dict(taken), dict(why), []
+        try:
+            _rounds(lines, known_more, taken_more, why_more, pairs=True)
+            more, _ = _written(lines, taken_more, known_more, said_more)
+            changed = sorted(c for c, entry in written.items()
+                             if entry["rows"] != more[c]["rows"] or c in placed and entry != more[c])
+            if changed:
+                raise Clash(f"it changes {', '.join(map(repr, changed))}")
+        except Clash as clash:
+            for i in set(taken_more) - set(taken):
+                why[i] = WITH_PAIRS_DISAGREES.format(clash)
+        else:
+            written, taken, why, said = more, taken_more, why_more, said_more
+    if notes is not None:
+        notes += said
+    report = [(line.label, f"taken: {taken[i][0]}" if i in taken else why[i]) for i, line in enumerate(lines)]
+    return written, report
+
+
+def _rounds(lines: Sequence[Line], known: dict[str, np.ndarray], taken: Taken, why: dict[int, str], pairs: bool) -> None:
+    """Settles the lines not taken yet, and learns what the taken lines agree on, again until nothing more is taken or
+    learned. Raises `Clash` when the lines disagree."""
     while True:
         before = (len(taken), len(known))
         for i, line in enumerate(lines):
             if i not in taken:
-                outcome = _settle(line, known)
+                outcome = _settle(line, known, pairs)
                 if isinstance(outcome, str):
                     why[i] = outcome
                 else:
@@ -217,14 +254,20 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
         known.update(_agreed(lines, taken, known))
         if (len(taken), len(known)) == before:
             break
+
+
+def _written(lines: Sequence[Line], taken: Taken, known: Mapping[str, np.ndarray], notes: list[str]) -> tuple[dict[str, dict], set[str]]:
+    """The letters file of what was learned, with the spacing solved from the taken lines' gaps; and the entries whose spacing
+    a gap placed (the space among them when a word gap settled its width). Raises `Clash`."""
     observed, spaces = _gaps(lines, taken, known)
+    said = len(notes)
     befores, afters, width = spacing(observed, spaces, notes)
+    placed = {c for pair in [*observed, *spaces] for c in pair} | ({" "} if len(notes) == said and spaces else set())
     written = {c: {"rows": ["".join("#" if p else "." for p in row) for row in ink], "before": befores.get(c, 0),
                    "after": afters.get(c, 0)} for c, ink in sorted(known.items())}
     if written:
         written[" "] = {"rows": [""] * descriptions.NAME_HEIGHT, "before": 0, "after": width}
-    report = [(line.label, f"taken: {taken[i][0]}" if i in taken else why[i]) for i, line in enumerate(lines)]
-    return written, report
+    return written, placed
 
 
 def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
