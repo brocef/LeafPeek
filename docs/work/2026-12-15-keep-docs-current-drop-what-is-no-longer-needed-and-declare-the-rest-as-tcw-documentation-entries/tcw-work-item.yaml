@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Keep docs/ current: drop what is no longer needed and declare the rest as
   TCW documentation entries'
-stage: review
+stage: completed
 priority: medium
 effort: low
 complexity: low
