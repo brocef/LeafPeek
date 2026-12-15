@@ -23,7 +23,9 @@ Changes `tests/test_shop_covers.py` only.
   after the last "s" of the price reads it; a black outline touching the last dot reads it; a cover whose own ink-coloured column is a single pixel in row 8, three columns
   after the last dot, reads "Gold Moon Sh..." (criterion 2).
 
-Done when: the new report test and the two new read assertions fail on today's code, and everything else in the file
+Done when: the new report test, and two of the four new read assertions (a plain block right after the last dot, and
+right after the price's last "s"), fail on today's code (the touching outline and the dot-shaped column three columns
+after the last dot already read today), and everything else in the file
 passes (run the file).
 
 ## Step 2: the rule (green)
@@ -44,13 +46,15 @@ Done when: `tests/test_shop_covers.py` and `tests/test_player_shop.py` pass.
 
 Changes `tests/test_shop_covers.py` only.
 
-- `real_covers` gains the three description pieces (name-line rows), pasted from the column; price lines take the price-line
+- `real_covers` gains the three description pieces (name-line rows), pasted from the column and cut at the line's end
+  (`TEXT_WIDTH`) when pasted at column 152 or later; price lines take the price-line
   rows of the same pieces. Measure the sweep's time; if it grows past about 25 seconds a font set, paste the pieces only at
   every other column for names (prices at every column), and say so in the implement round.
 - Add `test_the_hand_right_after_a_shortened_name_never_gives_a_wrong_line` (criterion 4): the sweep's names that the game
   shortens (`shortened(...) != text`), each hand form at every column from 6 before the first dot of the "..." to 3 after the
   last, at every height from -31 to 10. Each reading is None, the drawn text, or a name `shown_anywhere` maps to the same
-  item. It also checks that some placements read (not everything refused). Reuse the `_text` cache the sweep uses (move it
+  item. It also checks that some placements read (not everything refused). Budget: about 25 seconds a font set; past that,
+  take heights every 2 rows and say so in the implement round. Reuse the `_text` cache the sweep uses (move it
   into a fixture both tests use).
 - After writing each sweep, break the rule on purpose (in a scratch copy: make the second try accept any text) and see the
   new sweep go red, then restore.
