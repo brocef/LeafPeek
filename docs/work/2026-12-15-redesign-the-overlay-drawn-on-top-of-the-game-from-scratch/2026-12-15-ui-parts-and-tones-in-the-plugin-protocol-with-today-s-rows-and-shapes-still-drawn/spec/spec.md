@@ -513,3 +513,21 @@ Round 1 (NOT DONE). Every finding accepted.
 | Conflict | Web spec's "pages of 50" against a small view | Plugin-paged tables (`id`, `total`, `offset`) and a `page` message; comments on the web-app and Market Analyzer web items | "The parts", decision 13 |
 | Separate | Last good shapes kept on a refusal; newer overlay with older host | Named in Risks; one-line comment on part C (the overlay) | Risks |
 | Separate | View size at the new limits never measured | A plan step in implement, before the limits are fixed | "Limits", plan step 3 |
+
+## Final check answers, 2026-12-15
+
+The last review round (after 3d82b77) found four small gaps. They are settled here and take precedence over earlier text.
+
+- **What the limit measurement uses.** The worst case: every letter limit filled with characters outside the basic range
+  (which `json.dumps` writes as 12-byte escapes), and every id at its longest. Ids count toward the 50,000 letters. Both the
+  plugin's message and the view are measured. A plugin message that is too long or is not JSON is refused like any other,
+  and the plugin's `problem` says "the drawing was too long" or "the drawing was not readable", with LeafPeek's version.
+- **Rounding numbers with a fraction.** Rounding works on the shortest decimal form of the number, as JSON writes it
+  (`Decimal(repr(x))` in Python; the number's own text in JavaScript), half away from zero. `formats.json` gains 2.675 at 2
+  decimals → 2.68, prices 1.5 → 2 and 2.5 → 3, and −2.5 → −3.
+- **Reversed ranges.** A chart's `clip` or a `band` triple whose low is above its high is refused by the host; the lenient
+  reader treats it as missing.
+- **Redrawing.** After an `input` or a `page`, the kit sends a new drawing, as it does after a `click`.
+- **Also named:** `tests/test_debugger.py:329-345` (reads shapes; `box` becomes an outline) and `tests/test_host_process.py:72`
+  and `:245` (read `row["parts"]`) are rewritten with the other readers. A refusal's reason stays until a drawing is
+  accepted or the plugin is started again.

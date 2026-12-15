@@ -193,3 +193,14 @@ What the tests cannot check, for the owner's QA (the QA plan comment):
   `docs/plugins.md` hold the contract its TypeScript reader must pass, and that letters are code points.
 - Tell part 4 (by a comment, at implement) that the overlay's button windows must stay at 30 in all, pagers included,
   that `read` is the reader to draw from, and that it draws marks.
+
+## Final check additions, 2026-12-15
+
+These follow the spec's "Final check answers" and belong to the steps named.
+
+- Step 1: the kit calls `_send_drawing()` after `input` and `page`, as after `click`. Rounding uses `Decimal(repr(x))` with
+  `ROUND_HALF_UP`; add the fractional cases to `formats.json`. Reversed `clip` and `band` go in `refused.json` and
+  `display.json`.
+- Step 3: the measurement uses the worst case the spec names, measures the plugin's message and the view, and counts ids as
+  letters. A message that is too long or not JSON sets the plugin's `problem`. Rewrite `tests/test_debugger.py:329-345` and
+  `tests/test_host_process.py:72` and `:245` with the other readers.
