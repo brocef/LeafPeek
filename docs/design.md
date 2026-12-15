@@ -1539,6 +1539,18 @@ tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or b
 item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
 
+**UI parts in the protocol** (decided 2026-12-15, the overlay redesign's part 3). The `draw` message's `panel` holds UI
+parts and its shapes are `outline`, `label` and `line`, each naming a tone, not a colour (`docs/plugins.md`, "UI parts",
+has every field). The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
+holds only the new ones, turning LeafPeek's own colours into tones and keeping any other; converted rows and labels carry
+`mark: "none"`, so an old plugin looks as before apart from colour. Inside a drawing the host is strict: it refuses a
+drawing it cannot check whole, keeps the last good one, and puts the reason in the plugin's `problem` by place and with
+LeafPeek's version ("panel 2, table, row 14, cell 3: a price below 0 (LeafPeek 0.2.0)"), never quoting the plugin's text,
+which may have been read from the game. Displays read leniently instead (`leafpeek.host.ui_parts.read`), and the shared
+cases in `tests/ui_parts/` hold both sides to one reading. Long tables are paged by the plugin (a `page` message asks for
+another page), so the view holds only what is shown; an `input` message carries what a player typed; `hello` tells a
+plugin LeafPeek's version. The limits were measured so a drawing at all of them stays under the 1 MB message limit.
+
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws below the description what it would
 cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean
@@ -1771,7 +1783,7 @@ belongs in an extension.
 
 ### 12.8 Drawing on top of the game
 
-`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a dark see-through backing, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
+`leafpeek.Overlay(draw).run()` shows boxes, lines, text and buttons over the game's window. Text is on a dark see-through backing, or on a backing of a colour the program chooses (`Text.background`), drawn solid; a plugin can send it too (`docs/plugins.md`). Plugins send `Outline` and `Label` (and `Line`) with tones instead of `Box` and `Text` with colours; the host turns both into the same shapes, and the overlay gives each tone its colour from the shared look (12.5, "UI parts in the protocol"). `draw()` returns shapes (`leafpeek/overlay.py`) placed in pixels of the game's picture, and is called
 several times a second on the program's main thread. The window follows the game, stays above it when it is clicked, lies below any other program's window that covers it, lets clicks through, except on its buttons and settings window, never takes the keyboard or becomes active,
 and is not in LeafPeek's own pictures, which are of the game's window alone. The host (12.5) uses it for what plugins draw; `engine.state.areas()` says where each value is read. The host also saves recordings of level-ups, deaths and unreadable levels
 (`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).

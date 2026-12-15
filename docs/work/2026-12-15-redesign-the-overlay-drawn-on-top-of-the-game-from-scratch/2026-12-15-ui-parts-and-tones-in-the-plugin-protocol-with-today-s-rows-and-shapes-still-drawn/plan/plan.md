@@ -66,8 +66,10 @@ This is the riskiest step: the view's form changes. Its tests are written first,
 - **Changes:** `leafpeek/host/plugins.py`:
   - `Drawing` keeps `shapes` and `panel` as checked JSON (tuples of dicts), converted from old forms;
     `Drawing.to_json()` returns them as they are;
-  - the limits become the spec's, as measured: `MOST_DRAWN` 2,000 for shapes only, a new `MOST_PANEL` 5,000 for panel
-    entries, `MOST_LETTERS` 50,000, `MOST_POINTS` 10,000 (series points, band triples and spark numbers), `MOST_IDS`
+  - the limits become the spec's, as measured (implement found the first proposal over 1 MB and lowered it: 1,500 panel
+    entries, 20,000 letters and 4,000 points; see the spec's "Limits"): `MOST_DRAWN` 2,000 for shapes only, a new
+    `MOST_PANEL` 1,500 for panel entries, `MOST_LETTERS` 20,000, `MOST_POINTS` 4,000 (series points, band triples and
+    spark numbers), `MOST_IDS`
     200; `MOST_BUTTONS` 30 counted in row buttons only; `LONGEST_BUTTON` 40 for row, value and input buttons and
     choices;
   - `hello` gains `"leafpeek": leafpeek.__version__`;

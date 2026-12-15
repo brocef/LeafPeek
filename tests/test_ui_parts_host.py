@@ -395,3 +395,22 @@ def test_each_limit_is_reached_but_not_passed(what):
     bridge.Drawing.of(_at(LIMITS[what], 0)[what]())
     with pytest.raises(bridge.Wrong, match=f"too much to draw: more than {LIMITS[what]:,} {what}"):
         bridge.Drawing.of(_at(LIMITS[what], 1)[what]())
+
+
+# --------------------------------------------------------------------------------------------- docs/plugins.md (criterion 10)
+
+
+def test_docs_show_the_kill_counter_both_ways_as_the_tests_run_it():
+    docs = (Path(__file__).parents[1] / "docs" / "plugins.md").read_text(encoding="utf-8")
+    for name in ("parts_example", "kill_counter_rows"):
+        assert f"```python\n{(PLUGINS / name / 'main.py').read_text(encoding='utf-8')}```" in docs, name
+        assert (PLUGINS / name / "plugin.yaml").read_text(encoding="utf-8") in docs, name
+    example = docs[docs.index('```json\n{"type": "draw"') + len("```json\n"):]
+    bridge.Drawing.of(json.loads(example[:example.index("```")]))
+    for name in ("Pairs", "Stat", "Progress", "Notice", "Table", "TableRow", "Cell", "Section", "Chart", "Series", "Band", "Reference",
+                 "TimeRange", "Chips", "Choice", "Input", "Outline", "Label", "TONES"):
+        assert f"`{name}`" in docs, name
+    for word in (*ui_parts.PARTS, *ui_parts.SHAPES, *look.TONES, *ui_parts.MARKS, *ui_parts.VALUE_FIELDS):
+        assert f"`{word}`" in docs, word
+    for most in (bridge.MOST_DRAWN, bridge.MOST_PANEL, bridge.MOST_POINTS, bridge.MOST_LETTERS, bridge.MOST_IDS, bridge.MOST_BUTTONS):
+        assert f"| {most:,}" in docs, most

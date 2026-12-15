@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+name: ui-part
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/tone
+- leafpeek.taxonomy/look

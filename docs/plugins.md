@@ -42,7 +42,51 @@ settings:                        # optional: what the player can change (below)
 `title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why.
 
-`main.py`:
+`main.py`, drawn with UI parts and tones:
+
+```python
+from leafpeek.plugin import Button, Cell, Input, Notice, Outline, Plugin, Row, Stat, Table
+
+plugin, kills, shown = Plugin(), [], {"first": 0, "note": ""}
+
+@plugin.on("exp_received")
+def gained(event):
+    kills.append(event.data["amount"])
+
+def reset():
+    kills.clear()
+    shown["first"] = 0
+
+@plugin.draw                     # several times a second
+def draw(state):
+    place = state.areas.get("exp_text")
+    recent = sum(kills[-plugin.settings["kills_counted"]:])
+    newest = kills[::-1][shown["first"]:shown["first"] + 5]     # the page of the table shown now
+    return [Stat("Kills", Cell(number=len(kills), note=f"{recent:,} EXP from the last ones"), tone="good"),
+            Row(Button("Reset", reset), tone="bad"),
+            Table(["Kill", "EXP"], [[len(kills) - shown["first"] - n, amount] for n, amount in enumerate(newest)], title="Latest kills",
+                  id="latest", total=len(kills), offset=shown["first"], page=lambda first: shown.update(first=min(first, len(kills)))),
+            Input("note", "Save", lambda text: shown.update(note=text), placeholder="A note for this session"),
+            Notice(f"Note: {shown['note']}" if shown["note"] else "Gain some EXP to count kills."),
+            *([Outline(place.x, place.y, place.width, place.height, tone="good")] if place else [])]
+
+plugin.run()
+```
+
+- **UI parts** are the plugin's panel: a stat, a row of buttons, a table, a box to type in and a notice here; the next section
+  lists them all. The host decides where the panel goes, and the player can move it. A part names a **tone** (what a state
+  means, such as `good` or `bad`), never a colour: LeafPeek gives every tone its colour, and a symbol beside it, from its
+  shared look (`leafpeek.look`, docs/look.md), so green means the same in every plugin.
+- **Actions.** A button's action is called when it is clicked, an `Input`'s with the text typed, and a paged `Table`'s `page`
+  with the row the player asked to start from; after each, the plugin draws again. No two things that can be clicked, typed in
+  or paged may share an id (a button's id is its text unless given), and a plugin can have 30 buttons in rows.
+- **`Outline`, `Label` and `Line`** are placed on the game's picture, in its pixels, with a tone. A `Label` with
+  `style="chip"` is filled with its tone's colour. A shape may name a colour the game itself uses (`colour=`, and a chip's
+  `background=`) instead of a tone, never both.
+- `plugin.leafpeek_version` is the version of LeafPeek running it, so a plugin can leave out a part an older LeafPeek
+  does not know.
+
+The same plugin as it was written before UI parts, with rows and `Box`, still works unchanged:
 
 ```python
 from leafpeek.plugin import Box, Button, Plugin, Row
@@ -63,8 +107,11 @@ def draw(state):
 plugin.run()
 ```
 
-- **Rows** are the plugin's panel. The host decides where it goes, and the player can move it. No two buttons of a plugin may have the same text, and it can have 30.
-- **`Box`, `Line` and `Text`** are placed on the game's picture, in its pixels. A `Text` can have a `background`, a colour drawn solid behind it, instead of the usual dark see-through one; a missing or `null` background is the dark one.
+- **Rows** (`Row(...)`, with an optional `colour`) are drawn monospaced, so columns padded with spaces line up. LeafPeek
+  turns their colours into tones where it can (`#ff5050` is `bad`, the yellow default `neutral`, the greens `good`) and keeps
+  any other colour as it is. `Row(..., tone=, mark=, mono=)` is the typed row part instead; it takes no `colour`.
+- **`Box` and `Text`** are drawn as an `Outline` and a `Label`, their colours turned into tones in the same way. A `Text`
+  can have a `background`, a colour drawn solid behind it; it is then a chip in its own two colours.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 - `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
@@ -75,6 +122,109 @@ plugin.run()
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+
+## UI parts
+
+What a plugin's panel and drawings may hold. The Python kit (`leafpeek.plugin`) makes each of them, and checks its fields
+when it is made, so a mistake raises where it is made; a plugin in another language sends the JSON described here (see
+"In another language"). The overlay and the web pages draw them; until LeafPeek's new overlay and web app arrive, today's
+draw rows and shapes only, show any other part as the line "Needs a newer LeafPeek", and draw no symbols.
+
+**Tones** (`TONES` in the kit):
+
+| Field | Values | Default | Rule |
+|---|---|---|---|
+| `tone` | `good`, `bad`, `warning`, `unknown`, `remembered`, `info`, `neutral` | `neutral` (a notice: `info`) | the colour comes from LeafPeek's shared look |
+| `strength` | 0 to 3 | 3 | only with `good` or `bad`; 0 is drawn neutral |
+| `mark` | `auto`, `down` (▼), `up` (▲), `none` | `auto` | `auto` is the tone's own symbol (✓ ✕ ! ?; none for `info`, `neutral` and `remembered`) |
+
+A mark is a field of every value, `row`, chart series and `label`, so colour is never the only sign. `down` and `up` are for
+prices against the usual one: ▼ with `good`, ▲ with `bad`. `remembered` (something read before, not now) has no symbol: show
+its age with a `time` value. Outlines and lines have no mark; put a `label` beside one that needs more than colour.
+
+**Numbers.** Every number in a part must be finite and within ±9,007,199,254,740,991 (±(2^53 − 1)), the largest whole
+numbers that JavaScript and Python's floats hold exactly. `true` and `false` are never numbers. Shapes keep their own rule:
+places and sizes at most 20,000 pixels from 0.
+
+**Values** (`Cell` in the kit; a plain `str` is text and an `int` or `float` a number) are what a table cell, a pair's right
+side or a stat's figure holds. In JSON a value is a string or an object:
+
+| Field | What |
+|---|---|
+| `text` | text |
+| `number`, `decimals` | a number with thousands separators and 0 to 3 decimals (0) |
+| `price`, `approx` | mesos, at least 0, in a short form where space is tight (744K, 1.38M) and exact on hover; `approx` puts `~` before it |
+| `price_range` | `[low, high]` mesos, 0 ≤ low ≤ high: "744K – 1.38M"; `approx` applies |
+| `time`, `time_form` | a moment as UTC seconds since 1970; `clock` (the default: date and time in the player's time zone) or `age` ("53 s ago") |
+| `button` | `{"text", "id"}`: a button; a click sends the `id` (in the kit, `Button(text, action, id=None)`) |
+| `spark` | 2 to 200 numbers, evenly spaced: a small line chart; `text` with it describes it |
+| `unit`, `note` | short text after the figure; a second line under it |
+| `tone`, `strength`, `mark`, `chip` | the value's tone; `chip: true` fills it with the tone's colour |
+| `hint` | text shown on hover |
+
+A value holds at most one of `text`, `number`, `price`, `price_range`, `time` and `button`, and at least one of them or a
+`spark`. Numbers and prices are written in English (United States) style, rounded half away from zero: 999,499 mesos is
+999K, 999,500 is 1.00M, 1,225,000 is 1.23M. `tests/ui_parts/formats.json` holds the cases.
+
+**Parts.** Each is a JSON object with a `type`, and may have a `tone` (optional fields in brackets):
+
+| `type` | Kit | Fields |
+|---|---|---|
+| `row` | `Row` | `pieces`: `{"text"}` or `{"button", "id"}`; [`mono`]: monospaced; [`mark`] |
+| `pairs` | `Pairs` | `pairs`: `{"label", "value"}` lines, values right-aligned |
+| `stat` | `Stat` | `label`, `value` (its `unit` and `note` show under the figure) |
+| `progress` | `Progress` | `label`, `fraction` (0 to 1, or `null` when not known), [`text`] |
+| `notice` | `Notice` | `text` |
+| `table` | `Table`, `TableRow` | [`title`]; `columns` (1 to 12 titles); `rows`: `{"cells", [id], [detail], [tone]}`; [`sort`]: `{"column", "descending"}`, the column counted from 0; [`empty`]: shown when there are no rows; [`id`, `total`, `offset`]: paging |
+| `section` | `Section` | `title`, `parts`, [`folded`] |
+| `chart` | `Chart`, `Series`, `Band`, `Reference`, `TimeRange` | [`title`], [`kind`]: `price` or `number`, [`unit`], `series`, [`band`], [`references`], [`ranges`], [`range`], [`end`], [`empty`], [`clip`] |
+| `chips` | `Chips`, `Choice` | `choices`: `{"id", "text", [count]}`; [`chosen`]: an id |
+| `input` | `Input` | `id`, `button` (its text), [`placeholder`], [`value`] |
+
+- **Table rows** have one value per column. A row with an `id` sends a click with it; its `detail` is parts shown under it
+  when clicked (on the web; the overlay shows no details).
+- **Paged tables.** The plugin pages a long table, so that only the rows shown travel: a paged table has an `id`, `total` (rows
+  in all) and `offset` (where the rows sent start), with `offset` plus the rows sent at most `total`. A display shows a pager
+  ("51–100 of 1,240"), and asking for another page sends the plugin a `page` message with the wanted offset; the plugin
+  draws that page. Send it sorted, since a display does not sort a part of a table; an unpaged table is sorted by the display.
+- **Charts.** A series is `{"name", "points": [[time, value], …], [style]: "line" or "dots", [tone], [mark]}`; a `band` (a
+  shaded usual range) `{"name", "points": [[time, low, high], …]}`; a reference (a level line) `{"name", "value", [tone]}`;
+  a range (a choice of time span) `{"text", "seconds"}`, with `null` seconds for all of it, counted back from `end`.
+  `clip`, `{[low], [high]}`, limits the value axis, so one mistyped price does not flatten the rest. Choosing a range
+  sends nothing.
+- **Chips** send an ordinary click with the chosen id (the kit calls `Chips`' action with it). An **input**'s button, or
+  Enter, sends an `input` message with the text; the overlay never draws an input, since that needs the keyboard.
+- **Nesting.** Parts hold parts only in a `section` and in a table row's `detail`, at most 3 levels deep.
+
+**Shapes on the game** (optional fields in brackets, defaults in round brackets):
+
+| Shape | Kit | Fields |
+|---|---|---|
+| `outline` | `Outline` | `x`, `y`, `width`, `height`, [`tone`], [`thickness`]: 1 or 2 (1), [`colour`] |
+| `label` | `Label` | `x`, `y`, `text`, [`tone`], [`strength`], [`mark`], [`style`]: `plain` or `chip` (`plain`), [`size`] (12), [`anchor`]: `top-left`, `top-right`, `bottom-left` or `bottom-right` (`top-left`), [`colour`], [`background`] (a chip's only) |
+| `line` | `Line` | `x1`, `y1`, `x2`, `y2`, [`tone`], [`thickness`], [`colour`] |
+
+`box` and `text`, the shapes from before, are still taken and drawn as an `outline` and a `label`.
+
+**Limits.** A drawing beyond one is refused whole (see "In another language"):
+
+| Limit | Value | What counts |
+|---|---|---|
+| shapes | 2,000 | shapes |
+| panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges |
+| chart points | 4,000 | each series point, each band's point and each spark number |
+| letters | 20,000 | every text and id in the drawing, shapes and panel together |
+| ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
+| buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
+| one text | 500 letters | every text but a button's |
+| button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
+
+They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and
+every id at its longest, is 992,282 bytes, under the 1 MB a message may be, and LeafPeek checks it in about 16 ms. Higher
+limits went over 1 MB. Send large parts only when they are asked for, and page long tables.
+
+A **letter** is one Unicode code point, as Python's `len` counts. In JavaScript count `[...text].length`, not `.length`, which
+counts a letter outside the basic range (such as most emoji) twice.
 
 ## NumPy's threads
 
@@ -211,8 +361,8 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
   message may, rarely, quote the value it failed on. The bundled plugins write nothing to their logs but such tracebacks. LeafPeek never
   sends a log anywhere; it stays on the computer (or in the player's folder on a server).
 
-The core does the same: when a plugin draws something that cannot be drawn, the core's log names the fault and the kind of value (`a
-text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
+The core does the same: when a plugin draws something that cannot be drawn, its problem line and the core's log name the place and
+the kind of value (`panel 2, notice: text is a list, not text`), never the value itself. LeafPeek cannot check what another author's plugin writes; it can only ask.
 
 ## In another language
 
@@ -221,19 +371,39 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 
 | From the host | Holds |
 |---|---|
-| `hello` | `protocol` (1), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
+| `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
 | `state` | `time`, `values`, `areas`, `scale`, `text_size` |
-| `click` | `id` of a button |
+| `click` | `id` of a button, a value's button, a table row or a chip |
+| `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
+| `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
 | `goodbye` | nothing; save and end within 2 seconds |
 
 A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before.
 The host ignores a `collect` message (a collection task's capture or recording, or a `report` of something LeafPeek failed to read) from any plugin but LeafPeek's own Development plugin (docs/recordings.md, "Collection tasks" and "Reports"), and says so once in the core's log. `data` is optional, and can be any JSON value:
 
 ```json
-{"type": "draw", "shapes": [{"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "colour": "#00ff00"},
-                            {"shape": "text", "x": 5, "y": 6, "text": "+8%", "colour": "#d00000", "size": 12, "right": false, "background": "#ffffff"}],
- "panel": [{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"button": "Reset", "id": "reset"}]}],
+{"type": "draw",
+ "shapes": [{"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "good"},
+            {"shape": "label", "x": 5, "y": 6, "text": "−8%", "tone": "good", "mark": "down", "style": "chip", "anchor": "top-right"}],
+ "panel": [{"type": "stat", "label": "Kills", "value": {"number": 12, "note": "340 EXP from the last ones"}, "tone": "good"},
+           {"type": "row", "pieces": [{"button": "Reset", "id": "reset"}], "tone": "bad"},
+           {"type": "table", "columns": ["Kill", "EXP"], "rows": [{"cells": [{"number": 12}, {"number": 40}]}],
+            "id": "latest", "total": 12, "offset": 0}],
  "data": {"kills": 12}}
 ```
+
+`panel` holds the parts and `shapes` the shapes of "UI parts" above. The forms from before UI parts are still taken: a row
+without a `type` (`{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"button": "Reset", "id": "reset"}]}`), and the
+shapes `box` and `text` (`{"shape": "text", "x": 5, "y": 6, "text": "+8%", "colour": "#d00000", "size": 12, "right": false,
+"background": "#ffffff"}`). LeafPeek turns them into a `row`, an `outline` and a `label`.
+
+**The host checks every drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
+value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line
+that is not JSON. The plugin's last good drawing stays, and its problem line, on the overlay and the web page, says why by
+place, never quoting what the plugin sent: `Kill Counter's drawing was refused: panel 2, table, row 14, cell 3: a price below
+0 (LeafPeek 0.2.0)`, or `… refused: the drawing was too long (…)`, or `… refused: the drawing was not readable (…)`. Places
+are counted from 1 (`panel 2` is the second entry). The reason stays until a drawing is accepted or the plugin is started
+again; the core's log says it once each time a plugin goes from an accepted drawing to a refused one. A plugin newer than the
+LeafPeek running it can read `hello`'s `leafpeek` and leave out what that version does not know.
