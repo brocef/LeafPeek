@@ -767,7 +767,7 @@ These ship with the framework and are added through the same extension interface
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
   background colour, so a covered row is None and never a shorter text. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
-- **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`).
+- **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
 - **Party list**: party size.
 
 ### 6.6 Observation and group checks

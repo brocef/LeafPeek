@@ -478,7 +478,8 @@ def test_the_same_undecidable_seller_drawn_twice_reads_the_same():
 
 
 def test_a_title_or_row_name_with_capital_i_cannot_decide_stays_unread():
-    """Only the seller is read with l; a title or a row's name, looked up or shown as the game's text, stays unread."""
+    """Only the seller is read with l; a title stays unread. (A row's name is decided by the item table instead:
+    `tests/test_player_shop_capital_i.py`.)"""
     ink = font().draw("Vl", width=40, start=2)
     assert player_shop._only(ink, ~ink) is None
 

@@ -22,7 +22,9 @@ colour cannot be seen that way, so each must also begin where the game puts it: 
 seller's name centred as the game centres it (see `SELLER`). A seller's name with a space is not read either: a cover of the
 box's blue over the middle of a name is read as spaces. Sellers refused only by these two checks, and sellers whose ink matches
 no single text in the names font, are counted in the log, apart. A capital I looks like a lowercase l; a seller's name where
-`with_capital_i` cannot choose (a capital followed only by l's, such as "Vl") is kept as the font reads it, with l. The reading
+`with_capital_i` cannot choose (a capital followed only by l's, such as "Vl") is kept as the font reads it, with l. A row's
+name is decided by the table of items instead, each l tried both ways (`_decided`): "Blue One-lined T-Shirt" keeps its l and
+"Return Scroll to El Nath" gets its I, and a name the table has both ways is not read. The reading
 is fixed by the pixels, so the same name always reads the same, and only names the screen shows the same share a reading.
 
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
@@ -61,7 +63,7 @@ from functools import cache
 import numpy as np
 
 from leafpeek.builtin import pointer, slots
-from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.builtin.gain_messages import font, item_name, with_capital_i
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
@@ -219,12 +221,14 @@ def _text(ink: np.ndarray) -> tuple[str, int] | None:
     return texts[0], first - font().glyphs[texts[0][0]].before  # a reading never begins with a space
 
 
-def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2, start: int | None = None) -> str | None:
+def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2, start: int | None = None,
+          as_read: bool = False) -> str | None:
     """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
     the area's last `end` columns (it may go on past them), or, with `start`, its first letter's space does not begin at that
     column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) must also
     keep its first two columns empty, begin where the game centres it and hold no space (see `SELLER`); when `with_capital_i`
-    cannot choose between I and l in it, it is returned as the font reads it, with l, where other text is None."""
+    cannot choose between I and l in it, it is returned as the font reads it, with l, where other text is None. With
+    `as_read`, the text is returned as the font reads it, every capital I as l, for the caller to decide (`_row_line`)."""
     if not (ink | background).all() or ink[:, -end:].any() or (centred and ink[:, :2].any()):
         return None
     if not ink.any():
@@ -235,6 +239,8 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
     if found is None or (start is not None and found[1] != start):
         return None
     raw, begins = found
+    if as_read:
+        return raw
     if centred and (begins != (ink.shape[1] - font().advance(raw)) // 2 or " " in raw):
         _refusals.add()
         return None
@@ -253,11 +259,26 @@ def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     """A row's name line (or, with `price`, its price line): as `_line` when nothing covers it, "" included. With a cover (a
     pixel of neither colour), the text before the cover when that text shows it is complete: a whole price; a name ending in
     "..."; or a name followed by more than `TEXT_GAP` empty columns. Otherwise None, never "": a covered empty row is not the
-    end of the list."""
+    end of the list. A name's capital I's are put back by the table of items (`_decided`)."""
+    found = _row_text(area, ink_colour, background, price)
+    return found if not found else _decided(found, price)
+
+
+def _decided(raw: str, price: bool) -> str | None:
+    """A row's line with its capital I's, which the font reads as l. A name is looked up with each l tried both ways
+    (`gain_messages.item_name`, over every category): the one reading the table has, whole or shortened with "...", so that
+    "Blue One-lined T-Shirt" keeps its l and "Return Scroll to El Nath" gets its I; None when several readings are in the
+    table; `with_capital_i`'s guess when none is (`items.shown_anywhere` then finds no item, and the row stays unread). A price
+    line ("N for P mesos") holds no capital, so it is kept as read."""
+    return raw if price else item_name(raw, None)
+
+
+def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
+    """`_row_line`'s text as the font reads it, every capital I as l."""
     ink, plain = (area == ink_colour).all(axis=-1), (area == background).all(axis=-1)
     other = ~(ink | plain)
     if not other.any():
-        return _line(area, ink_colour, background)
+        return _only(ink, plain, as_read=True)
     edge = int(np.argmax(other.any(axis=0)))  # the cover's first column
     if edge == 0 or not ink[:, edge - 1].any():
         return _complete(ink, edge, price)
@@ -275,15 +296,16 @@ def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
 
 
 def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
-    """The text of the ink before column `edge` when it shows that it is complete: a whole price; a name ending in "..."; or a
-    name followed by more than `TEXT_GAP` empty columns before `edge`. Otherwise None, never "" (no ink there)."""
+    """The text of the ink before column `edge`, as the font reads it (every capital I as l), when it shows that it is complete:
+    a whole price; a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`. Otherwise
+    None, never "" (no ink there)."""
     before = ink[:, :edge]
     if not before.any():
         return None
     found = _text(before)
-    text = with_capital_i(found[0]) if found else None
-    if text is None:
+    if found is None:
         return None
+    text = found[0]
     if price:
         return text if PRICE.fullmatch(text) else None
     last = int(np.flatnonzero(before.any(axis=0))[-1])

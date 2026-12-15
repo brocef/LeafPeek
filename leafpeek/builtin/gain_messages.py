@@ -89,10 +89,11 @@ def with_capital_i(text: str) -> str | None:
 MOST_READINGS = 256  # a name with more l's than this allows (8) is left to with_capital_i alone
 
 
-def item_name(text: str, category: str) -> str | None:
-    """The name a message shows, with each l that could be a capital I tried both ways against the table of the game's items.
-    The one reading the table has; None when it has several, since either could be wrong; and with_capital_i's guess when it has
-    none, so that the helper can say the name is not in the table."""
+def item_name(text: str, category: str | None) -> str | None:
+    """The name a message (or a player shop's row) shows, with each l that could be a capital I tried both ways against the table
+    of the game's items, in the category (any, when None), whole or shortened with "..." (`items.known`). The one reading the
+    table has; None when it has several, since either could be wrong; and with_capital_i's guess when it has none, so that the
+    helper can say the name is not in the table."""
     places = [i for i, c in enumerate(text) if c == "l"]
     if not places or 2 ** len(places) > MOST_READINGS:
         return with_capital_i(text)
