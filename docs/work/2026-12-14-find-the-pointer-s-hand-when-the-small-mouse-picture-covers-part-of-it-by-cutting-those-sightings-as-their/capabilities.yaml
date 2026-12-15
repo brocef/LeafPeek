@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/inventory
+  - leafpeek.capabilities/reading/shops
+  - leafpeek.capabilities/reading/player-shops
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
