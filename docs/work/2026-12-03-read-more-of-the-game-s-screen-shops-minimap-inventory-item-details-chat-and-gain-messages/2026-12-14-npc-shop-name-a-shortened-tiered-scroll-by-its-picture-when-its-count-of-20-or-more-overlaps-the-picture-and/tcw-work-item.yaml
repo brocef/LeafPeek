@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'NPC shop: name a shortened tiered scroll by its picture when its count of
+  20 or more overlaps the picture, and decide the tier within the tab''s category'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

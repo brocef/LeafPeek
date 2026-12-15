@@ -9,6 +9,7 @@ import pytest
 
 from leafpeek.builtin import shop as shop_module, slots
 from leafpeek.tables import items
+from test_inventory import write_count
 from test_shop import OWN, STOCK, empty_shop, read, write
 
 FIXTURES = Path(__file__).parent / "fixtures" / "tier-icons"
@@ -101,3 +102,31 @@ def test_a_shortened_name_that_could_be_several_keeps_its_text():  # any of ten
     write(pixels, STOCK, 0, "Return Scroll to...", 400)
     row = read(pixels).value.stock[0]
     assert (row.name, row.id) == ("Return Scroll to...", None)
+
+
+def test_a_shortened_own_name_that_is_one_item_in_the_tab_but_several_across_categories_is_named_by_the_tab(monkeypatch):
+    # "Dexterit..." is the Dexterity Potion in Use; in Etc it begins the Dexterity Crystal and its ore, so only the tab settles it
+    own_tab(monkeypatch, "use")
+    pixels = empty_shop()
+    write(pixels, OWN, 0, "Dexterit...", 30)
+    row = read(pixels).value.own[0]
+    assert (row.name, row.id) == ("Dexterity Potion", 2002003)
+
+
+@pytest.mark.parametrize("count, expected", [
+    ("1", ("Dagger Attack Scroll: Greater", 2043302)),  # as in the recording: told by the picture
+    ("20", ("Dagger Attack Scroll:...", None)),
+])
+def test_a_count_of_20_over_the_real_dagger_picture_keeps_the_shortened_text_and_names_no_tier(monkeypatch, count, expected):
+    # A count of 20 or more is drawn from row 20, over the bottom rows of the fingerprinted part (rows 6-21, columns 12-29 of
+    # `shop.slot`), so the picture no longer gives the tier and the row keeps its text: never a wrong tier (docs/items.md). The
+    # real row's text names the tier ("...: Grea..."), so a text without it is written over that, leaving the picture as it was.
+    own_tab(monkeypatch, "use")
+    pixels = empty_shop()
+    crop = cv2.imread(str(FIXTURES / "npc-own-dagger-greater.png"))
+    x, y = slot_corner(OWN, 0)
+    pixels[y:y + crop.shape[0], x:x + crop.shape[1]] = crop
+    write(pixels, OWN, 0, "Dagger Attack Scroll:...", 1)
+    write_count(pixels[y:y + 36, x:x + 36], count)
+    row = read(pixels).value.own[0]
+    assert (row.name, row.id, row.count) == (*expected, int(count))
