@@ -133,7 +133,9 @@ def test_uv_without_the_oldest_fails_and_asks_for_it():
         check_compiles((None, True), [])
 
 
-EXCEPT = {"tests/fixtures/rules/forbidden_example.py": "a test checks the line numbers of its forbidden names"}
+EXCEPT = {"tests/fixtures/rules/forbidden_example.py": "a test checks the line numbers of its forbidden names",
+          "tests/plugins/kill_counter_rows/main.py": "docs/plugins.md shows it as a plugin's author writes it, and a test keeps them equal",
+          "tests/plugins/parts_example/main.py": "docs/plugins.md shows it as a plugin's author writes it, and a test keeps them equal"}
 
 
 def _imports_annotations(tree: ast.Module) -> bool:

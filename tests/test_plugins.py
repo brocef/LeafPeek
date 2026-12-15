@@ -88,14 +88,20 @@ def exp(amount, sequence=1):
     return Event("exp_received", 1, 1.0, sequence, {"amount": amount, "party_bonus": False})
 
 
+def label(x, y, text):
+    """A plugin's `Text(x, y, text)` as the view holds it: a plain label in the neutral tone (today's white), with no mark."""
+    return {"shape": "label", "x": x, "y": y, "text": text, "tone": "neutral", "mark": "none", "size": 12}
+
+
 def row(plugin):
-    return [part.text for parts, _ in plugin.drawing.panel for part in parts]
+    """The texts of its rows' pieces (a button's is its label), from the drawing as the view holds it: `row` parts."""
+    return [piece.get("button", piece.get("text")) for part in plugin.drawing.panel for piece in part["pieces"]]
 
 
 def test_a_plugin_gets_values_events_and_clicks_and_saves_at_the_end(start, tmp_path):
     plugins, events = start("good")
     good = plugins.all[0]
-    until(plugins, lambda: good.drawing.shapes == (Text(1, 2, "41"),))
+    until(plugins, lambda: good.drawing.shapes == (label(1, 2, "41"),))
     events.publish([exp(5), exp(7, 2)])
     until(plugins, lambda: row(good) == ["seen 12", "Clear"])
     good.click("Clear")
@@ -225,11 +231,17 @@ def test_too_many_buttons_or_letters_are_refused():
             host.Drawing.of(panel(part, most + 1))
 
 
-def test_a_drawing_stays_the_same_on_its_way_to_a_display():
+def test_today_s_drawing_reaches_a_display_converted():
+    """UI parts item: the view is not a plugin message any more, so this checks the conversion rather than a round trip: today's
+    row is a `row` part, monospaced, with no mark and the neutral tone for #ffe060; today's text is a label; data is unchanged."""
+    from leafpeek.host.ui_parts import read
     message = {"shapes": [{"shape": "text", "x": 1, "y": 2, "text": "hello", "colour": "#ffffff", "size": 12, "right": False}], "data": {"exp": [1, 2.5, None]},
                "panel": [{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"button": "Reset", "id": "r"}]}]}
-    drawing = host.Drawing.of(message)
-    assert drawing.to_json() == message and host.Drawing.of(json.loads(json.dumps(drawing.to_json()))) == drawing
+    view = json.loads(json.dumps(host.Drawing.of(message).to_json()))
+    assert view == {"shapes": [label(1, 2, "hello")], "data": {"exp": [1, 2.5, None]},
+                    "panel": [{"type": "row", "pieces": [{"text": "12 kills"}, {"button": "Reset", "id": "r"}], "mono": True, "mark": "none", "tone": "neutral"}]}
+    assert read(view)["panel"] == [{"type": "row", "tone": "neutral", "pieces": [{"text": "12 kills"}, {"button": "Reset", "id": "r"}], "mono": True,
+                                    "mark": "none", "colour": None}]
 
 
 @pytest.mark.parametrize("data", [float("nan"), {"a": [float("inf")]}, "x" * host.MOST_DATA, {"\ud800": 1}])
@@ -271,9 +283,9 @@ def test_a_plugin_in_a_folder_named_core_is_not_started(tmp_path, caplog):
 
 def test_a_plugin_is_told_the_stint_of_each_event(start):
     plugins, events = start("stints")
-    until(plugins, lambda: plugins.all[0].drawing.shapes == (Text(1, 2, "none"),))  # started, and so subscribed
+    until(plugins, lambda: plugins.all[0].drawing.shapes == (label(1, 2, "none"),))  # started, and so subscribed
     events.publish([Event("level_up", 3, 1.0, 1, {"old": 41, "new": 42, "across_gap": False})])
-    until(plugins, lambda: plugins.all[0].drawing.shapes == (Text(1, 2, "3"),))
+    until(plugins, lambda: plugins.all[0].drawing.shapes == (label(1, 2, "3"),))
 
 
 def test_a_plugin_asking_for_an_old_event_name_is_told_the_new_one(tmp_path, caplog):
@@ -468,11 +480,11 @@ DIALOG = {"shape": "dialog", "x": 0, "y": 0, "width": 10, "height": 10}
 
 def test_a_plugin_cannot_draw_a_dialog():
     """Settings window criterion 18: `Drawing.of` refuses the settings window's shape like any other wrong one, and the
-    protocol's shapes are still the three."""
+    protocol's shapes are the three of today and the UI parts item's outline and label, never a dialog."""
     from leafpeek.plugin import SHAPES
     with pytest.raises(host.Wrong):
         host.Drawing.of({"shapes": [DIALOG], "panel": []})
-    assert set(SHAPES) == {"box", "line", "text"}
+    assert set(SHAPES) == {"box", "line", "text", "outline", "label"}
 
 
 def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, caplog):
@@ -486,9 +498,10 @@ def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, 
     plugins = host.Plugins([host.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe, logs=tmp_path / "logs" / "plugins")
     try:
         windowed = plugins.all[0]
-        until(plugins, lambda: windowed.drawing.shapes == (Text(1, 2, "before"),))
-        until(plugins, lambda: "the plugin windowed sent something wrong" in caplog.text)
-        assert windowed.drawing.shapes == (Text(1, 2, "before"),)  # the refused drawing replaced nothing
+        until(plugins, lambda: windowed.drawing.shapes == (label(1, 2, "before"),))
+        until(plugins, lambda: "windowed's drawing was refused: shape 1: a shape LeafPeek does not know" in caplog.text)
+        assert windowed.drawing.shapes == (label(1, 2, "before"),)  # the refused drawing replaced nothing
+        assert windowed.shown_problem.startswith("windowed's drawing was refused: shape 1")
     finally:
         plugins.close()
 

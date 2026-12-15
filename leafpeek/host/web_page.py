@@ -7,6 +7,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
+from leafpeek import look
 from leafpeek.host.host import Host
 from leafpeek.host.quiet_server import QuietServer
 
@@ -88,6 +89,8 @@ def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:
                 self._answer(200, PAGE.encode(), "text/html")
             elif self.path == "/view":
                 self._answer(200, json.dumps(host.view()).encode(), "application/json")
+            elif self.path == "/look.css":  # the shared look's colours and type, for the plugins' panels (panel.html)
+                self._answer(200, look.text("look.css").encode(), "text/css")
             else:
                 try:
                     page = host.page(self.path.removeprefix("/plugins/"))

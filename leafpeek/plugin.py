@@ -26,27 +26,47 @@ import sys
 import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from leafpeek.engine.subscriptions import RENAMED  # old event names, warned about until the 1.0 freeze
-from leafpeek.overlay import Box, Line, Text
+from leafpeek.overlay import Box, Text
+from leafpeek.overlay import Line as DrawnLine  # the overlay's own line, which a plugin could yield before UI parts, and still can
+from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, Input, Label, Line, Notice, Outline, Pairs, Part,
+                               Progress, Reference, Row, Section, Series, Shape, Stat, Table, TableRow, TimeRange, actions_of)
 
-__all__ = ["Area", "Box", "Button", "Event", "Line", "Plugin", "Row", "State", "Text", "Value", "same_name", "set_aside"]
-SHAPES = {"box": Box, "line": Line, "text": Text}
+__all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Input", "Label", "Line", "Notice",
+           "Outline", "Pairs", "Plugin", "Progress", "Reference", "Row", "Section", "Series", "Stat", "State", "Table", "TableRow",
+           "Text", "TimeRange", "Value", "same_name", "set_aside"]
+SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
-NAMES = {kind: name for name, kind in SHAPES.items()}
+# The overlay's own shapes that a plugin may yield, as they were before UI parts, by the name the protocol gives each
+NAMES = {Box: "box", DrawnLine: "line", Text: "text"}
+# The fields those shapes have in the protocol. The core's own shapes have more (a thickness, a dash, a face...), which are not
+# part of it: a message holds only these, and a plugin that sets another gets an error rather than a shape drawn otherwise.
+FIELDS = {"box": ("x", "y", "width", "height", "colour"), "line": ("x1", "y1", "x2", "y2", "colour"),
+          "text": ("x", "y", "text", "colour", "size", "right", "background")}
 
 
-def shape_message(shape: Box | Line | Text) -> dict[str, Any]:
+def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
     """A shape as the protocol sends it. A text without a backing of its own leaves `background` out, so its message is as it
-    was before texts could have one (a missing or null background is the usual dark one)."""
+    was before texts could have one (a missing or null background is the usual dark one). ValueError for one of the overlay's
+    own shapes with a field set that the protocol does not have (a `Box` with a `dash`): `Outline`, `Label` and `Line` with a
+    tone are what a plugin draws with."""
+    if isinstance(shape, Shape):
+        return shape.message()
+    name = NAMES[type(shape)]
     parts = asdict(shape)
+    beyond = [field.name for field in fields(shape) if field.name not in FIELDS[name] and parts[field.name] != field.default]
+    if beyond:
+        raise ValueError(f"a plugin's {type(shape).__name__} cannot have {', '.join(beyond)}: the plugin protocol has no such field "
+                         "(docs/plugins.md, \"UI parts\")")
+    parts = {key: value for key, value in parts.items() if key in FIELDS[name]}
     if parts.get("background", "") is None:
         del parts["background"]
-    return {"shape": NAMES[type(shape)], **parts}
+    return {"shape": name, **parts}
 
 
 @dataclass(frozen=True)
@@ -84,19 +104,6 @@ class State:
     areas: Mapping[str, Area]
     scale: int = 1  # how many pixels of the picture one pixel of the game's interface takes
     text_size: float = 1.0  # the player's choice, for text placed on the game; the host applies it to rows itself
-
-
-@dataclass(frozen=True)
-class Button:
-    text: str
-    action: Callable[[], object]
-
-
-class Row:
-    """A line of the plugin's panel: text and buttons. The host decides where the panel is."""
-
-    def __init__(self, *parts: str | Button, colour: str = "#ffe060") -> None:
-        self.parts, self.colour = parts, colour
 
 
 def same_name(name: str | None, folded: str | None) -> bool | None:
@@ -178,7 +185,8 @@ class Plugin:
         self._draw: Callable[[State], Iterable] = lambda state: []
         self._data: Callable[[], Any] = lambda: None
         self._state: State | None = None
-        self._actions: dict[str, Callable[[], object]] = {}
+        self._actions: dict[str, dict[str, Callable | None]] = {"click": {}, "input": {}, "page": {}}
+        self.leafpeek_version: str | None = None  # LeafPeek's version, from `hello`; None from an older host
         self._clicked: Callable[[str], object] = lambda id: None
         self._out = sys.stdout
 
@@ -234,6 +242,7 @@ class Plugin:
         if kind == "hello":
             self.data_folder = Path(message["data_folder"])
             self.settings = MappingProxyType(dict(message.get("settings", {})))  # an older host sends none
+            self.leafpeek_version = message.get("leafpeek")
             for function in self._start:
                 _safely(function)
         elif kind == "event":
@@ -241,10 +250,14 @@ class Plugin:
             for function in self._functions.get(event.kind, []):
                 _safely(function, event)
         elif kind == "click":
-            if (action := self._actions.get(message["id"])) is not None:
+            if (action := self._actions["click"].get(message["id"])) is not None:
                 _safely(action)
-            else:  # the button may be gone by now, or the id is the plugin's page's own
+            else:  # the button may be gone by now, or the id is the plugin's page's own, or a table row's without an action
                 _safely(self._clicked, message["id"])
+            self._send_drawing()
+        elif kind in ("input", "page"):  # what was typed in an `Input`, or the page of a `Table` a display asked for
+            if (action := self._actions[kind].get(message["id"])) is not None:
+                _safely(action, message["text" if kind == "input" else "offset"])
             self._send_drawing()
         elif kind == "settings":
             self.settings = MappingProxyType(dict(message["settings"]))
@@ -261,23 +274,18 @@ class Plugin:
 
     def drawing(self, state: State) -> dict[str, Any]:
         """The message with everything the plugin shows now."""
-        shapes, panel, actions, data = [], [], {}, None
+        shapes, panel, actions, data = [], [], {"click": {}, "input": {}, "page": {}}, None
         try:
             data = self._data()
-            for item in self._draw(state):
-                if isinstance(item, Row):
-                    parts = []
-                    for part in item.parts:
-                        if isinstance(part, Button):
-                            if part.text in actions:
-                                raise ValueError(f"two buttons are called {part.text!r}")
-                            actions[part.text] = part.action
-                            parts.append({"button": part.text, "id": part.text})
-                        else:
-                            parts.append({"text": str(part)})
-                    panel.append({"parts": parts, "colour": item.colour})
-                else:
+            items = list(self._draw(state))
+            actions = actions_of(items)
+            for item in items:
+                if isinstance(item, Part):
+                    panel.append(item.message())
+                elif isinstance(item, (Box, DrawnLine, Text, Shape)):
                     shapes.append(shape_message(item))
+                else:
+                    raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")
         except Exception as error:  # shown, since the plugin's log is easily missed
             _errors.print()
             shapes, panel = [], [{"parts": [{"text": f"{type(error).__name__}: {error}"}], "colour": "#ff5050"}]

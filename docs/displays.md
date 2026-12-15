@@ -38,17 +38,44 @@ and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md). A disp
 panel of a plugin whose `shown` is `false`.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later.
 
+**`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.
+The host has checked them, and has turned the forms from before UI parts into these: a plugin's old row is a `row` part with
+`mono: true` and `mark: "none"`, its `box` an `outline` and its `text` a `label`, each with a tone where its colour has one,
+or else with its own `colour`. A converted row keeps `colour` only in that case; a typed row never has one.
+
+**Reading it.** A display must still read leniently, since a newer host may send what it does not know. In Python,
+`leafpeek.host.ui_parts.read(plugin)` does it for you, and never raises, whatever it is given:
+
+- a key it does not know is dropped, and an optional field it cannot read takes its default;
+- a part of a type it does not know, or missing a field it needs, becomes `{"type": "notice", "tone": "unknown", "text":
+  "Needs a newer LeafPeek"}`;
+- a shape of a kind it does not know, or missing a field it needs, is left out;
+- a number outside ±(2^53 − 1), or not finite, is missing; a value it cannot read is empty text, and a chart point it cannot
+  read is left out;
+- a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3.
+
+A reader in another language passes the same cases: `tests/ui_parts/display.json` (what `read` gives for each view) and
+`tests/ui_parts/formats.json` (how numbers, prices, ages and clock times are written). Count letters as Unicode code points.
+
+**`problem`** is a crash's reason when there is one, and otherwise why the plugin's last drawing was refused, by place
+(`Kill Counter's drawing was refused: panel 2, table, row 14, cell 3: a price below 0 (LeafPeek 0.2.0)`); its last good
+drawing stays in the view meanwhile. Show it with the plugin.
+
 A display can send:
 
 | | |
 |---|---|
-| `{"type": "click", "plugin": …, "id": …}` | a button of the plugin was clicked |
+| `{"type": "click", "plugin": …, "id": …}` | a button, a table row with an `id` or a chip of the plugin was clicked |
+| `{"type": "input", "plugin": …, "id": …, "text": …}` | text was typed in an `input` part and sent (at most 200 letters) |
+| `{"type": "page", "plugin": …, "id": …, "offset": …}` | another page of a paged table was asked for: `offset` is a whole number from 0 to 2^53 − 1 |
 | `{"type": "setting", "owner": "core", "name": "text_size", "value": 1.2}` | change a setting, of the core (`core`) or of a plugin (its name), and write it to its file |
 | `{"type": "turn", "plugin": …, "on": true}` | turn a plugin on or off; also writes its `started` setting |
 | `{"type": "text_size", "size": 1.2}` | for plugins that put text on the game; also writes the core's `text_size` setting |
 
 A `setting` for an unknown owner or name, with a value its declaration does not allow (`7.0` or `true` for a whole number), or for a
-`local` setting on a host made without `local=True`, raises `ValueError` and changes nothing. A `setting` or `turn` that turns a
+`local` setting on a host made without `local=True`, raises `ValueError` and changes nothing. So does a `click`, `input` or `page`
+for an unknown plugin, an `id` that is not text or is over 500 letters, a `text` over 200 letters, an `id` or `text` with half a
+letter in it (a lone UTF-16 surrogate), or an `offset` that is negative, not whole, `true`, or above 2^53 − 1. A `setting` or `turn` that turns a
 plugin on starts it even when it was turned off after crashing. `send()` raises `ValueError` for anything else too, so messages from a browser can be passed on as they are. Limit how often a browser may send them, and pictures, as for any request.
 
 ## On a web page
@@ -77,6 +104,10 @@ from your site's cookies, and exchange these with `postMessage`:
   });
 </script>
 ```
+
+The page for any plugin, `panel.html`, takes its colours from LeafPeek's shared look through a link to `/look.css`, which
+`leafpeek run --page` serves (the file is `leafpeek/look/look.css`); serve it beside the page. A host in a process of its own
+(below) puts `look.css` inside `panel.html` instead, since a program elsewhere cannot fetch it.
 
 Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. Otherwise a plugin's page that somebody opens by itself, outside the iframe, runs as a page of your site, with the player's login.
 
@@ -110,7 +141,7 @@ It opens no port. It talks only through its standard input and output, in messag
 | `M` | in | a display message as JSON, as `send()` takes it, `setting` included (one for a `local` setting is answered with `E`) |
 | `G` | in | `{"plugin": …, "id": …}`: asks for a plugin's page |
 | `V` | out | the view as JSON, whenever it changes, at most 10 times a second, and at least every 2 seconds |
-| `G` | out | `{"id": …, "plugin": …, "html": …}`, or `{"id": …, "plugin": …, "problem": …}` |
+| `G` | out | `{"id": …, "plugin": …, "html": …}` (`panel.html` with `look.css` inside it, for a plugin without a page of its own), or `{"id": …, "plugin": …, "problem": …}` |
 | `E` | out | `{"problem": …}`: something sent in was refused; the process goes on, unless it ends with 2 just after |
 
 When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does its output being closed. An `M` or `G` message whose JSON is nested more than 100 levels deep is refused with `E`, and the process goes on. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.

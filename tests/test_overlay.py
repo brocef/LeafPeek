@@ -88,18 +88,22 @@ def test_text_can_have_a_solid_backing_of_a_colour_checked_like_its_own():
 
 
 def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
-    """Plan step 1, criterion 15 (placed here rather than in tests/test_plugins.py, which another item is changing)."""
+    """Plan step 1, criterion 15; since the UI parts item, through the conversion: a text with a backing becomes a `chip` label
+    keeping both its colours and no mark, and `read` gives what the overlay draws, the same Text as before."""
     from leafpeek.host import plugins as host
+    from leafpeek.host.screen import drawn
+    from leafpeek.host.ui_parts import read
     from leafpeek.plugin import shape_message
     text = {"shape": "text", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "size": 12, "right": False}
     message = {"shapes": [{**text, "background": "#ffffff"}, {**text, "background": None}, text], "panel": []}  # the last as a plugin in another language may send it
-    drawing = host.Drawing.of(message)
-    assert drawing.shapes == (Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12), Text(1, 2, "+8%", "#d00000", 12))
-    again = host.Drawing.of(drawing.to_json())  # as the overlay's side rebuilds it from the view (leafpeek/host/screen.py)
-    assert again == drawing and "background" not in again.to_json()["shapes"][1]  # left out, so a text's message is as before
-    assert again.to_json()["shapes"][0]["background"] == "#ffffff"
+    view = host.Drawing.of(message).to_json()
+    assert view["shapes"][0] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "style": "chip", "colour": "#d00000", "background": "#ffffff",
+                                 "mark": "none", "size": 12}
+    assert view["shapes"][1] == view["shapes"][2] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "mark": "none", "size": 12}
+    assert [drawn(shape) for shape in read(view)["shapes"]] == [Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12),
+                                                                Text(1, 2, "+8%", "#d00000", 12)]
     assert shape_message(Text(1, 2, "a")) == {"shape": "text", "x": 1, "y": 2, "text": "a", "colour": "#ffffff", "size": 12, "right": False}
-    with pytest.raises(host.Wrong, match="a text has wrong parts"):  # through the same path as a bad colour
+    with pytest.raises(host.Wrong, match="shape 1, text: background does not look like #00ff00"):  # through the same path as a bad colour
         host.Drawing.of({"shapes": [{**text, "background": "white"}], "panel": []})
     with pytest.raises(host.Wrong):
         host.Drawing.of({"shapes": [{**text, "size": None}], "panel": []})  # nothing is still refused for every other part
@@ -135,7 +139,7 @@ def test_only_one_dialog_is_drawn_at_a_time(caplog):
 def test_a_shape_of_another_kind_is_named_with_every_kind():
     overlay, canvas, _ = make(lambda: [object()])
     overlay.step(0)
-    assert "is not a Box, Line, Text, Button or Dialog" in canvas.shown[1][0].text
+    assert "is not a Box, Line, Text, Button, Dialog, RoundedBox or Dot" in canvas.shown[1][0].text
 
 
 def test_a_button_has_an_empty_detail_unless_given_one():
@@ -143,3 +147,132 @@ def test_a_button_has_an_empty_detail_unless_given_one():
     assert Button(1, 1, 10, 10, "Debugger", lambda: None, detail="on").detail == "on"
     with pytest.raises(TypeError):
         Button(1, 1, 10, 10, "x", lambda: None, detail=5)
+
+
+# The canvases' new shapes and the measure (overlay canvases item, plan step 1)
+
+
+def test_old_calls_build_the_same_shapes_with_the_new_fields_at_today_s_drawing():
+    from leafpeek.overlay import Dialog, Line
+    box, line = Box(1, 2, 3, 4, "#ff0000"), Line(1, 2, 3, 4, "#ff0000")
+    assert (box.thickness, box.dash, box.opacity) == (None, 0, 1) and (line.thickness, line.dash, line.opacity) == (None, 0, 1)
+    text = Text(1, 2, "a", "#ffffff", 12, False, None)
+    assert (text.face, text.weight, text.backed, text.line, text.opacity) == ("mono", 500, True, 0, 1)
+    button = Button(1, 2, 3, 4, "b", print, 12, None, "")
+    assert (button.face, button.weight, button.drawn) == ("system", 500, ())
+    assert Dialog(0, 0, 10, 10, ()).framed is True
+
+
+def test_the_new_shapes_check_their_fields_where_they_are_made():
+    from leafpeek.overlay import Dialog, Dot, Line, RoundedBox
+    surface = RoundedBox(0, 0, 100, 40, "#102030", 0.9, 10, 2, "#405060", 1, 0.5)
+    assert (surface.large, surface.small, surface.border_opacity) == (10, 2, 0.5)
+    assert RoundedBox(0, 0, 10, 10).fill is None and Dot(5, 5, 7).ring is None
+    for wrong in (lambda: RoundedBox(0, 0, 10, 10, "red"), lambda: RoundedBox(0, 0, 10, 10, opacity=1.5),
+                  lambda: RoundedBox(0, 0, -1, 10), lambda: RoundedBox(0, 0, 10, 10, large=-2),
+                  lambda: RoundedBox(0, 0, 10, 10, border="#000000", border_width=-1), lambda: Dot(0, 0, -7),
+                  lambda: Dot(0, 0, 7, ring="#00000"), lambda: Dot(0, 0, 7, opacity=-0.1),
+                  lambda: Box(0, 0, 1, 1, thickness=-1), lambda: Box(0, 0, 1, 1, dash=-3), lambda: Line(0, 0, 1, 1, opacity=2),
+                  lambda: Text(0, 0, "a", face="serif"), lambda: Text(0, 0, "a", weight=950), lambda: Text(0, 0, "a", weight=99),
+                  lambda: Text(0, 0, "a", line=-1), lambda: Text(0, 0, "a", opacity=1.01), lambda: Button(0, 0, 1, 1, "b", print, face="x"),
+                  lambda: Button(0, 0, 1, 1, "b", print, weight=450.5)):
+        with pytest.raises((TypeError, ValueError)):
+            wrong()
+    with pytest.raises(TypeError):
+        RoundedBox(0, None, 10, 10)
+    with pytest.raises(TypeError):
+        Text(0, 0, "a", weight=True)
+
+
+def test_a_button_draws_only_drawing_shapes_and_a_dialog_may_hold_the_new_ones():
+    from leafpeek.overlay import Dialog, Dot, Line, RoundedBox
+    drawn = [RoundedBox(0, 0, 10, 10, "#000000"), Dot(5, 5, 7, "#ffffff"), Box(0, 0, 1, 1), Line(0, 0, 1, 1), Text(0, 0, "a")]
+    assert Button(0, 0, 10, 10, "", print, drawn=drawn).drawn == tuple(drawn)  # always a tuple
+    for wrong in (Button(0, 0, 1, 1, "", print), Dialog(0, 0, 1, 1), "text"):
+        with pytest.raises(TypeError):
+            Button(0, 0, 10, 10, "", print, drawn=(wrong,))
+    inside = (RoundedBox(0, 0, 10, 10), Dot(1, 1, 2), Button(0, 0, 5, 5, "", print, drawn=drawn[:1]))
+    assert Dialog(0, 0, 10, 10, inside, framed=False).contents == inside
+
+
+def test_the_new_shapes_are_shapes_the_overlay_draws():
+    from leafpeek.overlay import Dot, RoundedBox
+    shapes = [RoundedBox(1, 1, 10, 10, "#000000"), Dot(5, 5, 7, "#ffffff")]
+    overlay, canvas, _ = make(lambda: shapes)
+    overlay.step(0)
+    assert canvas.shown[1] == shapes
+
+
+class Measuring(Remembering):
+    def __init__(self):
+        self.asked = []
+
+    def measure(self, text, size, face, weight, scale):
+        self.asked.append((text, size, face, weight, scale))
+        return 6.0 * len(text)
+
+
+def test_the_measure_during_a_drawing_is_given_the_scale_that_drawing_is_shown_at():
+    from leafpeek.platform.base import canvas_scale
+    canvas, game, scales = Measuring(), FakeGame(), []
+
+    def draw():
+        scales.append(overlay.measure("abc", 12, face="system", weight=600))
+        return []
+
+    overlay = Overlay(draw, platform=replace(fake_platform(game), overlay=lambda: canvas), picture=lambda: (533, 300))
+    assert overlay.measure("ab", 11, face="mono", weight=400) == 12.0
+    assert canvas.asked == [("ab", 11, "mono", 400, 1.0)]  # before a game window is found: scale 1
+    overlay.step(0)
+    shown = canvas.shown[0]
+    assert canvas.asked[-1] == ("abc", 12, "system", 600, canvas_scale(shown)) and scales == [18.0]
+    assert canvas_scale(shown) == shown.screen.width / 533 and canvas_scale(shown) != 1.0
+
+
+def test_the_measure_needs_its_face_and_weight_and_a_canvas_that_measures():
+    overlay, canvas, _ = make(list)
+    with pytest.raises(TypeError):
+        overlay.measure("a", 12)
+    with pytest.raises(TypeError):
+        overlay.measure("a", 12, "mono", 500)
+    with pytest.raises(NotImplementedError):
+        overlay.measure("a", 12, face="mono", weight=500)
+
+
+def test_the_canvas_scale_is_the_drawing_area_s_width_over_the_picture_s():
+    from leafpeek.platform.base import GameWindow, Rect, Size, canvas_scale
+    window = GameWindow(id=1, owner="o", title="t", screen=Rect(0, 0, 1200, 900), drawing=Size(800, 600))
+    assert canvas_scale(window) == 1.5
+    assert canvas_scale(replace(window, drawing=Size(0, 0))) == 1.0
+
+
+def test_a_plugin_s_shapes_keep_the_protocol_s_fields_only():
+    """The new fields are the core's own (spec, Non-goals): a plugin's message holds only the protocol's fields, a plugin that sets
+    another on the overlay's own shapes gets an error rather than a shape drawn otherwise, and the host refuses such a field sent
+    in JSON, by place."""
+    from leafpeek.host import plugins as host
+    from leafpeek.overlay import Line
+    from leafpeek.plugin import NAMES, Plugin, shape_message
+    assert NAMES == {Box: "box", Line: "line", Text: "text"}
+    assert shape_message(Box(1, 2, 3, 4)) == {"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "colour": "#00ff00"}
+    assert shape_message(Line(1, 2, 3, 4)) == {"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "colour": "#00ff00"}
+    assert shape_message(Text(1, 2, "a")) == {"shape": "text", "x": 1, "y": 2, "text": "a", "colour": "#ffffff", "size": 12, "right": False}
+    assert shape_message(Box(1, 2, 3, 4, thickness=None, dash=0, opacity=1)) == shape_message(Box(1, 2, 3, 4))  # the defaults, given
+    for shape, field in ((Box(1, 2, 3, 4, dash=3), "dash"), (Line(1, 2, 3, 4, thickness=2), "thickness"), (Text(1, 2, "a", face="system"), "face"),
+                         (Text(1, 2, "a", weight=700, opacity=0.5), "weight, opacity")):
+        with pytest.raises(ValueError, match=f"a plugin's {type(shape).__name__} cannot have {field}: the plugin protocol has no such field"):
+            shape_message(shape)
+    # a plugin yielding the overlay's own Line still draws it, as before UI parts; one with a field beyond the protocol shows the error
+    plugin = Plugin()
+    plugin.draw(lambda state: [Line(1, 2, 3, 4)])
+    drawing = plugin.drawing(None)
+    assert drawing["shapes"] == [{"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "colour": "#00ff00"}]
+    assert host.Drawing.of(drawing).shapes == ({"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "tone": "good"},)
+    plugin.draw(lambda state: [Box(1, 2, 3, 4, dash=3)])
+    assert plugin.drawing(None)["panel"][0]["parts"][0]["text"].startswith("ValueError: a plugin's Box cannot have dash")
+    for key, value in (("face", "system"), ("weight", 700), ("backed", False), ("line", 16), ("opacity", 0.5)):
+        with pytest.raises(host.Wrong, match="^shape 1, text: a field LeafPeek does not know$"):
+            host.Drawing.of({"shapes": [{"shape": "text", "x": 1, "y": 2, "text": "a", key: value}], "panel": []})
+    for shape in ({"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "dash": 3}, {"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "opacity": 0.5}):
+        with pytest.raises(host.Wrong, match=f"^shape 1, {shape['shape']}: a field LeafPeek does not know$"):
+            host.Drawing.of({"shapes": [shape], "panel": []})

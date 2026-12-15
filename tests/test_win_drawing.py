@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from leafpeek.overlay import Box, Button, Dialog, Line, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
 from leafpeek.platform.win import drawing
 
 SIZE = (400, 300)
@@ -223,6 +223,9 @@ def test_an_old_shape_s_area_is_the_rectangle_it_was_painted_in_never_measured_a
     assert calls == [] and now == [(200, 50, 224, 62), (10, 10, 42, 31)] and area == (10, 10, 42, 31)
 
 
+KINDS = 8  # boxes, lines, texts, buttons, rounded boxes, dots, thick or dashed boxes and lines, texts with the new fields
+
+
 def _drawings(rng):
     """A random list of drawings of both windows' shapes: each drawing changes, adds, takes away or moves a few shapes."""
     def shape(kind):
@@ -234,24 +237,42 @@ def _drawings(rng):
         if kind == 2:
             return Text(x, y, "t" * int(rng.integers(0, 9)), size=int(rng.integers(8, 20)),
                         background="#102030" if rng.random() < 0.3 else None, right=bool(rng.random() < 0.3))
-        return Button(x, y, int(rng.integers(10, 90)), int(rng.integers(10, 30)), "b" * int(rng.integers(0, 6)), lambda: None,
-                      detail="d" if rng.random() < 0.3 else "")
+        if kind == 3:
+            return Button(x, y, int(rng.integers(10, 90)), int(rng.integers(10, 30)), "b" * int(rng.integers(0, 6)), lambda: None,
+                          detail="d" if rng.random() < 0.3 else "",
+                          drawn=(RoundedBox(x + 2, y + 1, 30, 12, "#405060", 0.9, 6, 2), Dot(x + 8, y + 7, 7, ring="#ffffff"))
+                          if rng.random() < 0.3 else ())
+        if kind == 4:
+            return RoundedBox(x, y, int(rng.integers(0, 120)), int(rng.integers(0, 90)), "#203040" if rng.random() < 0.7 else None,
+                              float(rng.choice([1, 0.9, 0.4])), float(rng.integers(0, 14)), float(rng.integers(0, 5)),
+                              "#a0b0c0" if rng.random() < 0.6 else None, float(rng.choice([1, 1.5, 2])))
+        if kind == 5:
+            return Dot(x, y, float(rng.choice([4, 7, 9.5])), "#40ff80" if rng.random() < 0.6 else None, float(rng.choice([1, 0.4])),
+                       "#ffffff" if rng.random() < 0.5 else None, 1.5)
+        if kind == 6:
+            thickness, dash = rng.choice([None, 1, 2, 3]), float(rng.choice([0, 0, 3, 2.5]))
+            if rng.random() < 0.5:
+                return Box(x, y, int(rng.integers(0, 120)), int(rng.integers(0, 90)), "#e080ff", thickness, dash, 0.7)
+            return Line(x, y, x + int(rng.integers(-60, 60)), y + int(rng.integers(-60, 60)), "#ff8800", thickness, dash)
+        return Text(x, y, "w" * int(rng.integers(0, 9)), size=int(rng.integers(8, 20)), face=str(rng.choice(["system", "mono"])),
+                    weight=int(rng.choice([400, 600, 700])), backed=bool(rng.random() < 0.5), line=float(rng.choice([0, 8, 16, 30])),
+                    opacity=float(rng.choice([1, 0.4])))
 
     def dialog():
         x, y = int(rng.integers(0, 200)), int(rng.integers(0, 150))
         return Dialog(x, y, int(rng.integers(40, 220)), int(rng.integers(40, 160)),
-                      tuple(shape(int(rng.integers(0, 4))) for _ in range(int(rng.integers(0, 6)))))
+                      tuple(shape(int(rng.integers(0, KINDS))) for _ in range(int(rng.integers(0, 6)))), framed=bool(rng.random() < 0.7))
 
-    shapes = [shape(int(rng.integers(0, 4))) for _ in range(12)]
+    shapes = [shape(int(rng.integers(0, KINDS))) for _ in range(12)]
     found = []
     for _ in range(25):
         shapes = list(shapes)
         for _ in range(int(rng.integers(0, 4))):
             what = rng.random()
             if what < 0.5 and shapes:
-                shapes[int(rng.integers(0, len(shapes)))] = shape(int(rng.integers(0, 4)))
+                shapes[int(rng.integers(0, len(shapes)))] = shape(int(rng.integers(0, KINDS)))
             elif what < 0.7:
-                shapes.insert(int(rng.integers(0, len(shapes) + 1)), shape(int(rng.integers(0, 4))))
+                shapes.insert(int(rng.integers(0, len(shapes) + 1)), shape(int(rng.integers(0, KINDS))))
             elif what < 0.85 and shapes:
                 shapes.pop(int(rng.integers(0, len(shapes))))
             elif len(shapes) > 1:
@@ -264,13 +285,13 @@ def _drawings(rng):
     return found
 
 
-@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("seed", range(8))
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_a_picture_drawn_again_only_where_it_changed_equals_one_drawn_whole(seed, scale):
     rng = np.random.default_rng(seed)
     kept_picture, kept_controls, last = None, None, None
     for shapes in _drawings(rng):
-        plain = [s for s in shapes if isinstance(s, (Box, Line, Text))]
+        plain = [s for s in shapes if isinstance(s, (Box, Line, Text, RoundedBox, Dot))]
         controls_shapes = [s for s in shapes if isinstance(s, (Button, Dialog))]
         floor = 1 if rng.random() < 0.2 else 0
         whole_picture = drawing.picture(plain, SIZE, scale, measure, coverage)
@@ -295,3 +316,267 @@ def test_drawing_again_inside_an_area_leaves_every_pixel_outside_it_as_it_was():
     outside = np.ones(kept.shape[:2], bool)
     outside[40:90, 50:120] = False
     assert (kept[outside] == 7).all() and (kept[40:90, 50:120] == 0).all()  # the box's outline lies outside the area
+
+
+# The new shapes (overlay canvases item, plan step 2)
+
+
+def alpha(pixels):
+    return pixels[..., 3].astype(float) / 255
+
+
+SURFACE = dict(fill="#336699", opacity=0.9, large=10, small=2)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5, 2.0])
+def test_a_rounded_surface_covers_exactly_its_size_with_two_radii_its_fill_and_a_border_not_rounded(scale):
+    """Criterion 2."""
+    pixels = picture(RoundedBox(10, 10, 100, 40, **SURFACE, border="#ffffff", border_width=1), scale=scale)
+    left, top, right, bottom = round(10 * scale), round(10 * scale), round(110 * scale), round(50 * scale)
+    covered = np.argwhere(pixels[..., 3] > 0)
+    assert (covered.min(axis=0).tolist(), covered.max(axis=0).tolist()) == ([top, left], [bottom - 1, right - 1])
+    assert right - left == round(100 * scale) and bottom - top == round(40 * scale)
+    corners = [pixels[top, left], pixels[top, right - 1], pixels[bottom - 1, right - 1], pixels[bottom - 1, left]]
+    assert corners[0][3] == 0 and corners[2][3] == 0  # the large corners
+    if scale > 1:
+        assert all(c[3] == 0 for c in corners)
+    else:  # a 2-pixel radius leaves about a third of its corner pixel covered, as any smoothed drawing does (the Mac's too)
+        assert corners[1][3] < 0.7 * pixels[top, right - 3, 3] and corners[3][3] < 0.7 * pixels[bottom - 1, left + 2, 3]
+    size = int(np.ceil(10 * scale))
+    assert alpha(pixels[top:top + size, left:left + size]).sum() < alpha(pixels[top:top + size, right - size:right]).sum()
+    middle = pixels[(top + bottom) // 2, (left + right) // 2]
+    assert tuple(middle) == bgra("#336699", 0.9)
+    assert premultiplied(pixels)
+    border = alpha(picture(RoundedBox(10, 10, 100, 40, large=10, small=2, border="#ffffff", border_width=1), scale=scale))
+    across = (left + right) // 2, (top + bottom) // 2
+    edges = [border[top:across[1], across[0]], border[across[1]:bottom, across[0]], border[across[1], left:across[0]],
+             border[across[1], across[0]:right]]
+    for edge in edges:
+        assert abs(edge.sum() - scale) < 0.1, (edge.sum(), scale)
+
+
+def test_a_radius_is_cut_to_half_the_shorter_side_and_an_empty_surface_draws_nothing():
+    pill = alpha(picture(RoundedBox(10, 10, 60, 10, "#ffffff", large=50, small=50)))
+    assert pill[15, 40] == 1 and pill[10, 10] == 0 and pill[10, 69] == 0 and pill[15, 10] > 0.4  # its ends are half circles
+    assert (picture(RoundedBox(10, 10, 0, 10, "#ffffff", border="#ffffff"))[..., 3] == 0).all()
+    assert (picture(RoundedBox(10, 10, 10, 10))[..., 3] == 0).all()  # neither fill nor border
+
+
+def ring_row(scale, **given):
+    pixels = alpha(picture(Dot(50, 50, 7, **given), scale=scale))
+    return pixels, pixels[int(50 * scale)]
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5, 2.0])
+def test_dots_rings_and_both(scale):
+    """Criterion 4, the Windows half (the Mac compares its own with these in tests/test_mac_overlay.py)."""
+    filled, row = ring_row(scale, fill="#40ff80")
+    assert abs(filled.sum() / (np.pi * (3.5 * scale) ** 2) - 1) < 0.02  # a circle's area
+    ring, row = ring_row(scale, ring="#ffffff", ring_width=1.5)
+    assert abs(row.sum() - 2 * 1.5 * scale) < 0.1, row.sum()  # 1.5 pixels at scale 1: not rounded
+    centre = int(50 * scale)
+    assert ring[centre, centre] == 0  # its middle is see-through
+    both, _ = ring_row(scale, fill="#000000", ring="#ffffff", ring_width=1.5)
+    assert np.array_equal(both > 0, filled > 0)  # the ring lies inside the fill's edge
+    assert premultiplied(picture(Dot(50, 50, 7, "#40ff80", 0.4, "#ffffff", 1.5), scale=scale))
+
+
+def runs_along(row):
+    """Lengths of the drawn and empty runs along a row, from its first drawn pixel."""
+    drawn = list(row > 0)
+    start = drawn.index(True)
+    found, last = [], None
+    for value in drawn[start:]:
+        if value == last:
+            found[-1] += 1
+        else:
+            found.append(1)
+        last = value
+    return found
+
+
+def test_a_dashed_box_has_runs_of_its_dash_from_its_top_left_rounded_half_up():
+    """Criterion 5."""
+    pixels = picture(Box(10, 10, 40, 20, "#ffffff", dash=3))
+    assert pixels[10, 10, 3] == 255 and runs_along(pixels[10, 10:50, 3])[:6] == [3, 3, 3, 3, 3, 3]
+    wide = picture(Box(10, 10, 40, 20, "#ffffff", dash=3), scale=1.5)
+    assert wide[15, 15, 3] == 255 and runs_along(wide[15, 15:75, 3])[:5] == [5, 5, 5, 5, 5]  # 4.5, rounded half up
+    assert (pixels[11:30, 11:50, 3] == 0).all()  # still an outline: nothing inside
+
+
+def test_lines_and_boxes_are_as_thick_as_asked_and_without_a_thickness_exactly_today_s():
+    """Criterion 5."""
+    def across(shape, scale):
+        return int((picture(shape, scale=scale)[:, int(30 * scale), 3] > 0).sum())
+
+    assert across(Line(10, 50, 50, 50, thickness=2), 1.0) == 2 and across(Line(10, 50, 50, 50, thickness=2), 2.0) == 4
+    assert across(Line(10, 50, 50, 50, thickness=3), 1.5) == 5
+    assert across(Line(10, 50, 50, 50), 2.0) == 1  # one screen pixel at every scale
+    for scale in (1.0, 1.5, 2.0):
+        for today, same_again in ((Box(10, 10, 20, 10, "#ff0000"), Box(10, 10, 20, 10, "#ff0000", None, 0, 1)),
+                                  (Line(5, 5, 50, 20), Line(5, 5, 50, 20, "#00ff00", None, 0, 1))):
+            assert np.array_equal(picture(today, scale=scale), picture(same_again, scale=scale))
+    thick = picture(Box(10, 10, 20, 10, "#ff0000", thickness=3))
+    assert (thick[9:12, 15, 3] == 255).all() and thick[12, 15, 3] == 0 and thick[8, 15, 3] == 0  # grown by half its width
+    assert drawing.bounds(Box(10, 10, 20, 10, thickness=3), 1.0, measure) == (9, 9, 32, 22)
+
+
+def test_shapes_are_see_through_by_their_opacity():
+    """Criterion 10's opacity, and every other shape's."""
+    for shape in (Box(10, 10, 20, 10, "#ffffff", opacity=0.4), Line(10, 10, 30, 10, "#ffffff", opacity=0.4),
+                  Box(10, 10, 20, 10, "#ffffff", 2, 3, 0.4), RoundedBox(10, 10, 20, 10, "#ffffff", 0.4)):
+        assert set(picture(shape)[..., 3].ravel()) == {0, round(0.4 * 255)}, shape
+    solid, dim = picture(Text(10, 20, "ab", "#ffffff", 12, backed=False)), picture(Text(10, 20, "ab", "#ffffff", 12, backed=False, opacity=0.4))
+    assert dim[25, 13, 3] == round(0.4 * solid[25, 13, 3])
+    backed = picture(Text(10, 20, "ab", "#ffffff", 12, opacity=0.4))
+    assert tuple(backed[20, 10]) == bgra("#000000", 0.65 * 0.4)
+
+
+def test_text_without_a_backing_and_text_centred_in_its_line():
+    """Criterion 10."""
+    bare = picture(Text(10, 20, "ab", "#ffff00", 12, backed=False))
+    assert tuple(bare[25, 13]) == bgra("#ffff00") and nothing(bare[20, 10])  # the letters alone
+    lined = picture(Text(10, 20, "ab", "#ffff00", 12, line=16))
+    rows = np.argwhere(lined[..., 3] > 0)[:, 0]
+    assert (rows.min(), rows.max()) == (20, 35)  # its backing fills the 16-pixel line
+    letters = np.argwhere((lined[..., 2] > 200) & (lined[..., 1] > 200))[:, 0]
+    assert (letters.min(), letters.max()) == (23, 32)  # the 12-pixel letters (a 1-pixel edge each side) 2 pixels down
+    assert drawing.bounds(Text(10, 20, "ab", size=12, line=16), 1.0, measure) == (10, 20, 26, 36)
+    assert drawing.bounds(Text(10, 20, "ab", size=12, line=8), 1.0, measure) == (10, 18, 26, 30)  # letters taller than the line
+
+
+def test_a_text_s_face_and_weight_reach_its_font():
+    asked = []
+
+    def measured(text, font, size):
+        asked.append(font)
+        return measure(text, font, size)
+
+    def covered(text, font, size):
+        asked.append(font)
+        return coverage(text, font, size)
+
+    drawing.picture([Text(1, 1, "a"), Text(1, 1, "a", face="system", weight=600)], SIZE, 1.0, measured, covered)
+    drawing.controls([Button(1, 1, 50, 20, "b", lambda: None), Button(1, 1, 50, 20, "b", lambda: None, face="mono", weight=700)],
+                     SIZE, 1.0, measured, covered)
+    assert set(asked) == {("Consolas", 500), ("Segoe UI Semibold", 600), ("Segoe UI", 500), ("Consolas", 700)}
+
+
+def test_the_font_table():
+    table = {("system", 400): ("Segoe UI", 400), ("system", 500): ("Segoe UI", 500), ("system", 600): ("Segoe UI Semibold", 600),
+             ("system", 650): ("Segoe UI Semibold", 600), ("system", 700): ("Segoe UI", 700), ("system", 900): ("Segoe UI", 700),
+             ("mono", 400): ("Consolas", 400), ("mono", 500): ("Consolas", 500), ("mono", 600): ("Consolas", 700),
+             ("mono", 700): ("Consolas", 700), ("system", 100): ("Segoe UI", 400)}
+    assert {given: drawing.font_for(*given) for given in table} == table
+    assert drawing.FIXED == ("Consolas", 500) and drawing.PLAIN == ("Segoe UI", 500)  # today's fonts
+
+
+def test_halves_round_up_whatever_the_whole_part():
+    assert [drawing.half_up(v) for v in (1.5, 2.5, 4.5, 4.49, 0.5, 0.2)] == [2, 3, 5, 4, 1, 0]
+
+
+def test_a_letter_moves_to_the_fallback_only_when_the_main_font_lacks_it_and_the_fallback_has_it():
+    assert drawing.runs("ok ✓", [1, 1, 1, 0], [0, 0, 1, 1]) == [("ok ", False), ("✓", True)]
+    assert drawing.runs("a✓▲b", [1, 0, 0, 1], [1, 1, 1, 0]) == [("a", False), ("✓▲", True), ("b", False)]
+    assert drawing.runs("메이플 枫叶", [0, 0, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0]) == [("메이플 枫叶", False)]  # font linking draws these
+    assert drawing.runs("", [], []) == []
+
+
+def test_the_corner_masks_kept_are_capped_by_their_pixels_and_cannot_be_changed(monkeypatch):
+    monkeypatch.setattr(drawing, "CORNER_PIXELS_KEPT", 250)
+    drawing._corners.clear()
+    monkeypatch.setattr(drawing, "_corner_pixels", 0)
+    first = drawing._corner(10.0, 0.0)  # 100 pixels
+    assert drawing._corner(10.0, 0.0) is first and not first[0].flags.writeable and not first[1].flags.writeable
+    drawing._corner(10.0, 1.5)  # 100 more: both kept
+    assert drawing._corner(1.0, 2.0) is None  # no rounding left: kept, as 1 pixel
+    assert len(drawing._corners) == 3 and drawing._corner_pixels == 201
+    drawing._corner(8.0, 0.0)  # 64 more is over the cap: the kept ones go
+    assert len(drawing._corners) == 1 and drawing._corner_pixels == 64
+    drawing._corner(1000.5, 0.0)  # larger than the cap alone: worked out, not kept
+    assert len(drawing._corners) == 0 and drawing._corner_pixels == 0
+    drawing._corners.clear()
+
+
+def test_the_surface_masks_kept_are_capped_by_their_pixels_and_cannot_be_changed(monkeypatch):
+    monkeypatch.setattr(drawing, "SURFACE_PIXELS_KEPT", 2500)
+    drawing._surfaces.clear()
+    monkeypatch.setattr(drawing, "_surface_pixels", 0)
+    first = drawing._surface(40, 30, (10, 2, 10, 2), 0.0)
+    assert drawing._surface(40, 30, (10, 2, 10, 2), 0.0) is first and not first.flags.writeable
+    drawing._surface(40, 30, (10, 2, 10, 2), 1.5)  # 1200 + 1200 pixels: both kept
+    assert len(drawing._surfaces) == 2
+    drawing._surface(40, 30, (3, 3, 3, 3), 0.0)  # over the cap: the kept ones go
+    assert len(drawing._surfaces) == 1 and drawing._surface_pixels == 1200
+    drawing._surface(60, 50, (3, 3, 3, 3), 0.0)  # larger than the cap alone: worked out, not kept
+    assert len(drawing._surfaces) == 0 and drawing._surface_pixels == 0
+    drawing._surfaces.clear()
+
+
+def test_a_part_of_a_surface_s_mask_is_that_part_of_the_whole_mask():
+    for radii, inset in (((10, 2, 10, 2), 0.0), ((10, 2, 10, 2), 1.5), ((3.5, 3.5, 0, 0), 2.25), ((0, 0, 0, 0), 1.0)):
+        whole = drawing._masked(40, 30, radii, inset)
+        for part in ((0, 0, 11, 11), (29, 0, 40, 11), (5, 25, 38, 30), (0, 0, 40, 30), (15, 10, 20, 12)):
+            assert np.array_equal(drawing._masked(40, 30, radii, inset, part), whole[part[1]:part[3], part[0]:part[2]]), (radii, part)
+
+
+def test_a_button_drawn_from_shapes_shows_only_them_and_takes_its_whole_rectangle():
+    """Criterion 9, Windows."""
+    drawn = (RoundedBox(100, 100, 60, 20, "#405060", 1, 10, 10), Dot(150, 110, 7, "#40ff80"), Line(90, 105, 200, 105, "#ff0000"))
+    pixels = controls(Button(100, 100, 60, 20, "ab", lambda: None, drawn=drawn))
+    alone = picture(*drawn)
+    region, under = pixels[100:120, 100:160], alone[100:120, 100:160]
+    assert (region[..., 3] >= 1).all()
+    empty = under[..., 3] == 0
+    assert empty.any() and (region[empty] == (0, 0, 0, 1)).all() and (region[~empty] == under[~empty]).all()
+    assert not (pixels[..., :3] == 255).all(axis=-1).any()  # no white text, no light border
+    assert (pixels[:, :100, 3] == 0).all() and (pixels[:, 160:, 3] == 0).all()  # the line is cut to the button
+
+
+def test_a_dialog_without_a_frame_paints_only_its_contents_and_still_takes_its_rectangle():
+    """Criterion 9."""
+    surface = RoundedBox(100, 100, 200, 100, "#203040", 0.9, 14, 4, "#a0b0c0")
+    pixels = controls(Dialog(100, 100, 200, 100, (surface,), framed=False))
+    alone = picture(surface)
+    region, under = pixels[100:200, 100:300], alone[100:200, 100:300]
+    empty = under[..., 3] == 0
+    assert empty.any() and (region[empty] == (0, 0, 0, 1)).all() and (region[~empty] == under[~empty]).all()
+    assert tuple(controls(Dialog(100, 100, 200, 100, framed=False))[150, 150]) == (0, 0, 0, 1)
+    assert (pixels[:100, :, 3] == 0).all() and (pixels[200:, :, 3] == 0).all()
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_every_new_shape_s_pixels_are_premultiplied(scale):
+    shapes = (RoundedBox(5, 5, 100, 40, "#80ff40", 0.9, 12, 3, "#fedcba", 1.5, 0.5), Dot(150, 50, 9, "#336699", 0.4, "#ffeedd", 1.5),
+              Box(10, 60, 100, 30, "#123456", 2, 3, 0.7), Line(0, 100, 300, 200, "#abcdef", 3, 2.5, 0.6),
+              Text(20, 150, "zz", "#ffffff", 12, face="system", weight=700, backed=True, line=16, opacity=0.4))
+    button = Button(50, 200, 100, 30, "ok", lambda: None, drawn=shapes[:2])
+    assert premultiplied(picture(*shapes, scale=scale)) and premultiplied(controls(button, Dialog(200, 150, 100, 100, shapes, framed=False), scale=scale))
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5, 2.0])
+def test_a_surface_drawn_in_parts_is_the_surface_drawn_with_its_whole_masks(scale):
+    """The speed-up of plan step 2: corners, edge strips and a plain middle give the same pixels, over something already drawn."""
+    rng = np.random.default_rng(int(scale * 10))
+    for _ in range(40):
+        shape = RoundedBox(float(rng.integers(0, 40)), float(rng.integers(0, 40)), float(rng.integers(1, 160)), float(rng.integers(1, 120)),
+                           "#336699" if rng.random() < 0.8 else None, float(rng.choice([1, 0.9, 0.4])), float(rng.integers(0, 20)),
+                           float(rng.choice([0, 2, 3.5])), "#ffeedd" if rng.random() < 0.7 else None, float(rng.choice([1, 1.5, 2, 6])),
+                           float(rng.choice([1, 0.55])))
+        under = np.zeros((SIZE[1], SIZE[0], 4), np.uint8)
+        under[::3, ::2] = (20, 10, 5, 40)  # something beneath, premultiplied
+        parts, whole = under.copy(), under.copy()
+        clip = (0, 0, *SIZE)
+        drawing._rounded(parts, shape, scale, clip)
+        rect = drawing._rounded_rect(shape, scale)
+        if rect is not None:
+            width, height = rect[2] - rect[0], rect[3] - rect[1]
+            most = min(width, height) / 2
+            radii = (min(shape.large * scale, most), min(shape.small * scale, most)) * 2
+            outer = drawing._surface(width, height, (radii[0], radii[1], radii[0], radii[1]), 0.0)
+            if shape.fill:
+                drawing._blend(whole, rect[0], rect[1], outer, shape.fill, shape.opacity, clip)
+            if shape.border:
+                inner = drawing._surface(width, height, (radii[0], radii[1], radii[0], radii[1]), min(shape.border_width * scale, most))
+                drawing._blend(whole, rect[0], rect[1], np.maximum(outer - inner, 0), shape.border, shape.border_opacity, clip)
+        assert np.array_equal(parts, whole), shape

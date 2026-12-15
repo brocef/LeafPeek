@@ -126,11 +126,14 @@ plugin-architecture item's "plugin UI as data", extended here). Each part is pla
 | `stat` | a label, one big figure, an optional unit and note | yes | yes |
 | `progress` | a label, a fraction 0 to 1, a text | yes | yes |
 | `notice` | a line with a tone and mark | yes | yes, as a banner |
-| `table` | column titles; rows of cells (text, number, price, tone, second line, button, sparkline); a row may carry a `detail` of parts, shown under it when the row is clicked | first 8 rows, "N more"; no details | yes, sortable; details unfold in place |
+| `table` | column titles; rows of cells (text, number, price, tone, second line, button, sparkline); a row with an id sends a click with it, and may carry a `detail` of parts, shown under it when the row is clicked; a long table is paged by the plugin, and asking for another page sends `page` | first 8 rows, "N more"; no details | yes, sortable; details unfold in place |
 | `section` | a title and parts, open or folded | title and open parts | yes |
 | `chart` | series of (time, number), title, unit, reference lines, a shaded range band, time-range choices | a line "Open the page for the chart" | line chart |
-| `chips` | choices with counts (categories), one chosen; a click sends its id | not drawn | yes |
+| `chips` | choices with counts (categories), one chosen; a click on a choice sends its id as a `click` | not drawn | yes |
 | `input` | a text box and a button | not drawn (it needs the keyboard) | yes |
+
+Every field of every part, the values, the shapes and the limits are in `docs/plugins.md` ("UI parts"), which is the
+reference from part 3 on; this table is the overview.
 
 The set grows by changing LeafPeek, never by a plugin. Every part may carry a `tone`; free hex colours remain only for
 shapes drawn on the game (overlay spec, "How plugins move").

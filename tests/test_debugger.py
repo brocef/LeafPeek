@@ -342,11 +342,11 @@ def test_a_setting_applies_without_a_restart(host, tmp_path):
     """Criterion 8, with show_read_areas (the plan's decision 6): the status bar is the only picture a test host reads."""
     pid = _pid(host)
     others = {(a.x, a.y) for name, a in host.engine.state.areas().items() if setting_for(name) != "show_read_areas"}
-    assert not {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "box"} <= others  # the status bar's boxes
+    assert not {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "outline"} <= others  # the status bar's boxes
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": False})
     until(lambda: "244913 75.53%" not in _host_texts(host), 3.0)
     # what is left is drawn at the areas of the other settings only (the gain lines' box, beside the status bar)
-    assert {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "box"} <= others and _pid(host) == pid
+    assert {(s["x"], s["y"]) for s in _debugger(host)["shapes"] if s["shape"] == "outline"} <= others and _pid(host) == pid
     assert yaml.safe_load((tmp_path / "settings" / "plugins" / "debugger.yaml").read_text(encoding="utf-8"))["show_read_areas"] is False
 
 

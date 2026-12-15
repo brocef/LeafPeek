@@ -1,0 +1,78 @@
+{"about": "How a display writes numbers, prices, price ranges, ages and clocks (docs/plugins.md, \"Values\"), in English (United States) style: `,` between thousands and `.` before decimals. Rounding is half away from zero on the number's shortest decimal form (as JSON writes it), never Python's round or JavaScript's toFixed as they are. A price with a fraction is first rounded to whole mesos. An age is given as the seconds since the moment; a clock in the time zone named, to the minute. A time is in the years 1 to 9999 (-62135596800 to 253402300799); within a day (86,400 seconds) of either end, a clock in any zone but UTC is written in UTC followed by \" UTC\", since the zone's own time could fall outside those years.",
+ "numbers": [
+  {"number": 0, "decimals": 0, "text": "0"},
+  {"number": 7, "decimals": 0, "text": "7"},
+  {"number": 1234, "decimals": 0, "text": "1,234"},
+  {"number": 1234567, "decimals": 0, "text": "1,234,567"},
+  {"number": 1234.5, "decimals": 0, "text": "1,235"},
+  {"number": 1234.5, "decimals": 2, "text": "1,234.50"},
+  {"number": 2.675, "decimals": 2, "text": "2.68"},
+  {"number": 1.005, "decimals": 2, "text": "1.01"},
+  {"number": 0.5, "decimals": 0, "text": "1"},
+  {"number": 1.5, "decimals": 0, "text": "2"},
+  {"number": 2.5, "decimals": 0, "text": "3"},
+  {"number": -2.5, "decimals": 0, "text": "-3"},
+  {"number": -0.4, "decimals": 0, "text": "0"},
+  {"number": -1234.25, "decimals": 1, "text": "-1,234.3"},
+  {"number": 0.125, "decimals": 3, "text": "0.125"},
+  {"number": 9007199254740991, "decimals": 0, "text": "9,007,199,254,740,991"}
+ ],
+ "prices": [
+  {"price": 0, "text": "0", "exact": "0"},
+  {"price": 5, "text": "5", "exact": "5"},
+  {"price": 1.5, "text": "2", "exact": "2"},
+  {"price": 2.5, "text": "3", "exact": "3"},
+  {"price": 999, "text": "999", "exact": "999"},
+  {"price": 999.5, "text": "1.00K", "exact": "1,000"},
+  {"price": 1000, "text": "1.00K", "exact": "1,000"},
+  {"price": 1234, "text": "1.23K", "exact": "1,234"},
+  {"price": 12345, "text": "12.3K", "exact": "12,345"},
+  {"price": 99950, "text": "100K", "exact": "99,950"},
+  {"price": 744000, "text": "744K", "exact": "744,000"},
+  {"price": 999499, "text": "999K", "exact": "999,499"},
+  {"price": 999500, "text": "1.00M", "exact": "999,500"},
+  {"price": 999999, "text": "1.00M", "exact": "999,999"},
+  {"price": 1225000, "text": "1.23M", "exact": "1,225,000"},
+  {"price": 1235000, "text": "1.24M", "exact": "1,235,000"},
+  {"price": 1380000, "text": "1.38M", "exact": "1,380,000"},
+  {"price": 3999999, "text": "4.00M", "exact": "3,999,999"},
+  {"price": 25000000, "text": "25.0M", "exact": "25,000,000"},
+  {"price": 2147483647, "text": "2.15B", "exact": "2,147,483,647"},
+  {"price": 1230000000000, "text": "1,230B", "exact": "1,230,000,000,000"}
+ ],
+ "price_ranges": [
+  {"price_range": [744000, 1380000], "approx": false, "text": "744K – 1.38M"},
+  {"price_range": [744000, 1380000], "approx": true, "text": "~744K – 1.38M"},
+  {"price_range": [500, 500], "approx": false, "text": "500 – 500"}
+ ],
+ "approx_prices": [
+  {"price": 744000, "approx": true, "text": "~744K"},
+  {"price": 744000, "approx": false, "text": "744K"}
+ ],
+ "ages": [
+  {"seconds": 0, "text": "0 s ago"},
+  {"seconds": 53, "text": "53 s ago"},
+  {"seconds": 59.9, "text": "59 s ago"},
+  {"seconds": 60, "text": "1 min ago"},
+  {"seconds": 3599, "text": "59 min ago"},
+  {"seconds": 3600, "text": "1 h ago"},
+  {"seconds": 86399, "text": "23 h ago"},
+  {"seconds": 86400, "text": "1 d ago"},
+  {"seconds": 1209600, "text": "14 d ago"},
+  {"seconds": -5, "text": "0 s ago"}
+ ],
+ "clocks": [
+  {"time": 0, "zone": "UTC", "text": "1970-01-01 00:00"},
+  {"time": 1765807392, "zone": "UTC", "text": "2025-12-15 14:03"},
+  {"time": 1765807439.9, "zone": "UTC", "text": "2025-12-15 14:03"},
+  {"time": 1798761599, "zone": "UTC", "text": "2026-12-31 23:59"},
+  {"time": -62135596800, "zone": "UTC", "text": "0001-01-01 00:00"},
+  {"time": 253402300799, "zone": "UTC", "text": "9999-12-31 23:59"},
+  {"time": 1765807392, "zone": "America/New_York", "text": "2025-12-15 09:03"},
+  {"time": -62135596800, "zone": "America/New_York", "text": "0001-01-01 00:00 UTC"},
+  {"time": -62135510401, "zone": "Pacific/Kiritimati", "text": "0001-01-01 23:59 UTC"},
+  {"time": -62135510400, "zone": "America/New_York", "text": "0001-01-01 19:03"},
+  {"time": 253402214399, "zone": "Pacific/Kiritimati", "text": "9999-12-31 13:59"},
+  {"time": 253402214400, "zone": "Pacific/Kiritimati", "text": "9999-12-31 00:00 UTC"}
+ ]
+}

@@ -25,10 +25,10 @@ import time
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from leafpeek import platform
+from leafpeek import look, platform
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host import early, logs
-from leafpeek.host.host import Host
+from leafpeek.host.host import PANEL, Host
 from leafpeek.host.settings import core_setting
 
 LONGEST = 64 * 1024 * 1024  # bytes in one message
@@ -112,6 +112,18 @@ def parse(content: bytes) -> Any:
         raise ValueError("the JSON is nested too deeply") from None
 
 
+LOOK_LINK = '<link rel="stylesheet" href="/look.css">'  # panel.html's, which a program elsewhere cannot fetch
+
+
+def standalone(page: Path) -> str:
+    """A plugin's page as a program that shows it elsewhere gets it: its own page unchanged, and `panel.html` with the shared
+    look's `look.css` put inside it in place of its link to `/look.css`."""
+    html = page.read_text(encoding="utf-8")
+    if page != PANEL:
+        return html
+    return html.replace(LOOK_LINK, f"<style>\n{look.text('look.css')}</style>")
+
+
 def message(kind: bytes, content: bytes) -> bytes:
     return (len(content) + 1).to_bytes(4, "big") + kind + content
 
@@ -162,7 +174,7 @@ class Process:
             asked: Any = None
             try:
                 asked = parse(content)
-                answer = {"id": asked.get("id"), "plugin": asked["plugin"], "html": self.host.page(asked["plugin"]).read_text(encoding="utf-8")}
+                answer = {"id": asked.get("id"), "plugin": asked["plugin"], "html": standalone(self.host.page(asked["plugin"]))}
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:  # not JSON, not an object, no such plugin, or its page unreadable
                 known = asked if isinstance(asked, dict) else {}
                 answer = {"id": known.get("id"), "plugin": known.get("plugin"), "problem": f"there is no such page: {error}"}

@@ -5,9 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import math
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -28,8 +26,8 @@ from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, excerpt
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.overlay import Shape
-from leafpeek.plugin import SHAPES, Area, shape_message
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_panel, check_shape  # noqa: F401  (named here too)
+from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
@@ -39,13 +37,19 @@ STUCK = 10.0  # seconds for which a plugin may read nothing
 MOST_CLICKS = 10  # messages on their way to a plugin, with which no more clicks are taken
 LONGEST = 1_000_000  # bytes in one message from a plugin
 MOST_DATA = 200_000  # bytes of a plugin's data, as JSON
-MOST_DRAWN, MOST_LETTERS = 2_000, 20_000  # shapes and parts of rows, and the letters in them
-MOST_BUTTONS = 30  # each is a window of its own
-FARTHEST, LONGEST_TEXT, LONGEST_BUTTON = 20_000, 500, 40  # pixels, and letters
+# What one drawing may hold (docs/plugins.md, "Limits"). Measured at all of them at once, worst case (every letter outside the
+# basic range, every id at its longest, every number at its biggest), before they were fixed: the view is 992,352 bytes, under
+# the 1 MB of LONGEST, and checking it takes about 16 ms. At the first proposal (5,000 entries, 10,000 points, 50,000 letters)
+# it was 2,046,840 bytes, so those were lowered (UI parts item, implement round 1).
+MOST_DRAWN = 2_000  # shapes, and also shapes and today's rows' pieces together, as before parts (a row without pieces counts as one)
+MOST_PANEL = 1_500  # parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges, but not today's rows
+MOST_POINTS = 4_000  # chart points, band triples and spark numbers
+MOST_LETTERS = 20_000  # in every text of the drawing, ids included
+MOST_IDS = 200  # what can be clicked, typed in or paged
+MOST_BUTTONS = 30  # button pieces of rows: each is a window of its own on today's overlay
 CRASHES, PERIOD = 5, 600.0  # a plugin that crashes this often in this many seconds is turned off
 PATIENCE = 2.0  # seconds a plugin has to end
 STEADY = 10.0  # seconds after which a plugin that was started again is well
-COLOUR = re.compile("#[0-9a-fA-F]{6}")
 LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error that are kept; the rest of a longer line is read and dropped
 OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
 ENDED_WAIT = 5.0  # seconds for which a run that was ended is waited for, before LeafPeek goes on without it
@@ -132,89 +136,47 @@ def plain(value: Any) -> Any:
 
 
 @dataclass(frozen=True)
-class Part:
-    text: str
-    button: str | None = None  # its id
-
-
-@dataclass(frozen=True)
 class Drawing:
-    shapes: tuple[Shape, ...] = ()
-    panel: tuple[tuple[tuple[Part, ...], str], ...] = ()  # rows, each with its colour
+    """A plugin's drawing as the view holds it: checked JSON, today's rows and shapes converted to the new forms
+    (leafpeek.host.ui_parts). The dicts are shared with every view; nothing may change them."""
+
+    shapes: tuple[dict[str, Any], ...] = ()  # outline, label and line
+    panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
     data: Any = None  # for programs and web pages
 
     @classmethod
     def of(cls, message: Mapping[str, Any]) -> Drawing:
-        """Raises `Wrong` for anything that could not be drawn. Its text names the fault and the kind of value, never the value, which
-        may be text read from the game, such as another player's name (docs/plugins.md, what a log may keep)."""
+        """Raises `Wrong` for anything that could not be drawn. Its text names the place by position and LeafPeek's own field names,
+        never a value or an unknown key, which may be text read from the game, such as another player's name (docs/plugins.md,
+        what a log may keep)."""
+        if not isinstance(message, Mapping):
+            raise Wrong("the drawing is not an object")
+        for field_name in ("shapes", "panel"):
+            if not isinstance(message.get(field_name), list):
+                raise Wrong(f"the drawing's {field_name} is not a list")
+        count = Count()
         try:
-            shapes = tuple(_shape(s) for s in message["shapes"])
-            panel = tuple((tuple(Part(_text(p["button"], LONGEST_BUTTON), _text(p["id"])) if "button" in p else Part(_text(p["text"])) for p in row["parts"]), _colour(row["colour"]))
-                          for row in message["panel"])
-        except Wrong:
-            raise
-        except Exception as error:  # a part missing, or not of the protocol: its own message may quote what the plugin sent
-            raise Wrong(f"its drawing is not as the protocol says ({type(error).__name__})") from None
-        parts = [part for row, _ in panel for part in row]
-        letters = sum(len(p.text) for p in parts) + sum(len(getattr(s, "text", "")) for s in shapes)
-        if len(shapes) + len(parts) > MOST_DRAWN or letters > MOST_LETTERS or sum(p.button is not None for p in parts) > MOST_BUTTONS:
-            raise Wrong("too much to draw")
-        if len(json.dumps(data := message.get("data"), allow_nan=False, ensure_ascii=False).encode()) > MOST_DATA:  # a browser cannot read NaN or half a letter
+            shapes = tuple(check_shape(entry, (f"shape {number}",), count) for number, entry in enumerate(message["shapes"], 1))
+            panel = tuple(check_panel(message["panel"], count))
+        except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
+            raise Wrong("the drawing is nested too deep") from None
+        for found, most, what in ((count.shapes, MOST_DRAWN, "shapes"), (count.entries, MOST_PANEL, "panel entries"),
+                                  (count.points, MOST_POINTS, "chart points"), (count.letters, MOST_LETTERS, "letters"),
+                                  (count.ids, MOST_IDS, "ids"), (count.row_buttons, MOST_BUTTONS, "buttons in rows"),
+                                  (count.shapes + count.today, MOST_DRAWN, "shapes and pieces of today's rows together")):
+            if found > most:
+                raise Wrong(f"too much to draw: more than {most:,} {what}")
+        try:  # a browser cannot read NaN or half a letter
+            encoded = json.dumps(message.get("data"), allow_nan=False, ensure_ascii=False).encode()
+        except (ValueError, TypeError, RecursionError):
+            raise Wrong("its data cannot be sent as JSON") from None
+        if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, data)
+        return cls(shapes, panel, message.get("data"))
 
     def to_json(self) -> dict[str, Any]:
-        """The message again, with nothing in it that was not checked."""
-        return {"shapes": [shape_message(s) for s in self.shapes], "data": self.data,
-                "panel": [{"colour": colour, "parts": [{"text": p.text} if p.button is None else {"button": p.text, "id": p.button} for p in parts]} for parts, colour in self.panel]}
-
-
-class Wrong(ValueError):
-    """What a plugin sent that cannot be used. Its text never quotes what was sent."""
-
-
-def _kind(value: Any) -> str:
-    return "nothing" if value is None else f"a {type(value).__name__}"
-
-
-def _shape(entry: Any) -> Any:
-    kind = SHAPES.get(entry["shape"]) if isinstance(entry.get("shape"), str) else None
-    if kind is None:
-        raise Wrong(f"a shape is {_kind(entry.get('shape'))} that is not one of {', '.join(SHAPES)}")
-    parts = {k: None if k == "background" and v is None else _sound(v) for k, v in entry.items() if k != "shape"}  # a text's null backing is the dark one
-    try:
-        return kind(**parts)
-    except (TypeError, ValueError) as error:  # a part missing, one too many, or a colour that is not a colour; its message may quote them
-        raise Wrong(f"a {entry['shape']} has wrong parts ({type(error).__name__})") from None
-
-
-def _text(value: Any, longest: int = LONGEST_TEXT) -> str:
-    if not isinstance(value, str):
-        raise Wrong(f"a text is {_kind(value)}, not text")
-    try:
-        value.encode()  # UnicodeEncodeError for half a letter, which the operating system could not draw
-    except UnicodeEncodeError:
-        raise Wrong("a text has half a letter in it") from None
-    if len(value) > longest:
-        raise Wrong(f"a text has more than {longest} letters")
-    return value
-
-
-def _sound(value: Any) -> Any:
-    """Part of a shape. What the operating system could not draw would end the overlay for everybody."""
-    if isinstance(value, str):
-        return _text(value)
-    if not isinstance(value, (bool, int, float)):
-        raise Wrong(f"{_kind(value)} cannot be drawn")
-    if not math.isfinite(value) or abs(value) > FARTHEST:
-        raise Wrong(f"a number cannot be drawn: it must be finite and at most {FARTHEST} from 0")
-    return value
-
-
-def _colour(value: Any) -> str:
-    if not isinstance(value, str) or not COLOUR.fullmatch(value):
-        raise Wrong("a colour must look like #00ff00" + ("" if isinstance(value, str) else f", not {_kind(value)}"))
-    return value
+        """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
+        return {"shapes": list(self.shapes), "panel": list(self.panel), "data": self.data}
 
 
 class _Process:
@@ -235,7 +197,8 @@ class _Process:
         self._state: bytes | None = None
         self._ending = False
         self._changed = threading.Condition()
-        self._name = manifest.name
+        self._name, self._title = manifest.name, manifest.title
+        self.refused = ""  # why its last drawing was refused, until one is accepted (shown as its problem when it has no other)
         self._log = log_file
         self.output_ended = threading.Event()  # its standard error has closed: everything it wrote is in its log
         self._quiet = False  # silenced: nothing more it writes reaches its log
@@ -247,7 +210,8 @@ class _Process:
                                                    stderr=subprocess.PIPE, env={**os.environ, "PYTHONUTF8": "1"})
         try:
             started()
-            hello = {"type": "hello", "protocol": PROTOCOL, "data_folder": str(data_folder), "settings": dict(settings or {})}
+            hello = {"type": "hello", "protocol": PROTOCOL, "leafpeek": leafpeek.__version__, "data_folder": str(data_folder),
+                     "settings": dict(settings or {})}
             if tasks_folder is not None:
                 hello["tasks_folder"] = str(tasks_folder)
                 if pictures_from in ("mac", "windows"):  # left out when not known
@@ -310,25 +274,51 @@ class _Process:
                 pass
 
     def _read(self) -> None:
-        told = False
+        output = self._program.stdout
         try:
-            while line := self._program.stdout.readline(LONGEST):
+            while line := output.readline(LONGEST):
                 if self._ending:  # what it still sends is only read so that it can finish
                     continue
                 start = time.perf_counter()
-                try:
-                    message = json.loads(line)
-                    if message["type"] == "draw":
-                        self.drawing = Drawing.of(message)
-                    elif message["type"] == "collect" and isinstance(message, dict):
-                        self._on_collect(message)
-                except Exception as error:
-                    if not told:  # what it sent is never quoted: it may be text read from the game
-                        log.warning("the plugin %s sent something wrong: %s", self._name, error if isinstance(error, Wrong) else type(error).__name__)
-                    told = True
+                if len(line) == LONGEST and not line.endswith(b"\n"):
+                    while (rest := output.readline(LONGEST)) and not rest.endswith(b"\n"):
+                        pass  # the rest of a line that is too long is read and dropped
+                    self._refuse("the drawing was too long")
+                else:
+                    self._take(line)
                 time.sleep(max(0.02, 4 * (time.perf_counter() - start)))  # so that a plugin that sends without pausing does not slow the core
         except (OSError, ValueError):
             pass
+
+    def _take(self, line: bytes) -> None:
+        """One message from the plugin. A message of a type the host does not know is ignored (a later plugin may send more)."""
+        try:
+            message = json.loads(line)
+        except (ValueError, RecursionError):  # not JSON, or not UTF-8 (UnicodeDecodeError is a ValueError)
+            message = None
+        if not isinstance(message, dict) or not isinstance(message.get("type"), str):
+            self._refuse("the drawing was not readable")
+        elif message["type"] == "draw":
+            try:
+                self.drawing, self.refused = Drawing.of(message), ""
+            except Wrong as error:
+                self._refuse(str(error))
+            except Exception as error:  # a fault of the check itself: its message may quote what was sent
+                log.exception("the drawing of the plugin %s could not be checked", self._name)
+                self._refuse(f"the drawing could not be checked ({type(error).__name__})")
+        elif message["type"] == "collect":
+            try:
+                self._on_collect(message)
+            except Exception as error:  # what it sent is never quoted: it may be text read from the game
+                log.warning("the plugin %s sent a collect that could not be handled: %s", self._name, type(error).__name__)
+
+    def _refuse(self, why: str) -> None:
+        """Keeps the last good drawing, and says why this one was refused: in the plugin's problem, and in the core's log once
+        each time it goes from an accepted drawing (or its start) to a refused one. `why` never quotes what the plugin sent."""
+        text = f"{self._title}'s drawing was refused: {why} (LeafPeek {leafpeek.__version__})"
+        if not self.refused:
+            log.warning("the plugin %s: %s", self._name, text)
+        self.refused = text
 
     def _read_errors(self) -> None:
         """Each line of its standard error, after the time, into its log. At most LINE_BYTES of a line are kept, and the log cuts it to
@@ -426,6 +416,17 @@ class Running:
         return process.drawing if process else Drawing()
 
     @property
+    def refused(self) -> str:
+        """Why the running plugin's last drawing was refused, or nothing. A new run starts with nothing."""
+        process = self._process
+        return process.refused if process else ""
+
+    @property
+    def shown_problem(self) -> str:
+        """What the view shows as its problem: a crash's, when there is one, or else why its drawing was refused."""
+        return self.problem or self.refused
+
+    @property
     def log_path(self) -> Path | None:
         return self._log.path if self._log is not None else None
 
@@ -501,8 +502,20 @@ class Running:
             self._process.send({"type": "settings", "settings": self.own_settings()})
 
     def click(self, button: str) -> None:
-        if self._process and self._process.waiting < MOST_CLICKS:  # otherwise the goodbye would come too late
-            self._process.send({"type": "click", "id": button})
+        self._pass({"type": "click", "id": button})
+
+    def input(self, id: str, text: str) -> None:
+        """What a player typed in one of its `input` parts."""
+        self._pass({"type": "input", "id": id, "text": text})
+
+    def page(self, id: str, offset: int) -> None:
+        """A display asks for the page of a paged table that starts at `offset`."""
+        self._pass({"type": "page", "id": id, "offset": offset})
+
+    def _pass(self, message: dict[str, Any]) -> None:
+        process = self._process  # another thread may end it meanwhile
+        if process and process.waiting < MOST_CLICKS:  # otherwise the goodbye would come too late
+            process.send(message)
 
     def _forget(self) -> _Process:
         """Every run that ends while LeafPeek runs (turned off, or crashed) is forgotten here. A task recording ends with the

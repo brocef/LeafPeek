@@ -254,9 +254,10 @@ that keeps sending the same mistake does not fill it.
 | Limit | Value | What counts |
 |---|---|---|
 | shapes | 2,000 (2,000, `MOST_DRAWN`) | shapes only |
-| panel entries | 5,000 (rows and pieces within 2,000, shared with shapes) | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges |
-| chart points | 10,000 (none) | each series point, each band triple and each spark number: all are points drawn, at about the same cost |
-| letters | 50,000 (20,000) | every text in the drawing, shapes and panel together |
+| panel entries | 1,500 (rows and pieces within 2,000, shared with shapes) | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not old rows (changed after review, implement round 2) |
+| shapes and old rows | 2,000 together (the same) | shapes, and the pieces of old rows (an old row with no pieces counts as one), so every old drawing today's limits take is still taken (goal 4) |
+| chart points | 4,000 (none) | each series point, each band triple and each spark number: all are points drawn, at about the same cost |
+| letters | 20,000 (20,000) | every text in the drawing, shapes and panel together |
 | ids | 200, each at most 500 letters (none) | everything that can be clicked, typed in or paged: row buttons, value buttons, table rows with an `id`, choices, inputs and paged tables |
 | buttons in rows | 30 (30, `MOST_BUTTONS`) | button pieces of `row` parts only: each is a window on today's overlay |
 | one text | 500 letters (500) | every text but those below |
@@ -266,6 +267,12 @@ The new limits are set from a measurement made first in implement (plan step 3):
 its view's size and the time to check it. If the view at the limits is more than the 1 MB message limit (`LONGEST`)
 or checking it takes more than 50 ms, the limits are lowered before they are fixed, and the spec and
 `docs/plugins.md` say the measured figures.
+
+**Measured at implement** (Apple M5 Max; the worst case of the final check answers). The limits first proposed here
+(5,000 panel entries, 10,000 points, 50,000 letters) gave a message of 2,046,770 bytes and a view of 2,046,840, checked
+in about 30 ms: over 1 MB, so they were lowered to those in the table, which give a message of 992,282 bytes and a view
+of 992,352, checked in about 16 ms. Today's old forms at these limits give a view of 734,123 bytes, checked in 9.5 ms.
+The figures are in this item's comment of 2026-12-15T20:34Z.
 
 A **letter** is one Unicode code point, as Python's `len` counts. JavaScript's `.length` counts UTF-16 units, so the
 web library counts code points (`[...text].length`); `docs/plugins.md` says so.
@@ -519,7 +526,7 @@ Round 1 (NOT DONE). Every finding accepted.
 The last review round (after 3d82b77) found four small gaps. They are settled here and take precedence over earlier text.
 
 - **What the limit measurement uses.** The worst case: every letter limit filled with characters outside the basic range
-  (which `json.dumps` writes as 12-byte escapes), and every id at its longest. Ids count toward the 50,000 letters. Both the
+  (which `json.dumps` writes as 12-byte escapes), and every id at its longest. Ids count toward the letters (20,000, as measured). Both the
   plugin's message and the view are measured. A plugin message that is too long or is not JSON is refused like any other,
   and the plugin's `problem` says "the drawing was too long" or "the drawing was not readable", with LeafPeek's version.
 - **Rounding numbers with a fraction.** Rounding works on the shortest decimal form of the number, as JSON writes it

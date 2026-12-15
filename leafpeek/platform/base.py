@@ -140,12 +140,24 @@ class Permissions(ABC):
         """Show the operating system's own permission prompt, if it has one."""
 
 
+def canvas_scale(window: GameWindow) -> float:
+    """A canvas's screen units per pixel of the game's picture: the drawing area's width over the picture's (1 when the picture's
+    is 0). The one scale both canvases draw at, and `Overlay.measure` measures at."""
+    return window.screen.width / window.drawing.width if window.drawing.width else 1.0
+
+
 class Canvas(ABC):
     """A see-through window over the game. It lets clicks through, except clicks on `Button` and `Dialog` shapes, and never takes the
     keyboard, so keys always go to the game. It draws a `Dialog` and its contents above every other shape, buttons included: the
     dialog's background first, then its boxes, lines and texts, then its buttons; every click, drag and wheel turn inside a dialog's
     rectangle is taken and goes neither to the game nor to a button beneath it. A `Button` with a `detail` has its `text` at its left
     and the `detail` at its right. Used on the main thread only.
+
+    Besides boxes, lines and texts it draws `RoundedBox` surfaces, `Dot`s and rings, thicker, dashed and see-through boxes and
+    lines, and text in either face at a chosen weight, with or without a backing. A `Button` with `drawn` shapes shows those, cut to
+    its rectangle, in place of its own look, and still takes the mouse in its whole rectangle; a `Dialog` that is not `framed` has
+    no background or border of its own. Sizes are in pixels of the game's picture; the canvas applies only its own screen scale
+    (docs/look.md, "Units").
 
     On Windows, wheel turns go to the window with the keyboard focus, so a dialog does not take them."""
 
@@ -162,6 +174,11 @@ class Canvas(ABC):
 
     @abstractmethod
     def close(self) -> None: ...
+
+    def measure(self, text: str, size: float, face: str, weight: int, scale: float) -> float:
+        """The width this canvas draws `text` at, in pixels of the game's picture, with the font of `size` such pixels in `face`
+        ("system" or "mono") at the CSS `weight`, `scale` screen units per such pixel."""
+        raise NotImplementedError("this canvas does not measure text")
 
 
 # Opening a place for the player (design section 5). Needs no capture package: `leafpeek overlay` and the tests use it without one.

@@ -13,13 +13,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from leafpeek import desktop
+from leafpeek import desktop, look
 from leafpeek.host import settings_window
 from leafpeek.host.host import MOST_DELAY, SIZES
-from leafpeek.host.plugins import Drawing, Part
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
-from leafpeek.overlay import Button, Shape, Text
+from leafpeek.host.ui_parts import UNKNOWN_PART, read
+from leafpeek.overlay import Box, Button, Line, Shape, Text
 from leafpeek.plugin import set_aside
 
 log = logging.getLogger("leafpeek")
@@ -61,6 +61,14 @@ def _inside(start: float, length: float, whole: float | None) -> float:
 
 
 @dataclass(frozen=True)
+class Part:
+    """A piece of a row as today's overlay draws it: text, or a button with its id."""
+
+    text: str
+    button: str | None = None
+
+
+@dataclass(frozen=True)
 class Shown:
     """A plugin's part of the view."""
 
@@ -68,8 +76,43 @@ class Shown:
     title: str
     on: bool
     problem: str
-    drawing: Drawing
+    drawing: dict[str, list[dict[str, Any]]]  # its panel and shapes as `leafpeek.host.ui_parts.read` gives them
     shown: bool = True  # its `shown` setting: whether the overlay draws its shapes and panel
+
+
+def _tone_colour(tone: str) -> str:
+    return look.tone(tone).colour.hex
+
+
+def _rows(panel: list[dict[str, Any]]) -> list[tuple[tuple[Part, ...], str]]:
+    """Today's overlay draws `row` parts as rows, in their tone's colour or the colour a converted row kept, and no marks
+    (they come with the new overlay); any other part is the "Needs a newer LeafPeek" line."""
+    rows = []
+    for part in panel:
+        if part["type"] == "row":
+            pieces = tuple(Part(p["button"], p["id"]) if "button" in p else Part(p["text"]) for p in part["pieces"])
+            rows.append((pieces, part["colour"] or _tone_colour(part["tone"])))
+        else:
+            rows.append(((Part(UNKNOWN_PART["text"]),), _tone_colour(UNKNOWN_PART["tone"])))
+    return rows
+
+
+def drawn(shape: dict[str, Any]) -> Shape:
+    """A shape of the view (as `read` gives it) as today's overlay draws it: an outline as a box, a label as a text, a line as a
+    line, coloured from the shared look, or in the colour the plugin named. Thickness and marks come with the new canvases."""
+    if shape["shape"] == "outline":
+        return Box(shape["x"], shape["y"], shape["width"], shape["height"], shape["colour"] or _tone_colour(shape["tone"]))
+    if shape["shape"] == "line":
+        return Line(shape["x1"], shape["y1"], shape["x2"], shape["y2"], shape["colour"] or _tone_colour(shape["tone"]))
+    size, anchor = shape["size"], shape["anchor"]
+    y = shape["y"] if anchor.startswith("top") else shape["y"] - size * TEXT_ROW / 12  # today's texts are placed by a top corner
+    if shape["style"] == "chip":
+        strength = shape["strength"]
+        tone = "neutral" if strength == 0 else shape["tone"]
+        colours = look.tone(tone, strength if tone in look.WITH_STRENGTH and strength else 3)
+        return Text(shape["x"], y, shape["text"], shape["colour"] or colours.text.hex, size, anchor.endswith("right"),
+                    shape["background"] or colours.fill.hex)
+    return Text(shape["x"], y, shape["text"], shape["colour"] or _tone_colour(shape["tone"]), size, anchor.endswith("right"))
 
 
 class Screen:
@@ -263,7 +306,7 @@ class Screen:
         self.scale, self._picture = view["scale"], tuple(view["picture"] or (None, None))
         self._places = self._saved.setdefault("x".join(map(str, view["picture"])), {}) if view["picture"] else {}  # nothing can be moved before the first picture
         self._settings = view.get("settings") or {}  # an older host sends none
-        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], Drawing.of(p), p.get("shown", True)) for p in view["plugins"]]
+        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], read(p), p.get("shown", True)) for p in view["plugins"]]
         report = self._take_reports()  # also while hidden, so that reports never pile up
         in_window = self._window.open and not self.hidden
         found = self._toolbar("   ".join(t for t in (self._counting(), view["notice"], notice, "" if in_window else report, *(p.problem for p in self._plugins)) if t))
@@ -271,7 +314,7 @@ class Screen:
             return found
         for plugin in self._plugins:
             if plugin.shown:
-                found += plugin.drawing.shapes
+                found += [drawn(shape) for shape in plugin.drawing["shapes"]]
         found += self._panels(view["status_bar"])
         if self._window.open:  # last, so that it is drawn above everything else
             found.append(self._dialog(report))
@@ -319,8 +362,9 @@ class Screen:
         found: list[Shape] = []
         x = LEFT * self.scale
         # Panels with buttons come first, so that a panel that grows does not move them.
-        for plugin in sorted(self._plugins, key=lambda p: not any(part.button is not None for parts, _ in p.drawing.panel for part in parts)):
-            if plugin.drawing.panel and plugin.shown:
+        for plugin in sorted(self._plugins, key=lambda p: not any("button" in piece for part in p.drawing["panel"] if part["type"] == "row"
+                                                                    for piece in part["pieces"])):
+            if plugin.drawing["panel"] and plugin.shown:
                 shapes, width = self._panel(plugin, x, None if status_bar is None else status_bar - 24 * self.scale)
                 found += shapes
                 x += width + 12 * self.text_size * self.scale
@@ -330,7 +374,7 @@ class Screen:
         """A plugin's handle and rows, and their width. A long column goes on beside itself, above the status bar or, for a panel beside that, the picture's end."""
         unit = self.text_size * self.scale
         size = 12 * unit
-        rows = [(parts, colour, (BUTTON_ROW if any(p.button is not None for p in parts) else TEXT_ROW) * unit) for parts, colour in plugin.drawing.panel]
+        rows = [(parts, colour, (BUTTON_ROW if any(p.button is not None for p in parts) else TEXT_ROW) * unit) for parts, colour in _rows(plugin.drawing["panel"])]
         least = sum(height for *_, height in rows[:FEWEST])
         left, top = self._place(plugin.name, x, (TOP + 24) * self.scale)
         top = _inside(top, least, self._picture[1])
