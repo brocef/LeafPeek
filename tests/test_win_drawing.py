@@ -489,14 +489,28 @@ def test_the_corner_masks_kept_are_capped():
     assert len(drawing._corners) == drawing.CORNERS_KEPT
     drawing._corner(1000.5, 0.0)
     assert len(drawing._corners) == 1
-    assert not hasattr(drawing, "_surfaces")  # whole surfaces are not kept: only the corners and edges of a large one are worked out
+
+
+def test_the_surface_masks_kept_are_capped_by_their_pixels_and_cannot_be_changed(monkeypatch):
+    monkeypatch.setattr(drawing, "SURFACE_PIXELS_KEPT", 2500)
+    drawing._surfaces.clear()
+    monkeypatch.setattr(drawing, "_surface_pixels", 0)
+    first = drawing._surface(40, 30, (10, 2, 10, 2), 0.0)
+    assert drawing._surface(40, 30, (10, 2, 10, 2), 0.0) is first and not first.flags.writeable
+    drawing._surface(40, 30, (10, 2, 10, 2), 1.5)  # 1200 + 1200 pixels: both kept
+    assert len(drawing._surfaces) == 2
+    drawing._surface(40, 30, (3, 3, 3, 3), 0.0)  # over the cap: the kept ones go
+    assert len(drawing._surfaces) == 1 and drawing._surface_pixels == 1200
+    drawing._surface(60, 50, (3, 3, 3, 3), 0.0)  # larger than the cap alone: worked out, not kept
+    assert len(drawing._surfaces) == 0 and drawing._surface_pixels == 0
+    drawing._surfaces.clear()
 
 
 def test_a_part_of_a_surface_s_mask_is_that_part_of_the_whole_mask():
     for radii, inset in (((10, 2, 10, 2), 0.0), ((10, 2, 10, 2), 1.5), ((3.5, 3.5, 0, 0), 2.25), ((0, 0, 0, 0), 1.0)):
-        whole = drawing._surface(40, 30, radii, inset)
+        whole = drawing._masked(40, 30, radii, inset)
         for part in ((0, 0, 11, 11), (29, 0, 40, 11), (5, 25, 38, 30), (0, 0, 40, 30), (15, 10, 20, 12)):
-            assert np.array_equal(drawing._surface(40, 30, radii, inset, part), whole[part[1]:part[3], part[0]:part[2]]), (radii, part)
+            assert np.array_equal(drawing._masked(40, 30, radii, inset, part), whole[part[1]:part[3], part[0]:part[2]]), (radii, part)
 
 
 def test_a_button_drawn_from_shapes_shows_only_them_and_takes_its_whole_rectangle():

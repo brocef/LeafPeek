@@ -265,8 +265,32 @@ def _corner(radius: float, inset: float) -> tuple[np.ndarray, np.ndarray] | None
     return _corners[key]
 
 
+SURFACE_PIXELS_KEPT = 1_000_000  # surface masks kept, by size, radii, inset and part, up to this many pixels; cleared when over
+_surfaces: dict[tuple, np.ndarray] = {}
+_surface_pixels = 0
+
+
 def _surface(width: int, height: int, radii: tuple[float, float, float, float], inset: float,
              part: Clip | None = None) -> np.ndarray:
+    """`_masked`'s mask, kept so that an unchanged surface is not worked out again at every redraw: a large surface's parts
+    are its corner squares and edge strips, so few pixels are kept for it. The mask is read-only; `_blend` only reads it."""
+    global _surface_pixels
+    key = (width, height, radii, inset, part)
+    found = _surfaces.get(key)
+    if found is None:
+        found = _masked(width, height, radii, inset, part)
+        found.flags.writeable = False
+        if _surface_pixels + found.size > SURFACE_PIXELS_KEPT:
+            _surfaces.clear()
+            _surface_pixels = 0
+        if found.size <= SURFACE_PIXELS_KEPT:
+            _surfaces[key] = found
+            _surface_pixels += found.size
+    return found
+
+
+def _masked(width: int, height: int, radii: tuple[float, float, float, float], inset: float,
+            part: Clip | None = None) -> np.ndarray:
     """How much of each pixel of a width × height rectangle a rounded rectangle covers: the rectangle inset by `inset` on every
     side, its corners (top-left, top-right, bottom-right, bottom-left) rounded with `radii`, less the inset. Straight edges cover
     exactly the part of a pixel inside them; corners by each pixel centre's distance to the arc. Only `part` of it (left, top,
