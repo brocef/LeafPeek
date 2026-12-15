@@ -17,16 +17,19 @@ until part 4, so a step that adds a shape before a canvas draws it leaves nothin
   - new `RoundedBox` and `Dot`; new fields on `Box`, `Line`, `Text`, `Button` and `Dialog`, after today's, with the
     spec's defaults; field checks in `__post_init__` (faces, weights 100 to 900, opacities 0 to 1, sizes not negative,
     `drawn` holding only drawing shapes, a dialog's contents allowing the new shapes);
-  - `Shape` includes the new shapes; `Overlay._shapes`' error message names them;
+  - `Shape` includes the new shapes; both error messages that list the kinds (`overlay.py:132,181`) name them, and
+    `tests/test_overlay.py:138` is updated to the new list (spec, criterion 1);
   - `Overlay.step` works out the window to show (with the picture's size) before calling `draw`, and keeps its
-    `canvas_scale`; `Overlay.measure(text, size, face="system", weight=400)` calls the canvas with it.
+    `canvas_scale`; `Overlay.measure(text, size, *, face, weight)` (no defaults) calls the canvas with it, or with
+    scale 1 before any window was found.
 - **Changes:** `leafpeek/platform/base.py`: `canvas_scale(window)`; `Canvas.measure(...)`, not abstract, raising
   `NotImplementedError`; the `Canvas` docstring describes the new shapes and `drawn`.
 - **Changes:** `leafpeek/platform/mac/overlay.py:181` and `leafpeek/platform/win/overlay.py:359` use `canvas_scale`
   (no other change yet).
 - **Tests:** `tests/test_overlay.py`: field checks; old calls (positional) build the same shapes as before; with the
   `Remembering` canvas given a `measure`, `Overlay.measure` inside `draw` receives the scale that same drawing is shown
-  at (criterion 12); a canvas without `measure` raises `NotImplementedError`.
+  at (criterion 12); before a window, it is given scale 1; calling it without `face` or `weight` is a `TypeError`; a
+  canvas without `measure` raises `NotImplementedError`.
 - **Done when:** criterion 12 has its test and every existing test passes unchanged.
 
 ## Step 2. Windows' pure drawing
@@ -34,20 +37,26 @@ until part 4, so a step that adds a shape before a canvas draws it leaves nothin
 - **Changes:** `leafpeek/platform/win/drawing.py`:
   - `font_for(face, weight) -> (gdi_face, gdi_weight)`, the spec's table, using `leafpeek.look.weight_name`; `Measure`
     and `Coverage` take that pair where they took a face name (the fakes ignore it, so their signature stays);
-  - corner masks (kept by radius and width), `RoundedBox` fill then border, `Dot` fill and ring;
-  - `thickness`, `dash` and `opacity` for boxes and lines; `thickness=None` keeps today's code path untouched;
+  - corner masks (kept by radius and width, at most 256, cleared when full), `RoundedBox` fill then border covering
+    exactly `round(x × scale)` to `round((x + width) × scale)` (no `+ 1`), `Dot` fill and ring; radii, border widths and
+    ring widths used unrounded, as fractions;
+  - `thickness`, `dash` and `opacity` for boxes and lines, `thickness × scale` and `dash × scale` rounded once with a
+    `half_up(v) = floor(v + 0.5)` helper (at least 1); `thickness=None` keeps today's code path untouched;
   - `Text`: `face`, `weight`, `backed`, `line`, `opacity`;
   - `_button` draws `drawn` shapes cut to the button in place of its own look; the dialog skips its background and
-    border when not `framed`; before either, black at alpha 1 under its whole rectangle;
+    border when not `framed`; after either is drawn, every pixel in its rectangle with alpha 0 is set to (0, 0, 0, 1),
+    the drag floor's own code (`drawing.py:288-290`) applied to that rectangle, never a blend;
   - `bounds` for every new shape and field (a thick line and a thick box grow by half their width);
-  - `runs(text, has_letter) -> list[(text, in_fallback)]`, pure, for step 3.
+  - `runs(text, in_main, in_symbol) -> list[(text, in_fallback)]`, pure, for step 3: a letter goes to the fallback run
+    only when `in_main` is false and `in_symbol` is true.
 - **Tests:** `tests/test_win_drawing.py`, new tests only (old ones keep their expected pixels): criteria 2, 4 (Windows
   half), 5, 9 and 10 (Windows half); premultiplied pixels for every new shape; the redraw-only-where-changed property
   (`test_a_picture_drawn_again_only_where_it_changed_equals_one_drawn_whole`) extended with the new shapes in its random
-  drawings; `font_for` against the table; `runs`.
+  drawings; `font_for` against the table; `runs`, including a Hangul and a Chinese text that neither font has staying
+  in the main run; `half_up` at 1.5, 2.5 and 4.5; the corner-mask cache emptying at its limit.
 - **Speed:** a throwaway script times `picture` and `controls` for the worst-case view of criterion 14 at scale 1.5,
-  drawn whole; the figure goes in the implement round. Over 15 ms: cache whole surface masks by size, then measure
-  again.
+  drawn whole; the figure goes in the implement round, marked as a lower bound for Windows (fake text, the Mac). Over
+  15 ms: cache whole surface masks by size (at most 256, cleared when full), then measure again.
 - **Done when:** the tests above pass on the Mac (they run anywhere) and criterion 14 is met.
 
 ## Step 3. Windows' GDI text and the canvas
@@ -55,22 +64,29 @@ until part 4, so a step that adds a shape before a canvas draws it leaves nothin
 The riskiest step, since it cannot run on real Windows here. Everything is behind fakes; real GDI is only in tests
 skipped off Windows.
 
-- **Changes:** `leafpeek/platform/win/_own_windows.py`: declares `GetGlyphIndicesW` and `GetTextMetricsW` in `gdi32()`
-  (with `TEXTMETRICW` in `structures()`).
+- **Changes:** `leafpeek/platform/win/_own_windows.py`: declares `GetGlyphIndicesW`, `GetTextMetricsW` and
+  `GetTextFaceW` in `gdi32()` (with `TEXTMETRICW` in `structures()`). `GetTextFaceW` is used only by the Windows-only
+  test, to ask which face GDI chose.
 - **Changes:** `leafpeek/platform/win/overlay.py`:
   - `GdiText` keys fonts by `(gdi_face, gdi_weight, size)` and kept pictures by `(text, gdi_face, gdi_weight, size)`;
     `CreateFontW` gets the weight;
-  - letters the font lacks (`GetGlyphIndicesW` with `GGI_MARK_NONEXISTING_GLYPHS`) are measured and drawn from Segoe
-    UI Symbol, joined on the baseline (`GetTextMetricsW`'s ascent), split with `drawing.runs`;
+  - a letter the main font lacks (`GetGlyphIndicesW` with `GGI_MARK_NONEXISTING_GLYPHS`) **and** Segoe UI Symbol has
+    (the same call on that font) is measured and drawn from Segoe UI Symbol, joined on the baseline
+    (`GetTextMetricsW`'s ascent), split with `drawing.runs`; every other letter stays in the main run, where
+    `TextOutW`'s font linking draws it;
+  - the Segoe UI Symbol fonts are made at weight 400, one per size, kept in `_fonts` under (`Segoe UI Symbol`, 400,
+    size), so `close()` deletes them;
   - `WinCanvas.measure`, with its 2,000 kept measures;
   - `_look` includes a button's `face`, `weight` and `drawn`, and a dialog's `framed`.
 - **Tests:** `tests/test_win_overlay_logic.py` (fake GDI, runs anywhere): criteria 6 (Windows half) and 11 (fake half);
-  fonts and pictures keyed by weight; `close()` deletes every font made, of every weight; a changed `drawn` shape is
-  redrawn; `measure` divides by the scale and keeps its results.
+  fonts and pictures keyed by weight; `close()` deletes every font made, of every weight, Segoe UI Symbol's included;
+  the fake fonts' letter tables make a Hangul (`메이플`) and a Chinese (`枫叶`) text missing from both fonts, and they
+  stay one main run; a changed `drawn` shape is redrawn; `measure` divides by the scale and keeps its results.
 - **Tests:** `tests/test_win_text.py` (Windows only, skipped elsewhere with "needs Windows"): the face GDI chose
   (`GetTextFaceW`) and its weight for each table entry; semibold wider than regular; the letter picture is exactly the
-  measured width (criterion 7, Windows half); each mark of criterion 11 has a glyph in the font finally used. Its
-  existing calls pass `(face, weight)` pairs.
+  measured width (criterion 7, Windows half); each mark of criterion 11 has a glyph in the font finally used; the
+  Hangul and Chinese texts draw letters in the main run (some pixel covered, measure above zero). Its existing calls
+  pass `(face, weight)` pairs.
 - **Done when:** the fake-GDI tests pass on the Mac; `tests/test_win_act_only.py` passes unchanged (criterion 13).
 
 ## Step 4. The Mac canvas
@@ -86,13 +102,16 @@ skipped off Windows.
   - `MacCanvas.measure`, with its 2,000 kept measures.
 - **Tests:** `tests/test_mac_overlay.py` (Mac only): criteria 3, 4 (cross-check), 5 (Mac half), 6 (Mac half), 7 (Mac
   half), 9 and 10 (Mac half). The cross-check draws each shape with `OverlayView` and with `drawing.picture` at the same
-  scale, turns both into straight (not premultiplied) alpha, and compares as the spec says.
+  scale, **flips the Mac's bitmap** (reverses its rows: `_pixels` draws without flipping, so its rows run bottom to
+  top, `tests/test_mac_overlay.py:28-37`), and compares the **alpha channel only** as the spec says (colours are drawn
+  in device RGB, so they are not compared). A cheap test checks that a button whose `drawn` shapes are all clear still
+  gets a panel with `ignoresMouseEvents()` false.
 - **Done when:** these pass on the Mac, and the old Mac tests keep their expected pixels.
 
 ## Step 5. Widths across systems and the sample sheet
 
 - **Creates:** `leafpeek/devtools/canvas_sample.py`: `python -m leafpeek.devtools.canvas_sample <file.png>` draws the
-  sheet (every new shape; each type step's face and weight; the marks) with the running system's canvas into a picture
+  sheet (every new shape; each type step's face and weight; the marks; a Korean and a Chinese line) with the running system's canvas into a picture
   in memory, over a dark and a light ground, and saves it with `cv2.imwrite`; `--widths <file.json>` writes the fixed
   texts' measured widths per step. Makes no window and looks for no game.
 - **Creates:** `tests/data/canvas-widths.json`, written on the Mac by that command; `tests/test_canvas_widths.py`: the
@@ -122,8 +141,9 @@ Every entry in the project's list was evaluated; only these fire:
 What the Mac's tests cannot check:
 
 - **Windows, the owner's later check** (QA plan scenario 3): the Windows-only tests in `tests/test_win_text.py` and
-  `tests/test_canvas_widths.py` run and pass; the sample sheet from Windows beside the Mac's shows the same shapes, the
-  four weights distinct, and every mark drawn (no empty boxes).
+  `tests/test_canvas_widths.py` run and pass; the sample sheet from Windows beside the Mac's shows the same shapes,
+  three distinct weights in the system face (medium draws as regular on Windows) and two in the fixed-width face, every
+  mark drawn, and Korean and Chinese text drawn (no empty boxes).
 - **A person's review as a platform-layer change** (design section 2; request constraint): the review reads the diff of
   both canvases for any new window call or input to the game. `tests/test_win_act_only.py` and `leafpeek check-rules
   leafpeek/` are the automatic half.

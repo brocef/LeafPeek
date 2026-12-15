@@ -61,7 +61,9 @@ Repository-wide, every width guessed from a letter count, and which part replace
    acceptance criteria.
 2. Text is drawn and measured in the face and weight asked for, and the measure is exactly what the canvas draws.
 3. The same text measures the same width on both systems within 10% (the parent plan's bound).
-4. Every shape and every call that exists today draws exactly as before.
+4. Every shape and every call that exists today draws exactly as before, with one intended exception: on the Mac,
+   digits in the system face (today's buttons) become equal-width digits (Risks, "Tabular digits"), which moves
+   them by a fraction of a pixel.
 5. Each canvas is tested on a computer without the other system; what needs Windows itself is listed, and waits for
    the owner's later check.
 
@@ -105,9 +107,14 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
   of the top-left and bottom-right corners, `small` of the other two (the leaf corner, `foundation.md` section 5).
   Each radius is cut to half the shorter side. Either canvas draws both radii, so the parent's fallback (the large
   radius on all four corners) is not needed.
+- **A surface's exact size.** A `RoundedBox` covers exactly `width` × `height` pixels of the game's picture, as a
+  filled rectangle does on the Mac. On Windows it covers the pixels from `round(x × scale)` up to, but not including,
+  `round((x + width) × scale)`, and the same down. This differs on purpose from today's `Box`, an outline through the
+  corners that covers `width + 1` pixels (`win/drawing.py:85-88`), which stays as it is.
 - **`Dot`** is a filled circle, a ring, or a ring round a fill (the mockups' on, off and folded dots).
 - **`thickness`** `None` is today's line (1 point on the Mac, 1 pixel on Windows), so old boxes and lines are
-  unchanged. A number is a width in pixels of the game's picture, which the host gives as the look's outline width
+  unchanged. Part 4 decides whether its 1-pixel outlines use `thickness=None` or `thickness=1`: they differ at
+  scales other than 1 (`None` stays one screen pixel; `1` grows with the scale) (Risks). A number is a width in pixels of the game's picture, which the host gives as the look's outline width
   times the interface scale.
 - **`dash`** is the length of each dash and of each gap, in pixels of the game's picture; 0 is solid. One length for
   both keeps the two canvases' patterns alike. The look has no dash value; part 4 picks it (the mockups draw CSS's
@@ -132,11 +139,14 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
   with its dot, or a leaf-cornered button is one button with its own drawing, and the canvas needs no idea of each.
 - **`Dialog.framed`** `False` draws no background or border of its own; its contents (a `RoundedBox` first) draw them.
 - **The mouse stays where it is.** On the Mac each button and the dialog is a window that takes every click in its
-  rectangle (`_panel` sets `setIgnoresMouseEvents_`, `mac/overlay.py:150`), whatever is drawn. On Windows, the
-  controls window takes the mouse only where its pixels are not fully see-through (`win/overlay.py:3-5`), so a rounded
-  corner or a gap inside a `drawn` button would let a click through to the game. The Windows canvas therefore lays
-  black at alpha 1 of 255 under every button and dialog rectangle before drawing it, as the drag floor already does
-  (`win/drawing.py:288-290`). Both systems then take clicks in the same rectangles as today. The pixel is invisible.
+  rectangle (`_panel` sets `setIgnoresMouseEvents_(False)`, `mac/overlay.py:150`), whatever is drawn, even where every
+  pixel is clear; a Mac test checks this (criterion 9). On Windows, the controls window takes the mouse only where its
+  pixels are not fully see-through (`win/overlay.py:3-5`), so a rounded corner or a gap inside a `drawn` button would
+  let a click through to the game. The Windows canvas therefore, after drawing a button or dialog, sets every pixel
+  inside its rectangle whose alpha is 0 to exactly (0, 0, 0, 1), as the drag floor already does
+  (`win/drawing.py:288-290`). Pixels with any alpha above 0 are left exactly as drawn: it is a replacement of empty
+  pixels, never a blend over drawn ones. Both systems then take clicks in the same rectangles as today. A pixel at
+  alpha 1 of 255 is invisible.
 - **What a button looks like for redrawing.** The Windows canvas compares shapes by `_look`, which leaves out a
   button's action (`win/overlay.py:74-81`); it now includes `face`, `weight` and the `_look` of each `drawn` shape,
   and a dialog's `framed`, so a change inside a button is redrawn.
@@ -152,8 +162,12 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
     pixel off from rounding the place.
   - Not abstract: a canvas without it raises `NotImplementedError`, so fakes in tests (`tests/test_overlay.py:16`)
     keep working.
-- **`Overlay.measure(text, size, face="system", weight=400) -> float`**: what the layout calls. It passes the scale the
-  next drawing will use.
+- **`Overlay.measure(text, size, *, face, weight) -> float`**: what the layout calls. It passes the scale the next
+  drawing will use. `face` and `weight` have no defaults: `Text` keeps today's defaults (`mono`, 500) so old calls are
+  unchanged, and a measure with different defaults would quietly measure another font than the one drawn; requiring
+  them removes that mismatch.
+- **Before a game window is found** `Overlay.measure` measures at scale 1. The layout runs inside `draw`, which comes
+  only after a window is found, so this matters only to a caller outside a drawing (a test, the sample sheet).
 - **One scale.** Today each canvas works out its scale itself (`mac/overlay.py:181`, `win/overlay.py:359`). A shared
   `canvas_scale(window)` in `platform/base.py` (the drawing area's width over the picture's, 1 when the picture's is
   0) is used by both canvases and by `Overlay.step`, which now works out the window to show before calling `draw`, so
@@ -181,26 +195,50 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
   pixel centre's distance to the arc's centre, smoothed over one pixel; corner masks are kept by radius and width, so
   the inside of a surface is a plain rectangle fill. The border is the surface's mask less the mask inset by its
   width. A dot is a circle mask the same way.
-- **Rounding once.** Radii, widths, dashes and font sizes are multiplied by the scale and rounded once each, as places
-  are today; a width or a dash is at least 1 pixel.
+- **Kept masks are capped.** The corner masks are kept up to 256 (radius, width) pairs and cleared when full, as
+  `GdiText.KEPT` does for letter pictures. If the speed check (criterion 14) needs whole surface masks kept by size,
+  that cache has the same limit of 256.
+- **Radii, border widths and ring widths are not rounded.** They are multiplied by the scale and used as fractions:
+  the coverage from a distance takes a fractional radius or width as easily as a whole one. So a 1.5-pixel ring is 1.5
+  pixels wide on Windows as on the Mac (at scale 1, and 2.25 at scale 1.5), and criterion 4 compares like with like.
+- **Line thickness and dash lengths are rounded once, half up.** A thicker line and a dash are laid in whole steps,
+  so `thickness × scale` and `dash × scale` are rounded once each, to at least 1 pixel. The rounding is written
+  `floor(v + 0.5)`, not Python's `round`, which rounds halves to the even number: at scale 1.5 a dash of 3 is 4.5,
+  which `round` makes 4 and half-up makes 5, and a thickness of 3 is 4.5 likewise. Half-up treats every half the same way,
+  so a length's rounding does not depend on whether its whole part is odd or even (with `round`, 1.5 becomes 2 but 4.5
+  becomes 4, so at scale 1.5 a thickness of 1 grows by a third and a thickness of 3 shrinks). Places (`x`, `y`) and font sizes keep
+  today's `round`, so today's drawing is unchanged (goal 4).
 - **Thick and dashed lines.** A thicker line lays a square of its width at each step; a dashed one is on for a dash
   length of steps, then off as long. A dashed box walks its edge clockwise from the top-left corner.
 - **Fonts by face and weight.** A pure table in `drawing.py` gives the GDI face and weight:
 
   | Face | Regular | Medium | Semibold | Bold |
   |---|---|---|---|---|
-  | `system` | Segoe UI, 400 | Segoe UI, 500 (today's) | Segoe UI Semibold, 600 | Segoe UI, 700 |
-  | `mono` | Consolas, 400 | Consolas, 500 (today's) | Consolas, 700 | Consolas, 700 |
+  | `system` | Segoe UI, 400 | Segoe UI, 500 (today's; draws as regular) | Segoe UI Semibold, 600 | Segoe UI, 700 |
+  | `mono` | Consolas, 400 | Consolas, 500 (today's; draws as regular) | Consolas, 700 | Consolas, 700 |
 
   GDI groups a family as regular and bold only, so Segoe UI's semibold is its own family name; Consolas has no
-  semibold. `GdiText` keys its fonts by GDI face, weight and size, and its letter pictures by text, face, weight and
+  semibold. Neither Segoe UI nor Consolas has a medium face, so GDI draws weight 500 with the regular face: on Windows,
+  medium looks the same as regular, and `system` shows three distinct weights, `mono` two. Medium stays at 500 rather
+  than being moved to semibold, because every text and button drawn on Windows today asks for 500 and so draws regular;
+  moving it would make today's drawing bolder and break goal 4. The look's medium step (labels, buttons) is one weight
+  step from regular, so losing it on Windows costs little; part 4 may choose semibold for a step where the difference
+  matters. `GdiText` keys its fonts by GDI face, weight and size, and its letter pictures by text, face, weight and
   size (problem 4).
 - **Marks.** The look's marks and the mockups' signs (✓ ✕ ▲ ▼ ▸ ▾ − × ·) must draw. Whether GDI's font linking gives
-  Segoe UI every one is not known here. `GdiText` asks GDI which letters the font lacks (`GetGlyphIndicesW`) and draws
-  and measures those from Segoe UI Symbol, on the same baseline. The splitting into runs is a pure function, tested
-  anywhere.
-- **No window calls.** Every new GDI call (`CreateFontW`, `GetGlyphIndicesW`, `GetTextMetricsW`) works on LeafPeek's
-  own drawing context in memory; `tests/test_win_act_only.py` (the message test, design section 2) is unchanged and
+  Segoe UI every one is not known here. `GdiText` asks GDI which letters the main font lacks (`GetGlyphIndicesW`), but
+  that call looks only at the main font itself, while `TextOutW` also follows GDI's font linking (the system's list of
+  fonts to borrow letters from, which is how Hangul and Chinese, Japanese and Korean letters draw in Segoe UI today).
+  So "missing" from `GetGlyphIndicesW` does not mean "drawn as an empty box". A letter moves to Segoe UI Symbol only
+  when the main font lacks it **and** Segoe UI Symbol has it (a second `GetGlyphIndicesW` on Segoe UI Symbol). Every
+  other letter, Hangul and Chinese ones included, stays in the main run, where `TextOutW`'s font linking draws it as
+  it does today. Moved letters are drawn and measured on the same baseline. The splitting into runs is a pure function,
+  tested anywhere.
+- **The Segoe UI Symbol fonts** are made at weight 400 whatever the main text's weight: the font has a regular face
+  only, and asking GDI for a heavier one would make it thicken the letters artificially. One is made per size, kept in
+  `GdiText._fonts` under (`Segoe UI Symbol`, 400, size) beside the main fonts, so `close()` deletes them with the rest.
+- **No window calls.** Every new GDI call (`CreateFontW`, `GetGlyphIndicesW`, `GetTextMetricsW`, `GetTextFaceW`) works
+  on LeafPeek's own drawing context in memory; `tests/test_win_act_only.py` (the message test, design section 2) is unchanged and
   passes.
 
 ### How each canvas is tested without the other system
@@ -215,8 +253,14 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
 | Mac's measure and weights | Mac | measure against the drawn letters' extent; semibold wider than regular |
 | Real GDI: weights, faces, marks, measure, widths against the Mac's | Windows, skipped elsewhere ("needs Windows' GDI") | the owner's later check |
 
-- The cross-check compares geometry, not fonts: every pixel more than one pixel from an edge equal within 2 of 255,
-  and the summed coverage of each corner and dot within 5%.
+- The cross-check compares geometry, not fonts or colours, so it compares the **alpha channel only**: the Mac draws
+  colours into the bitmap's device colours, which need not equal the hex values exactly. The Mac test's bitmap
+  (`tests/test_mac_overlay.py:28-37`) is drawn without flipping, so its rows run bottom to top; the test flips it
+  (reverses its rows) before comparing it with `drawing.picture`, whose rows run top to bottom. Then every pixel more
+  than one pixel from an edge must have alpha equal within 2 of 255, and the summed alpha of each corner and dot must
+  agree within 5% or within 0.5 of one pixel's full coverage, whichever is larger. The absolute floor is for small
+  radii: a corner of radius 2 leaves out well under one pixel of area, where 5% of it is a few hundredths of a pixel,
+  less than the two systems' smoothing differs by.
 - The Mac's measured widths of a fixed list of texts are kept in `tests/data/canvas-widths.json`, written by a command
   on the Mac. The Mac test checks its widths are still those within 3% (a macOS update can change fonts; the failure
   says how to write the file again); the Windows test checks its own within 10% of them.
@@ -228,18 +272,24 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
 
 1. **Old drawings unchanged.** Every existing test of the canvases passes with its expected pixels unchanged
    (`tests/test_win_drawing.py`, `tests/test_mac_overlay.py`, `tests/test_overlay.py`); only fake text functions may
-   gain arguments.
+   gain arguments. One expected message changes: `tests/test_overlay.py:138` asserts the error that names every kind
+   of shape ("is not a Box, Line, Text, Button or Dialog"); the message lists every kind so that an author sees what
+   is allowed, so it gains `RoundedBox` and `Dot`, and the test is updated to the new list. The dialog contents'
+   message (`overlay.py:132`) gains them too; no test asserts it.
 2. **Rounded surface, Windows** (any computer): a `RoundedBox` of 100 × 40 with `large=10`, `small=2`, a fill and a
-   1-pixel border, at scales 1, 1.5 and 2: its four corner pixels are see-through; the top-left corner's covered area
-   is smaller than the top-right's; the middle is the fill at its opacity; the border is one pixel (rounded from the
-   scale) wide all round; every pixel is premultiplied.
+   1-pixel border, at scales 1, 1.5 and 2: it covers exactly `round(100 × scale)` × `round(40 × scale)` pixels; its
+   four corner pixels are see-through; the top-left corner's covered area is smaller than the top-right's; the middle
+   is the fill at its opacity; the border's summed coverage across each straight edge is `scale` pixels within 0.1 (it
+   is not rounded); every pixel is premultiplied.
 3. **Rounded surface, Mac**: the same shape drawn by `OverlayView` at scales 1 and 2 matches criterion 2's picture
    within the cross-check's tolerance.
-4. **Dots and rings**: a 7-pixel `Dot` filled, ringed (width 1.5), and both, at scales 1 and 2, on both canvases, pass
-   the cross-check; a ring's middle is see-through.
+4. **Dots and rings**: a 7-pixel `Dot` filled, ringed (width 1.5), and both, at scales 1, 1.5 and 2, on both
+   canvases, pass the cross-check; the ring's width is not rounded on Windows (1.5 pixels at scale 1, its summed
+   coverage across a row through the centre within 0.1 of 2 × 1.5 × scale); a ring's middle is see-through.
 5. **Dashes and widths**: a `Box` with `dash=3` at scale 1 has runs of 3 drawn and 3 empty pixels along its top edge,
-   starting drawn at its top-left, on both canvases; a `Line` with `thickness=2` is 2 pixels across at scale 1 and 4 at
-   scale 2; `thickness=None` draws exactly today's pixels.
+   starting drawn at its top-left, on both canvases; at scale 1.5 the same box's runs are 5 and 5 on Windows (4.5
+   rounded half up); a `Line` with `thickness=2` is 2 pixels across at scale 1 and 4 at scale 2, and `thickness=3` is 5
+   at scale 1.5; `thickness=None` draws exactly today's pixels.
 6. **Faces and weights**: on the Mac, `Overlay.measure` gives a semibold text wider than its regular, and `system`
    differs from `mono`; on Windows (fake GDI), `CreateFontW` is called with the table's face and weight, and two
    weights of one text are two fonts and two kept pictures.
@@ -248,20 +298,26 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
 8. **Widths across systems**: `tests/data/canvas-widths.json` holds the Mac's widths of the listed texts in the
    `body`, `label`, `chip`, `title` and `mono` steps; on Windows each width is within 10% of the Mac's.
 9. **Buttons and dialogs from shapes**: a `Button` with `drawn` paints those shapes cut to its rectangle and none of its
-   own background, border or text (both canvases); on Windows every pixel of its rectangle has alpha at least 1, and a
-   change to one of its `drawn` shapes is redrawn; a `Dialog` with `framed=False` paints no background or border.
+   own background, border or text (both canvases); on Windows every pixel of its rectangle has alpha at least 1, the
+   pixels that were empty are exactly (0, 0, 0, 1) and the drawn ones are unchanged by the floor, and a change to one
+   of its `drawn` shapes is redrawn; on the Mac, a button whose `drawn` shapes leave every pixel clear still has a
+   window that takes the mouse (`ignoresMouseEvents()` is false); a `Dialog` with `framed=False` paints no background
+   or border.
 10. **Text options**: `backed=False` paints no backing; `line=16` centres the letters' ascent and descent in a
     16-pixel line within one pixel; `opacity=0.4` gives 40% of the alpha of the same text at 1.
-11. **Marks**: on Windows (fake GDI), a text with a letter the font lacks is split into runs and the missing run is
-    measured and drawn in Segoe UI Symbol; on real Windows, each of ✓ ✕ ▲ ▼ ▸ ▾ − × · has a glyph in the font finally
-    used.
+11. **Marks**: on Windows (fake GDI), a text with a letter the main font lacks and Segoe UI Symbol has is split into
+    runs and that run is measured and drawn in Segoe UI Symbol; a letter both lack stays in the main run; a Hangul text
+    (`메이플`) and a Chinese one (`枫叶`), which the fake main font lacks and the fake Segoe UI Symbol lacks, stay one
+    main run. On real Windows, each of ✓ ✕ ▲ ▼ ▸ ▾ − × · has a glyph in the font finally used, and the same Hangul and
+    Chinese texts draw with letters (not empty boxes) in the main run and measure wider than zero.
 12. **One scale**: both canvases and `Overlay.step` use `canvas_scale`; a test shows `Overlay.measure` during `draw` is
     given the scale the same drawing is shown at.
 13. **Rules**: `tests/test_win_act_only.py` passes unchanged; `leafpeek check-rules leafpeek/` exits 0; no new window,
     and no call that changes one, appears in either canvas.
 14. **Speed**: on the Mac, `drawing.picture` and `drawing.controls` of a test view at the parent's worst case (a dock,
     six cards of 14 lines, three notices, the settings window open) at scale 1.5 take under 15 ms each when drawn whole;
-    the figure is written in the implement round.
+    the figure is written in the implement round. It is a lower bound for Windows: it uses the tests' fake text, not
+    real GDI, on the owner's Mac, and the Windows PC may be slower; part 4's QA looks at the real speed.
 15. `.venv/bin/pytest`, `tcw validate` and the sample sheet run on the Mac; `docs/design.md` 12.8 and the `apps/overlay`
     record say what can be drawn.
 
@@ -282,6 +338,14 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
 - **More pixels per drawing on Windows.** Filled surfaces touch their whole inside where today's boxes touched only
   their edges (`win/drawing.py:72-74`). Only changed areas are drawn again (`win/drawing.py:214-239`), and criterion 14
   measures the worst case.
+- **Separate change: a view replaced between two reads.** In `leafpeek/tools/overlay.py`, the overlay reads the
+  picture's size (`picture=lambda: self._view["picture"]`) and the shapes (`self._screen.shapes(self._view)`) in two
+  steps, while another thread may replace `self._view` between them, so a drawing's size and shapes can come from
+  different views. This item makes `Overlay.step` read the picture before `draw`, which does not close the gap. It is
+  outside this item and is to be its own work item.
+- **Separate change: `thickness 1` outlines at other scales.** Part 4 chooses whether its 1-pixel outlines are
+  `thickness=None` (one screen pixel at every scale) or `thickness=1` (1.5 pixels at scale 1.5, 2 at scale 2). This
+  item offers both and decides neither.
 - **The shared look is not merged yet.** This item uses its interface only (`weight_name`, the face names); it starts
   after that item is merged, as its blocked-by says.
 
@@ -301,8 +365,37 @@ its fields where it is made, as today (`overlay.py:22-27`): colours as `#rrggbb`
    the same geometry without a Windows computer.
 8. **Widths kept from the Mac in a file** so the cross-system bound is checked by Windows' own test run, with nothing to
    copy by hand.
+9. **Fractional ring and border widths on Windows; half-up rounding for line widths and dashes** (B2 of review round
+   1). Fractional widths match the Mac exactly and cost nothing in a coverage mask; lines and dashes are laid in whole
+   pixels, and rounding halves up treats every half alike, where Python's `round` goes up or down by the odd or even
+   whole part.
+10. **Weight 500 stays regular on Windows** rather than moving to semibold, so today's drawing is unchanged (S1).
+11. **A letter moves to Segoe UI Symbol only when the main font lacks it and Segoe UI Symbol has it** (B1), so GDI's
+    font linking keeps drawing Hangul and Chinese letters as it does today.
 
 ## Questions for the owner
 
 None needs the owner. One thing waits on the owner's Windows PC: running the Windows-only tests and the sample sheet
 there (QA plan, scenario 3).
+
+## Review round answers
+
+Review round 1 (of commit 271d5b6). Every finding was accepted.
+
+| Finding | Answer |
+|---|---|
+| B1. `GetGlyphIndicesW` ignores font linking; Hangul and Chinese would become empty boxes | Design, "The Windows canvas", Marks: a letter moves to Segoe UI Symbol only when the main font lacks it and Segoe UI Symbol has it; criterion 11 adds a Hangul and a Chinese text to the fake-GDI and Windows-only tests; decision 11 |
+| B2. A 1.5-pixel ring rounds to 2 on Windows; half-to-even rounding; small corners | Ring and border widths and radii are fractional on Windows; line thickness and dashes round once, half up, with the scale-1.5 effect written out; the cross-check gains an absolute floor of 0.5 pixel for small corners; criteria 2, 4 and 5; decision 9 |
+| B3. The Mac bitmap is upside down; colours are device RGB | Design, "How each canvas is tested": the Mac test flips its rows and compares alpha only; plan step 4 |
+| S1. No medium face on Windows | The weight table says 500 draws as regular; 500 is kept (today's drawing unchanged); QA scenario 3 expects three weights in `system`, two in `mono`; decision 10 |
+| S2. Caches without a limit | Corner masks, and whole-surface masks if added, are capped at 256 and cleared when full |
+| S3. Segoe UI Symbol's weight and deletion | Made at weight 400, one per size, kept in `_fonts` so `close()` deletes them |
+| S4. `GetTextFaceW` not declared | Plan step 3 declares it; listed with the new GDI calls |
+| S5. `Overlay.measure` and `Text` defaults differ | `Overlay.measure` takes `face` and `weight` as required keywords |
+| S6. `RoundedBox`'s pixel size on Windows | Design, "A surface's exact size": exactly `width` × `height`, unlike `Box`'s `width + 1`; criterion 2 |
+| Wording: the alpha-1 floor | It sets only alpha-0 pixels to (0, 0, 0, 1) after drawing, never a blend; criterion 9 checks drawn pixels are untouched |
+| Criterion 1 and goal 4 | Criterion 1 names the one message test that changes and why; goal 4 names the equal-width digits exception |
+| Note: `Overlay.measure` before a window | Measures at scale 1 |
+| Note: 15 ms on Windows | Criterion 14 says it is a lower bound for Windows |
+| Note: clear Mac button takes clicks | Criterion 9 adds a cheap Mac test; plan step 4 |
+| Note: separate changes | Risks name the view-replaced race in `leafpeek/tools/overlay.py` and part 4's `thickness 1` choice as separate changes |
