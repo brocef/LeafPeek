@@ -85,26 +85,29 @@ mouse's six greys and the five reds of its button.
 in the picture that is no longer true. The prototype compares the inside with the largest part of the picture's non-black
 solid pixels joined side by side (the hand's part; for the seven uncovered forms it is all of them).
 
-### What adding them costs the search, and the change that pays for it
+### What adding them costs the search, and the changes that pay for it
 
 `finds` (`pointer.py:107-116` on `main`) calls a form's "own" pixels all that are not black or white, and finds candidates by
 where the area has any form's own colour. With the mouse pictures in the folder, the mouse's six greys and five reds become
 own colours. The interface's greys are among them, so on the Mac nearly every place became a candidate, and in a browser's
 pictures the search took about 5 times as long as on `main` (Chrome's pictures, `hand_over` per picture: median 272 ms
-against 53 ms, in one run). So the prototype changes three things in the search, none of which changes what it finds:
+against 53 ms, in one run). So the search changes:
 
 1. A form's own pixels are those of **the hand's own colours** (`slots.HAND[:5]` and `HAND_SHADES`; for the seven forms of
    `main` that is all of their pixels that are not black or white, so nothing changes for them). The mouse's colours are a
-   form's "other" pixels: they count in the full comparison, and in a browser's pictures in the rough test only where the
-   hand's colours already leave candidates. `HAND_SEEN` (8) now counts the hand's own pixels, so the mouse picture alone,
-   at a window's edge with the hand outside it, is no find.
-2. In a browser's pictures the rough test asks first whether the hand's own colours leave any candidate, before the
-   correlations of black and white; and each colour's mask is made only when a form with candidates needs it.
-3. Before listing a form's candidates it asks whether there are any (listing them took 30% of the Mac's search time, and
-   there are nearly never any).
-
-Over the recordings (below) every find is the same with and without changes 2 and 3 (compared picture by picture, Mac and
-browser), as each only skips work that could not lead to a find.
+   form's "other" pixels: they count only in the full comparison. `HAND_SEEN` (8) now counts the hand's own pixels, so the
+   mouse picture alone, at a window's edge with the hand outside it, is no find.
+2. **In a browser's pictures the forms with the mouse picture are not searched** (`BROWSER_FORMS_ONLY_UNCOVERED`)
+   **(decided after the spec review, which proposed it)**. A first version searched them there too (adding a stage for the
+   other colours); it found the covered hands at the Mac's place, but cost a browser's picture 20% to 46% more time, while
+   `main`'s search, which finds that hand as `pointing-thumb` (0.84 of its pixels), read no count short beside it either
+   (the sweep below). So a browser's results are exactly `main`'s.
+3. In a browser's pictures the rough test asks first whether the hand's own colours leave any candidate, before the
+   correlations of black and white; each colour's mask is made only when a form with candidates needs it; and, in both
+   kinds of picture, it asks whether there are any candidates before listing them (listing took 30% of the Mac's search
+   time, and there are nearly never any). None of these changes what is found: each skips only work that cannot lead to a
+   find. The rough tests stay what they were on `main`: that `HAND_SHARE` of a placement's own pixels be near an own colour
+   is a rule of its own (with `HAND_SEEN`), not implied by the full comparison, and it is unchanged.
 
 ### What the prototype gives
 
@@ -114,20 +117,23 @@ browser), as each only skips work that could not lead to a find.
   in frames the tool skips (1080 and 720 tall, which the tool does not trust to be exact; the search found them exact) or at a
   window's edge, where the visible part of the hand fits both the new form and `pointing-thumb`; looked at enlarged, each is
   the real hand.
-- **Browser pictures** (copies of every 5th recorded frame, 1,369, and Chrome's 51 pictures): 0 of `main`'s 7,283 counts
-  lost, no other difference. 220 finds in the copies; 219 lie within 3 pixels of a Mac find on the original frame (on `main`:
-  205 of 220). The 14 covered hands that `main` found as `pointing-thumb`, away from every Mac find, are now found as
-  `pointing-thumb-mouse` at the Mac's place. The one find left away from the Mac's is `sizes-lg-2026-12-03` frame 589, the
-  window the Mac's engine does not place (as before).
-- **Time** (`timewin.py`: the readers' windows of every 20th recorded frame and of Chrome's pictures, saved once, then
-  `hand_over` best of 5 per window summed per frame, this change and `main` one after the other, three times; other agents'
-  runs kept the machine's load average between 7 and 15, so `main` itself was over the earlier item's limits in these runs):
-  - the Mac: this change median 10.7 to 12.2 ms a frame, 95th percentile 19.3 to 19.9, largest 23.4 to 24.1; `main` 13.2 to
-    13.8, 18.5 to 19.6, 19.0 to 20.5. About the same at the median and 95th percentile, up to 20% more at the largest;
-  - Chrome's pictures: this change median 65.8 to 77.2 ms, 95th 71.1 to 84.1, largest 104.8 to 119.1; `main` 51.4 to 61.1,
-    54.8 to 64.4, 86.0 to 96.9. About 20% to 30% more: the two new forms add their own full correlations (about 2.6 ms
-    each per window, against about 2.4 for each other form).
-  Per window, counted without the clock: the Mac 9 correlations against 7; Chrome's 71 against 62.
+- **Browser pictures** (copies of every 5th recorded frame, 1,369, and Chrome's 51 pictures): every browser find is
+  exactly `main`'s, picture by picture, and so every count. Against the Mac's finds on the original frames, 219 of the 220
+  browser finds lie within 3 pixels of one (on `main`: 205): the 14 covered hands that `main`'s browser search finds as
+  `pointing-thumb` now lie 1 to 2 pixels from the Mac's find of `pointing-thumb-mouse`. The one left is
+  `sizes-lg-2026-12-03` frame 589, the window the Mac's engine does not place (as before). (The first version, which
+  searched the new forms in browser pictures too, also lost no count and found the same 219.)
+- **Time** (`timewin2.py`: the readers' windows of every 20th recorded frame and of Chrome's pictures, saved once, then
+  `hand_over` best of 5 per window summed per frame; this change, this change with only the seven pictures in its folder,
+  and `main`, one after another, three times; other agents' runs kept the load average between 8 and 13):
+  - counted without the clock, per window: the Mac 9 correlations against 7 (1.66 against 1.29 million pixels correlated);
+    a browser's pictures exactly `main`'s work (61.9 correlations, 3.21 million pixels);
+  - the Mac, per frame: median 9.2 to 9.9 ms (seven pictures 7.0 to 7.8; `main` 10.6 to 11.7), 95th percentile 15.4 to 16.4
+    (11.1 to 13.1; 15.3 to 15.5), largest 19.4 to 20.2 (13.8 to 16.4; 15.9 to 16.8), largest window 13.5 to 14.4;
+  - Chrome's pictures: median 41.4 to 46.3 ms (`main` 40.4 to 44.0), 95th 45.3 to 50.2 (44.0 to 48.8), largest 66.6 to 72.4
+    (61.3 to 68.7), largest window 53.6 to 58.4 (48.2 to 54.0): the same work as `main`, so the differences are the load.
+  The two new pictures cost the Mac about 20% to 45% over the seven (the any-candidate check gives back about as much,
+  so against `main` the 95th percentile is the same and the largest frame about 20% more).
 
 ## Goals
 
@@ -135,10 +141,7 @@ browser), as each only skips work that could not lead to a find.
 2. No count read short under them, on the Mac or in browser pictures.
 3. The browser's results at least as good as `main`'s: no count lost or changed, and no more browser finds away from a Mac
    find.
-4. The search's time close to `main`'s (criterion 6), well inside the design's budget for a pass (section 6.1).
-5. The cutting tool cuts such a hand itself, and `--check` recognises it, so that the Windows check (task
-   `pointer-hand-windows`) covers the new pictures too.
-
+4. The search's time: no more work than `main`'s in a browser's pictures; on the Mac, two correlations more per window.
 ## Non-goals
 
 - The mouse picture over other forms (never recorded), and anything else drawn over the hand. The gaps say so.
@@ -153,7 +156,8 @@ browser), as each only skips work that could not lead to a find.
 1. **The cutting tool** (`tools/cut_pointer_hand.py`): a covered group (as today: its inside lies within another form's at a
    shift of up to 3, with at least 10 fewer pixels) is no longer left out but kept as a form, cut with what is drawn over it
    (as in "Cutting them"; `AROUND = 16`), and printed with what it lies within. `which` compares with the largest part of the
-   picture's non-black solid pixels. `sorted_out` returns the forms, the groups left out, and which forms are covered. A
+   picture's non-black solid pixels, which must have the hand's cream colours; `--check` also needs the whole picture of a
+   covered hand to appear exactly in its first sighting's frame (else the group is new). `sorted_out` returns the forms, the groups left out, and which forms are covered. A
    cropped form larger than 32 by 32 cannot be placed and the tool stops with a message **(decided here: a person must then
    decide; none is larger today)**. The docstring's steps 3 and 4 say so.
 2. **The pictures**: the two above, written by the tool and named `pointing-thumb-mouse.png` and `leaning-mouse-red.png`
@@ -188,14 +192,13 @@ browser), as each only skips work that could not lead to a find.
 5. **The recordings**: over every Mac frame, and over the browser copies of every 5th frame and Chrome's pictures, the
    counts read are exactly `main`'s or differ only by being unread in a slot where the hand was found, at most 0.1% of them
    **(decided here: the prototype loses none; a small allowance, since one more find can refuse a count beside it)**; every
-   find of the new forms on the Mac is on the real hand; in the browser copies no more finds lie away from a Mac find than on
-   `main` (15), each listed in the implement round.
-6. **Time**, measured as above (`hand_over` summed per frame, best of 5 per window, this change and `main` alternately, three
-   times): on the Mac's frames, the 95th percentile at most 10% above `main`'s in each run; on Chrome's pictures, the
-   median and 95th percentile at most 35% above `main`'s in each run **(decided here: the machine is shared and loaded, so
-   the earlier item's limits in milliseconds cannot be checked fairly; `main` itself exceeds them now. Scaled from that
-   item's quiet measurement (31.9 ms at the 95th percentile, 48.2 largest, 37.8 the largest window), 35% more would be about
-   43, 65 and 51 ms, so the largest picture and window may go past that item's 60 and 50 ms; the implement round says so)**. The numbers are stated in the implement round.
+   find of the new forms on the Mac is on the real hand; in browser pictures every find is `main`'s; in the browser copies
+   no more finds lie away from a Mac find than on `main` (15), each listed in the implement round.
+6. **Time** **(decided after the spec review: counted without the clock, since the machine is shared)**: in a browser's
+   pictures the search makes exactly `main`'s correlations over the same pixels; on the Mac 9 correlations per window
+   against 7. The clock times above are measured again for the implement round (this change, seven pictures, `main`) and
+   stated; on the Mac the largest frame is expected near the earlier item's 20 ms limit, and the implement round says
+   whether it passes.
 7. The gaps of the three capabilities say what Capability changes says; design section 10's bullet on the pointer's hand
    says covered hands are cut as their own forms.
 8. The whole suite passes; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` has 0 errors.
@@ -208,9 +211,19 @@ browser), as each only skips work that could not lead to a find.
 - **A false find from the mouse's colours** on the Mac: none, since they are not the hand's own colours and a find needs 8
   of those; with the hand's part inside, a find still needs every pixel inside exact. Every one of the 95 finds of the new
   forms in the 6,841 frames is the hand. A false find would only leave a count unread.
-- **Time**: two more forms add to every search (measured above, about 20% to 30% in a browser's pictures). A browser's
-  picture of a whole frame with an inventory and a shop open could pass the earlier item's 60 ms for the search. The design's
-  budget (about 250 ms a pass, section 6.1) still holds; the follow-up item for one pointer finder per frame
+- **Time**: two more correlations per window on the Mac (measured above). The design's budget (about 250 ms a pass, section
+  6.1) still holds; the follow-up item for one pointer finder per frame
   (2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader) would
-  search once instead of once per window.
-- **Windows** may draw the mouse differently; the Windows task's `--check` would then report a new form.
+  search once instead of once per window, and is where the time limits belong.
+- **In a browser's pictures the covered hand's find leaves out the mouse** (it is `pointing-thumb`'s shape): a count whose
+  next digit only the mouse covers is left to the colour checks there. The browser sweep found none read short, over 4
+  counts at every 2nd place, thinner evidence than the Mac's 64 counts at every place.
+- **No real frame shows the mouse over a count's next digit**: the Mac's recordings change no count; the gain is against
+  the short reads of the sweeps, a case the recordings have not shown yet.
+- **Windows** may draw the mouse differently. `--check` now compares the whole picture, mouse included, for a covered hand
+  **(decided after the spec review: before, it compared only the hand's part)**, so a different mouse is reported as new;
+  but only if the Windows recording shows the mouse at all. The task `pointer-hand-windows` now asks for it (a step resting
+  the pointer on a shop's buttons and over a character, where the Mac's sightings show it); until then the two pictures are
+  not checked on Windows.
+- **What makes the game draw the mouse** is not known: of the sightings looked at, the grey one was over a character in the
+  world and over a title bar, the red one over a shop's buttons. The QA plan asks for those places.
