@@ -1,0 +1,3382 @@
+{
+ "description _fits: a known letter in two words, one ink": [
+  [
+   [
+    [
+     "a",
+     0,
+     2
+    ],
+    [
+     "b",
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     "a",
+     9,
+     11
+    ],
+    [
+     "b",
+     12,
+     15
+    ]
+   ]
+  ]
+ ],
+ "description _fits: a letter with two inks across words": [],
+ "description _fits: a word short by two, pairs": null,
+ "description _fits: an empty word": {
+  "raised": [
+   "EmptyWord",
+   "'ab  cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _fits: one way": [
+  [
+   [
+    [
+     "a",
+     0,
+     2
+    ],
+    [
+     "b",
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     "c",
+     9,
+     10
+    ],
+    [
+     "d",
+     11,
+     13
+    ]
+   ]
+  ]
+ ],
+ "description _fits: several ways": [
+  [
+   [
+    [
+     "a",
+     0,
+     2
+    ],
+    [
+     "b",
+     3,
+     10
+    ]
+   ]
+  ],
+  [
+   [
+    [
+     "a",
+     0,
+     4
+    ],
+    [
+     "b",
+     5,
+     10
+    ]
+   ]
+  ]
+ ],
+ "description _fits: single letters fit, pairs allowed": [
+  [
+   [
+    [
+     "a",
+     0,
+     2
+    ],
+    [
+     "b",
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     "c",
+     9,
+     10
+    ],
+    [
+     "d",
+     11,
+     13
+    ]
+   ]
+  ]
+ ],
+ "description _fits: touching, pairs": [
+  [
+   [
+    [
+     "At",
+     0,
+     3
+    ],
+    [
+     "t",
+     4,
+     10
+    ],
+    [
+     "a",
+     11,
+     13
+    ],
+    [
+     "c",
+     14,
+     15
+    ],
+    [
+     "k",
+     16,
+     19
+    ]
+   ]
+  ],
+  [
+   [
+    [
+     "A",
+     0,
+     3
+    ],
+    [
+     "tt",
+     4,
+     10
+    ],
+    [
+     "a",
+     11,
+     13
+    ],
+    [
+     "c",
+     14,
+     15
+    ],
+    [
+     "k",
+     16,
+     19
+    ]
+   ]
+  ]
+ ],
+ "description _fits: touching, pairs, nothing known": [
+  [
+   [
+    [
+     "ab",
+     0,
+     5
+    ],
+    [
+     "c",
+     6,
+     7
+    ]
+   ]
+  ],
+  [
+   [
+    [
+     "a",
+     0,
+     5
+    ],
+    [
+     "bc",
+     6,
+     7
+    ]
+   ]
+  ]
+ ],
+ "description _fits: touching, pairs, t known": [
+  [
+   [
+    [
+     "A",
+     0,
+     3
+    ],
+    [
+     "tt",
+     4,
+     10
+    ],
+    [
+     "a",
+     11,
+     13
+    ],
+    [
+     "c",
+     14,
+     15
+    ],
+    [
+     "k",
+     16,
+     19
+    ]
+   ]
+  ]
+ ],
+ "description _fits: touching, single letters": null,
+ "description _fits: two words with a pair each": [
+  [
+   [
+    [
+     "ab",
+     0,
+     5
+    ],
+    [
+     "c",
+     6,
+     7
+    ]
+   ],
+   [
+    [
+     "de",
+     10,
+     15
+    ],
+    [
+     "f",
+     16,
+     17
+    ]
+   ]
+  ]
+ ],
+ "description _groupings with pairs: a known letter unlike its ink": [
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "c",
+    3,
+    8
+   ]
+  ]
+ ],
+ "description _groupings with pairs: a new letter with a known pair's ink": [],
+ "description _groupings with pairs: a pair no wider than its known letter": [],
+ "description _groupings with pairs: a pair of two pieces": [],
+ "description _groupings with pairs: a pair with a known letter's ink": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "bc",
+    3,
+    4
+   ]
+  ]
+ ],
+ "description _groupings with pairs: a repeated letter": [
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "a",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    13
+   ]
+  ],
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "a",
+    3,
+    9
+   ],
+   [
+    "b",
+    10,
+    13
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "ba",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    13
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "ba",
+    7,
+    9
+   ],
+   [
+    "b",
+    10,
+    13
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    9
+   ],
+   [
+    "ab",
+    10,
+    13
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "b",
+    7,
+    9
+   ],
+   [
+    "ab",
+    10,
+    13
+   ]
+  ]
+ ],
+ "description _groupings with pairs: a repeated letter with two inks": [
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "a",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    12
+   ]
+  ],
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "a",
+    3,
+    8
+   ],
+   [
+    "b",
+    9,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "ba",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "ba",
+    7,
+    8
+   ],
+   [
+    "b",
+    9,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    8
+   ],
+   [
+    "ab",
+    9,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "b",
+    7,
+    8
+   ],
+   [
+    "ab",
+    9,
+    12
+   ]
+  ]
+ ],
+ "description _groupings with pairs: a split letter, known": [],
+ "description _groupings with pairs: a split letter, none known": [
+  [
+   [
+    "aH",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    10
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "Hb",
+    7,
+    10
+   ]
+  ]
+ ],
+ "description _groupings with pairs: letters, all known": [],
+ "description _groupings with pairs: letters, none known": [
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "c",
+    3,
+    8
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "bc",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _groupings with pairs: more letters than pieces by two": [],
+ "description _groupings with pairs: tt touching": [
+  [
+   [
+    "At",
+    0,
+    3
+   ],
+   [
+    "t",
+    4,
+    10
+   ],
+   [
+    "a",
+    11,
+    13
+   ],
+   [
+    "c",
+    14,
+    15
+   ],
+   [
+    "k",
+    16,
+    19
+   ]
+  ],
+  [
+   [
+    "A",
+    0,
+    3
+   ],
+   [
+    "tt",
+    4,
+    10
+   ],
+   [
+    "a",
+    11,
+    13
+   ],
+   [
+    "c",
+    14,
+    15
+   ],
+   [
+    "k",
+    16,
+    19
+   ]
+  ]
+ ],
+ "description _groupings with pairs: tt touching, the pair known": [
+  [
+   [
+    "A",
+    0,
+    3
+   ],
+   [
+    "tt",
+    4,
+    10
+   ],
+   [
+    "a",
+    11,
+    13
+   ],
+   [
+    "c",
+    14,
+    15
+   ],
+   [
+    "k",
+    16,
+    19
+   ]
+  ]
+ ],
+ "description _groupings with pairs: two touching, all known": [
+  [
+   [
+    "ab",
+    0,
+    5
+   ],
+   [
+    "c",
+    6,
+    7
+   ]
+  ]
+ ],
+ "description _groupings with pairs: two touching, none known": [
+  [
+   [
+    "ab",
+    0,
+    5
+   ],
+   [
+    "c",
+    6,
+    7
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    5
+   ],
+   [
+    "bc",
+    6,
+    7
+   ]
+  ]
+ ],
+ "description _groupings with pairs: two touching, the rest known": [
+  [
+   [
+    "ab",
+    0,
+    5
+   ],
+   [
+    "c",
+    6,
+    7
+   ]
+  ]
+ ],
+ "description _groupings: a known letter unlike its ink": [],
+ "description _groupings: a new letter with a known pair's ink": [],
+ "description _groupings: a pair no wider than its known letter": [],
+ "description _groupings: a pair of two pieces": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    8
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "b",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _groupings: a pair with a known letter's ink": [],
+ "description _groupings: a repeated letter": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    6
+   ],
+   [
+    "a",
+    7,
+    9
+   ],
+   [
+    "b",
+    10,
+    13
+   ]
+  ]
+ ],
+ "description _groupings: a repeated letter with two inks": [],
+ "description _groupings: a split letter, known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "H",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    10
+   ]
+  ]
+ ],
+ "description _groupings: a split letter, none known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "H",
+    3,
+    4
+   ],
+   [
+    "b",
+    5,
+    10
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "H",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    10
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    4
+   ],
+   [
+    "H",
+    5,
+    6
+   ],
+   [
+    "b",
+    7,
+    10
+   ]
+  ]
+ ],
+ "description _groupings: letters, all known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    6
+   ],
+   [
+    "c",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _groupings: letters, none known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    6
+   ],
+   [
+    "c",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _groupings: more letters than pieces by two": [],
+ "description _groupings: tt touching": [],
+ "description _groupings: tt touching, the pair known": [],
+ "description _groupings: two touching, all known": [],
+ "description _groupings: two touching, none known": [],
+ "description _groupings: two touching, the rest known": [],
+ "description _settled: a known letter unlike its ink": [
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "c",
+    3,
+    8
+   ]
+  ]
+ ],
+ "description _settled: a new letter with a known pair's ink": [],
+ "description _settled: a pair no wider than its known letter": [],
+ "description _settled: a pair of two pieces": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    8
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "b",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _settled: a pair with a known letter's ink": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "bc",
+    3,
+    4
+   ]
+  ]
+ ],
+ "description _settled: a repeated letter": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    6
+   ],
+   [
+    "a",
+    7,
+    9
+   ],
+   [
+    "b",
+    10,
+    13
+   ]
+  ]
+ ],
+ "description _settled: a repeated letter with two inks": [
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "a",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    12
+   ]
+  ],
+  [
+   [
+    "ab",
+    0,
+    2
+   ],
+   [
+    "a",
+    3,
+    8
+   ],
+   [
+    "b",
+    9,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "ba",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "ba",
+    7,
+    8
+   ],
+   [
+    "b",
+    9,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    8
+   ],
+   [
+    "ab",
+    9,
+    12
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    6
+   ],
+   [
+    "b",
+    7,
+    8
+   ],
+   [
+    "ab",
+    9,
+    12
+   ]
+  ]
+ ],
+ "description _settled: a split letter, known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "H",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    10
+   ]
+  ]
+ ],
+ "description _settled: a split letter, none known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "H",
+    3,
+    4
+   ],
+   [
+    "b",
+    5,
+    10
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "H",
+    3,
+    6
+   ],
+   [
+    "b",
+    7,
+    10
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    4
+   ],
+   [
+    "H",
+    5,
+    6
+   ],
+   [
+    "b",
+    7,
+    10
+   ]
+  ]
+ ],
+ "description _settled: letters, all known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    6
+   ],
+   [
+    "c",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _settled: letters, none known": [
+  [
+   [
+    "a",
+    0,
+    2
+   ],
+   [
+    "b",
+    3,
+    6
+   ],
+   [
+    "c",
+    7,
+    8
+   ]
+  ]
+ ],
+ "description _settled: more letters than pieces by two": [],
+ "description _settled: tt touching": [
+  [
+   [
+    "At",
+    0,
+    3
+   ],
+   [
+    "t",
+    4,
+    10
+   ],
+   [
+    "a",
+    11,
+    13
+   ],
+   [
+    "c",
+    14,
+    15
+   ],
+   [
+    "k",
+    16,
+    19
+   ]
+  ],
+  [
+   [
+    "A",
+    0,
+    3
+   ],
+   [
+    "tt",
+    4,
+    10
+   ],
+   [
+    "a",
+    11,
+    13
+   ],
+   [
+    "c",
+    14,
+    15
+   ],
+   [
+    "k",
+    16,
+    19
+   ]
+  ]
+ ],
+ "description _settled: tt touching, the pair known": [
+  [
+   [
+    "A",
+    0,
+    3
+   ],
+   [
+    "tt",
+    4,
+    10
+   ],
+   [
+    "a",
+    11,
+    13
+   ],
+   [
+    "c",
+    14,
+    15
+   ],
+   [
+    "k",
+    16,
+    19
+   ]
+  ]
+ ],
+ "description _settled: two touching, all known": [
+  [
+   [
+    "ab",
+    0,
+    5
+   ],
+   [
+    "c",
+    6,
+    7
+   ]
+  ]
+ ],
+ "description _settled: two touching, none known": [
+  [
+   [
+    "ab",
+    0,
+    5
+   ],
+   [
+    "c",
+    6,
+    7
+   ]
+  ],
+  [
+   [
+    "a",
+    0,
+    5
+   ],
+   [
+    "bc",
+    6,
+    7
+   ]
+  ]
+ ],
+ "description _settled: two touching, the rest known": [
+  [
+   [
+    "ab",
+    0,
+    5
+   ],
+   [
+    "c",
+    6,
+    7
+   ]
+  ]
+ ],
+ "description _words with pairs: a leading space": {
+  "raised": [
+   "EmptyWord",
+   "' ab cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words with pairs: a space narrower than a letter gap is not the widest": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: a split letter": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     7,
+     10
+    ]
+   ],
+   [
+    [
+     13,
+     14
+    ],
+    [
+     15,
+     17
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: a trailing space": {
+  "raised": [
+   "EmptyWord",
+   "'ab cd ' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words with pairs: a word short by one": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     5
+    ]
+   ],
+   [
+    [
+     8,
+     9
+    ],
+    [
+     10,
+     12
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: a word short by two": {
+  "refused": null
+ },
+ "description _words with pairs: fewer gaps than spaces": {
+  "refused": null
+ },
+ "description _words with pairs: more pieces than letters": {
+  "gaps": [],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     7,
+     10
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: no ink gaps at all": {
+  "refused": null
+ },
+ "description _words with pairs: one short by two, one long": {
+  "refused": null
+ },
+ "description _words with pairs: one word": {
+  "gaps": [],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     9,
+     11
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: only a space": {
+  "raised": [
+   "EmptyWord",
+   "' ' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words with pairs: plain": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: three words": {
+  "gaps": [
+   3,
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ],
+   [
+    [
+     16,
+     19
+    ],
+    [
+     20,
+     21
+    ],
+    [
+     22,
+     24
+    ]
+   ]
+  ]
+ },
+ "description _words with pairs: tied widest gaps": {
+  "refused": null
+ },
+ "description _words with pairs: two spaces in a row": {
+  "raised": [
+   "EmptyWord",
+   "'ab  cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words with pairs: two words each short by one": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     5
+    ]
+   ],
+   [
+    [
+     8,
+     11
+    ]
+   ]
+  ]
+ },
+ "description _words: a leading space": {
+  "raised": [
+   "EmptyWord",
+   "' ab cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words: a space narrower than a letter gap is not the widest": {
+  "refused": null
+ },
+ "description _words: a split letter": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     7,
+     10
+    ]
+   ],
+   [
+    [
+     13,
+     14
+    ],
+    [
+     15,
+     17
+    ]
+   ]
+  ]
+ },
+ "description _words: a trailing space": {
+  "raised": [
+   "EmptyWord",
+   "'ab cd ' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words: a word short by one": {
+  "refused": null
+ },
+ "description _words: a word short by two": {
+  "refused": null
+ },
+ "description _words: fewer gaps than spaces": {
+  "refused": null
+ },
+ "description _words: more pieces than letters": {
+  "gaps": [],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     7,
+     10
+    ]
+   ]
+  ]
+ },
+ "description _words: no ink gaps at all": {
+  "refused": null
+ },
+ "description _words: one short by two, one long": {
+  "refused": null
+ },
+ "description _words: one word": {
+  "gaps": [],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     9,
+     11
+    ]
+   ]
+  ]
+ },
+ "description _words: only a space": {
+  "raised": [
+   "EmptyWord",
+   "' ' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words: plain": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ]
+  ]
+ },
+ "description _words: three words": {
+  "gaps": [
+   3,
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ],
+   [
+    [
+     16,
+     19
+    ],
+    [
+     20,
+     21
+    ],
+    [
+     22,
+     24
+    ]
+   ]
+  ]
+ },
+ "description _words: tied widest gaps": {
+  "refused": null
+ },
+ "description _words: two spaces in a row": {
+  "raised": [
+   "EmptyWord",
+   "'ab  cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "description _words: two words each short by one": {
+  "refused": null
+ },
+ "description learn: a known letter seen with another ink": {
+  "entries": {
+   " ": [
+    13,
+    0,
+    0,
+    0,
+    4
+   ],
+   "e": [
+    7,
+    3,
+    13,
+    0,
+    0
+   ]
+  },
+  "report": [
+   [
+    "Iron Ore",
+    "taken: Iron Ore"
+   ],
+   [
+    "Gold Orf",
+    "none fits"
+   ]
+  ]
+ },
+ "description learn: a letter with two inks": {
+  "raised": [
+   "Clash",
+   "the letter 'e' has 2 inks: Iron Ore; Gold Orf"
+  ]
+ },
+ "description learn: a pair with two gaps": {
+  "raised": [
+   "Clash",
+   "the pair 're' shows 2 gaps (1, 2) in Iron Ore, Gold Or~e"
+  ]
+ },
+ "description learn: not in the table": {
+  "entries": {},
+  "report": [
+   [
+    "Iron Oreo",
+    "not in the table"
+   ]
+  ]
+ },
+ "description learn: one name alone": {
+  "entries": {},
+  "report": [
+   [
+    "Iron Ore",
+    "taken: Iron Ore"
+   ]
+  ]
+ },
+ "description learn: several candidates": {
+  "entries": {},
+  "report": [
+   [
+    "Red Hat",
+    "several fit"
+   ]
+  ]
+ },
+ "description learn: touching with nothing known": {
+  "entries": {},
+  "report": [
+   [
+    "Ir+on Ore",
+    "several fit"
+   ]
+  ]
+ },
+ "description learn: touching, then agreed": {
+  "entries": {
+   " ": [
+    13,
+    0,
+    0,
+    0,
+    4
+   ],
+   ":": [
+    7,
+    2,
+    11,
+    2,
+    -1
+   ],
+   "A": [
+    7,
+    3,
+    7,
+    0,
+    1
+   ],
+   "G": [
+    7,
+    3,
+    9,
+    0,
+    -1
+   ],
+   "M": [
+    7,
+    3,
+    9,
+    0,
+    -1
+   ],
+   "S": [
+    7,
+    3,
+    11,
+    0,
+    1
+   ],
+   "a": [
+    7,
+    2,
+    6,
+    2,
+    1
+   ],
+   "c": [
+    7,
+    1,
+    4,
+    0,
+    -1
+   ],
+   "e": [
+    7,
+    3,
+    13,
+    2,
+    -1
+   ],
+   "g": [
+    7,
+    2,
+    8,
+    0,
+    1
+   ],
+   "i": [
+    7,
+    1,
+    4,
+    0,
+    1
+   ],
+   "k": [
+    7,
+    3,
+    14,
+    2,
+    -1
+   ],
+   "l": [
+    7,
+    1,
+    4,
+    2,
+    -1
+   ],
+   "o": [
+    7,
+    1,
+    6,
+    2,
+    -1
+   ],
+   "r": [
+    7,
+    1,
+    4,
+    2,
+    -1
+   ],
+   "s": [
+    7,
+    2,
+    9,
+    2,
+    -1
+   ],
+   "t": [
+    7,
+    3,
+    14,
+    0,
+    -1
+   ],
+   "tt": [
+    7,
+    6,
+    28,
+    0,
+    -1
+   ],
+   "v": [
+    7,
+    2,
+    11,
+    2,
+    -1
+   ]
+  },
+  "report": [
+   [
+    "Gloves At+tack Scroll: Greater",
+    "taken: Gloves Attack Scroll: Greater"
+   ],
+   [
+    "Gloves Magic At+tack Scroll: Greater",
+    "taken: Gloves Magic Attack Scroll: Greater"
+   ]
+  ]
+ },
+ "description learn: two names agree": {
+  "entries": {
+   " ": [
+    13,
+    0,
+    0,
+    0,
+    4
+   ],
+   "O": [
+    7,
+    2,
+    7,
+    0,
+    1
+   ],
+   "e": [
+    7,
+    3,
+    13,
+    0,
+    0
+   ],
+   "o": [
+    7,
+    1,
+    6,
+    0,
+    0
+   ],
+   "r": [
+    7,
+    1,
+    4,
+    0,
+    1
+   ]
+  },
+  "report": [
+   [
+    "Iron Ore",
+    "taken: Iron Ore"
+   ],
+   [
+    "Gold Ore",
+    "taken: Gold Ore"
+   ]
+  ]
+ },
+ "minimap _groupings with pairs: a known letter unlike its ink": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     2,
+     6
+    ],
+    [
+     "c",
+     7,
+     5,
+     14
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: a new letter with a known pair's ink": [],
+ "minimap _groupings with pairs: a pair no wider than its known letter": [],
+ "minimap _groupings with pairs: a pair of two pieces": [],
+ "minimap _groupings with pairs: a pair with a known letter's ink": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     7
+    ],
+    [
+     "bc",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: a repeated letter": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     2,
+     6
+    ],
+    [
+     "a",
+     7,
+     3,
+     10
+    ],
+    [
+     "b",
+     7,
+     6,
+     16
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     2,
+     6
+    ],
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "ba",
+     7,
+     3,
+     10
+    ],
+    [
+     "b",
+     7,
+     6,
+     16
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "ba",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     6,
+     16
+    ],
+    [
+     "ab",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "b",
+     7,
+     2,
+     6
+    ],
+    [
+     "ab",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: a repeated letter with two inks": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     2,
+     6
+    ],
+    [
+     "a",
+     7,
+     3,
+     10
+    ],
+    [
+     "b",
+     7,
+     5,
+     14
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     2,
+     6
+    ],
+    [
+     "a",
+     7,
+     5,
+     14
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "ba",
+     7,
+     3,
+     10
+    ],
+    [
+     "b",
+     7,
+     5,
+     14
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "ba",
+     7,
+     1,
+     4
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     5,
+     14
+    ],
+    [
+     "ab",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "b",
+     7,
+     1,
+     4
+    ],
+    [
+     "ab",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: a split letter, known": [],
+ "minimap _groupings with pairs: a split letter, none known": [
+  {
+   "entries": [
+    [
+     "aH",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     7,
+     15
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     11
+    ],
+    [
+     "Hb",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: letters, all known": [],
+ "minimap _groupings with pairs: letters, none known": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     2,
+     6
+    ],
+    [
+     "c",
+     7,
+     5,
+     14
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "bc",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: more letters than pieces by two": [],
+ "minimap _groupings with pairs: tt touching": [
+  {
+   "entries": [
+    [
+     "At",
+     7,
+     3,
+     7
+    ],
+    [
+     "t",
+     7,
+     6,
+     28
+    ],
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ],
+    [
+     "k",
+     7,
+     3,
+     14
+    ]
+   ],
+   "gaps": [
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "A",
+     7,
+     3,
+     7
+    ],
+    [
+     "tt",
+     7,
+     6,
+     28
+    ],
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ],
+    [
+     "k",
+     7,
+     3,
+     14
+    ]
+   ],
+   "gaps": [
+    1,
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: tt touching, the pair known": [
+  {
+   "entries": [
+    [
+     "A",
+     7,
+     3,
+     7
+    ],
+    [
+     "tt",
+     7,
+     6,
+     28
+    ],
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ],
+    [
+     "k",
+     7,
+     3,
+     14
+    ]
+   ],
+   "gaps": [
+    1,
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: two touching, all known": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     5,
+     16
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: two touching, none known": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     5,
+     16
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     5,
+     16
+    ],
+    [
+     "bc",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings with pairs: two touching, the rest known": [
+  {
+   "entries": [
+    [
+     "ab",
+     7,
+     5,
+     16
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: a known letter unlike its ink": [],
+ "minimap _groupings: a new letter with a known pair's ink": [],
+ "minimap _groupings: a pair no wider than its known letter": [],
+ "minimap _groupings: a pair of two pieces": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     5,
+     14
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     6,
+     16
+    ],
+    [
+     "b",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: a pair with a known letter's ink": [],
+ "minimap _groupings: a repeated letter": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: a repeated letter with two inks": [],
+ "minimap _groupings: a split letter, known": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "H",
+     7,
+     3,
+     5
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: a split letter, none known": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "H",
+     7,
+     1,
+     2
+    ],
+    [
+     "b",
+     7,
+     5,
+     13
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "H",
+     7,
+     3,
+     5
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  },
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     4,
+     8
+    ],
+    [
+     "H",
+     7,
+     1,
+     3
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: letters, all known": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: letters, none known": [
+  {
+   "entries": [
+    [
+     "a",
+     7,
+     2,
+     6
+    ],
+    [
+     "b",
+     7,
+     3,
+     10
+    ],
+    [
+     "c",
+     7,
+     1,
+     4
+    ]
+   ],
+   "gaps": [
+    1,
+    1
+   ]
+  }
+ ],
+ "minimap _groupings: more letters than pieces by two": [],
+ "minimap _groupings: tt touching": [],
+ "minimap _groupings: tt touching, the pair known": [],
+ "minimap _groupings: two touching, all known": [],
+ "minimap _groupings: two touching, none known": [],
+ "minimap _groupings: two touching, the rest known": [],
+ "minimap _words: a leading space": {
+  "raised": [
+   "EmptyWord",
+   "' ab cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "minimap _words: a space narrower than a letter gap is not the widest": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ]
+  ]
+ },
+ "minimap _words: a split letter": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     7,
+     10
+    ]
+   ],
+   [
+    [
+     13,
+     14
+    ],
+    [
+     15,
+     17
+    ]
+   ]
+  ]
+ },
+ "minimap _words: a trailing space": {
+  "raised": [
+   "EmptyWord",
+   "'ab cd ' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "minimap _words: a word short by one": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     5
+    ]
+   ],
+   [
+    [
+     8,
+     9
+    ],
+    [
+     10,
+     12
+    ]
+   ]
+  ]
+ },
+ "minimap _words: a word short by two": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     11
+    ],
+    [
+     12,
+     15
+    ]
+   ]
+  ]
+ },
+ "minimap _words: fewer gaps than spaces": {
+  "refused": "its ink has fewer gaps (1) than the text has spaces (2)"
+ },
+ "minimap _words: more pieces than letters": {
+  "gaps": [],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     7,
+     10
+    ]
+   ]
+  ]
+ },
+ "minimap _words: no ink gaps at all": {
+  "refused": "its ink has fewer gaps (0) than the text has spaces (1)"
+ },
+ "minimap _words: one short by two, one long": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     11
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     14,
+     15
+    ]
+   ]
+  ]
+ },
+ "minimap _words: one word": {
+  "gaps": [],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     9,
+     11
+    ]
+   ]
+  ]
+ },
+ "minimap _words: only a space": {
+  "raised": [
+   "EmptyWord",
+   "' ' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "minimap _words: plain": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ]
+  ]
+ },
+ "minimap _words: three words": {
+  "gaps": [
+   3,
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     3,
+     6
+    ]
+   ],
+   [
+    [
+     9,
+     10
+    ],
+    [
+     11,
+     13
+    ]
+   ],
+   [
+    [
+     16,
+     19
+    ],
+    [
+     20,
+     21
+    ],
+    [
+     22,
+     24
+    ]
+   ]
+  ]
+ },
+ "minimap _words: tied widest gaps": {
+  "refused": "its spaces are not the widest gaps between its letters"
+ },
+ "minimap _words: two spaces in a row": {
+  "raised": [
+   "EmptyWord",
+   "'ab  cd' has an empty word (two spaces in a row, or a space at its start or end)"
+  ]
+ },
+ "minimap _words: two words each short by one": {
+  "gaps": [
+   3
+  ],
+  "words": [
+   [
+    [
+     0,
+     5
+    ]
+   ],
+   [
+    [
+     8,
+     11
+    ]
+   ]
+  ]
+ },
+ "minimap learn: a known letter unlike its ink": {
+  "raised": [
+   "SystemExit",
+   "'ab': no grouping of its 2 pieces fits the letters already known, even with two letters touching; nothing was written"
+  ]
+ },
+ "minimap learn: a split letter": {
+  "entries": {
+   "H": [
+    7,
+    3,
+    5
+   ],
+   "a": [
+    7,
+    2,
+    6
+   ],
+   "b": [
+    7,
+    3,
+    10
+   ],
+   "c": [
+    7,
+    1,
+    4
+   ]
+  },
+  "letter gaps": [
+   1
+  ],
+  "space gaps": [
+   3
+  ],
+  "unsettled": []
+ },
+ "minimap learn: a touching pair": {
+  "entries": {
+   "Wa": [
+    7,
+    3,
+    11
+   ],
+   "a": [
+    7,
+    2,
+    6
+   ],
+   "b": [
+    7,
+    3,
+    10
+   ]
+  },
+  "letter gaps": [
+   1
+  ],
+  "space gaps": [
+   3
+  ],
+  "unsettled": []
+ },
+ "minimap learn: a touching pair, then it again": {
+  "entries": {
+   "Wa": [
+    7,
+    3,
+    11
+   ],
+   "a": [
+    7,
+    2,
+    6
+   ],
+   "b": [
+    7,
+    3,
+    10
+   ]
+  },
+  "letter gaps": [
+   1
+  ],
+  "space gaps": [
+   3
+  ],
+  "unsettled": []
+ },
+ "minimap learn: an empty word": {
+  "raised": [
+   "SystemExit",
+   "'ab  cd' has an empty word (two spaces in a row, or a space at its start or end); nothing was written"
+  ]
+ },
+ "minimap learn: fewer gaps than spaces": {
+  "raised": [
+   "SystemExit",
+   "'a b c': its ink has fewer gaps (1) than the text has spaces (2)"
+  ]
+ },
+ "minimap learn: nothing fits": {
+  "raised": [
+   "SystemExit",
+   "'cd': no grouping of its 2 pieces fits the letters already known, even with two letters touching; nothing was written"
+  ]
+ },
+ "minimap learn: several groupings stay unsettled": {
+  "entries": {},
+  "letter gaps": [],
+  "space gaps": [],
+  "unsettled": [
+   "abc"
+  ]
+ },
+ "minimap learn: spaces not the widest": {
+  "raised": [
+   "SystemExit",
+   "'ab cd': its spaces are not the widest gaps between its letters"
+  ]
+ },
+ "minimap learn: two lines": {
+  "entries": {
+   "a": [
+    7,
+    2,
+    6
+   ],
+   "b": [
+    7,
+    3,
+    10
+   ],
+   "c": [
+    7,
+    1,
+    4
+   ],
+   "d": [
+    7,
+    2,
+    7
+   ]
+  },
+  "letter gaps": [
+   1
+  ],
+  "space gaps": [
+   3
+  ],
+  "unsettled": []
+ }
+}
