@@ -1,0 +1,6 @@
+tcw-version: 4.3.0
+title: 'The game''s place in a browser''s picture: the view''s game_area, and the
+  overlay lines its drawings up by it'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-08-plugin-architecture-one-contract-beside-the-core-or-in-the-server-s-sandbox-plugin-ui-as-data-and-the

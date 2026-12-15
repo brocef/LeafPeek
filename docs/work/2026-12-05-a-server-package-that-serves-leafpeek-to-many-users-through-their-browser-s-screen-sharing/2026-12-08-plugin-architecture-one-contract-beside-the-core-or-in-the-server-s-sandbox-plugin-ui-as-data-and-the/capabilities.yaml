@@ -1,7 +1,14 @@
-new: []
-changed: []
+new:
+  - leafpeek.capabilities/server/overlay-connection
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/host/process
 removed: []
 taxonomy:
-  new: []
-  changed: []
+  new:
+    - leafpeek.taxonomy/frame/game-area
+    - leafpeek.taxonomy/overlay/overlay-pairing
+  changed:
+    - leafpeek.taxonomy/overlay
   removed: []

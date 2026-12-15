@@ -41,3 +41,15 @@ The owner's soft requirements, "subject to change":
 - The pictures come from the browser's screen sharing (the owner's story), so the overlay captures nothing. This
   settles the choice the held part has waited on since 2026-12-05: readers that tolerate a browser's pictures.
 - Players' own plugins are designed now but may come in a later part than the overlay connection.
+
+## Added 2026-12-08 and 2026-12-15
+
+The owner's decisions after spec review round 1 (2026-12-08, in chat) and of 2026-12-15 (comments on this item and the
+server epic) amend this request:
+
+- Players' own plugins are postponed: the fourth product change ("Players can add their own JavaScript plugins on a
+  server") and the sandbox half of the first are out of the first version. Every plugin runs beside the core.
+- Windows is supported from the start; Chrome's sharing on Windows is assumed to work as on the Mac, and the owner's
+  check there no longer blocks this item.
+- Deployment is web-first: the recommended ways are the web app alone or with only the overlay installed; the all-local
+  install stays for players who share nothing and for developers.
