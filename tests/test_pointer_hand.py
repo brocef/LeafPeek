@@ -25,6 +25,11 @@ FORMS = sorted(path.stem for path in FOLDER.glob("*.png"))
 # The hand's shading colours, which slots.HAND does not list (blue, green, red).
 SHADES = [(170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102)]
 ALLOWED = {(0, 0, 0), (255, 255, 255), *map(tuple, slots.HAND[:5].tolist()), *SHADES}
+# The small picture of a computer mouse the game sometimes draws over the hand's lower right (work item
+# 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their): its
+# greys, and the reds of its left button in the form that shows it red. Only the forms named "...-mouse..." may have them.
+MOUSE = {(102, 102, 102), (136, 136, 136), (170, 170, 170), (187, 187, 187), (204, 204, 204), (238, 238, 238),
+         (17, 17, 170), (34, 34, 204), (34, 34, 255), (153, 153, 255), (221, 221, 255)}
 # Where each form appears exactly in the Mac's recordings, as `tools/cut_pointer_hand.py` printed it: the recording, the
 # frame, and the 32 by 32 picture's top and left in the frame as the readers see it (halved when the interface is doubled).
 RECORDED = {
@@ -35,6 +40,8 @@ RECORDED = {
     "leaning-far": ("auto-level-up-20261207-101840", "000040.png", 279, 657),
     "leaning": ("auto-session-20261204-105026", "000079.png", 345, 427),
     "pointing-thumb": ("auto-session-20261204-105026", "000147.png", 494, 428),
+    "pointing-thumb-mouse": ("auto-level-up-20261207-101840", "000023.png", 552, 895),
+    "leaning-mouse-red": ("auto-session-20261204-105026", "000241.png", 279, 634),
 }
 
 
@@ -42,9 +49,10 @@ def form(name):
     return pictures.read(FOLDER / f"{name}.png", cv2.IMREAD_UNCHANGED)
 
 
-def test_the_seven_forms_are_there():
+def test_the_nine_forms_are_there():
     assert FORMS == sorted(RECORDED)
     assert int((form("open")[..., 3] > 0).sum()) == 511 and int((form("pointing")[..., 3] > 0).sum()) == 396
+    assert int((form("pointing-thumb-mouse")[..., 3] > 0).sum()) == 488 and int((form("leaning-mouse-red")[..., 3] > 0).sum()) == 484
 
 
 @pytest.mark.parametrize("name", FORMS)
@@ -54,7 +62,7 @@ def test_each_form_is_a_whole_hand(name):
     assert picture.shape == (32, 32, 4)
     solid = picture[..., 3] > 0
     assert set(picture[..., 3].ravel().tolist()) <= {0, 255}
-    assert {tuple(c) for c in picture[..., :3][solid].tolist()} <= ALLOWED
+    assert {tuple(c) for c in picture[..., :3][solid].tolist()} <= (ALLOWED | MOUSE if "mouse" in name else ALLOWED)
     outside = (~solid).astype(np.uint8)  # every see-through pixel can be reached from the picture's border
     filled = np.pad(outside, 1, constant_values=1)
     cv2.floodFill(filled, None, (0, 0), 2)
@@ -96,8 +104,8 @@ def shape_at(name, top, left, size):
 
 
 def own_inside(name, top, left, size):
-    picture = form(name)
-    own = (picture[..., 3] > 0) & (picture[..., :3] != 0).any(-1) & (picture[..., :3] != 255).any(-1)
+    picture = form(name)  # its own pixels: of the hand's own colours, not the mouse picture's drawn over it
+    own = (picture[..., 3] > 0) & np.array([tuple(c) in pointer.HAND_COLOURS for c in picture[..., :3].reshape(-1, 3).tolist()]).reshape(32, 32)
     return int(pasted(np.zeros((size, size), bool)[..., None], np.ones((32, 32, 1), bool), own, top, left)[..., 0].sum())
 
 
@@ -114,6 +122,9 @@ def browser_pictures(browser):
 @pytest.mark.parametrize("name", FORMS)
 def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
     clean, picture, step = canvas("63"), form(name), 6 if browser else 3
+    # In a browser's pictures the forms with the mouse picture are not searched (pointer.BROWSER_FORMS_ONLY_UNCOVERED): the
+    # uncovered form finds that hand where enough of it is inside, and the count read is still never short.
+    covered_in_browser = browser and "mouse" in name
     size = clean.shape[0]
     with browser_pictures(browser):
         assert pointer.hand_over(through_browser(clean) if browser else clean) is None
@@ -124,7 +135,10 @@ def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
                 pixels = pasted(clean, picture[..., :3], picture[..., 3] > 0, top, left)
                 seen = through_browser(pixels) if browser else pixels
                 found = pointer.hand_over(seen)
-                if own_inside(name, top, left, size) >= 8:  # pointer.HAND_SEEN
+                if covered_in_browser:  # found as the uncovered form, where enough of it is inside; whole, at least
+                    if (y, x) == (-1, -1) and found is None:
+                        missed.append((x, y))
+                elif own_inside(name, top, left, size) >= 8:  # pointer.HAND_SEEN
                     pasted_shape = shape_at(name, top, left, size)
                     if found is None or (not browser and (pasted_shape & ~found).any()) or not (found & pasted_shape).any():
                         missed.append((x, y))
@@ -165,6 +179,20 @@ def test_a_flat_pale_area_is_not_the_hand(browser):
     with browser_pictures(browser):
         assert pointer.hand_over(flat) is None
         assert pointer.hand_over(through_browser(flat)) is None
+
+
+@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@pytest.mark.parametrize("name", ["pointing-thumb-mouse", "leaning-mouse-red"])
+def test_the_mouse_picture_alone_is_not_the_hand(name, browser):
+    """Only the hand's own colours make a find: the mouse picture's greys and reds, with its outline, are common in windows.
+    The form placed at the picture's top left corner so that only the mouse is inside (before its greys were left out of the
+    form's own colours, this was a find)."""
+    picture = form(name)
+    pixels = pasted(canvas("63"), picture[..., :3], picture[..., 3] > 0, -24, -21)
+    inside = picture[24:, 21:]
+    assert not any(tuple(c) in pointer.HAND_COLOURS for c in inside[..., :3][inside[..., 3] > 0].tolist())
+    with browser_pictures(browser):
+        assert pointer.hand_over(through_browser(pixels) if browser else pixels) is None
 
 
 def test_an_empty_inventory_from_a_browser_has_no_hand():
@@ -212,3 +240,59 @@ def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser):
 def test_the_open_hand_was_read_short_without_its_shape():
     """Without the hand's shape, the older colour checks alone read 14 as 1 under the open hand: the sweep above has force."""
     assert any(got == 1 for *_, got in readings("open", "14", False, given=False))
+
+
+# The cutting tool (`tools/cut_pointer_hand.py`), on drawn frames: what it sees of each form, and what it keeps.
+
+
+def _tool():
+    import importlib.util
+
+    path = Path(__file__).parents[1] / "tools" / "cut_pointer_hand.py"
+    spec = importlib.util.spec_from_file_location("cut_pointer_hand", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _seen(tool, name):
+    """The region the tool finds where the form is drawn on a plain grey frame (only one: a mouse picture drawn over the hand
+    has too few of the hand's cream colours to be a region of its own)."""
+    picture = form(name)
+    frame = pasted(np.full((96, 96, 3), 128, np.uint8), picture[..., :3], picture[..., 3] > 0, 30, 30)
+    found = tool.regions(frame)
+    assert len(found) == 1, name
+    return found[0][2]
+
+
+@pytest.mark.parametrize("name", FORMS)
+def test_the_cutting_tool_knows_each_form_by_what_it_sees(name):
+    """`--check` names each picture, those with the mouse picture drawn over the hand included (by the hand's part, the
+    largest part closed by black)."""
+    tool = _tool()
+    assert tool.which(_seen(tool, name), FOLDER) == name
+
+
+@pytest.mark.parametrize("covered, under", [("pointing-thumb-mouse", "pointing-thumb"), ("leaning-mouse-red", "leaning")])
+def test_the_cutting_tool_keeps_the_hand_with_the_mouse_picture_as_a_form(covered, under):
+    tool = _tool()
+    groups = {_seen(tool, under): [("r", f"{n}.png", n, n) for n in range(5)], _seen(tool, covered): [("r", f"{n}.png", n, n) for n in range(3)]}
+    forms, left_out, drawn_over = tool.sorted_out(groups)
+    assert sorted(forms, key=len) == sorted(groups, key=len) and not left_out
+    assert list(drawn_over) == [_seen(tool, covered)]
+
+
+def test_the_check_tells_a_different_mouse_picture_from_the_known_one(monkeypatch):
+    """`--check` names a covered hand by its hand's part, then needs the whole picture, mouse included, in the frame: the same
+    hand with the mouse drawn in other colours is a new form (on Windows, say)."""
+    tool = _tool()
+    known = form("pointing-thumb-mouse")
+    other = known.copy()
+    greys = np.isin(other[..., 0], [102, 136, 170, 187, 204, 238]) & (other[..., 0] == other[..., 1]) & (other[..., 1] == other[..., 2])
+    other[greys, :3] = (34, 34, 204)  # the mouse's greys drawn red
+    for picture, expected in ((known, True), (other, False)):
+        frame = pasted(np.full((96, 96, 3), 128, np.uint8), picture[..., :3], picture[..., 3] > 0, 30, 30)
+        monkeypatch.setattr(tool, "_frame", lambda recording, name, frame=frame: frame)
+        seen = tool.regions(frame)
+        assert len(seen) == 1 and tool.which(seen[0][2], FOLDER) == "pointing-thumb-mouse"
+        assert (tool.place_of(known, ("r", "f.png", seen[0][0], seen[0][1])) is not None) == expected

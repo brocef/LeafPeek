@@ -201,8 +201,11 @@ def test_a_count_under_the_pointer_is_not_read_short(browser):
 SWEEP = dict(CONTENTS) | {4: ("Orange Potion", "100"), 5: ("Dexterity Potion", "79"), 6: ("White Potion", "72"), 10: ("Kumbi Throwing Stars", "700"), 11: ("Pet Food", "55")}
 # Where a form of the hand, its top left there, hid a count's next digit and the count was read short by the colour checks
 # alone (as before the hand was found by its pictures): each form pasted at every place over this inventory, 1 pixel apart,
-# with the Mac's exact colours (43 places) and through a browser (the last two of closed-thumb-out, 552 read as 55). For
-# example the open hand at (212, 114) read 63 as 6; the closed hand at (137, 242) read 150 as 1.
+# with the Mac's exact colours (43 places) and through a browser (the two of closed-thumb-out after them, 552 read as 55). For
+# example the open hand at (212, 114) read 63 as 6; the closed hand at (137, 242) read 150 as 1. The last two are the hand
+# with the small mouse picture drawn over it, measured the same way (Mac only; 79 read as 7): before those forms had pictures
+# of their own, the Mac's search did not find them (work item
+# 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their).
 SHORT = [("closed", 103, 141), ("closed", 104, 140), ("closed", 104, 141), ("closed", 137, 242), ("closed", 140, 174), ("closed", 176, 140),
          ("closed", 211, 107), ("closed", 212, 107), ("closed-thumb-out", 103, 142), ("closed-thumb-out", 103, 176), ("closed-thumb-out", 104, 142),
          ("closed-thumb-out", 104, 176), ("closed-thumb-out", 111, 176), ("closed-thumb-out", 112, 176), ("closed-thumb-out", 136, 244),
@@ -212,7 +215,8 @@ SHORT = [("closed", 103, 141), ("closed", 104, 140), ("closed", 104, 141), ("clo
          ("closed-thumb-out", 212, 108), ("closed-thumb-out", 212, 142), ("closed-thumb-out", 244, 108), ("closed-thumb-out", 245, 108),
          ("closed-thumb-out", 252, 108), ("closed-thumb-out", 253, 108), ("leaning", 107, 146), ("leaning-far", 106, 143), ("open", 104, 148),
          ("open", 104, 149), ("open", 140, 182), ("open", 176, 148), ("open", 212, 114), ("open", 212, 115), ("pointing", 106, 147),
-         ("pointing-thumb", 106, 147), ("closed-thumb-out", 142, 137), ("closed-thumb-out", 186, 137)]
+         ("pointing-thumb", 106, 147), ("closed-thumb-out", 142, 137), ("closed-thumb-out", 186, 137),
+         ("leaning-mouse-red", 109, 147), ("pointing-thumb-mouse", 108, 148)]
 
 
 @pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
