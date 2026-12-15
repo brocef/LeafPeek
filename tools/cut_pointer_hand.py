@@ -17,10 +17,14 @@ How the hand is found (spec of work item 2026-12-13-the-test-picture-of-the-poin
 3. The pictures are grouped by exact equality. A group is a form when it was seen at 3 or more places (a recording and a place
    in the frame), so that nothing under the pointer is part of it. Groups known not to be the hand (`NOT_THE_HAND`) are left
    out. A group whose inside lies, colours and all, within another form's at a shift of up to 3 pixels, with at least 10 fewer
-   pixels, is the hand with something drawn over it, and is left out too; one with a few fewer is a form of its own.
+   pixels, is the hand with something drawn over it (in the Mac's recordings, a small picture of a mouse at its lower right):
+   it is a form too, cut together with what is drawn over it (step 4). One with a few fewer is a form of its own.
 4. Each form's picture: from up to 300 of its sightings, each pixel's colour where at least 97% of them share it, kept when it
-   is in the region, or black and touching it. It is placed in 32 by 32 so that its lowest rows (the back of the hand, the
-   same in every form) sit where the most-seen form's do.
+   is in the region, or black and touching it. For the hand with something drawn over it, the pixels where 97% of the
+   sightings agree, up to 16 pixels round the region, that join the region side by side through other such pixels: the
+   picture drawn over it with its outline; of these, every pixel that is not black, and every black one touching one that is
+   not. It is placed in 32 by 32 so that its lowest rows (the back of the hand, the same in every form) sit as near as they
+   can to where the most-seen form's do.
 
 It prints each group with its sightings, places, recordings, solid pixels, whether it was kept and why, and one recording,
 frame and top left where the 32 by 32 picture appears exactly (for the tests).
@@ -28,8 +32,11 @@ frame and top left where the 32 by 32 picture appears exactly (for the tests).
 `--names` names the forms kept, in the order printed (most seen first); a form that is exactly a picture already in `--out`
 keeps that picture's name, and any other is written as `form-<n>.png` for a person to name.
 
-`--check` writes nothing: for each form it says which picture in the folder it is exactly, or `new`; it counts how many times
-each picture was found, and exits 1 when a form is new.
+`--check` writes nothing: for each form it says which picture in the folder it is exactly (its inside is the picture's largest
+part closed by black, colours and all, and that part has the hand's cream colours; for the hand with something drawn over it,
+the whole picture must also appear exactly in its first sighting's frame, so a different picture drawn over it is new), or
+`new`; it counts how many times each picture was found, and exits 1 when a form is
+new.
 """
 
 from __future__ import annotations
@@ -54,6 +61,7 @@ SMALLEST, LARGEST, WIDEST, CREAM_PIXELS = 60, 700, 30, 30  # a region that may b
 PLACES = 3  # the fewest places a form is seen at
 SHIFT, COVERED = 3, 10  # a form's inside within another's at this shift, with this many fewer pixels: the hand covered (step 3)
 SAMPLE, SHARED = 300, 0.97  # sightings compared for a form's picture, and the share that must agree on a pixel (step 4)
+AROUND = 16  # how far round a covered form's region what is drawn over it is looked for (step 4)
 SIZE = 32
 BACK = 24  # the rows from here down are the back of the hand, the same in every form
 # Groups seen at 3 or more places that are not the hand, by `fingerprint` of their picture, in the Mac's recordings of
@@ -163,21 +171,20 @@ def _inside_within(small: bytes, large: bytes) -> bool:
     return False
 
 
-def sorted_out(groups: dict[bytes, list]) -> tuple[list[bytes], list[tuple[bytes, str]]]:
-    """The forms, most seen first, and the other groups seen at PLACES or more places with the reason each was left out."""
+def sorted_out(groups: dict[bytes, list]) -> tuple[list[bytes], list[tuple[bytes, str]], dict[bytes, str]]:
+    """The forms, most seen first; the other groups seen at PLACES or more places with the reason each was left out; and, for
+    each form that is the hand with something drawn over it, what it says of that."""
     seen = sorted((p for p, s in groups.items() if len({(r, t, l) for r, _, t, l in s}) >= PLACES), key=lambda p: -len(groups[p]))
     known = [(p, "not the hand (known): " + NOT_THE_HAND[fingerprint(p)]) for p in seen if fingerprint(p) in NOT_THE_HAND]
     candidates = [p for p in seen if fingerprint(p) not in NOT_THE_HAND]
-    forms, covered = [], []
+    covered = {}
     size = {p: int(unpacked(p)[0].sum()) for p in candidates}
     for p in candidates:
         larger = next((q for q in candidates if q is not p and size[q] - size[p] >= COVERED and _inside_within(p, q)), None)
-        if larger is None:
-            forms.append(p)
-        else:
-            covered.append((p, f"the hand with something drawn over it: its inside ({size[p]} pixels) lies within group "
-                               f"{fingerprint(larger)}'s ({size[larger]})"))
-    return forms, known + covered
+        if larger is not None:
+            covered[p] = (f"the hand with something drawn over it, cut with it: its inside ({size[p]} pixels) lies within group "
+                          f"{fingerprint(larger)}'s ({size[larger]})")
+    return candidates, known, covered
 
 
 def _frame(recording: str, name: str) -> np.ndarray:
@@ -185,20 +192,42 @@ def _frame(recording: str, name: str) -> np.ndarray:
     return frame_as_read(pixels, True)
 
 
-def picture_of(picture: bytes, sightings: list[tuple[str, str, int, int]]) -> np.ndarray:
-    """The form's picture, blue, green, red and see-through, cropped to its solid pixels (step 4)."""
+def _crop(recording: str, name: str, top: int, left: int, height: int, width: int) -> np.ndarray:
+    """A part of a frame as read, black where it lies beyond the frame."""
+    pixels = _frame(recording, name)
+    out = np.zeros((height, width, 3), np.uint8)
+    y0, x0 = max(top, 0), max(left, 0)
+    part = pixels[y0:top + height, x0:left + width]
+    out[y0 - top:y0 - top + part.shape[0], x0 - left:x0 - left + part.shape[1]] = part
+    return out
+
+
+def picture_of(picture: bytes, sightings: list[tuple[str, str, int, int]], covered: bool = False) -> np.ndarray:
+    """The form's picture, blue, green, red and see-through, cropped to its solid pixels (step 4); for the hand with something
+    drawn over it, with what is drawn over it."""
     region, _, _ = unpacked(picture)
     h, w = region.shape
+    margin = AROUND if covered else 2
     chosen = random.Random(0).sample(sightings, min(SAMPLE, len(sightings)))
-    crops = np.stack([_frame(r, n)[t - 2:t + h + 2, l - 2:l + w + 2] for r, n, t, l in chosen])
-    inner = np.pad(region, 2)
-    touching = cv2.dilate(inner.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-    out = np.zeros((h + 4, w + 4, 4), np.uint8)
-    for y, x in zip(*np.nonzero(touching)):
+    crops = np.stack([_crop(r, n, t - margin, l - margin, h + 2 * margin, w + 2 * margin) for r, n, t, l in chosen])
+    inner = np.pad(region, margin)
+    shared = np.zeros(inner.shape, bool)
+    colours = np.zeros((*inner.shape, 3), np.uint8)
+    near = cv2.dilate(inner.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    for y, x in zip(*np.nonzero(np.ones(inner.shape, bool) if covered else near)):
         colour, times = Counter(map(tuple, crops[:, y, x].tolist())).most_common(1)[0]
-        if times >= SHARED * len(crops) and (inner[y, x] or colour == (0, 0, 0)):
-            out[y, x] = (*colour, 255)
-    ys, xs = np.nonzero(out[..., 3])
+        shared[y, x], colours[y, x] = times >= SHARED * len(crops), colour
+    black = (colours == 0).all(-1)
+    if covered:  # what agrees and joins the region side by side: the hand, and what is drawn over it with its outline
+        _, labels = cv2.connectedComponents(shared.astype(np.uint8), connectivity=4)
+        joined = np.isin(labels, np.unique(labels[inner])) & shared
+        drawn = joined & ~black
+        keep = drawn | (joined & black & cv2.dilate(drawn.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool))
+    else:
+        keep = shared & near & (inner | black)
+    out = np.zeros((*inner.shape, 4), np.uint8)
+    out[keep] = np.concatenate([colours[keep], np.full((int(keep.sum()), 1), 255, np.uint8)], axis=1)
+    ys, xs = np.nonzero(keep)
     return out[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
@@ -206,6 +235,9 @@ def placed(cropped: np.ndarray, reference: np.ndarray | None) -> tuple[np.ndarra
     """In 32 by 32, with its back of the hand where `reference`'s is (most pixels of rows BACK and below the same), or, with no
     reference, its lowest row at row 30 and its rightmost column at column 27 (as the pointing hand's); and the crop's place."""
     h, w = cropped.shape[:2]
+    if h > SIZE or w > SIZE:
+        sys.exit(f"a form is {h} by {w} pixels, larger than {SIZE} by {SIZE}: the search's pictures cannot hold it; look at it "
+                 "and decide what it is")
     if reference is None:
         top, left = 30 - (h - 1), 27 - (w - 1)
     else:
@@ -225,16 +257,20 @@ def placed(cropped: np.ndarray, reference: np.ndarray | None) -> tuple[np.ndarra
 
 
 def which(picture: bytes, folder: Path) -> str | None:
-    """The picture in the folder that this group is exactly: at some place, the group's inside is that picture's non-black solid
-    pixels, colours and all, and its ring is black there."""
+    """The picture in the folder that this group is exactly: at some place, the group's inside is the largest part of that
+    picture's non-black solid pixels joined side by side (all of them, for a hand with nothing drawn over it), colours and all,
+    and its ring is black there."""
     region, ring, colours = unpacked(picture)
     h, w = region.shape
     for path in sorted(folder.glob("*.png")):
         form = pictures.read(path, cv2.IMREAD_UNCHANGED)
         solid = form[..., 3] > 0
-        inner = solid & (form[..., :3] != 0).any(-1)
-        if int(inner.sum()) != int(region.sum()):
+        count, labels, stats, _ = cv2.connectedComponentsWithStats((solid & (form[..., :3] != 0).any(-1)).astype(np.uint8), connectivity=4)
+        if count < 2:
             continue
+        inner = labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        if int(inner.sum()) != int(region.sum()) or not np.isin(_key(form[..., :3][inner]), _key(CREAM[None])[0]).any():
+            continue  # (the largest part must be the hand's: it has the hand's cream colours)
         for top in range(-1, SIZE - h + 2):
             for left in range(-1, SIZE - w + 2):
                 window = np.zeros((h, w), bool)
@@ -250,6 +286,15 @@ def which(picture: bytes, folder: Path) -> str | None:
     return None
 
 
+def place_of(canvas: np.ndarray, sighting: tuple[str, str, int, int]) -> tuple[int, int] | None:
+    """Where the 32 by 32 picture appears exactly, every solid pixel, within 32 pixels of a sighting's top left, or None."""
+    recording, frame, t, l = sighting
+    shown, solid = _frame(recording, frame), canvas[..., 3] > 0
+    return next(((t + dy, l + dx) for dy in range(-SIZE, SIZE) for dx in range(-SIZE, SIZE)
+                 if 0 <= t + dy and 0 <= l + dx and t + dy + SIZE <= shown.shape[0] and l + dx + SIZE <= shown.shape[1]
+                 and (shown[t + dy:t + dy + SIZE, l + dx:l + dx + SIZE][solid] == canvas[..., :3][solid]).all()), None)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("recordings", nargs="*")
@@ -261,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     recordings = args.recordings or sorted(p.name for p in data.recordings_folder().iterdir() if (p / "frames").is_dir())
     groups = search(recordings, args.any_height, args.jobs)
-    forms, left_out = sorted_out(groups)
+    forms, left_out, covered = sorted_out(groups)
 
     def numbers(picture: bytes) -> str:
         sightings = groups[picture]
@@ -274,9 +319,11 @@ def main(argv: list[str] | None = None) -> int:
         found, new = Counter(), 0
         for picture in forms:
             name = which(picture, args.out)
+            if name and picture in covered and place_of(pictures.read(args.out / f"{name}.png", cv2.IMREAD_UNCHANGED), groups[picture][0]) is None:
+                name = None  # the hand's part is that picture's, but what is drawn over it differs: a new form
             found[name or "new"] += len(groups[picture])
             new += name is None
-            print(f"{fingerprint(picture)}: {name or 'new'}; {numbers(picture)}")
+            print(f"{fingerprint(picture)}: {name or 'new'}; {numbers(picture)}" + (f"; {covered[picture]}" if picture in covered else ""))
         for path in sorted(args.out.glob("*.png")):
             print(f"{path.stem}: found {found[path.stem]} times")
         return 1 if new else 0
@@ -284,21 +331,18 @@ def main(argv: list[str] | None = None) -> int:
     reference = None
     for n, picture in enumerate(forms):
         sightings = groups[picture]
-        cropped = picture_of(picture, sightings)
+        cropped = picture_of(picture, sightings, picture in covered)
         canvas, (top, left) = placed(cropped, reference)
         reference = canvas if reference is None else reference
         name = which(picture, args.out) if args.out.exists() else None
         name = name or (names[n] if n < len(names) else f"form-{n}")
-        solid = canvas[..., 3] > 0  # where the 32 by 32 picture appears exactly, near the first sighting
-        recording, frame, t, l = sightings[0]
-        shown = _frame(recording, frame)
-        place = next(((t + dy, l + dx) for dy in range(-SIZE, SIZE) for dx in range(-SIZE, SIZE)
-                      if 0 <= t + dy and 0 <= l + dx and t + dy + SIZE <= shown.shape[0] and l + dx + SIZE <= shown.shape[1]
-                      and (shown[t + dy:t + dy + SIZE, l + dx:l + dx + SIZE][solid] == canvas[..., :3][solid]).all()), None)
+        solid = canvas[..., 3] > 0
+        recording, frame, *_ = sightings[0]
+        place = place_of(canvas, sightings[0])  # where the 32 by 32 picture appears exactly, near the first sighting
         args.out.mkdir(parents=True, exist_ok=True)
         pictures.write(args.out / f"{name}.png", canvas)
         print(f"kept {name}.png ({fingerprint(picture)}): {numbers(picture)}, {int(solid.sum())} solid pixels; "
-              f"appears exactly in {recording} frame {frame} at top left {place}")
+              f"appears exactly in {recording} frame {frame} at top left {place}" + (f"; {covered[picture]}" if picture in covered else ""))
     return 0
 
 
