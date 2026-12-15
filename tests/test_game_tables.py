@@ -56,6 +56,16 @@ def test_every_item_seen_before_is_still_named(seen):
         assert items.identify(seen["shown_as"], seen["category"]) == item
 
 
+def test_names_missing_before_the_refresh_are_named():
+    """Names the owner's play showed missing from the tables made from OSMS's files of 2026-11-24, and in its files of
+    2026-12-09: a player shop's row and its description (report-item-20261214-160818), and two gain messages."""
+    found = items.shown_anywhere("Manhole Cover")  # as the player-shop reader looks a row up
+    assert found and found[0] == "Manhole Cover" and found[1].id == 1092023
+    assert items.named("Manhole Cover", among={"Equip"}).id == 1092023  # as a description of equipment looks it up
+    assert items.identify("Codex Page", "Etc").id == 4031154
+    assert items.identify("Delicious Snow...", "Etc").id == 4031253
+
+
 def test_a_name_in_two_categories_is_found_with_the_category():
     assert items.named("Leaf") is None
     assert items.named("Leaf", among={"Etc"}).id == items.named("Leaf", among={"Use", "Setup", "Etc", "Cash"}).id == 4000011

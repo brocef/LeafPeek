@@ -36,10 +36,13 @@ scrolls changes in this refresh, and ten names, not one, are shared.
 
 1. The two tables are exactly what `leafpeek tables update --from <folder>` writes from OSMS's files of 2026-12-09,
    checked against `meta.json` by the command's own check (`leafpeek/tools/tables.py:43`).
-2. Every name added is named wherever LeafPeek reads items and maps; "Manhole Cover" names its row and the description.
+2. The names added are in the tables, so every reader that can read them names them by the existing rules; "Manhole
+   Cover" names its row and the description. (Not every new name can be named everywhere: see Design, "across
+   categories", and the two maps with a curly apostrophe; each has its own follow-up item.)
 3. Every test that pins a fact of the tables still passes, or is changed to the new fact with the reason written in this
    item's implement round.
 4. The downloaded OSMS files are kept outside the repository for the scroll-price item.
+5. Every reading that changes, whole or shortened, per category and across categories, is computed and recorded.
 
 ## Non-goals
 
@@ -72,6 +75,19 @@ renamed.** Notable:
   for example "Silver Black Stealer..." is now Silver Black Stealer or its Pants, and "Rudolph's H..." Rudolph's Hat or
   Rudolph's Horn, so both give None (checked); "Snowman Ca..." names the new Snowman Cape alone. This is the rule
   working, not a defect.
+- **Across categories** (added after the review of 2026-12-14). The player-shop reader looks a row's name up in every
+  category (`shown_anywhere`, `player_shop.py:307`), and a description that does not show equipment does too
+  (`descriptions.py:336`). There the refresh changes more: "Maplemas Wreath" is now both Equip (1007530) and Setup
+  (3992026, renamed from "Christmas wreath"), so a shop row of either gives the name with no item, and the Market
+  Analyzer keeps both under one name; the new Use coupons "Green/Red Christmas Recharger Chair Exchange Coupon" begin
+  with the whole names of the Setup chairs "Green/Red Christmas Recharger Chair", so every shortened shop row of those
+  chairs is dropped, and a coupon cannot be named from a shortened row either. Smaller clashes at short beginnings:
+  Checkered Resort Shirt, Christmas Tree Chair, Chef's Hat, Conch Cap, Crested Eye Patch, Maplemas Light Hairband, Maple
+  Snail, Winter Supply Bundle, Worn Wooden Chest. All follow the never-guess rule; settling them from something else the
+  row shows is follow-up item 2026-12-14-player-shop-rows-whose-name-whole-or-shortened-now-belongs-to-items-of-several-categories.
+- **Two new maps use a curly apostrophe** (80004600 "Zelya’s Home", 80004700 "Road’s End"); the minimap's letters have
+  only the straight one, so the minimap cannot name these maps. Follow-up item
+  2026-12-14-minimap-map-titles-with-a-curly-apostrophe-...; five item names already had this character.
 - Scrolls: none added, removed or renamed. All 52 kinds of "<kind> Scroll: <tier>" still have all four tiers, and no new
   name begins with a kind, so `_by_tier` (`leafpeek/tables/items.py:146`) decides as before.
 - Gender: the eleven male/female names are unchanged, and the digit rule's test still holds (no new item with
@@ -88,10 +104,12 @@ the scroll count is stated (218 IDs under 208 names, ten Lesser names shared by 
 back.
 
 The OSMS folder is kept at `/private/tmp/claude-501/s/756149184907/scratchpad/osms-2026-12-14` (the run's scratch
-folder; the owner's data folder is read-only to builders). It may not last: the tables' `about` blocks record every
-file's sha256, so a fresh download is the same set of files exactly when `leafpeek.tools.tables.check` passes and its
-sha256s equal those in `items.json`'s and `maps.json`'s `about`. If OSMS has moved on by then, the scroll-price item
-refreshes both tables again first.
+folder; builders may write neither the owner's data folder nor, from an isolated worktree, the main checkout). The
+orchestrator copies it to the main checkout's git-ignored `build/osms-2026-12-09/`, which outlives this worktree. The
+tables' `about` blocks record every file's sha256, so any copy or fresh download is the same set of files exactly when
+`leafpeek.tools.tables.check` passes and its sha256s equal those in `items.json`'s and `maps.json`'s `about`. If both
+copies are lost and OSMS has moved on, the scroll-price item does not refresh the tables itself: it waits for a new
+refresh item, so that naming changes are again checked on their own.
 
 ## Acceptance criteria
 
@@ -108,17 +126,23 @@ refreshes both tables again first.
    `tests/test_tier_icons.py` passes unchanged (its criteria 4 and 5 included).
 5. `tests/test_game_tables.py`'s gender tests pass unchanged (eleven pairs; only the game's own tops, bottoms and
    overalls have digit 0 or 1).
-6. No test's expectation changes other than the counts in criterion 2; every test on recorded frames passes.
+6. No test's expectation changes other than the counts in criterion 2; every test on recorded frames passes, run on
+   the Mac with the owner's data folder present, and the number of skipped tests is reported with the reason for each
+   kind of skip.
 7. The full suite passes; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` has no errors.
 8. The commit that changes the tables lists in its message: items 113 added, 2 removed, 29 renamed; maps 32 added.
+9. Every lookup of every whole and shortened name (4 letters and up) of both tables, with `identify` in its category
+   and with `shown_anywhere`, is compared between the old and new table; the names whose readings change are listed in
+   the implement round, and each is either one of the changes named in Design or recorded there.
+10. The kept OSMS files: the folder named in Design passes `check`, and its sha256s equal the tables' `about` blocks.
 
 ## Risks
 
 - **A shortened reading that named an item may now give None** (new names sharing a beginning). Nothing pinned in the
   tests changes, and the rule is the documented one; a reading seen in play that stops naming an item is the rule, not a
   defect.
-- **Renamed letters (3991001-3991023).** A program that stored a letter by name before the refresh sees a different
-  letter for the same ID. LeafPeek stores Market Analyzer rows by name and ID as read; no stored data is rewritten.
+- **Renamed letters (3991001-3991023).** OSMS renumbered the letters: 25 letter names in both tables now point to a
+  different ID (Red "C" was 3991001 and is now 3991002), so a letter read by name now gives a different ID than before. LeafPeek stores Market Analyzer rows by name and ID as read; no stored data is rewritten.
 - **OSMS's data may differ from the live game**; `leafpeek tables update` follows OSMS (design section 11).
 - **The kept OSMS folder is in a scratch folder** that can be cleared; the sha256s in the tables let a fresh download be
   checked against it.
