@@ -57,8 +57,8 @@ None (first round). The adversarial spec reviewer's notes are answered in the sp
 
 ## For the orchestrator
 
-- The capital-I item for NPC shops (b-capitali's request) can decide a row's text by the item table before :
-  this change takes the text as  gives it (after ) and does not touch that path.
+- The capital-I item for NPC shops (b-capitali's request) can decide a row's text by the item table before `_named`:
+  this change takes the text as `_line` gives it (after `with_capital_i`) and does not touch that path.
 
 - The item-table refresh runs at the same time. Whichever of the two merges second should re-run
   `tests/test_shop_shortened.py`, `tests/test_shop_recording.py` and `resources/measure.py`: a new name that begins like
