@@ -151,6 +151,25 @@ def test_the_usual_price_comes_from_listings_of_three_shops_and_leaves_out_jokes
     assert prices.usual(store, "Opal", NOW + 8 * DAY) is None  # older than a week
 
 
+def test_the_clean_price_is_the_lower_quartile_of_the_shops_newest_listings():
+    """The scrolled-item price item, criterion 7: clean listings at 11,000, 12,000 and 13,000 beside scrolled ones at 500,000
+    and 2,000,000 give 12,000 (position 1 of 5, leaving out the single lowest); no ten-times rule."""
+    store = Store(":memory:")
+    for seller, each in (("Seller A", 11_000), ("Seller B", 12_000), ("Seller C", 13_000), ("Seller D", 500_000), ("Seller E", 2_000_000)):
+        listed(store, seller, "Blue Avenger", each, NOW - 100)
+    assert prices.low(store, "Blue Avenger", NOW) == prices.Usual(12_000, "lowest quarter of 5 shops")
+    assert prices.low(store, "Blue Avenger", NOW, leave_out="Seller A") == prices.Usual(12_000, "lowest quarter of 4 shops")  # the lowest of 4
+    assert prices.low(store, "Blue Avenger", NOW, leave_out="Seller B").price == 11_000
+    three = Store(":memory:")
+    for seller, each in (("Seller A", 500_000), ("Seller B", 11_000), ("Seller C", 2_000_000)):
+        listed(three, seller, "Blue Avenger", each, NOW - 100)
+    assert prices.low(three, "Blue Avenger", NOW).price == 11_000  # 3 shops give their lowest
+    assert prices.low(three, "Blue Avenger", NOW, leave_out="Seller C") is None  # 2 shops are too few
+    listed(three, "Seller B", "Blue Avenger", 600_000, NOW - 50)  # its newer listing counts, not the older
+    assert prices.low(three, "Blue Avenger", NOW).price == 500_000
+    assert prices.low(three, "Blue Avenger", NOW + 8 * DAY) is None  # older than the look-back
+
+
 def test_the_usual_price_comes_from_sales_when_there_are_ten_choosing_the_shortest_window():
     store = Store(":memory:")
     for n in range(3):

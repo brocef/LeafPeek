@@ -65,6 +65,22 @@ def usual(store: Store, name: str, now: float, leave_out: str | None = None, day
     return None
 
 
+def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Usual | None:
+    """A low figure for an item whose listings mix cheap and dear ones of the same name, such as a clean piece of equipment
+    beside scrolled ones (shop rows do not show stats): the lower quartile of each shop's lowest price in its newest visit
+    that had the item, over `days`, with `leave_out`'s shop left out. The price at position floor((n - 1) / 4) of the n shops'
+    prices, sorted from 0: the lowest for 3 or 4 shops, leaving out the single lowest from 5 shops and the lowest two from 9,
+    so one misread or joke listing does not make it. No ten-times rule, which would leave the clean ones out when most are
+    scrolled, and no sales (a sale of a name is as mixed as a listing). None below `ENOUGH_SHOPS` shops. The scrolled-item
+    price item's spec, decision 6."""
+    shops: dict[str, float] = {}
+    for row in _newest_by_shop(store.listings(name, now - days * DAY), leave_out):
+        shops[row["seller"]] = min(shops.get(row["seller"], row["each"]), row["each"])
+    if len(shops) < ENOUGH_SHOPS:
+        return None
+    return Usual(sorted(shops.values())[(len(shops) - 1) // 4], f"lowest quarter of {len(shops)} shops")
+
+
 def percent(each: float, market: float) -> int:
     """How far a price for one item is from the market price, in whole percent, halves rounded away from zero: 975 against
     1000 is -3. Worked out as (each - market) * 100 / market, so that 1025 against 1000 is exactly 2.5. Never -0."""
