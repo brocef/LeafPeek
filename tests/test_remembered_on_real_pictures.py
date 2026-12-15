@@ -8,7 +8,9 @@ came before it. Each crop is pasted at its region into a black window of its pan
 set, so the title and the seller are None: the weak case of spec decision 3, common on Windows (the scroll bar is unread in 7
 of the 14 shop pictures too). The expected results are those of the Windows session's simulation of the revised rule, except
 that rows 1, 2, 4 and 6 of t5 to t9 and the shortened scroll rows of 184020, 184227, 184236 and 184311, unread then, are now
-read by their tier's picture (the scroll-icon item, 2026-12-14), so t8 and t9 keep rows 2 and 4 from t5 to t7 as well."""
+read by their tier's picture (the scroll-icon item, 2026-12-14), so t8 and t9 keep rows 2 and 4 from t5 to t7 as well;
+and row 6 of 184541 and 184550 (Iron Truncheon), unread then only because the item table lacked the name, is read since the
+tables were brought up to OSMS's files of 2026-12-09 (2026-12-14)."""
 
 from __future__ import annotations
 
@@ -202,8 +204,9 @@ MADE_UP = [c for c in CROPS if "kept_against_a_made_up_clear_before" in CROPS[c]
 
 @pytest.mark.parametrize("crop", MADE_UP)
 def test_each_covered_shop_picture_keeps_its_rows_against_a_clear_picture_of_it(crop):
-    """Criterion 16 for the covered pictures that have no earlier real picture with those rows read (184541 row 6, 184311, t10
-    and t11 among them): against a clear picture made from their own reading, every covered row is remembered, as the Windows
-    session's simulation found (`kept_against_a_made_up_clear_before`)."""
+    """Criterion 16 for the covered pictures that have no earlier real picture with those rows read (184311, t10 and t11
+    among them): against a clear picture made from their own reading, every covered row is remembered, as the Windows
+    session's simulation found (`kept_against_a_made_up_clear_before`). Row 6 of 184541 and 184550, unread then only because
+    the item table lacked Iron Truncheon, is read since the tables' refresh of 2026-12-14, so they keep nothing."""
     assert len(MADE_UP) == 14
     assert remembered(_made_up_clear_before(crop), crop) == (CROPS[crop]["kept_against_a_made_up_clear_before"], [])

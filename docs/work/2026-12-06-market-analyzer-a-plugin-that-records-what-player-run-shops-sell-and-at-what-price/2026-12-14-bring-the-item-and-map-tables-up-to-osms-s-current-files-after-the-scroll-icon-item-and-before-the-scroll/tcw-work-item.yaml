@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: Bring the item and map tables up to OSMS's current files, after the scroll-icon
   item and before the scroll-price item's table
-stage: plan
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
 blocked-by:
