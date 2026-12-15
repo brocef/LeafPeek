@@ -2,5 +2,5 @@ tcw-version: 4.3.0
 title: description-font learns touching letter pairs (the tt of Attack), the two letter-learning
   tools then share one grouping helper, and it refuses a line with fewer gaps than
   spaces and an empty word with a message
-stage: review
+stage: implement
 priority: medium
