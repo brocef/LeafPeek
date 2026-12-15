@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from leafpeek.tables import check_generation
+
 MEOWDB_MAPS = "https://meowdb.com/msclassic/maps/{:09d}"  # meowdb numbers its map pages by the game's map ID
 
 
@@ -21,6 +23,7 @@ class Map:
 
 @cache
 def table() -> tuple[Map, ...]:
+    check_generation()
     return tuple(Map(**record) for record in json.loads(Path(__file__).with_name("maps.json").read_text(encoding="utf-8"))["maps"])
 
 

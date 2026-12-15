@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from leafpeek.frames import data
-from leafpeek.tables import items, maps
+from leafpeek.tables import equipment, items, maps
 from leafpeek.tables.seen import SeenItems
 
 MEOWDB_CREDIT = "Links: articles on meowdb.com, run by NiaDB (https://meowdb.com/reuse). Item and map data: OSMS Data Explorer, CC BY 4.0."
@@ -29,6 +29,10 @@ def _summary() -> None:
     table = items.table()
     print(f"Items: {sum(len(i.ids) for i in table)} IDs under {len(table)} names; {sum(1 for i in table if i.id is None)} names are "
           f"shared by several IDs. Maps: {len(maps.table())}.")
+    kept = json.loads((Path(items.__file__).with_name("equipment.json")).read_text(encoding="utf-8"))
+    print(f"Equipment and scrolls (equipment.json, from items.json of {kept['about']['files']['items.json']['updated_at'][:10]}): "
+          f"{len(kept['equipment'])} pieces of equipment with their standard stats and slots, {len(kept['scrolls'])} equipment scrolls "
+          f"with their effects; {len(equipment.stat_names())} stat names.")
     print("Bring the tables up to date with `leafpeek tables update`. Look one up with `leafpeek items --find <text>`.")
 
 

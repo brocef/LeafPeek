@@ -50,6 +50,227 @@
   "icon_url": "x"
  },
  {
+  "id": 1051014,
+  "name": "Blue Avenger",
+  "category": "Equipment",
+  "sub_category": "Overall",
+  "price": 9000,
+  "gender": "female",
+  "req_classes": [
+   "Thief"
+  ],
+  "stats": {
+   "reqLevel": 35,
+   "reqDEX": 25,
+   "reqLUK": 60,
+   "incDEX": 6,
+   "incPDD": 83,
+   "incMMP": 5,
+   "tuc": 10
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 1051016,
+  "name": "Dark Avenger",
+  "category": "Equipment",
+  "sub_category": "Overall",
+  "price": 9000,
+  "gender": "female",
+  "req_classes": [
+   "Thief"
+  ],
+  "stats": {
+   "reqLevel": 35,
+   "reqDEX": 25,
+   "reqLUK": 60,
+   "incLUK": 6,
+   "incPDD": 83,
+   "incMHP": 5,
+   "tuc": 10
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 1032011,
+  "name": "Blue Moon",
+  "category": "Equipment",
+  "sub_category": "Earring",
+  "price": 10500,
+  "stats": {
+   "reqLevel": 40,
+   "incMDD": 33,
+   "incEVA": 3,
+   "tuc": 5
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 1041078,
+  "name": "Blue Moon",
+  "category": "Equipment",
+  "sub_category": "Top",
+  "price": 11000,
+  "gender": "female",
+  "req_classes": [
+   "Thief"
+  ],
+  "stats": {
+   "reqLevel": 50,
+   "reqDEX": 40,
+   "reqLUK": 90,
+   "incLUK": 3,
+   "incPDD": 56,
+   "incMMP": 20,
+   "tuc": 7
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2040508,
+  "name": "Overall Armor DEX Scroll: Lesser",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Overall",
+   "stat": "DEX",
+   "tier": "Lesser",
+   "success_rate": 100,
+   "stats": {
+    "incDEX": 1
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2040509,
+  "name": "Overall Armor DEX Scroll: Intermediate",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Overall",
+   "stat": "DEX",
+   "tier": "Intermediate",
+   "success_rate": 60,
+   "stats": {
+    "incDEX": 2
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2040510,
+  "name": "Overall Armor DEX Scroll: Greater",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Overall",
+   "stat": "DEX",
+   "tier": "Greater",
+   "success_rate": 10,
+   "stats": {
+    "incDEX": 3
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2040511,
+  "name": "Overall Armor DEX Scroll: Chaos",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Overall",
+   "stat": "DEX",
+   "tier": "Chaos",
+   "success_rate": 10,
+   "destroy_rate": 50,
+   "stats": {
+    "incDEX": 4
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2040521,
+  "name": "Overall Armor DEX Scroll: Lesser",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Overall",
+   "stat": "DEX",
+   "tier": "Lesser",
+   "success_rate": 100,
+   "stats": {
+    "incDEX": 1,
+    "accountSharable": 1
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2040000,
+  "name": "Hat Accuracy Scroll: Lesser",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Other",
+   "stat": "Accuracy",
+   "tier": "Lesser",
+   "success_rate": 100,
+   "stats": {
+    "incACC": 1
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 2048000,
+  "name": "Pet Equip Speed Scroll: Lesser",
+  "category": "Consumable",
+  "sub_category": "Scroll",
+  "description": "",
+  "price": 1,
+  "scroll": {
+   "slot": "Other",
+   "stat": "Speed",
+   "tier": "Lesser",
+   "success_rate": 100,
+   "stats": {
+    "incSpeed": 1
+   }
+  },
+  "icon_url": "x"
+ },
+ {
+  "id": 1002083,
+  "name": "Blue Bamboo Hat",
+  "category": "Equipment",
+  "sub_category": "Hat",
+  "price": 1500,
+  "stats": {
+   "reqLevel": 25,
+   "reqINT": 10,
+   "incINT": 2,
+   "incPDD": 24,
+   "incMHP": 5,
+   "tuc": 7
+  },
+  "icon_url": "x"
+ },
+ {
   "id": 3010000,
   "name": "The Relaxer",
   "category": "Setup",

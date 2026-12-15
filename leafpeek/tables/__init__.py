@@ -1,3 +1,48 @@
-"""Fixed game data, each table with its source (design section 11)."""
+"""Fixed game data, each table with its source (design section 11).
+
+`items.json`, `maps.json` and `equipment.json` are made together by `leafpeek tables update` from one set of OSMS Data
+Explorer's files, and each carries that set's generation id. A run stopped between moving two of them into place leaves
+tables that do not belong together, so they are used only when all three have the same id (`check_generation`). The other
+files here (`meowdb.json`, `pictures.json`) are not made from OSMS and are not covered."""
 
 from __future__ import annotations
+
+import json
+from functools import cache
+from pathlib import Path
+
+GENERATED = ("items.json", "maps.json", "equipment.json")
+HERE = Path(__file__).parent
+
+
+def generations(folder: Path) -> dict[str, str | None]:
+    """Each generated table's generation id, None when it has none or cannot be read."""
+    found: dict[str, str | None] = {}
+    for name in GENERATED:
+        try:
+            about = json.loads((folder / name).read_text(encoding="utf-8")).get("about")
+            found[name] = about.get("generation") if isinstance(about, dict) and isinstance(about.get("generation"), str) else None
+        except (OSError, ValueError, AttributeError):
+            found[name] = None
+    return found
+
+
+def check_generation(folder: Path = HERE) -> None:
+    """Raises ValueError, naming each table's generation id, unless all three tables have one and it is the same. Checked once
+    for this package's own folder; every loader of the three calls it before reading its table."""
+    if folder == HERE:
+        _checked_here()
+    else:
+        _check(folder)
+
+
+def _check(folder: Path) -> None:
+    found = generations(folder)
+    if None in found.values() or len(set(found.values())) != 1:
+        ids = ", ".join(f"{name} {found[name] or 'none'}" for name in GENERATED)
+        raise ValueError(f"the game tables were not all made by one run of `leafpeek tables update` ({ids}); run it again")
+
+
+@cache
+def _checked_here() -> None:
+    _check(HERE)
