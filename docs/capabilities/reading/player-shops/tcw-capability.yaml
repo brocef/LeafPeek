@@ -21,7 +21,10 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   decide (a capital followed only by l''s) is read with l''s; the same name always reads
   the same. A name or title with a letter the shared font does not match there is
   left unread (for the seller this is counted in the log, with no name), as is a shortened
-  name that could be several items. A cover of exactly the background''s colour cannot be told from
+  name that could be several items, except one kind's equipment scrolls, told apart by
+  the tier their picture shows. Such a row whose picture anything covers is left unread;
+  so would it be if a game update redrew the four tier pictures, or if the game tinted
+  a chosen row's picture (no chosen row has been seen). A cover of exactly the background''s colour cannot be told from
   no text: white over a title''s last words, or over a word inside it (read as spaces),
   still gives a wrong title. Over a title''s beginning or the seller''s name it leaves
   them unread, as the title must begin where the game puts it and the name must be

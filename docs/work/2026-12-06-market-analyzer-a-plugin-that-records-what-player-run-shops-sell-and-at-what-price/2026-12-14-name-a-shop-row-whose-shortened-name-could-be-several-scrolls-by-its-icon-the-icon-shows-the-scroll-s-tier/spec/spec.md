@@ -2,7 +2,9 @@
 
 Revised after review round 1 (the Mac session's reviewer and Codex, 2026-12-14): the learning tool is dropped; four for-sale
 tier icons are committed, the sold ones are computed by an exact rule, and the rule is limited to the four scroll tiers. The
-changes are listed at the end.
+changes are listed at the end. Revised again on the Mac before implementing (2026-12-14): the icons and the committed rows come
+from pictures already on the Mac or in the repository, and the Windows-only checks are a separate item ("Changes on the Mac
+before implementing", at the end).
 
 ## Capability changes
 
@@ -65,8 +67,10 @@ exactly: checked on every pixel (18 x 16 x 3) of the three pairs seen (Greater `
 `810d...`, Lesser `0255...` to `1bf48ef904801fbc`, the last from the committed crop
 `tests/fixtures/windows/shop-covers/row-0-lesser-scroll-count-1-icon-in-hand-colours.png` and from a recorded row alike). The
 pixels take 19 values (0, 17, ..., 255 and the slot's 213, 221, 223, 225, 238), each mapping to one value with no conflict; among
-integer rules `(A * c + B) >> 8` only A = 68 fits. The Chaos icon has no value outside those 19, so its sold icon,
-`19c229d4f69c9e11`, rests on observed mappings only, though no sold Chaos row has been seen. The reviewer's
+integer rules `(A * c + B) >> 8` only A = 68 fits. The Chaos icon has no value outside those 19, and its computed sold icon,
+`19c229d4f69c9e11`, is the one a sold row shows: capture-20261208-123018 (Mac) row 3, "Shoes Speed Scroll: Chaos", sold. So
+all four sold icons are seen. The same rule gives the sold row's ink and background from the row's for sale ((0, 0, 0) to
+(187, 187, 187), (227, 217, 205) to (248, 245, 242)): a sold row is the whole row blended over white. The reviewer's
 `round(0.2653 * c + 187.15)` gives the same values on all 19.
 
 **Dropped rows.** 45 rows (once per frame), in 9 recordings, were dropped because `items.known` accepts their "..." text and
@@ -111,7 +115,7 @@ So the player shop is the only place where an icon can settle a shortened name a
    of exactly one candidate's tier, for sale or sold.
 2. The four for-sale icons are committed as crops of the fingerprint part only (18 x 16, no count, no text, no player), with a
    table giving each its tier, source, date and game build; the four sold icons are computed from them when the table loads.
-3. All 45 measured rows and the Mac's three rows are named; nothing read today reads otherwise.
+3. The Mac's three rows are named, and nothing read today reads otherwise. The 45 measured Windows rows are checked by a separate Windows item (criterion 3).
 
 ## Non-goals
 
@@ -130,14 +134,16 @@ So the player shop is the only place where an icon can settle a shortened name a
 
 `leafpeek/tables/tier-icons/` holds four PNGs, `lesser.png`, `intermediate.png`, `greater.png`, `chaos.png`: the slot's rows 2-17
 and columns 12-29 (`items.FINGERPRINT`, `items.py:164`), 18 x 16 pixels, exactly the part `slots.fingerprint` hashes, cut from
-the owner's Windows pictures. `leafpeek/tables/tier-icons.json` gives, as design section 11 asks of every table:
+the owner's pictures: Lesser, Intermediate and Greater from the Windows rows already committed in
+`tests/fixtures/windows/shop-covers` (rows 0, 1 and 2), Chaos from the Mac's capture-20261208-123008 row 6 ("Shoes Speed Scroll:
+Chaos"). The icon is the game's art, the same on both systems (the Mac's captures give the same four fingerprints). `leafpeek/tables/tier-icons.json` gives, as design section 11 asks of every table:
 
 ```json
-{"about": {"source": "the owner's Windows recordings, read by LeafPeek (no game file)", "taken": "2026-12-14",
+{"about": {"source": "the owner's own pictures of player shops, read by LeafPeek (no game file)", "taken": "2026-12-14",
            "game": "client build 697c569e0500f56b6cc53e329dcc57bda728c862 (items.json's), not checked against the pictures' own",
            "sold": "a sold row's icon is computed: (68 * c + 187 * 255 + 127) // 255 per channel"},
  "icons": {"lesser": {"fingerprint": "0255e2739811e37c", "sold_fingerprint": "1bf48ef904801fbc",
-                      "from": "report-item-20261214-081847 frame 1, row 2", "kinds_seen": ["Gloves Attack", "Shoes Speed"]}, ...}}
+                      "from": "tests/fixtures/windows/shop-covers/row-0-...png (Windows; Shoes Speed Scroll: Lesser)", "kinds_seen": ["Gloves Attack", "Shoes Speed"]}, ...}}
 ```
 
 Loading reads each crop, checks that its fingerprint and its computed sold fingerprint are the ones the table states (a mismatch
@@ -174,17 +180,23 @@ New behaviour:
 1. `leafpeek/tables/tier-icons/` holds exactly four crops, each 18 x 16; pasted into a slot's fingerprint part each gives its
    table fingerprint (Lesser `0255e2739811e37c`, Intermediate `3cb8aa807af1b781`, Greater `300c00f90de4636f`, Chaos
    `89475af393cad2ab`), and the sold rule gives `1bf48ef904801fbc`, `810d59d04c8da053`, `de6374fdd91c0a77` and
-   `19c229d4f69c9e11`. The three sold ones seen are pinned in the test as observed values. Every icon entry has `from`, and
+   `19c229d4f69c9e11`. All four sold ones are seen in the game and pinned in the test as observed values (Intermediate and Chaos also checked on committed rows). Every icon entry has `from`, and
    the table's `about` has source, date and game build.
-2. Committed real rows read with their tier: "Overall Armor DEX Scroll:..." (copper red, for sale) as "Overall Armor DEX
-   Scroll: Intermediate" with its ID, count 1, 450,000; "Earring Crit. Damage Scr..." (dark grey) as "...: Chaos"; "Overall
-   Armor LUK Scroll:..." (blue grey) as "...: Lesser"; "Staff Magic Attack Scroll:..." (gold) as "...: Greater"; sold "Overall
-   Armor INT Scroll:..." as "...: Lesser", sold; sold "Overall Armor LUK Scroll:..." as "...: Greater", sold.
-3. All 45 measured rows: a committed list of the 45 (recording, frame, row, expected name; no crop) is checked against the
-   owner's recordings where present (`owner_data`), and the committed crops of criterion 2 stand for it everywhere.
-4. A newly named row reaches the Market Analyzer: the reading of a window holding the committed DEX row, shown to the plugin
-   through the test `Game` of `tests/test_market_analyzer.py`, is stored as a listing of "Overall Armor DEX Scroll:
-   Intermediate" with its ID and 450,000; a later picture with the same row sold (its icon by the rule) counts one sale.
+2. Committed real rows read with their tier, ID, count, price and sold: the Mac's "One-Handed Blunt Weap..." (copper red, for
+   sale) as "One-Handed Blunt Weapon Attack Scroll: Intermediate", 1 for 29,999; "Overall Armor DEF Scroll:..." (sold) as "...:
+   Intermediate", sold, 19,999; "Overall Armor STR Scroll:..." (gold) as "...: Greater", 1 for 31,999; and the whole name "Shoes
+   Speed Scroll: Chaos", sold, as before. The STR row with each tier's icon put in its slot reads with that tier, Lesser and
+   Chaos included, for sale and (the whole row by the sold rule) sold. Without the icon table, the three shortened rows read
+   None, as before this change. The Windows rows (the 450,000 "Overall Armor DEX Scroll:..." and the others the Measurement
+   names) are checked by the Windows item (criterion 3).
+3. All 45 measured rows: waits for a Windows session, as a separate item (blocked by this one; "Changes on the Mac before
+   implementing"): their recordings are only on the Windows PC. It commits the list of the 45 (recording, frame, row,
+   expected name; no crop), checked against those recordings where present (`owner_data`), and Windows crops of a Chaos and
+   a Lesser shortened row. Not part of this item's acceptance.
+4. A newly named row reaches the Market Analyzer: the reading of a window holding the committed STR row, shown to the plugin
+   through the test `Game` of `tests/test_market_analyzer.py`, is stored as a listing of "Overall Armor STR Scroll: Greater"
+   with its ID and 31,999; a later visit of the same shop with the same row sold (the whole row by the sold rule) counts one
+   sale.
 5. `items.shown_anywhere("Overall Armor DEX Scroll:...", icon)` gives Intermediate for the Intermediate icon and for the sold
    Intermediate icon; None for an unknown icon; and None when a test table makes two candidates share the icon's tier, when a
    candidate of another kind begins with the shown text, or for a "base: ending" family outside the four tiers ("Black Sack:...",
@@ -193,12 +205,14 @@ New behaviour:
 
 Must not change (regression guards, passing before and after; kept in their own test functions):
 
-7. A covered icon leaves the row unread: the pointer's hand (`tests/fixtures/pointer-hand.png`, filled white as in
-   `tests/test_shop_covers.py` `white_hand`, and the real hand's piece of `row-2-hand-over-price-end.png`) and the description's
-   part of `row-3-description-over-row-end.png`, pasted over the DEX row's icon wherever it overlaps the fingerprint part, give
-   None or the Intermediate name, never another name.
+7. A covered icon leaves the row unread: each of the pointer's seven hand forms (`tests/fakes.py` `HAND_FORMS`), the real
+   hand's piece of `row-2-hand-over-price-end.png` (`tests/test_shop_covers.py` `hand_fragment`) and the description's columns
+   of `row-3-description-over-row-end.png`, pasted over the STR row's picture one pixel apart wherever they overlap the
+   fingerprint part, give a slot whose fingerprint names the row None or Greater, never another tier; one placement per cover
+   is read through the whole reader too.
 8. A whole name, and a shortened one only one name fits, read as before whatever icon is in the slot (another tier's
-   included): the `tests/fixtures/windows/shop-covers` rows read as `CROPS` there says.
+   included): the `tests/fixtures/windows/shop-covers` rows read as `CROPS` there says, and with each tier's icon in their slot
+   give the same name and ID (the count beside another picture may be left unread).
 9. Every other row of `ROWS` reads as before.
 10. `.venv\Scripts\pytest` passes, `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
 
@@ -211,8 +225,8 @@ Must not change (regression guards, passing before and after; kept in their own 
   Mac. The risk left is a game update that changes this, which gives unknown fingerprints (below).
 - **A game update** that redraws the icons gives unknown fingerprints: the rows are dropped again, never misnamed. The table's
   game build says what was checked.
-- **The sold rule** is exact on three tiers' pairs; the sold Chaos icon is computed from values all seen in those pairs but no
-  sold Chaos row has been seen. If it is wrong, a sold Chaos row stays dropped.
+- **The sold rule** is exact on three tiers' pairs, and the computed sold Chaos icon is the one the Mac's capture-20261208-123018
+  shows. If a later picture showed otherwise, such a row would stay dropped, never misnamed.
 - **A cover over the icon only.** The row stays dropped (criterion 7).
 - **Selected or lit rows.** No picture shows a player-shop row lit or chosen; if the game tints the slot then, its fingerprint
   differs and the row stays dropped.
@@ -232,3 +246,19 @@ Must not change (regression guards, passing before and after; kept in their own 
 - Criteria for Chaos and Lesser rows, the 45 rows, the Market Analyzer's storage and realistic covers; regression guards apart.
 - Provenance in the table; the shared-icon risk with its evidence and an audit step; the NPC-shop wording; section 11 for the
   records; the order with the table refresh.
+
+## Changes on the Mac before implementing (2026-12-14)
+
+The Windows session stopped after review round 2 (Codex and the Mac session accepted the spec and plan once plan step 7
+recorded the OSMS audit, which bc33103's plan already does). Its recordings are on the Windows PC only, so the Mac session:
+
+- cut the four icons from pictures it has: three from the Windows rows already committed in `tests/fixtures/windows/shop-covers`
+  (same fingerprints as the Measurement's), Chaos from the Mac's capture-20261208-123008;
+- found that the Mac's capture-20261208-123018 shows a sold Chaos row whose icon is the computed one, so all four sold icons
+  are seen, and that the sold rule gives a sold row's ink and background too;
+- replaced the Windows rows of criteria 2 and 4 with the Mac's real shortened rows (no player name, title or seller in them),
+  plus the real STR row with each tier's icon put in;
+- moved criterion 3 (the list of the 45 Windows rows) and real Windows crops of shortened Chaos and Lesser rows to a separate
+  item for a Windows session, blocked by this one, so the table refresh is not held up by Windows;
+- in criterion 7, used the hand forms the tests already have: `white_hand` and `tests/fixtures/pointer-hand.png`, which the
+  round-1 text named, do not exist.

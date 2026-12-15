@@ -767,6 +767,7 @@ These ship with the framework and are added through the same extension interface
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
   background colour, so a covered row is None and never a shorter text. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
+- **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`).
 - **Party list**: party size.
 
 ### 6.6 Observation and group checks
@@ -1337,7 +1338,7 @@ without permission. So:
    table. If they agree, the tables are copied with the credit and links they ask for, and checked
    against our own frame-built figures wherever both exist. If they do not, the frame-built tables stay.
 
-**Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
+**Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). Every equipment scroll of one tier shares one picture; `leafpeek/tables/tier-icons` keeps the four tiers' pictures (the sold ones are computed from them), which name a player-shop row whose shortened name could be one kind's scroll of any tier. `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
 
 Tables are stored in `leafpeek/tables/`, each with its source, the date taken, the game version checked
 against when it is known, and any credit required. The framework never fetches anything while running. Extensions can ship their
