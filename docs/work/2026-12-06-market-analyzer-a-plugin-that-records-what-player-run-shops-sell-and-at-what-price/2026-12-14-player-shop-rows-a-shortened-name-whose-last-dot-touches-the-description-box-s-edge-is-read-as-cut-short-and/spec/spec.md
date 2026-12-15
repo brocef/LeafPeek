@@ -115,6 +115,12 @@ Why step 3 is safe:
   cover's colours known. A cover not yet seen with an ink-coloured outline and other colours (another window, a chat
   bubble) would have its outline read as text, and a dot-shaped outline one step after a real "X..." would read "X....",
   a lookup of another item. Step 3 never returns that.
+- **By the description box's own edge colour** (take the column as text only when the cover's first column holds
+  (124, 74, 68), as blue, green, red, the edge measured on the Mac and on Windows): this fails safe, since any other cover
+  keeps today's refusal. It was not chosen because it rests on one measured colour (a game update or another display could
+  shift it) and helps only that one cover, while the font argument covers any cover with no outline and needs no colour
+  measured. The font argument is checked by the sweeps (criteria 3 and 4), which the colour rule would not need.
+  (Added after the spec review.)
 - **By whether the dark column goes on above and below the line**: `_row_line` sees only the line's 11 rows; it would need
   the window around the line and a measured shape for every cover. More code, the same result for the cases that matter.
 
