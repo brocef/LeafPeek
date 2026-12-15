@@ -14,3 +14,93 @@ work:
                       worktree too, so they travel with the change. When the stage is done, say in the implement
                       round which branch and worktree hold the work; merging it into main is left to whoever moves the
                       item on.
+    documentation:
+        - path: README.md
+          trigger: Public-API
+          description: >-
+              The first page a player reads. Update when something they see changes that no named entry below
+              covers: features, status and limits, installing or downloading, where LeafPeek keeps its files, the
+              core's settings, or the plugins that come with LeafPeek.
+        - path: README.md
+          trigger: Public-CLI-API
+          description: >-
+              [Public-CLI-API] fires when a `leafpeek` command or one of its options is added, removed, renamed or
+              changes what it does. Update the "Commands" section (and "Quick start" if the change touches it).
+        - path: README.md
+          trigger: Public-Engine-API
+          description: >-
+              [Public-Engine-API] fires when the Python names the `leafpeek` package exports change: `leafpeek.Engine`,
+              its values, events and state, the helpers, `Replay`, `Overlay`, or any other exported name, their
+              arguments or what they return. Update "Using LeafPeek from Python" so its example and lists still match.
+        - path: examples/
+          trigger: Public-Engine-API
+          description: >-
+              Programs that use the `leafpeek` package. When [Public-Engine-API] (defined in README.md's entry) fires,
+              change every example the change touches; every example must still run afterwards, and the README's list
+              of examples must still name each one.
+        - path: examples/web_page.py
+          trigger: Public-Display-API
+          description: >-
+              The example that shows plugins on a web page. Update it when [Public-Display-API] (defined in
+              docs/displays.md's entry) changes something it uses; it must still run afterwards.
+        - path: docs/plugins.md
+          trigger: Public-Plugin-API
+          description: >-
+              [Public-Plugin-API] fires when how a plugin is written, started, configured or logged changes, or what
+              it receives from the core or may draw. Update the matching section of this guide.
+        - path: docs/displays.md
+          trigger: Public-Display-API
+          description: >-
+              [Public-Display-API] fires when the host, its JSON messages, the web page, a host in a process of its
+              own, sharing one game with several readers, or the overlay for a host elsewhere changes. Update the
+              matching section of this guide.
+        - path: docs/design.md
+          trigger: Design-Decision
+          description: >-
+              [Design-Decision] fires when a design decision is made or changes (architecture, rules, interfaces,
+              milestones, open questions). Update the section that holds the decision, and add a dated line to its
+              review history when the decision came from a review.
+        - path: CONTRIBUTING.md
+          trigger: Development-Workflow
+          description: >-
+              [Development-Workflow] fires when how a human contributor works changes: setting up, running tests or
+              checks, handling pictures and recordings in the repository, tracking work with TCW, or development mode.
+              Update the matching section; keep it short and link to the document that holds the detail.
+        - path: AGENTS.md
+          trigger: Agent-Rules
+          description: >-
+              [Agent-Rules] fires when how coding agents must work in this repository changes: a rule they must
+              follow or never break, a command they must run, the test setup and its guards, or where things live
+              (data folder, recordings, tasks, records). The rules that cannot be broken change only with design
+              section 2. Keep each line short and point to the document that holds the detail.
+        - path: docs/recordings.md
+          trigger: Recordings
+          description: >-
+              [Recordings] fires when how recordings, key moments, debug pictures, collection tasks, reports or
+              categories are made, cut, sorted or kept changes. Update the matching section, including its commands.
+        - path: docs/game-data.md
+          trigger: Game-Tables
+          description: >-
+              [Game-Tables] fires when the bundled item, map or equipment tables change in what they hold, their
+              columns, their source or licence credit, or how `leafpeek tables update` refreshes them.
+        - path: docs/items.md
+          trigger: Item-Pictures
+          description: >-
+              [Item-Pictures] fires when how item pictures or scroll-tier pictures are learned in play, stored or
+              recognised changes.
+        - path: docs/compatibility.md
+          trigger: Compatibility
+          description: >-
+              [Compatibility] fires under the conditions in the page's own "Keeping this current" section: a system
+              or way pictures arrive is added or removed; which window sizes, full-screen modes or UI Size settings
+              are read changes; a reader's or plugin's limits on one system or from a browser change; or a test,
+              recording or QA round first shows an untested row working or failing. Every mark links its evidence.
+        - path: docs/release-notes/upcoming/<folder>.md
+          trigger: User-Visible
+          description: >-
+              [User-Visible] fires when a player or a plugin author would notice the change: something new, changed,
+              fixed or removed in what LeafPeek shows or does, its commands, settings, downloads or supported systems,
+              or the plugin interface. Internal changes, tests and tooling do not fire it. Plain language for
+              players; plugin-interface changes under their own heading. One file per work item, named after the
+              item's folder name (never the full identifier, whose `/` would make a path); see the folder's
+              README.md.
