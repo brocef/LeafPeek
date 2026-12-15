@@ -102,11 +102,12 @@ def item(name: str, gender: str | None, type: str | None) -> equipment.Equipment
     return found[0]
 
 
-def judge(name: str, gender: str | None, type: str | None, improved: int, stats: Iterable[tuple[str, int, int]], enhancements: int,
+def judge(name: str, gender: str | None, type: str | None, improved: int | None, stats: Iterable[tuple[str, int, int]], enhancements: int,
           asking: float | None, scroll_price: Price, clean_price: Price, good: int, bad: int, record: equipment.Equipment | None = None) -> Verdict:
     """The verdict on one item. `stats` are the description's (name, total, added); `scroll_price` and `clean_price` give an
     item's price by name, or None when it has not been seen (the plugin leaves the hovered shop's seller out; the command does
-    not). `record` names the piece of equipment when the caller has decided it (the command's `--id`)."""
+    not). `record` names the piece of equipment when the caller has decided it (the command's `--id`). `improved` is the
+    description's (+N), or None when it is not known (the command): then only an item with nothing to scroll is clean."""
     found = record or item(name, gender, type)
     if isinstance(found, Unmatched):
         return found
@@ -200,7 +201,7 @@ def money(n: float) -> str:
     return f"{math.floor(m + 0.5):,}M"
 
 
-def _judged(v: Priced) -> str:
+def judged(v: Priced) -> str:
     if v.judgement == "more":
         return f"{v.percent}% more than making one: a bad deal"
     if v.judgement == "less":
@@ -228,7 +229,7 @@ def lines(v: Verdict, width: int) -> list[str]:
     if isinstance(v, Priced):
         texts = [f"Cost to make: {money(v.figure.expected)} (clean {money(v.clean.price)})"]
         if v.asking is not None:
-            texts.append(f"Asking {money(v.asking)}: {_judged(v)}")
+            texts.append(f"Asking {money(v.asking)}: {judged(v)}")
     elif isinstance(v, Missing):
         texts = [f"Cost to make: no price seen yet for {_items(len(v.names))}"]
     elif isinstance(v, CannotMake):
@@ -259,7 +260,7 @@ def sentence(name: str, improved: int, v: Verdict) -> str | None:
     if isinstance(v, Priced):
         stats = "".join(f", {stat} +{amount}" for stat, amount in v.wanted)
         text = f"{shown}{stats}: costs {money(v.figure.expected)} to make from a clean one of standard stats (clean {money(v.clean.price)})"
-        text += f"; asking {money(v.asking)}, {_judged(v)}." if v.asking is not None else "."
+        text += f"; asking {money(v.asking)}, {judged(v)}." if v.asking is not None else "."
         if (spread := range_text(v)) is not None:
             text += f" From a lucky to an unlucky clean one, if clean stats vary as assumed: {spread}."
         return text + (" (Chaos scrolls not counted: no price seen)" if v.chaos_left_out else "")
