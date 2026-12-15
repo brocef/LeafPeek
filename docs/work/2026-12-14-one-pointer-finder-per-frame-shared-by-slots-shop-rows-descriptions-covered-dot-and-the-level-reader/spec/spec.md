@@ -141,8 +141,9 @@ the limit) remain its own. Its frame times before and after are measured once th
    change is dropped (`SHARE_THE_POINTER` set False and the item reported so).
 4. The related 50 ms test's frame times (its 20 runs' median, and alone) measured on `main` and this change, reported.
 5. The full suite passes; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` 0 errors.
-6. Design sections 6.4, 6.5 (inventory bullet: "found once per window") and 12.6 describe the shared picture and notes and the
-   one search a picture.
+6. Design sections 6.4 and 6.5 (inventory bullet: "found once per window") describe the shared picture and notes and the
+   one search a picture. (12.6 is left unchanged: the shared picture is not part of the extension interface; corrected after
+   the code review.)
 
 ## Risks
 

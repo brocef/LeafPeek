@@ -112,3 +112,29 @@ No capability or taxonomy record.
 ## Rejections answered
 
 None (first round). The spec review's findings are answered in comment 20261215T024311Z.
+
+## After the code review
+
+The adversarial code review accepted the change with notes; these were then done (no reading or search changed; code changed
+only in a docstring):
+
+- **A1, black backgrounds.** Over black, a window's own search can also find other forms at the hand's place (their pixels
+  outside the true form are black like the picture), so the shared answer can be a strict part of its own search's mask
+  (1 to 7 fewer pixels in the review's made-up pictures; for example `pointing` at (40, 95), where the window's own search
+  gives the same placement for 7 forms and the shared answer only `pointing`). It is safe: the true form's mask is
+  unchanged, so every pixel the hand covers is still marked and no count it hides is read; only pixels the hand does not
+  cover are left out. New test `test_on_black_each_window_gets_the_pointer_s_part_of_what_its_own_search_finds` (four forms,
+  every column across the border, both orders: the shared mask is part of the own search's and equal to the true form's
+  part of it). The grey test's docstring now says its "same as its own search" holds on the interface's grey. Stated in
+  design 6.4 and `pointer.finds`.
+- **A2, three mutations the tests missed**, now each seen red in a scratch copy: the first window keeping its own search's
+  result instead of the shared placement (`test_on_black_the_first_window_too_gets_only_the_pointer`, and the black test
+  above); `Frame.place` without its right or bottom bounds check, each removed alone
+  (`test_a_piece_of_a_wider_picture_past_this_one_s_edge_has_no_place`: a piece of a wider array that starts inside the
+  picture's memory but lies past its right or bottom edge); `place` without its channel-count check
+  (`pixels[..., :1]`, added to `test_a_piece_of_the_picture_knows_its_place_and_a_copy_does_not`).
+- **A3, wording.** Design 6.4 now says `_frame()` is None outside `analyse` and on another thread, and `Frame.place` is None
+  for a copy. Spec criterion 6 no longer names design 12.6, which was deliberately left unchanged.
+
+Run after: `tests/test_one_pointer_finder.py` and `tests/test_pointer_hand.py` only (the owner's computer under load);
+`leafpeek check-rules leafpeek/` exit 0; `tcw validate`.

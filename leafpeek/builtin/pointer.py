@@ -124,10 +124,13 @@ def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     once one reader's window is searched and exactly one of the placements found lies wholly inside the picture with every
     pixel the form's own (`_whole`), that is taken as the pointer: every window from then on, the one searched included, gets
     that placement when HAND_SEEN of the form's own pixels fall inside it, as its own search would find that hand, or nothing,
-    and is not searched. A window searched before keeps what its search found. Accepted limit: a whole hand picture that is not
-    the pointer, in a window searched first, would hide the real pointer in a later window; no picture the game draws but the
-    pointer is known to hold one, and the replay of every Mac recording found no reading changed. Elsewhere (a browser's
-    pictures, a copy, outside `analyse`, SHARE_THE_POINTER False) each area is searched alone (`search`). Work item
+    and is not searched. Over black that can be less than its own search finds, which may add other forms at the hand's place
+    whose pixels outside the true form are black like the picture; the pointer's own pixels are all still given, so only
+    pixels the hand does not cover are left out. A window searched before keeps what its search found. Accepted limit: a whole
+    hand picture that is not the pointer, in a window searched first, would hide the real pointer in a later window; no
+    picture the game draws but the pointer is known to hold one, and the replay of every Mac recording found no reading
+    changed. Elsewhere (a browser's pictures, a copy, outside `analyse`, SHARE_THE_POINTER False) each area is searched alone
+    (`search`). Work item
     2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader."""
     shared = None if from_browser() or not SHARE_THE_POINTER else _frame()
     place = None if shared is None else shared.place(area)

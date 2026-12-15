@@ -726,10 +726,15 @@ result not in the list is `None`.
 **Work shared within one pass.** The built-in readers share some work within one pass: while `analyse` runs the readers,
 `leafpeek.extend._frame()` gives the picture their areas are cut from (the interface at its normal size, read-only) and notes
 that last only for that pass, and `Frame.place(area)` says where an area lies in it. This is not part of the extension
-interface (a reader still reads one area); outside `analyse`, for a copy of an area, and on another thread, it is None and a
-reader works alone. A note holds only what any reader would find of the picture. The pointer's hand uses it: the game draws one
-pointer a picture, so once one window's search finds exactly one hand wholly inside the picture with every pixel exact, every
-window from then on takes that hand instead of searching (`SHARE_THE_POINTER` turns this off). The answer can depend on the
+interface (a reader still reads one area); outside `analyse` and on another thread `_frame()` is None, for a copy of an area
+`Frame.place` is None, and a reader then works alone. A note holds only what any reader would find of the picture. The
+pointer's hand uses it: the game draws one pointer a picture, so once one window's search finds exactly one hand wholly inside
+the picture with every pixel exact, every window from then on, the one searched included, takes that hand instead of searching
+(`SHARE_THE_POINTER` turns this off). Over the interface's grey that is exactly what each window's own search gives. Over
+black it can be less: there a window's own search can also find other forms at the hand's place, whose pixels outside the true
+form are black like the picture, so its mask has a few more pixels (1 to 7 in the code review's made-up pictures). The
+shared answer is the true form's part alone, unchanged, so it lacks only pixels the hand does not cover; every pixel the hand
+covers is still marked, so a count it hides is never read short. The answer can depend on the
 readers' order only where a window searched earlier found a placement that is not the pointer, and in an accepted limit: a
 whole hand picture that is not the pointer, in a window searched first, would hide the pointer in a later one; the game is not
 known to draw one, and the replay of every Mac recording changed no reading (work item

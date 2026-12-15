@@ -60,7 +60,19 @@ def test_a_piece_of_the_picture_knows_its_place_and_a_copy_does_not():
     assert frame.place(frame.pixels[::2, ::2]) is None  # not a plain piece: another step between its rows
     assert frame.place(frame.pixels[3:9, 4:9, 0]) is None
     assert frame.place(np.zeros((5, 5, 3), np.uint8)) is None
+    assert frame.place(frame.pixels[..., :1]) is None  # one channel: the same steps, but not a piece of the colour picture
     assert extend._frame() is None  # outside `analyse`
+
+
+def test_a_piece_of_a_wider_picture_past_this_one_s_edge_has_no_place():
+    """The picture can itself be a piece of a wider array. A piece of the wider array that starts inside this picture's memory
+    but lies past its right or bottom edge is not a piece of this picture."""
+    wider = np.zeros((50, 80, 3), np.uint8)
+    frame = extend.Frame(wider[:40, :60])
+    assert frame.place(wider[5:10, 10:20]) == (5, 10)
+    assert frame.place(wider[5:10, 62:70]) is None  # starts at row 5, past the right edge
+    assert frame.place(wider[5:10, 55:65]) is None  # crosses the right edge
+    assert frame.place(wider[38:45, 0:10]) is None  # crosses the bottom edge
 
 
 def test_a_window_searched_after_the_pointer_was_found_is_not_searched():
@@ -75,8 +87,9 @@ def test_a_window_searched_after_the_pointer_was_found_is_not_searched():
 
 @pytest.mark.parametrize("form", ["open", "pointing", "leaning-mouse-red"])
 def test_the_next_window_gets_the_part_of_the_hand_its_own_search_would_find(form):
-    """The hand across the two windows' border, at every column, either window first: each answer is the one its own search
-    gives, also where fewer than HAND_SEEN of the hand's own pixels are inside it (then none)."""
+    """The hand across the two windows' border, at every column, either window first, on the interface's grey: each answer is
+    the one its own search gives, also where fewer than HAND_SEEN of the hand's own pixels are inside it (then none). On grey
+    no other form fits where the hand is; on black, other forms can, and the answers differ (the next test)."""
     for left in range(120 - 32, 121):
         pixels = picture(form, 50, left)
         alone_a, alone_b = pointer.hand_over(pixels[A]), pointer.hand_over(pixels[B])
@@ -85,6 +98,51 @@ def test_the_next_window_gets_the_part_of_the_hand_its_own_search_would_find(for
                 assert same(pointer.hand_over(seen[first]), alone_first), left
                 assert same(pointer.hand_over(seen[second]), alone_second), left
                 assert len(searched) == (1 if alone_first is not None else 2), left
+
+
+def mask_of(placements, shape):
+    """The mask `hand_over` makes of these placements in an area of this size."""
+    solid = {form[0]: form[1] for form in pointer._forms()[0]}
+    mask = np.zeros(shape, bool)
+    for name, top, left in placements:
+        (y0, y1), (x0, x1) = pointer._overlap(top, shape[0]), pointer._overlap(left, shape[1])
+        mask[y0:y1, x0:x1] |= solid[name][y0 - top:y1 - top, x0 - left:x1 - left]
+    return mask if placements else None
+
+
+@pytest.mark.parametrize("form", ["pointing", "pointing-thumb", "open", "leaning-mouse-red"])
+def test_on_black_each_window_gets_the_pointer_s_part_of_what_its_own_search_finds(form):
+    """On black, a window's own search can also find other forms where the hand is: their pixels outside the true form are
+    black, like the picture there. Once the pointer is known, a window, the first searched included, gets only the pointer:
+    a mask that is part of its own search's, the true form's own part of it unchanged. The pixels it lacks are the picture's
+    own black, not the hand's, so no digit the hand hides goes unmarked."""
+    differs = False
+    for left in range(120 - 32, 121):
+        pixels = pasted(np.zeros((HEIGHT, WIDTH, 3), np.uint8), *hand(form), 50, left)
+        for first, second in ((A, B), (B, A)):
+            with read_as_analyse(pixels) as (seen, searched):
+                for window in (first, second):
+                    own = pointer.search(seen[window])
+                    true = mask_of([p for p in own if p[0] == form], seen[window].shape[:2])
+                    shared = pointer.hand_over(seen[window])
+                    assert same(shared, true), (left, window)
+                    alone = mask_of(own, seen[window].shape[:2])
+                    if shared is not None:
+                        assert not (shared & ~alone).any(), (left, window)
+                    differs |= not same(shared, alone)
+    if form.startswith("pointing"):
+        assert differs  # the case this test is for: some window's own search found more than the pointer
+
+
+def test_on_black_the_first_window_too_gets_only_the_pointer():
+    """The window whose search finds the pointer answers by the same rule as the later ones (`pointer.finds`)."""
+    pixels = pasted(np.zeros((HEIGHT, WIDTH, 3), np.uint8), *hand("pointing"), 40, 95)
+    alone = pointer.finds(pixels[B])
+    assert ("pointing", 20, -25) in alone and len(alone) > 1
+    with read_as_analyse(pixels) as (seen, searched):
+        assert pointer.finds(seen[B]) == [("pointing", 20, -25)]
+        assert pointer.finds(seen[A]) == [("pointing", 20, 75)]
+        assert len(searched) == 1
 
 
 def test_a_hand_cut_by_the_picture_s_edge_is_not_shared():
