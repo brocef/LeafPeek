@@ -143,10 +143,16 @@ def _id(value: Any, place: tuple[str, ...], field: str, count: Count | None) -> 
     return value
 
 
+def _within(value: Any, most: float) -> bool:
+    """A number, not true or false, finite and at most `most` from 0. A whole number of any size is compared as it is:
+    `math.isfinite` cannot take one too large for a float (10**400 in Python's JSON)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and (isinstance(value, int) or math.isfinite(value)) \
+        and abs(value) <= most
+
+
 def is_number(value: Any) -> bool:
     """Whether a part may hold it as a number: finite, within ±(2^53 − 1), and not true or false."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and (isinstance(value, int) or math.isfinite(value)) \
-        and abs(value) <= BIGGEST
+    return _within(value, BIGGEST)
 
 
 def _number(value: Any, place: tuple[str, ...], field: str) -> float:
@@ -504,7 +510,7 @@ def check_panel(panel: Any, count: Count | None = None) -> list[dict]:
 def _shape_number(value: Any, place: tuple[str, ...], field: str) -> float:
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         _fail(place, f"{field} is {_kind(value)}, not a number")
-    if not math.isfinite(value) or abs(value) > FARTHEST:
+    if not _within(value, FARTHEST):
         _fail(place, f"{field} is not a finite number at most {FARTHEST} from 0")
     return value
 
@@ -663,7 +669,8 @@ def read_part(part: Any, depth: int = 1) -> dict:
         return dict(UNKNOWN_PART)
     if found is None:
         return dict(UNKNOWN_PART)
-    tone = _choice(part.get("tone"), TONES, "info" if part["type"] == "notice" else "neutral")
+    # A missing tone is the part's default (info for a notice); one it does not know is neutral.
+    tone = _choice(part["tone"], TONES, "neutral") if "tone" in part else "info" if part["type"] == "notice" else "neutral"
     return {"type": part["type"], "tone": tone, **found}
 
 
@@ -757,7 +764,7 @@ def _read_chart(part: dict, depth: int) -> dict:
     clip = part.get("clip")
     if isinstance(clip, dict):
         clip = {"low": _n(clip.get("low")), "high": _n(clip.get("high"))}
-        if clip["low"] is not None and clip["high"] is not None and clip["low"] > clip["high"]:
+        if clip["low"] is None and clip["high"] is None or clip["low"] is not None and clip["high"] is not None and clip["low"] > clip["high"]:
             clip = None
     else:
         clip = None
@@ -786,7 +793,7 @@ _READERS = {"row": _read_row, "pairs": _read_pairs, "stat": _read_stat, "progres
 
 
 def _place(value: Any) -> float | None:
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and abs(value) <= FARTHEST else None
+    return value if _within(value, FARTHEST) else None
 
 
 def read_shape(shape: Any) -> dict | None:
