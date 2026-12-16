@@ -143,6 +143,9 @@ def test_the_look_is_served_to_its_own_address(share):
 
 
 def test_the_look_is_read_at_each_request(share, monkeypatch):
+    """Two requests with the look changed between them: a server that kept the first answer would give it again."""
+    monkeypatch.setattr(look, "text", lambda name: "/* first */")
+    assert ask(share, "GET", "/look.css")[2] == b"/* first */"
     monkeypatch.setattr(look, "text", lambda name: "/* changed */")
     assert ask(share, "GET", "/look.css")[2] == b"/* changed */"
 
