@@ -707,6 +707,64 @@ def test_a_dragged_card_with_n_more_open_and_nothing_hidden_is_placed_closed():
     assert placed["long"].opened and placed["long"].cap > 14, placed["long"]
 
 
+def _opened_then_shrunk(now):
+    """Card "a" (60 tall, 300 from 8 s) above card "b" (20 lines, 330 tall closed). The player opens "N more" on "b" at 1 s; its
+    lines drop to 4 at 3 s."""
+    return [CardBox("a", 200, lambda cap, t=300 if now >= 8 else 60: t, 5),
+            _rows_card("b", 20 if now < 3 else 4, more_open=now >= 1)]
+
+
+def _placed_b(room, picture, now):
+    return room.place(picture, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, _opened_then_shrunk(now), None, now).cards["b"]
+
+
+def test_a_height_held_from_before_n_more_was_opened_no_longer_counts_once_it_is_open():
+    """Review round 4, finding 1: with "N more" open, the closed height "b" had before it was opened (330) was still held,
+    with no time limit, and judged where it fits. When "a" grows at 8 s, "b" then went to the second column and stayed there.
+    It stays in the first column under "a", open, at 4 lines, where a fresh layout places it."""
+    room = Layout()
+    placed = {now: _placed_b(room, PICTURE, now) for now in _tenths(30)}
+    fresh = _placed_b(Layout(), PICTURE, 8.0).rect
+    assert fresh == Rect(8, 450, 200, 110)
+    assert {p.rect for now, p in placed.items() if now >= 8} == {fresh} and not any(p.folded for p in placed.values())
+
+
+def test_a_card_with_n_more_open_is_never_folded_for_room_by_a_height_from_before_it_was_opened():
+    """Review round 4, finding 1, in one column: "b" was folded for want of room from 8 s to 11 s, by the closed height it
+    had before "N more" was opened. It is never folded."""
+    room = Layout()
+    placed = {now: _placed_b(room, NARROW, now) for now in _tenths(15)}
+    assert not any(p.folded for p in placed.values()), [now for now, p in placed.items() if p.folded]
+    assert {p.rect for now, p in placed.items() if now >= 8} == {Rect(8, 450, 200, 110)}
+
+
+def test_reopening_n_more_shows_its_open_height_now_not_one_from_before_it_was_closed():
+    """Review round 4, finding 2: "N more" open at 20 lines (450 tall) is closed at 1 s; at 12 s, with 16 lines, it is opened
+    again. It is drawn 370 tall at once, not 450 for 3 s."""
+    room = Layout()
+
+    def placed(now, units, more_open):
+        return room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None,
+                          [_rows_card("b", units, more_open=more_open)], None, now).cards["b"]
+
+    assert placed(0, 20, True).rect.height == 450 and placed(1, 20, False).rect.height == 330
+    reopened = placed(12, 16, True)
+    assert reopened.opened and reopened.rect.height == 370, reopened
+
+
+def test_a_dragged_card_unfolded_shows_its_height_now_not_one_from_before_it_was_folded():
+    """Review round 4, finding 3: a dragged card of 14 lines (310 tall) is folded by the player at 0.5 s; its lines drop to 4
+    meanwhile, and it is unfolded at 1 s. It is drawn 110 tall at once, not 310 for 3 s."""
+    room = Layout()
+
+    def placed(now, units, folded):
+        card = CardBox("b", 200, lambda cap: 24 if folded else 30 + 20 * min(cap, units), units, folded=folded, dragged=(400, 100))
+        return room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [card], None, now).cards["b"]
+
+    assert placed(0, 14, False).rect.height == 310 and placed(0.5, 4, True).rect.height == 24
+    assert placed(1, 4, False).rect.height == 110
+
+
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
     """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
     other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""

@@ -167,6 +167,8 @@ Type steps and corners are `leafpeek.look`'s.
   by whether the player opened its "N more", not by whether it is drawn open: lines going back and forth across its
   closed cap then change what it shows, not its height. A held height never carries a card onto what lies below it,
   whether drawn open or closed; there it is cut back to the height of the moment.
+  *Review round 4:* when the player opens or closes "N more", the height held from before is dropped, so it neither
+  goes on deciding where the card fits nor shows again for 3 s the next time "N more" is toggled.
 - **Order**: the view's plugin order, never by content (today's sort by buttons, `host/screen.py:322`, goes).
 
 ### What a card draws
