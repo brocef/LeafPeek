@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import runpy
 import threading
 import time
@@ -744,3 +745,46 @@ def test_stopping_leafpeek_waits_for_a_report_being_saved_before_closing_the_plu
     host.stop()
     assert said == [("closing",), ("join", collecting.REPORT_WAIT), ("close",)]
     leafpeek.Host(PushInput(), tmp_path / "player").stop()  # without a collector there is nothing to wait for
+
+
+class _State:
+    """An engine's state with the areas and values a test gives."""
+
+    def __init__(self, areas, values=None, picture=(1366, 768)):
+        self._areas, self._values, self.picture = areas, values or {}, picture
+
+    def areas(self):
+        return self._areas
+
+    def snapshot(self):
+        return self._values
+
+
+def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tmp_path):
+    """The new overlay layout's criterion 15: `areas` are the engine's rectangles, `minimap_right` the minimap area's x plus its
+    edge times its scale (none without either), and `notices` each with a tone; `notice` stays for older displays."""
+    from leafpeek.engine.analysis import ReadArea
+    from leafpeek.engine.state import Accepted
+
+    host = leafpeek.Host(PushInput(), tmp_path)
+    minimap, exp = ReadArea(0, 0, 560, 66, ""), ReadArea(747, 737, 106, 12, "")
+    host.engine.state = _State({"minimap": minimap, "exp_text": exp}, {"minimap_edge": Accepted(172, 1.0, True)})
+    view = host.view()
+    assert view["areas"] == {"minimap": [0, 0, 560, 66], "exp_text": [747, 737, 106, 12]} and view["minimap_right"] == 172
+    host.engine.state = _State({"minimap": ReadArea(100, 0, 560, 66, "", scale=2)}, {"minimap_edge": Accepted(560, 1.0, True)})
+    assert host.view()["minimap_right"] == 100 + 560 * 2
+    assert json.loads(json.dumps(host.view()))["areas"] == {"minimap": [100, 0, 560, 66]}
+    host.engine.state = _State({"minimap": minimap}, {"minimap_edge": Accepted(None, 1.0, False)})
+    assert host.view()["minimap_right"] is None
+    host.engine.state = _State({}, {"minimap_edge": Accepted(172, 1.0, True)})
+    assert host.view()["minimap_right"] is None and host.view()["areas"] == {}
+    host._notice = "the game's window is covered"
+    host._report(["settings/core.yaml: a problem"])
+    host._report(["settings/core.yaml: text_size applies when LeafPeek next starts"], logging.INFO)
+    view = host.view()
+    assert view["notices"] == [{"text": "the game's window is covered", "tone": "warning"},
+                               {"text": "settings/core.yaml: a problem", "tone": "warning"},
+                               {"text": "settings/core.yaml: text_size applies when LeafPeek next starts", "tone": "info"}]
+    assert "the game's window is covered" in view["notice"] and "a problem" in view["notice"] and "next starts" in view["notice"]
+    assert {p["name"]: p["short_title"] for p in view["plugins"]} == {"progression_tracker": "Tracker", "market_analyzer": "Market",
+                                                                        "debugger": "Debugger"}

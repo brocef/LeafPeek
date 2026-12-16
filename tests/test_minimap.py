@@ -402,3 +402,16 @@ def test_a_pair_s_letters_are_compared_through_alike():
     letters = pair_font("Wl", without="W")
     ink = drawn("Wl Street", letters.letters)
     assert letters.fitting(letters.readings(ink), ["Wl Street"]) == ["Wl Street"]
+
+
+def test_the_minimap_s_edge_is_the_world_button_s_x_plus_40():
+    """The new overlay layout's criterion 15: where the minimap ends, from the WORLD button the reader already finds, in pixels of
+    the interface from its area's left edge; none, with the reason not_open, where it gives no map because the button is not found."""
+    for pixels in (bar("Dungeon", "Regular Sauna"), full("Dungeon", "Ant Tunnel IV")):
+        x, _ = minimap._world().places(pixels)[0]
+        found = analyse(pixels, [minimap.EXTENSION])
+        assert found["minimap_edge"].value == x + 40 and found["map"].value is not None
+    nothing = analyse(np.zeros((300, 900, 3), np.uint8), [minimap.EXTENSION])
+    assert nothing["minimap_edge"].value is None and nothing["minimap_edge"].reason == "not_open" and nothing["map"].reason == "not_open"
+    assert minimap.MinimapReader.produces == ("map", "minimap_edge")  # the map first: an area's reason is the first output's
+    assert next(d for d in minimap.EXTENSION.values if d.name == "minimap_edge").announced is False

@@ -285,9 +285,10 @@ def _full(area: np.ndarray, x: int, y: int) -> Reading:
     return _titled(streets, names) if streets and names else Reading.none("not_in_table")
 
 
-def read_title(area: np.ndarray) -> Reading:
-    """The map, from the area the panel gives."""
-    found = _button(area)
+def read_title(area: np.ndarray, found: tuple[int, int] | None | bool = True) -> Reading:
+    """The map, from the area the panel gives. `found` is the WORLD button's place when the caller already looked for it."""
+    if found is True:
+        found = _button(area)
     if found is None:
         return Reading.none("not_open")
     x, y = found
@@ -301,11 +302,22 @@ def read_title(area: np.ndarray) -> Reading:
     return Reading.none("unreadable")
 
 
+EDGE = 40  # the minimap ends this many columns right of the WORLD button's left
+
+
 class MinimapReader(Reader):
-    name, panel, area, produces = "minimap", "minimap", "top", ("map",)
+    """The map, and `minimap_edge`: where the minimap ends, the WORLD button's x plus 40, in pixels of the interface from the area's
+    left edge. The overlay keeps clear of the minimap up to there and puts its dock beside it. The map comes first: an area's
+    reason is taken from the first output listed that has no value."""
+
+    name, panel, area, produces = "minimap", "minimap", "top", ("map", "minimap_edge")
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        return {"map": read_title(area)}
+        found = _button(area)
+        edge = Reading.none("not_open") if found is None else Reading.of(int(found[0]) + EDGE)
+        return {"map": read_title(area, found), "minimap_edge": edge}
 
 
-EXTENSION = Extension("minimap", panels=[MinimapPanel()], readers=[MinimapReader()], values=[ValueDefinition("map")])
+# The edge makes no events: plugins are not told of its changes, and only the host's view uses it.
+EXTENSION = Extension("minimap", panels=[MinimapPanel()], readers=[MinimapReader()],
+                      values=[ValueDefinition("map"), ValueDefinition("minimap_edge", announced=False)])
