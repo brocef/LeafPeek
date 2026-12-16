@@ -1917,9 +1917,11 @@ def test_at_the_bottom_a_card_that_loses_lines_still_shows_a_full_window_to_its_
     screen, _ = _scrolling_screen()
     for _ in range(60):
         _press(screen, "Down")
+    before = len(_shown_rows(screen.now(picture=PICTURE)))
     screen.view["plugins"] = [plugin("Forty", [[(f"row {i:02}",)] for i in range(35)])]
     shown = _shown_rows(screen.now(picture=PICTURE))
-    assert shown[-1] == "row 34" and len(shown) == len(_shown_rows(screen.now(picture=PICTURE)))
+    # The window holds fewer rows than the card keeps, so a full window to the last row is `before` rows, not all 35.
+    assert before < 35 and shown[-1] == "row 34" and len(shown) == before
     _press(screen, "Up")
     assert _shown_rows(screen.now(picture=PICTURE))[0] == f"row {int(shown[0][4:]) - 1:02}"
 
