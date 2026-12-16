@@ -451,6 +451,15 @@ def test_what_the_exp_tracker_shows():
     assert "EXP per hour   next level in 0 h 01 min" in text and "Gained 400   lost 0   level-ups 0   deaths 0" in text
 
 
+def test_the_exp_tracker_shows_an_unknown_level():
+    """Criterion 12: the EXP can be accepted without a level, which the snapshot then leaves out."""
+    tracker = runpy.run_path(str(Path(__file__).parent.parent / "examples/exp_tracker.py"))["Tracker"]()
+    p = Played()
+    p.see()
+    snapshot = {n: v for n, v in p.state.snapshot().items() if n != "level"}
+    assert tracker.text(snapshot).startswith("Level ?   1,000 EXP (50.0%)")
+
+
 @pytest.mark.parametrize("minutes_away", [5, 30])
 def test_the_exp_tracker_rate_is_right_after_a_gap(minutes_away):
     tracker, p = runpy.run_path(str(Path(__file__).parent.parent / "examples/exp_tracker.py"))["Tracker"](), Played("exp_progress")

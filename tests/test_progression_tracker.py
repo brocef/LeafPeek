@@ -418,7 +418,7 @@ def test_a_kept_session_from_before_game_ids_is_still_read(tmp_path):
 # The panel says why EXP is not counted while the level is not read
 # (2026-12-14-progression-tracker-says-why-it-counts-no-exp-when-the-level-is-not-read-instead-of-showing-0-gained).
 
-NOT_COUNTED, WAITS = "EXP not counted: level not read", "EXP waits: level not read"
+WAITS = "EXP waits: level not read"
 
 
 def area(reason=""):
@@ -433,7 +433,7 @@ def bar(exp="", level="unreadable"):
 def line(player):
     """The red line under EXP gained, or None. It must be the row right after EXP gained, and the only such row."""
     rows = [(" ".join(p.text if isinstance(p, Button) else p for p in row.parts), row.colour) for row in player.rows()]
-    found = [n for n, (text, _) in enumerate(rows) if text in (NOT_COUNTED, WAITS)]
+    found = [n for n, (text, _) in enumerate(rows) if text == WAITS]
     if not found:
         return None
     assert len(found) == 1 and rows[found[0] - 1][0].startswith("EXP gained") and rows[found[0]][1] == "#ff5050"
@@ -452,13 +452,13 @@ def begin(player, values=None, **areas):
 ACCEPTED = {"level": Value(48, 500.0, False), "exp": Value(20_000, 500.0, True), "exp_percent": Value(20.0, 500.0, True)}
 
 
-def test_the_level_never_read_says_exp_is_not_counted(player):
+def test_the_level_never_read_says_exp_waits(player):
     """Criterion 1."""
     start = begin(player)
     player.time = start + 4.9
     assert line(player) is None
     player.time = start + 5.0
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
 
 
 def test_the_level_read_before_says_exp_waits(player):
@@ -499,7 +499,7 @@ def test_the_line_goes_at_once_and_comes_back_after_another_five_seconds(player)
     """Criterion 5."""
     start = begin(player)
     player.time = start + 5.0
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
     player.time, player.areas = start + 5.5, bar(level="")
     assert line(player) is None
     player.areas = bar()
@@ -507,7 +507,7 @@ def test_the_line_goes_at_once_and_comes_back_after_another_five_seconds(player)
         player.time = start + seconds
         assert line(player) is None
     player.time = start + 11.0
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
 
 
 def draw_every_quarter(player, start, first, last, **areas):
@@ -527,10 +527,10 @@ def test_one_picture_with_the_exp_unread_does_not_restart_or_hide_the_line(playe
     player.time = start + 4.9
     assert line(player) is None
     player.time = start + 5.0
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
     for seconds in (5.5, 6.0):  # the EXP last read at 5.0
         player.time, player.areas = start + seconds, bar(exp="covered")
-        assert line(player) == NOT_COUNTED
+        assert line(player) == WAITS
     player.time = start + 6.1
     assert line(player) is None
     player.time, player.areas = start + 6.5, bar()
@@ -538,18 +538,18 @@ def test_one_picture_with_the_exp_unread_does_not_restart_or_hide_the_line(playe
     player.time = start + 11.4
     assert line(player) is None
     player.time = start + 11.5
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
 
 
 def test_the_status_bar_out_of_sight_for_a_moment_keeps_the_line(player):
     """Criterion 5a: a picture in which the status bar is not found at all has neither area."""
     start = begin(player)
     player.time = start + 5.0
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
     player.time, player.areas = start + 5.25, {}
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
     player.time, player.areas = start + 5.5, bar()
-    assert line(player) == NOT_COUNTED
+    assert line(player) == WAITS
 
 
 def test_a_refreshed_exp_or_a_level_read_hides_the_line_at_once(player):
@@ -623,7 +623,7 @@ def test_through_the_real_game_state(player, level_read):
         shown.append((seconds, line(player)))
     gained = player.tracker.session.exp
     if level_read == "never":
-        assert shown == [(s, NOT_COUNTED if s >= 5 else None) for s, _ in shown] and gained == 0
+        assert shown == [(s, WAITS if s >= 5 else None) for s, _ in shown] and gained == 0
     else:
         assert all(text is None for _, text in shown) and gained == 12_000
 
