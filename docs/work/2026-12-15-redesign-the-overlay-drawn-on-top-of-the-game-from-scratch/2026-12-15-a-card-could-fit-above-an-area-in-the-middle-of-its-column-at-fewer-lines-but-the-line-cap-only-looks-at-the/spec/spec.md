@@ -4,6 +4,11 @@ Parent: the overlay redesign. Found in review round 2 of the new overlay layout 
 `main` and waits at qa for the owner; this item changes one of its placement rules.
 
 Revised after this item's spec review round 1 (comments/, 2026-12-16): every finding accepted.
+Revised again after code review round 1 (review/round-1.md): the column's end follows the same rule as the room above an
+area, and the column hold never keeps a card past its column's end; criteria 14 to 16 added.
+Revised again after code review round 2 (review/round-2.md): a closed card's held height is cut back to the room's end, not
+to its height now, and a card with "N more" open is not cut back at the column's end; criterion 14 changed, criterion 17
+added.
 
 ## Capability changes
 
@@ -43,13 +48,13 @@ order cannot skip a place that keeps the 8 u gap, so they are left alone (see "M
 
 ## Non-goals
 
-- The column's end, the chat box allowance, `MOST_LINES` (14) and `FEWEST_LINES` (4) stay as they are. That includes how
-  the column's end judges a card's lines: by held heights, folding the card for 3 s when the room shrinks (see "The column's
-  end is different").
+- The column's end, the chat box allowance, `MOST_LINES` (14) and `FEWEST_LINES` (4) stay as they are. How the column's
+  end judges a card's lines changes (code review round 1): see "The column's end follows the same rule".
 - An open "N more" keeps today's rule: it opens down to the first thing under the card, with no gap (layout review round 2's
   note). Not changed here; what this means above an area is under "N more" above an area.
 - Dragged cards, the dimmed card with no place at all, and the fold-for-room rule itself are unchanged.
-- No new hold for column changes; the 3-second column hold stays as it is.
+- No new hold for column changes. The 3-second column hold stays for going back; it no longer keeps a card past its
+  column's end (code review round 1).
 - The notices and the dock: unchanged.
 
 ## Design
@@ -82,15 +87,17 @@ when the card would otherwise fold; that keeps today's places everywhere else bu
 
 At each place tried going down a column (`_fit`):
 
-- **Nothing in the way**: as today. The cap is the most lines that fit before the column's end, never fewer than its fewest.
+- **Nothing in the way**: the room ends at the column's end, judged as the room above (code review round 1; see "The
+  column's end follows the same rule").
 - **It meets something that starts below its top** (a keep-out area, a dragged card, the notices or an earlier card): the room
   above runs from its top to 8 u (the gap between cards) above the highest thing it meets, or to the column's end if that
   comes first going down. It is placed there when its fewest lines fit, with as many lines as fit.
 - **Otherwise** it moves below the thing it meets that ends highest, plus the 8 u gap, and tries again.
 
-**The column hold.** With `force` (the column hold placing a card in its held column), a place where the card meets nothing
-works as today: the column's end does not count. But the room above what it meets always ends at the column's end, with
-`force` or without, both for whether the card fits and for how many lines it shows. Without this, a card whose column
+**The column hold.** The room above what a card meets always ends at the column's end, for the column hold too, both for
+whether the card fits and for how many lines it shows. (Code review round 1 went further: the hold never places a card past
+its column's end on any path, and `force` is gone; see "The column hold never keeps a card past its column's end".) Without
+this, a card whose column
 changes when the windows first settle (at 0.5 s) is held for 3 s at 4 lines below the inventory, partly past the column's
 end, and then moves on: two moves where `main` has one. Checked at 1280 x 720 and 100% in the 150% test's setup: with the
 rule as first written, the Debugger went to (376, 398) at 0.5 s, its bottom at 528, 13 u past the column's end at 515, and
@@ -123,19 +130,37 @@ every area.
 Other causes of hopping are already held: an area counts only after 0.5 seconds and is kept clear for 3 seconds after it
 goes; the cards above it grow at once and shrink after 3 seconds.
 
-### The column's end is different
+### The column's end follows the same rule (code review round 1)
 
-The column's end and an area in the middle of the column do not follow the same rule, and this item keeps it that way.
+This section first said the column's end keeps its own rule (held height; fold for 3 s when the room shrinks). Code review
+round 1 found that untrue whenever a card's held height reached the band, which is the column's end in every column right
+of the chat box: the band is something the card meets, so the room above it applied. The decision, made then: one rule.
 
-- **At the column's end**, a card's lines are judged by its held height, which is one number for every cap. When the room
-  there shrinks, the card folds for 3 s and then opens at fewer lines (pinned by
-  `test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines`).
-- **Above an area**, lines are judged by their heights now, so the card gets shorter in place at once.
+- **Where nothing is in the way**, the card's room ends at the column's end. Whether it fits there is judged by its held
+  fewest-lines height, and how many lines it shows by their heights now, exactly as above an area. When the room at the
+  column's end shrinks, the card gets shorter in place, down to its fewest lines, and folds only when fewer than those fit.
+- **A held height never carries a closed card past its column's end**, as it never carries it onto what lies below. At the
+  column's end it is cut back to the room's end (code review round 2), not to the card's height now, so the card keeps a
+  steady height there while its lines' heights change from picture to picture; cut back to its height now, it would follow
+  them on every picture for 3 s. Where it meets what lies below, it is still cut back to its height now, as on `main`.
+- **A card with "N more" open is not cut back at the column's end** (code review round 2). It shows its lines down to the
+  band, past the column's end, on purpose; only what lies below it (the band included) limits its held height. Cut back at
+  the column's end, its height followed its height now on every picture for as long as "N more" stayed open.
+- Checked with card "a" growing from 60 to 250 at 1 s above the 14-line card "b" in a 300 x 768 view: "b" stays at y 400
+  and shows 6 lines at once, drawn 163 tall (to the column's end at 563) until its held height shrinks at 4.0 s and 150
+  after, where it folded at 1.0 s and opened at 6 lines at 4.2 s before. The test that
+  pinned the fold (`test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines`) now pins this
+  (`test_a_card_whose_room_shrinks_at_the_column_s_end_gets_shorter_in_place`).
 
-Checked with two 300 x 768 views where card "a" grows from 60 to 250 at 1 s and the 14-line card "b" is below it: with only
-the column's end, "b" folds at 1.0 s and opens at 6 lines at 4.2 s; with an area from 540 to the band added, "b" stays open
-at 5 lines at once. Using the new rule at the column's end too would save a move there, but it changes an existing, tested
-rule of the layout item and is left for a separate change if the owner wants it.
+### The column hold never keeps a card past its column's end (code review round 1)
+
+The hold used to place a card in its held column at 4 lines even past the column's end (`force`). The room above now
+creates places `main` did not have, and the review found a card kept in its first column past its end, into the chat box
+allowance, then moved at 3 s: two moves. The decision: the hold never places a card past its column's end, on any path. A
+card that no longer fits in its column moves on at once, and that counts as its last change of column; it goes back to an
+earlier one, as before, only after it has fitted there for 3 s and 3 s after its last change. Since the search tries the
+card's own column before later ones, a card whose natural place is in a later column never fits in its own, so the hold now
+only ever keeps a card from going back too soon.
 
 ### "N more" above an area
 
@@ -206,6 +231,19 @@ tall at 4 lines.
     the column at x 376).
 13. **Everything else holds.** `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits 0, `tcw validate`
     reports no errors.
+14. **The column's end shortens a card in place** (code review round 1). Card "a" grows from 60 to 250 at 1 s above the
+    14-line card "b" in the 300 x 768 picture: "b" changes exactly at 0 s (14 lines) and 1.0 s (6 lines), and is drawn at
+    (8, 400), never folded: 163 tall (cut back to the column's end at 563) from 1.0 s to 4.0 s, 150 tall after (code review
+    round 2). With its lines 20 or 26 tall on alternate pictures, it is drawn 163 tall at every picture from 1.0 s to 4.0 s,
+    never past 563.
+15. **The column hold never keeps a card past its column's end** (code review round 1). In a 600 x 768 picture, "a" 198
+    tall and the 14-line "b"; from 0.5 s an area at (0, 360, 180 x 135) and a shop from x 300, 382 down to the band. "b" is
+    never drawn with its bottom past 563, never folded, dimmed or on an area, and moves once, at 0.5 s, to (216, 142).
+16. **The 8 u gap above what a card meets** (code review round 1). An area from 316 to the band in the 300 x 768 picture:
+    the 14-line card is placed at (8, 142) with 6 lines, 150 tall (7 lines would end at 312, past 308).
+17. **An open "N more" keeps its held height past the column's end** (code review round 2). A 28-line card with "N more" open,
+    alone in the 300 x 768 picture's column, reaches past 563 toward the band; with one line wrapping on every other picture,
+    its height changes at most once in 4 s.
 
 ## Risks
 

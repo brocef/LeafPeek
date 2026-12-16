@@ -161,6 +161,9 @@ Type steps and corners are `leafpeek.look`'s.
   under it; lines that still do not fit are not shown, and "Fewer ▴" stays. *Review round 2:* "N more" counts as open, and
   "Fewer ▴" is drawn and given room, only while the card has more lines than it shows closed at that place; a card whose
   lines have dropped since it was opened is drawn as a closed card, and opens again if its lines grow back.
+  *The mid-column line cap item, 2026-12-16:* the room above a keep-out area or item in the middle of the column also caps
+  the lines, never below 4 ("Each card in order"); above an area, an open "N more" shows no more lines than the card shows
+  closed.
 - **Width and height held**: both are measured each drawing, between the bounds. Each grows at once; each shrinks only
   after the content has been smaller for 3 seconds (parent's spec), so buttons do not jump while a value changes.
   Placement uses these held sizes, not the sizes of the moment (Steady places). *Review round 3:* a card's height is held
@@ -296,6 +299,15 @@ placed before it:
   Also from review round 1: a column too narrow for a card before the picture's right edge is never used for it (kept
   inside the picture, the card would be slid onto what the place was chosen to avoid), and a card that would still meet a
   keep-out area or another item where it is drawn is dimmed.
+  *The mid-column line cap item, 2026-12-16:* the room above something a card meets in its column counts as a place. A
+  card that meets a keep-out area or item whose top lies below its own is placed above it when its fewest lines (4, or all
+  it has) fit before 8 u above that thing or the column's end, whichever comes first going down, showing as many lines as
+  fit there; otherwise it moves on. Whether it fits is judged by its fewest-lines height, held like its other sizes (and
+  dropped while it is folded); how many lines it shows, by their heights now, so an area opening over the column makes the
+  card above it shorter in place. That room always ends at the column's end, with the column hold too. From that item's
+  code review round 1, the column's end follows the same rule: where nothing is in the way the room ends at the column's
+  end, so a card whose room shrinks there gets shorter in place, down to its fewest lines, rather than folding for 3 s. A
+  card that meets two things at once moves below the one that ends highest, not the first one listed. See that item's spec.
 - **Notices** take the first free place going down from under the dock, at the dock's left edge, then moving right
   the same way the cards' columns do. With no free place, they go to their first place under the dock and are dimmed
   (a notice can still be read at 0.4, and turns solid under the mouse).
@@ -321,6 +333,10 @@ clock):
 On top of that, **a card changes column at most once every 3 seconds**: a card that a growing neighbour pushed into
 the next column stays there until it has fitted back in the earlier one for 3 seconds. So a value that changes every
 picture can move a card at most once in 3 seconds, never back and forth each frame.
+*The mid-column line cap item's code review round 1, 2026-12-16:* the hold never keeps a card past its column's end. A
+card that no longer fits in its column before the end moves on at once; it still goes back to an earlier column only after
+it has fitted there for 3 seconds and 3 seconds after its last change of column. So it still never moves back and forth
+each frame, but a move back can be followed at once by a move on, where it used to be held past the column's end for 3 s.
 
 ### Dimming and the pointer
 
