@@ -1105,6 +1105,7 @@ class Layout:
             # Whether it has a free place open is whether the search found one; the column hold then chooses among places only
             # for the way the card is drawn, so that a card drawn folded for want of room keeps its title bar's column, and the
             # open places it is not drawn at never count as moves.
+            was_for_room = card.name in self._for_room
             for_room = self._fold_for_room(card, natural is not None, now)
             box = card
             if card.folded or for_room:
@@ -1117,6 +1118,11 @@ class Layout:
                 found = self._search(box, w, columns, current, sizes, obstacles, end_of, next_x, picture, now)
                 natural, went_back = found if found is not None else (None, False)
             # The column hold, for the card as it is drawn: open, folded by the player, or its title bar folded for want of room.
+            # On the picture where the card folds for want of room, or opens again, it takes its natural place, which counts as a
+            # move: the column it held in its other form says nothing about where its new form fits, and holding it there would
+            # put its title bar in the room a later card needs, folding that card too.
+            if for_room != was_for_room and natural is not None and card.name in self._columns:
+                self._columns[card.name] = [natural[0], now, None]
             choice = self._hold(card.name, natural, current, columns, box, w, sizes, obstacles, end_of, next_x, picture, now)
             if choice is None:  # no free place in the picture, even for its title bar: its first slot, dimmed
                 start = self._start(columns[current], w, sizes, obstacles)

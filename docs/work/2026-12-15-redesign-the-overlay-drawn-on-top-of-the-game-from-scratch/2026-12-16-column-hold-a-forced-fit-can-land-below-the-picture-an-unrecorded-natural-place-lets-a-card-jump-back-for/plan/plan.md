@@ -20,7 +20,7 @@ Note which tests pass on `main` (defect 2).
 
 - New: one test for each of criteria 1 to 4.
 - Changed: criterion 4 of the line cap item (drawn 180, then 170 at 4 s); the held open height test (272); the built-in
-  plugins test at 1366 x 768 and text size 1.5 (the long card opens at 7 s).
+  plugins test at 1366 x 768 and text size 1.5 (the long card opens at 7 s; back to 4 s in implement round 2).
 - Each new test is checked to fail with its change taken out, and on `main`.
 
 ## Step 4: Documentation Sync

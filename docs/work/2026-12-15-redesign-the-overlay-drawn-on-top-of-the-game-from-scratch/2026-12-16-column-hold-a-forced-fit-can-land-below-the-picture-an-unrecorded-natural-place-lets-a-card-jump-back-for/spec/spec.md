@@ -53,8 +53,13 @@ Each was checked with a test on a moving clock, before any change.
   columns with each picture.
 - When an area opens just below a card, the card is drawn down to 8 u above it for up to 3 s (a little empty space at its
   bottom), then shrinks to its lines. Before, it shrank at once.
-- A folded title bar waits 3 s before going back to an earlier column. At 1366 x 768 and text size 1.5 the Debugger's title
-  bar now keeps its column for 3 s after it folds, so the long plugin's card opens 3 s later there (7 s rather than 4 s).
+- A folded title bar waits 3 s before going back to an earlier column. On the picture where a card folds for want of room,
+  or opens again, it takes its natural place (review round 1): the column it held in its other form is not kept, so its
+  title bar never holds the room a later card would open in. At 1366 x 768 and text size 1.5 the long plugin's card opens at
+  3.5 s, as before, and stays open when the inventory and player shop open during play.
+- A card above whose held height is cut back to 8 u above what lies below keeps up to 16 px more of its column for 3 s, so a
+  later card can wait up to 3 s longer to open: at 1366 x 768 and text size 1.5, starting with the inventory and player shop
+  closed, the long plugin's card opens at 6.5 s rather than 3.5 s.
 
 ## Acceptance criteria
 
@@ -74,9 +79,9 @@ Each was checked with a test on a moving clock, before any change.
 
 ## Risks
 
-- More holding: a folded title bar can stay in a later column for 3 s while an earlier one has room, and so can keep a card
-  after it from opening there (the built-in plugins test at 1366 x 768 shows it). This is the same trade the open cards'
-  hold makes.
+- More holding: a folded title bar can stay in a later column for 3 s while an earlier one has room. This is the same trade
+  the open cards' hold makes. Holding it from the column it had open, on the picture where it folded, kept a later card
+  folded for 6 s each time the windows opened (review round 1); a change of form now takes the natural place.
 - The cut-back leaves up to 3 s of empty space at a card's bottom above an area. The column's end already does this.
 - Not changed: a card still moves back at once when its held column is before the column of the card above it, or no longer
   fits; the sweep's few remaining A-B-A moves within 3 s are those, mostly in the first half second, before areas settle.

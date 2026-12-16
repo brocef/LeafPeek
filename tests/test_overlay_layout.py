@@ -1222,9 +1222,9 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     round 1's decision); every text then lies on its surface, so a folded card draws its title bar alone. The long plugin's
     card is open at 1 s at 1280 x 720 and 1024 x 768, in the room above the inventory or beside it (the mid-column line cap
     item). At 1366 x 768 it is folded too at 1 s: the height it had before the areas settled is held, so it fits nowhere at
-    0.5 s and waits 3 s to unfold. The Debugger's title bar, folded for want of room, is then held in its column for 3 s (the
-    column-hold item) where it takes the room the long card would open in, so the long card fits open from 4 s and opens at
-    7 s. By then only the Debugger is folded at every size."""
+    0.5 s and waits 3 s to unfold (drawn first at 1 s here, it fits open from then). The Debugger's title bar takes its natural
+    place on the picture where it folds (the column-hold item's review round 1), so it never holds the room the long card opens
+    in. By 4 s the long card is open there as well, and only the Debugger is folded at every size."""
     column = WINDOWS.index(window)
     areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
     status_bar = areas["exp_text"][1]
@@ -1251,11 +1251,37 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     if text_size == 1.5:
         assert folded == ({"Debugger", "Long"} if window == (1366, 768) else {"Debugger"}), folded
         now[0] = 4.0
-        screen.now(picture=window)
-        now[0] = 7.0
         assert {name for name, surface in card_surfaces(screen.now(picture=window)).items() if surface.height == bar} == {"Debugger"}
     else:
         assert not folded, folded
+
+
+def test_the_long_card_stays_open_when_the_inventory_and_shop_open_during_play(tmp_path):
+    """The column-hold item's review round 1: at 1366 x 768 and 150% text size, with the inventory and player shop closed, the
+    Debugger is open at the top of the third column and the long plugin's card below it. When both windows open at 10 s the
+    Debugger has no free place open and folds at 10.5 s (once the areas count). On that picture its title bar takes its natural
+    place, in the first column, and the long card moves once, up its column, and stays open. Holding the title bar in the
+    column the Debugger had while open put it in the long card's room, which folded the long card from 10.5 s to 16.5 s."""
+    window = (1366, 768)
+    areas = {name: list(at[0]) for name, at in SPEC_AREAS.items() if at[0] is not None}
+    closed = {name: at for name, at in areas.items() if name not in ("inventory", "player_shop")}
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=areas["exp_text"][1], settings={"text_size": 1.5})
+    bar = Sizes(1, 1.5).bar
+    moves, last = {}, {}
+    for step in range(201):
+        now[0] = step / 10
+        screen.view.update(areas=areas if now[0] >= 10 else closed, minimap_right=MINIMAP_RIGHT,
+                           notices=[{"text": "The game's window is partly covered", "tone": "warning"}, {"text": "Saved a picture", "tone": "info"}])
+        cards = card_surfaces(screen.now(picture=window))
+        if now[0] >= 7:  # open since the start's held heights let it fit (6.5 s)
+            assert cards["Long"].height > bar, now[0]
+        if now[0] >= 10:
+            for name, surface in cards.items():
+                rect = rect_of(surface)
+                if name in last and (rect.x, rect.y) != last[name]:
+                    moves.setdefault(name, []).append((pytest.approx(now[0]), rect.x, rect.y))
+        last = {name: (rect_of(surface).x, rect_of(surface).y) for name, surface in cards.items()}
+    assert moves == {"Debugger": [(10.5, 8, 531.5)], "Long": [(10.5, 556, 398)]}, moves
 
 
 def test_the_column_hold_adds_no_move_when_the_windows_first_settle(tmp_path):

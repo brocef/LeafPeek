@@ -31,7 +31,9 @@ defect 2 test passes, as expected). Taking out the 8 u cut-back fails the two te
 - `test_a_held_open_height_never_carries_a_card_closed_again_onto_what_lies_below`: 272 rather than 270.
 - `test_with_every_built_in_plugin_on_nothing_covers_what_is_read` at 1366 x 768, text size 1.5: the Debugger's title bar
   keeps its column for 3 s after it folds (1 s to 4 s), taking the room the long card would open in, so the long card opens
-  at 7 s rather than 4 s. The test now draws at 4 s and checks at 7 s.
+  at 7 s rather than 4 s. The test now draws at 4 s and checks at 7 s. (Corrected in review round 1: drawn every 0.1 s, the
+  title bar is held from 0.5 s to 3.5 s and the long card opens at 6.5 s; the test checks only at 7 s. Round 2 removes the
+  delay.)
 
 ## Sweep
 
