@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import json
 import os
 import re
 import stat
@@ -810,3 +811,15 @@ def test_names_that_share_a_list_are_written_so_the_file_reads_back(tmp_path):
     found, why = settings.parse(file.path.read_bytes())
     assert why == ""
     assert {k: found[k] for k in "abc"} == {"a": [1], "b": [[1], [1]], "c": [[1], [1]]}
+
+
+def test_a_setting_s_declaration_as_a_display_reads_it():
+    """The view's additions, step 2: exactly seven keys, written as JSON; `local` is not sent."""
+    for setting in settings.core_declarations()[0]:
+        declaration = settings.declaration(setting)
+        assert list(declaration) == ["name", "type", "default", "description", "minimum", "maximum", "restart"]
+        json.dumps(declaration, allow_nan=False)
+    delay = settings.core_setting("capture_delay")
+    assert settings.declaration(delay) == {"name": "capture_delay", "type": "integer", "default": 0, "description": delay.description,
+                                           "minimum": 0, "maximum": 30, "restart": False}
+    assert settings.declaration(settings.core_setting("data_folder"))["minimum"] is None
