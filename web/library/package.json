@@ -9,7 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./look.css": "./look/look.css",
+    "./look.json": "./look/look.json",
+    "./mark.svg": "./look/mark.svg"
   },
   "files": [
     "dist",

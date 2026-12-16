@@ -1,0 +1,70 @@
+{
+  "about": "LeafPeek's look, for the overlay and the web pages (docs/look.md). After a change, run python -m leafpeek.look.build.",
+  "themes": {
+    "dark": {
+      "colours": {
+        "canopy": {"hex": "#17211E", "use": "the surface"},
+        "understory": {"hex": "#1F2C28", "use": "a raised surface"},
+        "bark": {"hex": "#34463F", "use": "borders and dividers"},
+        "vellum": {"hex": "#ECE7D8", "use": "main text"},
+        "lichen": {"hex": "#A8B3A5", "use": "secondary text"},
+        "moss": {"hex": "#6E7C72", "use": "faint text, at caption size or larger"},
+        "lantern": {"hex": "#9FB7FF", "use": "the accent: what can be clicked, what is chosen, the player's own"},
+        "loam": {"hex": "#121A17", "use": "the web app's ground under its cards; text fields and tiles"}
+      },
+      "tones": {
+        "good": {"colour": "#7FD68A", "mark": "✓", "price_mark": "▼", "chip_text": "canopy", "means": "read well; a good deal"},
+        "bad": {"colour": "#FF7A66", "mark": "✕", "price_mark": "▲", "chip_text": "canopy", "means": "failed; a bad deal; a problem"},
+        "warning": {"colour": "#F2C14E", "mark": "!", "chip_text": "canopy", "means": "needs attention but works"},
+        "unknown": {"colour": "#97A09A", "mark": "?", "chip_text": "canopy", "means": "not read, not known"},
+        "remembered": {"colour": "#C9A6F5", "shows_age": true, "chip_text": "canopy", "means": "shown from memory, not read now"},
+        "info": {"colour": "lantern", "chip_text": "canopy", "means": "neutral news; the player's own"},
+        "neutral": {"colour": "vellum", "chip_fill": "lichen", "chip_text": "canopy", "means": "the default"}
+      },
+      "strengths": {
+        "good": {"1": {"fill": "#3E6A47", "text": "vellum"}, "2": {"fill": "#5EA56A", "text": "canopy"}},
+        "bad": {"1": {"fill": "#7A4038", "text": "vellum"}, "2": {"fill": "#C56F61", "text": "canopy"}}
+      },
+      "with_opacity": {
+        "glass": {"colour": "canopy", "opacity": 0.9, "use": "overlay surfaces"},
+        "line-soft": {"colour": "bark", "opacity": 0.55, "use": "table row lines on the web"},
+        "chip-ring": {"colour": "canopy", "opacity": 0.55, "use": "the 1-pixel ring round a chip on the game"},
+        "danger-edge": {"colour": "bad", "opacity": 0.45, "use": "the border of Shut down"},
+        "band": {"colour": "lantern", "opacity": 0.22, "use": "a chart's usual range"}
+      }
+    }
+  },
+  "faces": {
+    "system": {"web": "system-ui, -apple-system, \"Segoe UI\", sans-serif", "mac": "the system font, with monospaced digits", "windows": "Segoe UI"},
+    "mono": {"web": "ui-monospace, \"SF Mono\", Consolas, monospace", "mac": "the monospaced system font", "windows": "Consolas"}
+  },
+  "steps": {
+    "caption": {"face": "system", "weight": 500, "overlay": {"size": 10, "line": 14}, "web": {"size": 12, "line": 1.45, "tracking": 0}, "use": "ages, units, hints"},
+    "small": {"face": "system", "weight": 400, "overlay": {"size": 11, "line": 14}, "web": {"size": 13, "line": 1.45, "tracking": 0}, "use": "setting notes, states, notices' second line"},
+    "body": {"face": "system", "weight": 400, "overlay": {"size": 12, "line": 16}, "web": {"size": 14, "line": 1.45, "tracking": 0}, "use": "rows, cells"},
+    "label": {"face": "system", "weight": 600, "overlay": {"size": 12, "line": 16}, "web": {"size": 14, "line": 1, "tracking": 0}, "use": "buttons, card titles"},
+    "chip": {"face": "system", "weight": 650, "overlay": {"size": 11, "line": 15}, "web": {"size": 12, "line": 1, "tracking": 0}, "use": "chips on the game and in tables"},
+    "title": {"face": "system", "weight": 650, "overlay": {"size": 14, "line": 18}, "web": {"size": 18, "line": 1.45, "tracking": 0}, "use": "window titles, sections"},
+    "figure": {"face": "system", "weight": 650, "overlay": {"size": 18, "line": 22}, "web": {"size": 28, "line": 1.15, "tracking": -0.015}, "use": "one big number"},
+    "display": {"face": "system", "weight": 700, "overlay": null, "web": {"size": 30, "line": 1.1, "tracking": -0.02}, "use": "a page's main heading"},
+    "mono": {"face": "mono", "weight": 400, "overlay": {"size": 11.5, "line": 15}, "web": {"size": 13, "line": 1.45, "tracking": 0}, "use": "old rows, raw identifiers"}
+  },
+  "spacing": [2, 4, 6, 8, 12, 16, 24, 32],
+  "corners": {
+    "surface": {"large": 10, "small": 2, "css": "leaf", "use": "panels, windows, cards"},
+    "button": {"large": 6, "small": 2, "css": "leaf-btn", "use": "buttons and inputs"},
+    "chip": {"large": 5, "small": 1, "css": "leaf-chip", "use": "chips"},
+    "mark": {"large": 9, "small": 1, "css": "leaf-mark", "use": "the leaf mark's 14-pixel leaf"}
+  },
+  "sizes": {
+    "border": {"value": 1, "css": "border", "use": "every border, in bark"},
+    "outline-1": {"value": 1, "css": "outline-1", "use": "a thin outline drawn on the game"},
+    "outline-2": {"value": 2, "css": "outline-2", "use": "a thick outline drawn on the game"},
+    "focus-width": {"value": 2, "css": "focus-width", "use": "the focus ring"},
+    "focus-offset": {"value": 2, "css": "focus-offset", "use": "the focus ring's gap"},
+    "hit-target": {"value": 20, "css": null, "use": "the smallest thing to click on the overlay, whatever the text size"}
+  },
+  "opacities": {
+    "dimmed": {"value": 0.4, "use": "a card over a keep-out area"}
+  }
+}

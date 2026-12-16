@@ -19,7 +19,7 @@ PANELS = LIBRARY / "src" / "read" / "panels.json"
 WORKSPACES = ["web/library", "web/local-app", "web/next-check"]
 LOCK_FILES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
 IGNORED = ["node_modules/x", "web/library/node_modules/x", "web/library/dist/x", "web/next-check/.next/x", "web/next-check/next-env.d.ts"]
-EXPORTS = {".", "./styles.css"}
+EXPORTS = {".", "./styles.css", "./look.css", "./look.json", "./mark.svg"}
 # The panels in the order the Overview lists them (the parent spec's "What is read").
 PANEL_ORDER = ["status_bar", "minimap", "gain_messages", "inventory", "shop", "player_shop", "descriptions"]
 HEX_COLOUR = re.compile(r"#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{3})\b")
@@ -57,6 +57,12 @@ def test_the_library_keeps_react_as_a_peer():
         assert name in package["peerDependencies"]
         assert name not in package.get("dependencies", {})
     assert set(package["exports"]) == EXPORTS
+
+
+def test_the_library_s_look_copies_are_current():
+    """The copies `python -m leafpeek.look.build` writes for the library are leafpeek/look's files, byte for byte."""
+    for name in ("look.css", "look.json", "mark.svg"):
+        assert (LIBRARY / "look" / name).read_bytes() == (REPOSITORY / "leafpeek" / "look" / name).read_bytes(), name
 
 
 def _web_files() -> list[Path]:
