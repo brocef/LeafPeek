@@ -1,7 +1,7 @@
 tcw-version: 4.4.0
 title: 'The view''s additions for the web app: how reading goes, the settings'' declarations
   with choices, each plugin''s settings and own page, and why a message was refused'
-stage: plan
+stage: implement
 priority: medium
 effort: medium
 complexity: medium
