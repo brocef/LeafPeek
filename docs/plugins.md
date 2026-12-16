@@ -413,11 +413,16 @@ without a `type` (`{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"butto
 shapes `box` and `text` (`{"shape": "text", "x": 5, "y": 6, "text": "+8%", "colour": "#d00000", "size": 12, "right": false,
 "background": "#ffffff"}`). LeafPeek turns them into a `row`, an `outline` and a `label`.
 
-**The host checks every drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
+**The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line
 that is not JSON. The plugin's last good drawing stays, and its problem line, on the overlay and the web page, says why by
 place, never quoting what the plugin sent: `Kill Counter's drawing was refused: panel 2, table, row 14, cell 3: a price below
 0 (LeafPeek 0.2.0)`, or `… refused: the drawing was too long (…)`, or `… refused: the drawing was not readable (…)`. Places
 are counted from 1 (`panel 2` is the second entry). The reason stays until a drawing is accepted or the plugin is started
 again; the core's log says it once each time a plugin goes from an accepted drawing to a refused one. A plugin newer than the
-LeafPeek running it can read `hello`'s `leafpeek` and leave out what that version does not know.
+LeafPeek running it can read `hello`'s `leafpeek` and leave out what that version does not know. The host reads what a plugin
+writes as soon as it arrives, and checks at most two of its drawings each time it steps (several times a second). A drawing
+that a newer one replaced before it was checked is dropped unchecked: it is never shown and never refused, so the last good
+drawing is the last good one that was checked. A line that is too long or not readable is still refused at once, and does
+not drop a drawing waiting to be checked. That refusal is cleared soon after if the drawing sent before the line is then
+checked and accepted, so a plugin that sends a good drawing and then a garbled line may show the good drawing and no problem.

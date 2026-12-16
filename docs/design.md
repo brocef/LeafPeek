@@ -1558,6 +1558,18 @@ cases in `tests/ui_parts/` hold both sides to one reading. Long tables are paged
 another page), so the view holds only what is shown; an `input` message carries what a player typed; `hello` tells a
 plugin LeafPeek's version. The limits were measured so a drawing at all of them stays under the 1 MB message limit.
 
+**Reading a plugin's output** (decided 2026-12-16, after the combined review of UI parts and the overlay canvases). The host
+reads each line a plugin writes as it arrives, with no pause after it, and checks drawings on a thread of its own. A `draw`
+waits in a box of one place, and a newer one replaces it unchecked, so a plugin's newest drawing never waits behind older
+ones; a `collect` is always handled, in order, and a line that is too long or not readable is refused at once. The work
+stays bounded by the host's steps instead of by sleeping: between two steps a run reads at most 1,000 lines, and stops once it has
+read 1 MB (one whole line may take it to just under 2 MB; the rest of a line that is too long is read to its end and
+dropped, and that reading counts in both the bytes and the time), and checks at most two drawings (a click's step brings two), and a step renews those limits only if the run's reading and
+checking since the last renewal took at most a fifth of the time since then, on the host's own clock. That keeps a plugin
+that writes without end to about a fifth of a core, as the pause did, however fast the host steps and however slow the
+machine. The pause it replaces (four times as long as each line took, at least 20 ms) also held back plugins that were not
+flooding at all, so replies piled up in the pipe behind stale ones.
+
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws below the description what it would
 cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean
@@ -1604,8 +1616,8 @@ result into `<data folder>/tasks/<task>/discarded/`, where it is never counted a
 `discard` line to `tasks/events.jsonl`, and answers `collected` with `status` `discarded`, `refused` or `failed`. LeafPeek never
 deletes a result. The host moves it, not the plugin, since the host is the only writer of results and of the events file and
 alone knows which results are still being written; and it does so on a thread of its own, one at a time, as for a report,
-since the host's reading thread sleeps four times as long as each message took, and a move retried on a Windows lock would
-stall the plugin near the time after which it is ended as hung. While a discard of a task is being done, a capture or
+so that a move retried on a Windows lock does not stop the host reading the plugin, which would stall the plugin near the
+time after which it is ended as hung. While a discard of a task is being done, a capture or
 recording of that task is refused, and a discard is refused while any result of its task is being written, so that no
 result is saved during the move and the count a `complete` line reports is never one a failed move made false (decided
 2026-12-14). A minimum length for recordings was not built: Discard covers
@@ -2438,3 +2450,9 @@ LeafPeek server's item. An adversarial spec review on 2026-12-08, then two Codex
   screen's scale, rather than guessed from the picture's size; any other share shows a warning (12.8).
 - Pairing an overlay is bound to a secret only the overlay holds, so a code seen or guessed gets no token.
 - Every plugin's data is kept per player on a server; pooling the Market Analyzer's scans is a later item.
+
+**Combined review of UI parts and the overlay canvases (2026-12-15)**, and the plugin output item's spec review
+(2026-12-16):
+
+- The host reads a plugin's output as it arrives instead of pausing after each line, keeps only the newest unchecked
+  drawing, and limits reading and checking by its own steps and a fifth of its time (12.5, "Reading a plugin's output").

@@ -181,9 +181,9 @@ def test_the_refused_cases_cover_the_number_bounds_and_surrogates():
     assert "9007199254740992" in text and "1e400" in text and "1" + "0" * 400 in text and "\\udc00" in text and "\\ud800" in text
 
 
-def _plugin_folder(tmp_path, drawings):
+def _plugin_folder(tmp_path, drawings, every_message=True):
     """A plugin, written as plain JSON (as a plugin in another language would be), that sends the drawing named in its `mode`
-    file after each message from the host."""
+    file after each message from the host; with `every_message` false, only when the mode differs from the one it last sent."""
     folder = tmp_path / "plugins" / "author"
     folder.mkdir(parents=True)
     (folder / "plugin.yaml").write_text("title: Author's Plugin\ncommand: [python, main.py]\n", encoding="utf-8")
@@ -192,10 +192,14 @@ def _plugin_folder(tmp_path, drawings):
     (folder / "main.py").write_text(
         "import json, pathlib, sys\n"
         "drawings = json.loads(pathlib.Path('drawings.json').read_text(encoding='utf-8'))\n"
+        "last = None\n"
         "for line in sys.stdin:\n"
         "    if json.loads(line)['type'] == 'goodbye':\n"
         "        break\n"
         "    mode = pathlib.Path('mode').read_text(encoding='utf-8')\n"
+        f"    if mode == last and not {every_message}:\n"
+        "        continue\n"
+        "    last = mode\n"
         "    print(drawings[mode] if isinstance(drawings[mode], str) else json.dumps(drawings[mode]), flush=True)\n", encoding="utf-8")
     return folder
 
@@ -249,12 +253,20 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
 
 
 def _taker():
-    """A plugin's run as far as taking its messages goes: the code that turns each line it writes into its drawing or its refusal
-    (`_Process._take`), without a program behind it."""
+    """A plugin's run as far as reading its lines and checking its drawings goes: the code that turns each line it writes into its
+    drawing or its refusal (`_Process._read_line` and `_check_once`), without a program behind it."""
     run = object.__new__(bridge._Process)
-    run._name, run._title, run.refused, run.drawing = "author", "Author's Plugin", "", bridge.Drawing()
+    run._name, run._title = "author", "Author's Plugin"
     run._on_collect = lambda message: None
+    run._fresh_state()
     return run
+
+
+def _take(run, line, now):
+    """One line as the plugin wrote it, read and, if it is a drawing, checked at once, after a step at `now`."""
+    run.stepped(now)
+    run._read_line(line)
+    run._check_once()
 
 
 def test_every_refused_case_is_the_plugin_s_problem_never_quoting():
@@ -264,14 +276,47 @@ def test_every_refused_case_is_the_plugin_s_problem_never_quoting():
     test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once."""
     run = _taker()
     fine = ({"type": "notice", "text": "fine"},)
-    for case in REFUSED:
+    for number, case in enumerate(REFUSED):
         with pytest.raises(bridge.Wrong) as refused:
             bridge.Drawing.of(case["message"])
-        run._take(json.dumps({"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}).encode())
+        _take(run, json.dumps({"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}).encode(), 1000.0 * number)
         assert run.refused == "" and run.drawing.panel == fine
-        run._take(json.dumps(case["message"]).encode())
+        _take(run, json.dumps(case["message"]).encode(), 1000.0 * number + 500)
         assert run.refused == f"Author's Plugin's drawing was refused: {refused.value} (LeafPeek {leafpeek.__version__})", case["name"]
         assert case["marker"] not in run.refused and run.drawing.panel == fine, case["name"]
+
+
+SLICES = 4  # the cases are sent in this many runs, so that no one test takes long
+
+
+@pytest.mark.parametrize("part", range(SLICES))
+def test_every_refused_case_from_a_running_plugin(tmp_path, part):
+    """Criterion 3 of the plugin output item: each case of refused.json, sent by a running plugin that writes only when its mode
+    changes, becomes its problem with the place, never holding the case's marker, and the last good drawing stays. A good drawing
+    goes between two cases only when they would be refused with the same text, which would otherwise show no change."""
+    fine = ({"type": "notice", "text": "fine"},)
+    drawings = {"good": {"type": "draw", "shapes": [], "panel": list(fine)}}
+    expected = []
+    cases = REFUSED[part::SLICES]
+    for number, case in enumerate(cases):
+        with pytest.raises(bridge.Wrong) as refused:
+            bridge.Drawing.of(case["message"])
+        drawings[f"case {number}"] = case["message"]
+        expected.append(f"Author's Plugin's drawing was refused: {refused.value} (LeafPeek {leafpeek.__version__})")
+    folder = _plugin_folder(tmp_path, drawings, every_message=False)
+    plugins = bridge.Plugins([bridge.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe)
+    author = plugins.all[0]
+    try:
+        _until(plugins, lambda: author.drawing.panel == fine)
+        for number, case in enumerate(cases):
+            if number and expected[number] == expected[number - 1]:
+                _mode(folder, "good")
+                _until(plugins, lambda: not author.shown_problem, why=lambda: case["name"])
+            _mode(folder, f"case {number}")
+            _until(plugins, lambda: author.shown_problem == expected[number], 5, why=lambda: f"{case['name']}: {author.shown_problem}")
+            assert case["marker"] not in author.shown_problem and author.drawing.panel == fine, case["name"]
+    finally:
+        plugins.close()
 
 
 # --------------------------------------------------------------------------------------------- criteria 4 and 6, and hello
