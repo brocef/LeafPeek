@@ -272,7 +272,7 @@ class LevelAndExp(GroupCheck):
     def complete(self, old: dict, read: dict) -> dict | None:
         """The level can have a digit that was never seen, or the mouse pointer on it. How much EXP it needs then tells whether it is still the same:
         each level needs more than the one before (10% at levels 41 to 43). Two level-ups while it cannot be read can count as one, until it is read again."""
-        if "level" in read or len(read) < len(self.values) - 1 or read["exp_percent"] < EXACT:
+        if old is None or "level" in read or len(read) < len(self.values) - 1 or read["exp_percent"] < EXACT:
             return None
         if not old["exp"] or not old["exp_percent"]:  # just after a level-up that was read
             return {**read, "level": old["level"]}
@@ -295,9 +295,13 @@ class LevelAndExp(GroupCheck):
         return "confirm" if later["exp"] >= held["exp"] else "back"
 
     def identity_signal(self, old: dict, new: dict) -> bool:
+        if None in (new["level"], new["exp"], new["exp_percent"]):
+            return False
         return new["level"] < old["level"]
 
-    def continuity(self, old: dict, new: dict) -> bool:
+    def continuity(self, old: dict, new: dict) -> bool | None:
+        if None in (new["level"], new["exp"], new["exp_percent"]):
+            return None
         return new["level"] == old["level"] and new["exp"] >= old["exp"]
 
 

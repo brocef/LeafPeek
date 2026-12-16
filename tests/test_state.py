@@ -387,6 +387,49 @@ def test_built_in_values_are_announced_before_those_of_other_extensions():
     assert list(changes(p.see(**{"x.patch": 1}))[-1][1]) == ["x.patch"]
 
 
+def pair_extension(asked):
+    """A group of two values, x.a and x.b, whose completion rule leaves x.b unknown. Its identity rule records what it is given."""
+    class Pair(Reader):
+        name, panel, area, produces = "x.pair", "status_bar", "level", ("x.a", "x.b")
+
+        def read(self, area):
+            return {}
+
+    class Unknown(GroupCheck):
+        values = ("x.a", "x.b")
+
+        def agrees(self, values):
+            return True
+
+        def complete(self, old, read):
+            return {**read, "x.b": None}
+
+        def identity_signal(self, old, new):
+            asked.append(dict(new))
+            return False
+
+    return Extension("x", readers=[Pair()], checks=[Unknown()])
+
+
+def test_a_group_can_be_accepted_with_a_value_not_known():
+    p = Player()
+    p.state = GameState([EXTENSION, pair_extension([])])
+    p.values["x.a"] = 1
+    event, = [e for e in p.see() if e.kind == "value_changed" and "x.a" in e.data["new"]]
+    assert event.data["first"] and dict(event.data["new"]) == {"x.a": 1, "x.b": None}
+    assert "x.a" in p.state.snapshot() and "x.b" not in p.state.snapshot()
+
+
+def test_identity_rules_get_none_for_a_value_not_read():
+    asked = []
+    p = Player()
+    p.state = GameState([EXTENSION, pair_extension(asked)])
+    p.values["x.a"] = 1
+    p.see()
+    p.see(character_name=None, **{"x.a": 2})  # with the name read and the same, no identity rule is asked
+    assert asked[-1] == {"x.a": 2, "x.b": None}
+
+
 def test_a_value_that_two_extensions_read_is_announced_once():
     p = Player()
     p.state = GameState([EXTENSION, patch_extension(), patch_extension()])
