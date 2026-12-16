@@ -97,7 +97,8 @@ def test_files_are_made_with_the_defaults(tmp_path):
             if line and not line.startswith("#"):
                 assert lines[at - 1].startswith("# ") and "default:" in lines[at - 1]
     lines = settings_file(tmp_path, "core").read_text(encoding="utf-8").splitlines()
-    assert "double quotes" in lines[lines.index("data_folder: ''") - 1]
+    comment = lines[lines.index("data_folder: ''") - 1]
+    assert "On Windows, write it with / between folders." in comment and "double quotes" not in comment
     for name, value in (("log_file_kb", 1024), ("log_files_kept", 3)):  # the logs item's two settings
         assert "applies when LeafPeek next starts" in lines[lines.index(f"{name}: {value}") - 1]
 

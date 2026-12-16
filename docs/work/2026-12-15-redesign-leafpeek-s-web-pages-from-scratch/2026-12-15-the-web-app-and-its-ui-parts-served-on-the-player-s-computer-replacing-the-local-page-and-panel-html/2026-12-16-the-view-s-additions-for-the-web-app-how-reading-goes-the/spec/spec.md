@@ -10,6 +10,10 @@ what it delivers and which files it touches. Nothing the parent settled is reope
 Claims not checked in the code are marked **(assumption)**. Code was read on `main` at commit `b46be869`, after the
 run-by-default item (this child's blocker) merged.
 
+Edited at the implement stage (2026-12-16), as the orchestrator's comments on the spec and the plan asked: brief
+capture failures are handled here ("When it changes", criteria 4, 20 and 21); the non-goal and the risk that said otherwise
+are gone.
+
 ## Capability changes
 
 | Capability | Change |
@@ -61,9 +65,6 @@ What the code does today, for what this child fixes:
 These are close enough to drift in, so they are named:
 
 - **Drawing any of this on the page.** Child 3 builds the app that reads these keys. `PAGE` in `web_page.py` does not change.
-- **A grace period for brief capture failures.** A single `timed_out` or `failed` observation makes `reading.state`
-  `no_picture` at once, as the parent's plan (Decision 6) says. The engine's own notice waits 3 seconds (`loop.py:240-250`);
-  see "Risks".
 - **Clearing `picture`.** The overlay keeps using the last picture's size (`leafpeek/tools/overlay.py:35`,
   `leafpeek/host/screen.py:364`). `reading` is added beside it.
 - **`choices` in a plugin's declarations, or a label field.** Both would change the plugin protocol (parent's non-goals).
@@ -93,14 +94,25 @@ and `picture` (`loop.py:185-187`). An observation whose handling raises leaves `
 
 - Before any observation: `waiting`, `None`, `None`.
 - After an observation with a picture: `reading`, `None`, and `per_second` as below.
-- After one without: `no_picture`, that observation's `reason`, `None`. Every input the host uses gives a reason with no
-  picture (`leafpeek/engine/inputs.py:106`, `:110`, `:153`, `:204`), so `reason` is `None` here only for an input that
-  breaks that rule.
+- After a **brief failure** (an observation without a picture whose reason is `timed_out` or `failed`) before the engine's
+  own notice is due: `reading` is left exactly as it was. The run of pictures goes on and `per_second` keeps its value; a
+  state of `waiting` stays `waiting`.
+- After a brief failure once the notice is due: `no_picture`, its reason, `None`. The run ends.
+- After any other observation without a picture (`window_gone`, `minimized`, `off_screen`, `permission_missing`,
+  `stream_lost`, or no reason at all): `no_picture`, that observation's `reason`, `None`, at once. The run ends. Every input
+  the host uses gives a reason with no picture (`leafpeek/engine/inputs.py:106`, `:110`, `:153`, `:204`), so `reason` is
+  `None` here only for an input that breaks that rule.
+
+**Brief failures and the engine's notice.** The engine says "No pictures of the game are arriving…" (`_explain` in
+`loop.py`) once brief failures have gone on for `FAILING` (3 seconds), counted from the first brief failure since the last
+picture or the last observation of another kind. `reading` uses the same two reasons (one named set, `BRIEF`, in `loop.py`),
+the same clock (`_failing`) and the same constant, so the observation that makes the notice is the one that turns `reading`
+to `no_picture`, and a page never shows "no picture" for a single slow capture.
 
 **`per_second`**, on the frame input's clock (each observation's `time`, never the computer's clock):
 
-- A **run** of pictures starts with the first picture after the start or after an observation without a picture. An
-  observation without a picture ends the run.
+- A **run** of pictures starts with the first picture after the start or after an observation that ended the previous run.
+  An observation without a picture ends the run, except a brief failure before the notice is due (above).
 - At each picture, at time `t`: `count` is the number of pictures of this run whose time is above `t − 5` and at most `t`
   (this one included). `per_second` is `(count + 2) // 5`, the count over 5 seconds rounded to the nearest whole number.
 - It is `None` while `t − (the run's first picture's time)` is below 5.
@@ -222,9 +234,10 @@ Each names the parent's criterion it makes exact. "Pictures at N a second" means
    for the picture at 5.0 and every later one up to 10.0. `state` is `reading` and `reason` `None` throughout.
 3. With pictures at 10 a second, `per_second` is `10` at time 6.0. After a picture at time 0 and then exactly 13 pictures
    whose times lie in (1, 6], the last at 6.0, that last picture gives `3`; with 12 such pictures, `2`; with 2, `0`.
-4. After an observation without a picture with reason `window_gone`: `no_picture`, `CaptureReason.WINDOW_GONE`, `None`. The
-   same for each of the seven reasons. A picture after it gives `reading` with `per_second` `None` until 5 seconds after that
-   picture.
+4. As the first observation, each of the five reasons that are not brief (`window_gone`, `minimized`, `off_screen`,
+   `permission_missing`, `stream_lost`) gives `no_picture`, that reason, `None`. After pictures at 4 a second up to 6.0, each
+   of those five gives the same at 6.1. A picture after it gives `reading` with `per_second` `None` until 5 seconds after
+   that picture.
 5. `host.view()["reading"]` is `{"state": …, "reason": …, "per_second": …}` with `reason` as text (`"window_gone"`) or
    `null`, and `json.dumps(view, allow_nan=False)` works.
 6. Two `json.dumps(host.view())` taken with no observation handled between them are equal. At pictures at 4 a second,
@@ -274,13 +287,19 @@ Each names the parent's criterion it makes exact. "Pictures at N a second" means
     view carries these.
 19. `.venv/bin/pytest`, `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate` pass.
 
+**Brief failures (added by the orchestrator's comment on the spec)**
+
+20. **A brief failure inside a run.** With pictures at 4 a second from 0 to 6.0, then a `timed_out` observation at 6.1:
+    `reading` equals what it was after 6.0 (`reading`, `None`, `4`). A picture at 6.25 then gives `per_second` `4`, not
+    `None`. Then `failed` observations at 6.5 and at `6.5 + FAILING - 0.25` leave `reading` unchanged. A `failed` at
+    `6.5 + FAILING` gives `no_picture`, `CaptureReason.FAILED`, `None`, and is the same observation whose events hold the
+    engine's notice ("No pictures of the game are arriving"). A picture after it starts a new run: `per_second` `None` for 5
+    seconds. The test reads `FAILING` from `leafpeek.engine.loop`, so it follows the constant.
+21. **A brief failure before any picture.** A new engine given `timed_out` at 0 and at `FAILING - 0.25` stays `waiting`; at
+    `FAILING` it gives `no_picture`, `CaptureReason.TIMED_OUT`, `None`.
+
 ## Risks
 
-- **A brief capture failure shows as "no picture".** One `timed_out` or `failed` observation (`inputs.py:110`) sets
-  `no_picture` until the next picture, and ends the run, so `per_second` is `null` for the next 5 seconds. On the Mac a
-  `timed_out` already means a second with no picture (`grab(window, 1.0)`, `inputs.py:108`), so it is rare **(assumption**:
-  not measured in play**)**. If child 3's page flickers, a grace period like `_explain`'s 3 seconds can be added later without
-  changing the view's shape.
 - **A failure in every picture stays "waiting".** If handling every picture raises, `reading` never leaves `waiting`; the
   engine's own report says why in `notices` (`loop.py:262-266`). Accepted: "reading" would be false then.
 - **Two meanings of "reading".** The taxonomy's **reading** is one reader's result; the view's `reading` is how reading goes.

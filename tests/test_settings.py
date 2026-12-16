@@ -188,7 +188,16 @@ def test_the_core_s_file_warns_about_windows_paths_and_says_what_applies_later()
     every = list(core().values())
     text = settings.render("LeafPeek", every, {s.name: s.default for s in every}, {})
     comment = text.splitlines()[text.splitlines().index("data_folder: ''") - 1]
-    assert "double quotes" in comment and "applies when LeafPeek next starts" in comment and "default: empty" in comment
+    assert "On Windows, write it with / between folders." in comment and "double quotes" not in comment
+    assert "applies when LeafPeek next starts" in comment and "default: empty" in comment
+
+
+def test_the_data_folder_s_advice_holds_in_a_file_and_on_a_page():
+    """The view's additions, criterion 17: the advice is about folders, not about YAML's quotes."""
+    description = settings.core_setting("data_folder").description
+    assert description == ("Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves. "
+                           "On Windows, write it with / between folders.")
+    assert "double quotes" not in description and "single quotes" not in description
 
 
 @pytest.mark.parametrize("data", ["﻿shown_rows: 3\r\nenabled: false\r\n".encode(), b"shown_rows: 3\nenabled: false\n", b"shown_rows: 3\renabled: false\r"])
