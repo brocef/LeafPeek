@@ -328,3 +328,13 @@ def test_the_share_stops_cleanly_when_asked_to_stop(tmp_path):
     finally:
         share.end_all()
         share.wait(10)
+
+
+def test_a_second_share_on_the_same_port_is_refused():
+    """The port-checks item, criterion 6: on Windows SO_REUSEADDR would let a second share take the port without a word."""
+    first = Share(port=0)
+    try:
+        with pytest.raises(OSError):
+            Share(port=first.server.server_port).server.server_close()
+    finally:
+        first.server.server_close()

@@ -7,7 +7,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-from leafpeek import look, platform
+from leafpeek import look
 from leafpeek.host.host import Host
 from leafpeek.host.quiet_server import QuietServer
 
@@ -111,21 +111,10 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(400)
 
 
-class _PageServer(QuietServer):
-    """On Windows, `SO_REUSEADDR` would let a second program bind a port another is already listening on, so that two LeafPeeks
-    would share it without a word: there the port is taken for this server alone (`platform.bind_alone`)."""
-
-    allow_reuse_address = platform.reuse_closing_ports()
-
-    def server_bind(self) -> None:
-        platform.bind_alone(self.socket)
-        super().server_bind()
-
-
 def listen(port: int) -> ThreadingHTTPServer:
     """A server bound to `port` on this computer, which answers nothing until `start`. Raises `OSError` when the port cannot be
     used, so that a command can say so before anything else starts."""
-    return _PageServer(("127.0.0.1", port), Handler)
+    return QuietServer(("127.0.0.1", port), Handler)
 
 
 def start(server: ThreadingHTTPServer, host: Host) -> None:

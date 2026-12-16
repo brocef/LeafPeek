@@ -135,7 +135,7 @@ def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path
     share.start()
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
     served = []
-    monkeypatch.setattr(browser_check, "ThreadingHTTPServer", lambda *a, **k: served.append(a))
+    monkeypatch.setattr(browser_check, "QuietServer", lambda *a, **k: served.append(a))
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     keep = threading.Event()
 
@@ -161,3 +161,14 @@ def test_the_check_says_when_no_share_is_running(capsys):
         port = one.getsockname()[1]
     assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1"]) == 1
     assert "leafpeek browser-share" in capsys.readouterr().out
+
+
+def test_a_second_check_on_the_same_port_is_refused(tmp_path):
+    """The port-checks item, criterion 6: on Windows SO_REUSEADDR would let a second check share the port without a word."""
+    first = browser_check.Check(tmp_path / "one", 0)
+    try:
+        with pytest.raises(OSError):
+            second = browser_check.Check(tmp_path / "two", first.server.server_port)
+            second.server.server_close()
+    finally:
+        first.server.server_close()

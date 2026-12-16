@@ -69,3 +69,20 @@ def test_only_windows_keeps_a_port_to_itself():
             raise AssertionError("set on a Mac")
 
     platform.bind_alone(Socket(), "Darwin")
+
+
+def test_every_leafpeek_server_keeps_its_port_to_itself(tmp_path):
+    """The port-checks item: the page, the browser check and the share all bind as the page's server does (on Windows,
+    without SO_REUSEADDR and for themselves alone)."""
+    from leafpeek import platform
+    from leafpeek.host.quiet_server import QuietServer
+    from leafpeek.tools import browser_check
+    from leafpeek.tools.browser_share import Share
+
+    servers = [web_page.listen(0), browser_check.Check(tmp_path, 0).server, Share(port=0).server]
+    try:
+        assert all(isinstance(server, QuietServer) for server in servers)
+        assert QuietServer.allow_reuse_address == platform.reuse_closing_ports()
+    finally:
+        for server in servers:
+            server.server_close()

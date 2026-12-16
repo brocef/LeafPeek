@@ -14,7 +14,7 @@ import webbrowser
 from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ from leafpeek import look
 from leafpeek.engine import inputs
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.host.quiet_server import QuietServer
 from leafpeek.frames import data
 
 PAGE = Path(__file__).with_name("browser_check.html")
@@ -181,7 +182,7 @@ class Check(Results):
                     return
                 self._answer(200, json.dumps(found).encode(), "application/json")
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.server = QuietServer(("127.0.0.1", port), Handler)
         self.address = f"127.0.0.1:{self.server.server_port}"
 
     def start(self) -> None:
