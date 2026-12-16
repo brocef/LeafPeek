@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Overlay layout: columns left behind by a card with no place, unheld title
   bars behind the card above, and a title bar past a chat-box column''s end'
-stage: implement
+stage: qa
 priority: low
 parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
