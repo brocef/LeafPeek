@@ -1,0 +1,1 @@
+The library @leafpeek/web in web/library/, which draws UI parts and reads the view in a browser. The local web app and the server's application both import it as it is (docs/design.md, "The web library and the workspace").

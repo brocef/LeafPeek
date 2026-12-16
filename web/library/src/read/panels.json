@@ -1,0 +1,9 @@
+[
+  {"panel": "status_bar", "shown_as": "Status bar", "keys": ["level_badge", "exp_text", "hp_text", "mp_text", "name_text", "name_folded_text", "job_text"]},
+  {"panel": "minimap", "shown_as": "Minimap", "keys": ["minimap"]},
+  {"panel": "gain_messages", "shown_as": "Gain messages", "keys": ["gain_lines"]},
+  {"panel": "inventory", "shown_as": "Inventory", "keys": ["inventory"]},
+  {"panel": "shop", "shown_as": "NPC shop", "keys": ["shop"]},
+  {"panel": "player_shop", "shown_as": "Player shop", "keys": ["player_shop"]},
+  {"panel": "descriptions", "shown_as": "Item descriptions", "keys": ["descriptions"]}
+]

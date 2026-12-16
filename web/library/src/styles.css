@@ -1,0 +1,2 @@
+/* LeafPeek's web library: the layout of the UI parts. It names no colour and no size of the look, only var(--…) names that
+   look.css defines (python -m leafpeek.look.build writes look.css from leafpeek/look/look.json). A page imports both. */
