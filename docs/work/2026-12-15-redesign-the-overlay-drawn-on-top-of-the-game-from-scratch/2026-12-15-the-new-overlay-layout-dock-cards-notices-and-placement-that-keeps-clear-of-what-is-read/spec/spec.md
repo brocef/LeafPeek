@@ -122,7 +122,7 @@ Type steps and corners are `leafpeek.look`'s.
 | chip, Settings, Hide | the label step; width = measure + `16t u` (+ dot 7 u and 5 u gap for chips) |
 | the mark | in a square grip as high as a chip; the leaf 0.7 of it |
 | card | width `180t u` to `360t u`, from the widest measured line plus `20t u` padding; title bar `24t u` |
-| card body | padding `8t u` top, `10t u` sides and bottom; `8t u` between parts |
+| card body | padding `8t u` top, `10t u` sides and bottom; `8t u` between parts, but none between two `row` parts in a row (implement, 2026-12-15: a list of rows) |
 | notice | width up to `400t u`; padding `5t u` by `10t u`; 3 u stripe; 4 u between notices |
 
 ### The dock
@@ -263,11 +263,15 @@ placed before it:
 - **The card column**: `x` 8; it starts at 142 (the mockups', under the minimap: an assumption, since the map picture
   under the title is not read; Risks) or below any keep-out area or item that reaches lower in the column's width,
   whichever is lower; it ends at the status bar band's top less a 150 u allowance for the chat box (the mockups' chat
-  box: 560 to 706 in 768), never above its start plus one title bar.
+  box: 560 to 706 in 768), never above its start plus one title bar. *Implement, 2026-12-15:* the allowance applies only
+  to a column that starts within the chat box's width (the mockups' 500 u); a column right of it ends at the band.
 - **Each card in order** takes the next free place: start at the column's cursor; while its rectangle meets a keep-out
   area or an item, move below it; when it would pass the column's end even at its smallest line cap (4 lines), start a
   new column 8 u right of the widest card in the last one. With no free place left in the picture it goes back to its
-  first slot and is dimmed.
+  first slot and is dimmed. *Implement, 2026-12-15:* a column that holds no card (the card it was opened for did not fit)
+  is followed 8 u right of what kept that card out of it, between the column's top and the band; and a card with no free
+  place from its column rightwards first takes the first free place in an earlier column (the cards after it go on from
+  where they were), before it is dimmed.
 - **Notices** take the first free place going down from under the dock, at the dock's left edge, then moving right
   the same way the cards' columns do. With no free place, they go to their first place under the dock and are dimmed
   (a notice can still be read at 0.4, and turns solid under the mouse).
