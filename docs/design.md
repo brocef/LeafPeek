@@ -1528,7 +1528,7 @@ stint had just begun (its first values are `first`), and its totals say from whe
 
 ### 12.5 The host
 
-**What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` adds an overlay. The host starts the plugins in its plugin folders. Each is a folder with a
+**What exists now** (`leafpeek run`, `leafpeek/host/`, `docs/plugins.md`): the host runs the engine and the plugins, and any number of displays show them (`docs/displays.md`); `leafpeek run` shows them on a web page on the player's computer, and adds an overlay only with `--overlay` (decided 2026-12-16: the owner asked for the overlay to be opt-in, and the page fits the web-first direction below). The host starts the plugins in its plugin folders. Each is a folder with a
 `plugin.yaml`, and exchanges the plugin protocol's messages with the host as lines of JSON on its standard input and output, which needs no open port and no token. The WebSocket of 12.3, for plugins on other computers,
 installing, separate Python environments and frames for plugins come later.
 A `plugin.yaml` that still asks for a stint event by its old name (`session_` in place of `stint_`), and a program
@@ -1681,7 +1681,7 @@ It runs an engine (with local capture, or receiving a frame stream) and manages 
   messages exist; the window that shows them is planned);
 - the same for **extensions** (section 12.6).
 
-`leafpeek run` stops gracefully, as with its Shut down button, when Ctrl+C is pressed in its console or another program asks
+`leafpeek run` stops gracefully, as with the Shut down button of its settings window (which is there only with `--overlay`), when Ctrl+C is pressed in its console or another program asks
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
 be ended from its console. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
@@ -1709,9 +1709,9 @@ run in each:
 |---|---|---|---|
 | Server only | nothing | core, plugins, web app | yes |
 | Local overlay only | the overlay | core, plugins, web app | yes, for drawings on the game |
-| All local (`leafpeek run`) | everything | nothing | for players who share nothing, and developers |
+| All local (`leafpeek run`; `--overlay` for drawings on the game) | everything | nothing | for players who share nothing, and developers |
 
-All local keeps the web app too: it is prebuilt and served by `leafpeek run --page` with no Node. In "local overlay only"
+All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). In "local overlay only"
 the player signs in on a LeafPeek server, shares the game's window there, and runs the overlay on the same computer. The
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).

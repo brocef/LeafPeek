@@ -130,3 +130,20 @@ def system_details(system: str | None = None) -> str:
     if (system or _platform.system()) == "Darwin":
         return f"macOS {_platform.mac_ver()[0]} ({_platform.machine()})"
     return f"{_platform.platform(terse=True)} ({_platform.machine()})"
+
+
+def reuse_closing_ports(system: str | None = None) -> bool:
+    """Whether a server on this computer may set `SO_REUSEADDR`. On a Mac it only lets a port left closing by an earlier run be
+    used again, which is wanted. On Windows it would let a second program bind a port another is already listening on, so that
+    two LeafPeeks share one without a word: there it is not set, and `bind_alone` is used instead. `system` is what
+    `platform.system()` says; a test gives it."""
+    return (system or _platform.system()) != "Windows"
+
+
+def bind_alone(sock, system: str | None = None) -> None:  # noqa: ANN001 - a socket.socket, imported only on Windows
+    """Before `sock` is bound: on Windows, takes its port for this socket alone (`SO_EXCLUSIVEADDRUSE`), so that binding fails
+    while another program listens on it. Elsewhere it does nothing, since binding fails there anyway."""
+    if (system or _platform.system()) == "Windows":
+        import socket
+
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)

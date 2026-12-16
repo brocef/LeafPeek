@@ -138,10 +138,12 @@ Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** 
 release):
 
 ```sh
-LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run
+LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay
 ```
 
-On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`.
+On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`.
+
+`--overlay` puts the Development panel on the game. Without it, the panel is on the web page at http://127.0.0.1:8770.
 
 - **Collection tasks.** When a change needs something recorded or captured in the game, it is asked for as a file in
   [tasks/](tasks/), not in conversation. The plugin's panel lists the tasks and records or captures for each; the results go

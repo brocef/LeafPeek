@@ -201,19 +201,23 @@ With the game open:
 
 ```sh
 leafpeek doctor     # checks permission, finds the game's window, checks its interface size, takes one picture
-leafpeek run        # reads the game and starts the plugins, which draw on top of it; Ctrl+C stops it
+leafpeek run        # reads the game and starts the plugins, shown at http://127.0.0.1:8770; Ctrl+C stops it
 ```
 
-`leafpeek run` puts **Settings** and **Hide** buttons at the top of the game. The settings window starts, stops, shows and
-hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down ([docs/plugins.md](docs/plugins.md)).
-`leafpeek run --page` also shows the plugins at http://127.0.0.1:8770.
+`leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. Each
+plugin can be turned on and off there, and its buttons work. `--port` picks another port.
+
+`leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
+settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down
+([docs/plugins.md](docs/plugins.md)).
 
 ### On Windows
 
 - The game is pictured even when other windows cover it.
-- The overlay works in a window or borderless full screen, not exclusive full screen, and never takes the keyboard.
+- With `--overlay`, the overlay works in a window or borderless full screen, not exclusive full screen, and never takes the
+  keyboard.
 - Stop LeafPeek with Ctrl+C or Ctrl+Break in its console.
-- The mouse wheel does not scroll the settings window; it goes to the game.
+- With `--overlay`, the mouse wheel does not scroll the settings window; it goes to the game.
 
 ## Plugins
 
@@ -230,7 +234,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 ### Market Analyzer
 
 Records what player shops sell and for how much. Beside each row of another player's shop it shows how far the price is from
-the market's, green for a good deal and red for a bad one. Its web page (`leafpeek run --page`) looks up an item's usual price.
+the market's, green for a good deal and red for a bad one. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
 
 ### Your own
 
@@ -265,7 +269,7 @@ Both show other players' names and chat, so do not share them ([docs/recordings.
 
 | Command | |
 |---|---|
-| `leafpeek run` | Reads the game and starts the plugins. `--page` adds the web page; `--record` records everything. |
+| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
 | `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |

@@ -2,7 +2,7 @@
 
 LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional.
 
-`leafpeek run` puts all three on the player's computer. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. This repository will contain one, the LeafPeek server (decided
+`leafpeek run` puts all three on the player's computer: it shows the plugins on a web page there, and draws the overlay on the game only with `--overlay`. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. This repository will contain one, the LeafPeek server (decided
 2026-12-05; see `docs/design.md` section 1); anyone can also build their own as described here. Accounts, consent, privacy and encryption are up to whoever makes the server. The pictures show other players' names and chat.
 
 ## The host
@@ -117,12 +117,12 @@ from your site's cookies, and exchange these with `postMessage`:
 ```
 
 The page for any plugin, `panel.html`, takes its colours from LeafPeek's shared look through a link to `/look.css`, which
-`leafpeek run --page` serves (the file is `leafpeek/look/look.css`); serve it beside the page. A host in a process of its own
+`leafpeek run` serves (the file is `leafpeek/look/look.css`); serve it beside the page. A host in a process of its own
 (below) puts `look.css` inside `panel.html` instead, since a program elsewhere cannot fetch it.
 
 Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. Otherwise a plugin's page that somebody opens by itself, outside the iframe, runs as a page of your site, with the player's login.
 
-`examples/web_page.py` is a small but complete one: it runs LeafPeek with the overlay, and shows the plugins at http://127.0.0.1:8770 too. `leafpeek run --page` does the same.
+`examples/web_page.py` is a small but complete one: it runs LeafPeek with the overlay, and shows the plugins at http://127.0.0.1:8770 too. `leafpeek run --overlay` does the same.
 
 ## A host in a process of its own
 
