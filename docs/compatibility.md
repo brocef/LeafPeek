@@ -3,7 +3,7 @@
 **Supported**: a test, a recording or the owner's use shows it working (linked). **Not supported**: known not to work.
 **Untested**: no evidence either way.
 
-A "Supported" reader still has its own limits (levels with a 9, names with I or l, and others). Each feature's full list of
+A "Supported" reader still has its own limits (levels of one or three digits, names with I or l, and others). Each feature's full list of
 limits is in its record in [capabilities/](capabilities/); this page gathers the ones that depend on your setup.
 
 ## Sizes and UI Size

@@ -120,3 +120,21 @@ LEVEL_46 = "auto-new-level-digit-20261207-101548"  # the level-up from 45 to 46;
 def test_the_level_reads_45_then_46_through_the_level_up():
     levels = [analyse(cv2.imread(str(path)), [EXTENSION])["level"].value for path in sorted((data.recording_path(LEVEL_46) / "frames").glob("*.png"))]
     assert levels == sorted(levels) and set(levels) == {45, 46} and levels.count(46) >= 60
+
+
+LEVEL_49 = ("auto-new-level-digit-20261216-130102", "auto-new-level-digit-20261216-130519")  # level 49; frames 000099 and 000081 gave the "9"
+
+
+@pytest.mark.skipif(not all(data.recording_path(name).exists() for name in LEVEL_49), reason=f"needs the recordings {LEVEL_49}")
+def test_the_level_reads_49_in_every_frame_that_shows_the_bar():
+    def read_all(name):
+        found = {}
+        for path in sorted((data.recording_path(name) / "frames").glob("*.png")):
+            reading = analyse(cv2.imread(str(path)), [EXTENSION])["level"]
+            found[path.stem] = (reading.value, reading.reason)
+        return found
+
+    first, second = (read_all(name) for name in LEVEL_49)
+    away = [f"{n:06d}" for n in range(1, 21)]  # the first 20 frames of the first recording, where the bar is not found
+    assert first == {f"{n:06d}": (None, "unsupported_display_mode") if f"{n:06d}" in away else (49, "") for n in range(1, 100)}
+    assert second == {f"{n:06d}": (49, "") for n in range(1, 82)}

@@ -36,6 +36,11 @@ EXPECTED = {
     "level-43": {"level": 43, "exp": 92, "exp_percent": 0.02, "exp_format": "number_and_percent", "hp": 1425, "hp_max": 1425,
                  "mp": 1174, "mp_max": 1174, "job": "Bandit", "character_name": None,
                  "character_name_folded": None},
+    # The level digit 9, cut from auto-new-level-digit-20261216-130102 frame 000099 (the owner checked its label in chat on
+    # 2026-12-16), the name's line painted out.
+    "level-49": {"level": 49, "exp": 510569, "exp_percent": 77.93, "exp_format": "number_and_percent", "hp": 1228, "hp_max": 1557,
+                 "mp": 546, "mp_max": 1276, "job": "Bandit", "character_name": None,
+                 "character_name_folded": None},
 }
 
 
