@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import os
 import socket
 import struct
@@ -144,6 +145,21 @@ def test_the_look_is_served_to_its_own_address(share):
 def test_the_look_is_read_at_each_request(share, monkeypatch):
     monkeypatch.setattr(look, "text", lambda name: "/* changed */")
     assert ask(share, "GET", "/look.css")[2] == b"/* changed */"
+
+
+def test_the_page_links_the_look():
+    page = browser_share.PAGE.read_text(encoding="utf-8")
+    link = '<link rel="stylesheet" href="/look.css">'
+    assert page.count(link) == 1 and page.index(link) < page.index("<style>")
+
+
+def test_the_page_has_no_colour_of_its_own():
+    page = browser_share.PAGE.read_text(encoding="utf-8")
+    assert not re.findall(r"#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{3})\b", page)
+    assert not re.findall(r"(?:rgba?|hsla?)\(", page, re.IGNORECASE)
+    defined = set(re.findall(r"^\s*(--[\w-]+):", look.text("look.css"), re.MULTILINE))
+    named = set(re.findall(r"var\((--[\w-]+)\)", page))
+    assert named and named <= defined, named - defined
 
 
 @pytest.mark.parametrize("change", ["host", "origin", "no_origin", "not_png", "reader_without_header", "options"])
