@@ -40,9 +40,9 @@ TABLE_ROWS = 8  # rows of a table the overlay shows
 NOTICES_SHOWN = 3
 NOTICE_LINES = 3
 MOST_BUTTONS = 30  # the plugins' buttons on the whole overlay: each is a window of its own on the Mac
-MORE_LINES = 10_000  # the cap of a card whose "N more" is open
 
-MARKS = {"bad": "✕", "warning": "!", "info": "i"}  # LeafPeek's own notices; the "i" is drawn only on them
+# LeafPeek's own notices: the look's marks for bad and warning, and an "i" for info, which is LeafPeek's own and drawn only on them
+MARKS = {"bad": look.tone("bad").mark, "warning": look.tone("warning").mark, "info": "i"}
 CHEVRON_OPEN, CHEVRON_FOLDED = "▾", "▸"
 
 
@@ -737,15 +737,17 @@ def shown_lines(card: Card, cap: int) -> tuple[list[CardLine], int]:
 
 
 def card_height(card: Card, sizes: Sizes, cap: int, folded: bool, more_open: bool = False) -> float:
+    """The card's height with its lines cut at `cap`. With "N more" open the cap is the lines that fit below the card's place
+    (placement decides it), and "Fewer" is drawn whatever is left out."""
     if folded:
         return sizes.bar
     if not card.lines:
         return sizes.bar
-    shown, hidden = shown_lines(card, MORE_LINES if more_open else cap)
+    shown, hidden = shown_lines(card, cap)
     height = sizes.bar + sizes.body_top + sizes.body_bottom
     for number, line in enumerate(shown):
         height += line.height + (sizes.part_gap if number and line.starts else 0)
-    if hidden > 0 or more_open and card.units > cap:
+    if hidden > 0 or more_open:
         height += sizes.part_gap + more_height(sizes)
     return height
 
@@ -775,7 +777,7 @@ def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int
     used = 0
     if folded or not card.lines:
         return shapes, used
-    shown, hidden = shown_lines(card, MORE_LINES if more_open else cap)
+    shown, hidden = shown_lines(card, cap)
     y = rect.y + sizes.bar + sizes.body_top
     x = rect.x + sizes.card_side
     for number, line in enumerate(shown):
@@ -786,9 +788,9 @@ def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int
         used += took
         y += line.height
     caption = sizes.font("caption")
-    if hidden > 0 or more_open and card.units > cap:
+    if hidden > 0 or more_open:
         y += sizes.part_gap
-        text = f"{hidden} more ▾" if hidden > 0 else "Fewer ▴"
+        text = "Fewer ▴" if more_open else f"{hidden} more ▾"
         w = max(width(measure, text, caption) + sizes.chip_pad, sizes.hit)
         shapes.append(leaf_button(sizes, measure, x, y, w, more_height(sizes), text, more, caption, colour=LANTERN))
     return shapes, used
@@ -971,6 +973,7 @@ class CardBox:
     folded: bool = False
     more_open: bool = False
     dragged: tuple[float, float] | None = None
+    unfold: bool = False  # the player unfolded it while it was folded for want of room: placed open, dimmed if need be
 
 
 @dataclass
@@ -978,6 +981,7 @@ class Placed:
     rect: Rect
     dimmed: bool = False
     cap: int = MOST_LINES
+    folded: bool = False  # folded to its title bar because the open card had no free place
 
 
 @dataclass
@@ -995,12 +999,14 @@ class _Column:
 
 
 class Layout:
-    """Placement with its memory: the steadied areas, the held card sizes, and each card's column."""
+    """Placement with its memory: the steadied areas, the held card sizes, each card's column, and the cards folded for want of
+    room."""
 
     def __init__(self) -> None:
         self.steady = Steady()
         self.widths, self.heights = Held(), Held()
         self._columns: dict[str, list[float | None]] = {}  # each card's column: [index, since, wanted elsewhere since]
+        self._for_room: dict[str, float | None] = {}  # the cards folded for want of room, and since when the open card has fitted
 
     def place(self, picture: tuple[float, float], keep: Sequence[KeepOut], sizes: Sizes, dock: tuple[float, float],
               dock_dragged: tuple[float, float] | None, minimap_right: float | None, notices: tuple[float, float] | None,
@@ -1012,6 +1018,7 @@ class Layout:
         dims_only = [k.rect for k in keep if k.dims]
         every = [k.rect for k in keep]
         taken: list[Rect] = []
+        band = band_of(keep, picture)
 
         def dimmed_by(rect: Rect, dragged: bool) -> bool:
             return any(rect.meets(r) for r in (every if dragged else dims_only))
@@ -1020,9 +1027,10 @@ class Layout:
         placed_cards: dict[str, Placed] = {}
         for card in cards:
             if card.dragged is not None:
-                cap = MORE_LINES if card.more_open else MOST_LINES
-                h = self.heights.keep((card.name, card.folded, card.more_open), card.height(cap), now)
                 w = self.widths.keep(card.name, card.width, now)
+                # "N more" open: the lines that fit down to the band from where the player put it, never fewer than when closed
+                cap = self._open_cap(card, card.dragged[1], band, MOST_LINES) if card.more_open and not card.folded else MOST_LINES
+                h = self.heights.keep((card.name, card.folded, card.more_open), card.height(cap), now)
                 rect = inside(Rect(card.dragged[0], card.dragged[1], w, h), picture)
                 placed_cards[card.name] = Placed(rect, dimmed_by(rect, True), cap)
                 taken.append(rect)
@@ -1046,12 +1054,11 @@ class Layout:
         notices_placed = None
         if notices is not None:
             first = Rect(dock_rect.x, dock_rect.bottom + sizes.notice_gap, *notices)
-            rect = self._free(first, blocking + taken + ([window] if window is not None else []), picture, band_of(keep, picture),
-                              sizes.gap)
+            rect = self._free(first, blocking + taken + ([window] if window is not None else []), picture, band, sizes.gap)
             notices_placed = Placed(inside(first, picture), True) if rect is None else Placed(inside(rect, picture), dimmed_by(rect, False))
             taken.append(notices_placed.rect)
+
         # 4. the cards, in the view's order
-        band = band_of(keep, picture)
         def end_of(start: float, x: float) -> float:
             """Where a column at `x` ends: above the chat box allowance where it reaches over the chat box, else at the band."""
             return max(band - (CHAT * u if x < CHAT_WIDTH * u else 0), start + sizes.bar)
@@ -1071,45 +1078,78 @@ class Layout:
                 continue
             w = self.widths.keep(card.name, card.width, now)
             obstacles = blocking + taken
-            natural = None
-            k = current
-            while True:
-                if k >= len(columns):
-                    x = next_x(columns[-1], w, obstacles)
-                    if x + w > picture[0]:
-                        break
-                    columns.append(_Column(x))
-                found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
-                if found is not None:
-                    natural = (k, found)
-                    break
-                k += 1
-            went_back = False
-            if natural is None:  # no free place from its column rightwards: the first in an earlier column, before being dimmed
-                for k in range(current):
-                    found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
-                    if found is not None:
-                        natural, went_back = (k, found), True
-                        break
+            found = self._search(card, w, columns, current, sizes, obstacles, end_of, next_x, picture, now)
+            natural, went_back = found if found is not None else (None, False)
             choice = self._hold(card.name, natural, current, columns, card, w, sizes, obstacles, end_of, next_x, picture, now)
-            if choice is None:  # no free place in the picture: its first slot, dimmed
+            for_room = self._fold_for_room(card, choice is not None, now)
+            box = card
+            if for_room:  # no free place for it open: its title bar alone, which usually finds one
+                box = replace(card, folded=True, more_open=False, height=lambda cap: sizes.bar)
+                found = self._search(box, w, columns, current, sizes, obstacles, end_of, next_x, picture, now)
+                choice, went_back = found if found is not None else (None, False)
+            if choice is None:  # no free place in the picture, even for its title bar: its first slot, dimmed
                 start = self._start(columns[current], w, sizes, obstacles)
                 cursor = max(columns[current].cursor or start, start)
-                cap = max(min(card.units, FEWEST_LINES), 1) if not card.folded else MOST_LINES
-                h = self.heights.keep((card.name, card.folded, card.more_open), card.height(cap), now)
+                cap = MOST_LINES if box.folded else max(min(box.units, FEWEST_LINES), 1)
+                h = self.heights.keep((box.name, box.folded, box.more_open), box.height(cap), now)
                 rect = inside(Rect(columns[current].x, cursor, w, h), picture)
-                placed_cards[card.name] = Placed(rect, True, cap)
+                placed_cards[card.name] = Placed(rect, True, cap, for_room)
                 taken.append(rect)
                 continue
             k, (rect, cap) = choice
-            h = self.heights.keep((card.name, card.folded, card.more_open), card.height(cap), now)
+            h = self.heights.keep((box.name, box.folded, box.more_open), box.height(cap), now)
+            if box.more_open and _first(replace(rect, height=h), obstacles) is not None:
+                h = rect.height  # a held height never carries an open card onto what lies below it
             rect = inside(replace(rect, height=h), picture)
-            placed_cards[card.name] = Placed(rect, dimmed_by(rect, False), cap)
+            # never drawn at full strength where it meets something (the place found always lies clear; this is the safety net)
+            placed_cards[card.name] = Placed(rect, dimmed_by(rect, False) or _first(rect, obstacles) is not None, cap, for_room)
             taken.append(rect)
             columns[k].cursor = rect.bottom + sizes.gap
             columns[k].widest = max(columns[k].widest, w)
             current = max(current, k) if went_back else k  # the cards after one that went back still go on from where it was
         return Placement(Placed(dock_rect, dock_dim), notices_placed, {c.name: placed_cards[c.name] for c in cards if c.name in placed_cards})
+
+    def _search(self, card: CardBox, w: float, columns: list[_Column], current: int, sizes: Sizes, obstacles: list[Rect],
+                end_of: Callable[[float, float], float], next_x: Callable[[_Column, float, list[Rect]], float],
+                picture: tuple[float, float], now: float) -> tuple[tuple[int, tuple[Rect, int]], bool] | None:
+        """The first free place from the card's column rightwards, making columns while they fit in the picture; else the first
+        in an earlier column. Gives (column, (place, line cap)) and whether it went back, or None."""
+        k = current
+        while True:
+            if k >= len(columns):
+                x = next_x(columns[-1], w, obstacles)
+                if x + w > picture[0]:
+                    break
+                columns.append(_Column(x))
+            found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
+            if found is not None:
+                return (k, found), False
+            k += 1
+        for k in range(current):  # no free place from its column rightwards: the first in an earlier column
+            found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
+            if found is not None:
+                return (k, found), True
+        return None
+
+    def _fold_for_room(self, card: CardBox, fits: bool, now: float) -> bool:
+        """Whether the card is folded to its title bar for want of room: at once when it has no free place open, and until it
+        has fitted open again for 3 s, so that it does not fold and unfold with each picture. Never for a card the player
+        folded or unfolded."""
+        if card.folded or card.unfold:
+            self._for_room.pop(card.name, None)
+            return False
+        if not fits:
+            self._for_room[card.name] = None
+            return True
+        if card.name not in self._for_room:
+            return False
+        since = self._for_room[card.name]
+        if since is None:
+            self._for_room[card.name] = since = now
+        if now - since >= HOLD:
+            del self._for_room[card.name]
+            return False
+        return True
 
     def _hold(self, name: str, natural: tuple[int, tuple[Rect, int]] | None, current: int, columns: list[_Column], card: CardBox,
               w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float],
@@ -1159,17 +1199,22 @@ class Layout:
     def _fit(self, column: _Column, card: CardBox, w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float],
              picture: tuple[float, float], now: float, force: bool) -> tuple[Rect, int] | None:
         """The card's place in this column below its cursor and its line cap there, or None when it does not fit even at 4
-        lines. With `force`, it is placed at 4 lines (or its cap) even past the column's end."""
+        lines. With `force`, it is placed at 4 lines (or its cap) even past the column's end, though never on a keep-out area.
+
+        A column too narrow for the card before the picture's right edge is refused: kept inside the picture, the card would be
+        slid left onto what this place was chosen to avoid. A card with "N more" open is placed where it is when closed, so it
+        stays under the mouse that opened it, and shows the lines that fit below that place, down to the band or the first
+        thing under it."""
+        if column.x + w > picture[0] + 1e-6:
+            return None
         start = self._start(column, w, sizes, obstacles)
         end = end_of(start, column.x)
         y = max(column.cursor if column.cursor is not None else start, start)
         least = max(min(card.units, FEWEST_LINES), 1)
-        key = (card.name, card.folded, card.more_open)
+        key = (card.name, card.folded, False)  # an open card is placed by its closed height
         while True:
             if card.folded:
                 cap = MOST_LINES
-            elif card.more_open:
-                cap = MORE_LINES
             else:
                 cap = least
                 for trying in range(min(MOST_LINES, max(card.units, 1)), least - 1, -1):
@@ -1184,9 +1229,26 @@ class Layout:
                 if y > picture[1]:
                     return None
                 continue
-            if not force and y + h > (picture[1] if card.more_open else end):
+            if not force and y + h > end:
                 return None
+            if card.more_open and not card.folded:
+                below = [r.y for r in obstacles if r.x < rect.right and rect.x < r.right and r.bottom > y]
+                cap = self._open_cap(card, y, min([*below, picture[1]]), cap)
+                rect = replace(rect, height=card.height(cap))
             return rect, cap
+
+    @staticmethod
+    def _open_cap(card: CardBox, y: float, limit: float, least: int) -> int:
+        """The most lines an open "N more" shows with its top at `y` and its bottom at `limit` or above; never fewer than
+        `least`, its cap when closed."""
+        low, high = least, max(card.units, least)
+        while low < high:  # the height grows with the cap: the largest cap that fits
+            middle = (low + high + 1) // 2
+            if y + card.height(middle) <= limit + 1e-6:
+                low = middle
+            else:
+                high = middle - 1
+        return low
 
     @staticmethod
     def _free(first: Rect, obstacles: list[Rect], picture: tuple[float, float], bottom: float, gap: float) -> Rect | None:

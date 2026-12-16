@@ -238,7 +238,7 @@ def test_a_long_card_shows_fourteen_lines_and_n_more_which_unfolds():
     made = card(rows(30))
     shown = texts(drawn(made)[0])
     assert "13" + "x" * 18 in shown and "14" + "x" * 18 not in shown and "16 more ▾" in shown
-    opened = texts(drawn(made, more_open=True)[0])
+    opened = texts(drawn(made, cap=30, more_open=True)[0])  # placement gives an open card the lines that fit below it
     assert "29" + "x" * 18 in opened and "Fewer ▴" in opened
 
 
@@ -456,6 +456,35 @@ def test_dragged_items_stay_where_they_were_put_and_are_dimmed_over_a_keep_out()
     assert met.rect.x == 8 and met.rect.y == 142 and met.dimmed  # the description dims a card, never moves it
 
 
+def clear_of_everything(placed, keep):
+    """Every card drawn at full strength meets no keep-out area that moves things, and no other item."""
+    items = [placed.dock.rect, *([placed.notices.rect] if placed.notices else []), *(p.rect for p in placed.cards.values())]
+    for name, card_placed in placed.cards.items():
+        if card_placed.dimmed:
+            continue
+        rect = card_placed.rect
+        assert not [k for k in keep if not k.dims and rect.meets(k.rect)], (name, rect)
+        assert not [other for other in items if other is not rect and rect.meets(other)], (name, rect)
+
+
+def test_a_wide_card_never_takes_a_column_too_narrow_for_it_at_the_picture_s_right_edge():
+    """Review finding 1: columns 360, 300 and 180 wide in a 1024 x 768 picture, then a 360-wide card. The third column starts at
+    684, so the card would pass the picture's right edge there and be slid left onto the second column. It must not be placed
+    there at full strength."""
+    sizes = Sizes(1, 1)
+    keep = [_band(713)]
+    cards = [_box("a", 400, 360), _box("b", 400, 300), _box("c", 100, 180), _box("d", 300, 360)]
+    placed = Layout().place((1024, 768), keep, sizes, (300, 26), None, 172, None, cards, None, 0)
+    assert [placed.cards[n].rect.x for n in "abc"] == [8, 376, 684]
+    d = placed.cards["d"]
+    assert d.rect.right <= 1024 and d.folded and not d.dimmed  # no free place open: folded to its title bar, which finds one
+    clear_of_everything(placed, keep)
+    # the forced column hold and a column kept from an earlier picture are refused the same way
+    room = Layout()
+    assert room._fit(layout._Column(684), _box("d", 100, 360), 360, sizes, [keep[0].rect], lambda start, x: 713, (1024, 768), 0,
+                     force=True) is None
+
+
 def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_seconds():
     """Criterion 2: a card whose content grows and shrinks every view, pushing the next card between columns, moves it at most
     once in 3 s."""
@@ -473,6 +502,74 @@ def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_secon
             moves.append(now)
         last = x
     assert len(moves) <= 3 and all(later - earlier >= 3 - 1e-9 for earlier, later in zip(moves, moves[1:]))
+
+
+def test_a_card_held_in_its_column_moves_back_after_three_seconds_and_away_again_no_sooner_than_three_after():
+    """Review finding 4: the neighbour shrinks for more than 3 seconds, then grows. The card goes back only once it has fitted in
+    the first column for 3 s (after the neighbour's held height has itself shrunk, 3 s after it did), and moves away again only
+    3 s after that move. Taking the natural column at once would move it at 4.0 and 8.0 instead."""
+    sizes = Sizes(1, 1)
+    keep = [_band(713)]  # the first column runs from 142 to 563
+    room = Layout()
+    moves, last = [], None
+    for step in range(0, 121):  # 12 seconds at 10 views a second
+        now = step / 10
+        tall = 100 if 1.0 <= now < 8.0 else 300  # short from 1 s to 8 s
+        placed = room.place(PICTURE, keep, sizes, (300, 26), None, 172, None,
+                            [CardBox("a", 200, lambda cap, t=tall: t, 5), _box("b", 200)], None, now)
+        x = placed.cards["b"].rect.x
+        if last is not None and x != last:
+            moves.append((now, x))
+        last = x
+        assert not placed.cards["b"].dimmed
+    assert moves == [(pytest.approx(7.0), 8), (pytest.approx(10.0), 216)], moves
+
+
+def test_an_open_n_more_shows_the_lines_that_fit_below_where_the_card_is():
+    """Review finding 3: a 40-row card at 1280 x 720. "N more" opens it where it was clicked, and its lines stop above the status
+    bar's band; it never covers the band or the minimap's title."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Forty", [[(f"row {i:02}",)] for i in range(40)])], status_bar=689)
+    screen.view.update(areas={"minimap": [0, 0, 560, 66]}, minimap_right=MINIMAP_RIGHT)
+    window = (1280, 720)
+    screen.now(picture=window)
+    now[0] = 1.0
+    shapes = screen.now(picture=window)
+    closed = rect_of(card_surfaces(shapes)["Forty"])
+    more = next(s for s in shapes if isinstance(s, Button) and s.text.endswith("more ▾"))
+    more.press()
+    now[0] = 1.1
+    shapes = screen.now(picture=window)
+    opened = rect_of(card_surfaces(shapes)["Forty"])
+    words = [s.text for s in deep(shapes) if isinstance(s, Text)]
+    assert (opened.x, opened.y) == (closed.x, closed.y) and opened.height > closed.height
+    assert opened.bottom <= 689 - 24 and not overlaps(opened, Rect(0, 0, MINIMAP_RIGHT, 66).grown(4))
+    assert "Fewer ▴" in words and "row 39" not in words  # the rest do not fit there
+    assert faintness(shapes, "Forty") == {1}
+
+
+def test_the_30_plugin_buttons_are_shared_through_the_screen():
+    """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
+    other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""
+    from test_host import plugin
+
+    def plugin_buttons(shapes, prefix):  # not the title bar, whose text is the name alone
+        return [s for s in deep(shapes) if isinstance(s, Button) and s.text.startswith(prefix) and s.text != prefix]
+
+    # five rows of five buttons, so that every button lies within the card's 14 lines
+    two = [plugin(name, [[(f"{name}{row}{i}", f"{name}{row}{i}") for i in range(5)] for row in range(5)]) for name in ("P", "Q")]
+    screen, now = screen_for(two, status_bar=737 * 2)
+    picture = (1366 * 2, 768 * 2)  # room enough for both cards open
+    shapes = screen.now(picture=picture)
+    assert len(plugin_buttons(shapes, "P")) == 25 and len(plugin_buttons(shapes, "Q")) == 5
+    as_text = [s for s in shapes if isinstance(s, Text) and s.text.startswith("Q") and s.text != "Q"]  # not inside a Button
+    assert len(as_text) == 20
+    assert any(isinstance(s, Button) and s.text == "Q" and s.drag for s in shapes)  # its title bar
+    every = [s for s in deep(shapes) if isinstance(s, Button)]
+    assert len(every) - len(plugin_buttons(shapes, "P")) - len(plugin_buttons(shapes, "Q")) > 0  # the dock's and the title bars
+    screen.fold("P")
+    shapes = screen.now(picture=picture)
+    assert len(plugin_buttons(shapes, "P")) == 0 and len(plugin_buttons(shapes, "Q")) == 25
 
 
 # ------------------------------------------------------------------------------------------------------------ shapes on the game
@@ -613,16 +710,13 @@ def overlaps(a, b):
     return a.x < b.right and b.x < a.right and a.y < b.bottom and b.y < a.bottom
 
 
-TOO_BIG = pytest.mark.xfail(strict=True, reason="a finding, reported in the implement round: at 150% the built-in cards do not all "
-                            "fit beside the inventory and the player's shop, so one or two are placed dimmed")
-
-
-@pytest.mark.parametrize("text_size", [1, pytest.param(1.5, marks=TOO_BIG)])
+@pytest.mark.parametrize("text_size", [1, 1.5])
 @pytest.mark.parametrize("window", WINDOWS)
 def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, window, text_size):
     """Criterion 1: at every size and text size, no rectangle of the dock, a card or a notice meets the status bar's band, the
-    minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. At 150% it does
-    not hold yet (TOO_BIG), which the spec says to report rather than change its numbers."""
+    minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. At 150% the
+    Debugger's and the long plugin's cards have no free place open, so they are folded to their title bars (review round 1's
+    decision); every text then lies on its surface, so a folded card draws its title bar alone."""
     column = WINDOWS.index(window)
     areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
     status_bar = areas["exp_text"][1]
@@ -641,6 +735,36 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
         assert 0 <= item.x and 0 <= item.y and item.right <= window[0] and item.bottom <= window[1], item
         assert not [k for k in keep if overlaps(item, k)], (item, [k for k in keep if overlaps(item, k)])
     assert all(s.border_opacity == 1 for s in surfaces(shapes))  # dimming multiplies it; the glass's own opacity is its colour's
+    on_surfaces = [rect_of(s) for s in surfaces(shapes)]
+    for text in (s for s in deep(shapes) if isinstance(s, Text)):  # a card folded for want of room draws its title bar alone
+        assert any(r.holds((text.x, text.y)) and text.y + text.line <= r.bottom + 1e-6 for r in on_surfaces), text
+
+
+def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_path):
+    """Review round 1's decision: at 150% in criterion 1's view at 1366 x 768 the Debugger's card has no free place open, so it
+    is folded to its title bar, not dimmed, and its chip shows the folded dot. Clicking its title bar unfolds it anyway, for this
+    run: it is then placed open, dimmed where it has no room, and overlay.json is not changed. Clicking again folds it as the
+    player's own fold, which is kept."""
+    file = tmp_path / "overlay.json"
+    areas = {name: list(at[0]) for name, at in SPEC_AREAS.items()}
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), file, status_bar=737, settings={"text_size": 1.5})
+    screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT)
+    screen.now(picture=PICTURE)
+    now[0] = 1.0
+    shapes = screen.now(picture=PICTURE)
+    bar = next(s for s in shapes if isinstance(s, Button) and s.text == "Debugger" and s.drag)
+    assert bar.height == rect_of(card_surfaces(shapes)["Debugger"]).height  # its title bar alone
+    assert card_surfaces(shapes)["Debugger"].border_opacity == 1  # not dimmed
+    chip = [s for s in shapes if isinstance(s, Button) and s.text == "Debugger"][-1]
+    assert next(d for d in chip.drawn if isinstance(d, Dot)).fill == look.colour("lichen").hex
+    bar.press()
+    now[0] = 1.1
+    shapes = screen.now(picture=PICTURE)
+    opened = card_surfaces(shapes)["Debugger"]
+    assert opened.height > bar.height and opened.border_opacity == look.DIMMED
+    assert not file.exists() and screen.folded == set()
+    next(s for s in shapes if isinstance(s, Button) and s.text == "Debugger" and s.drag).press()
+    assert screen.folded == {"Debugger"} and json.loads(file.read_text(encoding="utf-8"))["folded"] == ["Debugger"]
 
 
 def test_each_card_is_one_surface_with_no_backed_text():

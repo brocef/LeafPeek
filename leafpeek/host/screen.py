@@ -126,6 +126,8 @@ class Screen:
         self._writes = True  # False when overlay.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self.folded: set[str] = set()  # the plugins whose cards are folded, for every size of the picture
         self._more: set[str] = set()  # the cards whose "N more" is open; not kept
+        self._for_room: set[str] = set()  # the cards the layout last folded for want of room
+        self._unfold: set[str] = set()  # those the player unfolded anyway: drawn open, dimmed where there is no room; not kept
         self._saved = self._read()
         self._settings: Mapping[str, Any] = {}  # the core's, from the last view
         self._sent: dict[str, tuple[Any, float]] = {}  # values sent that the view may not show yet, and when
@@ -288,8 +290,14 @@ class Screen:
             self._window.toggle()
 
     def fold(self, name: str) -> None:
-        """Folds a card to its title bar, or unfolds it; kept in overlay.json for every size of the picture."""
+        """Folds a card to its title bar, or unfolds it; kept in overlay.json for every size of the picture. A card folded for want
+        of room is unfolded anyway, for this run: the layout then places it open, dimmed if it still has no free place."""
+        if name in self._for_room:
+            self._unfold.add(name)
+            self._for_room.discard(name)
+            return
         self.folded ^= {name}
+        self._unfold.discard(name)
         self._save()
 
     def _more_or_fewer(self, name: str) -> None:
@@ -344,7 +352,7 @@ class Screen:
         if not self._window.open or self.hidden:
             self._window_at = None
         sizes = Sizes(self.scale, self.text_size)
-        reports = self._take_reports(time.monotonic())  # also while hidden, so that reports never pile up
+        reports = self._take_reports(now)  # also while hidden, so that reports never pile up
         notices = self._all_notices(view, _notices(notices), reports)
         counting = self._counting()
         if self.hidden:
@@ -370,7 +378,7 @@ class Screen:
         elif isinstance(view.get("notice"), str) and view["notice"]:  # an older host
             found.append(Notice(view["notice"], "warning"))
         found += [Notice(text, tone) for text, tone in given]
-        now = time.monotonic()
+        now = self._clock()
         found += [Notice(text, tone, left=until - now) for text, tone, until in reports]
         return found
 
@@ -388,7 +396,7 @@ class Screen:
                 dot = "bad"
             elif not plugin.on:
                 dot = "off"
-            elif plugin.name in self.folded or not plugin.shown:
+            elif plugin.name in self.folded or plugin.name in self._for_room or not plugin.shown:
                 dot = "folded"
             else:
                 dot = "on"
@@ -430,17 +438,20 @@ class Screen:
                 click = lambda id, name=plugin.name: lambda: self._send({"type": "click", "plugin": name, "id": id})  # noqa: E731
                 cards.append(layout.make_card(plugin.name, plugin.title, plugin.drawing["panel"], cards_maker, click))
         boxes = [CardBox(c.name, c.width, lambda cap, c=c: layout.card_height(c, sizes, cap, c.name in self.folded, c.name in self._more),
-                         c.units, c.name in self.folded, c.name in self._more, self._place(c.name)) for c in cards]
+                         c.units, c.name in self.folded, c.name in self._more, self._place(c.name),
+                         c.name in self._unfold) for c in cards]
         window = self._window_rect(sizes) if self._window.open else None
         placed = self._layout.place(self._picture, keep, sizes, dock, self._place(TOOLBAR), minimap_right,
                                     (block.width, block.height) if block else None, boxes, window, now)
         self._dock_at = placed.dock.rect
-        items[0] = self._grip()
+        self._for_room = {name for name, where in placed.cards.items() if where.folded}
+        items = self._dock_items(counting)  # again, with the grip where the dock now is and the dots of cards folded for room
         found: list[Shape] = []
         budget = layout.MOST_BUTTONS
         for card in cards:
             where = placed.cards[card.name]
-            shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, card.name in self.folded, card.name in self._more,
+            folded = card.name in self.folded or where.folded
+            shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, folded, card.name in self._more and not folded,
                                               budget, lambda name=card.name: self.fold(name), lambda name=card.name: self._more_or_fewer(name),
                                               self._dragged(card.name, where.rect.x, where.rect.y))
             budget -= used

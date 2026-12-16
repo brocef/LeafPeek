@@ -816,7 +816,10 @@ def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tm
     host.engine.state = _State({"minimap": ReadArea(100, 0, 560, 66, "", scale=2)}, {"minimap_edge": Accepted(560, 1.0, True)})
     assert host.view()["minimap_right"] == 100 + 560 * 2
     assert json.loads(json.dumps(host.view()))["areas"] == {"minimap": [100, 0, 560, 66]}
-    host.engine.state = _State({"minimap": minimap}, {"minimap_edge": Accepted(None, 1.0, False)})
+    # A missed edge: the engine keeps its last accepted number, no longer visible, so the dock does not jump for one picture.
+    host.engine.state = _State({"minimap": minimap}, {"minimap_edge": Accepted(172, 1.0, False)})
+    assert host.view()["minimap_right"] == 172
+    host.engine.state = _State({"minimap": minimap}, {})  # never read: the engine has no value for it
     assert host.view()["minimap_right"] is None
     host.engine.state = _State({}, {"minimap_edge": Accepted(172, 1.0, True)})
     assert host.view()["minimap_right"] is None and host.view()["areas"] == {}
