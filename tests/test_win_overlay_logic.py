@@ -809,3 +809,13 @@ def test_the_pointer_is_read_with_getcursorpos_in_physical_pixels(made):
     assert made.pointer() == (640.0, 360.0) and asked == [True]
     made.system.user.GetCursorPos = lambda point_ref: 0
     assert made.pointer() is None
+
+
+def test_a_scroll_area_among_the_shapes_changes_neither_window_s_picture_yet(made):
+    """Plan step 5: the shape exists before either canvas acts on it."""
+    from leafpeek.overlay import ScrollArea
+    shapes = [RoundedBox(10, 10, 150, 120, "#203040", 1, 8, 2), Button(20, 100, 40, 20, "b", lambda: None)]
+    made.show(GAME_WINDOW, shapes)
+    before = made._drawing.surface.pixels.copy(), made._controls.surface.pixels.copy()
+    made.show(GAME_WINDOW, [shapes[0], ScrollArea(10, 30, 150, 100, print), shapes[1]])
+    assert (made._drawing.surface.pixels == before[0]).all() and (made._controls.surface.pixels == before[1]).all()

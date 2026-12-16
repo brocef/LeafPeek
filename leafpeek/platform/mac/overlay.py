@@ -14,7 +14,7 @@ import AppKit
 import objc
 
 from leafpeek import look
-from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, ScrollArea, Text
 from leafpeek.platform.base import Canvas, GameWindow, canvas_scale
 from leafpeek.platform.mac import windows
 
@@ -379,7 +379,7 @@ class MacCanvas(Canvas):
         self._panel.setFrame_display_(((area.x, main_height - area.y - area.height), (area.width, area.height)), False)
         self._view.scale = canvas_scale(window)
         shapes = tuple(shapes)
-        self._view.shapes = tuple(s for s in shapes if not isinstance(s, (Button, Dialog)))
+        self._view.shapes = tuple(s for s in shapes if not isinstance(s, (Button, Dialog, ScrollArea)))
         self._view.setNeedsDisplay_(True)
         layer = int(info.get("kCGWindowLayer", 0))
         if windows.is_covered(info, windows.windows_above(window.id), os.getpid()):
