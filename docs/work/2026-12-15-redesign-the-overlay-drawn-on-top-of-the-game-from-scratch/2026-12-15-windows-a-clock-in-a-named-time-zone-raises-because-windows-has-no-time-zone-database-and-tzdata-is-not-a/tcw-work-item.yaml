@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Windows: a clock in a named time zone raises because Windows has no time zone
   database and tzdata is not a dependency'
-stage: request
+stage: completed
 priority: high
 effort: low
 complexity: low

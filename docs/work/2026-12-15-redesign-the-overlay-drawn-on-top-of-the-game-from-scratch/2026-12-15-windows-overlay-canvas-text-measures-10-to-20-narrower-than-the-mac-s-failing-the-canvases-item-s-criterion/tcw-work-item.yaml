@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Windows: overlay canvas text measures 10 to 20% narrower than the Mac''s,
   failing the canvases item''s criterion 8'
-stage: request
+stage: completed
 priority: high
 effort: medium
 complexity: medium
