@@ -1677,3 +1677,80 @@ def test_rows_one_after_another_read_as_one_list_with_no_gap_between_parts():
     assert card_height(three, sizes, layout.MOST_LINES, False) == pytest.approx(sizes.bar + sizes.body_top + sizes.body_bottom + 3 * line)
     mixed = card([*rows(2, 10), {"type": "stat", "label": "Kills", "value": {"number": 3}}], sizes)
     assert [l.starts for l in mixed.lines] == [True, False, True]
+
+
+# ------------------------------------------------------------------------------------------------------------- wrapped rows
+
+
+def wrapped(text, *pieces, **more):
+    return {"type": "row", "pieces": [{"text": text}, *pieces], "wrap": True, **more}
+
+
+def words(count, start=0):
+    """Four-letter words: at the body's 7.2 pixels a letter, nine of them fill a card's 340-pixel line."""
+    return " ".join(f"w{i:03}" for i in range(start, start + count))
+
+
+def text_lines(shapes):
+    """The texts drawn, by line: grouped by their y, top to bottom."""
+    found = {}
+    for shape in flat(shapes):
+        if isinstance(shape, Text):
+            found.setdefault(shape.y, []).append(shape)
+    return [found[y] for y in sorted(found)]
+
+
+def without_addresses(found):
+    """Shapes as text, with the addresses of the functions in them left out, so two drawings can be compared."""
+    return re.sub(r" at 0x[0-9a-f]+", "", repr(found))
+
+
+def test_a_wrapped_row_is_drawn_on_as_many_lines_as_it_needs_and_never_cut():
+    """Spec criterion 1: a row three card lines long gives at least three lines of text, each within the card's inner width,
+    none with "…", and the row's words in order."""
+    sizes = Sizes(1, 1)
+    cards = Cards(sizes, measure, 1_000_000)
+    text = words(26)
+    assert len(text) * 7.2 > 2 * cards.inner
+    made = card([wrapped(text)], sizes)
+    shapes = drawn(made)[0]
+    body = [s for s in flat(shapes) if isinstance(s, Text)][2:]  # after the title and its chevron
+    assert len({s.y for s in body}) >= 3 and len(made.lines) >= 3
+    for shape in body:
+        assert measure(shape.text, shape.size, face=shape.face, weight=shape.weight) <= cards.inner + 1e-6
+        assert "…" not in shape.text
+    assert " ".join(s.text for s in body).split() == text.split()
+    assert made.width == sizes.card_most  # a card holding a row that wraps is as wide as a card may be
+
+
+def test_a_wrapped_word_too_long_for_a_line_breaks_between_letters():
+    """Spec criterion 2: one 200-letter word, no "…", and the pieces joined are the word."""
+    word = "".join(chr(ord("a") + i % 26) for i in range(200))
+    shapes = drawn(card([wrapped(word)]))[0]
+    body = texts(shapes)[2:]
+    assert len(body) >= 4 and "…" not in "".join(body) and "".join(body) == word
+
+
+def test_a_wrapped_row_never_splits_a_button_and_keeps_their_order():
+    """Spec criterion 3: long text then two buttons: each button is one whole Button with its full text, in order, and each
+    one's action sends its own id."""
+    made = card([wrapped(words(15), {"button": "Start Recording", "id": "start"}, {"button": "Discard this one", "id": "discard"})])
+    buttons = [s for s in drawn(made)[0] if isinstance(s, Button)][1:]  # after the title bar
+    assert [b.text for b in buttons] == ["Start Recording", "Discard this one"]
+    assert [b.action() for b in buttons] == ["start", "discard"]
+    assert "…" not in "".join(texts(drawn(made)[0]))
+
+
+def test_a_wrapped_row_that_fits_is_drawn_as_the_same_row_without_wrap():
+    """Spec criterion 4."""
+    short = {"type": "row", "pieces": [{"text": "a short line"}, {"button": "Go", "id": "go"}], "tone": "bad"}
+    plain, asked = drawn(card([short])), drawn(card([{**short, "wrap": True}]))
+    assert without_addresses(plain) == without_addresses(asked)
+
+
+def test_a_card_counts_wrapped_lines_against_its_cap():
+    """Spec criterion 6: 20 wrapped rows of 3 lines each, with room for 14 lines, show 14 lines and "46 more ▾"."""
+    made = card([wrapped(words(27, 27 * i)) for i in range(20)])
+    assert len(made.lines) == 60 and made.units == 60
+    shown = texts(drawn(made)[0])
+    assert "46 more ▾" in shown and len(shown) == 2 + 14 + 1

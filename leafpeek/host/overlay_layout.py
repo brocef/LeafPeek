@@ -120,6 +120,19 @@ def cut(measure: Measure, text: str, font: Font, most: float) -> str:
     return text[:low].rstrip() + "…"
 
 
+def break_word(measure: Measure, text: str, font: Font, most: float) -> tuple[str, str]:
+    """The longest start of `text` that the measure says fits in `most` (at least one letter), and the rest. No "…"."""
+    most += 1e-6
+    low, high = 1, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if width(measure, text[:middle], font) <= most:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low], text[low:]
+
+
 def wrap(measure: Measure, text: str, font: Font, most: float, lines: int = NOTICE_LINES) -> list[str]:
     """The text in lines that fit in `most`, broken at spaces, at most `lines` of them, the last ending in "…" when more is left.
     A word too long for a line on its own is cut."""
@@ -459,6 +472,61 @@ class Cards:
         return CardLine(units, height, line_width, starts,
                         lambda x, y, w, budget: self._draw_pieces(pieces, x, y, height, budget, w), buttons)
 
+    def _wrapped(self, pieces: Sequence[Piece]) -> list[list[Piece]]:
+        """The pieces laid into lines no wider than a card's widest line. Text breaks at spaces, the words of one text on one
+        line joined into one piece; a word wider than a whole line breaks between letters at the last that fits. A button is
+        never split: one that does not fit after what is on its line starts the next."""
+        most = self.inner + 1e-6
+        gap = self.sizes.column_gap / 2
+        lines: list[list[Piece]] = [[]]
+        done = 0.0  # the width of the current line's pieces before the one still growing, with the gap after them
+
+        def close(piece: Piece) -> None:
+            nonlocal done
+            lines[-1].append(piece)
+            done += self._piece_width(piece) + gap
+
+        def new_line() -> None:
+            nonlocal done
+            lines.append([])
+            done = 0.0
+
+        for piece in pieces:
+            if piece.click is not None or piece.fill is not None:
+                if lines[-1] and done + self._piece_width(piece) > most:
+                    new_line()
+                close(piece)
+                continue
+            growing = ""  # the words of this text on the current line
+            for word in piece.text.split():
+                joined = f"{growing} {word}" if growing else word
+                if done + width(self.measure, joined, piece.font) <= most:
+                    growing = joined
+                    continue
+                if width(self.measure, word, piece.font) <= most:  # the word starts the next line
+                    if growing:
+                        close(replace(piece, text=growing))
+                    new_line()
+                    growing = word
+                    continue
+                # a word wider than a whole line: it starts in the room left on this line, and breaks between letters
+                head = f"{growing} " if growing else ""
+                if lines[-1] or growing:
+                    if done + width(self.measure, head + word[:1], piece.font) > most:
+                        if growing:
+                            close(replace(piece, text=growing))
+                        new_line()
+                        head = ""
+                text = head + word
+                while done + width(self.measure, text, piece.font) > most:
+                    start, text = break_word(self.measure, text, piece.font, most - done)
+                    close(replace(piece, text=start))
+                    new_line()
+                growing = text
+            if growing:
+                close(replace(piece, text=growing))
+        return [line for line in lines if line] or [[]]
+
     def value_pieces(self, value: Mapping[str, Any], font: Font, click: Callable[[str], Callable[[], object]]) -> list[Piece]:
         tone = tone_of(value.get("tone", "neutral"), value.get("strength", 3))
         text = value_text(value, self.wall)
@@ -508,6 +576,8 @@ class Cards:
                       for p in part.get("pieces", [])]
             if mark:
                 pieces.insert(0, Piece(mark, font, colour))
+            if part.get("wrap") and self._pieces_width(pieces) > self.inner:
+                return [replace(self._line(line, font, number == 0), width=self.inner) for number, line in enumerate(self._wrapped(pieces))]
             return [self._line(pieces, font, True)]
         if kind == "pairs":
             return [self._pair(pair, click, number == 0) for number, pair in enumerate(part.get("pairs", []))]
