@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import runpy
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
 from leafpeek.engine.helping import Running
+from leafpeek.engine.state import Event
 from leafpeek.helpers import Deaths, ExpProgress, Helper, LevelUps, RateTracker
 from leafpeek.platform.base import CaptureReason
 from test_state import Player, kinds
@@ -58,6 +60,43 @@ def test_an_amount_that_cannot_be_worked_out_is_unknown(start, after):
     p.see()
     e, = of(p.settle(level=after, exp=5, exp_percent=0.1), "exp_progress")
     assert (e.data["amount"], e.data["reason"], e.data["gained"]) == (None, "table_missing", 0)
+
+
+def changed(old, new):
+    """A made-up value_changed event of the level-and-EXP group. Each value is (level, EXP, percentage)."""
+    group = lambda v: MappingProxyType({"level": v[0], "exp": v[1], "exp_percent": v[2], "exp_format": "number_and_percent"})
+    return Event("value_changed", 1, 0.0, 1, MappingProxyType({"old": group(old), "new": group(new), "first": False, "across_gap": False}))
+
+
+def emitted(helper, *events):
+    """What a helper emits for these events, as (kind, data)."""
+    out = []
+    helper.on_observation(list(events), None, lambda kind, **data: out.append((kind, data)))
+    return out
+
+
+def test_the_same_need_with_no_level_known_counts_exactly():
+    (kind, data), = emitted(ExpProgress(), changed((None, 100_000, 20.0), (None, 101_000, 20.2)))
+    assert (data["amount"], data["estimated"], data["reason"]) == (1_000, False, None)
+
+
+def test_a_level_up_told_by_the_need_alone():
+    up = changed((None, 499_500, 99.9), (None, 2_860, 0.52))
+    (_, data), = emitted(ExpProgress(), up)
+    assert (data["amount"], data["estimated"]) == (3_360, True)
+    assert [(d["old"], d["new"]) for _, d in emitted(LevelUps(), up)] == [(None, None)]
+
+
+@pytest.mark.parametrize("old, new, levels", [(48, None, (48, 49)), (None, 50, (49, 50))])
+def test_a_level_up_with_one_level_known_names_both(old, new, levels):
+    up = changed((old, 499_500, 99.9), (new, 2_860, 0.52))
+    assert [(d["old"], d["new"]) for _, d in emitted(LevelUps(), up)] == [levels]
+
+
+def test_an_unexplained_change_has_no_amount():
+    helper = ExpProgress()
+    (_, data), = emitted(helper, changed((None, 100_000, 20.0), (None, 300_000, 20.0)))
+    assert (data["amount"], data["reason"], data["gained"]) == (None, "level_unknown", 0)
 
 
 def test_totals_start_again_with_a_new_stint():
