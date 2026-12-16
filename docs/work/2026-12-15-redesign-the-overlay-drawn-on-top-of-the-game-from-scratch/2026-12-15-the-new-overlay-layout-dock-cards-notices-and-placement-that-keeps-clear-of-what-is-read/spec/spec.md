@@ -158,7 +158,9 @@ Type steps and corners are `leafpeek.look`'s.
   unfolds them, down to the picture's bottom keep-out; "Fewer ▴" folds them back. Unfolded "more" is not kept after a
   restart. *Review round 1, 2026-12-15:* the card stays where it was when "N more" was clicked (its place is found by its
   closed height), and shows the lines that fit below that place, down to the band or the first keep-out area or item
-  under it; lines that still do not fit are not shown, and "Fewer ▴" stays.
+  under it; lines that still do not fit are not shown, and "Fewer ▴" stays. *Review round 2:* "N more" counts as open, and
+  "Fewer ▴" is drawn and given room, only while the card has more lines than it shows closed at that place; a card whose
+  lines have dropped since it was opened is drawn as a closed card, and opens again if its lines grow back.
 - **Width and height held**: both are measured each drawing, between the bounds. Each grows at once; each shrinks only
   after the content has been smaller for 3 seconds (parent's spec), so buttons do not jump while a value changes.
   Placement uses these held sizes, not the sizes of the moment (Steady places).
@@ -278,6 +280,8 @@ placed before it:
   bar** rather than dimmed in its first slot, and the title bar takes the first free place by the same rules. A title bar
   alone is small, so it usually finds one. Only when even the title bar has none is it drawn dimmed in its first slot,
   folded. It unfolds again once the open card has fitted for 3 seconds, so it does not fold and unfold with each picture.
+  *Review round 2:* while it is folded for want of room its open height is not held (it shows no lines that could jump),
+  so "fitted" means fitted at the lines it would show there, not at the taller height it had before it was folded.
   The player can unfold it from its title bar or its chip; it is then placed open by these rules for the rest of the run
   (dimmed in its first slot if there is still no room), and the fold is not written to `overlay.json`. Its chip shows the
   folded dot meanwhile. The reason: dimmed cards at 150% were left over the status bar band and over each other, and the

@@ -563,6 +563,80 @@ def test_an_open_n_more_shows_the_lines_that_fit_below_where_the_card_is():
     assert faintness(shapes, "Forty") == {1}
 
 
+NARROW = (300, 768)  # one column of 200 wide cards: the next would start at 216 and pass the picture's right edge
+
+
+def _fourteen(name="b"):
+    """A card of 14 lines, 30 + 20 per line shown: 110 tall at 4 lines, 310 at 14."""
+    return CardBox(name, 200, lambda cap: 30 + 20 * cap, 14)
+
+
+def _run(room, times, keep_at, cards_at=lambda now: [_fourteen()], name="b"):
+    """Places the cards at each time, with the keep-out areas `keep_at(now)`, and gives each change of the card's state as (time,
+    folded, dimmed, cap)."""
+    changes, last = [], None
+    for now in times:
+        placed = room.place(NARROW, keep_at(now), Sizes(1, 1), (60, 26), None, None, None, cards_at(now), None, now).cards[name]
+        state = (placed.folded, placed.dimmed, placed.cap)
+        if state != last:
+            changes.append((pytest.approx(now), *state))
+            last = state
+    return changes
+
+
+def _tenths(until):
+    return [step / 10 for step in range(int(until * 10) + 1)]
+
+
+def test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines():
+    """Review round 2, finding 1: card "a" above card "b" grows from 60 to 250 at 1 s. "b" (14 lines, 310 tall) no longer fits
+    open at the height it had, so it folds; it fits at 6 lines below "a", so it unfolds 3 s later at 6 lines and stays open.
+    With the folded card's open height still held at 310, it stayed folded for as long as "a" was tall."""
+    def cards(now):
+        return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5), _fourteen()]
+
+    changes = _run(Layout(), _tenths(60), lambda now: [_band(713)], cards)
+    assert [c[1:] for c in changes] == [(False, False, 14), (True, False, 14), (False, False, 6)], changes
+    assert changes[1][0] == 1.0 and 4.0 <= changes[2][0].expected <= 4.3  # unfolded about 3 s after it fitted again at 1.1
+
+
+def _blocked(*spans, bottom=480):
+    """The band, and an area across the column from 142 down to `bottom` during each (start, end) span of time."""
+    return lambda now: [_band(713), *[KeepOut(Rect(0, 142, NARROW[0], bottom - 142), "inventory") for start, end in spans
+                                      if start <= now < end]]
+
+
+def test_a_card_folded_for_room_unfolds_three_seconds_after_the_room_comes_back():
+    """Below an area reaching to 480 the column (to 563) has no room for "b" at 4 lines (488 + 110), only for its title bar. The
+    area goes at 2 s; "b" stays folded until 5 s, not unfolding at 2 s."""
+    changes = _run(Layout(), _tenths(8), _blocked((1, 2)))
+    assert changes == [(0.0, False, False, 14), (1.0, True, False, 14), (5.0, False, False, 14)], changes
+
+
+def test_the_three_second_wait_starts_again_when_the_room_is_lost_during_it():
+    """The area is back from 3.5 s to 4 s, while "b" waits to unfold: it unfolds 3 s after 4 s, not at 5 s."""
+    changes = _run(Layout(), _tenths(10), _blocked((1, 2), (3.5, 4)))
+    assert changes == [(0.0, False, False, 14), (1.0, True, False, 14), (7.0, False, False, 14)], changes
+
+
+def test_a_card_whose_title_bar_has_no_place_is_folded_and_dimmed_and_waits_three_seconds_too():
+    """An area down past the band leaves not even the title bar a free place: "b" is drawn folded and dimmed. The area goes at
+    2 s: "b" is then drawn folded at full strength, and unfolds at 5 s."""
+    changes = _run(Layout(), _tenths(8), _blocked((1, 2), bottom=760))
+    assert changes == [(0.0, False, False, 14), (1.0, True, True, 14), (2.0, True, False, 14), (5.0, False, False, 14)], changes
+
+
+def test_fewer_is_drawn_only_when_an_open_n_more_has_something_to_fold():
+    """Review round 2, finding 3: "N more" opened on a card that then has no more lines than it shows closed is placed closed,
+    with no "Fewer" button and no room taken for one. A card with more lines than its cap is opened."""
+    sizes = Sizes(1, 1)
+    short = CardBox("short", 200, lambda cap: 30 + 20 * min(cap, 5), 5, more_open=True, open_height=lambda cap: 30 + 20 * min(cap, 5) + 20)
+    long = CardBox("long", 200, lambda cap: 30 + 20 * min(cap, 20), 20, more_open=True, open_height=lambda cap: 30 + 20 * min(cap, 20) + 20)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, None, [short, long], None, 0).cards
+    assert not placed["short"].opened and placed["short"].rect.height == 130 and placed["short"].cap == 5
+    assert placed["long"].opened and placed["long"].cap > 14
+
+
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
     """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
     other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""
@@ -780,6 +854,51 @@ def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_pa
     assert not file.exists() and screen.folded == set()
     next(s for s in shapes if isinstance(s, Button) and s.text == "Debugger" and s.drag).press()
     assert screen.folded == {"Debugger"} and json.loads(file.read_text(encoding="utf-8"))["folded"] == ["Debugger"]
+
+
+def test_a_card_folded_for_room_waits_three_seconds_to_unfold_and_its_chip_unfolds_it_at_once():
+    """Through the screen: an area across the first column folds a 14-row card for want of room. The area goes at 2 s, and is
+    still kept clear until 5 s (an area is held 3 s after it goes). At 6 s the room is back but the card waits, folded, with its
+    chip's folded dot; a press on its chip unfolds it at once."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Tall", [[(f"row {i:02}",)] for i in range(14)])], status_bar=737)
+    window = (300, 768)
+    area = {"inventory": [0, 130, 300, 345]}  # with its 4 u margin it ends at 479: 14 rows do not fit below it, 4 do not either
+
+    def view(at, areas):
+        now[0] = at
+        screen.view["areas"] = areas
+        screen.view["minimap_right"] = None
+        return screen.now(picture=window)
+
+    def folded(shapes):
+        return rect_of(card_surfaces(shapes)["Tall"]).height == next(s for s in shapes if isinstance(s, Button) and s.text == "Tall" and s.drag).height
+
+    view(0, area)
+    assert folded(view(1, area))
+    for at in (2, 3, 4, 5, 6):
+        shapes = view(at, {})
+    assert folded(shapes)  # the room is back since 5 s: still folded at 6 s
+    chip = [s for s in shapes if isinstance(s, Button) and s.text == "Tall"][-1]
+    assert next(d for d in chip.drawn if isinstance(d, Dot)).fill == look.colour("lichen").hex
+    chip.press()
+    assert not folded(view(6.1, {}))
+
+
+def test_fewer_is_not_drawn_on_a_card_whose_lines_dropped_after_n_more_was_opened():
+    """Review round 2, finding 3, through the screen: "N more" opened on a 20-row card, whose rows then drop to 5. The card shows
+    its 5 rows with no "Fewer" button; when its rows grow again, its "N more" is still open."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Card", [[(f"row {i:02}",)] for i in range(20)])], status_bar=737)
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text.endswith("more ▾")).press()
+    assert "Fewer ▴" in [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
+    screen.view["plugins"] = [plugin("Card", [[(f"row {i:02}",)] for i in range(5)])]
+    now[0] = 10.0  # past the 3 s a card's height is held
+    shapes = screen.now(picture=PICTURE)
+    words = [s.text for s in deep(shapes) if isinstance(s, Text)]
+    assert "row 04" in words and "Fewer ▴" not in words and not any(w.endswith("more ▾") for w in words)
+    screen.view["plugins"] = [plugin("Card", [[(f"row {i:02}",)] for i in range(20)])]
+    assert "row 19" in [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
 
 
 def test_each_card_is_one_surface_with_no_backed_text():

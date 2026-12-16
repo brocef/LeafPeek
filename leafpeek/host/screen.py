@@ -437,9 +437,9 @@ class Screen:
             if plugin.drawing["panel"] and plugin.shown:
                 click = lambda id, name=plugin.name: lambda: self._send({"type": "click", "plugin": name, "id": id})  # noqa: E731
                 cards.append(layout.make_card(plugin.name, plugin.title, plugin.drawing["panel"], cards_maker, click))
-        boxes = [CardBox(c.name, c.width, lambda cap, c=c: layout.card_height(c, sizes, cap, c.name in self.folded, c.name in self._more),
-                         c.units, c.name in self.folded, c.name in self._more, self._place(c.name),
-                         c.name in self._unfold) for c in cards]
+        boxes = [CardBox(c.name, c.width, lambda cap, c=c: layout.card_height(c, sizes, cap, c.name in self.folded),
+                         c.units, c.name in self.folded, c.name in self._more, self._place(c.name), c.name in self._unfold,
+                         lambda cap, c=c: layout.card_height(c, sizes, cap, c.name in self.folded, True)) for c in cards]
         window = self._window_rect(sizes) if self._window.open else None
         placed = self._layout.place(self._picture, keep, sizes, dock, self._place(TOOLBAR), minimap_right,
                                     (block.width, block.height) if block else None, boxes, window, now)
@@ -451,7 +451,7 @@ class Screen:
         for card in cards:
             where = placed.cards[card.name]
             folded = card.name in self.folded or where.folded
-            shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, folded, card.name in self._more and not folded,
+            shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, folded, where.opened and not folded,
                                               budget, lambda name=card.name: self.fold(name), lambda name=card.name: self._more_or_fewer(name),
                                               self._dragged(card.name, where.rect.x, where.rect.y))
             budget -= used
