@@ -54,6 +54,10 @@ Each was open after the spec. The owner asked for autonomous work, so each is se
   run, which is wanted.
 - This also reaches `leafpeek browser-app` on Windows, which uses the same `serve`: a second one now fails with an error
   instead of sharing the port. That is a fix, not a change in what it does when it works, so criterion 13 still holds.
+- **Corrected at implement (round 1):** the choice cannot be made with `sys.platform` in `web_page.py`, because
+  `tests/test_os_boundary.py` allows no system-specific code outside `leafpeek/platform/`. It is two functions there,
+  `platform.reuse_closing_ports()` and `platform.bind_alone(sock)`, which `_PageServer` calls. So step 1 also changes
+  `leafpeek/platform/__init__.py`.
 - **Why here and not in `QuietServer`:** `QuietServer` is also `leafpeek browser-share`'s server, which this item does not
   touch.
 
