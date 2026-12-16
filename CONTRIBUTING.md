@@ -44,6 +44,12 @@ Set up as the [README](README.md#install) says, adding the `dev` extra, which br
 - Also install Python 3.13, the oldest LeafPeek supports, with `uv python install 3.13`. One test compiles every file with
   it, and fails and says so when it is missing (it is skipped, with a warning, only where uv itself is missing).
 
+### Node, for web work
+
+Only changing the web code (`web/`) needs Node; playing and the Python tests never do. Use Node 24 (`.nvmrc` says so, for
+`nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
+and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
+
 ### On Windows
 
 The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
@@ -62,6 +68,15 @@ main tree's `.venv` by its path, since a worktree has none of its own: the root 
 program its tests start, import that tree's `leafpeek`, not the copy the shared `.venv`'s editable install points at. If
 `leafpeek` still comes from elsewhere (something imported it before the tests started), the run stops at once with a message
 naming both folders and exit code 4, rather than test the wrong code.
+
+After changing anything under `web/`, also run the web tests at the repository's root:
+
+```sh
+npm test
+```
+
+It builds the library, runs its tests (which read the shared cases in `tests/ui_parts/`) and checks its types. When the
+library's exports or its packages change, also run `npm run check:next`, which builds a Next.js page that imports the library.
 
 ### Live tests
 
