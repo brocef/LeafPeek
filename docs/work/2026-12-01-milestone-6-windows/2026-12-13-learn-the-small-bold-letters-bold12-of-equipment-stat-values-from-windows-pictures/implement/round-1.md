@@ -100,4 +100,4 @@ rule works: Hat and Dagger are kept by it. What it cannot do is settle a line's 
   - the Market Analyzer capability's gap.
 - **Another test**: `tests/test_font_sets.py`'s example of a file without a windows overlay was bold12; it is `changes` now.
 - **Checks**: `leafpeek check-rules leafpeek/` passes; `tcw validate` passes. The full Windows suite's first run failed only that
-  example (1 failed, 3852 passed, 301 skipped); the result of the run after the change is in the commit that follows.
+  example (1 failed, 3852 passed, 301 skipped). After the change, rebased onto main, it passes: 3870 passed, 301 skipped, 0 failed.
