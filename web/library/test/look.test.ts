@@ -20,3 +20,16 @@ describe("readLook", () => {
     expect(readLook({ themes: { dark: { tones: { good: { colour: "x" } } } } })).toEqual({ good: { mark: null, price_mark: null } });
   });
 });
+
+describe("LookProvider", () => {
+  it("gives the look to the parts inside it", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { LookProvider } = await import("../src/look/LookContext.js");
+    const { Value } = await import("../src/parts/Value.js");
+    const { readValue } = await import("../src/read/values.js");
+    const value = createElement(Value, { value: readValue({ text: "fine", tone: "good" }) });
+    expect(renderToString(createElement(LookProvider, { look: realLook() }, value))).toContain("✓");
+    expect(renderToString(value)).not.toContain("✓");
+  });
+});

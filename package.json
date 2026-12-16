@@ -12,6 +12,7 @@
   },
   "scripts": {
     "build": "npm run build -w @leafpeek/web",
-    "test": "npm run build && npm run test --workspaces --if-present && npm run typecheck --workspaces --if-present && node web/library/scripts/import-check.mjs"
+    "test": "npm run build && npm run test --workspaces --if-present && npm run typecheck --workspaces --if-present && node web/library/scripts/import-check.mjs",
+    "check:next": "npm run build && npm run build -w @leafpeek/next-check"
   }
 }
