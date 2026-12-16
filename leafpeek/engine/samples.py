@@ -1,4 +1,5 @@
-"""Samples of the bold name letters, kept in development mode for `leafpeek description-font` (docs/recordings.md, "Samples").
+"""Samples of the bold name letters (bold14), and of equipment stat values' letters (bold12, `ValueSamples` below), kept in
+development mode for `leafpeek description-font` (docs/recordings.md, "Samples").
 
 When a description's name cannot be read with the windows set's letters, but the shop row or inventory slot under the mouse
 says which item it is (`leafpeek.builtin.descriptions.name_line`), the name line is kept: only its exact-white ink, as a
@@ -28,7 +29,7 @@ from leafpeek.frames import pictures
 
 log = logging.getLogger(__name__)
 
-MOST = 500  # samples kept at most; they stay until a person deletes them
+MOST = 500  # samples kept at most, of each size of letters; they stay until a person deletes them
 FONT_SET = "windows"  # the only set whose letters are learned from samples
 
 
@@ -105,6 +106,96 @@ class Samples:
 
     def _kept(self) -> set[str]:
         """The keys of the samples kept. A description that cannot be read (cut short, say) is skipped and said once."""
+        if self._keys is None:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self._keys = set()
+            for path in self.folder.glob("*.json"):
+                try:
+                    self._keys.add(json.loads(path.read_text(encoding="utf-8")).get("key", ""))
+                except (OSError, ValueError, AttributeError):
+                    log.warning("the sample %s cannot be read and is skipped; delete it, or its picture with it", path)
+        return self._keys
+
+
+class ValueSamples:
+    """Samples of the small bold letters of equipment stat values (bold12), kept in development mode for `leafpeek
+    description-font --letters bold12` (docs/recordings.md, "Samples").
+
+    When an equipment description's stats cannot be read in full with the windows set's letters, each of its stat lines that
+    labels itself (`leafpeek.builtin.descriptions.value_boxes`: from its own line and, when the name reads, from the tables) is
+    kept: only the value's exact-white ink, as a black-and-white picture, with the texts it can show, whether they came from
+    the tables, the item's IDs and the stat's label. A value's white ink holds only the value, never a player's name. The
+    labels come from the description itself, not from the row under the mouse, so a line needs no frame before it."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = Path(folder) / "bold12"
+        self._keys: set[str] | None = None
+        self._writing: threading.Thread | None = None
+        self._failed = False
+
+    def keep(self, pixels: np.ndarray, readings: Mapping[str, Any], areas: Mapping[str, Any], font_set: str) -> bool:
+        """Starts writing this frame's new value lines, on a thread of its own: whether it did. A frame whose lines arrive while
+        the one before is still being written is dropped, never waited for."""
+        found = self._lines(pixels, readings, areas, font_set)
+        if not found:
+            return False
+        new = [(key, *one) for one in found if (key := self._key(*one)) and (self._keys is None or key not in self._keys)]
+        if not new or (self._keys is not None and len(self._keys) >= MOST):
+            return False
+        if self._writing is not None and self._writing.is_alive():
+            return False
+        self._writing = threading.Thread(target=self._write, args=(new,), name="leafpeek-sample", daemon=True)
+        self._writing.start()
+        return True
+
+    def no_picture(self) -> None:
+        """Nothing to forget: a value line needs no frame before it."""
+
+    @staticmethod
+    def _key(ink: np.ndarray, label: str, texts: tuple[str, ...], table: bool, item: tuple[int, ...]) -> str:
+        return hashlib.sha256(json.dumps([list(ink.shape), list(texts), table, list(item)]).encode() + np.packbits(ink).tobytes()).hexdigest()
+
+    @staticmethod
+    def _lines(pixels: np.ndarray, readings: Mapping[str, Any], areas: Mapping[str, Any],
+               font_set: str) -> list[tuple[np.ndarray, str, tuple[str, ...], bool, tuple[int, ...]]]:
+        """The labelled value lines of the frame's equipment descriptions whose stats were not read in full. None from pictures
+        of a browser's screen sharing: their colours are never exact."""
+        if font_set != FONT_SET or readings.get("descriptions") is None:
+            return []
+        if any(getattr(area, "browser", False) for area in areas.values()):
+            return []
+        return [(one.line.ink, one.line.label, one.texts, one.table, one.item)
+                for box in descriptions.value_boxes(pixels, areas, font_set) if not box.read for one in box.lines if one.texts]
+
+    def wait(self, timeout: float = 5.0) -> None:
+        if self._writing is not None:
+            self._writing.join(timeout)
+
+    def _write(self, new: list[tuple[str, np.ndarray, str, tuple[str, ...], bool, tuple[int, ...]]]) -> None:
+        """On the writing thread: each line not kept yet is written, its picture first and what it shows last. An error, such
+        as a full disk, is logged once and never reaches the reading."""
+        try:
+            keys = self._kept()
+            number = max((int(p.stem) for p in self.folder.glob("*.json") if p.stem.isdigit()), default=0)
+            for key, ink, label, texts, table, item in new:
+                if key in keys or len(keys) >= MOST:
+                    continue
+                number += 1
+                picture = self.folder / f"{number}.png"
+                pictures.write(picture, np.where(ink[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
+                about = {"label": label, "texts": list(texts), "table": table, "item": list(item),
+                         "time": datetime.now().astimezone().isoformat(timespec="seconds"), "key": key}
+                written = picture.with_suffix(".json")
+                part = written.with_name(written.name + ".part")
+                part.write_text(json.dumps(about, indent=1) + "\n", encoding="utf-8", newline="\n")
+                os.replace(part, written)
+                keys.add(key)
+        except Exception:
+            if not self._failed:
+                log.exception("a sample of the stat values' letters could not be kept in %s", self.folder)
+            self._failed = True
+
+    def _kept(self) -> set[str]:
         if self._keys is None:
             self.folder.mkdir(parents=True, exist_ok=True)
             self._keys = set()

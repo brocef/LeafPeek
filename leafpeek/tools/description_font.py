@@ -39,13 +39,12 @@ from pathlib import Path
 
 import numpy as np
 
-from leafpeek import extend
 from leafpeek.builtin import descriptions, inventory, player_shop, shop
-from leafpeek.builtin.descriptions import ValueLine, candidates
-from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
+from leafpeek.builtin.descriptions import candidates
+from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.glyphs import SHARED, Font, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import data, pictures
-from leafpeek.tables import equipment, items
+from leafpeek.tables import items
 from leafpeek.tools import letter_groups
 from leafpeek.tools.letter_groups import EmptyWord  # noqa: F401 (what `_fits` raises for a name with an empty word)
 from leafpeek.tools.minimap_font import frames
@@ -516,55 +515,7 @@ def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tu
 
 
 # The stat values' letters (bold12). A value labels itself from its own line and, when the description's name reads, from the
-# tables (the spec of the bold12 item, "Labels"). Every candidate has the form the game shows: a "+" before every stat's total.
-TYPE_OF_KIND = {kind: type for type, kind in equipment.TYPE_KINDS.items()}
-UNLABELLED = ("Remaining Enhancements", "Knockback Chance")  # neither the line nor the table says what they show
-
-
-def item_ids(name: str, gender: str | None) -> tuple[int, ...]:
-    """The IDs of every item of this name whose gender is the one the description shows ("F", "M" or none)."""
-    return tuple(sorted(i for item in items._index().by_name.get(name, ()) for i in item.ids if items.gender(i) == gender))
-
-
-def value_labels(name: str | None, gender: str | None, lines: Sequence[ValueLine]) -> list[tuple[tuple[str, ...], bool, str]]:
-    """For each stat line of a description: the texts its value can be, whether they came from the tables, and why there are
-    none ("" when there are). `name` is the description's name when it reads (without its gender mark), else None."""
-    ids = item_ids(name, gender) if name else ()
-    kinds = {i // 10000 for i in ids}
-    builds = {tuple(sorted(e.stats.items())): e for e in equipment.of(name) if e.gender == gender and e.kind in kinds} if name else {}
-    standard = dict(next(iter(builds.values())).stats) if len(builds) == 1 else None
-    found: list[tuple[tuple[str, ...], bool, str]] = []
-    for line in lines:
-        if line.label == "Type":
-            types = tuple(sorted({TYPE_OF_KIND[k] for k in kinds if k in TYPE_OF_KIND}))
-            why = "no Type: the name did not read" if not name else "no Type: none of the item's kinds has one"
-            found.append((types, True, "") if types else ((), False, why))
-        elif line.label == "Attack Speed":
-            found.append((tuple(sorted(descriptions.SPEEDS)), False, ""))
-        elif not line.label or line.label in UNLABELLED or line.label not in equipment.stat_names():
-            found.append(((), False, f"no label for {line.label or 'a label that did not read'}"))
-        elif line.changed:
-            if line.base is None or line.change is None:
-                found.append(((), False, "the base or the change did not read"))
-            elif name and standard is None:
-                found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
-            elif name and standard.get(line.label) != line.base:
-                found.append(((), False, f"base {line.base} is not the table's {standard.get(line.label)}"))
-            elif line.base + line.change < 0:
-                found.append(((), False, "a total below 0"))
-            else:
-                found.append(((f"+{line.base + line.change}",), False, ""))
-        elif not name:
-            found.append(((), False, "unchanged, and the name did not read"))
-        elif standard is None:
-            found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
-        elif line.label not in standard:
-            found.append(((), False, f"the table's {name} has no {line.label}"))
-        else:
-            found.append(((f"+{standard[line.label]}",), True, ""))
-    return found
-
-
+# tables (`descriptions.value_boxes`; the bold12 item's spec, "Labels").
 def _pictures(source: str) -> list[Path]:
     """A source's pictures: one picture, a folder of pictures (the debug pictures), or a recording's, task result's or report's
     frames (or those of `NAME:FIRST-LAST`)."""
@@ -578,51 +529,61 @@ def _pictures(source: str) -> list[Path]:
 
 def value_lines_of(pixels: np.ndarray, font_set: str, label: str, said: list[tuple[str, str]]) -> list[Line]:
     """The stat value lines of every equipment description in one picture, each with its labels; what became of each box or line
-    that gives none is added to `said`. A box at the frame's edge is skipped: a line cut short could fit a wrong text."""
+    that gives none is added to `said`."""
     areas: dict[str, ReadArea] = {}
     analyse(pixels, (descriptions.EXTENSION,), areas=areas, font_set=font_set)
-    if "descriptions" not in areas:
-        return []
-    area = areas["descriptions"]
-    picture = interface(pixels, area)
-    left, top = corner(area)
-    window = picture[top:top + area.height // area.scale, left:left + area.width // area.scale]
     found = []
-    token = extend._FONT_SET.set(font_set)
-    try:
-        for x, y in sorted(descriptions._dot().places(window)):
-            x, y = left + x, top + y
-            one = picture[y - descriptions.DOT_AT[1]:, x - descriptions.DOT_AT[0]:]
-            lines = descriptions.value_lines(one)
-            if not lines:
-                continue
-            name = descriptions._name(one)
-            box = f"{label} at {x},{y} ({name[0] if name else 'name not read'})"
-            if descriptions._box_touches_edge(picture, x, y):
-                said.append((box, "the box is at the frame's edge"))
-                continue
-            for line, (texts, table, why) in zip(lines, value_labels(name[0] if name else None, name[2] if name else None, lines)):
-                where = f"{box} {line.label or '?'}"
-                if texts:
-                    found.append(Line(line.ink, texts, where, table, item_ids(name[0], name[2]) if table else ()))
-                else:
-                    said.append((where, why))
-    finally:
-        extend._FONT_SET.reset(token)
+    for box in descriptions.value_boxes(pixels, areas, font_set):
+        where = f"{label} at {box.at[0]},{box.at[1]} ({box.name or 'name not read'})"
+        if box.skipped:
+            said.append((where, box.skipped))
+        for one in box.lines:
+            if one.texts:
+                found.append(Line(one.line.ink, one.texts, f"{where} {one.line.label or '?'}", one.table, one.item))
+            else:
+                said.append((f"{where} {one.line.label or '?'}", one.why))
+    return found
+
+
+def kept_value_samples(folder: Path, said: list[tuple[str, str]] | None = None) -> list[Line]:
+    """The stat value samples LeafPeek kept while the owner played (`samples/bold12/` in the data folder,
+    `leafpeek.engine.samples.ValueSamples`). One that cannot be read is skipped and added to `said`."""
+    found = []
+    for path in sorted(folder.glob("*.json"), key=lambda p: (len(p.stem), p.stem)):
+        try:
+            about = json.loads(path.read_text(encoding="utf-8"))
+            texts, table, item, label = about["texts"], about["table"], about["item"], about["label"]
+            if not (isinstance(texts, list) and texts and all(isinstance(t, str) for t in texts) and isinstance(table, bool)
+                    and isinstance(item, list) and all(isinstance(i, int) for i in item) and isinstance(label, str)):
+                raise TypeError("not a stat value sample")
+        except (OSError, ValueError, KeyError, TypeError):
+            about = None
+        ink = ink_of(path.with_suffix(".png")) if about is not None else None
+        if ink is None:
+            if said is not None:
+                said.append((f"sample {path.stem}", f"unreadable (its description or its picture {path.with_suffix('.png').name})"))
+            continue
+        found.append(Line(ink, tuple(texts), f"sample {path.stem} ({label})", table, tuple(item)))
     return found
 
 
 def value_lines_from(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tuple[str, str]]]:
-    """Every source's stat value lines, the committed ones first, each distinct line once; and what gave none, with why."""
+    """Every source's stat value lines, the committed ones first, each distinct line once; and what gave none, with why. A folder
+    with `.json` files is a folder of kept samples (samples/bold12 in the data folder)."""
     said: list[tuple[str, str]] = []
     found = committed(font_set, "bold12")
     for source in sources:
-        for path in _pictures(source):
-            pixels = pictures.read(str(path))
+        path = Path(source).expanduser()
+        if path.is_dir() and not (path / "frames").is_dir() and any(path.glob("*.json")):
+            found += kept_value_samples(path, said)
+            continue
+        for picture_path in _pictures(source):
+            pixels = pictures.read(str(picture_path))
+            label = f"{picture_path.parent.parent.name if picture_path.parent.name == 'frames' else picture_path.parent.name}/{picture_path.stem}"
             if pixels is None:
-                said.append((f"{Path(source).name}/{path.stem}", "the picture cannot be read"))
+                said.append((label, "the picture cannot be read"))
                 continue
-            found += value_lines_of(pixels, font_set, f"{Path(source).name}/{path.stem}", said)
+            found += value_lines_of(pixels, font_set, label, said)
     distinct: dict[tuple, Line] = {}
     for line in found:
         distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates, line.table, line.item), line)

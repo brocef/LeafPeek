@@ -1,7 +1,8 @@
-# Implement, round 1: steps 1 to 3 built; step 4's run falls short of criterion 7's floor, so the build stops there
+# Implement, round 1: built, with the review round 2 follow-up (D, B, A); 3 of the 19 read in full
 
-On the Windows PC, 2026-12-16. As the plan's step 4 says, when the run learns too little for criterion 7's floor the item
-stops before fixtures and the overlay; this round records why, and asks the reviewer how to go on.
+On the Windows PC, 2026-12-16. The first run fell short of criterion 7's floor (below, "Step 4"), and the build stopped as
+the plan says. The reviewer then decided D, B and A and moved the floor out of this item (spec, "Review round 2 follow-up");
+the rest of the plan was then built ("After the follow-up").
 
 ## What was built
 
@@ -55,7 +56,48 @@ stops before fixtures and the overlay; this round records why, and asks the revi
 So taking a line only when it fits one way, line by line, settles only Hat, Dagger and the "+N" totals here. The two-items
 rule works: Hat and Dagger are kept by it. What it cannot do is settle a line's grouping in the first place.
 
-## Not done in this round
+## After the follow-up
 
-The overlay is not written to the branch; the fixtures (criteria 3, 6 and 7), their tests (criteria 4 and 8 to 11), the
-docs step and the full suite were not done, as the plan says to stop at step 4.
+- **D** (`descriptions.value_boxes`): a box at the frame's edge is used when its last line, Remaining Enhancements, shows and
+  no value's ink touches the frame's edge (`_ink_touches_edge`); otherwise it is skipped with the reason. The labelling moved
+  from the tool into `descriptions` (`value_labels`, `item_ids`, `ValueBox`, `LabelledLine`), so that the engine's samples
+  use it without importing a tool. The run over the 15 pictures uses all 19 boxes, nothing clashes, and it learns 18 letters,
+  `+0123456789DHaegrt` (0 from "+10" on Sapphire Fitted Mail and Blue Calaf), with space 3.
+- **Read in full: 3 of 19**, Bone Helm, Green Hawkeye and Dark Pilfer (all Hats). Every value they read matches the crops
+  (checked by eye) and the table. None of the others reads equipment, so nothing reads wrong.
+- **B** (`leafpeek.engine.samples.ValueSamples`, wired into the engine beside the bold14 samples): in development mode on
+  Windows, each equipment description not read in full keeps each labelled value line once in `samples/bold12/` (its white
+  ink as a two-colour picture; a JSON with label, texts, table, item, time and key; at most 500; none from a browser's
+  pictures). `--letters bold12` reads such a folder as a source (`kept_value_samples`).
+- **A**: `tasks/win-bold12-equipment.yaml`, a Windows capture task of 12 for Average, Slow and Very Fast weapons, a
+  two-handed weapon, a Polearm, a Crossbow, an Outfit, Gloves, Earrings, Shoes, a Shield and a "+10".
+- **The overlay**: `leafpeek/builtin/templates/windows/bold12.json`, 18 letters and the space; every other shared letter is
+  left out. A run from the committed lines alone writes the same letters.
+- **Fixtures**:
+  - `tests/fixtures/windows/bold12/`: the 39 value lines taken (white ink, two colours) with `lines.json` (text, whether it
+    came from the tables, the item's IDs, where it came from).
+  - `descriptions/`: the 19 descriptions as crops, cut at the interface's size from the frames, keeping only the reader's
+    exact colours. I looked at each one: none has an owner's line or any player's name, so `painted` is empty for each. A few
+    exact-colour pixels of item pictures are left. Each has its values, read by eye from the crop. Four names did not read
+    in the survey: Black Red-Lined Shoes, Blue Avenger (F) (+6), and Bazlud (+7) twice.
+- **Tests** (`tests/test_windows_bold12.py`, 25):
+  - criterion 3: the lines are two colours, read as their texts with the windows letters, and not with the shared ones;
+  - criteria 2, 5 and 11: the overlay holds exactly `LEARNED` and leaves out every other shared letter; the shared file's
+    hash is pinned;
+  - criteria 6, 7 and 10: the crops' colours and painted lists; nothing reads wrong, and exactly the 3 read in full;
+    requirements and changes read;
+  - criteria 8 and 9: Type from kinds (Outfit, Bow, Crossbow, Lollipop's weapon only, none for Battle Scar or an unread
+    name); an unchanged stat's standard; two builds give none; a base that is not the table's gives none;
+  - criterion 4: from no letters, made-up digits are learned from "+N" totals; a table text on one item twice is not kept,
+    on two items it is; two inks clash; the edge rule;
+  - criterion 1: the dry run and the written overlay;
+  - criterion 12: the samples are kept once, none from a description read in full, none with the shared set.
+- **Docs**:
+  - docs/recordings.md (the tool's bold12 letters and the samples);
+  - design section 9 (the first bold12 run);
+  - docs/compatibility.md (Windows: equipment stats and the Market Analyzer's verdict on a scrolled item are Supported,
+    with a note: only where the stat letters are learned);
+  - the Market Analyzer capability's gap.
+- **Another test**: `tests/test_font_sets.py`'s example of a file without a windows overlay was bold12; it is `changes` now.
+- **Checks**: `leafpeek check-rules leafpeek/` passes; `tcw validate` passes. The full Windows suite's first run failed only that
+  example (1 failed, 3852 passed, 301 skipped); the result of the run after the change is in the commit that follows.

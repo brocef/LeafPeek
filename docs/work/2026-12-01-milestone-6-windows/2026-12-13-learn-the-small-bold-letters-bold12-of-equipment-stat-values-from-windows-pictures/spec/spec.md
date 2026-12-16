@@ -63,8 +63,16 @@ H, P and b (each in one Type text only) could never be learned; with the surveye
 Sylvia), "Hat" (Bone Helm, Green Hawkeye, Dark Pilfer), "Dagger" (Sai, Forked Dagger) and "+10" (the only text with a 0) are
 kept this way. Spacing is solved from the gaps; on a clash nothing is written.
 
-**Which boxes are used.** A box that touches the frame's edge is skipped, as the name reader does (`_box_touches_edge`), so a
-cut line cannot fit a wrong text. The dry-run says why each line was skipped or not taken.
+**Which boxes are used.** A box that touches the frame's edge (`_box_touches_edge`: the game may have pushed it, and the
+pointer's hand may lie over it) is used only when its last line, Remaining Enhancements, shows and no value's ink touches the
+frame's edge; otherwise it is skipped, so a cut line cannot fit a wrong text. If a line from such a box makes a dry run clash,
+that is reported, and nothing else is loosened. The dry-run says why each line was skipped or not taken.
+
+**Samples kept in play.** In development mode on Windows, each equipment description whose stats do not read in full keeps
+its labelled value lines in `samples/bold12/` in the data folder, as bold14 keeps its name lines: only each value's exact-white
+ink (which never shows a player's name) and a JSON with its texts, whether they came from the tables, the item's IDs and the
+stat's label; at most 500, kept until a person deletes them; none from a browser's pictures. Every run reads the committed
+lines and the folder given, and solves from all of them again.
 
 **Sources and crops.** LeafPeek's own lossless captures only, never the game's JPEG screenshots. Whole frames stay in the data
 folder. Every committed crop keeps only the reader's exact colours, everything else black, since the box is see-through: DOT,
@@ -72,7 +80,7 @@ WHITE (also MET), ORANGE, CREAM, CAN, CANNOT, NOT_NEEDED, NOT_MET, MORE and LESS
 first owned the item is painted out (a filled rectangle, recorded with the crop as `tests/fixtures/scroll-price/crops.json`
 does), as is any other player's name in the crop.
 
-## What the 19 surveyed descriptions can learn
+## What the 19 surveyed descriptions can learn (expected at review round 2; see the follow-up below)
 
 With the rules above (two texts, or one table text on two items), the 19 descriptions keep `+ - 0-9 B D F G H O W a d e f g h i
 l n o p r s t u v w`; seen but not kept: A (only in "Average"), S (only in "Slow"), T (only in
@@ -131,9 +139,9 @@ and Forked Dagger drop out (7 read in full). Without the two-items rule, none of
 6. Requirements and changes on Windows: committed crops of a Windows requirements block and of two changed lines read with the
    windows set, pinning that they work with the shared letters.
 7. All 19 surveyed descriptions are committed as exact-colour crops (only the colours above, the rest black; the owner's line
-   and any player's name painted out, recorded in the fixture's JSON), each with its expected values. A test, which runs on the
-   Mac too, reads them with the windows set: **at least 9** read in full (`Equipment`), the 9 the table above names; none reads
-   a wrong value. The implement round records the number.
+   and any player's name painted out, recorded in the fixture's JSON), each with what is known of its values. A test, which
+   runs on the Mac too, reads them with the windows set: **nothing reads wrong**, and it pins which of them read in full
+   (`Equipment`); the implement round reports them. No fixed floor in this item (review round 2 follow-up, below).
 8. Type narrowing: a test on drawn descriptions gives an armour's Type line only its kind's type (Outfit for a 105 item), a
    weapon's only its kind's (a Bow for a 145 item, never Crossbow), a name of two kinds both types (1322 and 1702: One-handed
    Blunt Weapon only, as 170 has none), a name of only Type-less kinds no candidate, and an unread name no candidate. A Type line
@@ -152,6 +160,24 @@ and Forked Dagger drop out (7 read in full). Without the two-items rule, none of
 - `docs/capabilities/plugins/market-analyzer/tcw-capability.yaml`: the Gap "a hovered scrolled item gets a verdict on the Mac
   only" narrows to the descriptions whose letters are learned.
 
+12. Samples: in development mode, a Windows equipment description whose stats do not read keeps each labelled value line once
+    in `samples/bold12/` (only its white ink, and what it shows); none from a browser's pictures; `--letters bold12` reads such
+    a folder as a source.
+
+## Review round 2 follow-up (2026-12-16)
+
+The first build's run read 2 of the 19 in full, not the 9 the table above expected. In Windows' small bold letters only
+exact-white pixels count, so a letter falls into pieces one column apart, the same as the gap between letters, and some
+pairs touch ("ve" in Average and Gloves): most Type and speed lines fit several groupings, and a line is taken only when it
+fits one way. The table assumed every line settles once its letters are seen; it does not. Decided:
+
+- **D**: a box at the frame's edge is used when its Remaining Enhancements line shows and no value touches the edge ("Which
+  boxes are used"). With it, 3 of the 19 read in full, and 0 is learned.
+- **B**: value lines are kept as samples in play ("Samples kept in play", criterion 12).
+- **A**: the collection task `tasks/win-bold12-equipment.yaml` asks for the missing Types and speeds and a second "+10".
+- Criterion 7 has no floor here. A follow-up item, "bold12 reads at least 9 of the surveyed descriptions in full", is blocked
+  on the task's results; if B and A still leave lines with several groupings, it decides whether to solve lines together.
+
 ## Non-goals
 
 - More bold14 letters: the bold14 items.
@@ -160,11 +186,10 @@ and Forked Dagger drop out (7 read in full). Without the two-items rule, none of
 
 ## Risks
 
-- Few pictures: some types and speeds may stay unlearned. Missing letters are left out, so values stay unread, never misread.
-  If the run learns too little, a collection task (`tasks/`) asks the owner to hover over more equipment (different types,
-  speeds, and stats with 0, 2 and 3), rather than leaving it to a later item.
+- Few pictures, and letters in pieces: some types and speeds stay unlearned (see the follow-up above). Missing letters are
+  left out, so values stay unread, never misread.
 - A wrong standard stat in the table, or a misread base or change: the line's base is checked against the table's standard,
   and a line that disagrees gets no candidate, so it is reported, never taken. A line taken with a wrong text would make
   `_agreed` find a clash and the whole run write nothing; the dry-run then names both lines.
 - Speeds: only the ink labels them, so A, S, V and y need more pictures (Average, Slow and Very Fast weapons), and T a second
-  two-handed weapon: the collection task below.
+  two-handed weapon: the collection task.

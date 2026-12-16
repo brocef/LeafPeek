@@ -98,8 +98,8 @@ def test_a_correction_to_a_shared_letter_reaches_both_sets(templates):
 
 
 def test_a_set_without_an_overlay_for_a_file_reads_the_shared_one(templates):
-    assert not (templates / "windows" / "bold12.json").exists()
-    assert Font.load("bold12", "windows").glyphs.keys() == Font.load("bold12", "crossover").glyphs.keys()
+    assert not (templates / "windows" / "changes.json").exists()  # (bold12, the example before, has one since the bold12 item)
+    assert Font.load("changes", "windows").glyphs.keys() == Font.load("changes", "crossover").glyphs.keys()
 
 
 def test_an_unknown_font_set_is_refused(templates):

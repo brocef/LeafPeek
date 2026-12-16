@@ -1,0 +1,387 @@
+"""The windows set's small bold letters of equipment stat values (templates/windows/bold12.json), learned by `leafpeek
+description-font --letters bold12` from the owner's Windows pictures (the bold12 item's spec). The committed value lines are
+only their exact-white ink, two colours; the committed descriptions are whole boxes cut from LeafPeek's own lossless captures,
+keeping only the reader's exact colours."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import leafpeek
+from leafpeek import extend
+from leafpeek.builtin import descriptions as d
+from leafpeek.engine import glyphs
+from leafpeek.engine.analysis import analyse
+from leafpeek.engine.glyphs import TEMPLATES, Font
+from leafpeek.engine.inputs import Observation
+from leafpeek.frames import pictures
+from leafpeek.tools import description_font as df
+from test_status_bar import frame_with
+
+LINES = Path(__file__).parent / "fixtures" / "windows" / "bold12"
+LINE_TEXTS = json.loads((LINES / "lines.json").read_text(encoding="utf-8"))
+BOXES = LINES / "descriptions"
+CROPS = json.loads((BOXES / "descriptions.json").read_text(encoding="utf-8"))["crops"]
+# The letters learned so far (2026-12-16: the survey's 15 pictures): a run that loses one fails here
+LEARNED = set(" +0123456789DHaegrt")
+# The descriptions that read in full with them; every other one reads no equipment, never a wrong one
+READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer"}
+SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
+ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
+
+
+def reading(font_set):
+    token = extend._FONT_SET.set(font_set)
+    try:
+        yield
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+@pytest.fixture
+def windows():
+    yield from reading("windows")
+
+
+@pytest.fixture
+def crossover():
+    yield from reading("crossover")
+
+
+def frame(crop: dict) -> np.ndarray:
+    """The crop pasted where it was, into a black frame of its frame's size."""
+    pixels = np.zeros((crop["frame_height"], crop["frame_width"], 3), np.uint8)
+    part = pictures.read(str(BOXES / crop["file"]))
+    pixels[crop["y"]:crop["y"] + part.shape[0], crop["x"]:crop["x"] + part.shape[1]] = part
+    return pixels
+
+
+def read(crop: dict, font_set: str = "windows"):
+    found = analyse(frame(crop), [d.EXTENSION], font_set=font_set)["descriptions"]
+    return found.value or ()
+
+
+# --- committed value lines (criterion 3) ------------------------------------------------------------------------------------
+
+
+def test_each_value_line_holds_only_its_white_ink_in_two_colours():
+    for file in LINE_TEXTS:
+        pixels = pictures.read(str(LINES / file))
+        assert pixels.shape[0] == d.HEIGHT, file
+        assert {tuple(p) for p in pixels.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}, file
+
+
+def test_with_the_windows_letters_each_value_line_reads_as_its_text(windows):
+    for file, entry in LINE_TEXTS.items():
+        ink = df.ink_of(LINES / file)
+        assert d._all(12, ink) == (entry["text"],), file
+
+
+def test_with_the_shared_letters_no_value_line_reads_as_its_text(crossover):
+    for file, entry in LINE_TEXTS.items():
+        assert d._all(12, df.ink_of(LINES / file)) != (entry["text"],), file
+
+
+def test_the_committed_lines_teach_the_letters_learned():
+    letters, report = df.learn(df.committed("windows", "bold12"), size=12)
+    assert set(letters) == LEARNED
+    assert all(outcome.startswith("taken: ") for _, outcome in report)
+
+
+# --- the overlay (criteria 2, 5 and 11) ----------------------------------------------------------------------------------------
+
+
+def test_every_letter_learned_so_far_is_in_the_overlay_and_none_falls_back_to_a_mac_letter():
+    overlay = json.loads((TEMPLATES / "windows" / "bold12.json").read_text(encoding="utf-8"))
+    shared = json.loads((TEMPLATES / "bold12.json").read_text(encoding="utf-8"))
+    assert set(overlay["letters"]) == LEARNED
+    assert set(overlay["left_out"]) == set(shared) - LEARNED
+    assert all(len(entry["rows"]) == d.HEIGHT for entry in overlay["letters"].values())
+    assert set(Font.load("bold12", "windows").glyphs) == LEARNED
+
+
+def test_the_shared_letters_are_as_they_were():
+    assert hashlib.sha256((TEMPLATES / "bold12.json").read_bytes()).hexdigest() == SHARED_SHA256
+
+
+# --- the committed descriptions (criteria 6, 7 and 10) -------------------------------------------------------------------------
+
+
+def test_every_committed_crop_holds_only_the_reader_s_colours_and_no_player_s_name():
+    for crop in CROPS:
+        pixels = pictures.read(str(BOXES / crop["file"]))
+        assert {tuple(p) for p in pixels.reshape(-1, 3).tolist()} <= ALLOWED, crop["file"]
+        assert crop["painted"] == [], crop["file"]  # each was checked by eye: no owner's line and no player's name to paint out
+    for file in LINE_TEXTS:
+        assert {tuple(p) for p in pictures.read(str(LINES / file)).reshape(-1, 3).tolist()} <= ALLOWED
+
+
+def test_nothing_reads_wrong_and_these_read_in_full():
+    full = set()
+    for crop in CROPS:
+        expected = crop["expected"]
+        for found in read(crop):
+            if found.equipment is None:
+                continue
+            got = found.equipment
+            assert got.type == expected["type"] and got.attack_speed == expected["attack_speed"], crop["file"]
+            assert [n for _, n in got.requirements] == expected["requirements"], crop["file"]
+            assert list(got.jobs) == expected["jobs"], crop["file"]
+            assert [[s.name, s.total, s.added] for s in got.stats] == expected["stats"], crop["file"]
+            assert got.enhancements == expected["enhancements"], crop["file"]
+            full.add(found.name)
+    assert full == READ_IN_FULL
+
+
+def test_requirements_and_changes_read_with_the_windows_letters(windows):
+    """Criterion 6: they work with the shared digits."""
+    bone_helm = next(c for c in CROPS if c["shows"] == "Bone Helm")
+    picture = frame(bone_helm)
+    (x, y), = d._dot().places(picture)
+    one = picture[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
+    line = d.LINE.start + int(np.argmax(d._is(one[d.LINE.start:d.LINE.stop, :d.WIDTH], d.WHITE).all(axis=1)))
+    requirements = [d._requirement(one[line + d.ROW[0] + d.ROW[1] * i:line + d.ROW[0] + d.ROW[1] * i + 7, d.NUMBER[0]:d.NUMBER[1]])
+                    for i in range(6)]
+    assert requirements == bone_helm["expected"]["requirements"]
+    changed = {line.label: (line.base, line.change) for line in d.value_lines(one) if line.changed}
+    assert changed == {"Weapon Def.": (50, -1)}
+    calaf = next(c for c in CROPS if c["shows"] == "Blue Calaf (F)")
+    picture = frame(calaf)
+    (x, y), = d._dot().places(picture)
+    changed = {line.label: (line.base, line.change) for line in d.value_lines(picture[y - 2:, x - 3:]) if line.changed}
+    assert changed == {"Weapon Def.": (68, -3), "Magic Def.": (77, 2)}
+
+
+# --- labels (criteria 8 and 9) -------------------------------------------------------------------------------------------------
+
+
+def line(label, changed=False, base=None, change=None):
+    return d.ValueLine(label, np.ones((d.HEIGHT, 3), bool), changed, base, change)
+
+
+def texts(name, gender, *lines):
+    return [found[0] for found in d.value_labels(name, gender, list(lines))]
+
+
+def test_type_comes_from_the_item_s_kinds():
+    assert texts("Sapphire Fitted Mail", "F", line("Type")) == [("Outfit",)]
+    assert texts("Magical Destruction Bow", None, line("Type")) == [("Bow",)]
+    assert texts("Battle Crossbow", None, line("Type")) == [("Crossbow",)]
+    assert texts("Lollipop", None, line("Type")) == [("One-handed Blunt Weapon",)]  # 1322012; 1702020's kind has no Type
+    assert texts("Battle Scar", None, line("Type")) == [()]  # every kind of it has no Type
+    assert texts(None, None, line("Type")) == [()]  # an unread name gives no candidate, not the whole list
+    (_, table, why), = d.value_labels(None, None, [line("Type")])
+    assert not table and why == "no Type: the name did not read"
+
+
+def test_a_type_that_does_not_fit_the_line_is_not_taken():
+    hat = np.zeros((d.HEIGHT, 7), bool)
+    hat[2:9, [0, 3, 6]] = True  # three strokes: two letters' worth fit "Outfit" no way
+    assert df._settle(df.Line(hat, ("Outfit",), "drawn", True, (1,)), {}, size=12) in ("none fits", "touching letters")
+
+
+def test_an_unchanged_stat_takes_the_one_build_s_standard():
+    assert texts("Bone Helm", None, line("STR"), line("Accuracy")) == [("+4",), ("+4",)]
+    (_, table, _), = d.value_labels("Bone Helm", None, [line("STR")])
+    assert table
+    assert texts("Bone Helm", None, line("LUK")) == [()]  # a stat its build does not have
+    assert texts(None, None, line("STR")) == [()]
+
+
+def test_an_item_with_two_builds_labels_no_unchanged_stat(monkeypatch):
+    builds = d.equipment_table.of("Bone Helm")
+    other = d.equipment_table.Equipment(builds[0].id, "Bone Helm", None, 7, {"STR": 5})
+    monkeypatch.setattr(d.equipment_table, "of", lambda name, *a: (*builds, other))
+    assert texts("Bone Helm", None, line("STR"), line("Weapon Def.", True, 50, -1)) == [(), ()]
+
+
+def test_a_changed_stat_is_its_base_and_change_when_the_base_is_the_table_s():
+    assert texts("Bone Helm", None, line("Weapon Def.", True, 50, -1)) == [("+49",)]
+    (_, table, _), = d.value_labels("Bone Helm", None, [line("Weapon Def.", True, 50, -1)])
+    assert not table  # the total comes from the line's own ink
+    (found, _, why), = d.value_labels("Bone Helm", None, [line("Weapon Def.", True, 51, -1)])
+    assert found == () and why == "base 51 is not the table's 50"
+    assert texts(None, None, line("Weapon Def.", True, 62, 9)) == [("+71",)]  # no table to check it against
+    (found, _, why), = d.value_labels("Bone Helm", None, [line("Weapon Def.", True, None, -1)])
+    assert found == () and why == "the base or the change did not read"
+
+
+def test_remaining_enhancements_knockback_and_unknown_labels_get_none():
+    assert texts("Magical Destruction Bow", None, line("Remaining Enhancements"), line("Knockback Chance"), line("Shine")) == [(), (), ()]
+    assert texts("Titan", None, line("Attack Speed")) == [tuple(sorted(d.SPEEDS))]
+
+
+# --- learning (criterion 4) ------------------------------------------------------------------------------------------------------
+
+# Made-up letters, two columns apart (not the Mac's spacing): each one piece, a stroke down its left and its own pattern of
+# bits beside it, so that no two are alike
+SHAPES = {}
+for i, c in enumerate("+0123456789Hat", start=1):
+    shape = np.zeros((d.HEIGHT, 4), bool)
+    shape[2:9, 0] = True
+    shape[2:9, 1:] = [[bool((i >> (r * 3 + k)) & 1) or r == 6 for k in range(3)] for r in range(7)]
+    SHAPES[c] = shape
+
+
+def drawn(text: str, gap: int = 2) -> np.ndarray:
+    parts = []
+    for c in text:
+        parts += [SHAPES[c], np.zeros((d.HEIGHT, gap), bool)]
+    return np.hstack(parts[:-1])
+
+
+def lines(*specs):
+    return [df.Line(drawn(text), (text,), f"drawn {text}", table, item) for text, table, item in specs]
+
+
+def test_from_no_letters_the_digits_are_learned_from_totals_of_two_texts_each():
+    totals = ["+12", "+34", "+56", "+78", "+90", "+13", "+57", "+92", "+46", "+80"]
+    letters, report = df.learn(lines(*[(t, False, ()) for t in totals]), size=12)
+    assert set(letters) == set("+0123456789 ")
+    assert all(outcome.startswith("taken: ") for _, outcome in report)
+    font = df.font(letters)
+    for t in totals:
+        assert font.texts(drawn(t)) == [t]
+    assert letters[" "]["after"] == df.SPACE[12] and len(letters["+"]["rows"]) == d.HEIGHT
+
+
+def test_a_table_text_is_kept_on_two_different_items_but_not_on_one():
+    same, _ = df.learn(lines(("Hat", True, (1002160,)), ("Hat", True, (1002160,))), size=12)
+    assert not set("Hat") & set(same)
+    two, _ = df.learn(lines(("Hat", True, (1002160,)), ("Hat", True, (1002110,))), size=12)
+    assert set("Hat") <= set(two)
+    ink, _ = df.learn(lines(("Hat", False, (1002160,)), ("Hat", False, (1002110,))), size=12)
+    assert not set("Hat") & set(ink)  # only a text from the tables is vouched for by two items
+
+
+def test_two_inks_for_one_letter_write_nothing():
+    clashing = lines(("+12", False, ()), ("+21", False, ()))
+    other = drawn("+3")
+    clashing.append(df.Line(np.hstack([other[:, :SHAPES["+"].shape[1]], np.zeros((d.HEIGHT, 2), bool), SHAPES["9"]]), ("+1",), "drawn +1 with a 9's ink"))
+    with pytest.raises(df.Clash):
+        df.learn(clashing, size=12)
+
+
+def test_bold14_s_learning_is_unchanged_by_the_size():
+    assert df.SPACE[14] == df.DEFAULT_SPACE == 4 and df.HEIGHTS[14] == d.NAME_HEIGHT
+
+
+# --- which boxes are used (the spec's "Which boxes are used") ----------------------------------------------------------------
+
+
+def boxes(pixels):
+    areas = {}
+    analyse(pixels, [d.EXTENSION], areas=areas, font_set="windows")
+    return d.value_boxes(pixels, areas, "windows")
+
+
+def test_a_box_at_the_frame_s_edge_is_used_when_its_last_line_shows_and_no_value_touches_the_edge():
+    crop = next(c for c in CROPS if c["shows"] == "Bone Helm")
+    part = pictures.read(str(BOXES / crop["file"]))
+    part = np.where((part == 0).all(axis=-1)[..., None], np.array([80, 40, 40], np.uint8), part)  # the box's own tint
+    pixels = np.zeros((300 + part.shape[0] - 2, 600, 3), np.uint8)  # the box's bottom 2 rows below the frame's
+    pixels[300:300 + part.shape[0] - 2, 100:100 + part.shape[1]] = part[:-2]
+    box, = boxes(pixels)
+    assert d._box_touches_edge(pixels, box.at[0], box.at[1])
+    assert not box.skipped and [one.texts for one in box.lines][0] == ("Hat",)
+    cut = pixels[:-8]  # the last line, Remaining Enhancements, no longer shows
+    box, = boxes(cut)
+    assert box.skipped == "the box is at the frame's edge, and its last line does not show" and not box.lines
+
+
+def test_a_value_touching_the_frame_s_edge_is_found():
+    picture = np.zeros((50, 40, 3), np.uint8)
+    one = d.ValueLine("STR", np.ones((d.HEIGHT, 3), bool), False, at=(37, 0))
+    assert d._ink_touches_edge(picture, 0, 0, one)
+    assert not d._ink_touches_edge(picture, 0, 0, d.ValueLine("STR", np.ones((d.HEIGHT, 3), bool), False, at=(30, 0)))
+
+
+# --- the command (criterion 1) ---------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def templates(tmp_path, monkeypatch):
+    folder = tmp_path / "templates"
+    shutil.copytree(glyphs.TEMPLATES, folder, ignore=shutil.ignore_patterns("*.png"))
+    (folder / "windows" / "bold12.json").unlink(missing_ok=True)
+    monkeypatch.setattr(glyphs, "TEMPLATES", folder)
+    glyphs.clear_caches()
+    yield folder
+    glyphs.clear_caches()
+
+
+def run(*argv):
+    parser = argparse.ArgumentParser()
+    df._arguments(parser)
+    return df._run(parser.parse_args(argv))
+
+
+def test_a_dry_run_over_a_picture_says_what_each_line_teaches_and_writes_nothing(templates, tmp_path, capsys):
+    crop = next(c for c in CROPS if c["shows"] == "Magical Destruction Bow")
+    picture = tmp_path / "bow.png"
+    pictures.write(picture, frame(crop))
+    assert run("--letters", "bold12", "--font-set", "windows", "--dry-run", str(picture)) == 0
+    assert not (templates / "windows" / "bold12.json").exists()
+    out = capsys.readouterr().out
+    assert "letters: 18" in out and "(Magical Destruction Bow) Type: several fit" in out  # its "+65" is a committed line's
+    assert "(Magical Destruction Bow) Knockback Chance: no label for Knockback Chance" in out
+
+
+def test_the_command_writes_the_overlay_with_every_letter_not_learned_left_out(templates, capsys):
+    assert run("--letters", "bold12", "--font-set", "windows") == 0
+    overlay = json.loads((templates / "windows" / "bold12.json").read_text(encoding="utf-8"))
+    assert set(overlay["letters"]) == LEARNED
+
+
+# --- samples kept in play (criterion 12) -------------------------------------------------------------------------------------
+
+WINDOW = frame_with("level-41").window
+
+
+def engine(tmp_path, font_set="windows"):
+    return leafpeek.Engine(frames=leafpeek.Replay("unused"), font_set=font_set, keep_samples=tmp_path / "samples")
+
+
+def kept(tmp_path):
+    return sorted((tmp_path / "samples" / "bold12").glob("*.json"), key=lambda p: int(p.stem))
+
+
+def step(running, time, pixels):
+    running.process(Observation(time, WINDOW, pixels, None))
+    running._value_samples.wait()
+
+
+def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path):
+    shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))  # its name does not read: no Type, no unchanged stat
+    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    running = engine(tmp_path)
+    step(running, 0.0, shoes)
+    assert kept(tmp_path) == []  # nothing on it labels itself
+    step(running, 0.125, calaf)
+    found = [json.loads(p.read_text(encoding="utf-8")) for p in kept(tmp_path)]
+    assert [(f["label"], f["texts"], f["table"], f["item"]) for f in found] == [
+        ("Type", ["Outfit"], True, [1051023]), ("INT", ["+10"], True, [1051023]),
+        ("Weapon Def.", ["+65"], False, []), ("Magic Def.", ["+79"], False, [])]
+    for path in kept(tmp_path):
+        picture = pictures.read(str(path.with_suffix(".png")))
+        assert picture.shape[0] == d.HEIGHT and {tuple(p) for p in picture.reshape(-1, 3).tolist()} == {(0, 0, 0), (255, 255, 255)}
+    step(running, 0.25, calaf)
+    assert len(kept(tmp_path)) == 4  # the same lines again keep nothing more
+    lines_kept = df.kept_value_samples(tmp_path / "samples" / "bold12")
+    assert [line.candidates for line in lines_kept] == [("Outfit",), ("+10",), ("+65",), ("+79",)]
+
+
+def test_a_description_read_in_full_and_the_shared_set_keep_none(tmp_path):
+    helm = frame(next(c for c in CROPS if c["shows"] == "Bone Helm"))
+    step(engine(tmp_path), 0.0, helm)
+    assert kept(tmp_path) == []
+    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    step(engine(tmp_path, "crossover"), 0.0, calaf)
+    assert kept(tmp_path) == []

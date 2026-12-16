@@ -21,7 +21,7 @@ from leafpeek.engine.find import Finder, _packed
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
-from leafpeek.tables import items
+from leafpeek.tables import equipment as equipment_table, items
 
 # Colours as blue, green, red.
 DOT, WHITE, ORANGE, CREAM = (255, 204, 85), (255, 255, 255), (0, 170, 255), (206, 239, 255)
@@ -248,6 +248,7 @@ class ValueLine:
     changed: bool
     base: int | None = None
     change: int | None = None
+    at: tuple[int, int] = (0, 0)  # the ink's first column and top row, from the box's top left (as `_equipment`'s area)
 
 
 def value_lines(area: np.ndarray) -> list[ValueLine] | None:
@@ -276,7 +277,123 @@ def value_lines(area: np.ndarray) -> list[ValueLine] | None:
             read_change = re.fullmatch(r"\+\d+|-\d+", _plain(less) or "".join(_all(11, more[:8])))
             if read_base and read_change and _plain(cream[:, moved[-1] + 1:]) == ")":
                 base, change = int(read_base[1]), int(read_change[0])
-        found.append(ValueLine(label, ink[:, filled[0]:filled[-1] + 1], bool(after), base, change))
+        found.append(ValueLine(label, ink[:, filled[0]:filled[-1] + 1], bool(after), base, change, (8 + int(filled[0]), top - PITCH)))
+    return found
+
+
+# Labelling a stat value from its own line and, when the description's name reads, from the tables (the bold12 item's spec,
+# "Labels"), for `leafpeek description-font --letters bold12` and the samples kept in development mode. Every text has the form
+# the game shows: a "+" before every stat's total.
+TYPE_OF_KIND = {kind: type for type, kind in equipment_table.TYPE_KINDS.items()}
+UNLABELLED = ("Remaining Enhancements", "Knockback Chance")  # neither the line nor the table says what they show
+
+
+def item_ids(name: str, gender: str | None) -> tuple[int, ...]:
+    """The IDs of every item of this name whose gender is the one the description shows ("F", "M" or none)."""
+    return tuple(sorted(i for item in items._index().by_name.get(name, ()) for i in item.ids if items.gender(i) == gender))
+
+
+def value_labels(name: str | None, gender: str | None, lines: list[ValueLine]) -> list[tuple[tuple[str, ...], bool, str]]:
+    """For each stat line of a description: the texts its value can be, whether they came from the tables, and why there are
+    none ("" when there are). `name` is the description's name when it reads (without its gender mark), else None."""
+    ids = item_ids(name, gender) if name else ()
+    kinds = {i // 10000 for i in ids}
+    builds = {tuple(sorted(e.stats.items())): e for e in equipment_table.of(name) if e.gender == gender and e.kind in kinds} if name else {}
+    standard = dict(next(iter(builds.values())).stats) if len(builds) == 1 else None
+    found: list[tuple[tuple[str, ...], bool, str]] = []
+    for line in lines:
+        if line.label == "Type":
+            types = tuple(sorted({TYPE_OF_KIND[k] for k in kinds if k in TYPE_OF_KIND}))
+            why = "no Type: the name did not read" if not name else "no Type: none of the item's kinds has one"
+            found.append((types, True, "") if types else ((), False, why))
+        elif line.label == "Attack Speed":
+            found.append((tuple(sorted(SPEEDS)), False, ""))
+        elif not line.label or line.label in UNLABELLED or line.label not in equipment_table.stat_names():
+            found.append(((), False, f"no label for {line.label or 'a label that did not read'}"))
+        elif line.changed:
+            if line.base is None or line.change is None:
+                found.append(((), False, "the base or the change did not read"))
+            elif name and standard is None:
+                found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
+            elif name and standard.get(line.label) != line.base:
+                found.append(((), False, f"base {line.base} is not the table's {standard.get(line.label)}"))
+            elif line.base + line.change < 0:
+                found.append(((), False, "a total below 0"))
+            else:
+                found.append(((f"+{line.base + line.change}",), False, ""))
+        elif not name:
+            found.append(((), False, "unchanged, and the name did not read"))
+        elif standard is None:
+            found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
+        elif line.label not in standard:
+            found.append(((), False, f"the table's {name} has no {line.label}"))
+        else:
+            found.append(((f"+{standard[line.label]}",), True, ""))
+    return found
+
+
+@dataclass(frozen=True)
+class LabelledLine:
+    line: ValueLine
+    texts: tuple[str, ...]  # what its value can show; none when `why` says why not
+    table: bool  # whether the texts came from the tables (a Type, or an unchanged stat's standard)
+    item: tuple[int, ...]  # the IDs of the item the description names, when `table`
+    why: str
+
+
+@dataclass(frozen=True)
+class ValueBox:
+    """An equipment description's stat lines with their labels, or why its lines are not used (`skipped`)."""
+
+    at: tuple[int, int]  # its dot, in pixels of the interface
+    name: str | None  # when it reads
+    read: bool  # whether the reader reads its equipment in full
+    lines: tuple[LabelledLine, ...]
+    skipped: str = ""
+
+
+def _ink_touches_edge(picture: np.ndarray, left: int, top: int, line: ValueLine) -> bool:
+    rows, cols = np.nonzero(line.ink)
+    height, width = picture.shape[:2]
+    return bool(len(rows)) and (left + line.at[0] + int(cols.max()) >= width - 1 or top + line.at[1] + int(rows.max()) >= height - 1)
+
+
+def value_boxes(pixels: np.ndarray, areas: Mapping[str, Any], font_set: str) -> list[ValueBox]:
+    """Every equipment description in a frame that `analyse` read with the descriptions extension, with its stat lines labelled.
+    A box at the frame's edge (`_box_touches_edge`: the game may have pushed it, and the pointer's hand may lie over it) is
+    used only when its last line, Remaining Enhancements, shows and no value's ink touches the frame's edge; otherwise it is
+    skipped, since a line cut short could fit a wrong text."""
+    if "descriptions" not in areas:
+        return []
+    area = areas["descriptions"]
+    picture = interface(pixels, area)
+    left, top = corner(area)
+    window = picture[top:top + area.height // area.scale, left:left + area.width // area.scale]
+    found = []
+    token = extend._FONT_SET.set(font_set)
+    try:
+        for x, y in sorted(_dot().places(window)):
+            x, y = left + x, top + y
+            box_left, box_top = x - DOT_AT[0], y - DOT_AT[1]
+            one = picture[box_top:, box_left:]
+            lines = value_lines(one)
+            if not lines:
+                continue
+            name = _name(one)
+            read = _equipment(one) is not None
+            if _box_touches_edge(picture, x, y):
+                if lines[-1].label != "Remaining Enhancements":
+                    found.append(ValueBox((x, y), name and name[0], read, (), "the box is at the frame's edge, and its last line does not show"))
+                    continue
+                if any(_ink_touches_edge(picture, box_left, box_top, line) for line in lines):
+                    found.append(ValueBox((x, y), name and name[0], read, (), "the box is at the frame's edge, and a value touches it"))
+                    continue
+            labels = value_labels(name[0] if name else None, name[2] if name else None, lines)
+            found.append(ValueBox((x, y), name and name[0], read, tuple(
+                LabelledLine(line, texts, table, item_ids(name[0], name[2]) if table and name else (), why)
+                for line, (texts, table, why) in zip(lines, labels))))
+    finally:
+        extend._FONT_SET.reset(token)
     return found
 
 
