@@ -185,14 +185,50 @@ def _jobs(row: np.ndarray) -> tuple[str, ...] | None:
     return tuple(job for job, (yes, _) in can.items() if yes) if all(yes != no for yes, no in can.values()) else None
 
 
-def _line(area: np.ndarray) -> tuple[str, str | int, int] | None:
-    """A stat's name, its value, and what was added to it."""
+def _parts(area: np.ndarray) -> tuple[np.ndarray, np.ndarray, str, np.ndarray, np.ndarray, np.ndarray] | None:
+    """A stat line's parts: its white ink, the columns that ink fills, the label before it (with its ":"), and its cream,
+    MORE and LESS ink; None when the line has no white ink."""
     white = _is(area, WHITE)
     filled = np.flatnonzero(white.any(axis=0))
     if not len(filled):
         return None
     cream, more, less = _is(area, CREAM), _is(area, MORE), _is(area, LESS)
-    label = _plain(cream[:, :filled[0]])
+    return white, filled, _plain(cream[:, :filled[0]]), cream, more, less
+
+
+def _base_and_change(filled: np.ndarray, cream: np.ndarray, more: np.ndarray, less: np.ndarray) -> tuple[int, int] | None:
+    """A changed stat's "(base", its change in MORE or LESS ink, and ")": the base and the change, or None when they do not read."""
+    changed = np.flatnonzero((more | less).any(axis=0))
+    if not len(changed):
+        return None
+    base = re.fullmatch(r"\((\d+)", _plain(cream[:, filled[-1] + 1:changed[0]]))
+    change = re.fullmatch(r"\+\d+|-\d+", _plain(less) or "".join(_all(11, more[:8])))  # what was added is in smaller letters
+    if not base or not change or _plain(cream[:, changed[-1] + 1:]) != ")":
+        return None
+    return int(base[1]), int(change[0])
+
+
+def _stat_tops(area: np.ndarray) -> tuple[int, list[int]] | None:
+    """The row of the line under the name, and the top of each stat line below it (each begins with its mark); None when
+    there is no white line or the box is narrower than an equipment description."""
+    white = _is(area[LINE.start:LINE.stop, :WIDTH], WHITE).all(axis=1)
+    if area.shape[1] < WIDTH or not white.any():
+        return None
+    line = LINE.start + int(np.argmax(white))
+    tops = []
+    top = line + STATS
+    while top + HEIGHT <= area.shape[0] and _is(area[top + MARK[0], MARK[1]:MARK[2]], CAN).all():  # the mark before each stat
+        tops.append(top)
+        top += PITCH
+    return line, tops
+
+
+def _line(area: np.ndarray) -> tuple[str, str | int, int] | None:
+    """A stat's name, its value, and what was added to it."""
+    parts = _parts(area)
+    if parts is None:
+        return None
+    white, filled, label, cream, more, less = parts
     if not label.endswith(":"):
         return None
     label, values = label[:-1], _all(12, white)
@@ -204,29 +240,22 @@ def _line(area: np.ndarray) -> tuple[str, str | int, int] | None:
     total, rest = int(values[0].rstrip("%")), cream[:, filled[-1] + 1:]
     if not rest.any():
         return label, total, 0
-    changed = np.flatnonzero((more | less).any(axis=0))
-    if not len(changed):
+    found = _base_and_change(filled, cream, more, less)
+    if found is None or sum(found) != total:
         return None
-    base = re.fullmatch(r"\((\d+)", _plain(cream[:, filled[-1] + 1:changed[0]]))
-    change = re.fullmatch(r"\+\d+|-\d+", _plain(less) or "".join(_all(11, more[:8])))  # what was added is in smaller letters
-    if not base or not change or _plain(cream[:, changed[-1] + 1:]) != ")" or int(base[1]) + int(change[0]) != total:
-        return None
-    return label, total, int(change[0])
+    return label, total, found[1]
 
 
 def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
     """What the description says, and where it ends."""
-    white = _is(area[LINE.start:LINE.stop, :WIDTH], WHITE).all(axis=1)
-    if area.shape[1] < WIDTH or not white.any():
+    found = _stat_tops(area)
+    if found is None:
         return None
-    line = LINE.start + int(np.argmax(white))
+    line, tops = found
     requirements = [_requirement(area[line + ROW[0] + ROW[1] * i:line + ROW[0] + ROW[1] * i + 7, NUMBER[0]:NUMBER[1]]) for i in range(len(REQUIREMENTS))]
     jobs = _jobs(area[line + JOB_ROWS[0]:line + JOB_ROWS[1]])
-    lines = []
-    top = line + STATS
-    while top + HEIGHT <= area.shape[0] and _is(area[top + MARK[0], MARK[1]:MARK[2]], CAN).all():  # the mark before each stat
-        lines.append(_line(area[top:top + HEIGHT, 8:WIDTH]))
-        top += PITCH
+    lines = [_line(area[top:top + HEIGHT, 8:WIDTH]) for top in tops]
+    top = line + STATS + PITCH * len(tops)
     if None in lines or None in requirements or jobs is None:
         return None
     found = {label: value for label, value, _ in lines}
@@ -249,35 +278,27 @@ class ValueLine:
     base: int | None = None
     change: int | None = None
     at: tuple[int, int] = (0, 0)  # the ink's first column and top row, from the box's top left (as `_equipment`'s area)
+    total: int | None = None  # the value, when the letters known so far read it as one number
 
 
 def value_lines(area: np.ndarray) -> list[ValueLine] | None:
     """The stat lines of the equipment description whose box begins at the area's top left (as `_equipment` reads it), each
     with its value's ink; None when there is no white line or the box is narrower than an equipment description."""
-    white = _is(area[LINE.start:LINE.stop, :WIDTH], WHITE).all(axis=1)
-    if area.shape[1] < WIDTH or not white.any():
+    stats = _stat_tops(area)
+    if stats is None:
         return None
-    top = LINE.start + int(np.argmax(white)) + STATS
     found = []
-    while top + HEIGHT <= area.shape[0] and _is(area[top + MARK[0], MARK[1]:MARK[2]], CAN).all():
-        part = area[top:top + HEIGHT, 8:WIDTH]
-        top += PITCH
-        ink = _is(part, WHITE)
-        filled = np.flatnonzero(ink.any(axis=0))
-        if not len(filled):
+    for top in stats[1]:
+        parts = _parts(area[top:top + HEIGHT, 8:WIDTH])
+        if parts is None:
             continue
-        cream, more, less = _is(part, CREAM), _is(part, MORE), _is(part, LESS)
-        label = _plain(cream[:, :filled[0]])
+        ink, filled, label, cream, more, less = parts
         label = label[:-1] if label.endswith(":") else ""
         after = cream[:, filled[-1] + 1:].any() or more.any() or less.any()
-        base = change = None
-        moved = np.flatnonzero((more | less).any(axis=0))
-        if after and len(moved):
-            read_base = re.fullmatch(r"\((\d+)", _plain(cream[:, filled[-1] + 1:moved[0]]))
-            read_change = re.fullmatch(r"\+\d+|-\d+", _plain(less) or "".join(_all(11, more[:8])))
-            if read_base and read_change and _plain(cream[:, moved[-1] + 1:]) == ")":
-                base, change = int(read_base[1]), int(read_change[0])
-        found.append(ValueLine(label, ink[:, filled[0]:filled[-1] + 1], bool(after), base, change, (8 + int(filled[0]), top - PITCH)))
+        base, change = (_base_and_change(filled, cream, more, less) if after else None) or (None, None)
+        values = [v for v in _all(12, ink) if re.fullmatch(r"[+-]?\d+%?", v)]
+        total = int(values[0].rstrip("%")) if len(values) == 1 else None
+        found.append(ValueLine(label, ink[:, filled[0]:filled[-1] + 1], bool(after), base, change, (8 + int(filled[0]), top), total))
     return found
 
 
@@ -313,6 +334,8 @@ def value_labels(name: str | None, gender: str | None, lines: list[ValueLine]) -
         elif line.changed:
             if line.base is None or line.change is None:
                 found.append(((), False, "the base or the change did not read"))
+            elif line.total is not None and line.total != line.base + line.change:  # a total the letters known so far read
+                found.append(((), False, f"total {line.total} is not base + change ({line.base} {line.change:+d})"))
             elif name and standard is None:
                 found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
             elif name and standard.get(line.label) != line.base:
@@ -353,6 +376,8 @@ class ValueBox:
 
 
 def _ink_touches_edge(picture: np.ndarray, left: int, top: int, line: ValueLine) -> bool:
+    """Whether a value's white ink reaches the frame's last column or row. The spec's rule asks for this beside the last line
+    showing; with that line showing, a value lies well inside the frame, so it is a guard that is not expected to fire."""
     rows, cols = np.nonzero(line.ink)
     height, width = picture.shape[:2]
     return bool(len(rows)) and (left + line.at[0] + int(cols.max()) >= width - 1 or top + line.at[1] + int(rows.max()) >= height - 1)
@@ -360,8 +385,7 @@ def _ink_touches_edge(picture: np.ndarray, left: int, top: int, line: ValueLine)
 
 def value_boxes(pixels: np.ndarray, areas: Mapping[str, Any], font_set: str) -> list[ValueBox]:
     """Every equipment description in a frame that `analyse` read with the descriptions extension, with its stat lines labelled.
-    A box at the frame's edge (`_box_touches_edge`: the game may have pushed it, and the pointer's hand may lie over it) is
-    used only when its last line, Remaining Enhancements, shows and no value's ink touches the frame's edge; otherwise it is
+    A box at the frame's edge (`_box_touches_edge`: the game may have pushed it) is used only when its last line, Remaining Enhancements, shows and no value's ink touches the frame's edge; otherwise it is
     skipped, since a line cut short could fit a wrong text."""
     if "descriptions" not in areas:
         return []

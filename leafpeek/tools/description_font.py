@@ -563,18 +563,32 @@ def kept_value_samples(folder: Path, said: list[tuple[str, str]] | None = None) 
             if said is not None:
                 said.append((f"sample {path.stem}", f"unreadable (its description or its picture {path.with_suffix('.png').name})"))
             continue
-        found.append(Line(ink, tuple(texts), f"sample {path.stem} ({label})", table, tuple(item)))
+        # named by its path, so that a sample that makes a run clash (a pointer over its value, say) can be found and deleted
+        found.append(Line(ink, tuple(texts), f"sample {path.with_suffix('')} ({label})", table, tuple(item)))
     return found
+
+
+def is_value_samples(folder: Path) -> bool:
+    """Whether a folder holds kept stat value samples: a `.json` there says what a sample shows (its "texts" and "key"). The
+    debug folder also keeps a `.json` beside each picture, saying why it was kept; that one is a folder of pictures."""
+    for path in folder.glob("*.json"):
+        try:
+            about = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(about, dict) and "texts" in about and "key" in about:
+            return True
+    return False
 
 
 def value_lines_from(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tuple[str, str]]]:
     """Every source's stat value lines, the committed ones first, each distinct line once; and what gave none, with why. A folder
-    with `.json` files is a folder of kept samples (samples/bold12 in the data folder)."""
+    of kept samples (samples/bold12 in the data folder, `is_value_samples`) is read as samples; any other folder as pictures."""
     said: list[tuple[str, str]] = []
     found = committed(font_set, "bold12")
     for source in sources:
         path = Path(source).expanduser()
-        if path.is_dir() and not (path / "frames").is_dir() and any(path.glob("*.json")):
+        if path.is_dir() and not (path / "frames").is_dir() and is_value_samples(path):
             found += kept_value_samples(path, said)
             continue
         for picture_path in _pictures(source):
@@ -621,6 +635,9 @@ def _run(args: argparse.Namespace) -> int:
         letters, report = learn(lines, notes=notes, size=size)
     except Clash as clash:
         print(f"nothing was written: {clash}")
+        if size == 12 and any(line.label.startswith("sample ") for line in lines):
+            print("a kept sample named above can be left out by deleting its .png and .json; when none is named, run again"
+                  " without the samples folder to see whether one of them clashes")
         return 1
     before = set(overlaid(which, font_set)) - {" "} if font_set == SHARED or overlay_path(which, font_set).exists() else set()
     learned = sorted(set(letters) - {" "})

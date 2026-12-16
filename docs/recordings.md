@@ -379,6 +379,7 @@ does not have.
   value touches the edge. Add each new line taken to the committed lines (white ink only, two colours) and pin the letters in
   `tests/test_windows_bold12.py`. In development mode LeafPeek also keeps the labelled value lines of each equipment
   description it could not read in full, in `samples/bold12/` (the value's white ink and a JSON with its texts; at most 500).
+  A kept sample that makes a run clash (a pointer over its value, say) is named by its path: delete its `.png` and `.json`.
 - **A letter whose spacing was predicted** (from Windows' own drawing of Arial) rather than seen in a picture is marked
   `"predicted": true` in the overlay, until a picture shows it.
 - **Reading a recording** uses the letters of the computer it was made on (its header's `platform`). `--font-set` on

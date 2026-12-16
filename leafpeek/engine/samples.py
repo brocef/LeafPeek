@@ -33,12 +33,75 @@ MOST = 500  # samples kept at most, of each size of letters; they stay until a p
 FONT_SET = "windows"  # the only set whose letters are learned from samples
 
 
-class Samples:
+class _Kept:
+    """What both kinds of samples share: their folder, the keys of those kept, and the one thread that writes them."""
+
+    SIZE = ""  # the folder's name in the samples folder: the letters' file
+    WHAT = ""  # what an error says could not be kept
+
     def __init__(self, folder: Path) -> None:
-        self.folder = Path(folder) / "bold14"
+        self.folder = Path(folder) / self.SIZE
         self._keys: set[str] | None = None  # those of the samples kept, read from the folder at the first sample
-        self._writing: threading.Thread | None = None  # the one sample being written; another one meanwhile is dropped
+        self._writing: threading.Thread | None = None  # the one write going on; another one meanwhile is dropped
         self._failed = False
+
+    def _start(self, *args: Any) -> bool:
+        """Starts writing on a thread of its own, unless the one before is still writing: then this is dropped, never waited for."""
+        if self._writing is not None and self._writing.is_alive():
+            return False
+        self._writing = threading.Thread(target=self._writing_all, args=args, name="leafpeek-sample", daemon=True)
+        self._writing.start()
+        return True
+
+    def _writing_all(self, *args: Any) -> None:
+        """On the writing thread. An error, such as a full disk, is logged once and never reaches the reading."""
+        try:
+            self._write(*args)
+        except Exception:
+            if not self._failed:
+                log.exception("a sample of %s could not be kept in %s", self.WHAT, self.folder)
+            self._failed = True
+
+    def _write(self, *args: Any) -> None:
+        raise NotImplementedError
+
+    def _one(self, ink: np.ndarray, about: dict[str, Any], keys: set[str]) -> None:
+        """Writes one sample under the next number: its picture first, and what it shows last, renamed once whole, so that a
+        crash never leaves half of one."""
+        number = 1 + max((int(p.stem) for p in self.folder.glob("*.json") if p.stem.isdigit()), default=0)
+        picture = self.folder / f"{number}.png"
+        pictures.write(picture, np.where(ink[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
+        written = picture.with_suffix(".json")
+        part = written.with_name(written.name + ".part")
+        part.write_text(json.dumps(about, indent=1) + "\n", encoding="utf-8", newline="\n")
+        os.replace(part, written)
+        keys.add(about["key"])
+
+    def wait(self, timeout: float = 5.0) -> None:
+        """Waits for the sample being written, if any (for tests, and before LeafPeek ends)."""
+        if self._writing is not None:
+            self._writing.join(timeout)
+
+    def _kept(self) -> set[str]:
+        """The keys of the samples kept, read from the folder once. A description that cannot be read (cut short, say) is
+        skipped and said once."""
+        if self._keys is None:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self._keys = set()
+            for path in self.folder.glob("*.json"):
+                try:
+                    self._keys.add(json.loads(path.read_text(encoding="utf-8")).get("key", ""))
+                except (OSError, ValueError, AttributeError):
+                    log.warning("the sample %s cannot be read and is skipped; delete it, or its picture with it", path)
+        return self._keys
+
+
+class Samples(_Kept):
+    SIZE = "bold14"
+    WHAT = "the bold letters"
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__(folder)
         self._last: tuple | None = None  # the line and row text of the frame before, when it had them
 
     def keep(self, pixels: np.ndarray, readings: Mapping[str, Any], areas: Mapping[str, Any], font_set: str) -> bool:
@@ -57,11 +120,7 @@ class Samples:
         key = hashlib.sha256(json.dumps([list(ink.shape), names]).encode() + np.packbits(ink).tobytes()).hexdigest()
         if self._keys is not None and (key in self._keys or len(self._keys) >= MOST):
             return False
-        if self._writing is not None and self._writing.is_alive():  # the disk is slow: this one is dropped, never waited for
-            return False
-        self._writing = threading.Thread(target=self._write, args=(ink, text, names, key), name="leafpeek-sample", daemon=True)
-        self._writing.start()
-        return True
+        return self._start(ink, text, names, key)
 
     def no_picture(self) -> None:
         """A frame without a picture: the next line is not compared with the one before it."""
@@ -78,46 +137,16 @@ class Samples:
             return None
         return descriptions.name_line(pixels, readings, areas, font_set)
 
-    def wait(self, timeout: float = 5.0) -> None:
-        """Waits for the sample being written, if any (for tests, and before LeafPeek ends)."""
-        if self._writing is not None:
-            self._writing.join(timeout)
-
     def _write(self, ink: np.ndarray, text: str, names: list[str], key: str) -> None:
-        """On the writing thread: the folder is read once, then the picture and what it shows are written. An error, such as a
-        full disk, is logged once and never reaches the reading."""
-        try:
-            keys = self._kept()
-            if key in keys or len(keys) >= MOST:
-                return
-            number = 1 + max((int(p.stem) for p in self.folder.glob("*.json") if p.stem.isdigit()), default=0)
-            picture = self.folder / f"{number}.png"
-            pictures.write(picture, np.where(ink[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
-            about = {"text": text, "candidates": names, "time": datetime.now().astimezone().isoformat(timespec="seconds"), "key": key}
-            written = picture.with_suffix(".json")
-            part = written.with_name(written.name + ".part")  # renamed once whole, so that a crash never leaves half of one
-            part.write_text(json.dumps(about, indent=1) + "\n", encoding="utf-8", newline="\n")
-            os.replace(part, written)
-            keys.add(key)
-        except Exception:
-            if not self._failed:
-                log.exception("a sample of the bold letters could not be kept in %s", self.folder)
-            self._failed = True
-
-    def _kept(self) -> set[str]:
-        """The keys of the samples kept. A description that cannot be read (cut short, say) is skipped and said once."""
-        if self._keys is None:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            self._keys = set()
-            for path in self.folder.glob("*.json"):
-                try:
-                    self._keys.add(json.loads(path.read_text(encoding="utf-8")).get("key", ""))
-                except (OSError, ValueError, AttributeError):
-                    log.warning("the sample %s cannot be read and is skipped; delete it, or its picture with it", path)
-        return self._keys
+        """The folder is read once, then the picture and what it shows are written."""
+        keys = self._kept()
+        if key in keys or len(keys) >= MOST:
+            return
+        self._one(ink, {"text": text, "candidates": names, "time": datetime.now().astimezone().isoformat(timespec="seconds"),
+                        "key": key}, keys)
 
 
-class ValueSamples:
+class ValueSamples(_Kept):
     """Samples of the small bold letters of equipment stat values (bold12), kept in development mode for `leafpeek
     description-font --letters bold12` (docs/recordings.md, "Samples").
 
@@ -127,11 +156,8 @@ class ValueSamples:
     the tables, the item's IDs and the stat's label. A value's white ink holds only the value, never a player's name. The
     labels come from the description itself, not from the row under the mouse, so a line needs no frame before it."""
 
-    def __init__(self, folder: Path) -> None:
-        self.folder = Path(folder) / "bold12"
-        self._keys: set[str] | None = None
-        self._writing: threading.Thread | None = None
-        self._failed = False
+    SIZE = "bold12"
+    WHAT = "the stat values' letters"
 
     def keep(self, pixels: np.ndarray, readings: Mapping[str, Any], areas: Mapping[str, Any], font_set: str) -> bool:
         """Starts writing this frame's new value lines, on a thread of its own: whether it did. A frame whose lines arrive while
@@ -142,14 +168,7 @@ class ValueSamples:
         new = [(key, *one) for one in found if (key := self._key(*one)) and (self._keys is None or key not in self._keys)]
         if not new or (self._keys is not None and len(self._keys) >= MOST):
             return False
-        if self._writing is not None and self._writing.is_alive():
-            return False
-        self._writing = threading.Thread(target=self._write, args=(new,), name="leafpeek-sample", daemon=True)
-        self._writing.start()
-        return True
-
-    def no_picture(self) -> None:
-        """Nothing to forget: a value line needs no frame before it."""
+        return self._start(new)
 
     @staticmethod
     def _key(ink: np.ndarray, label: str, texts: tuple[str, ...], table: bool, item: tuple[int, ...]) -> str:
@@ -167,41 +186,11 @@ class ValueSamples:
         return [(one.line.ink, one.line.label, one.texts, one.table, one.item)
                 for box in descriptions.value_boxes(pixels, areas, font_set) if not box.read for one in box.lines if one.texts]
 
-    def wait(self, timeout: float = 5.0) -> None:
-        if self._writing is not None:
-            self._writing.join(timeout)
-
     def _write(self, new: list[tuple[str, np.ndarray, str, tuple[str, ...], bool, tuple[int, ...]]]) -> None:
-        """On the writing thread: each line not kept yet is written, its picture first and what it shows last. An error, such
-        as a full disk, is logged once and never reaches the reading."""
-        try:
-            keys = self._kept()
-            number = max((int(p.stem) for p in self.folder.glob("*.json") if p.stem.isdigit()), default=0)
-            for key, ink, label, texts, table, item in new:
-                if key in keys or len(keys) >= MOST:
-                    continue
-                number += 1
-                picture = self.folder / f"{number}.png"
-                pictures.write(picture, np.where(ink[..., None], 255, 0).astype(np.uint8).repeat(3, axis=-1))
-                about = {"label": label, "texts": list(texts), "table": table, "item": list(item),
-                         "time": datetime.now().astimezone().isoformat(timespec="seconds"), "key": key}
-                written = picture.with_suffix(".json")
-                part = written.with_name(written.name + ".part")
-                part.write_text(json.dumps(about, indent=1) + "\n", encoding="utf-8", newline="\n")
-                os.replace(part, written)
-                keys.add(key)
-        except Exception:
-            if not self._failed:
-                log.exception("a sample of the stat values' letters could not be kept in %s", self.folder)
-            self._failed = True
-
-    def _kept(self) -> set[str]:
-        if self._keys is None:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            self._keys = set()
-            for path in self.folder.glob("*.json"):
-                try:
-                    self._keys.add(json.loads(path.read_text(encoding="utf-8")).get("key", ""))
-                except (OSError, ValueError, AttributeError):
-                    log.warning("the sample %s cannot be read and is skipped; delete it, or its picture with it", path)
-        return self._keys
+        """Each line not kept yet is written."""
+        keys = self._kept()
+        for key, ink, label, texts, table, item in new:
+            if key in keys or len(keys) >= MOST:
+                continue
+            self._one(ink, {"label": label, "texts": list(texts), "table": table, "item": list(item),
+                            "time": datetime.now().astimezone().isoformat(timespec="seconds"), "key": key}, keys)

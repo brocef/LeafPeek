@@ -385,3 +385,71 @@ def test_a_description_read_in_full_and_the_shared_set_keep_none(tmp_path):
     calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
     step(engine(tmp_path, "crossover"), 0.0, calaf)
     assert kept(tmp_path) == []
+
+
+def test_a_failure_to_keep_value_samples_is_said_once_and_never_stops_the_name_samples(tmp_path, monkeypatch, caplog):
+    running = engine(tmp_path)
+    calls = []
+    monkeypatch.setattr(running._value_samples, "keep", lambda *a: (_ for _ in ()).throw(OSError("full disk")))
+    monkeypatch.setattr(running._samples, "keep", lambda *a: calls.append(1))
+    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    for i in range(3):
+        running.process(Observation(i * 0.125, WINDOW, calaf, None))
+    assert len(calls) == 3
+    assert caplog.text.count("the stat values' letters could not be kept") == 1 and "bold12" in caplog.text
+
+
+# --- the review's round 1 -------------------------------------------------------------------------------------------------------
+
+
+def test_a_changed_total_that_is_not_base_plus_change_gets_no_candidate_and_the_others_still_teach():
+    (found, _, why), = d.value_labels("Bone Helm", None, [d.ValueLine("Weapon Def.", np.ones((d.HEIGHT, 3), bool), True, 50, -1, total=48)])
+    assert found == () and why == "total 48 is not base + change (50 -1)"
+    assert texts("Bone Helm", None, d.ValueLine("Weapon Def.", np.ones((d.HEIGHT, 3), bool), True, 50, -1, total=49)) == [("+49",)]
+    totals = ["+12", "+34", "+56", "+78", "+90", "+13", "+57", "+92", "+46", "+80"]
+    wrong = df.Line(drawn("+35"), (), "drawn +35, base 30 and change +4")  # as value_labels gives it: no candidate
+    letters, report = df.learn([*lines(*[(t, False, ()) for t in totals]), wrong], size=12)
+    assert set(letters) == set("+0123456789 ")
+    assert dict(report)["drawn +35, base 30 and change +4"] == "no label"
+
+
+def test_a_debug_folder_s_pictures_are_read_though_a_json_lies_beside_each(tmp_path):
+    debug = tmp_path / "debug"
+    debug.mkdir()
+    pictures.write(debug / "20261213-213846-109932-item_not_in_table.png", frame(next(c for c in CROPS if c["shows"] == "Bone Helm")))
+    (debug / "20261213-213846-109932-item_not_in_table.json").write_text(
+        json.dumps({"at": "2026-12-13T21:38:46-05:00", "size": [2560, 1440], "failed": {"item_not_in_table": "Delicious Snow..."}}),
+        encoding="utf-8", newline="\n")
+    assert not df.is_value_samples(debug)
+    found, said = df.value_lines_from([str(debug)], "windows")
+    assert not any("unreadable" in why for _, why in said)
+    # its lines are the committed ones (kept once); its Remaining Enhancements line, which teaches nothing, says it was read
+    assert any(label.startswith("debug/") and "(Bone Helm) Remaining Enhancements" in label for label, _ in said)
+
+
+def test_a_sample_that_clashes_is_named_by_its_file(templates, tmp_path, capsys):
+    folder = tmp_path / "samples" / "bold12"
+    folder.mkdir(parents=True)
+    pictures.write(folder / "1.png", pictures.read(str(LINES / "08.png")))  # a "+49", kept as if it showed "+94"
+    (folder / "1.json").write_text(json.dumps({"label": "Weapon Def.", "texts": ["+94"], "table": False, "item": [],
+                                               "time": "2026-12-16T00:00:00", "key": "k"}), encoding="utf-8", newline="\n")
+    assert df.is_value_samples(folder)
+    assert run("--letters", "bold12", "--font-set", "windows", "--dry-run", str(folder)) == 1
+    out = capsys.readouterr().out
+    assert "nothing was written" in out and f"sample {folder / '1'} (Weapon Def.)" in out
+    assert "deleting its .png and .json" in out
+
+
+def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdict(windows):
+    """The three that read in full are clean (no (+N), as many slots as the table's): each gets the clean verdict. None of the
+    descriptions committed is a scrolled one that reads in full, so the verdict on a scrolled item is not shown here."""
+    from leafpeek.plugins.market_analyzer import verdict
+
+    for crop in CROPS:
+        for found in read(crop):
+            if found.equipment is None:
+                continue
+            got = found.equipment
+            judged = verdict.judge(found.name, found.gender, got.type, found.improved, [(s.name, s.total, s.added) for s in got.stats],
+                                   got.enhancements, None, lambda name: None, lambda name: None, -10, 10)
+            assert isinstance(judged, verdict.Clean), found.name

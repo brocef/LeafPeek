@@ -103,6 +103,7 @@ class Engine:
         self._samples = Samples(Path(keep_samples)) if keep_samples is not None else None
         self._value_samples = ValueSamples(Path(keep_samples)) if keep_samples is not None else None
         self._samples_failed = False
+        self._value_samples_failed = False
 
     def start(self) -> None:
         """Runs in the background and returns at once. Raises an error when something the input needs is missing."""
@@ -206,17 +207,23 @@ class Engine:
                 self._kept = None
 
     def _keep_sample(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea], used: str) -> None:
-        """Keeps a sample of the bold name letters, in development mode. An error, such as a full disk, must not stop the reading."""
+        """Keeps samples of the bold name letters and of the stat values' letters, in development mode. An error, such as a full disk, must not stop the reading."""
         if self._samples is None:
             return
         try:
             self._samples.keep(pixels, readings, areas, used)
-            if self._value_samples is not None:
-                self._value_samples.keep(pixels, readings, areas, used)
         except Exception:
             if not self._samples_failed:
                 log.exception("a sample of the bold letters could not be kept in %s", self._samples.folder)
             self._samples_failed = True
+        if self._value_samples is None:
+            return
+        try:
+            self._value_samples.keep(pixels, readings, areas, used)
+        except Exception:
+            if not self._value_samples_failed:
+                log.exception("a sample of the stat values' letters could not be kept in %s", self._value_samples.folder)
+            self._value_samples_failed = True
 
     def _learn(self, step: Callable[[Learner], Any]) -> Any:
         """What a step of learning answers, or None when nothing is learned. An error, such as a full disk, must not stop the reading."""

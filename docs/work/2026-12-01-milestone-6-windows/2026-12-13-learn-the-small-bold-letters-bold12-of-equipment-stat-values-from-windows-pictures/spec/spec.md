@@ -49,8 +49,9 @@ table. Each candidate has one form, settled per label from the forms above; no "
   label (one build left, as below). Otherwise the line gets no candidate and the dry-run says why ("base 62 is not the table's
   64", "the change did not read").
 - **An unchanged stat** is a line with no ink after its value. When the name reads: "+" and the standard stat of
-  `equipment.of(name, gender, kind)`, when exactly one build is left over the item's kinds (as the Market Analyzer's verdict
-  decides) and it has that stat. Otherwise no candidate.
+  `equipment.of(name, gender, kind)`, when exactly one build is left over the item's kinds (stricter than the Market
+  Analyzer's `verdict.item`, which narrows the builds by the Type the description shows: here the Type may not read, so every
+  kind of the name counts, and two builds of different stats give no label; a build never labels a line wrongly) and it has that stat. Otherwise no candidate.
 - `Remaining Enhancements`, `Knockback Chance` and any label the table does not name: no candidate. They are read with the
   learned letters only, and never teach.
 
@@ -63,8 +64,7 @@ H, P and b (each in one Type text only) could never be learned; with the surveye
 Sylvia), "Hat" (Bone Helm, Green Hawkeye, Dark Pilfer), "Dagger" (Sai, Forked Dagger) and "+10" (the only text with a 0) are
 kept this way. Spacing is solved from the gaps; on a clash nothing is written.
 
-**Which boxes are used.** A box that touches the frame's edge (`_box_touches_edge`: the game may have pushed it, and the
-pointer's hand may lie over it) is used only when its last line, Remaining Enhancements, shows and no value's ink touches the
+**Which boxes are used.** A box that touches the frame's edge (`_box_touches_edge`: the game may have pushed it) is used only when its last line, Remaining Enhancements, shows and no value's ink touches the
 frame's edge; otherwise it is skipped, so a cut line cannot fit a wrong text. If a line from such a box makes a dry run clash,
 that is reported, and nothing else is loosened. The dry-run says why each line was skipped or not taken.
 
@@ -155,8 +155,10 @@ and Forked Dagger drop out (7 read in full). Without the two-items rule, none of
 
 ## Compatibility and capability marks
 
-- `docs/compatibility.md`: "Equipment stats in descriptions" (Windows: Not supported → Partial, with which letters are learned),
-  and "Market Analyzer's verdict on a scrolled item" (Windows: Not supported → Partial, where the description reads in full).
+- `docs/compatibility.md`: "Equipment stats in descriptions" (Windows: Not supported → Supported, with a note: only
+  descriptions whose stat letters are learned), and "Market Analyzer's verdict on a scrolled item" (Windows: Not supported →
+  Untested: the descriptions that read in full so far are clean, and a test shows them getting the clean verdict; no scrolled
+  one reads yet). The page has no Partial mark.
 - `docs/capabilities/plugins/market-analyzer/tcw-capability.yaml`: the Gap "a hovered scrolled item gets a verdict on the Mac
   only" narrows to the descriptions whose letters are learned.
 
