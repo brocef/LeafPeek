@@ -302,13 +302,14 @@ def test_text_reads_only_the_look_files():
 # Who reads the look so far: the UI parts (tones' colours on today's overlay and in panel.html, and /look.css; the UI parts item),
 # the canvases, for font names and weights (overlay canvases item), and the sample sheet. A later part that starts drawing with it
 # adds its files here. Paths are from leafpeek/.
-READERS = {"host/process.py", "host/screen.py", "host/ui_parts.py", "host/web_page.py", "ui_parts.py",
+READERS = {"host/process.py", "host/overlay_layout.py", "host/ui_parts.py", "host/web_page.py", "ui_parts.py",
            "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py"}
 
 
 def test_only_the_ui_parts_and_the_canvases_read_the_look_yet():
-    """Nothing read the look in its own part (spec, Non-goals); the UI parts are the first to draw with it, the canvases read only
-    fonts and weights from it, and the new layout follows in a later part."""
+    """Nothing read the look in its own part (spec, Non-goals); the UI parts were the first to draw with it, the canvases read
+    fonts and weights from it, and the new overlay layout draws with it through its layout module (the screen reads it only
+    through that)."""
     import ast
 
     def reads(path) -> bool:

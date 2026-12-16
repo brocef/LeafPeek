@@ -89,7 +89,7 @@ def test_text_can_have_a_solid_backing_of_a_colour_checked_like_its_own():
 
 def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
     """Plan step 1, criterion 15; since the UI parts item, through the conversion: a text with a backing becomes a `chip` label
-    keeping both its colours and no mark, and `read` gives what the overlay draws, the same Text as before."""
+    keeping both its colours and no mark, and `read` gives what the overlay draws."""
     from leafpeek.host import plugins as host
     from leafpeek.host.screen import drawn
     from leafpeek.host.ui_parts import read
@@ -100,8 +100,10 @@ def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
     assert view["shapes"][0] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "style": "chip", "colour": "#d00000", "background": "#ffffff",
                                  "mark": "none", "size": 12}
     assert view["shapes"][1] == view["shapes"][2] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "mark": "none", "size": 12}
-    assert [drawn(shape) for shape in read(view)["shapes"]] == [Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12),
-                                                                Text(1, 2, "+8%", "#d00000", 12)]
+    # The new overlay layout draws a label as a surface and its text: the chip keeps both its colours, and neither has a mark.
+    chip, plain, again = (drawn(shape) for shape in read(view)["shapes"])
+    assert chip[0].fill == "#ffffff" and chip[1].text == "+8%" and chip[1].colour == "#d00000" and (chip[0].x, chip[0].y) == (1, 2)
+    assert plain[0].fill == leafpeek.look.colour("glass").hex and plain[1].colour == "#d00000" and plain[1].text == "+8%" and plain == again
     assert shape_message(Text(1, 2, "a")) == {"shape": "text", "x": 1, "y": 2, "text": "a", "colour": "#ffffff", "size": 12, "right": False}
     with pytest.raises(host.Wrong, match="shape 1, text: background does not look like #00ff00"):  # through the same path as a bad colour
         host.Drawing.of({"shapes": [{**text, "background": "white"}], "panel": []})

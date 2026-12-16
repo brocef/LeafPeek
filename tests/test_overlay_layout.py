@@ -482,3 +482,302 @@ def test_dimmed_shapes_carry_the_look_s_opacity_into_buttons():
     shapes = layout.dimmed([Box(0, 0, 1, 1), Button(0, 0, 20, 20, "a", lambda: None, drawn=(Text(0, 0, "a"),)), RoundedBox(0, 0, 1, 1)])
     assert shapes[0].opacity == look.DIMMED and shapes[1].drawn[0].opacity == look.DIMMED
     assert shapes[2].opacity == look.DIMMED and shapes[2].border_opacity == look.DIMMED
+
+
+# ------------------------------------------------------------------------------------------------ through the screen (step 4)
+#
+# These draw through `Screen`, as the overlay does, with the helpers of tests/test_host.py, the fake measure above and a clock
+# the test moves.
+
+import json  # noqa: E402
+import logging  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from leafpeek.host.plugins import Drawing  # noqa: E402
+from leafpeek.overlay import Dialog  # noqa: E402
+from leafpeek.plugin import Plugin  # noqa: E402
+
+DEBUGGER_DRAWING = Path(__file__).parent / "fixtures" / "debugger" / "all-on.json"  # the Debugger's whole drawing, made by its tests
+
+# Criterion 1's areas, as written in the spec (Decision 18): (x, y, width, height) at 1366 x 768, 1280 x 720 and 1024 x 768;
+# None where the area is not open.
+WINDOWS = ((1366, 768), (1280, 720), (1024, 768))
+SPEC_AREAS = {
+    "level_badge": ((329, 744, 34, 13), (286, 696, 34, 13), (158, 744, 34, 13)),
+    "job_text": ((363, 738, 128, 11), (320, 690, 128, 11), (192, 738, 128, 11)),
+    "name_text": ((363, 752, 128, 11), (320, 704, 128, 11), (192, 752, 128, 11)),
+    "hp_text": ((520, 737, 90, 12), (477, 689, 90, 12), (349, 737, 90, 12)),
+    "mp_text": ((631, 737, 90, 12), (588, 689, 90, 12), (460, 737, 90, 12)),
+    "exp_text": ((747, 737, 106, 12), (704, 689, 106, 12), (576, 737, 106, 12)),
+    "gain_lines": ((1060, 536, 300, 82), (1017, 488, 300, 82), (889, 536, 300, 82)),
+    "minimap": ((0, 0, 560, 66), (0, 0, 560, 66), (0, 0, 560, 66)),
+    "inventory": ((650, 110, 174, 276), (650, 110, 174, 276), (650, 110, 174, 276)),
+    "player_shop": ((840, 110, 512, 400), None, None),
+}
+MINIMAP_RIGHT = 172
+
+
+def message(items):
+    """A plugin's drawing message, as the plugin side makes it from what its `draw` gives."""
+    made = Plugin()
+    made.draw(lambda state: items)
+    return made.drawing(None)
+
+
+def entry(name, drawing, short_title=None, **more):
+    """A plugin's part of the view, as the host makes it."""
+    return {"name": name, "title": name, "short_title": short_title, "on": True, "problem": "", "shown": True,
+            **Drawing.of(drawing).to_json(), **more}
+
+
+def built_in_plugins(folder, on_the_game=True):
+    """The three built-in plugins' drawings, made by their own tests' fakes, and a fourth plugin of 30 lines of 20 letters.
+    Without `on_the_game`, their shapes on the game are left out: those are drawn where the plugin says, not placed, and the
+    Debugger's labels are glass surfaces too."""
+    from test_market_analyzer import Game, row, shop
+    from test_progression_tracker import Player
+    folder.mkdir(parents=True, exist_ok=True)
+    player = Player(folder)
+    player.press("Start session")
+    player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=4000020)
+    market = Game().show(shop([row("Leaf", 100, 3), row("Opal", 800), row("Garnet", 1200, 2), row("Red Potion", 50, 100)]))
+    long = [{"colour": "#ffffff", "parts": [{"text": f"line {i:02} " + "x" * 12}]} for i in range(30)]
+    made = [entry("Progression Tracker", message(player.rows()), "Tracker"), entry("Market Analyzer", message(market), "Market"),
+            entry("Debugger", json.loads(DEBUGGER_DRAWING.read_text(encoding="utf-8")), "Debugger"),
+            entry("Long", {"shapes": [], "panel": long})]
+    return made if on_the_game else [{**p, "shapes": []} for p in made]
+
+
+def screen_for(plugins, file=None, **given):
+    """A `Display` measuring with the fake measure, on a clock the test moves: `now[0]`."""
+    from test_host import Display
+    now = [0.0]
+    screen = Display(plugins, file, clock=lambda: now[0], **given)
+    screen.measure = measure
+    return screen, now
+
+
+def deep(shapes):
+    found = []
+    for shape in shapes:
+        found.append(shape)
+        if isinstance(shape, Button):
+            found.extend(deep(shape.drawn))
+        elif isinstance(shape, Dialog):
+            found.extend(deep(shape.contents))
+    return found
+
+
+def surfaces(shapes):
+    """The glass surfaces of the dock, the cards and the notices."""
+    glass = look.colour("glass").hex
+    return [s for s in shapes if isinstance(s, RoundedBox) and s.fill == glass]
+
+
+def rect_of(shape):
+    return Rect(shape.x, shape.y, shape.width, shape.height)
+
+
+def card_surfaces(shapes):
+    """Each card's surface, by its title bar: a dragging Button with a title, at the surface's top-left corner."""
+    bars = [s for s in shapes if isinstance(s, Button) and s.drag and s.text]
+    return {bar.text: next(s for s in surfaces(shapes) if (s.x, s.y) == (bar.x, bar.y)) for bar in bars}
+
+
+def overlaps(a, b):
+    return a.x < b.right and b.x < a.right and a.y < b.bottom and b.y < a.bottom
+
+
+TOO_BIG = pytest.mark.xfail(strict=True, reason="a finding, reported in the implement round: at 150% the built-in cards do not all "
+                            "fit beside the inventory and the player's shop, so one or two are placed dimmed")
+
+
+@pytest.mark.parametrize("text_size", [1, pytest.param(1.5, marks=TOO_BIG)])
+@pytest.mark.parametrize("window", WINDOWS)
+def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, window, text_size):
+    """Criterion 1: at every size and text size, no rectangle of the dock, a card or a notice meets the status bar's band, the
+    minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. At 150% it does
+    not hold yet (TOO_BIG), which the spec says to report rather than change its numbers."""
+    column = WINDOWS.index(window)
+    areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
+    status_bar = areas["exp_text"][1]
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=status_bar, settings={"text_size": text_size})
+    screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT,
+                       notices=[{"text": "The game's window is partly covered", "tone": "warning"}, {"text": "Saved a picture", "tone": "info"}])
+    screen.now(picture=window)
+    now[0] = 1.0  # every area settled
+    shapes = screen.now(picture=window)
+    items = [rect_of(s) for s in surfaces(shapes)]
+    cards = card_surfaces(shapes)
+    assert set(cards) == {"Progression Tracker", "Market Analyzer", "Debugger", "Long"} and len(items) == len(cards) + 3  # the dock and each notice
+    keep = [Rect(0, status_bar - 24, window[0], window[1] - (status_bar - 24))]
+    keep += [Rect(*(at if name != "minimap" else (0, 0, MINIMAP_RIGHT, 66))).grown(4) for name, at in areas.items()]
+    for item in items:
+        assert 0 <= item.x and 0 <= item.y and item.right <= window[0] and item.bottom <= window[1], item
+        assert not [k for k in keep if overlaps(item, k)], (item, [k for k in keep if overlaps(item, k)])
+    assert all(s.border_opacity == 1 for s in surfaces(shapes))  # dimming multiplies it; the glass's own opacity is its colour's
+
+
+def test_each_card_is_one_surface_with_no_backed_text():
+    """Criterion 4, in criterion 1's view at 1366 x 768."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        plugins = built_in_plugins(Path(folder) / "tracker", on_the_game=False)
+    screen, now = screen_for(plugins, status_bar=737)
+    screen.view.update(areas={name: list(at[0]) for name, at in SPEC_AREAS.items()}, minimap_right=MINIMAP_RIGHT)
+    screen.now(picture=PICTURE)
+    now[0] = 1.0
+    shapes = screen.now(picture=PICTURE)
+    corners = Sizes(1, 1).corners("surface")
+    for title, surface in card_surfaces(shapes).items():
+        inside_it = [s for s in deep(shapes) if isinstance(s, (RoundedBox, Text)) and rect_of(surface).holds((s.x, s.y))]
+        assert [s for s in inside_it if isinstance(s, RoundedBox) and (s.large, s.small) == corners] == [surface], title
+        assert not [s for s in inside_it if isinstance(s, Text) and s.backed], title
+
+
+def faintness(shapes, title):
+    """How faint each shape of a card is drawn: its opacity, or a surface's border opacity (its glass has an opacity of its own),
+    for those whose corner lies on the card's surface."""
+    surface = rect_of(card_surfaces(shapes)[title])
+    on_it = [s for s in deep(shapes) if hasattr(s, "opacity") and surface.holds((getattr(s, "x", getattr(s, "x1", -1)), getattr(s, "y", getattr(s, "y1", -1))))]
+    assert len(on_it) > 3
+    return {round(s.border_opacity if isinstance(s, RoundedBox) else s.opacity, 6) for s in on_it}
+
+
+def test_a_card_dragged_onto_the_status_bar_or_met_by_the_description_is_dimmed_unless_the_mouse_is_over_it(tmp_path):
+    """Criterion 3."""
+    from test_host import plugin
+    pointer = [None]
+    screen, now = screen_for([plugin("One", [[("hello",)]])], tmp_path / "overlay.json", status_bar=700)
+    screen.pointer = lambda: pointer[0]
+    shapes = screen.now(picture=PICTURE)
+    assert faintness(shapes, "One") == {1}  # off every area
+    bar = next(s for s in shapes if isinstance(s, Button) and s.text == "One" and s.drag)
+    bar.dragged(0, 690 - bar.y, True)  # onto the status bar's band
+    shapes = screen.now(picture=PICTURE)
+    assert faintness(shapes, "One") == {look.DIMMED}
+    surface = card_surfaces(shapes)["One"]
+    pointer[0] = (surface.x + 5, surface.y + 5)
+    assert faintness(screen.now(picture=PICTURE), "One") == {1}
+
+    for area, moves in (("descriptions", False), ("my_extension", True)):  # only the description dims; another area moves the card
+        screen, now = screen_for([plugin("One", [[("hello",)]])], status_bar=700)
+        before = rect_of(card_surfaces(screen.now(picture=PICTURE))["One"])
+        screen.view["areas"] = {area: [0, before.y + 4, 400, 30]}
+        screen.now(picture=PICTURE)
+        now[0] = 1.0
+        shapes = screen.now(picture=PICTURE)
+        after = rect_of(card_surfaces(shapes)["One"])
+        assert (after != before) == moves
+        assert faintness(shapes, "One") == ({1} if moves else {look.DIMMED})
+
+
+def test_a_card_folds_from_its_title_bar_and_its_chip_and_stays_folded(tmp_path):
+    """Criterion 5: the title bar's click and the dock chip's click each fold and unfold; overlay.json holds `folded`; a new
+    screen on that file starts with the card folded."""
+    from test_host import plugin
+    file = tmp_path / "overlay.json"
+    screen, _ = screen_for([plugin("One", [[("hello",)]])], file)
+
+    def words(on):
+        return [s.text for s in deep(on.now(picture=PICTURE)) if isinstance(s, Text)]
+
+    def press(on, which):  # 0 is the title bar, -1 the dock's chip
+        [s for s in on.now(picture=PICTURE) if isinstance(s, Button) and s.text == "One"][which].press()
+
+    for which in (0, -1):
+        assert "hello" in words(screen)
+        press(screen, which)
+        assert "hello" not in words(screen) and json.loads(file.read_text(encoding="utf-8"))["folded"] == ["One"]
+        press(screen, which)
+        assert "hello" in words(screen) and json.loads(file.read_text(encoding="utf-8"))["folded"] == []
+    press(screen, 0)
+    again, _ = screen_for([plugin("One", [[("hello",)]])], file)
+    assert "hello" not in words(again) and "One" in words(again)
+
+
+def test_today_s_overlay_json_and_a_wrong_folded_are_read(tmp_path, caplog):
+    """Criterion 5: today's file (no `folded`, a place for the toolbar, "") is read with nothing folded and the dock at that place;
+    a `folded` that is a number, or a list holding a number, folds nothing, keeps every place and logs one line."""
+    from test_host import plugin
+    file = tmp_path / "overlay.json"
+    for folded in (None, 3, ["One", 4]):
+        saved = {"text_size": 1, "capture_delay": 0, "places": {"1366x768": {"": [300, 20]}}}
+        if folded is not None:
+            saved["folded"] = folded
+        file.write_text(json.dumps(saved), encoding="utf-8")
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="leafpeek"):
+            screen, _ = screen_for([plugin("One", [[("hello",)]])], file)
+            shapes = screen.now(picture=PICTURE)
+        dock = surfaces(shapes)[-1]
+        assert screen.folded == set() and (dock.x, dock.y) == (300, 20)
+        assert len([r for r in caplog.records if "folded" in r.getMessage()]) == (0 if folded is None else 1)
+
+
+def test_notices_through_the_screen():
+    """Criterion 7, the screen's half: a plugin's problem is drawn as its text alone; a host info notice has no seconds left; an
+    older view's `notice` is one warning; five notices show three and "2 more in Settings", which opens the window; with the
+    window open, no notice meets it."""
+    from test_host import plugin
+    screen, _ = screen_for([{**plugin("One", []), "problem": "It stopped: see its log"}])
+    screen.view["notices"] = [{"text": "Reading is paused", "tone": "info"}]
+    words = [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
+    assert "It stopped: see its log" in words and not [w for w in words if "One" in w and "stopped" in w]
+    assert not [w for w in words if re.fullmatch(r"\d+ s", w)]
+
+    screen, _ = screen_for([plugin("One", [[("hello",)]])])
+    words = [s.text for s in deep(screen.now("The game is not found", PICTURE)) if isinstance(s, Text)]
+    assert words.count("!") == 1 and "The game is not found" in words  # a text alone, as an older host's `notice`, is a warning
+
+    screen.view["notices"] = [{"text": f"warning {i}", "tone": "warning"} for i in range(2)] + [{"text": f"info {i}", "tone": "info"} for i in range(2)]
+    shapes = screen.now(("bad one", "bad"), PICTURE)
+    words = [s.text for s in deep(shapes) if isinstance(s, Text)]
+    assert [w for w in words if w.startswith(("bad", "warning", "info"))] == ["bad one", "warning 0", "warning 1"]
+    more = next(s for s in shapes if isinstance(s, Button) and s.text == "2 more in Settings")
+    more.press()
+    shapes = screen.now(("bad one", "bad"), PICTURE)
+    window = next(rect_of(s) for s in shapes if isinstance(s, Dialog))
+    notices = [rect_of(s) for s in surfaces(shapes) if any(t.text == "bad one" for t in deep(shapes) if isinstance(t, Text) and rect_of(s).holds((t.x, t.y)))]
+    assert notices and not overlaps(notices[0], window)
+
+
+def test_a_delayed_capture_counts_down_as_a_quiet_chip_in_the_dock(monkeypatch):
+    """Criterion 7: "Capture in N" is a dock chip, and no notice."""
+    from test_host import plugin
+    clock = [100.0]
+    monkeypatch.setattr(layout.time if hasattr(layout, "time") else __import__("time"), "monotonic", lambda: clock[0])
+    import time as time_module
+    monkeypatch.setattr(time_module, "monotonic", lambda: clock[0])
+    screen, _ = screen_for([plugin("One", [])], capture=lambda: None, settings={"capture_delay": 3})
+    screen.press("Capture", PICTURE)
+    shapes = screen.now(picture=PICTURE)
+    chip = next(s for s in shapes if isinstance(s, Button) and s.text == "Capture in 3")
+    dock = surfaces(shapes)[-1]
+    assert rect_of(dock).holds((chip.x, chip.y)) and not [s for s in deep(shapes) if isinstance(s, Text) and s.text in ("!", "i", "✕")]
+
+
+def test_the_dock_s_chips_open_the_window_at_a_plugin_with_a_problem_or_off():
+    """Criterion 8, the screen's half: a problem chip's or an off chip's click opens the settings window at that plugin; the dock
+    is at minimap_right + 10 u when given and at 182 u when it is null or absent."""
+    from test_host import plugin
+    for changed in ({"problem": "It stopped"}, {"on": False}):
+        screen, _ = screen_for([plugin("One", [[("hello",)]]), {**plugin("Two", []), **changed}])
+        chip = [s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text == "Two"][-1]
+        chip.press()
+        window = screen.window(PICTURE)
+        assert window is not None and "▸ Two" in [s.text for s in window.contents if isinstance(s, Button)]
+    for right, x in ((172, 182), (None, 182), (300, 310)):
+        screen, now = screen_for([plugin("One", [[("hello",)]])])
+        screen.view.update(minimap_right=right, areas={"minimap": [0, 0, 560, 66]} if right else {})  # the edge comes with its area
+        screen.now(picture=PICTURE)
+        now[0] = 1.0  # the edge is steadied with the areas
+        assert surfaces(screen.now(picture=PICTURE))[-1].x == x
+
+
+def test_a_warning_from_the_overlay_shows_in_the_notices():
+    """Criterion 14: a `warning` notice the overlay gives (as the share warning will) shows in the stack with its mark."""
+    from test_host import plugin
+    screen, _ = screen_for([plugin("One", [[("hello",)]])])
+    words = [s.text for s in deep(screen.now([("Sharing the whole screen shows the overlay twice", "warning")], PICTURE)) if isinstance(s, Text)]
+    assert "!" in words and "Sharing the whole screen shows the overlay twice" in words

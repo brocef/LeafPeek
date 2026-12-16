@@ -31,6 +31,7 @@ DESCRIPTIONS = "descriptions"  # the reader of the description under the mouse: 
 # Places and counts, in interface pixels (u) unless said
 DOCK_Y, DOCK_FALLBACK_X, DOCK_AFTER_MINIMAP = 6, 182, 10
 COLUMN_X, COLUMN_TOP, CHAT = 8, 142, 150  # the cards' first column; the top is under the minimap (assumed); the chat box allowance
+CHAT_WIDTH = 500  # the mockups' chat box reaches this far from the left: a column right of it runs down to the band
 BAND_MARGIN, BAND_UNFOUND = 24, 55  # above the status bar; the band's height from the picture's bottom when it is not found
 AREA_MARGIN = 4  # every read area is kept clear by this much on each side
 GAP = 8  # between cards, and between columns
@@ -466,9 +467,17 @@ class Cards:
     # parts
 
     def lines(self, parts: Sequence[Mapping[str, Any]], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
+        """The card's lines, part by part. Rows one after another read as one list, so no gap between parts opens between them
+        (today's panels are all rows: a gap per row would cost a card half its room)."""
         found: list[CardLine] = []
         stats: list[Mapping[str, Any]] = []
+        last = None  # the type of the part before
         for part in [*parts, None]:
+            kind = part.get("type") if part is not None else None
+            if part is not None and kind == "row" and last == "row":
+                found.extend(replace(line, starts=False) if number == 0 else line for number, line in enumerate(self._part(part, click)))
+                continue
+            last = kind
             if part is not None and part.get("type") == "stat" and len(stats) < 2:
                 stats.append(part)
                 continue
@@ -1043,7 +1052,10 @@ class Layout:
             taken.append(notices_placed.rect)
         # 4. the cards, in the view's order
         band = band_of(keep, picture)
-        end_of = lambda start: max(band - CHAT * u, start + sizes.bar)  # noqa: E731
+        def end_of(start: float, x: float) -> float:
+            """Where a column at `x` ends: above the chat box allowance where it reaches over the chat box, else at the band."""
+            return max(band - (CHAT * u if x < CHAT_WIDTH * u else 0), start + sizes.bar)
+
         columns = [_Column(COLUMN_X * u)]
         current = 0
         for card in cards:
@@ -1056,7 +1068,11 @@ class Layout:
             while True:
                 if k >= len(columns):
                     last = columns[-1]
-                    x = last.x + max(last.widest, w) + sizes.gap
+                    if last.widest:  # 8 u right of the widest card in the last column
+                        x = last.x + last.widest + sizes.gap
+                    else:  # it holds none: 8 u right of what kept this card out of it, between the column's top and the band
+                        meeting = [r.right for r in obstacles if r.x < last.x + w and last.x < r.right and r.bottom > COLUMN_TOP * u and r.y < band]
+                        x = max([last.x + w, *meeting]) + sizes.gap
                     if x + w > picture[0]:
                         break
                     columns.append(_Column(x))
@@ -1065,6 +1081,13 @@ class Layout:
                     natural = (k, found)
                     break
                 k += 1
+            went_back = False
+            if natural is None:  # no free place from its column rightwards: the first in an earlier column, before being dimmed
+                for k in range(current):
+                    found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
+                    if found is not None:
+                        natural, went_back = (k, found), True
+                        break
             choice = self._hold(card.name, natural, current, columns, card, w, sizes, obstacles, end_of, picture, now)
             if choice is None:  # no free place in the picture: its first slot, dimmed
                 start = self._start(columns[current], w, sizes, obstacles)
@@ -1082,11 +1105,11 @@ class Layout:
             taken.append(rect)
             columns[k].cursor = rect.bottom + sizes.gap
             columns[k].widest = max(columns[k].widest, w)
-            current = k
+            current = max(current, k) if went_back else k  # the cards after one that went back still go on from where it was
         return Placement(Placed(dock_rect, dock_dim), notices_placed, {c.name: placed_cards[c.name] for c in cards if c.name in placed_cards})
 
     def _hold(self, name: str, natural: tuple[int, tuple[Rect, int]] | None, current: int, columns: list[_Column], card: CardBox,
-              w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float], float], picture: tuple[float, float],
+              w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float], picture: tuple[float, float],
               now: float) -> tuple[int, tuple[Rect, int]] | None:
         """A card changes column at most once in 3 s, and goes back to an earlier one only after it has fitted there for 3 s."""
         held = self._columns.get(name)
@@ -1131,12 +1154,12 @@ class Layout:
                     start, changed = r.bottom + sizes.gap, True
         return start
 
-    def _fit(self, column: _Column, card: CardBox, w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float], float],
+    def _fit(self, column: _Column, card: CardBox, w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float],
              picture: tuple[float, float], now: float, force: bool) -> tuple[Rect, int] | None:
         """The card's place in this column below its cursor and its line cap there, or None when it does not fit even at 4
         lines. With `force`, it is placed at 4 lines (or its cap) even past the column's end."""
         start = self._start(column, w, sizes, obstacles)
-        end = end_of(start)
+        end = end_of(start, column.x)
         y = max(column.cursor if column.cursor is not None else start, start)
         least = max(min(card.units, FEWEST_LINES), 1)
         key = (card.name, card.folded, card.more_open)

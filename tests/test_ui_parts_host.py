@@ -418,19 +418,24 @@ def test_the_local_web_page_serves_look_css_and_panel_html_names_no_colour(tmp_p
         server.server_close()
 
 
-def test_a_shape_s_colour_on_today_s_overlay_comes_from_the_look():
-    """The overlay's side of the new shapes: tones as the shared look's colours, a chip's strength, a colour the plugin named."""
+def test_a_shape_s_colour_on_the_overlay_comes_from_the_look():
+    """The overlay's side of the new shapes: tones as the shared look's colours, a chip's strength, a colour the plugin named, an
+    outline's thickness times the interface scale (the new overlay layout)."""
     from leafpeek.host.screen import drawn
-    from leafpeek.overlay import Box as Drawn, Line as DrawnLine
+    from leafpeek.overlay import Box as Drawn, Line as DrawnLine, RoundedBox
     read = ui_parts.read({"shapes": [Outline(1, 2, 3, 4, tone="bad").message(), Label(5, 6, "x", tone="good", strength=1, style="chip").message(),
                                      Label(5, 6, "y", tone="info", anchor="top-right").message(), Line(0, 0, 1, 1, "#123456").message(),
-                                     Label(5, 30, "z", anchor="bottom-left", size=12).message()]})
-    shapes = [drawn(s) for s in read["shapes"]]
-    assert shapes[0] == Drawn(1, 2, 3, 4, look.tone("bad").colour.hex)
-    assert shapes[1] == Text(5, 6, "x", look.tone("good", 1).text.hex, 12, False, look.tone("good", 1).fill.hex)
-    assert shapes[2] == Text(5, 6, "y", look.tone("info").colour.hex, 12, True)
-    assert shapes[3] == DrawnLine(0, 0, 1, 1, "#123456")
-    assert shapes[4].y < 30 and shapes[4].right is False
+                                     Label(5, 30, "z", anchor="bottom-left", size=12).message(), Outline(1, 2, 3, 4, thickness=2).message()]})
+    shapes = [drawn(s, scale=2) for s in read["shapes"]]
+    assert shapes[0] == [Drawn(1, 2, 3, 4, look.tone("bad").colour.hex, 2)]
+    chip_box, chip_text = shapes[1]
+    assert isinstance(chip_box, RoundedBox) and chip_box.fill == look.tone("good", 1).fill.hex
+    assert chip_text.colour == look.tone("good", 1).text.hex and chip_text.text == "✓ x"
+    box, text = shapes[2]
+    assert text.colour == look.tone("info").colour.hex and text.text == "y" and box.x + box.width == 5
+    assert shapes[3] == [DrawnLine(0, 0, 1, 1, "#123456", 2)]
+    assert shapes[4][0].y + shapes[4][0].height == 30
+    assert shapes[5][0].thickness == 4
 
 
 # --------------------------------------------------------------------------------------------- the limits, at their edges

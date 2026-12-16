@@ -26,14 +26,14 @@ from leafpeek.host.plugins import Drawing
 from leafpeek.plugin import shape_message
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import ISSUES, Targets
-from leafpeek.overlay import Box, Button, Dialog, Text
+from leafpeek.overlay import Box, Button, Dialog, RoundedBox, Text
 from leafpeek.platform.base import CaptureReason, Size
 from leafpeek.tools.overlay import Connected
 from test_overlay import Remembering
 from test_status_bar import frame_with
 
 
-DRAWN_BOX = Box(1, 2, 3, 4, look.tone("good").colour.hex)  # a plugin's Box(1, 2, 3, 4): today's green is the good tone
+DRAWN_BOX = Box(1, 2, 3, 4, look.tone("good").colour.hex, 1)  # a plugin's Box(1, 2, 3, 4): today's green is the good tone, 1 u thick
 
 
 def plugin(title, rows, shapes=()):
@@ -56,9 +56,10 @@ class Display(Screen):
     """A screen with a view of its own, that remembers what it sent and what it asked to open. Unless `follow` is false, its view
     takes the core's settings it sends at once, as a host would at its next step. It is local unless given other `targets`."""
 
-    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, settings=None, follow=True, targets=None):
+    def __init__(self, plugins, file=None, scale=1, status_bar=None, capture=None, settings=None, follow=True, targets=None, clock=None):
         self.sent, self.follow, self.opened = [], follow, []
-        super().__init__(self._sending, file, capture, targets=targets or Here(), opener=lambda target, report: self.opened.append(target))
+        super().__init__(self._sending, file, capture, targets=targets or Here(), opener=lambda target, report: self.opened.append(target),
+                         clock=clock or time.monotonic)
         self.view = {"picture": None, "scale": scale, "status_bar": status_bar, "notice": "", "plugins": plugins,
                      "settings": {"text_size": 1.0, "capture_delay": 0, **(settings or {})}}
 
@@ -87,9 +88,27 @@ def flat(shapes):
     return [inner for s in shapes for inner in (s.contents if isinstance(s, Dialog) else (s,))]
 
 
-def test_today_s_overlay_reads_a_view_it_does_not_fully_know():
-    """UI parts criterion 7: an old row as today, two "Needs a newer LeafPeek" lines (a stat and an unknown type), a row with an
-    unknown key still drawn, no shape for an unknown kind, and a bad row in the shared look's bad colour, with no mark."""
+def deep(shapes):
+    """The shapes, the settings window's and each button's drawing too."""
+    found = []
+    for shape in flat(shapes):
+        found.append(shape)
+        if isinstance(shape, Button):
+            found.extend(shape.drawn)
+    return found
+
+
+class Measuring(Remembering):
+    """A canvas that measures, as the real ones do: every letter 0.6 of the size."""
+
+    def measure(self, text, size, face, weight, scale):
+        return len(text) * 0.6 * size
+
+
+def test_the_overlay_reads_a_view_it_does_not_fully_know():
+    """UI parts criterion 7, since the new overlay layout: an old row, a stat drawn, one "Needs a newer LeafPeek" line (an unknown
+    type), a row with an unknown key still drawn, no shape for an unknown kind, and a bad row in the shared look's bad colour with
+    its mark."""
     view = {"name": "new", "title": "New", "on": True, "problem": "", "shapes": [
         {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "good"}, {"shape": "hexagon", "x": 1}], "panel": [
         {"type": "row", "pieces": [{"text": "today's row"}], "mono": True, "mark": "none", "tone": "neutral"},
@@ -100,11 +119,12 @@ def test_today_s_overlay_reads_a_view_it_does_not_fully_know():
     shown = flat(Display([view]).now())
     texts = [s for s in shown if isinstance(s, Text)]
     words = [t.text for t in texts]
-    assert words.count("Needs a newer LeafPeek") == 2 and "today's row" in words and "a key unknown" in words
+    assert words.count("Needs a newer LeafPeek") == 1 and "today's row" in words and "a key unknown" in words
+    assert "Kills" in words and "12" in words
     newer = next(t for t in texts if t.text == "Needs a newer LeafPeek")
-    assert newer.colour == look.tone("unknown").colour.hex
+    assert "?" in words and next(t for t in texts if t.text == "?").colour == look.tone("unknown").colour.hex
     bad = next(t for t in texts if t.text == "bad")
-    assert bad.colour == look.tone("bad").colour.hex and not any(m in t.text for t in texts for m in "▲▼")
+    assert bad.colour == look.tone("bad").colour.hex and "▲" in words and newer
     assert [s for s in shown if isinstance(s, Box) and (s.x, s.y, s.width, s.height) == (1, 2, 3, 4)] == [DRAWN_BOX]
 
 
@@ -122,34 +142,43 @@ def test_shutting_down_takes_two_clicks(monkeypatch):
     assert screen.shut_down and screen.sent == []
 
 
-def test_the_text_size_is_changed_in_the_window_and_the_toolbar_does_not_move():
+def test_the_text_size_is_changed_in_the_window_whose_buttons_stay_under_the_mouse():
+    """The window stays where it opened while the dock grows with the text size (the new overlay layout)."""
     screen = Display([plugin("One", [[("hello",)], [("Go", "go")]], [Box(1, 2, 3, 4)])])
+    screen.press("Settings")
 
     def places():
-        return [(s.x, s.y, s.width) for s in screen.now() if isinstance(s, Button) and s.text != "Go" and not s.drag]
+        return [(s.x, s.y, s.width) for s in screen.window().contents if isinstance(s, Button)]
 
-    toolbar = places()
+    window = places()
     for text in ["+"] * 30 + ["−"] * 60:
         screen.press(text)
         assert 5 < next(s for s in screen.now() if isinstance(s, Text)).size < 40
-    assert places() == toolbar and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "text_size", "value": 0.6}
+    assert places() == window and screen.sent[-1] == {"type": "setting", "owner": "core", "name": "text_size", "value": 0.6}
     screen.press("Go")
     screen.press("Stop")
     assert screen.sent[-2:] == [{"type": "click", "plugin": "One", "id": "go"}, {"type": "setting", "owner": "One", "name": "started", "value": False}]
     screen.press("Hide")
-    assert [s.text for s in screen.now()] == ["⠿", "Settings", "Show"]
+    assert [s.text for s in screen.now() if isinstance(s, Button)] == ["", "Show"]  # the mark, which drags the dock, and Show
+
+
+def items(shapes):
+    """The rectangles of what LeafPeek places: the dock, the cards and the notices (their glass surfaces)."""
+    glass = look.colour("glass").hex
+    return [(s.x, s.y, s.x + s.width, s.y + s.height) for s in shapes if isinstance(s, RoundedBox) and s.fill == glass]
 
 
 @pytest.mark.parametrize("scale", [1, 2])
-def test_panels_do_not_cover_one_another_or_the_status_bar_at_any_text_size(scale):
+def test_cards_do_not_cover_one_another_or_the_status_bar_at_any_text_size(scale):
     screen = Display([plugin("One", [[(f"one {i}",)] for i in range(30)]), plugin("Two", [[("Start", "a"), ("End", "b")], *([(f"two {i}",)] for i in range(5))])],
                      scale=scale, status_bar=740 * scale)
     for _ in range(12):
         screen.press("+")
-        shown = [s for s in screen.now("a problem") if isinstance(s, Text) or getattr(s, "text", "") in ("Start", "End")]
-        assert len(shown) == 38
-        boxes = [(s.x, s.y, s.x + (s.width if isinstance(s, Button) else len(s.text) * s.size * 0.6), s.y + (s.height if isinstance(s, Button) else s.size)) for s in shown]
-        assert max(b[3] for b in boxes) < 740 * scale
+        screen.press("✕")  # the window closed again, so that only the dock, cards and notices are looked at
+        shapes = screen.now("a problem", picture=(1366 * scale, 768 * scale))
+        boxes = items(shapes)
+        assert len(boxes) == 4 and any(getattr(s, "text", "") == "Start" for s in shapes)
+        assert max(b[3] for b in boxes) <= (740 - 24) * scale
         assert not [1 for i, a in enumerate(boxes) for b in boxes[:i] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
 
 
@@ -212,7 +241,7 @@ def test_what_a_display_cannot_send_is_refused(tmp_path, message):
 
 def test_an_overlay_that_is_connected_only_by_lines(tmp_path, monkeypatch):
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
-    host, canvas, out = leafpeek.Host(PushInput(), tmp_path), Remembering(), io.StringIO()
+    host, canvas, out = leafpeek.Host(PushInput(), tmp_path), Measuring(), io.StringIO()
     host.start()
     try:
         until(lambda: buttons(tracker(host)))
@@ -252,7 +281,7 @@ def test_buttons_do_not_move_when_a_panel_beside_them_or_a_notice_changes():
     screen, places = Display([]), set()
     for rows, notice in (([[("a long line of text",)]], ""), ([[("short",)]], "saving a recording")):
         screen.view["plugins"] = [plugin("One", rows), plugin("Two", [[("Start", "a")]])]
-        places.add(next((s.x, s.y) for s in screen.now(notice) if s.text == "Start"))
+        places.add(next((s.x, s.y) for s in screen.now(notice) if getattr(s, "text", "") == "Start"))
     assert len(places) == 1
 
 
@@ -261,7 +290,9 @@ def find(screen, text, picture=(1366, 768)):
 
 
 def handle(screen, number, picture=(1366, 768)):
-    return [s for s in screen.now(picture=picture) if isinstance(s, Button) and s.drag][number]
+    """What drags: 0 is the dock's mark (a button with no text), 1 onwards the cards' title bars."""
+    dragging = [s for s in screen.now(picture=picture) if isinstance(s, Button) and s.drag]
+    return ([s for s in dragging if not s.text] + [s for s in dragging if s.text])[number]
 
 
 def shown(screen, part):
@@ -269,21 +300,28 @@ def shown(screen, part):
     return any(part in (getattr(s, "text", None) or "") for s in flat(screen.now(picture=(1366, 768))))
 
 
-def test_each_group_is_dragged_by_its_handle_and_stays_there(tmp_path):
+def test_the_dock_and_each_card_are_dragged_and_stay_there(tmp_path):
+    """The dock by its mark, a card by its title bar (the new overlay layout)."""
     one = plugin("One", [[("Go", "go")], [("hello",)]], [Box(1, 2, 3, 4)])
     screen = Display([one], tmp_path / "overlay.json")
     before = {text: (find(screen, text).x, find(screen, text).y) for text in ("Hide", "Go", "hello")}
     held = handle(screen, 1)
-    assert held.x + held.width <= before["Go"][0] and held.y == before["Go"][1]
+    assert held.text == "One" and held.y + held.height <= before["Go"][1]
     for far, done in ((10, False), (60, False), (100, False), (100, True)):  # always from where it was pressed
         held.dragged(far, far / 2, done)
     after = {text: (find(screen, text).x, find(screen, text).y) for text in before}
-    assert after == {"Hide": before["Hide"], **{t: (before[t][0] + 100, before[t][1] + 50) for t in ("Go", "hello")}}
-    handle(screen, 0).dragged(-200, 300, True)
-    assert (find(screen, "Hide").x, find(screen, "Hide").y) == (before["Hide"][0] - 200, before["Hide"][1] + 300) and (find(screen, "Go").x, find(screen, "Go").y) == after["Go"]
+    assert after["Hide"] == before["Hide"]
+    assert all(after[t] == pytest.approx((before[t][0] + 100, before[t][1] + 50)) for t in ("Go", "hello"))
+    handle(screen, 0).dragged(200, 300, True)
+    assert (find(screen, "Hide").x, find(screen, "Hide").y) == pytest.approx((before["Hide"][0] + 200, before["Hide"][1] + 300))
+    assert (find(screen, "Go").x, find(screen, "Go").y) == after["Go"]
     again = Display([one], tmp_path / "overlay.json")
-    assert again.now(picture=(1366, 768))[2].x == find(screen, "Hide").x and find(again, "Go").x == after["Go"][0]
+    assert find(again, "Hide").x == pytest.approx(find(screen, "Hide").x) and find(again, "Go").x == pytest.approx(after["Go"][0])
     assert DRAWN_BOX in screen.now()
+
+
+def _bottom(shape):
+    return shape.y + (shape.height if hasattr(shape, "height") else shape.line or shape.size)
 
 
 def test_nothing_can_be_dragged_out_of_reach():
@@ -293,31 +331,34 @@ def test_nothing_can_be_dragged_out_of_reach():
             handle(screen, number).dragged(dx, dy, True)
         for picture in ((1366, 768), (800, 600)):  # also after the window became smaller
             for s in screen.now(picture=picture):
-                assert s.x >= 0 and s.y >= 0 and s.y + (s.height if isinstance(s, Button) else s.size) <= picture[1]
+                if isinstance(s, (Button, RoundedBox, Text)):
+                    assert s.x >= 0 and s.y >= 0 and _bottom(s) <= picture[1] + 1e-9, s
             assert all(s.x + s.width <= picture[0] for s in screen.now(picture=picture) if isinstance(s, Button))
 
 
 def test_the_places_are_remembered_for_each_size_of_the_picture_with_the_text_size_and_delay_beside_them(tmp_path):
     one, small, large = plugin("One", [[("Go", "go")]]), (1366, 768), (2560, 1440)
     screen = Display([one], tmp_path / "overlay.json", capture=lambda: None)
-    usual = find(screen, "Go", small).x
     screen.press("+")
     screen.press("▴")
     size = screen.text_size
+    usual = find(screen, "Go", small).x  # at this text size: a card's padding grows with it
     handle(screen, 1, small).dragged(100, 50, True)
     moved = find(screen, "Go", small).x
     assert moved == pytest.approx(usual + 100) and find(screen, "Go", large).x == pytest.approx(usual)
     handle(screen, 1, large).dragged(300, 50, True)
     saved = json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))
-    assert set(saved) == {"text_size", "capture_delay", "places"} and old_values(tmp_path / "overlay.json") == {"text_size": size, "capture_delay": 1}  # criterion 14
+    assert set(saved) == {"text_size", "capture_delay", "places", "folded"} and old_values(tmp_path / "overlay.json") == {"text_size": size, "capture_delay": 1}  # criterion 14
     again = Display([one], tmp_path / "overlay.json")
     assert again.text_size == 1 and again.sent == []  # the size is the core's setting now, which the view brings
-    assert find(again, "Go", small).x == pytest.approx(moved) and find(again, "Go", large).x == pytest.approx(usual + 300)
+    # its text size is the view's (1), so the card's padding differs: the cards' title bars are compared
+    assert handle(again, 1, small).x == pytest.approx(handle(screen, 1, small).x) and handle(again, 1, large).x == pytest.approx(8 + 300)
 
 
-def test_a_panel_that_grows_does_not_move_another_ones_buttons():
+def test_a_card_that_grows_past_its_cap_does_not_move_the_next_one_s_buttons():
+    """A long card shows at most 14 lines, so the card below it stays where it is however much more the first one holds."""
     places = set()
-    for rows in (0, 5, 40, 90):
+    for rows in (40, 90):
         screen = Display([plugin("Long", [[("x" * 40,)]] * rows), plugin("Buttons", [[("Go", "go")]])], status_bar=700)
         places.add((find(screen, "Go").x, find(screen, "Go").y))
     assert len(places) == 1
@@ -516,9 +557,10 @@ def test_the_overlay_draws_with_the_view_s_text_size_and_delay_and_works_out_its
     """Criterion 8, the overlay's half: a change made in core.yaml, or by another display, shows at the next drawing."""
     screen = Display([plugin("One", [[("hello",)]])], capture=lambda: None, follow=False)
     screen.press("Settings")
-    assert find(screen, "hello").size == 12
+    mono = look.step("mono").size  # today's rows are drawn in the mono step
+    assert find(screen, "hello").size == mono
     screen.view["settings"] = {"text_size": 1.5, "capture_delay": 4}
-    assert find(screen, "hello").size == pytest.approx(18) and find(screen, "4 s")
+    assert find(screen, "hello").size == pytest.approx(mono * 1.5) and find(screen, "4 s")
     screen.press("+")
     screen.press("▴")
     assert screen.sent == [{"type": "setting", "owner": "core", "name": "text_size", "value": pytest.approx(1.5 * 1.15)},
