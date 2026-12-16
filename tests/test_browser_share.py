@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 from test_status_bar import frame_with
 
-from leafpeek import platform
+from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
 from leafpeek.tools import browser_app, browser_share
 from leafpeek.tools.browser_share import SharedInput, Share
@@ -131,6 +131,19 @@ def test_the_page_is_served_only_to_its_own_address(share):
     status, _, page = ask(share, "GET", "/")
     assert status == 200 and b"getDisplayMedia" in page and b"/done" not in page
     assert ask(share, "GET", "/", host="evil.example")[0] == 403
+
+
+def test_the_look_is_served_to_its_own_address(share):
+    status, headers, body = ask(share, "GET", "/look.css")  # with no X-LeafPeek header, as a page's stylesheet link sends
+    assert status == 200 and headers["Content-Type"] == "text/css; charset=utf-8"
+    assert body == look.text("look.css").encode("utf-8")
+    assert body == Path(look.__file__).with_name("look.css").read_bytes().replace(b"\r\n", b"\n")
+    assert ask(share, "GET", "/look.css", host="evil.example")[0] == 403
+
+
+def test_the_look_is_read_at_each_request(share, monkeypatch):
+    monkeypatch.setattr(look, "text", lambda name: "/* changed */")
+    assert ask(share, "GET", "/look.css")[2] == b"/* changed */"
 
 
 @pytest.mark.parametrize("change", ["host", "origin", "no_origin", "not_png", "reader_without_header", "options"])

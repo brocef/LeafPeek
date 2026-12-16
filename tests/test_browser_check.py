@@ -5,11 +5,13 @@ from __future__ import annotations
 import http.client
 import json
 import threading
+from pathlib import Path
 
 import cv2
 import pytest
 from test_status_bar import EXPECTED, frame_with
 
+from leafpeek import look
 from leafpeek.tools import browser_check
 
 
@@ -53,6 +55,26 @@ def test_the_page_is_served_only_to_its_own_address(check):
     assert page.status == 200 and b"getDisplayMedia" in page.read()
     connection.request("GET", "/", headers={"Host": "evil.example"})
     assert connection.getresponse().status == 403
+
+
+def get(check, path, host=None):
+    connection = http.client.HTTPConnection(check.address, timeout=10)
+    connection.request("GET", path, headers={"Host": host or check.address})
+    answer = connection.getresponse()
+    return answer.status, answer.getheader("Content-Type"), answer.read()
+
+
+def test_the_look_is_served_to_its_own_address(check):
+    status, kind, body = get(check, "/look.css")
+    assert status == 200 and kind == "text/css; charset=utf-8"
+    assert body == look.text("look.css").encode("utf-8")
+    assert body == Path(look.__file__).with_name("look.css").read_bytes().replace(b"\r\n", b"\n")
+    assert get(check, "/look.css", host="evil.example")[0] == 403
+
+
+def test_the_look_is_read_at_each_request(check, monkeypatch):
+    monkeypatch.setattr(look, "text", lambda name: "/* changed */")
+    assert get(check, "/look.css")[2] == b"/* changed */"
 
 
 @pytest.mark.parametrize("change", ["origin", "host", "too_large", "not_png", "too_many_pixels"])
