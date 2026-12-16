@@ -193,6 +193,10 @@ def test_no_item_of_a_recording_is_learned_wrongly(tmp_path, monkeypatch):
         if pixels is not None:
             learner.complete(pixels, analyse(pixels, [shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION], areas), areas)
     learned = {fingerprint: learner.seen.named(fingerprint) for fingerprint, _ in learner.seen.pictures()}
+    # The Greater tier scroll's picture, which every Greater scroll shares, is in the Use tab while that tab flashes (frames 401 to 461),
+    # and the table lacks it (work item 2026-12-14-learned-item-pictures-name-the-greater-scroll-s-picture-blackbull-s-deed-to-the-land-…).
+    # It may be recorded, but never named.
+    known |= {"405f01a9636901f0": None}
     assert learned.keys() <= known.keys() and all(name in (None, known[f]) for f, name in learned.items())
     assert sum(name is not None for name in learned.values()) >= 60
 
