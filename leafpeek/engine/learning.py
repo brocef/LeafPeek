@@ -39,6 +39,7 @@ class Learner:
         self._times: Counter[tuple[str, str | None]] = Counter()  # how often each picture was seen, with its name if one was beside it
         self._large: dict[str, deque[np.ndarray]] = {}  # what descriptions showed, by name
         self._matched: set[str] = set()  # names whose picture was found
+        self._whole: Counter[str] = Counter()  # how often each picture was seen with its slot's whole frame (`_framed`)
 
     def complete(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea]) -> tuple[dict[str, Reading], list[dict]]:
         """The readings, with the names that were learned, and what is new. Pictures from a browser's screen sharing are left alone: their
@@ -139,11 +140,18 @@ class Learner:
                         slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None)
                     done.append(slot)
                     continue
-                if free and value.tab and (_framed(pixels, x, y, FRAME) or _spilled(pixels, x, y, FRAME, near(slot))) and self._often(fingerprint, None):
-                    solid = _solid(picture)
-                    shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
-                    self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None)
-                    self._matched.update(shown if len(shown) == 1 else ())
+                whole = _framed(pixels, x, y, FRAME)
+                if free and value.tab and (whole or _spilled(pixels, x, y, FRAME, near(slot))):
+                    # A picture first kept through `_spilled` may have a covered corner: the first picture seen OFTEN times with its
+                    # whole frame takes its place (SeenItems.picture), so a corner cover is never kept for good.
+                    first = self._often(fingerprint, None)
+                    if whole:
+                        self._whole[fingerprint] += 1
+                    if first or whole and self._whole[fingerprint] == OFTEN:
+                        solid = _solid(picture)
+                        shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
+                        self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None, spilled=not whole)
+                        self._matched.update(shown if len(shown) == 1 else ())
                 if name := self.seen.named(fingerprint):
                     item = items.named(name, among=items.in_tab(value.tab))
                     slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None)

@@ -297,7 +297,11 @@ def test_an_item_whose_own_colours_reach_over_its_frame_is_learned_from_its_desc
 def test_a_hand_over_an_item_that_reaches_over_its_frame_is_still_a_cover(tmp_path):
     learner = Learner(SeenItems(tmp_path))
     assert ham_learned(learner, hand=True).name is None
-    assert HAM_FINGERPRINT not in {fingerprint for fingerprint, _ in learner.seen.pictures()}
+    x, y = 10 + HAM_SLOT[0], 10 + HAM_SLOT[1]
+    covered = slots.fingerprint(ham_frame(hand=True)[y:y + slots.SIZE, x:x + slots.SIZE])
+    kept = {fingerprint for fingerprint, _ in learner.seen.pictures()}
+    assert covered != HAM_FINGERPRINT  # the hand reaches into the part the fingerprint covers
+    assert not {covered, HAM_FINGERPRINT} & kept  # no picture at all from the covered slot, with or without the hand
 
 
 def spilling(pixels):
@@ -342,3 +346,36 @@ def test_the_hand_found_on_a_slot_s_frame_alone_stops_the_second_rule():
     near = np.zeros((slots.SIZE + 2, slots.SIZE + 2), bool)
     near[0, 10] = True  # one pixel of the top frame
     assert not _spilled(window, x, y, FRAME, near)
+
+
+def corner_covered(pixels):
+    """Something that is not the hand, such as a menu's edge, over the made slot's top left corner: under half of its top and left
+    sides, and outside the part of the slot the fingerprint covers, so the picture's fingerprint is the clean one's."""
+    pixels[49:60, 9:20] = 9
+    return pixels
+
+
+def test_a_picture_kept_with_a_covered_corner_is_replaced_by_the_whole_one(tmp_path):
+    learner, clean = Learner(SeenItems(tmp_path)), screen(in_inventory=art(3))
+    look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True)
+    assert [slots.fingerprint(kept) for _, kept in learner.seen.pictures()] == [slots.fingerprint(art(3))]  # the same fingerprint
+    look(learner, clean, inventory=True)
+    assert [kept.tolist() for _, kept in learner.seen.pictures()] == [art(3).tolist()]
+
+
+def test_a_picture_kept_with_a_covered_corner_is_replaced_after_a_restart(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True)
+    learner.seen.save()
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_inventory=art(3)), inventory=True)
+    learner.seen.save()
+    assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]
+
+
+def test_a_whole_picture_is_never_replaced_by_one_with_a_covered_corner(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_inventory=art(3)), inventory=True)
+    look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True, times=2 * OFTEN)
+    learner.seen.save()
+    assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]
