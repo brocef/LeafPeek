@@ -205,14 +205,19 @@ Change `LevelAndExp` in `leafpeek/builtin/status_bar.py`. When A and R (or held 
 keeps today's code unchanged. Otherwise:
 
 - **`complete(old, read)`**, when only the level is missing:
-  - `old` is `None`: the reading with `level: None` when its percentage is at least `EXACT`, else `None`.
+  - `old` is `None`: the reading with `level: None` when its percentage is at least `EXACT` and its EXP is not 0 (its need
+    can be told), else `None`. *(Corrected in implement round 1: the plan said only the percentage. A first value with an
+    EXP of 0 would have no need, so every later reading without a level would wait; decision 5 already treats such a
+    reading as a misread.)*
   - A has a level and A's EXP or percentage is 0: A's level (decision 4).
   - Else by `relation(old, read)`: `not_told` gives `None` (the reading waits); `same` gives A's level; `next` gives A's
     level + 1 when A has one, else `None`; `need_fell` and `unexplained` give `level: None`, so the reading is judged and
     held.
 - **`is_unusual(old, new)`**: A without a level and R with one is unusual (first level read). Otherwise by relation:
   `same` is unusual when the EXP falls or the percentage rises by more than 15 points; every other relation is unusual.
-- **`resolve(old, held, later)`**:
+- **`resolve(old, held, later)`**: *(implement round 1: today's code is kept whenever A and the held change both have a
+  level, whatever `later` has. A `later` without a level then answers `undecided`, as today's code already does for a
+  level that is not the old or held one.)*
   - `back` at once when `relation(old, held)` is `not_told` (decision 7) or `need_fell`.
   - First level read (A without a level, held with one): `back` when `later` has another level, `undecided` when it has
     none; otherwise go on as below (decision 6).
