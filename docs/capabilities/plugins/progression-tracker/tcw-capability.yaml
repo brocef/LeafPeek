@@ -4,7 +4,8 @@ Status: Partial
 Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a 7, until
   its label is checked), EXP, job, and meso and item gains each read. Ended sessions are kept in a file, which nothing shows yet. EXP of
   a level-up that cannot be worked out is left out. Items in sessions saved before
-  the game's IDs were used keep their counts but lose their IDs. Levels 1 to 9 and 100
-  and above are never read, so a stretch of play that begins at such a level counts no EXP.
+  the game's IDs were used keep their counts but lose their IDs. The percentage-only EXP
+  bar (from about level 57) is never read, so its EXP is not counted. While the level is not read, a level-up at levels 1 to
+  9 may not be counted, if those levels need more than 1.35 times the one before.
 Subject:
 - leafpeek.taxonomy/helper-library

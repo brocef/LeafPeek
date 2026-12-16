@@ -314,7 +314,9 @@ def exp_changed(event):
 
 @engine.on("level_up")  # from the level_ups helper
 def level_up(event):
-    print(f"Level up: {event.data['old']} to {event.data['new']}")
+    # A level is None when LeafPeek counted the level-up from the EXP without reading the level.
+    old, new = ("?" if level is None else level for level in (event.data["old"], event.data["new"]))
+    print(f"Level up: {old} to {new}")
 
 
 engine.start()  # reads in the background and returns at once

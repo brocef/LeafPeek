@@ -7,7 +7,7 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 | Comes with LeafPeek | |
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
-| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it says when EXP is not counted, or waits, because the level is not read |
+| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones; a web page to look an item up (its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example

@@ -1,2 +1,2 @@
-As a developer, I can read the current accepted value of anything the engine knows, when it was read and whether it is visible, with one-frame misreads filtered out.
+As a developer, I can read the current accepted value of anything the engine knows, when it was read and whether it is visible, with one-frame misreads filtered out. A group of values can be accepted with one of them not known, such as the EXP without the level; that value is then left out, as if never accepted.
 A value counts as visible only when it was accepted in the last picture: while the engine checks whether the character is the same one, the old values are kept but shown as not visible.

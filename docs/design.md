@@ -814,9 +814,15 @@ class GroupCheck(ABC):
     # Acceptance rules for the group as a whole (7.2); each sees every value in the group.
     def is_unusual(self, old: dict, new: dict) -> bool: ...
     def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided"]: ...
+    def complete(self, old: dict | None, read: dict) -> dict | None: ...  # all the values when some were not read (7.2)
     def identity_signal(self, old: dict, new: dict) -> bool: ...     # True: may be a different character (7.4)
     def continuity(self, old: dict, new: dict) -> bool | None: ...   # True: looks like the same character (7.4)
 ```
+
+`complete` is asked when only some of the group's values were read, also when nothing of the group is accepted yet
+(`old` is then `None`). Its answer may hold `None` for a value it cannot tell: the group is then accepted with that value
+unknown, and `state.snapshot()` leaves it out, as if it had never been accepted. The identity rules are asked whenever the
+group has accepted values and at least one of its values is read; a value not read in that frame is `None` in `new`.
 
 Built-in group checks:
 
@@ -824,7 +830,8 @@ Built-in group checks:
   the EXP needed for that level (section 11), within the rounding the game uses for the percentage. If they
   disagree, all of them are `None` in this observation, so EXP from after a level-up can never be paired with the
   level from before it. At a level the EXP table does not yet cover, this check is skipped and the readings are
-  accepted on the readers' own strictness.
+  accepted on the readers' own strictness. **The group does not need the level**: while it is not read, the EXP and its
+  percentage decide (section 7.2), and the group can be accepted with the level unknown.
   **Exception, percentage-only display.** The EXP reader reports `exp_format`, the layout it **positively
   recognised** from the bracket structure around the numbers: `number_and_percent` or `percent_only`. Only when
   it recognised `percent_only` does the group need just `level` and `exp_percent`; `exp` is then worked out from
@@ -938,8 +945,43 @@ The built-in rules (EXP keeps rising during play, so "the same EXP again" cannot
 | `character_name` changes | yes | the same new name is read again | the old name is read again |
 | everything else built-in | no | — | — |
 
-**When only the level cannot be read**, because it has a digit that was never seen or the mouse pointer is on it, the group's `complete` rule works it out: the EXP and its percentage tell how much EXP the level needs.
-Each level needs more than the one before (10% at levels 41 to 43). Below 0.5% they are not exact enough, so after such a level-up the EXP waits until then. Two level-ups in that time can count as one until the level is read again. Without it, the first level with a new digit stopped the EXP too. It needs an accepted level, so LeafPeek cannot start at such a level; the Progression Tracker then says that EXP is not counted, and after a level-up that it waits.
+**When the level cannot be read**, because it has a digit that was never seen, has one or three digits, or the mouse
+pointer is on it, the EXP is still counted. A level's **need**, the EXP it needs, is worked out from one reading as EXP ×
+100 ÷ percentage. Each level needs more than the one before (10% at levels 41 to 43), so the needs of two readings tell how
+they stand to each other. One rule (`leafpeek/builtin/exp_need.py`) decides it, and both the group check and the EXP
+progress helper (8.2) ask it, so the two never disagree:
+
+| Levels | Relation | When |
+|---|---|---|
+| both read | same level | equal |
+| both read | next level | the new one is the old one + 1 |
+| both read | as the table above | anything else (lower: thrown away and an identity signal; two or more up: held, then counted as `table_missing`) |
+| either unread | not told yet | the new percentage is below 0.5%, or the old percentage or EXP is 0 |
+| either unread | same level | the needs agree within the percentages' rounding (0.5%, plus 0.01 ÷ each percentage) |
+| either unread | next level | the new need is 1.03 to 1.35 times the old one |
+| either unread | need fell | the new need is lower than the old one beyond that rounding |
+| either unread | unexplained | anything else |
+
+The group's `complete` rule gives a reading without a level the accepted level when it is the same level, and the
+accepted level + 1 when it is the next. Otherwise its level is `None`. Right after a level-up that was read (the accepted
+EXP or percentage is 0), a reading without a level keeps the accepted level. The group is accepted without a level from the
+first reading whose percentage is at least 0.5%; the EXP gained before that, at most 0.5% of the level, is not counted.
+With a level read on both sides, the table above is unchanged. Otherwise:
+
+| Change | Unusual? | Confirm | Back |
+|---|---|---|---|
+| not told yet | not judged: the reading waits | — | — |
+| same level, EXP falls | yes | a later reading of the same level is still below the old EXP | a later reading at or above the old EXP |
+| same level, EXP rises by more than 15 points of percentage | yes | a later reading of the same level is at or above the held EXP | a later reading below the held EXP |
+| next level | yes | a later reading of the held level (by the need), with EXP at or above the held EXP | a later reading of the old level |
+| first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there | a later reading of another level |
+| need fell | thrown away at once, and an identity signal (7.4) | — | — |
+| unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above it | a later reading whose need agrees with the old one's |
+
+A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
+second reading agrees keeps a one-frame misread out. After a level-up below 0.5% the EXP waits, and is then counted in one
+lump. Two level-ups in that time can count as one until the level is read again. While the EXP waits with the level unread,
+the Progression Tracker says so. The percentage-only bar (from about level 57) is never read, so its EXP is not counted.
 
 These rules belong to the status bar's group check and value definitions, not to the core. The core only applies
 whatever rules each value or group supplies.
@@ -993,7 +1035,8 @@ the name is read clearly. To stop the new character's values being accepted into
 
 - the game state enters **identity check** when any of these happens:
   - a character name is read that differs from the stint's name;
-  - a group check reports an identity signal (the status bar's: a lower level is read);
+  - a group check reports an identity signal (the status bar's: a lower level is read, or, with the level unread on
+    either side, a level that needs less EXP, which is the same evidence read another way);
   - capture has failed continuously for more than 10 seconds (a capture gap, section 5.2);
   - the status bar has been absent for more than 10 seconds (the character-select screen hides it).
 
@@ -1006,7 +1049,9 @@ the name is read clearly. To stop the new character's values being accepted into
     a new one, and the held values become the new stint's first values (`first = True`);
   - **the name is not read within 30 seconds of the status bar being visible again** (for example when no font
     set can read it, as may happen under Whisky): the group checks' `continuity` rules decide. For the status
-    bar, the same level and EXP at or above the old value means the same character, and the stint continues.
+    bar, the same level and EXP at or above the old value means the same character, and the stint continues. With
+    the level unread on either side, the same need takes the place of the same level; while the need cannot be told
+    (below 0.5%), there is no answer.
     Anything else, or no answer, ends the stint and starts a new one with the character unknown. Either way a
     `problem` event says the name could not be read.
 
@@ -1127,7 +1172,9 @@ as readers (section 12.6).
 ### 8.1 Level-ups
 
 `level_up` (old and new level) is produced when the level-and-EXP group's accepted level rises. Never for
-`first = True` values, never across a stint boundary.
+`first = True` values, never across a stint boundary. With the level unread, the level-up is told from the need (7.2):
+`old` and `new` are the levels where known, one apart when only one is known, and both `None` when neither is. A program
+that does arithmetic on them must allow for `None`.
 
 ### 8.2 EXP progress
 
@@ -1140,6 +1187,9 @@ Produces `exp_progress` for each accepted change of the level-and-EXP group:
   time could not be told apart. The amount is still the correct net change.
 - `estimated` when either end was worked out from a percentage (section 6.6), or when the EXP table does not cover the old level. Its total is then worked out
   from the last EXP and percentage before the level-up, which is exact to about 0.01% when the bar is nearly full.
+- With the level unread on either side, the relation of section 7.2 decides: the same level counts the EXP's rise
+  exactly, the next level counts the rest of the old level as an estimate, as above. A change it cannot explain has
+  `amount = None` with the reason **`level_unknown`**; `table_missing` stays for two or more read levels at once.
 
 The helper also keeps running totals for the stint: **net progress**, **gained** (the sum of the positive
 steps) and **lost** (the sum of the negative steps). A program chooses which to show. The EXP tracker example
