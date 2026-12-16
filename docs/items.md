@@ -11,6 +11,7 @@ still learns in play is which **picture** is which item, because the inventory s
 - a description shows the name above the same picture at double size, so pointing at an unknown item once is enough.
 
 A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because every scroll of one tier shares one picture.
+A newly arrived item's slot has an orange frame while its tab flashes, so it is learned after the flashing ends; the other slots of a flashing tab are learned as usual.
 The pictures are kept in `~/LeafPeekData/items/`.
 
 A name seen in gain messages, shops or descriptions that the tables lack is recorded there too (`seen.json`), each one once. A shortened name and the whole one count as one item.

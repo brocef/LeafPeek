@@ -8,6 +8,7 @@ their own.
 
 - `leafpeek/builtin/inventory.py` (changed)
 - `tests/test_inventory.py` (changed)
+- `tests/test_learning.py` (changed; added at implement, see below)
 - `docs/design.md`, `docs/items.md` (changed, one sentence each)
 - the capability record `leafpeek.capabilities/reading/inventory` in `docs/capabilities/` (changed, through `tcw capabilities set`)
 - `docs/release-notes/upcoming/2026-12-16-inventory-the-etc-tab-is-not-recognised-and-some-etc-and-equip-slots-stay-unnamed-from-the-owner-s-reports.md` (new)
@@ -16,6 +17,13 @@ The Maplemas ham item, built at the same time in another worktree, changes `leaf
 `tests/test_learning.py`; this item touches neither. Both items add a sentence to `docs/items.md` and `docs/design.md`, in
 different paragraphs (this one in the Inventory reading of design.md and in "What LeafPeek learns while playing" of items.md).
 Whichever merges second may need to resolve a nearby-line conflict there by keeping both sentences.
+
+**Corrected at implement.** The plan said this item touches neither `learning.py` nor `tests/test_learning.py`. The fix made
+`test_no_item_of_a_recording_is_learned_wrongly` fail: in `auto-session-20261204-105026` the chosen Use tab flashes from frame 401
+to 461, so it is now read, and learning records the gold Greater tier scroll's picture (`405f01a9636901f0`, slot 27, framed and
+uncovered), unnamed. That picture is shared by every Greater scroll and is missing from `pictures.json`, which is the subject of
+`2026-12-14-learned-item-pictures-name-the-greater-scroll-s-picture-blackbull-s-deed-to-the-land-…`. The test now allows exactly
+that picture, and only with no name. `learning.py` is still untouched.
 
 No picture is committed. The tests use made pictures and the owner's recordings, which are skipped where they are absent.
 
