@@ -222,8 +222,9 @@ What the tests cannot check, done by the implementer on this Mac:
 
 1. **The owner's run (criterion 1, second half).** In a scratchpad script, copy `~/LeafPeekData/items` to a temporary
    folder and run a `Learner` on that copy over the three reports in order (`-145447`, `-145457`, `-145524`), each frame read
-   with `analyse` and the inventory, shop and descriptions extensions; the second and third report given `OFTEN` times, as a
-   still screen would be. Report 3's slot at (72, 112) must read "Maplemas Ham", 16, 2020036. Nothing in the data folder is
+   with `analyse` and the inventory, shop and descriptions extensions; the first report given twice (`TWICE`: a description
+   read once is not trusted, so with report 1 given once nothing can be named; corrected at the implement stage) and the
+   second and third `OFTEN` times, as a still screen would be. Report 3's slot at (72, 112) must read "Maplemas Ham", 16, 2020036. Nothing in the data folder is
    written.
 2. **The sweep (criterion 6).** In a scratchpad script, over the 14 recordings the spec names (`auto-session-20261204-105026`
    at every third frame, the ten `capture-20261208-*` pictures, the three reports): for every inventory slot that is not
