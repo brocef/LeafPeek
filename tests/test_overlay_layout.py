@@ -765,6 +765,135 @@ def test_a_dragged_card_unfolded_shows_its_height_now_not_one_from_before_it_was
     assert placed(1, 4, False).rect.height == 110
 
 
+# The mid-column line cap item: a card takes the room above something in the middle of its column, at fewer lines.
+
+TALL = (300, 1000)  # one column running from 142 to 950 - 150 = 800
+
+
+def _area(top, bottom, name="inventory", width=NARROW[0]):
+    return KeepOut(Rect(0, top, width, bottom - top), name)
+
+
+def _tall_band():
+    return KeepOut(Rect(0, 950, TALL[0], TALL[1] - 950), "status_bar")
+
+
+def _fresh(picture, keep, cards, name="b"):
+    return Layout().place(picture, keep, Sizes(1, 1), (60, 26), None, None, None, cards, None, 0).cards[name]
+
+
+def test_a_card_takes_the_room_above_an_area_in_the_middle_of_its_column_at_fewer_lines():
+    """Criterion 1, the reviewer's example: 180 u are free from 142 to the area at 330, enough for 7 lines. The card is placed
+    there, rather than folded for want of room below the area."""
+    placed = _fresh(NARROW, [_band(713), _area(330, 713)], [_fourteen()])
+    assert placed.rect == Rect(8, 142, 200, 170) and placed.cap == 7 and not placed.folded and not placed.dimmed, placed
+
+
+def test_a_card_is_placed_above_an_area_at_fewer_lines_rather_than_below_it_at_more():
+    """Criterion 2: below the area there is room for all 14 lines, but the room above comes first going down the column."""
+    placed = _fresh(TALL, [_tall_band(), _area(330, 340)], [_fourteen()])
+    assert (placed.rect.y, placed.cap) == (142, 7) and not placed.folded, placed
+
+
+def test_a_card_goes_below_an_area_when_the_room_above_is_too_small_for_its_fewest_lines():
+    """Criterion 3, the rule's other side: 90 u above the area, less than the 110 of 4 lines, so the card goes below it. A card
+    of 2 lines (70 tall) fits above."""
+    keep = [_band(713), _area(240, 260)]
+    placed = _fresh(NARROW, keep, [_fourteen()])
+    assert (placed.rect.y, placed.cap) == (268, 13) and not placed.folded, placed
+    short = _fresh(NARROW, keep, [CardBox("b", 200, lambda cap: 30 + 20 * min(cap, 2), 2)])
+    assert (short.rect.y, short.rect.height) == (142, 70), short
+
+
+def test_an_area_opening_over_the_middle_of_the_column_shortens_the_card_in_place():
+    """Criterion 4: an area from 330 down to the band is there from 1 s to 5 s. The card keeps its top and shows 7 lines, drawn
+    at their height now (170), not at the height held from before the area came (310); it grows back when the area goes."""
+    room, changes, last = Layout(), [], None
+    for now in _tenths(8):
+        keep = [_band(713), *([_area(330, 713)] if 1 <= now < 5 else [])]
+        placed = room.place(NARROW, keep, Sizes(1, 1), (60, 26), None, None, None, [_fourteen()], None, now).cards["b"]
+        assert placed.rect.y == 142 and not placed.folded and not placed.dimmed, (now, placed)
+        assert not any(placed.rect.meets(k.rect) for k in keep), (now, placed)
+        if placed.cap != last:
+            changes.append((pytest.approx(now), placed.cap, placed.rect.height))
+            last = placed.cap
+    assert changes == [(0.0, 14, 310), (1.0, 7, 170), (5.0, 14, 310)], changes
+
+
+def test_a_card_whose_first_lines_change_height_does_not_hop_above_and_below_an_area():
+    """Criterion 5: 120 u of room above an area from 270 to 290. The card's 4-line height is 110 (it fits), then 130 (it does
+    not) at the odd tenths until 1.9 s. It goes below at once, and comes back above only 3 s after its 4-line height last
+    dropped (at 2.0 s), not with each picture."""
+    def cards(now):
+        step = round(now * 10)
+        grown = 20 if 1 <= step <= 19 and step % 2 else 0
+        return [CardBox("b", 200, lambda cap, g=grown: 30 + 20 * cap + g, 14)]
+
+    room, moves, last = Layout(), [], None
+    for now in _tenths(7):
+        placed = room.place(NARROW, [_band(713), _area(270, 290)], Sizes(1, 1), (60, 26), None, None, None, cards(now), None, now).cards["b"]
+        if placed.rect.y != last:
+            moves.append((pytest.approx(now), placed.rect.y, placed.cap))
+            last = placed.rect.y
+    assert moves[0] == (0.0, 142, 4) and [m[:2] for m in moves] == [(0.0, 142), (0.1, 298), (5.0, 142)], moves
+    assert moves[2][2] == 4
+
+
+def test_cards_keep_their_order_around_an_area_in_the_middle_of_the_column():
+    """Criterion 6: the first card takes the room above the area; the second goes below it, after the first."""
+    keep = [_tall_band(), _area(330, 340)]
+    placed = Layout().place(TALL, keep, Sizes(1, 1), (60, 26), None, None, None, [_fourteen("a"), _fourteen("b")], None, 0).cards
+    assert (placed["a"].rect.y, placed["a"].cap) == (142, 7), placed["a"]
+    assert (placed["b"].rect.y, placed["b"].cap) == (348, 14), placed["b"]
+
+
+def test_a_card_takes_the_room_above_a_dragged_card_too():
+    """Criterion 7: a card the player dragged to (8, 330) counts like an area."""
+    dragged = _box("a", 100, dragged=(8, 330))
+    placed = Layout().place(NARROW, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [dragged, _fourteen()], None, 0).cards["b"]
+    assert (placed.rect.y, placed.cap) == (142, 7) and not placed.folded, placed
+
+
+def test_an_open_n_more_above_an_area_shows_the_same_lines_as_when_closed():
+    """Criterion 8: "N more" open on a 30-line card above the area at 330 opens down to the area's top, which gains less than a
+    line: it is drawn open ("Fewer") with the same 7 lines and 170 u as when closed."""
+    def thirty(more_open):
+        return CardBox("b", 200, lambda cap: 30 + 20 * min(cap, 30), 30, more_open=more_open, open_height=lambda cap: 30 + 20 * min(cap, 30))
+
+    keep = [_band(713), _area(330, 713)]
+    closed, opened = _fresh(NARROW, keep, [thirty(False)]), _fresh(NARROW, keep, [thirty(True)])
+    assert not closed.opened and (closed.rect.y, closed.cap, closed.rect.height) == (142, 7, 170), closed
+    assert opened.opened and (opened.rect.y, opened.cap, opened.rect.height) == (142, 7, 170) and opened.rect.bottom <= 330, opened
+
+
+def test_a_card_the_player_unfolds_is_judged_above_an_area_by_its_lines_now():
+    """Criterion 9: the card's 4-line height is 130 at 0 s, too tall for the 120 u above the area, so it is below it. The player
+    folds it at 0.5 s; its 4-line height drops to 110 at 1 s; the player unfolds it at 1.2 s. It goes above the area at once,
+    not 3 s later by the 4-line height held from before it was folded."""
+    def cards(now):
+        folded = 0.5 <= now < 1.2
+        grown = 20 if now < 1 else 0
+        return [CardBox("b", 200, lambda cap: 24 if folded else 30 + 20 * cap + grown, 14, folded=folded)]
+
+    room = Layout()
+    seen = {}
+    for now in _tenths(1.2):
+        seen[now] = room.place(NARROW, [_band(713), _area(270, 290)], Sizes(1, 1), (60, 26), None, None, None, cards(now), None, now).cards["b"]
+    assert seen[0].rect.y == 298, seen[0]
+    assert (seen[1.2].rect.y, seen[1.2].cap, seen[1.2].folded) == (142, 4, False), seen[1.2]
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_card_moves_past_the_thing_it_can_leave_soonest_whatever_order_they_are_listed_in(order):
+    """Criterion 10: a card of 30 + 30 u a line meets areas at 200-210 and 550-560 at once. It moves below the one that ends
+    highest, to y 218 with 10 lines, rather than below the lower one, which left no room and folded it."""
+    card = CardBox("b", 200, lambda cap: 30 + 30 * cap, 14)
+    keep = [_band(713), *[_area(200, 210, "a"), _area(550, 560, "b")][::order]]
+    placed = _fresh(NARROW, keep, [card])
+    assert (placed.rect.y, placed.cap) == (218, 10) and not placed.folded, placed
+
+
+
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
     """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
     other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""
@@ -931,9 +1060,12 @@ def overlaps(a, b):
 @pytest.mark.parametrize("window", WINDOWS)
 def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, window, text_size):
     """Criterion 1: at every size and text size, no rectangle of the dock, a card or a notice meets the status bar's band, the
-    minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. At 150% the
-    Debugger's and the long plugin's cards have no free place open, so they are folded to their title bars (review round 1's
-    decision); every text then lies on its surface, so a folded card draws its title bar alone."""
+    minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. Checked at 1 s,
+    once every area has settled. At 150% the Debugger's card has no free place open, so it is folded to its title bar (review
+    round 1's decision); every text then lies on its surface, so a folded card draws its title bar alone. The long plugin's
+    card is open at 1 s at 1280 x 720 and 1024 x 768, in the room above the inventory or beside it (the mid-column line cap
+    item). At 1366 x 768 it is folded too at 1 s: the height it had before the areas settled is held, so it fits nowhere at
+    0.5 s and waits 3 s to unfold. By 4 s it is open there as well, and only the Debugger is folded at every size."""
     column = WINDOWS.index(window)
     areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
     status_bar = areas["exp_text"][1]
@@ -955,7 +1087,37 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     on_surfaces = [rect_of(s) for s in surfaces(shapes)]
     for text in (s for s in deep(shapes) if isinstance(s, Text)):  # a card folded for want of room draws its title bar alone
         assert any(r.holds((text.x, text.y)) and text.y + text.line <= r.bottom + 1e-6 for r in on_surfaces), text
+    bar = Sizes(1, text_size).bar
+    folded = {name for name, surface in cards.items() if surface.height == bar}
+    if text_size == 1.5:
+        assert folded == ({"Debugger", "Long"} if window == (1366, 768) else {"Debugger"}), folded
+        now[0] = 4.0
+        assert {name for name, surface in card_surfaces(screen.now(picture=window)).items() if surface.height == bar} == {"Debugger"}
+    else:
+        assert not folded, folded
 
+
+def test_the_column_hold_adds_no_move_when_the_windows_first_settle(tmp_path):
+    """Criterion 12: at 1280 x 720 and 100% text size with the inventory open, the cards' columns change when the areas settle
+    at 0.5 s. Each card moves once (the Debugger to x 836, the long plugin's card to x 376), and the Debugger is never drawn
+    past its column's end (515 in the column at x 376): the column hold never keeps a card in the room above an area past the
+    column's end."""
+    window = (1280, 720)
+    areas = {name: list(at[1]) for name, at in SPEC_AREAS.items() if at[1] is not None}
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=areas["exp_text"][1])
+    screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT,
+                       notices=[{"text": "The game's window is partly covered", "tone": "warning"}, {"text": "Saved a picture", "tone": "info"}])
+    moves, last = {}, {}
+    for step in range(41):
+        now[0] = step / 10
+        for name, surface in card_surfaces(screen.now(picture=window)).items():
+            rect = rect_of(surface)
+            if name == "Debugger" and rect.x == 376:
+                assert rect.bottom <= 515 + 1e-6, (now[0], rect)
+            if name in last and (rect.x, rect.y) != last[name]:
+                moves.setdefault(name, []).append((pytest.approx(now[0]), rect.x))
+            last[name] = (rect.x, rect.y)
+    assert moves == {"Debugger": [(0.5, 836)], "Long": [(0.5, 376)]}, moves
 
 def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_path):
     """Review round 1's decision: at 150% in criterion 1's view at 1366 x 768 the Debugger's card has no free place open, so it
