@@ -6,6 +6,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -71,27 +72,65 @@ def tidy(host: Host) -> None:
                      keeping.current(lambda: values.get("debug_pictures_kept"), "debug_pictures_kept"))
 
 
-def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None) -> int:
+STEP = 0.1  # seconds between two steps of the loop without the overlay: the overlay's own pace (leafpeek/overlay.py)
+
+
+def between_steps() -> None:
+    """The pause between two steps of the loop without the overlay. The loop's work is to poll the engine at a steady pace, as the
+    overlay's loop does, so this is that pace and not a wait for something to happen. A stop request interrupts the sleep, and its
+    handler runs at once; the loop sees it at the next step."""
+    time.sleep(STEP)
+
+
+def _tell(notice: tuple[str, str], told: str) -> str:
+    """Prints a failed save once on the console, where there is no overlay to show it. Gives what is now told."""
+    text, tone = notice
+    if tone != "bad":
+        return ""
+    if text != told:
+        print(f"LeafPeek: {text}", file=sys.stderr)
+    return text
+
+
+def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
+    """The loop without the overlay: steps until `until`, which steps the watcher as the overlay's loop does."""
+    told = ""
+    while not until():
+        told = _tell(watcher.notice, told)
+        between_steps()
+
+
+def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None,
+         overlay: bool = True) -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
-    `font_set` is `--font-set`. Returns an exit code."""
+    `font_set` is `--font-set`. With `overlay`, what the plugins draw is drawn on top of the game; without it, nothing is, and the
+    program's own loop steps the Watcher, which saves what is saved by itself. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
     logs.catch_uncaught()
     host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
     try:
-        overlay = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
-        screen.measure, screen.pointer = overlay.measure, overlay.pointer  # the canvas's own widths, and the mouse read on this computer
+        if overlay:
+            drawn = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
+            screen.measure, screen.pointer = drawn.measure, drawn.pointer  # the canvas's own widths, and the mouse read on this computer
         host.start()
     except (PermissionError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1
-    print(f"Running with {', '.join(p['title'] for p in host.view()['plugins'])}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+    plugins = ", ".join(p["title"] for p in host.view()["plugins"])
+    if overlay:
+        print(f"Running with {plugins}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+    else:
+        print(f"Running with {plugins}. Ctrl+C stops it.")
     asked: list[bool] = []  # a stop request's handler takes no lock, not even an Event's (StopRequests.handle): a plain flag
     requests = platform.stop_requests()
     try:
-        tidy(host)  # before the overlay's loop, which is what saves captures and debug pictures
+        tidy(host)  # before the loop, which is what saves captures and debug pictures
         started(host)
         requests.handle(lambda: asked.append(True))  # Ctrl+C or Ctrl+Break in the console, SIGTERM, or another program asking
-        overlay.run(until=lambda: watcher.step() or screen.shut_down or bool(asked))  # a step answers None
+        if overlay:
+            drawn.run(until=lambda: watcher.step() or screen.shut_down or bool(asked))  # a step answers None
+        else:
+            watch(watcher, until=lambda: watcher.step() or bool(asked))
     finally:
         host.stop()
         requests.ignore()  # stopping is under way, or done: another request changes nothing

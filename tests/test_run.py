@@ -345,3 +345,88 @@ def test_play_stops_when_the_system_asks_and_ignores_requests_once_stopping(leaf
     assert run.play() == 0
     assert seen == [("loop", ["handle"]), ("asked", True), ("host stopped", ["handle"])]
     assert requests.calls == ["handle", "ignore"]
+
+
+# `play(overlay=False)`: the overlay opt-in item's step 2. Nothing is drawn on the game, and the program's own loop steps the Watcher.
+
+class NoOverlay:
+    """Stands in for `run.Overlay` where none may be made."""
+
+    def __init__(self, shapes):
+        raise AssertionError("an overlay was made")
+
+
+@pytest.fixture
+def without_overlay(leafpeek, monkeypatch):
+    """`play` with no real capture, no real stop requests and no overlay. Gives the stop requests; each step of the loop asks
+    `steps` (a list the test may fill with functions, called in turn) before the stop is asked, once they are used up."""
+    import sys
+    import threading
+
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)  # play sets both, for the core's log
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    requests = FakeStopRequests()
+    monkeypatch.setattr(run.platform, "stop_requests", lambda: requests)
+    monkeypatch.setattr(run, "LocalCapture", PushInput)
+    monkeypatch.setattr(run, "Overlay", NoOverlay)
+    requests.steps = []
+
+    def between_steps():
+        if requests.steps:
+            requests.steps.pop(0)()
+        else:
+            requests.ask()
+
+    monkeypatch.setattr(run, "between_steps", between_steps)
+    return requests
+
+
+def test_play_without_the_overlay_makes_none_and_starts_every_plugin(without_overlay, capsys):
+    """Criteria 1 and 2, the play half."""
+    seen = []
+    assert run.play(started=lambda host: seen.append([p["name"] for p in host.view()["plugins"] if p["on"]]), overlay=False) == 0
+    assert seen and "progression_tracker" in seen[0]
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first.startswith("Running with ") and "Ctrl+C" in first and "Settings" not in first and "Shut down" not in first
+
+
+def test_play_without_the_overlay_steps_the_watcher_until_asked_to_stop(without_overlay, monkeypatch):
+    """Criteria 4 and 5."""
+    steps, stopped = [], []
+    real_step, real_stop = run.Watcher.step, run.Host.stop
+    monkeypatch.setattr(run.Watcher, "step", lambda self: steps.append(1) or real_step(self))
+    monkeypatch.setattr(run.Host, "stop", lambda self: stopped.append(list(without_overlay.calls)) or real_stop(self))
+    without_overlay.steps = [lambda: None, lambda: None]  # the stop is asked on the third
+    assert run.play(overlay=False) == 0
+    assert len(steps) >= 3 and stopped == [["handle"]]
+    assert without_overlay.calls == ["handle", "ignore"]
+
+
+def test_play_with_record_and_no_overlay_records(without_overlay, monkeypatch):
+    """Criterion 4, `--record`."""
+    saved = []
+    monkeypatch.setattr(Clips, "save", lambda self, what, until_closed=False: saved.append((what, until_closed)))
+    assert run.play(record=True, overlay=False) == 0
+    assert ("run", True) in saved
+
+
+def test_play_without_the_overlay_saves_a_moment(without_overlay, monkeypatch):
+    """Criterion 4, moments: `record_moments` is on by default."""
+    from leafpeek.host import diagnostics
+
+    saved, answers = [], [["level_up"]]
+    monkeypatch.setattr(Clips, "save", lambda self, what, until_closed=False: saved.append(what))
+    monkeypatch.setattr(diagnostics.Moments, "of", lambda self, new, areas, now: answers.pop(0) if answers else [])
+    assert run.play(overlay=False) == 0
+    assert saved == ["level_up"]
+
+
+def test_without_the_overlay_a_failed_save_is_printed_once(without_overlay, monkeypatch, capsys):
+    """Criterion 6."""
+    notices = [("", "info"), ("saved capture-1", "info"), ("could not save X", "bad"), ("could not save X", "bad"),
+               ("could not save X", "bad"), ("", "info")]
+    monkeypatch.setattr(run.Watcher, "notice", property(lambda self: notices.pop(0) if notices else ("", "info")))
+    without_overlay.steps = [lambda: None] * 6
+    assert run.play(overlay=False) == 0
+    err = capsys.readouterr().err
+    assert err.count("LeafPeek: could not save X") == 1 and "capture-1" not in err
