@@ -26,3 +26,22 @@ A bug. Owner reports `report-item-20261216-145447`, `-145457` and `-145524`, kep
 - `2026-12-06-name-every-inventory-item-by-its-picture-using-osms-data-explorer-s-item-icons` (at request): naming slots by
   their picture; related, but these slots were hovered or are empty, which learning and the empty check should already cover.
 - docs/recordings.md, "Reports".
+
+## Product changes
+
+- The Maplemas Ham, and any other item whose description has been read, is named in the inventory afterwards.
+- A slot next to the pointer is named once its item is known.
+- An empty slot is read as empty.
+
+None of the inventory's other behaviour changes.
+
+## Out of scope
+
+- Naming items never hovered, by their picture (the item `2026-12-06-name-every-inventory-item-by-its-picture-…`).
+- Other tabs than Use, unless the cause is shared.
+
+## Constraints
+
+- Never use the game's JPEG screenshots; crops come from these PNG reports (design section 10).
+- A committed crop shows no player's name.
+- Mac first; say whether the same fault would show on Windows.
