@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Value } from "../src/parts/Value.js";
 import { readValue } from "../src/read/values.js";
-import { within } from "./helpers.js";
+import { partsElement, within } from "./helpers.js";
 
 describe("drawing on a server", () => {
   it("has no DOM", () => {
@@ -17,4 +17,18 @@ describe("drawing on a server", () => {
     expect(html).toContain("1.38M");
     expect(html).toContain("✓");
   });
+
+  const parts: [string, unknown, string][] = [
+    ["row", { type: "row", pieces: [{ text: "Kills  12" }], mono: true }, "Kills  12"],
+    ["pairs", { type: "pairs", pairs: [{ label: "Map", value: "Henesys" }] }, "Henesys"],
+    ["stat", { type: "stat", label: "EXP", value: { number: 1234 } }, "1,234"],
+    ["progress", { type: "progress", label: "Level", fraction: 0.5, text: "50%" }, "50%"],
+    ["notice", { type: "notice", tone: "bad", text: "Lost" }, "Lost"],
+    ["section", { type: "section", title: "More", parts: [{ type: "row", pieces: [{ text: "inside" }] }] }, "inside"],
+  ];
+  for (const [type, part, shown] of parts) {
+    it(`draws a ${type}`, () => {
+      expect(renderToString(partsElement([part]))).toContain(shown);
+    });
+  }
 });

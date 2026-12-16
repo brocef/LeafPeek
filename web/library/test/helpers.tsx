@@ -1,4 +1,5 @@
 // What the component tests share: the real look, drawing a part from JSON, and a send that records what it was given.
+import { render } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactElement } from "react";
@@ -6,6 +7,8 @@ import { vi } from "vitest";
 import { readLook, type Look } from "../src/look/look.js";
 import { LookContext } from "../src/look/LookContext.js";
 import { PartsContext, type Send } from "../src/parts/context.js";
+import { Parts } from "../src/parts/Parts.js";
+import { read } from "../src/read/read.js";
 
 export const REPOSITORY = join(import.meta.dirname, "..", "..", "..");
 
@@ -28,6 +31,21 @@ export function recorder() {
 }
 
 export const PLUGIN = "kill_counter";
+
+/** The JSON parts as one plugin's panel, read with `read` and drawn by Parts, in both contexts. */
+export function partsElement(panel: unknown[], { send = null, look = realLook() }: { send?: Send | null; look?: Look } = {}) {
+  return (
+    <LookContext.Provider value={look}>
+      <Parts plugin={PLUGIN} parts={read({ panel }).panel} send={send} />
+    </LookContext.Provider>
+  );
+}
+
+/** Draws the JSON parts; `again` draws a new view of the same plugin in the same place. */
+export function draw(panel: unknown[], options: { send?: Send | null; look?: Look } = {}) {
+  const drawn = render(partsElement(panel, options));
+  return { ...drawn, again: (next: unknown[]) => drawn.rerender(partsElement(next, options)) };
+}
 
 /** An element wrapped in the look and a plugin's sending, for a test of one component. */
 export function within(element: ReactElement, { send = null, look = realLook() }: { send?: Send | null; look?: Look } = {}) {

@@ -35,3 +35,35 @@
 .lp-chip.lp-tone-bad.lp-strength-1 { background: var(--bad-1); color: var(--bad-1-text); }
 .lp-chip.lp-tone-bad.lp-strength-2 { background: var(--bad-2); color: var(--bad-2-text); }
 .lp-chip.lp-tone-bad.lp-strength-3 { background: var(--bad-3); color: var(--bad-3-text); }
+
+/* The parts: one after another, in the order sent. */
+.lp-parts { display: grid; gap: var(--s4); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face);
+  color: var(--vellum); font-variant-numeric: tabular-nums; }
+.lp-part { min-width: 0; }
+.lp-row { white-space: pre; overflow-x: auto; }
+.lp-row.lp-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lp-mono { font-family: var(--mono); font-size: var(--type-mono-size); line-height: var(--type-mono-line); }
+.lp-row-button { margin: 0 var(--s1); }
+.lp-pairs { display: grid; grid-template-columns: 1fr auto; column-gap: var(--s5); row-gap: var(--s1); margin: 0; }
+.lp-pair { display: contents; }
+.lp-pair dt { color: var(--lichen); }
+.lp-pair dd { margin: 0; text-align: right; }
+.lp-stat { display: grid; gap: var(--s1); padding: var(--s5); background: var(--understory); border-radius: var(--leaf); }
+.lp-stat-label { color: var(--lichen); font-size: var(--type-label-size); font-weight: var(--type-label-weight); }
+.lp-stat-figure { font-size: var(--type-figure-size); line-height: var(--type-figure-line); font-weight: var(--type-figure-weight); }
+.lp-progress { display: grid; gap: var(--s2); }
+.lp-progress-head { display: flex; justify-content: space-between; gap: var(--s4); }
+.lp-progress-text { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-progress-track { height: var(--s2); border-radius: var(--s1); background: var(--bark); overflow: hidden; }
+.lp-progress-fill { height: 100%; background: currentColor; }
+.lp-progress.lp-tone-neutral .lp-progress-fill { background: var(--lantern); }
+.lp-notice { display: flex; gap: var(--s4); align-items: flex-start; padding: var(--s3) var(--s5); background: var(--understory);
+  border: var(--border) solid var(--bark); border-left: var(--s2) solid currentColor; border-radius: var(--leaf-btn); }
+.lp-notice .lp-mark { min-width: var(--s5); text-align: center; }
+.lp-notice-text { color: var(--vellum); }
+.lp-section { display: grid; gap: var(--s4); }
+.lp-section-title { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); }
+.lp-section-title button { display: inline-flex; gap: var(--s3); align-items: center; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; font-weight: var(--type-title-weight); cursor: pointer; }
+.lp-chevron { color: var(--lichen); }
+.lp-section-body { display: grid; gap: var(--s4); }
