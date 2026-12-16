@@ -1,2 +1,37 @@
 /* LeafPeek's web library: the layout of the UI parts. It names no colour and no size of the look, only var(--…) names that
    look.css defines (python -m leafpeek.look.build writes look.css from leafpeek/look/look.json). A page imports both. */
+
+/* Values and tones. A tone colours its text; a chip is filled with the tone's chip colour, and for good and bad by its
+   strength. The mark beside the colour means colour is never the only signal. */
+.lp-value { display: inline-flex; flex-direction: column; gap: var(--s1); }
+.lp-value-main { display: inline-flex; align-items: baseline; gap: var(--s2); }
+.lp-mark { font-weight: 700; }
+.lp-unit, .lp-note { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-chip { padding: 0 var(--s3); border-radius: var(--leaf-chip); font: var(--type-chip-weight) var(--type-chip-size)/var(--type-chip-line) var(--face); }
+.lp-chip .lp-unit, .lp-chip .lp-note { color: inherit; }
+.lp-spark { vertical-align: middle; }
+.lp-button { display: inline-flex; align-items: center; gap: var(--s3); padding: var(--s1) var(--s4); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-btn); background: var(--understory); color: var(--vellum); font: inherit; font-weight: 600; cursor: pointer; }
+.lp-button:hover:not(:disabled) { border-color: var(--lichen); }
+.lp-button:disabled { opacity: var(--dimmed); cursor: default; }
+:where(.lp-parts) :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-tone-good { color: var(--good); }
+.lp-tone-bad { color: var(--bad); }
+.lp-tone-warning { color: var(--warning); }
+.lp-tone-unknown { color: var(--unknown); }
+.lp-tone-remembered { color: var(--remembered); }
+.lp-tone-info { color: var(--info); }
+.lp-tone-neutral { color: var(--neutral); }
+.lp-chip.lp-tone-good { background: var(--good-chip); color: var(--good-chip-text); }
+.lp-chip.lp-tone-bad { background: var(--bad-chip); color: var(--bad-chip-text); }
+.lp-chip.lp-tone-warning { background: var(--warning-chip); color: var(--warning-chip-text); }
+.lp-chip.lp-tone-unknown { background: var(--unknown-chip); color: var(--unknown-chip-text); }
+.lp-chip.lp-tone-remembered { background: var(--remembered-chip); color: var(--remembered-chip-text); }
+.lp-chip.lp-tone-info { background: var(--info-chip); color: var(--info-chip-text); }
+.lp-chip.lp-tone-neutral { background: var(--neutral-chip); color: var(--neutral-chip-text); }
+.lp-chip.lp-tone-good.lp-strength-1 { background: var(--good-1); color: var(--good-1-text); }
+.lp-chip.lp-tone-good.lp-strength-2 { background: var(--good-2); color: var(--good-2-text); }
+.lp-chip.lp-tone-good.lp-strength-3 { background: var(--good-3); color: var(--good-3-text); }
+.lp-chip.lp-tone-bad.lp-strength-1 { background: var(--bad-1); color: var(--bad-1-text); }
+.lp-chip.lp-tone-bad.lp-strength-2 { background: var(--bad-2); color: var(--bad-2-text); }
+.lp-chip.lp-tone-bad.lp-strength-3 { background: var(--bad-3); color: var(--bad-3-text); }
