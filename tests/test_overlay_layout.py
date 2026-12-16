@@ -1702,7 +1702,7 @@ def text_lines(shapes):
 
 def without_addresses(found):
     """Shapes as text, with the addresses of the functions in them left out, so two drawings can be compared."""
-    return re.sub(r" at 0x[0-9a-f]+", "", repr(found))
+    return re.sub(r"<function \S+ at 0x[0-9a-f]+>", "<function>", repr(found))
 
 
 def test_a_wrapped_row_is_drawn_on_as_many_lines_as_it_needs_and_never_cut():
@@ -1754,3 +1754,118 @@ def test_a_card_counts_wrapped_lines_against_its_cap():
     assert len(made.lines) == 60 and made.units == 60
     shown = texts(drawn(made)[0])
     assert "46 more ▾" in shown and len(shown) == 2 + 14 + 1
+
+
+# --------------------------------------------------------------------------------------------------------- scrolling cards
+
+
+def scrolled(made, at, cap=layout.MOST_LINES, budget=30, more_open=True, folded=False):
+    """The card drawn with "N more" open at the cap placement gives, scrolled to `at`, and what its Up, Down and wheel asked."""
+    from leafpeek.host.overlay_layout import Scroll
+    sizes = Sizes(1, 1)
+    asked = []
+    scroll = Scroll(at, lambda lines, most: asked.append(("by", lines, most)), lambda steps, most: asked.append(("wheel", steps, most)))
+    rect = Rect(8, 142, made.width, card_height(made, sizes, cap, folded, more_open))
+    shapes, used = card_shapes(made, sizes, measure, rect, cap, folded, more_open, budget, lambda: None, lambda: None, None, scroll=scroll)
+    return shapes, used, asked, rect
+
+
+def areas_of(shapes):
+    from leafpeek.overlay import ScrollArea
+    return [s for s in shapes if isinstance(s, ScrollArea)]
+
+
+def named(shapes, text):
+    (found,) = [s for s in shapes if isinstance(s, Button) and s.text == text]
+    return found
+
+
+LONG_ROW = 48  # letters of a row in the monospaced font: a card nearly as wide as a card may be, with room for its place at its foot
+
+
+def row_texts(shapes):
+    return [t for t in texts(shapes) if t.endswith("x" * (LONG_ROW - 2))]
+
+
+def line_text(number):
+    return f"{number:02}" + "x" * (LONG_ROW - 2)
+
+
+def test_a_card_whose_open_lines_do_not_fit_shows_a_window_of_them_with_its_place_up_and_down():
+    """Spec criterion 8: lines from the scroll position, whole lines only, at today's open height; a foot with "Fewer ▴", "Lines
+    a–b of n", Up and Down; and one ScrollArea over the body, from under the title bar to the card's bottom."""
+    sizes = Sizes(1, 1)
+    made = card(rows(40, LONG_ROW))
+    for at, first in ((0, 0), (5, 5)):
+        shapes, _, _, rect = scrolled(made, at)
+        assert row_texts(shapes) == [line_text(i) for i in range(first, first + 14)]
+        assert rect.height == card_height(made, sizes, layout.MOST_LINES, False, True)
+        foot = texts(shapes)
+        assert "Fewer ▴" in foot and f"Lines {first + 1}–{first + 14} of 40" in foot and "Up" in foot and "Down" in foot
+        (area,) = areas_of(shapes)
+        assert (area.x, area.y, area.width, area.height) == (rect.x, rect.y + sizes.bar, rect.width, rect.height - sizes.bar)
+        assert shapes.index(area) == 1  # right after the card's surface, so every button lies above it
+        up, down = named(shapes, "Up"), named(shapes, "Down")
+        assert up.x + up.width <= down.x and down.x + down.width <= rect.right - sizes.card_side + 1e-6
+        assert named(shapes, "Fewer ▴").y == up.y == down.y
+
+
+def test_up_and_down_keep_their_places_as_the_window_moves():
+    made = card(rows(40, LONG_ROW))
+    places = {(named(s, "Up").x, named(s, "Down").x) for s in (scrolled(made, at)[0] for at in (0, 9, 26))}
+    assert len(places) == 1
+
+
+def test_a_card_closed_or_open_with_every_line_shown_draws_as_today():
+    """Spec criterion 9: no ScrollArea, no Up, no Down, and the same shapes as without a scroll."""
+    made = card(rows(40, LONG_ROW))
+    sizes = Sizes(1, 1)
+    for cap, more_open in ((layout.MOST_LINES, False), (40, True)):
+        shapes = scrolled(made, 3, cap=cap, more_open=more_open)[0]
+        assert not areas_of(shapes) and "Up" not in texts(shapes) and "Down" not in texts(shapes)
+        assert without_addresses(shapes) == without_addresses(drawn(made, sizes, cap=cap, more_open=more_open)[0])
+    shapes = drawn(made, sizes, more_open=True)[0]  # no scroll given: as today
+    assert not areas_of(shapes) and "Up" not in texts(shapes)
+
+
+def test_up_down_and_the_wheel_ask_to_move_by_lines_within_the_last_window():
+    """Spec criterion 10, the layout's half: Up asks for one line back and Down one line on, each with the last position; the
+    screen keeps them within 0 and that. The wheel's steps are handed on."""
+    made = card(rows(40, LONG_ROW))
+    shapes, _, asked, _ = scrolled(made, 0)
+    named(shapes, "Up").press()
+    named(shapes, "Down").press()
+    areas_of(shapes)[0].turned(2.5)
+    assert asked == [("by", -1, 26), ("by", 1, 26), ("wheel", 2.5, 26)]
+
+
+def test_a_position_past_the_end_draws_the_last_full_window():
+    """Spec criterion 11, the layout's half."""
+    shapes = scrolled(card(rows(40, LONG_ROW)), 100)[0]
+    assert row_texts(shapes) == [line_text(i) for i in range(26, 40)] and "Lines 27–40 of 40" in texts(shapes)
+
+
+def button_rows(count):
+    return [{"type": "row", "pieces": [{"text": f"row {i:02}"}, {"button": f"b{i:02}", "id": f"b{i:02}"}]} for i in range(count)]
+
+
+def test_after_scrolling_a_button_in_the_window_works_and_one_outside_is_neither_drawn_nor_counted():
+    """Spec criterion 13."""
+    shapes, used, _, _ = scrolled(card(button_rows(40)), 10)
+    plugin = [s for s in shapes if isinstance(s, Button) and s.text.startswith("b")]
+    assert [b.text for b in plugin] == [f"b{i:02}" for i in range(10, 24)] and used == 14
+    assert [b.action() for b in plugin][:2] == ["b10", "b11"]
+    assert "row 09" not in texts(shapes) and "row 24" not in texts(shapes)
+
+
+def test_up_and_down_are_drawn_when_the_plugins_buttons_are_used_up():
+    """Spec criterion 14: they are LeafPeek's own, like "N more", and not among the 30."""
+    shapes, used, _, _ = scrolled(card(button_rows(40)), 0, budget=0)
+    assert used == 0 and named(shapes, "Up") and named(shapes, "Down")
+    assert not [s for s in shapes if isinstance(s, Button) and s.text.startswith("b")]
+
+
+def test_a_narrow_card_s_foot_leaves_out_its_place_rather_than_crowd_up_and_down():
+    """Implement finding: at a card's least width the foot has room for "Fewer ▴", Up and Down but hardly a letter between."""
+    shapes = scrolled(card(rows(40)), 0)[0]
+    assert "Up" in texts(shapes) and "Down" in texts(shapes) and not [t for t in texts(shapes) if t.startswith("Lines") or t == "…"]
