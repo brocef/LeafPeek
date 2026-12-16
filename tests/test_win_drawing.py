@@ -597,3 +597,20 @@ def test_a_surface_drawn_in_parts_is_the_surface_drawn_with_its_whole_masks(scal
                 inner = drawing._surface(width, height, (radii[0], radii[1], radii[0], radii[1]), min(shape.border_width * scale, most))
                 drawing._blend(whole, rect[0], rect[1], np.maximum(outer - inner, 0), shape.border, shape.border_opacity, clip)
         assert np.array_equal(parts, whole), shape
+
+
+def test_a_scroll_area_takes_the_mouse_across_its_rectangle_and_a_button_in_it_keeps_its_pixels():
+    """The Development panel item, spec criterion 16: alpha 1 of 255 across a scroll area's empty pixels, a button inside it
+    painted as it is without the area, and nothing taken where a card without one lies."""
+    from leafpeek.overlay import ScrollArea
+    area = ScrollArea(10, 40, 200, 150, print)
+    inside = Button(20, 60, 60, 20, "go", lambda: None)
+    pixels, alone = controls(area, inside), controls(inside)
+    assert (pixels[40:190, 10:210, 3] >= 1).all()
+    assert (pixels[60:80, 20:80] == alone[60:80, 20:80]).all()
+    empty = alone[40:190, 10:210, 3] == 0
+    assert (pixels[40:190, 10:210][empty] == (0, 0, 0, 1)).all()
+    assert (pixels[:40, :, 3] == 0).all() and (pixels[190:, :, 3] == 0).all() and (pixels[:, 210:, 3] == 0).all()
+    card = RoundedBox(10, 40, 200, 150, "#203040", 1, 8, 2)
+    assert (controls(card, inside)[..., 3] == alone[..., 3]).all()  # a card without a scroll area takes nothing more
+    assert (picture(card, area) == picture(card)).all()  # and the drawing window draws nothing for it

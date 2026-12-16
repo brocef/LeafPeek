@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek import look
-from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, ScrollArea, Text
 
 Font = tuple[str, int]  # a GDI face name and weight
 Measure = Callable[[str, Font, int], tuple[int, int]]
@@ -469,7 +469,7 @@ def _text(target: np.ndarray, shape: Text, scale: float, measure: Measure, cover
              shape.opacity)
 
 
-def rect_of(shape: Button | Dialog, scale: float) -> Clip:
+def rect_of(shape: Button | Dialog | ScrollArea, scale: float) -> Clip:
     return (round(shape.x * scale), round(shape.y * scale), round((shape.x + shape.width) * scale),
             round((shape.y + shape.height) * scale))
 
@@ -548,7 +548,7 @@ def _empty(size: tuple[int, int], into: np.ndarray | None = None, area: Clip | N
 def bounds(shape: Any, scale: float, measure: Measure) -> Clip | None:
     """The rectangle outside which a shape changes no pixel, in pixels of the bitmap; None if it draws nothing. A dialog's
     contents are cut to its rectangle, and a button's text to the button."""
-    if isinstance(shape, (Button, Dialog)):
+    if isinstance(shape, (Button, Dialog, ScrollArea)):
         return rect_of(shape, scale)
     if isinstance(shape, Box):
         rect = _box_rect(shape, scale)
@@ -623,8 +623,9 @@ def picture(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure:
 def controls(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure: Measure, coverage: Coverage,
              floor: int = 0, into: np.ndarray | None = None, area: Clip | None = None) -> np.ndarray:
     """The controls window's picture: every button outside a dialog, then the dialog (its background and border unless it is not
-    `framed`, then its other shapes where they are, then its buttons), all cut to the dialog's rectangle. Every pixel of a button
-    or the dialog is at least alpha 1 (`_floor`); every other pixel is see-through, so clicks there reach the game. With `floor` above 0 (a drag under way, spec decision 2), every pixel whose alpha is below it is
+    `framed`, then its other shapes where they are, then its buttons), all cut to the dialog's rectangle. Every pixel of a button,
+    the dialog or a scroll area is at least alpha 1 (`_floor`, for a scroll area after everything else is painted, so that the
+    buttons in it are painted as without it); every other pixel is see-through, so clicks there reach the game. With `floor` above 0 (a drag under way, spec decision 2), every pixel whose alpha is below it is
     black at that alpha, so that Windows sends this window the mouse wherever it goes. `into` and `area` as for `picture`."""
     target, clip = _empty(size, into, area)
     shapes = list(shapes)
@@ -641,6 +642,8 @@ def controls(shapes: Iterable[Any], size: tuple[int, int], scale: float, measure
             for button in painted([s for s in dialog.contents if isinstance(s, Button)]):
                 _button(target, button, scale, measure, coverage, inside)
             _floor(target, inside)
+    for area in (s for s in shapes if isinstance(s, ScrollArea)):
+        _floor(target, _within(clip, *rect_of(area, scale)))
     if floor > 0:
         region = target[clip[1]:clip[3], clip[0]:clip[2]]
         region[region[..., 3] < floor] = (0, 0, 0, floor)

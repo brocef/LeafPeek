@@ -811,11 +811,33 @@ def test_the_pointer_is_read_with_getcursorpos_in_physical_pixels(made):
     assert made.pointer() is None
 
 
-def test_a_scroll_area_among_the_shapes_changes_neither_window_s_picture_yet(made):
-    """Plan step 5: the shape exists before either canvas acts on it."""
+def test_a_scroll_area_changes_only_the_controls_window_and_only_inside_it(made):
+    """The Development panel item, plan steps 5 and 8: the drawing window draws nothing for a scroll area, and the controls
+    window takes the mouse inside it and nowhere else; a button in it is painted as without it."""
     from leafpeek.overlay import ScrollArea
     shapes = [RoundedBox(10, 10, 150, 120, "#203040", 1, 8, 2), Button(20, 100, 40, 20, "b", lambda: None)]
     made.show(GAME_WINDOW, shapes)
     before = made._drawing.surface.pixels.copy(), made._controls.surface.pixels.copy()
     made.show(GAME_WINDOW, [shapes[0], ScrollArea(10, 30, 150, 100, print), shapes[1]])
-    assert (made._drawing.surface.pixels == before[0]).all() and (made._controls.surface.pixels == before[1]).all()
+    after = made._controls.surface.pixels
+    assert (made._drawing.surface.pixels == before[0]).all()
+    assert (after[30:130, 10:160, 3] >= 1).all() and (after[100:120, 20:60] == before[1][100:120, 20:60]).all()
+    outside = after.copy()
+    outside[30:130, 10:160] = before[1][30:130, 10:160]
+    assert (outside == before[1]).all()
+
+
+def test_a_wheel_message_inside_a_scroll_area_scrolls_it_and_outside_it_is_dropped(made):
+    """The Development panel item, plan step 8: a wheel message carries the pointer in screen pixels; the controls window lies on
+    the game's drawing area (AREA), so the window point is the screen point less its corner. Either way the message is taken."""
+    from leafpeek.overlay import ScrollArea
+    turns = []
+    made.show(GAME_WINDOW, [ScrollArea(10, 40, 100, 100, turns.append), Button(20, 60, 40, 20, "b", lambda: None)])
+    screen = lambda x, y: _lparam(AREA.x + x, AREA.y + y)  # noqa: E731
+    assert made._procedure(made.controls_window, mouse.WM_MOUSEWHEEL, (-120 & 0xFFFF) << 16, screen(50, 100)) == 0
+    assert made._procedure(made.controls_window, mouse.WM_MOUSEWHEEL, 240 << 16, screen(30, 70)) == 0  # over its button too
+    assert made._procedure(made.controls_window, mouse.WM_MOUSEWHEEL, (-120 & 0xFFFF) << 16, screen(150, 100)) == 0
+    assert made._procedure(made.controls_window, mouse.WM_MOUSEHWHEEL, 120 << 16, screen(50, 100)) == 0
+    assert turns == [1, -2] and made.calls.named("DefWindowProcW") == []
+    pressed = made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(50, 120))
+    assert pressed == 0 and turns == [1, -2] and made.calls.named("SetCapture") == []  # a press on its body: taken, nothing done
