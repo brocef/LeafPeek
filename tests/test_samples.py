@@ -4,7 +4,13 @@ not be read, over a shop row whose text names it, for `leafpeek description-font
 from __future__ import annotations
 
 import json
+import os
+import sys
+import threading
+import types
 from pathlib import Path
+
+import pytest
 
 import leafpeek
 from leafpeek.builtin import descriptions as d
@@ -81,6 +87,72 @@ def test_a_failure_to_keep_never_stops_the_reading(tmp_path, monkeypatch, caplog
     twice(running, 0.0, frame())
     twice(running, 0.25, frame("Pink Bow"))
     assert "samples" in caplog.text and caplog.text.count("could not be kept") == 1
+
+
+BLOCKED = ["a file in its place", "a read-only folder"]
+
+
+def blocked_samples_folder(tmp_path, how, request):
+    """The samples folder made impossible to write into: a file where the folder should be (on every system), or a folder
+    whose permissions forbid writing. Windows ignores the read-only attribute of a folder, and an administrator (root) may
+    write anyway, so that form is skipped there; the permissions are restored when the test ends, so the folder can be
+    deleted."""
+    folder = tmp_path / "samples"
+    if how == "a file in its place":
+        folder.write_text("not a folder", encoding="utf-8")
+        return
+    if sys.platform == "win32" or os.geteuid() == 0:
+        pytest.skip("a read-only folder can still be written into here (Windows ignores a folder's read-only attribute; root ignores permissions)")
+    folder.mkdir()
+    folder.chmod(0o555)
+    request.addfinalizer(lambda: folder.chmod(0o755))
+
+
+def counted_threads(monkeypatch):
+    """The keepers whose writing thread was started, one entry per thread: the samples module's threads, counted."""
+    started = []
+
+    class Counted(threading.Thread):
+        def start(self):
+            started.append(self._target.__self__)
+            super().start()
+
+    monkeypatch.setattr(samples, "threading", types.SimpleNamespace(Thread=Counted))
+    return started
+
+
+@pytest.mark.parametrize("how", BLOCKED)
+def test_a_folder_that_cannot_be_written_is_tried_once_and_said_once(tmp_path, monkeypatch, caplog, request, how):
+    """After the first sample that cannot be written, no more are tried: no thread is started for each later frame, and the
+    failure is said once, with that no more are tried. The reading goes on."""
+    blocked_samples_folder(tmp_path, how, request)
+    started = counted_threads(monkeypatch)
+    running = engine(tmp_path)
+    for i in range(4):
+        twice(running, i * 0.25, frame())
+    assert started.count(running._samples) == 1
+    assert caplog.text.count("the bold letters could not be kept") == 1 and "no more are tried" in caplog.text
+    assert running._samples.keep(frame(), {}, {}, "windows") is False
+    assert kept(tmp_path) == []
+
+
+def test_an_unexpected_error_is_logged_as_a_defect_and_samples_go_on_being_kept(tmp_path, monkeypatch, caplog):
+    """Only an error writing the files (OSError) stops the keeper; any other is a defect in LeafPeek, said once in full, and
+    the next sample is still kept."""
+    one, odd = samples._Kept._one, []
+
+    def once_odd(self, *args):
+        if not odd:
+            odd.append(1)
+            raise ValueError("an odd line")
+        return one(self, *args)
+
+    monkeypatch.setattr(samples._Kept, "_one", once_odd)
+    running = engine(tmp_path)
+    twice(running, 0.0, frame())
+    twice(running, 0.25, frame("Pink Bow"))
+    assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Pink Bow"]
+    assert caplog.text.count("because of a defect in LeafPeek") == 1 and "no more are tried" not in caplog.text
 
 
 def test_the_host_keeps_samples_only_with_a_collector(tmp_path):

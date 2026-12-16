@@ -43,24 +43,37 @@ class _Kept:
         self.folder = Path(folder) / self.SIZE
         self._keys: set[str] | None = None  # those of the samples kept, read from the folder at the first sample
         self._writing: threading.Thread | None = None  # the one write going on; another one meanwhile is dropped
-        self._failed = False
+        self._failed = False  # set once a write failed: no more are tried this run, and no thread is started for them
+        self._defect_said = False  # whether an unexpected error (a defect in LeafPeek) has been logged in full yet
 
     def _start(self, *args: Any) -> bool:
-        """Starts writing on a thread of its own, unless the one before is still writing: then this is dropped, never waited for."""
-        if self._writing is not None and self._writing.is_alive():
+        """Starts writing on a thread of its own, unless the one before is still writing: then this is dropped, never waited for.
+        After a write failed (the data folder cannot be written, say), nothing more is tried until LeafPeek starts again."""
+        if self._failed or (self._writing is not None and self._writing.is_alive()):
             return False
         self._writing = threading.Thread(target=self._writing_all, args=args, name="leafpeek-sample", daemon=True)
         self._writing.start()
         return True
 
     def _writing_all(self, *args: Any) -> None:
-        """On the writing thread. An error, such as a full disk, is logged once and never reaches the reading."""
+        """On the writing thread. An error writing the files (OSError: a full disk, or a folder that cannot be written) is
+        logged once and never reaches the reading; no more samples of these letters are tried this run, since the next would
+        most likely fail too. Any other error is a defect in LeafPeek, not in the folder: it is logged in full the first time
+        (and only briefly after that, so that one odd line seen over and over does not fill the log), and samples go on being
+        kept."""
         try:
             self._write(*args)
-        except Exception:
-            if not self._failed:
-                log.exception("a sample of %s could not be kept in %s", self.WHAT, self.folder)
+        except OSError:
+            log.exception("a sample of %s could not be kept in %s; no more are tried until LeafPeek starts again", self.WHAT,
+                          self.folder)
             self._failed = True
+        except Exception:
+            if self._defect_said:
+                log.debug("a sample of %s was not kept, again because of a defect in LeafPeek", self.WHAT, exc_info=True)
+            else:
+                log.exception("a sample of %s was not kept because of a defect in LeafPeek (not a problem with %s);"
+                              " samples go on being kept", self.WHAT, self.folder)
+                self._defect_said = True
 
     def _write(self, *args: Any) -> None:
         raise NotImplementedError

@@ -23,6 +23,7 @@ from leafpeek.engine.glyphs import TEMPLATES, Font
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import pictures
 from leafpeek.tools import description_font as df
+from test_samples import BLOCKED, blocked_samples_folder, counted_threads
 from test_status_bar import frame_with
 
 LINES = Path(__file__).parent / "fixtures" / "windows" / "bold12"
@@ -397,6 +398,52 @@ def test_a_failure_to_keep_value_samples_is_said_once_and_never_stops_the_name_s
         running.process(Observation(i * 0.125, WINDOW, calaf, None))
     assert len(calls) == 3
     assert caplog.text.count("the stat values' letters could not be kept") == 1 and "bold12" in caplog.text
+
+
+@pytest.mark.parametrize("how", BLOCKED)
+def test_value_samples_in_a_folder_that_cannot_be_written_are_tried_once_and_said_once(tmp_path, monkeypatch, caplog, request, how):
+    """As for the name samples (test_samples.py): after the first write that fails, no thread is started for later frames."""
+    blocked_samples_folder(tmp_path, how, request)
+    started = counted_threads(monkeypatch)
+    running = engine(tmp_path)
+    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    for i in range(4):
+        step(running, i * 0.125, calaf)
+    running._samples.wait()
+    assert started.count(running._value_samples) == 1
+    assert caplog.text.count("the stat values' letters could not be kept") == 1 and "no more are tried" in caplog.text
+    assert not (tmp_path / "samples" / "bold12").exists()
+
+
+def value_samples(folder):
+    """A samples/bold12 folder with one kept sample: the committed "+49" line, labelled as LeafPeek keeps it (with an item
+    number of its own, so that it is not merged with the committed line)."""
+    folder.mkdir(parents=True)
+    pictures.write(folder / "1.png", pictures.read(str(LINES / "08.png")))
+    (folder / "1.json").write_text(json.dumps({"label": "Weapon Def.", "texts": ["+49"], "table": False, "item": [1],
+                                               "time": "2026-12-16T00:00:00", "key": "k"}), encoding="utf-8", newline="\n")
+    return folder
+
+
+def test_an_empty_or_missing_samples_folder_is_noted_and_the_other_sources_are_read(tmp_path):
+    """The documented command names samples/bold12 first; it is missing until LeafPeek keeps a sample, and empty after the
+    owner deletes those that clash. Neither stops the run: it is noted, and the next source is read."""
+    empty = tmp_path / "emptied" / "samples" / "bold12"
+    empty.mkdir(parents=True)
+    not_made = tmp_path / "fresh" / "samples" / "bold12"
+    good = value_samples(tmp_path / "kept" / "samples" / "bold12")
+    found, said = df.value_lines_from([str(empty), str(not_made), str(good)], "windows")
+    assert any(line.label == f"sample {good / '1'} (Weapon Def.)" for line in found)
+    notes = dict(said)
+    assert "holds nothing that can be read" in notes[str(empty)]
+    assert "LeafPeek has kept no samples of these letters yet" in notes[str(not_made)]
+
+
+def test_when_every_bold12_source_gives_nothing_the_run_stops_with_each_reason(tmp_path):
+    empty = tmp_path / "emptied" / "samples" / "bold12"
+    empty.mkdir(parents=True)
+    with pytest.raises(SystemExit, match=r"no source gave anything to read \(.*holds nothing.*; .*kept no samples.*\); nothing was written"):
+        df.value_lines_from([str(empty), str(tmp_path / "fresh" / "samples" / "bold12")], "windows")
 
 
 # --- the review's round 1 -------------------------------------------------------------------------------------------------------

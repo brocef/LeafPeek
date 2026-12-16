@@ -632,3 +632,85 @@ def test_a_line_with_the_gender_after_the_name_teaches_it_and_not_another_f():
     # a gendered item's line without its mark is not what the game shows: never taken
     _, report = df.learn([line("Piece of Ice"), line("Blue Calaf")])
     assert outcomes(report)["Blue Calaf"] != "taken: Blue Calaf"
+
+
+# --- a source that gives nothing (the sample keepers item) ---------------------------------------------------------------------
+
+
+def task_folder(tmp_path):
+    """A task's folder as the Development plugin leaves it: each result a recording in a folder of its own."""
+    folder = tmp_path / "tasks" / "shop-names"
+    for n in (1, 2):
+        (folder / f"shop-names-{n}" / "frames").mkdir(parents=True)
+        pictures.write(folder / f"shop-names-{n}" / "frames" / "000001.png", np.zeros((40, 60, 3), np.uint8))
+    return folder
+
+
+READERS = {"bold14": df.lines_of, "bold12": df.value_lines_from}
+
+
+@pytest.mark.parametrize("letters", READERS)
+def test_a_missing_source_is_refused_by_name(tmp_path, letters):
+    missing = tmp_path / "no such folder"
+    with pytest.raises(SystemExit, match=re.escape(f"{missing} was not found") + ".*nothing was written"):
+        READERS[letters]([str(missing)], "windows")
+
+
+@pytest.mark.parametrize("letters", READERS)
+def test_a_task_s_folder_is_refused_and_its_results_named(tmp_path, letters):
+    folder = task_folder(tmp_path)
+    with pytest.raises(SystemExit, match=r"only recordings in folders of their own \(shop-names-1, shop-names-2\); give those"):
+        READERS[letters]([str(folder)], "windows")
+    READERS[letters]([str(folder / "shop-names-1")], "windows")  # one of its results is read
+
+
+@pytest.mark.parametrize("letters", READERS)
+def test_an_empty_folder_and_a_range_with_no_frame_are_refused(tmp_path, letters):
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(SystemExit, match="empty holds nothing that can be read"):
+        READERS[letters]([str(tmp_path / "empty")], "windows")
+    recording = task_folder(tmp_path) / "shop-names-1"
+    with pytest.raises(SystemExit, match="has no frame numbered 5 to 9"):
+        READERS[letters]([f"{recording}:5-9"], "windows")
+
+
+def test_the_command_says_why_a_source_gave_nothing(tmp_path):
+    with pytest.raises(SystemExit) as refused:
+        run("--font-set", "windows", "--dry-run", str(tmp_path / "nowhere"))
+    assert str(refused.value) == (f"description-font: no source gave anything to read ({tmp_path / 'nowhere'} was not found: there"
+                                  " is no such file or folder, and no recording by that name); nothing was written")
+
+
+# --- review round 1: a source that gives nothing is noted, and the run stops only when every source gave nothing -------------
+
+
+def test_an_empty_source_or_a_samples_folder_not_made_yet_is_noted_and_the_others_are_read(tmp_path):
+    (tmp_path / "empty").mkdir()
+    not_made = tmp_path / "data" / "samples" / "bold14"  # LeafPeek makes it at the first sample it keeps
+    good = samples(tmp_path / "good", ["Iron Ore"])
+    found, said = df.lines_of([str(tmp_path / "empty"), str(not_made), str(good)], "windows")
+    assert any(line.label == "sample 0 (Iron Ore)" for line in found)
+    notes = dict(said)
+    assert "holds nothing that can be read" in notes[str(tmp_path / "empty")]
+    assert "LeafPeek has kept no samples of these letters yet" in notes[str(not_made)]
+
+
+def test_when_every_source_gives_nothing_the_run_stops_with_each_reason(tmp_path):
+    (tmp_path / "empty").mkdir()
+    not_made = tmp_path / "data" / "samples" / "bold14"
+    with pytest.raises(SystemExit) as refused:
+        df.lines_of([str(tmp_path / "empty"), str(not_made)], "windows")
+    assert str(refused.value).startswith("description-font: no source gave anything to read (")
+    assert "empty holds nothing that can be read" in str(refused.value) and "kept no samples of these letters yet" in str(refused.value)
+
+
+def test_bold14_given_pictures_says_it_does_not_learn_from_them_not_that_there_are_none(tmp_path):
+    folder = tmp_path / "pictures"
+    folder.mkdir()
+    pictures.write(folder / "one.png", np.zeros((40, 60, 3), np.uint8))
+    good = samples(tmp_path / "good", ["Iron Ore"])
+    _, said = df.lines_of([str(folder), str(folder / "one.png"), str(good)], "windows")
+    notes = dict(said)
+    for source in (folder, folder / "one.png"):
+        assert "the bold14 letters are not learned from single pictures or folders of them" in notes[str(source)]
+        assert "no pictures" not in notes[str(source)]
