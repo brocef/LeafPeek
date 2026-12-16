@@ -145,6 +145,10 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 def _run(args: argparse.Namespace) -> int:
     from leafpeek.host import web_page  # here, so that importing leafpeek.cli stays light (tests/test_cli_openblas.py)
 
+    if not 0 <= args.port <= 65535:  # binding such a port raises OverflowError, not OSError: said here in one line instead
+        print(f"LeafPeek cannot show its page on port {args.port}: a port is a number from 0 to 65535; start with --port and "
+              f"another number, for example --port {PAGE_PORT}.", file=sys.stderr)
+        return 1
     try:
         server = web_page.listen(args.port)  # first: a port in use stops LeafPeek before any plugin starts
     except OSError as error:

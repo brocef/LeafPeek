@@ -591,3 +591,15 @@ def test_a_port_in_use_is_one_line_and_starts_nothing(without_overlay, monkeypat
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
     assert not starts and "Running with" not in printed.out
+
+
+@pytest.mark.parametrize("port", ["70000", "65536", "-1"])
+def test_a_port_out_of_range_is_one_line_and_starts_nothing(without_overlay, monkeypatch, capsys, port):
+    """Review round 1, finding E: a port no system can use is said in one line, as a port in use is, not as a traceback."""
+    starts = []
+    monkeypatch.setattr(run.Host, "start", lambda self: starts.append(self))
+    assert run._run(_command(f"--port={port}")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and port in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
+    assert not starts and "Running with" not in printed.out
