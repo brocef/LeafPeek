@@ -32,7 +32,8 @@ def need(values: dict[str, Any]) -> float | None:
 
 
 def relation(old: dict[str, Any], new: dict[str, Any]) -> str:
-    """How a new reading stands to an old one: by the levels when both are read, otherwise by the needs."""
+    """How a new reading stands to an old one: by the levels when both are read, otherwise by the needs. Both percentages must
+    be at least EXACT: below it, the last digit alone can move the need too far to tell anything."""
     if old.get("level") is not None and new.get("level") is not None:
         if new["level"] == old["level"]:
             return SAME
@@ -40,12 +41,18 @@ def relation(old: dict[str, Any], new: dict[str, Any]) -> str:
             return NEXT
         return LOWER if new["level"] < old["level"] else JUMP
     values = (old.get("exp"), old.get("exp_percent"), new.get("exp"), new.get("exp_percent"))
-    if None in values or new["exp_percent"] < EXACT or not old["exp"] or not old["exp_percent"] or not new["exp"]:
+    if None in values or new["exp_percent"] < EXACT or old["exp_percent"] < EXACT or not old["exp"] or not new["exp"]:
         return NOT_TOLD
+    return compare_needs(old, new)
+
+
+def compare_needs(old: dict[str, Any], new: dict[str, Any]) -> str:
+    """SAME, NEXT, NEED_FELL or UNEXPLAINED from the two needs alone, whatever the percentages. Callers other than relation
+    use it only where the old percentage is known to be inexact and they want the comparison as it was before the item."""
     more = need(new) / need(old)
     rounded = 0.01 / old["exp_percent"] + 0.01 / new["exp_percent"]  # how far the percentages' last digit can move it
     if abs(more - 1) < 0.005 + rounded:
         return SAME
-    if 1.03 < more < 1.35:
+    if 1.03 < more < 1.35 and new["exp"] < old["exp"]:  # a level-up takes the EXP back towards 0
         return NEXT
     return NEED_FELL if more < 1 else UNEXPLAINED

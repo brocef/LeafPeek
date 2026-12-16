@@ -11,7 +11,7 @@ from functools import cache
 import cv2
 import numpy as np
 
-from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, need, relation
+from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, compare_needs, need, relation
 from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -289,6 +289,13 @@ class LevelAndExp(GroupCheck):
             return {**read, "level": None} if need(read) is not None else None
         if old["level"] is not None and (not old["exp"] or not old["exp_percent"]):  # just after a level-up that was read
             return {**read, "level": old["level"]}
+        if old["level"] is not None and old["exp_percent"] < EXACT:
+            # Soon after it, the accepted need is not exact, so relation cannot tell. The needs are compared as before this
+            # item, with the wide allowance of the percentage's last digit; anything else waits, as it did then.
+            told = compare_needs(old, read) if read["exp"] else None
+            if told == SAME:
+                return {**read, "level": old["level"]}
+            return {**read, "level": old["level"] + 1} if told == NEXT else None
         told = relation(old, read)  # the level is not read, so the needs decide
         if told == NOT_TOLD:
             return None
@@ -302,9 +309,10 @@ class LevelAndExp(GroupCheck):
         if old["level"] is not None and held["level"] is not None:
             return self._resolve_by_level(old, held, later)
         told = relation(old, held)
-        if told in (NOT_TOLD, NEED_FELL):
+        first_level = old["level"] is None and held["level"] is not None
+        if told == NOT_TOLD or (told == NEED_FELL and not first_level):
             return "back"  # nothing to wait for: the next reading is judged on its own
-        if old["level"] is None and held["level"] is not None:  # the first level read
+        if first_level:
             if later["level"] is None:
                 return "undecided"
             if later["level"] != held["level"]:
@@ -315,13 +323,16 @@ class LevelAndExp(GroupCheck):
             if held["exp"] < old["exp"]:
                 return "confirm" if later["exp"] < old["exp"] else "back"
             return "confirm" if later["exp"] >= held["exp"] else "back"
-        # The next level, or a change the need cannot explain.
+        # The next level, a change the need cannot explain, or a first level read whose need is below the accepted one's. That
+        # accepted value, which has no level, was then wrong: the level read twice, with the EXP not falling, replaces it.
         if relation(held, later) == SAME and later["exp"] >= held["exp"]:
             return "confirm"
         return "back" if relation(old, later) == SAME else "undecided"
 
     @staticmethod
     def _resolve_by_level(old: dict, held: dict, later: dict) -> str:
+        if later["level"] is None:
+            return "ignore"  # complete gave no level: its need is neither A's level's nor the next one's, so it tells nothing
         if held["level"] < old["level"]:
             return "back"  # levels never go down
         if held["level"] > old["level"]:

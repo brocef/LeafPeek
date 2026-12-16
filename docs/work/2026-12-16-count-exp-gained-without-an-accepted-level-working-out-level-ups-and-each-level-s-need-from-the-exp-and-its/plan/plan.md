@@ -90,6 +90,10 @@ Create `leafpeek/builtin/exp_need.py`:
     `same` when |more − 1| < 0.005 + rounded; `next` when 1.03 < more < 1.35; `need_fell` when more < 1; else
     `unexplained`. These are today's numbers (`status_bar.py:281-285`).
 - Constants for the seven names, so callers do not spell strings.
+- *(Corrected in implement round 2, after review round 1: `not_told` also when old's percentage is below `EXACT`, and
+  `next` also needs new's EXP below old's. The comparison of the two needs is its own function, `compare_needs`, which
+  `relation` calls; `complete` calls it directly only where A has a read level and a percentage below `EXACT`, to keep
+  today's behaviour there.)*
 
 Change `leafpeek/builtin/status_bar.py`:
 
@@ -227,6 +231,10 @@ keeps today's code unchanged. Otherwise:
     else `undecided`.
   - `next` or `unexplained`: `relation(held, later)` is `same` and later EXP at or above held's: `confirm`;
     `relation(old, later)` is `same`: `back`; else `undecided`.
+- *(Implement round 2, after review round 1: in `resolve`, a first level read whose relation is `need_fell` is not sent
+  back at once; it goes on to the `next`/`unexplained` rule, so a level read twice replaces a wrong value with no level.
+  When A and the held change both have a level and `later` has none, `resolve` answers the new `ignore`, which
+  `state.py` neither judges nor counts as undecided.)*
 - **`identity_signal(old, new)`**: as step 2 when values are missing; with both levels read, a lower level (today);
   otherwise `relation` is `need_fell`.
 - **`continuity(old, new)`**: as step 2 when values are missing; with both levels read, today's rule; otherwise `None` for

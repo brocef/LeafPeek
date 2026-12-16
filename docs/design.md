@@ -813,7 +813,7 @@ class GroupCheck(ABC):
     def check(self, readings: dict[str, Reading]) -> dict[str, Reading]: ...  # may set readings to None
     # Acceptance rules for the group as a whole (7.2); each sees every value in the group.
     def is_unusual(self, old: dict, new: dict) -> bool: ...
-    def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided"]: ...
+    def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided", "ignore"]: ...
     def complete(self, old: dict | None, read: dict) -> dict | None: ...  # all the values when some were not read (7.2)
     def identity_signal(self, old: dict, new: dict) -> bool: ...     # True: may be a different character (7.4)
     def continuity(self, old: dict, new: dict) -> bool | None: ...   # True: looks like the same character (7.4)
@@ -823,6 +823,8 @@ class GroupCheck(ABC):
 (`old` is then `None`). Its answer may hold `None` for a value it cannot tell: the group is then accepted with that value
 unknown, and `state.snapshot()` leaves it out, as if it had never been accepted. The identity rules are asked whenever the
 group has accepted values and at least one of its values is read; a value not read in that frame is `None` in `new`.
+A group's `resolve` may also answer **ignore**: the later reading tells nothing about the held change, so it is not judged
+and does not count among the 3 undecided observations (7.2).
 
 Built-in group checks:
 
@@ -956,15 +958,19 @@ progress helper (8.2) ask it, so the two never disagree:
 | both read | same level | equal |
 | both read | next level | the new one is the old one + 1 |
 | both read | as the table above | anything else (lower: thrown away and an identity signal; two or more up: held, then counted as `table_missing`) |
-| either unread | not told yet | the new percentage is below 0.5%, or the old percentage or EXP is 0 |
+| either unread | not told yet | either percentage is below 0.5% (at 0.01% the last digit alone could double the need), or the old EXP or the new EXP is 0 |
 | either unread | same level | the needs agree within the percentages' rounding (0.5%, plus 0.01 ÷ each percentage) |
-| either unread | next level | the new need is 1.03 to 1.35 times the old one |
+| either unread | next level | the new need is 1.03 to 1.35 times the old one, and the new EXP is below the old EXP (a level-up takes it back towards 0; the same EXP with a lower percentage is a misread) |
 | either unread | need fell | the new need is lower than the old one beyond that rounding |
 | either unread | unexplained | anything else |
 
 The group's `complete` rule gives a reading without a level the accepted level when it is the same level, and the
 accepted level + 1 when it is the next. Otherwise its level is `None`. Right after a level-up that was read (the accepted
-EXP or percentage is 0), a reading without a level keeps the accepted level. The group is accepted without a level from the
+EXP or percentage is 0), a reading without a level keeps the accepted level. While the accepted level was read and its
+percentage is still below 0.5%, the needs are compared as before, with the wide allowance of that percentage's last digit:
+the same level keeps it, the next level adds 1, and anything else waits. A reading without a level that comes while a
+change between two read levels is held, and that `complete` gave no level, is **ignored** (6.6): it is neither judged nor
+counted among the 3 undecided, so a read level-up is not thrown away by readings that cannot tell it. The group is accepted without a level from the
 first reading whose percentage is at least 0.5%; the EXP gained before that, at most 0.5% of the level, is not counted.
 With a level read on both sides, the table above is unchanged. Otherwise:
 
@@ -974,12 +980,15 @@ With a level read on both sides, the table above is unchanged. Otherwise:
 | same level, EXP falls | yes | a later reading of the same level is still below the old EXP | a later reading at or above the old EXP |
 | same level, EXP rises by more than 15 points of percentage | yes | a later reading of the same level is at or above the held EXP | a later reading below the held EXP |
 | next level | yes | a later reading of the held level (by the need), with EXP at or above the held EXP | a later reading of the old level |
-| first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there | a later reading of another level |
-| need fell | thrown away at once, and an identity signal (7.4) | — | — |
+| first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there; when the need fell, as for unexplained | a later reading of another level |
+| need fell | thrown away at once, and an identity signal (7.4); except a first level read, as above | — | — |
 | unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above it | a later reading whose need agrees with the old one's |
 
 A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
-second reading agrees keeps a one-frame misread out. After a level-up below 0.5% the EXP waits, and is then counted in one
+second reading agrees keeps a one-frame misread out. Two misreads in a row can still agree on a wrong value with no level,
+and true readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
+fell is confirmed as an unexplained change is, with no amount, and counting goes on. While the level stays unread and the
+name is read, nothing replaces it (an accepted limit: before this, nothing was counted at all with the level unread). After a level-up below 0.5% the EXP waits, and is then counted in one
 lump. Two level-ups in that time can count as one until the level is read again. While the EXP waits with the level unread,
 the Progression Tracker says so. The percentage-only bar (from about level 57) is never read, so its EXP is not counted.
 
@@ -2554,3 +2563,15 @@ own spec review:
   plugin's card at 1366 x 768 and 150% text size, where the Debugger's title bar reaches 4.5 pixels past the end. And a
   title bar with no place before any column's end goes past a chat-box column's end, over the chat box, as its last resort:
   drawn dimmed instead, in its first slot, it usually lay over the band, which is read.
+
+**Counting EXP without a level, review round 1 (2026-12-16)**: a multi review of the item that counts EXP while the level is
+not read. Changes made as a result (7.2, 6.6):
+
+- The next level, told from the needs, also needs the EXP to fall: the same EXP read at 50.00% and then at 40.00% is a
+  misread, not a level-up.
+- Both percentages must be at least 0.5% for the needs to tell anything; just after a read level-up the needs are compared
+  as before.
+- A group's `resolve` may answer **ignore**, so readings without a level do not throw away a held change between two read
+  levels.
+- A level read twice replaces a value accepted without a level whose need is too high, so counting does not stop for the
+  rest of a stint.

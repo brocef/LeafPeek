@@ -119,14 +119,24 @@ group check and by `ExpProgress`, so that the two never disagree **(decided)**.
 | both read | same level | equal |
 | both read | next level | R's is A's + 1 |
 | both read | as today | anything else (lower: thrown away and an identity signal; two or more up: held, then counted as `table_missing`) |
-| either unread | **not told yet** | R's percentage is below 0.5%, or A's percentage or EXP is 0 |
+| either unread | **not told yet** | R's or A's percentage is below 0.5%, or A's or R's EXP is 0 |
 | either unread | same level | the needs agree within the tolerance `complete` uses today (`status_bar.py:282-283`) |
-| either unread | next level | R's need is 1.03 to 1.35 times A's (`status_bar.py:285`) |
+| either unread | next level | R's need is 1.03 to 1.35 times A's (`status_bar.py:285`), and R's EXP is below A's |
 | either unread | **need fell** | R's need is lower than A's beyond that tolerance |
 | either unread | **unexplained** | anything else |
 
 The numbers (0.5%, the tolerance, 1.03 to 1.35) are today's, unchanged **(decided: the request asks to count without the
 level, not to retune the need; changing them would also change the case of an accepted level)**.
+
+Two conditions were added in review round 1 **(decided there)**:
+
+- **Both percentages at least 0.5%.** At 0.01% the tolerance (0.01 ÷ percentage) is 1.0, so any need would be "same level".
+  Where A has a read level and its percentage is below 0.5% (just after a read level-up), `complete` compares the needs as
+  it did before this item, with that wide tolerance: same level keeps A's level, next level adds 1, anything else waits.
+  The identity rules then get "not told yet", so they give no answer, as before this item.
+- **The next level needs R's EXP below A's.** A level-up takes the EXP back towards 0. The same EXP read at 50.00% and then
+  twice at 40.00% is a misread, now "unexplained" (accepted with no amount) instead of a level-up of about 100,000 EXP. A
+  level-up across a gap after which the EXP is above A's is "unexplained" too (Risks).
 
 ### The group's values when the level is not known
 
@@ -147,12 +157,23 @@ level, not to retune the need; changing them would also change the case of an ac
 | same level, EXP falls | yes | a later reading at the same level is still below the old EXP | a later reading at or above the old EXP |
 | same level, EXP rises by more than 15 points of percentage | yes | a later reading at the same level is at or above the held EXP | a later reading below the held EXP |
 | next level | yes | a later reading at the held level (by level when both are read, else by need), with EXP at or above the held EXP | a later reading at the old level |
-| first level read (A has none, R has one, same or next level) | yes | a later reading of the same level | a later reading of another level |
-| need fell | identity signal (below); never accepted within a stint | — | — |
+| first level read (A has none, R has one) | yes | a later reading of the same level, then the change's own row; when the need fell, the unexplained row's | a later reading of another level |
+| need fell | identity signal (below); never accepted within a stint, except as a first level read | — | — |
 | unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above the held EXP | a later reading whose need agrees with A's |
 | a lower read level | as today | — | — |
 
-The 3 undecided readings before a held change is thrown away (`state.py:20`) are unchanged.
+The 3 undecided readings before a held change is thrown away (`state.py:20`) are unchanged. **(decided in review round
+1)** While a change between two read levels is held, a reading whose level is not read and that `complete` gives no level
+(its need is neither A's level's nor the next one's) is **ignored**: a new `resolve` answer, `ignore`, by which the engine
+neither judges it nor counts it among the 3. Before this item, `complete` gave such a reading nothing, so it was never
+judged. Without this, three of them would throw away a read level-up.
+
+**A value accepted without a level, replaced (decided in review round 1).** Two misreads in a row with the level unread
+can agree on a need that is too high, and be confirmed as unexplained. Every true reading is then "need fell" against it.
+A first level read whose need fell is therefore confirmed as an unexplained change is: by a later reading of the same
+level with EXP at or above the held EXP, with no amount. So a level read twice replaces the wrong value, and counting goes
+on. With the name unread, a need that fell starts an identity check, which ends the stint after 30 seconds; with the name
+read and the level never read, the wrong value stays until the level is read (Risks).
 
 A confirmed **unexplained** change is accepted. Its level is R's if read, else `None`. `ExpProgress` gives it no amount
 (below). **(decided: without this, a stint with the level never read would wait forever after any change the need cannot
@@ -304,6 +325,12 @@ Amounts are exact integers.
 - **Deaths at very low percentages.** A death that takes the EXP below 0.5% is seen only when it is back above. The death
   helper then announces `died` from HP 0 with `exp_lost = None`. The fall is told by `death_updated` only if the net
   change is still a loss (design 8.3). Accepted: rare, and the EXP total stays right.
+- **A wrong value with no level, while the level is never read and the name is read** (review round 1). Two agreeing
+  misreads accepted as unexplained stop the count until the level is read twice. Before this item nothing was counted in
+  such a stint at all. Accepted.
+- **A level-up across a gap with more EXP than before** is "unexplained" when the level is not read on both sides: accepted
+  with no amount, where before this item, with a read level, it was counted as an estimate. The price of not taking a
+  percentage misread for a level-up. Accepted.
 - **`level_up` with `None`.** A program that does arithmetic on `old` and `new` now meets `None`. Only built-ins use
   `level_up` today (`diagnostics.py:36`, the Debugger's event list). design.md 8.1 says so.
 - **Items open at the same time.**

@@ -50,3 +50,15 @@ def test_a_need_much_larger_is_unexplained():
 def test_with_one_level_read_the_need_decides():
     assert relation(reading(100_000, 20.0, 49), reading(100_500, 20.1)) == SAME
     assert relation(reading(100_000, 20.0), reading(100_500, 20.1, 49)) == SAME
+
+
+def test_a_percentage_that_falls_with_the_same_exp_is_no_level_up():
+    """Review round 1, finding 1: a level-up takes the EXP back towards 0, so a rise in the need alone is not the next level."""
+    assert relation(reading(100_000, 50.0), reading(100_000, 40.0)) == UNEXPLAINED
+    assert relation(reading(100_000, 50.0), reading(100_100, 40.04)) == UNEXPLAINED
+
+
+def test_an_old_percentage_below_half_a_percent_is_not_told():
+    """Review round 1, finding 2: at 0.01% the last digit alone could double the need, so it tells nothing."""
+    assert relation(reading(50, 0.01), reading(1_000, 10.0)) == NOT_TOLD
+    assert relation(reading(50, 0.01, 50), reading(1_000, 10.0)) == NOT_TOLD

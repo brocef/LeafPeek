@@ -295,6 +295,32 @@ def test_without_a_name_or_level_the_need_decides_after_thirty_seconds(back, sam
         assert ended == ["character_unknown"]
 
 
+def test_just_after_a_level_up_the_need_cannot_tell_the_same_character():
+    """Review round 1, finding 2: at 0.01% the old need is not exact, so a much lower level's character is not taken for
+    the same one. With neither name nor level read, the check ends with a new stint, as before the item."""
+    p = Player(level=50, exp=50, exp_percent=0.01)
+    p.see()
+    away_by_panel(p)
+    p.see(character_name=None, level=None, exp=1_000, exp_percent=10.0)  # a level that needs 10,000, not about 500,000
+    events = []
+    for _ in range(200):
+        events += p.see()
+    assert [e.data["reason"] for e in events if e.kind == "stint_ended"] == ["character_unknown"]
+
+
+def test_readings_without_a_level_do_not_throw_away_a_read_level_up():
+    """Review round 1, finding 3: at levels 1 to 9 a level can need twice the one before, so with the badge covered the
+    need cannot tell the next level. Those readings are not judged, as before the item, and the read level-up stays held."""
+    p = Player(level=8, exp=990, exp_percent=99.0)  # level 8 needs 1,000
+    p.see()
+    p.see(level=9, exp=20, exp_percent=1.0)  # level 9 needs 2,000
+    for exp in (40, 42, 44):
+        p.see(level=None, exp=exp, exp_percent=exp / 20)
+    p.see(level=9, exp=60, exp_percent=3.0)
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (9, 60)
+
+
 def test_the_first_name_of_a_stint_needs_no_check():
     p = Player(character_name=None)
     p.see()

@@ -194,6 +194,31 @@ def test_the_first_level_read_is_held_until_read_again():
     assert 48 not in levels and levels[-1] == 49
 
 
+@pytest.mark.parametrize("level", [None, 49])
+def test_a_percentage_misread_twice_is_no_level_up(level):
+    """Review round 1, finding 1: the same EXP read at 50.00% then twice at 40.00% gains nothing and levels nothing up."""
+    p = Played("exp_progress", "level_ups", level=level, exp=100_000, exp_percent=50.0)
+    p.see()
+    for _ in range(2):
+        p.see(level=None, exp=100_000, exp_percent=40.0)
+    assert of(p.events, "level_up") == []
+    assert [e.data["gained"] for e in of(p.events, "exp_progress")] in ([], [0])
+
+
+def test_a_level_read_twice_replaces_a_value_accepted_without_one():
+    """Review round 1, finding 4: two misreads with the level covered agree on a need that is too high and are accepted
+    without a level. The level read twice then replaces them, and counting goes on (the reviewer's probe)."""
+    p = Played("exp_progress", level=49, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(level=None, exp=300_000, exp_percent=20.0)
+    p.see(level=None, exp=300_100, exp_percent=20.0)
+    for n in range(6):
+        p.see(level=49, exp=100_500 + 100 * n, exp_percent=round((100_500 + 100 * n) / 5000, 2))
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (49, 101_000)
+    assert amounts(p)[-4:] == [100, 100, 100, 100]
+
+
 def test_totals_start_again_with_a_new_stint():
     p = Played("exp_progress")
     p.see()

@@ -11,4 +11,7 @@
   reading the level.
 - `exp_progress` has a new reason, `level_unknown`, for a change that cannot be counted without the level. Its `amount` is
   `None`.
-- The snapshot can hold `exp` and `exp_percent` with no `level`, while the level has never been read.
+- The snapshot can hold `exp` and `exp_percent` with no `level`: while the level has never been read, and after a change
+  that LeafPeek could not explain from the EXP was accepted, until the level is read again.
+- A group check's `resolve` may answer `"ignore"`: the later reading tells nothing about the held change, so it is not
+  judged and does not count towards throwing the held change away.
