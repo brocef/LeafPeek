@@ -229,3 +229,35 @@ def test_a_point_near_a_boundary_with_a_duplicate_or_an_unread_row_gives_none():
 
 def test_a_shortened_row_name_matches_its_beginning():
     assert v.pair(points(0, 29), places(("Blue Ar...", 999_999),), ART).price == 999_999
+
+
+def _read_line(label, value):
+    """One stat line as the description reader reads it, from a drawn line: the label in the plain letters, the value in the
+    bold ones, as the game draws them."""
+    import numpy as np
+    from leafpeek.builtin import descriptions as d
+    from leafpeek.builtin.gain_messages import font
+    area = np.zeros((d.HEIGHT, d.WIDTH - 8, 3), np.uint8)
+    label_ink, value_ink = font().draw(f"{label}:"), d._bold(12).draw(value)
+    area[:label_ink.shape[0], :label_ink.shape[1]][label_ink] = d.CREAM
+    x = label_ink.shape[1] + 4
+    area[:value_ink.shape[0], x:x + value_ink.shape[1]][value_ink] = d.WHITE
+    return d._line(area)
+
+
+def test_a_bow_s_knockback_chance_does_not_stop_its_verdict():
+    """A bow's description shows "Knockback Chance: 20%", which the equipment table leaves out (`NOT_STATS` in
+    leafpeek/tools/tables.py): the reader takes it for a stat like any other, and the verdict must not then find the bow's
+    stats unlike the table's."""
+    knockback = _read_line("Knockback Chance", "20%")
+    assert knockback == ("Knockback Chance", 20, 0)
+    prices = {"Bow Attack Scroll: Lesser": 50_000, "Bow Attack Scroll: Intermediate": 400_000, "Bow Attack Scroll: Greater": 2_000_000}
+    scroll_price, clean_price = priced(prices, 30_000)
+    stats = [("Weapon Attack", 35, 5), knockback]  # a War Bow (Weapon Attack 30, 7 slots) with 5 added in 3 slots
+    found = v.judge("War Bow", None, "Bow", 3, stats, 4, 1_000_000, scroll_price, clean_price, -10, 10)
+    assert isinstance(found, v.Priced) and found.wanted == (("Weapon Attack", 5),)
+    clean = v.judge("War Bow", None, "Bow", 0, [("Weapon Attack", 30, 0), knockback], 7, None, scroll_price, clean_price, -10, 10)
+    assert clean == v.Clean()
+    # The line is left out only as it shows on every bow: anything added to it is not explained by the table
+    assert v.judge("War Bow", None, "Bow", 3, [("Weapon Attack", 35, 5), ("Knockback Chance", 25, 5)], 4, 1_000_000,
+                   scroll_price, clean_price, -10, 10) == v.Unmatched(v.NO_MATCH)

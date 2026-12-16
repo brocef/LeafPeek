@@ -75,6 +75,10 @@ NO_SLOTS = "its slots are not known"
 UNKNOWN_SCROLLS = "can't be made from a clean one with known scrolls"
 NOT_STANDARD = "can't be made from a clean one of standard stats"
 NO_SCROLL_WORKED = "it shows (+0), but its stats are beyond what a clean one can have"
+# Description lines that the equipment table leaves out on purpose (`NOT_STATS` in leafpeek/tools/tables.py), as the game
+# names them: a bow's "Knockback Chance: 20%". No scroll changes them, so `judge` skips them when nothing was added; with
+# something added they still don't match. "Attack Speed" never reaches `judge` (the descriptions reader keeps it apart).
+LEFT_OUT = frozenset({"Knockback Chance"})
 
 
 def variation(standard: int) -> int:
@@ -114,7 +118,7 @@ def judge(name: str, gender: str | None, type: str | None, improved: int | None,
         return found
     if found.slots is None:
         return Unmatched(NO_SLOTS)
-    stats = list(stats)
+    stats = [(stat, total, added) for stat, total, added in stats if not (stat in LEFT_OUT and added == 0)]
     names = equipment.stat_names()
     choices_all = equipment.scrolls_for(found.kind)
     scrollable = {stat for scroll in choices_all for stat in scroll.adds}

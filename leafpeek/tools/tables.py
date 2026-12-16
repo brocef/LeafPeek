@@ -60,7 +60,8 @@ STAT_NAMES = {"incSTR": "STR", "incDEX": "DEX", "incINT": "INT", "incLUK": "LUK"
               "incWAT": "Weapon Attack", "incPDD": "Weapon Def.", "incMDD": "Magic Def.", "incACC": "Accuracy", "incEVA": "Evasion",
               "incMAD": "Magic Attack", "incCRT": "Critical Rate", "incCRD": "Critical Damage", "incSpeed": "Speed", "incJump": "Jump"}
 # Keys known not to be stats a description shows; any other key stops the update, so a new kind of stat is seen. Every key
-# beginning with "req" is a requirement.
+# beginning with "req" is a requirement. A key left out here whose line an item's description shows must be named, as the
+# description names it, in the Market Analyzer's `verdict.LEFT_OUT`, or that item's stats never match the table.
 NOT_STATS = frozenset({"tuc", "attackSpeed", "knockback", "recovery"})
 NOT_EFFECTS = frozenset({"accountSharable"})
 PET_EQUIPMENT = 180  # the one kind of scroll with no equipment in OSMS's items.json
