@@ -370,6 +370,8 @@ Last among the code steps, because it proves what the earlier steps built.
 - `web/next-check/app/layout.tsx`: imports `@leafpeek/web/styles.css` and `@leafpeek/web/look.css`.
 - `web/next-check/app/page.tsx`: a server page that draws `Parts` with a few parts read by `read`, and no `send` (a function
   cannot pass from a server page to a client component, and "no `send`" is a supported way to draw).
+  *Corrected at implement:* a server page cannot reach `LookContext.Provider` (the context comes from a client module), so the
+  page wraps `Parts` in `LookProvider`, a client component the library gains in `src/look/LookContext.tsx` (implement round 1).
 - `web/next-check/tsconfig.json`: the one `next build` writes on its first run, committed so later builds leave it alone.
 
 **Changes:** root `package.json` gains `check:next` (`npm run build && npm run build -w @leafpeek/next-check`);
