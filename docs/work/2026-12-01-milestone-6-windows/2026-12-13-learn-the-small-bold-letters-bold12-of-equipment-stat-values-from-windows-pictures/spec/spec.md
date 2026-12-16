@@ -13,24 +13,26 @@ Every Windows picture in the data folder was read with the `windows` font set (r
 pictures; 1,689 frames).
 
 - 19 equipment descriptions are seen in 15 pictures (some with a worn item beside; a few are probably the same item).
-  **No stat value reads**: there is no
-  `templates/windows/bold12.json`, so the Mac's letters are used.
-- **The names mostly do not read either.** With the bold14 overlay on main, 3 of the 255 frames with a description read a name,
-  and only 2 of the 19 equipment descriptions do (Sai, Lollipop). `leafpeek description-font --font-set windows --dry-run` over
-  the 146 kept samples writes nothing: "f" gets two inks (sample 33, Piece of Ice; sample 39, Blue Calaf). That belongs to the
-  bold14 item.
-- The table has no stats: `items.json` keeps only ID, name, category and sub-category. A name could give no more than the type.
+  **No stat value reads**: there is no `templates/windows/bold12.json`, so the Mac's letters are used.
+- **Names.** With the bold14 overlay on main, 15 of the 267 frames with a description read a name, and 2 of the 19 equipment
+  descriptions (Sai, Lollipop): `description-font` wrote nothing, as "f" got two inks. After the fix of that (branch
+  `win-bold14-f`: a line showing "(F)" or "(M)" after the name), 166 of the 267 frames read a name, and 15 of the 19 equipment
+  descriptions.
+- The table has no stats: `items.json` keeps only ID, name, category and sub-category. The sub-category gives the type of
+  armour (Overall, Hat, Glove) but only "Weapon" for weapons.
 - What does read on Windows: the stat labels (cream plain letters), the jobs row, the requirement digits (5 of the 114 values do
   not read: very likely the missing "9", a separate item), and both parts of a stat's change: "(base" in plain letters and
   the change in `changes.json`'s digits or plain letters ("-1"). The base and change read in all 16 changed lines.
 
-So the values must label themselves from their own line, not from the item's name.
+So the values label themselves from their own line; a name that reads only narrows an armour's type.
 
 ## Labels
 
 Each stat line's value (exact-white ink) gets candidate texts from its label, which reads:
 
 - `Type`: the `TYPES` list; weapon types only when the description has an `Attack Speed` line, the others only when it has none.
+  When the description's name reads and its item's sub-category is an armour's (Overall → Outfit, Hat → Hat, Glove →
+  Gloves), the candidates are that one type. Weapons, and descriptions whose name does not read, keep the list.
 - `Attack Speed`: the five `SPEEDS`.
 - A stat with a change: its total is base + change, so the candidates are that number, with and without a leading "+" and a
   trailing "%" (whichever the line's ink fits).
@@ -55,9 +57,13 @@ only when lines of two different texts agree; spacing is solved from the gaps; n
    changed lines read with the windows set, pinning that they work with the shared letters.
 7. With the overlay, the equipment of the descriptions whose letters are all learned reads in full (`Equipment`) on Windows.
 
+8. A description whose name reads as an Overall, Hat or Glove item gives its Type line only that type (Outfit, Hat, Gloves);
+   a weapon's, or one whose name does not read, gives the list as above. A test on drawn descriptions checks both, and that a
+   Type line that does not fit the narrowed type is not taken.
+
 ## Non-goals
 
-- Fixing bold14 (the "f" clash, and names mostly unread): the bold14 item.
+- More bold14 letters: the bold14 items (this one builds on `win-bold14-f`).
 - The missing "9" in `requirements.json`: its own item.
 - Labels from the item table: it holds no stats.
 - Keeping bold12 samples in play: a later item, if 19 descriptions do not teach enough.

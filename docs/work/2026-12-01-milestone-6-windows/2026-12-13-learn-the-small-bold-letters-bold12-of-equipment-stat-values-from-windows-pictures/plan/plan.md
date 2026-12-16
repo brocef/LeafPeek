@@ -4,8 +4,10 @@
    each stat line's label, value ink (white) and, where it has one, base and change, using the reader's own geometry (`LINE`,
    `STATS`, `PITCH`, `MARK`). Tests: a drawn description.
 2. **Candidates** (`leafpeek/tools/description_font.py`): from a line's label, its description's lines (whether it has
-   `Attack Speed`) and its base and change, as the spec's Labels says. Tests: each label kind; a sum that does not match gives
-   no candidates.
+   `Attack Speed`), its base and change, and, when the description's name reads (`_name` with the windows letters of
+   `win-bold14-f`), its item's sub-category, as the spec's Labels says. Tests: each label kind; a sum that does not match
+   gives no candidates; an Overall, Hat or Glove item narrows Type to Outfit, Hat or Gloves, and a weapon or an unread name
+   does not (criterion 8).
 3. **Learning bold12**: `--letters bold12` sources the lines from step 1 and feeds them to `learn`, generalised from 13 rows
    (`NAME_HEIGHT`) to the letters' own height (bold12's `HEIGHT`, 11). Writes `templates/windows/bold12.json` with
    `left_out_missing`. Tests: criterion 4 on drawn lines.
