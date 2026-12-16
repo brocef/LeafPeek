@@ -278,3 +278,74 @@ def test_a_name_of_two_categories_is_named_within_the_chosen_tab(monkeypatch):
     pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS["deco"]] = inventory.CHOSEN
     found = read(pixels).value
     assert (found.tab, found.slots[0].id) == ("deco", 1017057)  # the decoration tab holds cash equipment: the Leaf hat
+
+
+# The chosen tab while it flashes: when a new item arrives in a tab, the game makes it flash. The chosen tab then cycles through three
+# pinks and never shows `CHOSEN`; a tab that is not chosen flashes in greys (measured on `report-item-20261216-151046`, `-151057` and
+# `auto-session-20261204-105026`). Written out here rather than taken from `inventory`, so that its colours are checked too.
+PINKS = [(154, 132, 238), (179, 163, 242), (221, 214, 249)]
+GREYS = [(201, 201, 201), (215, 215, 215), (237, 237, 237)]
+
+
+def tabbed(colours, moved=(0, 0, 0)):
+    """An open inventory whose tabs' pixels are the given colours, each moved by `moved` in each channel (as a browser's are)."""
+    pixels = window({})
+    for tab, colour in colours.items():
+        pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS[tab]] = np.clip(np.add(colour, moved), 0, 255)
+    return pixels
+
+
+def flashing_cases():
+    """Each case: the tabs' colours and the tab read from them."""
+    for pink in PINKS:
+        yield {"etc": pink}, "etc"
+        yield {"use": pink, "etc": pink}, None  # two tabs that could each be the chosen one: none is
+    for grey in GREYS:
+        yield {"equip": inventory.CHOSEN, "etc": grey}, "equip"  # a tab that is not chosen flashing beside the chosen one
+
+
+@pytest.mark.parametrize("colours, tab", list(flashing_cases()))
+def test_the_chosen_tab_is_told_while_it_flashes(colours, tab):
+    assert read(tabbed(colours)).value.tab == tab
+
+
+@pytest.mark.parametrize("moved", [(4, -4, 4), (-4, 4, -4)])
+@pytest.mark.parametrize("colours, tab", list(flashing_cases()))
+def test_the_chosen_tab_is_told_while_it_flashes_in_a_browser(colours, tab, moved):
+    assert analyse(tabbed(colours, moved), [inventory.EXTENSION], browser=True)["inventory"].value.tab == tab
+
+
+REPORTS = {stamp: data.recording_path(f"report-item-20261216-{stamp}") / "frames/000001.png" for stamp in ("151011", "151021", "151046", "151057")}
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.skipif(not all(path.exists() for path in REPORTS.values()), reason="needs the project owner's recordings")
+def test_the_owner_s_reports_while_the_etc_tab_flashes():
+    found = {stamp: read(cv2.imread(str(path))).value for stamp, path in REPORTS.items()}
+    assert {stamp: value.tab for stamp, value in found.items()} == {"151011": "equip", "151021": "equip", "151046": "etc", "151057": "etc"}
+    leaf = found["151046"].slots[7]
+    assert (leaf.name, leaf.count, leaf.id) == ("Leaf", 24, 4000011)  # Leaf is also a cash hat: the tab decides
+
+
+@pytest.mark.owner_data  # reads the owner's recordings; learns only into the test's own folder
+@pytest.mark.skipif(not all(REPORTS[stamp].exists() for stamp in ("151046", "151057")), reason="needs the project owner's recordings")
+def test_an_item_in_a_flashing_tab_is_learned_and_named(tmp_path):
+    from leafpeek.builtin import descriptions
+    from leafpeek.engine.learning import Learner
+    from leafpeek.extend import Reading
+    from leafpeek.tables.seen import SeenItems
+
+    learner = Learner(SeenItems(tmp_path))  # an empty folder of learned items, so only these two pictures teach it
+
+    def look(stamp, described=True):
+        pixels, areas = cv2.imread(str(REPORTS[stamp])), {}
+        readings = analyse(pixels, [shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION], areas)
+        if not described:  # as a moment later, with the pointer moved off the items
+            readings["descriptions"] = Reading.none("not_open")
+        return learner.complete(pixels, readings, areas)[0]["inventory"].value
+
+    for _ in range(3):
+        look("151046", described=False)  # the Blue Snail Shell's picture is recorded, unnamed
+    for _ in range(2):
+        last = look("151057")  # its description is open
+    assert (last.slots[1].name, last.slots[1].id) == ("Blue Snail Shell", 4000002)
