@@ -23,7 +23,7 @@ Answers `review/round-1.md` (rejected, judging implement round 1), its one findi
 
 - `tests/test_overlay_layout.py tests/test_overlay.py`: 133 passed, 3 skipped.
 - Full suite in the worktree: 4158 passed, 112 skipped.
-- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: see the commit.
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
 
 ## What the plan or spec got wrong
 
