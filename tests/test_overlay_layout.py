@@ -707,13 +707,15 @@ def test_an_open_n_more_keeps_its_height_while_its_lines_go_back_and_forth_acros
 
 def test_a_held_open_height_never_carries_a_card_closed_again_onto_what_lies_below():
     """Review round 3, finding 1: the held height is cut whenever it would reach onto an area below, not only while the card is
-    drawn open. "N more" open at 16 rows (370 tall); its rows drop to 12 (270 tall) as an area appears from 422."""
+    drawn open. "N more" open at 16 rows (370 tall); its rows drop to 12 (270 tall) as an area appears from 422. The column-hold
+    item: it is cut back to 8 u above the area (272), as at the column's end, rather than to its height now, so that its drawn
+    height does not follow its lines while its held height lasts."""
     room, sizes = Layout(), Sizes(1, 1)
     room.place(NARROW, [_band(713)], sizes, (60, 26), None, None, None, [_rows_card("b", 16, more_open=True)], None, 0)
     area = KeepOut(Rect(0, 422, NARROW[0], 760 - 422), "inventory")
     placed = room.place(NARROW, [_band(713), area], sizes, (60, 26), None, None, None, [_rows_card("b", 12, more_open=True)],
                         None, 0.1).cards["b"]
-    assert not placed.rect.meets(area.rect) and placed.rect.height == 270 and not placed.dimmed, placed
+    assert not placed.rect.meets(area.rect) and placed.rect.height == 422 - 8 - 142 and not placed.dimmed, placed
 
 
 def test_a_card_the_player_folded_unfolds_at_the_lines_that_fit_when_its_room_shrank_meanwhile():
@@ -851,17 +853,19 @@ def test_a_card_goes_below_an_area_when_the_room_above_is_too_small_for_its_fewe
 
 def test_an_area_opening_over_the_middle_of_the_column_shortens_the_card_in_place():
     """Criterion 4: an area from 330 down to the band is there from 1 s to 5 s. The card keeps its top and shows 7 lines, drawn
-    at their height now (170), not at the height held from before the area came (310); it grows back when the area goes."""
+    not at the height held from before the area came (310) but cut back to the room's end, 8 u above the area (180), until its
+    held height shrinks to the 170 its 7 lines need, 3 s later (the column-hold item: before, it was drawn at its height now at
+    once, so its drawn height followed its lines with each picture); it grows back when the area goes."""
     room, changes, last = Layout(), [], None
     for now in _tenths(8):
         keep = [_band(713), *([_area(330, 713)] if 1 <= now < 5 else [])]
         placed = room.place(NARROW, keep, Sizes(1, 1), (60, 26), None, None, None, [_fourteen()], None, now).cards["b"]
         assert placed.rect.y == 142 and not placed.folded and not placed.dimmed, (now, placed)
         assert not any(placed.rect.meets(k.rect) for k in keep), (now, placed)
-        if placed.cap != last:
+        if (placed.cap, placed.rect.height) != last:
             changes.append((pytest.approx(now), placed.cap, placed.rect.height))
-            last = placed.cap
-    assert changes == [(0.0, 14, 310), (1.0, 7, 170), (5.0, 14, 310)], changes
+            last = (placed.cap, placed.rect.height)
+    assert changes == [(0.0, 14, 310), (1.0, 7, 180), (4.0, 7, 170), (5.0, 14, 310)], changes
 
 
 def test_a_card_whose_first_lines_change_height_does_not_hop_above_and_below_an_area():
@@ -964,6 +968,87 @@ def test_the_column_hold_never_keeps_a_card_past_its_column_s_end():
             moves.append((now, b.rect.x, b.rect.y))
         last = (b.rect.x, b.rect.y)
     assert moves == [(pytest.approx(0.5), 216, 142)], moves
+
+
+# The column-hold item: a place below the picture, a natural place not recorded, a column whose x moved with the searches
+# before it, and a title bar folded for want of room with no column hold.
+
+WIDE = (600, 768)  # two columns of 200 wide cards, at 8 and 216, both over the chat box: they end at 563
+
+
+def _wide_band():
+    return KeepOut(Rect(0, 713, WIDE[0], WIDE[1] - 713), "status_bar")
+
+
+def _moves(room, picture, times, keep_at, cards_at, name):
+    """Places the cards at each time and gives the card's places as (time, x, y) each time it moves, with every placing."""
+    moves, seen, last = [], [], None
+    for now in times:
+        placed = room.place(picture, keep_at(now), Sizes(1, 1), (60, 26), None, None, None, cards_at(now), None, now).cards[name]
+        seen.append((now, placed))
+        if (placed.rect.x, placed.rect.y) != last:
+            moves.append((pytest.approx(now), placed.rect.x, placed.rect.y))
+            last = (placed.rect.x, placed.rect.y)
+    return moves, seen
+
+
+def test_a_card_is_never_placed_below_the_picture_when_its_column_s_top_is_pushed_past_the_band():
+    """Defect 1: an area from 100 down to 710 covers the first column's top, so the column's top walks down past it and past
+    the band, to 776. A title bar (the player folded the card) fitted there, below the picture, and was lifted back over the
+    band and the area, dimmed. It goes to the second column, 8 u right of the area, at full strength, on every picture."""
+    keep = [_wide_band(), KeepOut(Rect(0, 100, 250, 610), "inventory")]
+    folded = CardBox("b", 200, lambda cap: 24, 5, folded=True)
+    moves, seen = _moves(Layout(), WIDE, _tenths(2), lambda now: keep, lambda now: [folded], "b")
+    assert moves == [(0.0, 258, 142)], moves
+    assert all(not placed.dimmed and placed.rect.bottom <= 713 for now, placed in seen), seen
+
+
+def test_a_card_moved_at_once_because_its_held_column_no_longer_fits_stays_there():
+    """Defect 2: "b" starts in the second column (an area holds it out of the first until 1 s). From 1 s it waits there to go
+    back. At 2 s a shop covers the second column for one picture: it no longer fits there, so it takes its natural place in
+    the first column at once. That move must be recorded: it used to stay recorded in the second column, so at 2.1 s, the shop
+    gone, the hold put it back there for 2 s (until 4 s), a jump back one picture after the move."""
+    def keep_at(now):
+        return [_wide_band(), *([KeepOut(Rect(0, 300, 200, 100), "inventory")] if now < 1 else []),
+                *([KeepOut(Rect(216, 142, 200, 400), "shop")] if round(now * 10) == 20 else [])]
+
+    moves, seen = _moves(Layout(), WIDE, _tenths(6), keep_at, lambda now: [_box("b", 300, units=3)], "b")
+    assert moves == [(0.0, 216, 142), (2.0, 8, 142)], moves
+    assert not any(placed.dimmed or placed.folded for now, placed in seen), seen
+
+
+def test_a_column_s_x_does_not_depend_on_a_search_that_found_no_room():
+    """Defect 3: "b" is folded for want of room, and its own lines change height with each picture: 600 tall, it fits nowhere
+    and its search makes every column, the third from the second while that is still empty, so 8 u right of an area there
+    (478); 300 tall, it fits open in the second column and makes no third. "c" then fills the second column and "d" takes the
+    third, which was drawn at 478 and 424 by turns, with no change of its column index for the hold to count. It stays at 424,
+    8 u right of "c"."""
+    picture = (900, 768)
+    keep = [KeepOut(Rect(0, 713, 900, 55), "status_bar"), KeepOut(Rect(300, 600, 170, 100), "shop")]
+
+    def cards(now):
+        tall = 600 if round(now * 10) % 2 == 0 else 300
+        return [_box("a", 300, units=3), _box("b", tall, units=3), _box("c", 380, units=3), _box("d", 380, units=3)]
+
+    room = Layout()
+    moves, seen = _moves(room, picture, _tenths(2), lambda now: keep, cards, "d")
+    assert moves == [(0.0, 424, 142)], moves
+    assert all(placed.folded for placed in (room.place(picture, keep, Sizes(1, 1), (60, 26), None, None, None, cards(now), None,
+                                                       now).cards["b"] for now in (2.1, 2.2))), "b is folded for want of room"
+
+
+def test_a_title_bar_folded_for_want_of_room_is_held_in_its_column():
+    """The new defect (the mid-column line cap item's code review round 2): "b" is too tall to fit open anywhere and is folded
+    for want of room. Until 2 s, room for its title bar in the first column comes and goes with each picture (an area just
+    below "a"). With no column hold, its title bar went to the first column and back to the second with each picture. It now
+    keeps the second column, where it went first, and goes back only once the first has had room for 3 s."""
+    def keep_at(now):
+        flicker = round(now * 10) % 2 == 0 and now < 2
+        return [_wide_band(), *([KeepOut(Rect(0, 510, 200, 30), "inventory")] if flicker else [])]
+
+    moves, seen = _moves(Layout(), WIDE, _tenths(6), keep_at, lambda now: [_box("a", 350, units=3), _box("b", 500, units=3)], "b")
+    assert all(placed.folded and not placed.dimmed for now, placed in seen), seen
+    assert moves == [(0.0, 216, 142), (4.9, 8, 500)], moves
 
 
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
@@ -1137,7 +1222,9 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     round 1's decision); every text then lies on its surface, so a folded card draws its title bar alone. The long plugin's
     card is open at 1 s at 1280 x 720 and 1024 x 768, in the room above the inventory or beside it (the mid-column line cap
     item). At 1366 x 768 it is folded too at 1 s: the height it had before the areas settled is held, so it fits nowhere at
-    0.5 s and waits 3 s to unfold. By 4 s it is open there as well, and only the Debugger is folded at every size."""
+    0.5 s and waits 3 s to unfold. The Debugger's title bar, folded for want of room, is then held in its column for 3 s (the
+    column-hold item) where it takes the room the long card would open in, so the long card fits open from 4 s and opens at
+    7 s. By then only the Debugger is folded at every size."""
     column = WINDOWS.index(window)
     areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
     status_bar = areas["exp_text"][1]
@@ -1164,6 +1251,8 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     if text_size == 1.5:
         assert folded == ({"Debugger", "Long"} if window == (1366, 768) else {"Debugger"}), folded
         now[0] = 4.0
+        screen.now(picture=window)
+        now[0] = 7.0
         assert {name for name, surface in card_surfaces(screen.now(picture=window)).items() if surface.height == bar} == {"Debugger"}
     else:
         assert not folded, folded
