@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import threading
 import time
 import webbrowser
@@ -24,6 +25,7 @@ from leafpeek.engine import inputs
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.host.quiet_server import QuietServer
+from leafpeek.tools import ports
 from leafpeek.frames import data
 
 PAGE = Path(__file__).with_name("browser_check.html")
@@ -238,7 +240,16 @@ def _run(args: argparse.Namespace) -> int:
         if results.results:
             print(f"\nPictures and readings kept in {folder}. They show other players' names and chat: share them only with care.")
         return 0 if results.results else 1
-    check = Check(folder, args.port)
+    what = "browser-check cannot show its page"
+    refused = ports.out_of_range(args.port, what, 8771)
+    if refused:  # binding such a port raises OverflowError, not OSError
+        print(refused, file=sys.stderr)
+        return 1
+    try:
+        check = Check(folder, args.port)  # before anything else: nothing has started when the port cannot be used
+    except OSError as error:
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
+        return 1
     check.start()
     url = f"http://{check.address}/?seconds={max(1, args.seconds)}"
     print(f"Open {url} in the browser to check, if it did not open by itself.")
