@@ -24,8 +24,11 @@ from leafpeek.tools import description_font
 CROPS = Path(__file__).parent / "fixtures" / "windows" / "bold14"
 NAMES = json.loads((CROPS / "names.json").read_text(encoding="utf-8"))
 # The letters learned so far, and the committed names they read: a run that loses a letter fails here.
-LEARNED = set(" .:CDEFLMSabcdeghilmnoprst")  # F, L, M, b and p: 2026-12-14, the first samples kept in play
-READ = {"Earring Crit. Damage Scroll: Chaos", "Leather", "Lollipop", "Meba"}
+LEARNED = set(" '().:ABCDFGJKLMNOPRSTVWXabcdefghiklmnoprstuvwxyz") | {"tt"}  # 2026-12-15: the samples kept in play, (F) and (M)
+SAME_AS_THE_MAC = set("EHIU")  # learned, and the same as the Mac's, so the overlay does not repeat them
+# every committed name but these reads; their letters are not all learned yet (5, ' and -; q)
+UNREAD = {"5 O'Clock Shadow", "One-Handed Axe Attack Scroll: Intermediate", "Pet Equip Jump Scroll: Lesser"}
+READ = set(NAMES.values()) - UNREAD
 SHARED_SHA256 = "9be9a8ab81f37d375624cd33adfe850becf99eaa0006cea991787a011a447199"  # bold14.json before this item
 
 
@@ -91,7 +94,11 @@ def test_every_windows_letter_is_13_rows_high_and_none_falls_back_to_a_mac_lette
     overlay = json.loads((TEMPLATES / "windows" / "bold14.json").read_text(encoding="utf-8"))
     assert all(len(entry["rows"]) == 13 for entry in overlay["letters"].values())
     shared = json.loads((TEMPLATES / "bold14.json").read_text(encoding="utf-8"))
-    assert set(shared) - set(overlay["letters"]) <= set(overlay["left_out"])
+    # A letter learned the same as the Mac's (ink and spacing) is not repeated in the overlay; every other one is left out
+    learned, _ = description_font.learn(description_font.committed("windows"))
+    same = {c for c in shared if c in learned and learned[c] == shared[c]}
+    assert same == SAME_AS_THE_MAC
+    assert set(shared) - set(overlay["letters"]) - same <= set(overlay["left_out"])
 
 
 def test_the_learned_space_is_used(windows):

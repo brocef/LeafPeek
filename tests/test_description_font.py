@@ -39,7 +39,7 @@ def line(text: str, *candidates: str, ink: np.ndarray | None = None) -> Line:
     return Line(drawn(text) if ink is None else ink, tuple(candidates or (text,)), text)
 
 
-NAMES = ("Iron Ore", "Gold Ore", "Silver Ore", "Red Viper", "Blue Axe", "Blood Avarice", "Dark Avenger",
+NAMES = ("Iron Ore", "Gold Ore", "Silver Ore", "Red Viper", "Blue Axe", "Blood Avarice", "Dark Gigantic",
          "Steel Shield", "Forked Dagger", "Bone Helm", "Water of Life", "Piece of Ice")
 
 
@@ -274,10 +274,11 @@ def test_a_line_a_pair_lets_in_may_teach_more_when_it_changes_nothing_learned_wi
 
 
 def test_a_line_a_pair_lets_in_may_set_a_capital_s_before_that_no_gap_set():
-    """The committed Windows names, then an Attack line with a touching tt: the M of Magic only ever starts a word in the
-    names, so no gap set its `before` (written 0 for want of one); the new line's " M" sets it. That changes nothing
+    """The first committed Windows names, then an Attack line with a touching tt: the M of Magic only ever starts a word in
+    those names, so no gap set its `before` (written 0 for want of one); the new line's " M" sets it. That changes nothing
     learned, and the line is taken (found by the code review of 2026-12-14, round 1)."""
-    names = list(json.loads((df.FIXTURES / "windows" / "bold14" / "names.json").read_text(encoding="utf-8")).values())
+    names = ["Cape INT Scroll: Chaos", "Earring Crit. Damage Scroll: Chaos", "Earring Crit. Damage Scroll: Greater", "Fairy Wand",
+             "Firewood", "Fragment of Magic", "Leather", "Lollipop", "Man's Shirts", "Meba", "Orihalcon Arbion", "Vintage Hoodie Jacket"]
     attack = "Wand Magic Attack Scroll: Greater"
     without, _ = df.learn([line(n) for n in names])
     letters, report = df.learn([line(n) for n in names] + [line(attack, ink=touching(attack, attack.index("tt")))])
@@ -610,3 +611,24 @@ def test_a_capture_failure_between_two_frames_breaks_the_chain(tmp_path):
     found = df.from_pictures(str(folder), "windows", said)
     assert [line.label for line in found] == ["recording/000003 (Pink Bow)"]
     assert [outcome for _, outcome in said] == ["not in the frame before too"] * 2
+
+
+def test_a_description_shows_the_gender_of_equipment_only_one_gender_can_wear():
+    forms = df.descriptions.shown_forms
+    assert forms("Blue Calaf") == ["Blue Calaf (F)"]  # 1051023: female
+    assert forms("Red Cloth Vest") == ["Red Cloth Vest (M)", "Red Cloth Vest (F)"]  # 1040010 male, 1041011 female
+    assert forms("Piece of Ice") == ["Piece of Ice"] and forms("Fairy Wand") == ["Fairy Wand"]
+    assert forms("Dark Force Horns (M)") == ["Dark Force Horns (M)"]  # its own name ends so
+
+
+def test_a_line_with_the_gender_after_the_name_teaches_it_and_not_another_f():
+    """The kept sample of Blue Calaf shows "Blue Calaf (F)" though its row says "Blue Calaf": taken as the row's text, the
+    "(F)" was put into the f, which then had two inks, and nothing was written (2026-12-15)."""
+    lines = [line("Piece of Ice"), line("Fragment of Magic"), line("Blue Calaf", ink=drawn("Blue Calaf (F)")),
+             line("Dark Gigantic"), line("Blood Avarice", ink=drawn("Blood Avarice"))]
+    letters, report = df.learn(lines)
+    assert outcomes(report)["Blue Calaf"] == "taken: Blue Calaf (F)"
+    assert (df.font(letters).glyphs["f"].ink == SHARED.glyphs["f"].ink).all()
+    # a gendered item's line without its mark is not what the game shows: never taken
+    _, report = df.learn([line("Piece of Ice"), line("Blue Calaf")])
+    assert outcomes(report)["Blue Calaf"] != "taken: Blue Calaf"

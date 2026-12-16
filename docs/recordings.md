@@ -355,7 +355,9 @@ does not have.
   teaches would change what the other lines teach (it says so). In a recording a line counts only when the frame before showed it over the same row's text. It also
   prints the letters the overlay would lose; then it writes nothing unless given `--allow-fewer`. Check each name taken against its
   picture by eye, then run it without `--dry-run`, and add the name line of each new picture taken to the committed crops
-  (its white ink only, two colours, with its name in `names.json`).
+  (its white ink only, two colours, with its name in `names.json`). For equipment only one gender can wear, the line shows
+  "(M)" or "(F)" after the name though the row does not; the tool tries the name that way (the item's ID says which), and
+  `names.json` holds the name without it.
 - **Samples kept in play.** In development mode on Windows, LeafPeek keeps in `samples/bold14/` in the data folder the name
   line of each description it could not read whose item the row under the mouse names: a black-and-white picture of the
   name's white ink and a JSON file with the row's text and the names it can be (at most 500; they stay until deleted). The
