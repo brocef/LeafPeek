@@ -1,0 +1,484 @@
+"""The new overlay layout: the pure layout module (plan step 3), with a fake measure and a clock the test moves."""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ElementTree
+
+import pytest
+
+from leafpeek import look
+from leafpeek.host import overlay_layout as layout
+from leafpeek.host.overlay_layout import (Card, CardBox, Cards, DockItem, KeepOut, Layout, Notice, Rect, Sizes, Steady, card_height,
+                                          card_shapes, dock_shapes, dock_size, game_shapes, keep_out, make_card, mark_shapes,
+                                          notice_block, notice_shapes)
+from leafpeek.host.ui_parts import check_panel, read_part, read_shape
+from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, Text
+
+PICTURE = (1366, 768)
+
+
+def measure(text, size, *, face, weight):
+    """Exact: every letter 0.6 of the size."""
+    assert face in ("system", "mono") and isinstance(weight, int)
+    return len(text) * 0.6 * size
+
+
+def flat(shapes):
+    for shape in shapes:
+        yield shape
+        if isinstance(shape, Button):
+            yield from flat(shape.drawn)
+
+
+def texts(shapes):
+    return [s.text for s in flat(shapes) if isinstance(s, Text)]
+
+
+def click(id):
+    return lambda: id
+
+
+def card(parts, sizes=None, name="one", title="One"):
+    sizes = sizes or Sizes(1, 1)
+    converted = [p if p.get("type") == "mystery" else check_panel([p])[0] for p in parts]  # today's rows as the host converts them
+    return make_card(name, title, [read_part(p) for p in converted], Cards(sizes, measure, 1_000_000), click)
+
+
+def drawn(made, sizes=None, cap=layout.MOST_LINES, folded=False, more_open=False, budget=30, at=(8, 142)):
+    sizes = sizes or Sizes(1, 1)
+    height = card_height(made, sizes, cap, folded, more_open)
+    return card_shapes(made, sizes, measure, Rect(*at, made.width, height), cap, folded, more_open, budget, lambda: None, lambda: None, None)
+
+
+def rows(count, letters=20):
+    return [{"parts": [{"text": f"{i:02}" + "x" * (letters - 2)}], "colour": "#ffe060"} for i in range(count)]
+
+
+# ---------------------------------------------------------------------------------------------------------------- the mark
+
+
+def test_the_mark_s_numbers_are_those_of_mark_svg():
+    """Criterion 8: the leaf's radii (large and small, from the path), its border, and the circles' centres, radii and colours."""
+    svg = ElementTree.fromstring(look.text("mark.svg"))
+    space = {"s": "http://www.w3.org/2000/svg"}
+    path = svg.find("s:path", space)
+    corners, points, at = [], [], (0.0, 0.0)
+    for command, numbers in re.findall(r"([MHVCZ])([^MHVCZ]*)", path.get("d")):
+        values = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", numbers)]
+        if command == "M":
+            at = (values[0], values[1])
+        elif command == "H":
+            at = (values[0], at[1])
+        elif command == "V":
+            at = (at[0], values[0])
+        elif command == "C":
+            end = (values[4], values[5])
+            corners.append((abs(end[0] - at[0]), abs(end[1] - at[1])))
+            at = end
+        points.append(at)
+    top_right, bottom_right = corners[0], corners[1]  # the path runs clockwise from the top edge
+    assert top_right[0] == top_right[1] and bottom_right[0] == bottom_right[1]  # each as far down as across
+    assert (layout.MARK.small, layout.MARK.large) == (top_right[0], bottom_right[0]) == (2.5, 14.5)
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    assert layout.MARK.leaf == (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+    assert float(path.get("stroke-width")) == layout.MARK.stroke
+    assert path.get("fill") == look.colour(layout.MARK.fill).hex and path.get("stroke") == look.tone(layout.MARK.border).colour.hex
+    circles = [(float(c.get("cx")), float(c.get("cy")), float(c.get("r")), c.get("fill")) for c in svg.findall("s:circle", space)]
+    assert circles == [(x, y, r, look.colour(name).hex) for x, y, r, name in layout.MARK.circles]
+
+
+def test_the_mark_is_drawn_from_a_rounded_box_and_three_dots_in_its_square():
+    shapes = mark_shapes(10, 20, 32)
+    assert [type(s) for s in shapes] == [RoundedBox, Dot, Dot, Dot]
+    leaf = shapes[0]
+    assert (leaf.x, leaf.y, leaf.width, leaf.height, leaf.border_width) == (11, 21, 30, 30, 2)  # the stroke centred on the path
+    assert (shapes[1].x, shapes[1].y, shapes[1].diameter) == (26, 36, 15)
+
+
+# ---------------------------------------------------------------------------------------------------------------- keep-out
+
+
+def test_the_status_bar_s_band_and_every_area_grown_by_4_with_the_minimap_cut_at_its_edge():
+    sizes = Sizes(2, 1)
+    areas = {"minimap": [Rect(0, 0, 1120, 132)], "inventory": [Rect(650, 110, 174, 276)], "descriptions": [Rect(10, 10, 960, 760)]}
+    keep = keep_out({"status_bar": 700}, sizes, (2732, 1536), areas, 344)
+    band = next(k for k in keep if k.name == "status_bar")
+    assert band.rect == Rect(0, 700 - 48, 2732, 1536 - 652) and not band.dims
+    assert next(k for k in keep if k.name == "minimap").rect == Rect(-8, -8, 344 + 16, 132 + 16)
+    assert next(k for k in keep if k.name == "inventory").rect == Rect(642, 102, 190, 292)
+    assert [k.name for k in keep if k.dims] == ["descriptions"]
+    unfound = keep_out({"status_bar": None}, Sizes(1, 1), PICTURE, {}, None)
+    assert unfound[0].rect.y == 768 - 55
+
+
+def test_the_view_s_areas_are_read_leniently():
+    assert layout.view_areas({}) == {}
+    assert layout.view_areas({"areas": {"a": [1, 2, 3, 4], "b": [1, 2], "c": "x", "d": [1, True, 3, 4]}}) == {"a": Rect(1, 2, 3, 4)}
+
+
+# ------------------------------------------------------------------------------------------------------------------ steady
+
+
+def test_an_area_counts_after_half_a_second_and_is_held_for_three_after_it_goes():
+    """Criterion 2: not before 0.5 s; an area present for one view moves nothing; gone, held 3 s and not more."""
+    steady, area = Steady(), Rect(0, 150, 300, 200)
+    assert steady.update({"inventory": area}, None, 0.0)[0] == {}
+    assert steady.update({"inventory": area}, None, 0.49)[0] == {}
+    assert steady.update({"inventory": area}, None, 0.5)[0] == {"inventory": [area]}
+    assert steady.update({}, None, 1.0)[0] == {"inventory": [area]}  # first missed here
+    assert steady.update({}, None, 3.99)[0] == {"inventory": [area]}
+    assert steady.update({}, None, 4.0)[0] == {}
+    once = Steady()
+    once.update({"shop": area}, None, 10.0)
+    assert once.update({}, None, 10.1)[0] == {} and once.update({}, None, 20)[0] == {}
+
+
+def test_a_moved_window_is_a_new_area_and_the_old_one_is_held():
+    """Criterion 2: moved 100 u, both are kept clear until the old one's 3 s have passed; moved 2 u, nothing waits again."""
+    steady, old = Steady(), Rect(0, 150, 300, 200)
+    steady.update({"inventory": old}, None, 0.0)
+    steady.update({"inventory": old}, None, 1.0)
+    new = Rect(100, 150, 300, 200)
+    assert steady.update({"inventory": new}, None, 1.25)[0] == {"inventory": [old]}
+    assert steady.update({"inventory": new}, None, 1.75)[0] == {"inventory": [old, new]}
+    assert steady.update({"inventory": new}, None, 4.125)[0] == {"inventory": [old, new]}
+    assert steady.update({"inventory": new}, None, 4.25)[0] == {"inventory": [new]}
+    nudged = Rect(102, 148, 300, 200)
+    assert steady.update({"inventory": nudged}, None, 4.375)[0] == {"inventory": [new]}
+
+
+def test_a_drag_leaves_held_only_where_the_window_paused():
+    """Final check: the inventory moved 300 u over ten pictures without a pause keeps clear only its start and its end."""
+    steady, start = Steady(), Rect(0, 150, 300, 200)
+    steady.update({"inventory": start}, None, 0.0)
+    steady.update({"inventory": start}, None, 1.0)
+    for step in range(1, 11):
+        steady.update({"inventory": Rect(30 * step, 150, 300, 200)}, None, 1.0 + 0.1 * step)
+    end = Rect(300, 150, 300, 200)
+    steady.update({"inventory": end}, None, 2.6)
+    assert steady.update({"inventory": end}, None, 2.6)[0] == {"inventory": [start, end]}
+
+
+def test_the_minimap_s_edge_is_held_with_its_area():
+    """Final check: the edge missing for one picture keeps the last one; the dock does not jump."""
+    steady, minimap = Steady(), Rect(0, 0, 560, 66)
+    steady.update({"minimap": minimap}, 172, 0.0)
+    assert steady.update({"minimap": minimap}, 172, 1.0)[1] == 172
+    assert steady.update({"minimap": minimap}, None, 1.1)[1] == 172
+    assert steady.update({}, None, 2.0)[1] == 172  # the area held, its edge with it
+    assert steady.update({}, None, 4.99)[1] == 172
+    assert steady.update({}, None, 5.0)[1] is None
+
+
+def test_a_size_grows_at_once_and_shrinks_after_three_seconds():
+    """Criterion 6's logic: a card whose content narrows keeps its width for 3 s, then shrinks."""
+    held = layout.Held()
+    assert held.keep("a", 200, 0) == 200 and held.keep("a", 300, 1) == 300
+    assert held.keep("a", 250, 2) == 300 and held.see("a", 250, 4.99) == 300 and held.keep("a", 250, 4.99) == 300
+    assert held.keep("a", 250, 5.0) == 250
+
+
+# ---------------------------------------------------------------------------------------------------------------- the parts
+
+
+def test_every_part_is_drawn_as_the_spec_s_table_says():
+    """Criterion 9, part by part: marks before toned values and rows, none on converted rows; old rows in the mono face."""
+    made = card([
+        {"type": "row", "pieces": [{"text": "found"}], "tone": "good"},
+        {"parts": [{"text": "an old row"}], "colour": "#ff5050"},
+        {"type": "pairs", "pairs": [{"label": "Price", "value": {"price": 1_380_000, "tone": "bad", "mark": "up"}}]},
+        {"type": "stat", "label": "EXP/h", "value": {"number": 12345, "unit": "/h"}},
+        {"type": "stat", "label": "Left", "value": {"number": 3, "tone": "warning"}},
+        {"type": "progress", "label": "Level", "fraction": 0.25, "text": "25%"},
+        {"type": "notice", "text": "a plugin's own news", "tone": "info"},
+        {"type": "notice", "text": "careful", "tone": "warning"},
+        {"type": "section", "title": "More", "parts": [{"type": "row", "pieces": [{"text": "inside"}]}]},
+        {"type": "section", "title": "Folded", "folded": True, "parts": [{"type": "row", "pieces": [{"text": "hidden"}]}]},
+        {"type": "chart", "series": []},
+        {"type": "chips", "choices": [{"id": "a", "text": "Chip A"}]},
+        {"type": "input", "id": "q", "button": "Search"},
+        {"type": "mystery"},
+    ])
+    shapes, _ = drawn(made, cap=100)
+    found = texts(shapes)
+    assert "✓" in found and "found" in found and "an old row" in found and "✕" not in found  # converted rows carry no mark
+    assert "▲ 1.38M" in found and "Price" in found
+    assert "EXP/h" in found and "12,345" in found and "/h" in found and "! 3" in found
+    assert "Level" in found and "25%" in found
+    assert "a plugin's own news" in found and "i" not in found  # a plugin's info notice has no mark
+    assert "!" in found and "careful" in found
+    assert "More" in found and "inside" in found and "Folded" in found and "hidden" not in found
+    assert "Open the web page for the chart" in found
+    assert "Chip A" not in found and "Search" not in found
+    assert "Needs a newer LeafPeek" in found and "?" in found
+    old = next(s for s in flat(shapes) if isinstance(s, Text) and s.text == "an old row")
+    assert old.face == "mono" and old.colour == look.tone("bad").colour.hex and not old.backed
+    assert all(not s.backed for s in flat(shapes) if isinstance(s, Text))
+    stat_line = next(line for line in made.lines if line.units == 2)  # two stats share one line
+    assert sum(line.units for line in made.lines if line.units == 2) == 2
+
+
+def test_a_table_shows_eight_rows_and_counts_the_rest():
+    """Criterion 9: 20 rows show 8 and "12 more rows"; a paged table with total 8 and 8 rows shows no more rows."""
+    table = {"type": "table", "title": "Listings", "columns": ["Item", "Price"],
+             "rows": [{"cells": [f"item {i}", {"price": 1000 * i}]} for i in range(20)]}
+    found = texts(drawn(card([table]), cap=100)[0])
+    assert "Listings" in found and "Item" in found and "item 7" in found and "item 8" not in found and "12 more rows" in found
+    paged = {**table, "rows": table["rows"][:8], "id": "t", "total": 8, "offset": 0}
+    assert not any("more rows" in t for t in texts(drawn(card([paged]), cap=100)[0]))
+    many = {**table, "rows": table["rows"][:8], "id": "t", "total": 50, "offset": 0}
+    assert "42 more rows" in texts(drawn(card([many]), cap=100)[0])
+
+
+def test_a_long_card_shows_fourteen_lines_and_n_more_which_unfolds():
+    """Criterion 9: a 30-line card shows 14 lines and "16 more ▾", which unfolds; "Fewer ▴" folds them back."""
+    made = card(rows(30))
+    shown = texts(drawn(made)[0])
+    assert "13" + "x" * 18 in shown and "14" + "x" * 18 not in shown and "16 more ▾" in shown
+    opened = texts(drawn(made, more_open=True)[0])
+    assert "29" + "x" * 18 in opened and "Fewer ▴" in opened
+
+
+def test_a_card_s_cap_shrinks_to_its_column_but_not_below_four_lines():
+    """Criterion 9: in a column with room for 6 lines, the 30-line card shows 6; with room for 2, it is not cut below 4 lines but
+    starts a new column, where it shows what fits there."""
+    sizes = Sizes(1, 1)
+    made = card(rows(30))
+    box = CardBox("one", made.width, lambda cap: card_height(made, sizes, cap, False), made.units)
+    line = sizes.font("mono").line
+    room_for = lambda n: card_height(made, sizes, n, False)  # noqa: E731
+    end = 563  # the column ends at the band's top (713) less the chat allowance
+    for lines, expected_cap, column in ((6, 6, 0), (2, 14, 1)):
+        # something across the first column's width only, so that the card starts lower there and the next column is free
+        above = KeepOut(Rect(0, 0, made.width, end - room_for(lines) - 0.5 - 8 - 4), "a plugin's reader")
+        keep = [KeepOut(Rect(0, 713, PICTURE[0], 55), "status_bar"), above]
+        placed = Layout().place(PICTURE, keep, sizes, (100, 26), None, None, None, [box], None, 0).cards["one"]
+        assert placed.cap == expected_cap and (placed.rect.x == 8) == (column == 0), (lines, placed)
+    assert line > 0
+
+
+def test_the_30_plugin_buttons_are_shared_in_card_order():
+    """Criterion 10: two cards of 25 buttons each: the first draws 25 Buttons, the second 5 and the rest as text in the same
+    places. The title bar and "N more" are drawn whatever the count."""
+    def buttons_card(name):
+        return card([{"type": "row", "pieces": [{"button": f"B{i}", "id": f"{name}{i}"}]} for i in range(25)], name=name, title=name)
+
+    first, second = buttons_card("a"), buttons_card("b")
+    shapes, used = drawn(first, cap=100, budget=30)
+    assert used == 25 and sum(isinstance(s, Button) and s.text.startswith("B") for s in shapes) == 25
+    shapes, used = drawn(second, cap=100, budget=30 - 25)
+    plugin_buttons = [s for s in shapes if isinstance(s, Button) and s.text.startswith("B")]
+    assert used == 5 and len(plugin_buttons) == 5
+    as_text = [s for s in shapes if isinstance(s, Text) and s.text.startswith("B")]
+    assert len(as_text) == 20 and any(isinstance(s, Button) and s.text == "b" for s in shapes)  # the title bar still a button
+    folded, used = drawn(first, folded=True, budget=30)
+    assert used == 0
+    shapes, used = drawn(second, cap=100, budget=30)
+    assert used == 25
+    capped, used = drawn(second, budget=0)
+    assert used == 0 and any(isinstance(s, Button) and "more" in s.text for s in capped)
+
+
+def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
+    """Criteria 6 and 13: at text sizes 0.6 to 2.5, every button is at least the measure of its text plus its padding, at least
+    20 u by 20 u, and every text lies inside its button."""
+    for scale in (1, 2):
+        for text_size in (0.6, 1, 1.5, 2.5):
+            sizes = Sizes(scale, text_size)
+            made = card([{"type": "row", "pieces": [{"button": "Go", "id": "go"}, {"text": "and more"}]},
+                         {"type": "table", "columns": ["A"], "rows": [{"cells": ["a row"], "id": "r"}]}, *rows(20)],
+                        sizes, title="x" * 200)
+            shapes, _ = drawn(made, sizes)
+            items = [DockItem("grip"), DockItem("chip", "Tracker", dot="on"), DockItem("divider"), DockItem("button", "Settings"),
+                     DockItem("button", "Hide")]
+            shapes += dock_shapes(items, sizes, measure, 200, 6)
+            for button in (s for s in shapes if isinstance(s, Button)):
+                assert button.width >= sizes.hit - 1e-9 and button.height >= sizes.hit - 1e-9, button
+                for text in (s for s in button.drawn if isinstance(s, Text)):
+                    w = measure(text.text, text.size, face=text.face, weight=text.weight)
+                    assert button.x - 1e-6 <= text.x and text.x + w <= button.x + button.width + 1e-6, (scale, text_size, text.text, button)
+            surface = shapes[0]
+            assert isinstance(surface, RoundedBox) and surface.width <= sizes.card_most + 1e-9
+            for text in (s for s in flat(shapes) if isinstance(s, Text) and s in list(flat(drawn(made, sizes)[0]))):
+                w = measure(text.text, text.size, face=text.face, weight=text.weight)
+                assert surface.x <= text.x and text.x + w <= surface.x + surface.width + 1e-6, (text_size, text.text)
+            title = next(s for s in shapes if isinstance(s, Button) and s.text == "x" * 200)
+            assert any(t.text.endswith("…") for t in title.drawn if isinstance(t, Text))
+
+
+def test_a_card_is_one_surface():
+    """Criterion 4's logic: exactly one RoundedBox with the surface corners, and no backed text."""
+    shapes, _ = drawn(card(rows(5)))
+    surfaces = [s for s in shapes if isinstance(s, RoundedBox) and (s.large, s.small) == (10, 2)]
+    assert len(surfaces) == 1 and surfaces[0].fill == look.colour("glass").hex and surfaces[0].border == look.colour("bark").hex
+    assert not any(s.backed for s in flat(shapes) if isinstance(s, Text))
+
+
+# ------------------------------------------------------------------------------------------------------------------ notices
+
+
+def test_notices_are_ordered_three_shown_and_the_rest_counted():
+    """Criterion 7's logic: bad, warning, info; three shown and "2 more in Settings"; each with its stripe and mark."""
+    sizes = Sizes(1, 1)
+    notices = [Notice("info one", "info"), Notice("warning one", "warning"), Notice("a plugin failed", "bad"),
+               Notice("info two", "info", left=9.2), Notice("warning two", "warning")]
+    block = notice_block(notices, sizes, measure)
+    assert [n.text for n, _ in block.notices] == ["a plugin failed", "warning one", "warning two"] and block.more == 2
+    opened = []
+    shapes = notice_shapes(block, sizes, measure, 100, 40, lambda: opened.append(True))
+    found = texts(shapes)
+    assert found[:2] == ["✕", "a plugin failed"] and "!" in found and "i" not in found
+    more = next(s for s in shapes if isinstance(s, Button))
+    assert more.text == "2 more in Settings"
+    more.press()
+    assert opened == [True]
+    stripes = [s for s in shapes if isinstance(s, RoundedBox) and s.width == sizes.stripe]
+    assert [s.fill for s in stripes] == [look.tone(t).colour.hex for t in ("bad", "warning", "warning")]
+    own = notice_shapes(notice_block([Notice("opened", "info", left=9.2)], sizes, measure), sizes, measure, 0, 0, lambda: None)
+    assert texts(own) == ["i", "opened", "10 s"]
+    host_info = notice_shapes(notice_block([Notice("next start", "info")], sizes, measure), sizes, measure, 0, 0, lambda: None)
+    assert texts(host_info) == ["i", "next start"]
+
+
+def test_a_long_notice_wraps_to_three_lines_at_word_breaks():
+    sizes = Sizes(1, 1)
+    block = notice_block([Notice(" ".join(["word"] * 200), "warning")], sizes, measure)
+    lines = block.notices[0][1]
+    assert len(lines) == 3 and lines[-1].endswith("…") and all(not line.startswith(" ") for line in lines)
+    assert block.width <= sizes.notice_most
+
+
+# --------------------------------------------------------------------------------------------------------------------- dock
+
+
+def test_the_dock_s_chips_have_their_dots():
+    sizes = Sizes(1, 1)
+    items = [DockItem("grip"), DockItem("chip", "Bad", dot="bad"), DockItem("chip", "Off", dot="off"),
+             DockItem("chip", "Folded", dot="folded"), DockItem("chip", "On", dot="on")]
+    shapes = dock_shapes(items, sizes, measure, 0, 0)
+    dots = {b.text: next(s for s in b.drawn if isinstance(s, Dot)) for b in shapes if isinstance(b, Button) and b.text}
+    assert dots["Bad"].fill == look.tone("bad").colour.hex and dots["On"].fill == look.tone("good").colour.hex
+    assert dots["Off"].fill is None and dots["Off"].ring == look.colour("moss").hex
+    assert dots["Folded"].fill == look.colour("lichen").hex
+    assert dock_size(items, sizes, measure)[1] == sizes.item + 2 * sizes.dock_pad
+
+
+def test_a_chip_s_title_is_its_short_title_or_its_title_cut():
+    sizes = Sizes(1, 1)
+    assert layout.chip_label(sizes, measure, "Tracker", "Progression Tracker") == "Tracker"
+    cut = layout.chip_label(sizes, measure, None, "Progression Tracker")
+    assert cut.endswith("…") and measure(cut, sizes.font("label").size, face="system", weight=600) <= sizes.chip_title
+
+
+# ------------------------------------------------------------------------------------------------------------------ placement
+
+
+def _box(name, height, width=200, units=5, dragged=None):
+    return CardBox(name, width, lambda cap: height, units, dragged=dragged)
+
+
+def _band(top):
+    return KeepOut(Rect(0, top, PICTURE[0], PICTURE[1] - top), "status_bar")
+
+
+def test_the_dock_sits_beside_the_minimap_or_at_182_and_moves_past_what_it_meets():
+    """Criterion 8: x is minimap_right + 10 u when given, else 182 u; it moves right past a keep-out."""
+    sizes = Sizes(1, 1)
+    assert Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, None, [], None, 0).dock.rect.x == 182
+    assert Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, None, None, [], None, 0).dock.rect.x == 182
+    assert Layout().place(PICTURE, [_band(713)], Sizes(2, 1), (300, 52), None, 400, None, [], None, 0).dock.rect.x == 420
+    met = [_band(713), KeepOut(Rect(250, 0, 100, 50), "shop")]
+    placed = Layout().place(PICTURE, met, sizes, (300, 26), None, 172, None, [], None, 0).dock
+    assert placed.rect.x == 354 and not placed.dimmed
+    full = [_band(713), KeepOut(Rect(250, 0, 1200, 50), "shop")]
+    placed = Layout().place(PICTURE, full, sizes, (300, 26), None, 172, None, [], None, 0).dock
+    assert placed.rect.x == 182 and placed.dimmed
+
+
+def test_cards_avoid_the_keep_out_areas_and_one_another_and_start_new_columns():
+    sizes = Sizes(1, 1)
+    keep = [_band(713), KeepOut(Rect(0, 200, 300, 100), "inventory")]
+    cards = [_box("a", 100), _box("b", 100), _box("c", 200)]
+    placed = Layout().place(PICTURE, keep, sizes, (300, 26), None, 172, None, cards, None, 0)
+    a, b, c = (placed.cards[n].rect for n in "abc")
+    # c does not fit below b above the column's end (563), so it starts the next column, below the inventory it meets there
+    assert a == Rect(8, 308, 200, 100) and b.y == a.bottom + 8 and c == Rect(8 + 200 + 8, 308, 200, 200)
+    assert not any(r.meets(k.rect) for r in (a, b, c) for k in keep)
+
+
+def test_notices_go_under_the_dock_and_keep_clear_of_the_settings_window():
+    sizes = Sizes(1, 1)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, (250, 60), [], None, 0)
+    assert placed.notices.rect == Rect(182, 6 + 26 + 4, 250, 60)
+    window = Rect(182, 30, 300, 400)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, (250, 60), [], window, 0)
+    assert not placed.notices.rect.meets(window) and not placed.notices.dimmed
+    everywhere = Rect(0, 30, PICTURE[0], 700)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, (250, 60), [], everywhere, 0)
+    assert placed.notices.rect == Rect(182, 36, 250, 60) and placed.notices.dimmed
+
+
+def test_dragged_items_stay_where_they_were_put_and_are_dimmed_over_a_keep_out():
+    sizes = Sizes(1, 1)
+    keep = [_band(713), KeepOut(Rect(0, 0, 100, 100), "descriptions", dims=True)]
+    placed = Layout().place(PICTURE, keep, sizes, (300, 26), None, 172, None,
+                            [_box("a", 100, dragged=(500, 700)), _box("b", 100, dragged=(2000, 300)), _box("c", 50)], None, 0)
+    assert placed.cards["a"].rect.y == 668 and placed.cards["a"].dimmed  # moved inside the picture, over the band
+    assert placed.cards["b"].rect.x == PICTURE[0] - 200 and not placed.cards["b"].dimmed
+    met = Layout().place(PICTURE, [_band(713), KeepOut(Rect(0, 140, 100, 100), "descriptions", dims=True)], sizes, (300, 26), None, 172,
+                         None, [_box("c", 50)], None, 0).cards["c"]
+    assert met.rect.x == 8 and met.rect.y == 142 and met.dimmed  # the description dims a card, never moves it
+
+
+def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_seconds():
+    """Criterion 2: a card whose content grows and shrinks every view, pushing the next card between columns, moves it at most
+    once in 3 s."""
+    sizes = Sizes(1, 1)
+    keep = [_band(713)]  # the column runs from 142 to 713 - 150 = 563
+    room = Layout()
+    moves, last = [], None
+    for step in range(60):  # 6 seconds at 10 views a second
+        now = step * 0.1
+        tall = 300 if step % 2 else 100
+        placed = room.place(PICTURE, keep, sizes, (300, 26), None, 172, None,
+                            [CardBox("a", 200, lambda cap, t=tall: t, 5), _box("b", 200)], None, now)
+        x = placed.cards["b"].rect.x
+        if last is not None and x != last:
+            moves.append(now)
+        last = x
+    assert len(moves) <= 3 and all(later - earlier >= 3 - 1e-9 for earlier, later in zip(moves, moves[1:]))
+
+
+# ------------------------------------------------------------------------------------------------------------ shapes on the game
+
+
+def test_shapes_on_the_game():
+    """Criterion 11: an outline at scale 2 is a Box with thickness 2; a remembered one has dash 6; a chip label anchored
+    bottom-right at the picture's corner stays inside the picture; a plain label is a glass RoundedBox and a Text(backed=False)."""
+    sizes = Sizes(2, 1)
+    shapes = [read_shape(s) for s in (
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "good"},
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "remembered"},
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "bad", "thickness": 2},
+        {"shape": "line", "x1": 0, "y1": 0, "x2": 9, "y2": 9, "colour": "#123456"},
+        {"shape": "label", "x": 2732, "y": 1536, "text": "−8%", "tone": "good", "mark": "down", "style": "chip", "anchor": "bottom-right"},
+        {"shape": "label", "x": 10, "y": 10, "text": "plain", "tone": "warning"},
+        {"shape": "label", "x": 10, "y": 10, "text": "weak", "tone": "good", "strength": 0, "style": "chip"})]
+    found = game_shapes(shapes, sizes, (2732, 1536), measure)
+    assert found[0] == Box(1, 2, 3, 4, look.tone("good").colour.hex, 2, 0)
+    assert found[1].thickness == 2 and found[1].dash == 6 and found[2].thickness == 4
+    assert isinstance(found[3], Line) and found[3].colour == "#123456" and found[3].thickness == 2
+    chip_box, chip_text = found[4], found[5]
+    assert chip_box.x + chip_box.width <= 2732 and chip_box.y + chip_box.height <= 1536 and chip_text.text == "▼ −8%"
+    assert chip_box.border == look.colour("chip-ring").hex
+    plain_box, plain_text = found[6], found[7]
+    assert plain_box.fill == look.colour("glass").hex and not plain_text.backed and plain_text.text == "! plain"
+    weak_box, weak_text = found[8], found[9]
+    assert weak_box.fill == look.tone("neutral").fill.hex and weak_text.text == "weak"  # strength 0 is drawn neutral, unmarked
+
+
+def test_dimmed_shapes_carry_the_look_s_opacity_into_buttons():
+    shapes = layout.dimmed([Box(0, 0, 1, 1), Button(0, 0, 20, 20, "a", lambda: None, drawn=(Text(0, 0, "a"),)), RoundedBox(0, 0, 1, 1)])
+    assert shapes[0].opacity == look.DIMMED and shapes[1].drawn[0].opacity == look.DIMMED
+    assert shapes[2].opacity == look.DIMMED and shapes[2].border_opacity == look.DIMMED
