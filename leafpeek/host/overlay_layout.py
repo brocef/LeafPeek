@@ -1056,6 +1056,14 @@ class Layout:
             """Where a column at `x` ends: above the chat box allowance where it reaches over the chat box, else at the band."""
             return max(band - (CHAT * u if x < CHAT_WIDTH * u else 0), start + sizes.bar)
 
+        def next_x(last: _Column, w: float, obstacles: list[Rect]) -> float:
+            """Where the column after `last` starts: 8 u right of its widest card, or, when it holds none (the card it was opened
+            for did not fit), 8 u right of what kept that card out of it between the column's top and the band."""
+            if last.widest:
+                return last.x + last.widest + sizes.gap
+            meeting = [r.right for r in obstacles if r.x < last.x + w and last.x < r.right and r.bottom > COLUMN_TOP * u and r.y < band]
+            return max([last.x + w, *meeting]) + sizes.gap
+
         columns = [_Column(COLUMN_X * u)]
         current = 0
         for card in cards:
@@ -1067,12 +1075,7 @@ class Layout:
             k = current
             while True:
                 if k >= len(columns):
-                    last = columns[-1]
-                    if last.widest:  # 8 u right of the widest card in the last column
-                        x = last.x + last.widest + sizes.gap
-                    else:  # it holds none: 8 u right of what kept this card out of it, between the column's top and the band
-                        meeting = [r.right for r in obstacles if r.x < last.x + w and last.x < r.right and r.bottom > COLUMN_TOP * u and r.y < band]
-                        x = max([last.x + w, *meeting]) + sizes.gap
+                    x = next_x(columns[-1], w, obstacles)
                     if x + w > picture[0]:
                         break
                     columns.append(_Column(x))
@@ -1088,7 +1091,7 @@ class Layout:
                     if found is not None:
                         natural, went_back = (k, found), True
                         break
-            choice = self._hold(card.name, natural, current, columns, card, w, sizes, obstacles, end_of, picture, now)
+            choice = self._hold(card.name, natural, current, columns, card, w, sizes, obstacles, end_of, next_x, picture, now)
             if choice is None:  # no free place in the picture: its first slot, dimmed
                 start = self._start(columns[current], w, sizes, obstacles)
                 cursor = max(columns[current].cursor or start, start)
@@ -1109,8 +1112,8 @@ class Layout:
         return Placement(Placed(dock_rect, dock_dim), notices_placed, {c.name: placed_cards[c.name] for c in cards if c.name in placed_cards})
 
     def _hold(self, name: str, natural: tuple[int, tuple[Rect, int]] | None, current: int, columns: list[_Column], card: CardBox,
-              w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float], picture: tuple[float, float],
-              now: float) -> tuple[int, tuple[Rect, int]] | None:
+              w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float],
+              next_x: Callable[[_Column, float, list[Rect]], float], picture: tuple[float, float], now: float) -> tuple[int, tuple[Rect, int]] | None:
         """A card changes column at most once in 3 s, and goes back to an earlier one only after it has fitted there for 3 s."""
         held = self._columns.get(name)
         if natural is None:
@@ -1134,8 +1137,7 @@ class Layout:
             self._columns[name] = [k, now, None]
             return natural
         while column >= len(columns):  # an earlier column it is held in beyond those made: make it
-            last = columns[-1]
-            x = last.x + max(last.widest, w) + sizes.gap
+            x = next_x(columns[-1], w, obstacles)
             if x + w > picture[0]:
                 self._columns[name] = [k, now, None]
                 return natural

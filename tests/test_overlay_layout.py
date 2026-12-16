@@ -838,3 +838,14 @@ def test_the_worst_case_draws_in_under_10_ms_on_the_mac():
     seconds = worst_case_seconds(lambda text, size, *, face, weight: kept(text, size, face, weight))
     print(f"criterion 17: {seconds * 1000:.2f} ms")
     assert seconds < 0.010
+
+
+def test_rows_one_after_another_read_as_one_list_with_no_gap_between_parts():
+    """Implement decision: no part gap opens between consecutive rows (today's panels are all rows), but one does before a
+    part of another type."""
+    sizes = Sizes(1, 1)
+    three = card(rows(3, 10), sizes)
+    line = three.lines[0].height
+    assert card_height(three, sizes, layout.MOST_LINES, False) == pytest.approx(sizes.bar + sizes.body_top + sizes.body_bottom + 3 * line)
+    mixed = card([*rows(2, 10), {"type": "stat", "label": "Kills", "value": {"number": 3}}], sizes)
+    assert [l.starts for l in mixed.lines] == [True, False, True]
