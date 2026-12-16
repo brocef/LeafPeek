@@ -25,6 +25,8 @@ describe("drawing on a server", () => {
     ["progress", { type: "progress", label: "Level", fraction: 0.5, text: "50%" }, "50%"],
     ["notice", { type: "notice", tone: "bad", text: "Lost" }, "Lost"],
     ["section", { type: "section", title: "More", parts: [{ type: "row", pieces: [{ text: "inside" }] }] }, "inside"],
+    ["chips", { type: "chips", choices: [{ id: "a", text: "All", count: 3 }], chosen: "a" }, "aria-pressed=\"true\""],
+    ["input", { type: "input", id: "q", button: "Search", value: "Hat" }, "value=\"Hat\""],
   ];
   for (const [type, part, shown] of parts) {
     it(`draws a ${type}`, () => {

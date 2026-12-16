@@ -67,3 +67,17 @@
   color: inherit; font: inherit; font-weight: var(--type-title-weight); cursor: pointer; }
 .lp-chevron { color: var(--lichen); }
 .lp-section-body { display: grid; gap: var(--s4); }
+
+/* Chips and the input. */
+.lp-chips { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.lp-choice { display: inline-flex; align-items: center; gap: var(--s3); padding: var(--s1) var(--s4); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-chip); background: transparent; color: var(--lichen); font: inherit; cursor: pointer; }
+.lp-choice.lp-chosen { background: var(--understory); border-color: var(--lantern); color: var(--vellum); }
+.lp-choice:disabled { opacity: var(--dimmed); cursor: default; }
+.lp-count { color: var(--moss); font-size: var(--type-small-size); }
+.lp-check { color: var(--lantern); font-weight: 700; }
+.lp-input { display: flex; gap: var(--s3); }
+.lp-input input { flex: 1; min-width: 0; padding: var(--s2) var(--s4); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
+  background: var(--loam); color: var(--vellum); font: inherit; }
+.lp-input input::placeholder { color: var(--moss); }
+.lp-input input:disabled { opacity: var(--dimmed); }

@@ -4,7 +4,9 @@
 // second, and a button drawn again in the same place is the same element.
 import type { ReactNode } from "react";
 import type { ReadPart } from "../read/types.js";
+import { Chips } from "./Chips.js";
 import { PartsContext, type Send } from "./context.js";
+import { Input } from "./Input.js";
 import { Notice } from "./Notice.js";
 import { Pairs } from "./Pairs.js";
 import { Progress } from "./Progress.js";
@@ -20,6 +22,8 @@ const DRAWN: Partial<Record<ReadPart["type"], (part: any) => ReactNode>> = {
   progress: (part) => <Progress part={part} />,
   notice: (part) => <Notice part={part} />,
   section: (part) => <Section part={part} />,
+  chips: (part) => <Chips part={part} />,
+  input: (part) => <Input part={part} />,
 };
 
 /** A part's key: its place, its type and its id. */
