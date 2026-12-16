@@ -500,8 +500,10 @@ def test_a_wide_card_never_takes_a_column_too_narrow_for_it_at_the_picture_s_rig
 
 
 def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_seconds():
-    """Criterion 2: a card whose content grows and shrinks every view, pushing the next card between columns, moves it at most
-    once in 3 s."""
+    """Criterion 2: a card whose content grows and shrinks every view, pushing the next card between columns, does not move it
+    back and forth. The column hold makes a card wait until 3 s after its last move before it goes back to an earlier column,
+    but lets it move on at once when it no longer fits; here the neighbour's held height stays tall after the first move, so
+    the card never fits back and moves at most once in 3 s."""
     sizes = Sizes(1, 1)
     keep = [_band(713)]  # the column runs from 142 to 713 - 150 = 563
     room = Layout()
@@ -593,7 +595,9 @@ def test_a_card_whose_room_shrinks_at_the_column_s_end_gets_shorter_in_place():
     """Card "a" above card "b" grows from 60 to 250 at 1 s. "b" (14 lines, 310 tall) no longer fits at the height it had, but
     its 4 lines do, below "a" and before the column's end at 563: it shows the 6 lines that fit at once, drawn 150 tall (not
     its held 310, past the column's end), and stays open. Review round 2 of the layout item had it fold for 3 s first; the mid-
-    column line cap item's code review round 1 made the column's end follow the same rule as the room above an area."""
+    column line cap item's code review round 1 made the column's end follow the same rule as the room above an area. Its held
+    height is cut back to the room's end (163 from 400 to 563) until it shrinks to the 150 it needs, 3 s later (code review
+    round 2)."""
     def cards(now):
         return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5), _fourteen()]
 
@@ -603,7 +607,41 @@ def test_a_card_whose_room_shrinks_at_the_column_s_end_gets_shorter_in_place():
     drawn = {now: room.place(NARROW, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, cards(now), None, now).cards["b"].rect
              for now in _tenths(6)}
     assert drawn[0.5] == Rect(8, 210, 200, 310)
-    assert {rect for now, rect in drawn.items() if now >= 1} == {Rect(8, 400, 200, 150)}, drawn  # its held 310 never drawn
+    assert {rect for now, rect in drawn.items() if 1 <= now < 4} == {Rect(8, 400, 200, 163)}, drawn  # its held 310 never drawn
+    assert {rect for now, rect in drawn.items() if now >= 4} == {Rect(8, 400, 200, 150)}, drawn
+
+
+def test_a_card_cut_back_at_the_column_s_end_keeps_a_steady_height_while_its_lines_change():
+    """Code review round 2 of the mid-column line cap item: as above, but the lines of "b" are 20 or 26 tall on alternate
+    pictures. Cut back to its height now, it was drawn 150 and 160 by turns for 3 s; cut back to the room's end, it stays 163
+    until its held height shrinks at 4 s."""
+    def cards(now):
+        line = 26 if round(now * 10) % 2 else 20
+        return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5),
+                CardBox("b", 200, lambda cap, line=line: 30 + line * cap, 14)]
+
+    room = Layout()
+    drawn = {now: room.place(NARROW, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, cards(now), None, now).cards["b"].rect
+             for now in _tenths(6)}
+    assert {rect for now, rect in drawn.items() if 1 <= now < 4} == {Rect(8, 400, 200, 163)}, drawn
+    assert all(rect.bottom <= 563 + 1e-6 for now, rect in drawn.items() if now >= 1), drawn
+
+
+def test_an_open_n_more_card_keeps_its_held_height_past_the_column_s_end():
+    """Code review round 2 of the mid-column line cap item: a card of 28 lines with "N more" open, alone in the column, shows
+    its lines down to the band, past the column's end at 563. One of its lines wraps on every other picture. Its held height
+    must not be cut back at the column's end, or it follows its height now on every picture: over 4 s it changes height once."""
+    room, heights = Layout(), []
+    for step in range(41):
+        now = step / 10
+        wrap = 16 if step % 2 else 0
+        shut = lambda cap, wrap=wrap: 30 + 16 * min(cap, 28) + (wrap if cap >= 2 else 0) + (20 if cap < 28 else 0)
+        shown = lambda cap, wrap=wrap: 30 + 16 * min(cap, 28) + (wrap if cap >= 2 else 0) + 20
+        card = CardBox("c", 200, shut, 28, more_open=True, open_height=shown)
+        placed = room.place(NARROW, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [card], None, now).cards["c"]
+        assert placed.opened and placed.rect.bottom > 563, (now, placed)
+        heights.append(placed.rect.height)
+    assert sum(1 for earlier, later in zip(heights, heights[1:]) if later != earlier) <= 1, heights
 
 
 def _blocked(*spans, bottom=480):

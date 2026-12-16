@@ -6,6 +6,9 @@ Parent: the overlay redesign. Found in review round 2 of the new overlay layout 
 Revised after this item's spec review round 1 (comments/, 2026-12-16): every finding accepted.
 Revised again after code review round 1 (review/round-1.md): the column's end follows the same rule as the room above an
 area, and the column hold never keeps a card past its column's end; criteria 14 to 16 added.
+Revised again after code review round 2 (review/round-2.md): a closed card's held height is cut back to the room's end, not
+to its height now, and a card with "N more" open is not cut back at the column's end; criterion 14 changed, criterion 17
+added.
 
 ## Capability changes
 
@@ -136,10 +139,16 @@ of the chat box: the band is something the card meets, so the room above it appl
 - **Where nothing is in the way**, the card's room ends at the column's end. Whether it fits there is judged by its held
   fewest-lines height, and how many lines it shows by their heights now, exactly as above an area. When the room at the
   column's end shrinks, the card gets shorter in place, down to its fewest lines, and folds only when fewer than those fit.
-- **A held height never carries a card past its column's end**, as it never carries it onto what lies below: it is cut back
-  to the card's height now.
+- **A held height never carries a closed card past its column's end**, as it never carries it onto what lies below. At the
+  column's end it is cut back to the room's end (code review round 2), not to the card's height now, so the card keeps a
+  steady height there while its lines' heights change from picture to picture; cut back to its height now, it would follow
+  them on every picture for 3 s. Where it meets what lies below, it is still cut back to its height now, as on `main`.
+- **A card with "N more" open is not cut back at the column's end** (code review round 2). It shows its lines down to the
+  band, past the column's end, on purpose; only what lies below it (the band included) limits its held height. Cut back at
+  the column's end, its height followed its height now on every picture for as long as "N more" stayed open.
 - Checked with card "a" growing from 60 to 250 at 1 s above the 14-line card "b" in a 300 x 768 view: "b" stays at y 400
-  and shows 6 lines at once, drawn 150 tall, where it folded at 1.0 s and opened at 6 lines at 4.2 s before. The test that
+  and shows 6 lines at once, drawn 163 tall (to the column's end at 563) until its held height shrinks at 4.0 s and 150
+  after, where it folded at 1.0 s and opened at 6 lines at 4.2 s before. The test that
   pinned the fold (`test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines`) now pins this
   (`test_a_card_whose_room_shrinks_at_the_column_s_end_gets_shorter_in_place`).
 
@@ -223,13 +232,18 @@ tall at 4 lines.
 13. **Everything else holds.** `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits 0, `tcw validate`
     reports no errors.
 14. **The column's end shortens a card in place** (code review round 1). Card "a" grows from 60 to 250 at 1 s above the
-    14-line card "b" in the 300 x 768 picture: "b" changes exactly at 0 s (14 lines) and 1.0 s (6 lines), and from 1 s is
-    drawn at (8, 400), 150 tall, never folded.
+    14-line card "b" in the 300 x 768 picture: "b" changes exactly at 0 s (14 lines) and 1.0 s (6 lines), and is drawn at
+    (8, 400), never folded: 163 tall (cut back to the column's end at 563) from 1.0 s to 4.0 s, 150 tall after (code review
+    round 2). With its lines 20 or 26 tall on alternate pictures, it is drawn 163 tall at every picture from 1.0 s to 4.0 s,
+    never past 563.
 15. **The column hold never keeps a card past its column's end** (code review round 1). In a 600 x 768 picture, "a" 198
     tall and the 14-line "b"; from 0.5 s an area at (0, 360, 180 x 135) and a shop from x 300, 382 down to the band. "b" is
     never drawn with its bottom past 563, never folded, dimmed or on an area, and moves once, at 0.5 s, to (216, 142).
 16. **The 8 u gap above what a card meets** (code review round 1). An area from 316 to the band in the 300 x 768 picture:
     the 14-line card is placed at (8, 142) with 6 lines, 150 tall (7 lines would end at 312, past 308).
+17. **An open "N more" keeps its held height past the column's end** (code review round 2). A 28-line card with "N more" open,
+    alone in the 300 x 768 picture's column, reaches past 563 toward the band; with one line wrapping on every other picture,
+    its height changes at most once in 4 s.
 
 ## Risks
 

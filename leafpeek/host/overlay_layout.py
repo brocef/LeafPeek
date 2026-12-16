@@ -24,7 +24,9 @@ Measure = Callable[..., float]  # measure(text, size, *, face, weight): a width 
 
 # Times, in seconds (spec "Steady places" and "Cards")
 SETTLE = 0.5  # an area moves things only once it has been in the view this long
-HOLD = 3.0  # a settled area that is gone or replaced is still kept clear this long; sizes shrink after this long; columns change at most this often
+# A settled area that is gone or replaced is still kept clear this long; sizes shrink after this long; a card goes back to an
+# earlier column only this long after its last move (it moves on to a later one at once).
+HOLD = 3.0
 SAME = 2  # a rectangle that moved by this many pixels or fewer is the same area
 DESCRIPTIONS = "descriptions"  # the reader of the description under the mouse: the only area that dims rather than moves things
 
@@ -1127,9 +1129,15 @@ class Layout:
                 continue
             k, (rect, cap, opened) = choice
             h = self._keep_height(_held_key(box), (box.opened_height if opened else box.height)(cap), now)
-            if h > rect.height and (_first(replace(rect, height=h), obstacles) is not None
-                                    or rect.y + h > self._end(columns[k], w, sizes, obstacles, end_of)):
-                h = rect.height  # a held height never carries a card onto what lies below it, nor past its column's end
+            if h > rect.height and not opened:
+                # A closed card's held height never carries it past its column's end: it is cut back to the room's end, so its
+                # height stays steady there while its lines' heights change. A card with "N more" open reaches past the column's
+                # end on purpose (down to the band), so only what lies below it limits its held height.
+                end = self._end(columns[k], w, sizes, obstacles, end_of)
+                if rect.y + h > end:
+                    h = max(rect.height, end - rect.y)
+            if h > rect.height and _first(replace(rect, height=h), obstacles) is not None:
+                h = rect.height  # a held height never carries a card onto what lies below it
             rect = inside(replace(rect, height=h), picture)
             # never drawn at full strength where it meets something (the place found always lies clear; this is the safety net)
             placed_cards[card.name] = Placed(rect, dimmed_by(rect, False) or _first(rect, obstacles) is not None, cap, for_room, opened)
