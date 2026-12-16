@@ -1,12 +1,12 @@
 "use client";
 // A line chart in SVG, with no chart library: lines and dots in their tones, the band shaded, references as lines, ranges as
-// buttons (choosing one sends nothing, and the choice is kept across views), points beyond `clip` at the edge with ▲ or ▼, a
-// legend with each series' mark, and the nearest point's time and value on hover and on keyboard focus.
+// buttons (choosing one sends nothing, and the choice is kept across views), points and references beyond `clip` at the edge
+// with ▲ or ▼, a legend with each series' mark, and the nearest point's time and value on hover and on keyboard focus.
 import { useContext, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { clockText, numberText, priceText } from "../read/formats.js";
 import type { ReadChart } from "../read/types.js";
-import { inTimeOrder, inWindow, nearest, placePoints, scale, stepped, windowOf, type Placed } from "./chart-geometry.js";
+import { beyondClip, clippedValue, inTimeOrder, inWindow, nearest, placePoints, scale, stepped, windowOf, type Placed } from "./chart-geometry.js";
 import { markOf, toneClasses } from "./tone.js";
 
 const WIDTH = 600;
@@ -67,12 +67,18 @@ export function Chart({ part }: { part: ReadChart }) {
           onKeyDown={keys} onFocus={() => setActive((now) => now ?? ordered.length - 1)} onBlur={() => setActive(null)}
           onPointerMove={pointer} onPointerLeave={() => setActive(null)}>
           {bandPath && <path className="lp-chart-band" d={bandPath}><title>{part.band?.name}</title></path>}
-          {part.references.map((r, place) => (
-            <g key={`r${place}`} className={`lp-chart-reference ${toneClasses(r.tone)}`}>
-              <line x1={BOX.left} x2={BOX.right} y1={y(r.value)} y2={y(r.value)} />
-              <text x={BOX.right} y={y(r.value) - 3} textAnchor="end">{r.name}</text>
-            </g>
-          ))}
+          {part.references.map((r, place) => {
+            const at = y(clippedValue(r.value, part.clip, values));
+            const beyond = beyondClip(r.value, part.clip);
+            const arrow = beyond === "above" ? " ▲" : beyond === "below" ? " ▼" : "";
+            return (
+              <g key={`r${place}`} className={`lp-chart-reference ${toneClasses(r.tone)}`}>
+                <title>{`${r.name}: ${figure(r.value)}`}</title>
+                <line x1={BOX.left} x2={BOX.right} y1={at} y2={at} />
+                <text x={BOX.right} y={at - 3} textAnchor="end">{r.name}{arrow}</text>
+              </g>
+            );
+          })}
           {part.series.map((s, series) => {
             const points = placed.filter((p) => p.series === series);
             const mark = markOf(look, s.tone, s.mark);

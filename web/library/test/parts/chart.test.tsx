@@ -49,6 +49,22 @@ describe("chart", () => {
     expect(clipped.parentElement?.querySelector("title")?.textContent).toBe(`Asked: ${clockText(latest - 300)}, 5.00M`);
   });
 
+  it("draws a reference line beyond clip at the edge, with ▲ or ▼ by its name and its true value on hover", () => {
+    const latest = 100 * HOUR;
+    const [chart] = view(latest);
+    const { container } = draw([{ ...chart, clip: { low: 800000, high: 2000000 },
+      references: [{ name: "Shop", value: 9000000, tone: "bad" }, { name: "Floor", value: 100000 }, { name: "Usual", value: 1000000 }] }]);
+    const [shop, floor, usual] = [...container.querySelectorAll(".lp-chart-reference")];
+    expect(shop.querySelector("line")?.getAttribute("y1")).toBe("12");
+    expect(shop.querySelector("text")?.textContent).toBe("Shop ▲");
+    expect(shop.querySelector("title")?.textContent).toBe("Shop: 9.00M");
+    expect(floor.querySelector("line")?.getAttribute("y1")).toBe("188");
+    expect(floor.querySelector("text")?.textContent).toBe("Floor ▼");
+    const y = Number(usual.querySelector("line")?.getAttribute("y1"));
+    expect(y > 12 && y < 188).toBe(true);
+    expect(usual.querySelector("text")?.textContent).toBe("Usual");
+  });
+
   it("shows the latest point on keyboard focus, and Left and Right step through the points in time order", () => {
     const latest = 100 * HOUR;
     const { container } = draw(view(latest));

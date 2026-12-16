@@ -54,9 +54,20 @@ export function earlierOffset(offset: number, pageSize: number): number {
   return Math.max(0, offset - pageSize);
 }
 
-/** The offset Later sends: on one page. */
-export function laterOffset(offset: number, pageSize: number): number {
-  return offset + pageSize;
+/** The offset Later sends: just after the last row shown. On a full page that is one page on; after a page shorter than the
+ * largest seen (the plugin's total or page shrank), it is the first row not yet shown, never one past the total. */
+export function laterOffset(offset: number, shown: number): number {
+  return offset + shown;
+}
+
+/** Whether Later can ask for more: rows were sent, and the last shown is before the total. */
+export function hasLater(offset: number, shown: number, total: number): boolean {
+  return shown > 0 && offset + shown < total;
+}
+
+/** The sort the player chose, while the table still has its column; else the sort the plugin sent. */
+export function usableSort(chosen: Sort | null, sent: Sort | null, columns: number): Sort | null {
+  return chosen !== null && chosen.column < columns ? chosen : sent;
 }
 
 /** The page size: the most rows the table has been sent with since it was first drawn, so a short last page does not

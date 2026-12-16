@@ -41,11 +41,12 @@ describe("the pager", () => {
     expect(pagerText(0, 0, 0)).toBe("0 of 0");
   });
 
-  it("steps by the largest page seen, never below 0", () => {
+  it("steps Earlier by the largest page seen, never below 0, and Later to just after the last row shown", () => {
     const size = pageSize(pageSize(0, 50), 40);
     expect(size).toBe(50);
     expect(earlierOffset(1200, size)).toBe(1150);
-    expect(laterOffset(50, size)).toBe(100);
+    expect(laterOffset(50, 50)).toBe(100);
+    expect(laterOffset(0, 10)).toBe(10);
     expect(earlierOffset(30, size)).toBe(0);
   });
 });

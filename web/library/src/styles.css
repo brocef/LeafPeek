@@ -76,6 +76,9 @@
 .lp-choice:disabled { opacity: var(--dimmed); cursor: default; }
 .lp-count { color: var(--moss); font-size: var(--type-small-size); }
 .lp-check { color: var(--lantern); font-weight: 700; }
+/* A toned group of chips: every chip's text and edge take the group's tone, so its colour is not hidden by the chips' own. */
+.lp-chips:not(.lp-tone-neutral) .lp-choice { color: inherit; border-color: currentColor; }
+.lp-chips:not(.lp-tone-neutral) .lp-check { color: inherit; }
 .lp-input { display: flex; gap: var(--s3); }
 .lp-input input { flex: 1; min-width: 0; padding: var(--s2) var(--s4); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
   background: var(--loam); color: var(--vellum); font: inherit; }
@@ -96,6 +99,7 @@
 .lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
 .lp-empty { color: var(--lichen); padding: var(--s4); }
 .lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
+.lp-row-mark { margin-right: var(--s2); }
 .lp-pager-text { color: var(--lichen); margin-right: auto; }
 
 /* Charts. Each series takes its tone's colour through currentColor. */

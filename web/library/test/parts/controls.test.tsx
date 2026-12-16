@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { draw, recorder } from "../helpers.js";
+import { draw, recorder, toneColour, withStyles } from "../helpers.js";
 
 const CHIPS = { type: "chips", chosen: "hats", choices: [{ id: "all", text: "All", count: 1240 }, { id: "hats", text: "Hats", count: 31 }] };
 const INPUT = { type: "input", id: "search", button: "Search", placeholder: "Item name", value: "" };
@@ -22,6 +22,19 @@ describe("chips", () => {
     const other = screen.getByRole("button", { name: /All/ });
     expect(other.getAttribute("aria-pressed")).toBe("false");
     expect(other.textContent).toBe("All1,240");
+  });
+
+  it("draws every chip of a toned group in the group's tone, after the group's mark", () => {
+    withStyles();
+    const { container } = draw([{ ...CHIPS, tone: "good" }, CHIPS]);
+    const [toned, plain] = [...container.querySelectorAll(".lp-chips")] as HTMLElement[];
+    expect(toned.querySelector(".lp-mark")?.textContent).toBe("✓");
+    for (const chip of toned.querySelectorAll(".lp-choice")) {
+      expect(getComputedStyle(chip).color).toBe(toneColour("good"));
+      expect(getComputedStyle(chip).borderTopColor).toBe(toneColour("good"));
+    }
+    expect(plain.querySelector(".lp-mark")).toBeNull();
+    expect(getComputedStyle(plain.querySelector(".lp-choice:not(.lp-chosen)")!).color).toBe(toneColour("lichen"));
   });
 });
 

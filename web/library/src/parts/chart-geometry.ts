@@ -52,6 +52,17 @@ export function valueSpan(values: number[], clip: ReadChart["clip"]): { low: num
   return { low, high };
 }
 
+/** Which edge of the clip a value is beyond, or null when it is inside it (or there is no clip). */
+export function beyondClip(value: number, clip: ReadChart["clip"]): "above" | "below" | null {
+  return clip?.high != null && value > clip.high ? "above" : clip?.low != null && value < clip.low ? "below" : null;
+}
+
+/** Where a value is drawn on the value axis: itself, or the edge of the span it passed when it is beyond the clip. */
+export function clippedValue(value: number, clip: ReadChart["clip"], values: { low: number; high: number }): number {
+  const beyond = beyondClip(value, clip);
+  return beyond === "above" ? values.high : beyond === "below" ? values.low : value;
+}
+
 /** Every point of every series in the window, placed in the box; a point beyond the clip sits at the edge it passed. */
 export function placePoints(chart: ReadChart, window: { start: number; end: number }, box: Box): {
   placed: Placed[]; times: { low: number; high: number }; values: { low: number; high: number };
@@ -63,9 +74,8 @@ export function placePoints(chart: ReadChart, window: { start: number; end: numb
   const values = valueSpan([...shown.flat().map(([, v]) => v), ...chart.references.map((r) => r.value),
     ...band.flatMap(([, low, high]) => [low, high])], chart.clip);
   const placed: Placed[] = shown.flatMap((points, series) => points.map(([time, value]) => {
-    const clipped = chart.clip?.high != null && value > chart.clip.high ? "above"
-      : chart.clip?.low != null && value < chart.clip.low ? "below" : null;
-    const drawnAt = clipped === "above" ? values.high : clipped === "below" ? values.low : value;
+    const clipped = beyondClip(value, chart.clip);
+    const drawnAt = clippedValue(value, chart.clip, values);
     return {
       series, time, value, clipped,
       x: scale(time, times.low, times.high, box.left, box.right),

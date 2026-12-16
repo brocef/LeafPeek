@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { draw } from "../helpers.js";
+import { draw, toneColour, withStyles } from "../helpers.js";
 
 describe("pairs, stat, progress, notice and section", () => {
   it("draws pairs as labels and their values", () => {
@@ -27,6 +27,33 @@ describe("pairs, stat, progress, notice and section", () => {
     expect((known.querySelector(".lp-progress-fill") as HTMLElement).style.width).toBe("25%");
     expect(unknown.textContent).toBe("To level 32Not known");
     expect((unknown.querySelector(".lp-progress-fill") as HTMLElement).style.width).toBe("0%");
+  });
+
+  it("draws a stat in its own tone and mark when its value's tone is neutral, and in the value's tone otherwise", () => {
+    withStyles();
+    const { container } = draw([
+      { type: "stat", label: "Kills", value: { number: 12 }, tone: "good" },
+      { type: "stat", label: "Deaths", value: { number: 3, tone: "bad" }, tone: "good" },
+      { type: "stat", label: "Maps", value: { number: 4, mark: "none" }, tone: "warning" },
+    ]);
+    const [kills, deaths, maps] = [...container.querySelectorAll(".lp-stat-figure")] as HTMLElement[];
+    expect(kills.textContent).toBe("✓12");
+    expect(getComputedStyle(kills.querySelector(".lp-figure")!).color).toBe(toneColour("good"));
+    expect(deaths.textContent).toBe("✕3");
+    expect(getComputedStyle(deaths.querySelector(".lp-figure")!).color).toBe(toneColour("bad"));
+    expect(maps.textContent).toBe("4");
+    expect(getComputedStyle(maps.querySelector(".lp-figure")!).color).toBe(toneColour("warning"));
+  });
+
+  it("draws toned progress with its tone's mark beside the label", () => {
+    const { container } = draw([
+      { type: "progress", label: "Potions", fraction: 0.1, text: "10%", tone: "warning" },
+      { type: "progress", label: "To level 31", fraction: 0.25, text: "25%" },
+    ]);
+    const [warning, plain] = [...container.querySelectorAll(".lp-progress")] as HTMLElement[];
+    expect(warning.className).toContain("lp-tone-warning");
+    expect(warning.querySelector(".lp-progress-head")?.textContent).toBe("!Potions10%");
+    expect(plain.querySelector(".lp-progress-head")?.textContent).toBe("To level 3125%");
   });
 
   it("draws a notice with its tone's mark", () => {

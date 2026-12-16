@@ -17,6 +17,25 @@ export function realLook(): Look {
   return readLook(JSON.parse(readFileSync(join(REPOSITORY, "leafpeek", "look", "look.json"), "utf-8")));
 }
 
+/** Puts look.css and styles.css into the test's document, so getComputedStyle gives the colours a browser would (jsdom
+ * resolves var(), inherit and currentColor). test/setup.ts takes them out after each test. */
+export function withStyles(): void {
+  for (const file of [join(REPOSITORY, "web", "library", "look", "look.css"), join(REPOSITORY, "web", "library", "src", "styles.css")]) {
+    const style = document.createElement("style");
+    style.dataset.lpTest = "";
+    style.textContent = readFileSync(file, "utf-8");
+    document.head.append(style);
+  }
+}
+
+/** A tone's colour as getComputedStyle writes it, from look.css. */
+export function toneColour(tone: string): string {
+  const css = readFileSync(join(REPOSITORY, "web", "library", "look", "look.css"), "utf-8");
+  const hex = new RegExp(`--${tone}: #([0-9A-Fa-f]{6});`).exec(css)![1];
+  const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 /** A shared case of tests/ui_parts/display.json, by its name. */
 export function displayCase(name: string): { plugin: any; read: any } {
   const cases = JSON.parse(readFileSync(join(REPOSITORY, "tests", "ui_parts", "display.json"), "utf-8")).cases;

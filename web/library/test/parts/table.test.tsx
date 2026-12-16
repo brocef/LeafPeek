@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { draw, recorder } from "../helpers.js";
+import { draw, recorder, toneColour, withStyles } from "../helpers.js";
 
 const rowsOf = (count: number, from: number) => Array.from({ length: count }, (_, i) => ({ cells: [`Item ${from + i}`, { price: (from + i) * 100 }] }));
 const paged = (offset: number, count: number) => ({
@@ -34,6 +34,26 @@ describe("a paged table", () => {
     drawn.again([paged(0, 50)]);
     expect((screen.getByRole("button", { name: "Earlier" }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("never asks Later for an offset past the total after the total shrinks", () => {
+    const send = recorder();
+    const drawn = draw([paged(0, 50)], { send });
+    drawn.again([{ ...paged(0, 10), total: 20 }]);
+    expect(screen.getByText("1–10 of 20")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "page", plugin: "kill_counter", id: "market", offset: 10 });
+    fireEvent.click(screen.getByRole("button", { name: "Earlier" }));
+    expect((screen.getByRole("button", { name: "Earlier" }) as HTMLButtonElement).disabled).toBe(true);
+    drawn.again([{ ...paged(10, 10), total: 20 }]);
+    fireEvent.click(screen.getByRole("button", { name: "Earlier" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "page", plugin: "kill_counter", id: "market", offset: 0 });
+  });
+
+  it("disables Later when a page arrives with no rows", () => {
+    draw([{ ...paged(0, 0), total: 5 }], { send: recorder() });
+    expect(screen.getByText("0 of 5")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Later" }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe("an unpaged table", () => {
@@ -58,6 +78,16 @@ describe("an unpaged table", () => {
   it("starts in the order its sort gives", () => {
     const drawn = draw([{ ...view([0, 1, 2, 3])[0], sort: { column: 1, descending: true } }]);
     expect(texts(drawn.container)).toEqual(["Mushroom", "Snail", "Slime", "Stump"]);
+  });
+
+  it("drops a chosen sort whose column the next view no longer has, instead of failing", () => {
+    const three = (rows: string[][]) => [{ type: "table", columns: ["A", "B", "C"].slice(0, rows[0].length), rows: rows.map((cells) => ({ cells })) }];
+    const drawn = draw(three([["x", "1", "b"], ["y", "2", "a"]]));
+    fireEvent.click(screen.getByRole("button", { name: "C" }));
+    expect(texts(drawn.container)).toEqual(["y", "x"]);
+    drawn.again(three([["x", "1"], ["y", "2"]]));
+    expect(texts(drawn.container)).toEqual(["x", "y"]);
+    expect(screen.getAllByRole("columnheader").map((th) => th.getAttribute("aria-sort"))).toEqual([null, null]);
   });
 
   it("shows its title, its columns, and empty when it has no rows", () => {
@@ -109,5 +139,23 @@ describe("table rows", () => {
     expect(glove.hasAttribute("tabindex")).toBe(false);
     fireEvent.click(screen.getByText("Hat").closest("tr") as HTMLElement);
     expect(screen.getByText("Dropped by Snails")).toBeTruthy();
+  });
+});
+
+describe("a toned table row", () => {
+  it("draws its cells in the row's tone with the tone's mark once, unless a cell has a tone of its own", () => {
+    withStyles();
+    const { container } = draw([{ type: "table", columns: ["Item", "Price", "Change"], rows: [
+      { cells: ["Hat", { price: 1200 }, { text: "up", tone: "good" }], tone: "bad" },
+      { cells: ["Glove", { price: 900 }, "same"] },
+    ] }]);
+    const [bad, plain] = [...container.querySelectorAll("tbody tr")] as HTMLElement[];
+    const cells = [...bad.querySelectorAll("td")];
+    expect(getComputedStyle(cells[0].querySelector(".lp-figure")!).color).toBe(toneColour("bad"));
+    expect(getComputedStyle(cells[1].querySelector(".lp-figure")!).color).toBe(toneColour("bad"));
+    expect(getComputedStyle(cells[2].querySelector(".lp-figure")!).color).toBe(toneColour("good"));
+    expect(bad.textContent).toBe("✕Hat1.20K✓up");
+    expect(getComputedStyle(plain.querySelector(".lp-figure")!).color).toBe(toneColour("neutral"));
+    expect(plain.textContent).toBe("Glove900same");
   });
 });

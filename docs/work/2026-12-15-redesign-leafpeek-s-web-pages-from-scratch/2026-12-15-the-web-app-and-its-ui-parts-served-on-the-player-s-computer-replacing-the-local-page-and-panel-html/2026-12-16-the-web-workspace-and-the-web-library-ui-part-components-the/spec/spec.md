@@ -221,10 +221,11 @@ tables, the chart, chips and the search field.
   keep the order sent. The sort is kept across views.
 - **A paged table** (`id`, `total`, `offset`) is never re-sorted; `sort` marks its column with ▲ or ▼ and the headers are not
   buttons. The pager shows "51–100 of 1,240" (`offset + 1`, `offset` plus the rows sent, `total`, each with thousands
-  separators). Later sends `{"type": "page", "plugin", "id", "offset"}` with `offset` plus the page size; Earlier, with
-  `offset` minus the page size, and never below 0. The **page size** is the most rows this table (by `id`) has been sent
-  with since it was first drawn, so a short last page does not shorten Earlier's step. Earlier is disabled at offset 0, Later
-  when `offset` plus the rows sent reaches `total`.
+  separators). Later sends `{"type": "page", "plugin", "id", "offset"}` with `offset` plus the rows sent (one page on, for
+  a full page; never past `total` when the total or the page shrinks; changed in implement round 2, answering review round 1);
+  Earlier, with `offset` minus the page size, and never below 0. The **page size** is the most rows this table (by `id`) has
+  been sent with since it was first drawn, so a short last page does not shorten Earlier's step. Earlier is disabled at offset
+  0, Later when no rows were sent or `offset` plus the rows sent reaches `total`.
 
 ### Charts
 
