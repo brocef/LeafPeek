@@ -1,0 +1,8 @@
+tcw-version: 4.4.0
+title: 'The web workspace and the web library: UI part components, the lenient reader
+  and formats in TypeScript, and the Connection seam'
+stage: request
+priority: medium
+effort: high
+complexity: high
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html
