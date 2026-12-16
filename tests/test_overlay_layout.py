@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import xml.etree.ElementTree as ElementTree
 
 import pytest
@@ -14,6 +15,7 @@ from leafpeek.host.overlay_layout import (Card, CardBox, Cards, DockItem, KeepOu
                                           notice_block, notice_shapes)
 from leafpeek.host.ui_parts import check_panel, read_part, read_shape
 from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, Text
+from test_win_overlay_logic import made  # noqa: F401  (the Windows canvas on fake GDI, a fixture)
 
 PICTURE = (1366, 768)
 
@@ -280,31 +282,54 @@ def test_the_30_plugin_buttons_are_shared_in_card_order():
     assert used == 0 and any(isinstance(s, Button) and "more" in s.text for s in capped)
 
 
-def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
-    """Criteria 6 and 13: at text sizes 0.6 to 2.5, every button is at least the measure of its text plus its padding, at least
-    20 u by 20 u, and every text lies inside its button."""
+def widths_hold(measure):
+    """Criteria 6 and 13 with a given measure: at text sizes 0.6 to 2.5, every button is at least the measure of its text plus its
+    padding, at least 20 u by 20 u, and every text lies inside its button and its card; a 200-letter title is cut with "…"."""
     for scale in (1, 2):
         for text_size in (0.6, 1, 1.5, 2.5):
             sizes = Sizes(scale, text_size)
-            made = card([{"type": "row", "pieces": [{"button": "Go", "id": "go"}, {"text": "and more"}]},
-                         {"type": "table", "columns": ["A"], "rows": [{"cells": ["a row"], "id": "r"}]}, *rows(20)],
-                        sizes, title="x" * 200)
-            shapes, _ = drawn(made, sizes)
+            parts = [{"type": "row", "pieces": [{"button": "Go", "id": "go"}, {"text": "and more"}]},
+                     {"type": "table", "columns": ["A"], "rows": [{"cells": ["a row"], "id": "r"}]}, *rows(20)]
+            converted = [check_panel([p])[0] for p in parts]
+            made = make_card("one", "x" * 200, [read_part(p) for p in converted], Cards(sizes, measure, 1_000_000), click)
+            height = card_height(made, sizes, layout.MOST_LINES, False)
+            card_drawn, _ = card_shapes(made, sizes, measure, Rect(8, 142, made.width, height), layout.MOST_LINES, False, False, 30,
+                                        lambda: None, lambda: None, None)
             items = [DockItem("grip"), DockItem("chip", "Tracker", dot="on"), DockItem("divider"), DockItem("button", "Settings"),
                      DockItem("button", "Hide")]
-            shapes += dock_shapes(items, sizes, measure, 200, 6)
+            shapes = card_drawn + dock_shapes(items, sizes, measure, 200, 6)
             for button in (s for s in shapes if isinstance(s, Button)):
                 assert button.width >= sizes.hit - 1e-9 and button.height >= sizes.hit - 1e-9, button
                 for text in (s for s in button.drawn if isinstance(s, Text)):
                     w = measure(text.text, text.size, face=text.face, weight=text.weight)
                     assert button.x - 1e-6 <= text.x and text.x + w <= button.x + button.width + 1e-6, (scale, text_size, text.text, button)
-            surface = shapes[0]
+            surface = card_drawn[0]
             assert isinstance(surface, RoundedBox) and surface.width <= sizes.card_most + 1e-9
-            for text in (s for s in flat(shapes) if isinstance(s, Text) and s in list(flat(drawn(made, sizes)[0]))):
+            for text in (s for s in flat(card_drawn) if isinstance(s, Text)):
                 w = measure(text.text, text.size, face=text.face, weight=text.weight)
                 assert surface.x <= text.x and text.x + w <= surface.x + surface.width + 1e-6, (text_size, text.text)
             title = next(s for s in shapes if isinstance(s, Button) and s.text == "x" * 200)
-            assert any(t.text.endswith("…") for t in title.drawn if isinstance(t, Text))
+            label = sizes.font("label")
+            if measure("x" * 200, label.size, face=label.face, weight=label.weight) > sizes.card_most:  # wider than any card
+                assert any(t.text.endswith("…") for t in title.drawn if isinstance(t, Text))
+
+
+def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
+    """Criteria 6 and 13, with the fake measure."""
+    widths_hold(measure)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the Mac canvas's measure needs AppKit")
+def test_the_widths_hold_with_the_mac_canvas_s_measure():
+    """Criterion 6 with AppKit's own widths."""
+    from leafpeek.platform.mac.overlay import measure as appkit
+    widths_hold(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+
+
+def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
+    """Criterion 6 with the Windows canvas's measure, on the fake GDI of tests/test_win_overlay_logic.py (real GDI waits for the
+    owner's Windows check)."""
+    widths_hold(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
 
 
 def test_a_card_is_one_surface():
@@ -781,3 +806,35 @@ def test_a_warning_from_the_overlay_shows_in_the_notices():
     screen, _ = screen_for([plugin("One", [[("hello",)]])])
     words = [s.text for s in deep(screen.now([("Sharing the whole screen shows the overlay twice", "warning")], PICTURE)) if isinstance(s, Text)]
     assert "!" in words and "Sharing the whole screen shows the overlay twice" in words
+
+
+def worst_case_seconds(measure):
+    """Criterion 17's worst case: the dock, six cards of 14 lines (of 30), three notices, the settings window open, at scale 1.5;
+    the median time of `Screen.shapes` over 20 drawings, after one to warm up."""
+    import statistics
+    import time
+    from test_host import plugin
+    plugins = [plugin(f"Plugin {n}", [[(f"line {i:02} of plugin {n}",)] for i in range(30)]) for n in range(6)]
+    screen, now = screen_for(plugins, scale=1.5, status_bar=737 * 1.5)
+    screen.measure = measure
+    screen.view["notices"] = [{"text": "A bad thing", "tone": "bad"}, {"text": "A warning", "tone": "warning"}, {"text": "Some news", "tone": "info"}]
+    picture = (1366 * 1.5, 768 * 1.5)
+    screen.press("Settings", picture)
+    times = []
+    for number in range(21):
+        now[0] = number
+        start = time.perf_counter()
+        screen.now(picture=picture)
+        times.append(time.perf_counter() - start)
+    return statistics.median(times[1:])
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="timed with the Mac canvas's measure")
+def test_the_worst_case_draws_in_under_10_ms_on_the_mac():
+    """Criterion 17, with AppKit's measure kept as the Mac canvas keeps it (by text, size, face and weight)."""
+    import functools
+    from leafpeek.platform.mac.overlay import measure as appkit
+    kept = functools.lru_cache(maxsize=None)(lambda text, size, face, weight: appkit(text, face, weight, size))
+    seconds = worst_case_seconds(lambda text, size, *, face, weight: kept(text, size, face, weight))
+    print(f"criterion 17: {seconds * 1000:.2f} ms")
+    assert seconds < 0.010
