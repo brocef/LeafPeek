@@ -47,6 +47,19 @@ def font_for(face: str, weight: int) -> Font:
     return name, WEIGHTS[step]
 
 
+SEMIBOLD_FROM = 14  # screen pixels: below this, GDI draws Segoe UI Semibold lighter than regular
+
+
+def at_size(font: Font, size: int) -> Font:
+    """The font GDI is asked for at `size` screen pixels. Below `SEMIBOLD_FROM`, Segoe UI Semibold's hinting draws thinner,
+    more widely spaced letters than Segoe UI's regular (measured at 11 to 13 pixels: about 10% less ink), so semibold text
+    there is drawn and measured in the family's bold, the nearest weight that looks heavier than regular."""
+    name, weight = font
+    if name.endswith(" Semibold") and size < SEMIBOLD_FROM:
+        return name.removesuffix(" Semibold"), WEIGHTS["bold"]
+    return font
+
+
 FIXED = font_for("mono", 500)  # a text's font by default, fixed width, as the Mac's monospaced font: ("Consolas", 500)
 PLAIN = font_for("system", 500)  # a button's font by default, as the Mac's system font: ("Segoe UI", 500)
 BACKING = ("#000000", 0.65)  # behind a text without a background

@@ -670,12 +670,20 @@ def test_fonts_are_made_with_the_table_s_face_and_weight_and_two_weights_are_two
     made.show(GAME_WINDOW, [Text(5, 5, "ab"), Text(5, 30, "ab", face="system", weight=600), Text(5, 60, "ab", face="system", weight=400),
                             Text(5, 90, "ab", face="mono", weight=600), Button(10, 120, 50, 20, "b", lambda: None, weight=700)])
     made_fonts = {(face, weight) for face, weight, _ in made.system.gdi.fonts.values()}
-    assert made_fonts == {("Consolas", 500), ("Segoe UI Semibold", 600), ("Segoe UI", 400), ("Consolas", 700), ("Segoe UI", 700)}
+    # semibold at 12 pixels is made in bold (`drawing.at_size`): Windows draws Segoe UI Semibold lighter than regular there
+    assert made_fonts == {("Consolas", 500), ("Segoe UI", 400), ("Consolas", 700), ("Segoe UI", 700)}
     assert {height for _, _, height in made.system.gdi.fonts.values()} == {-12}
     text = made.text
     regular, bold = text.coverage("same", ("Segoe UI", 400), 12), text.coverage("same", ("Segoe UI", 700), 12)
     assert regular is not bold and {key for key in text._kept if key[0] == "same"} == {("same", "Segoe UI", 400, 12),
                                                                                       ("same", "Segoe UI", 700, 12)}
+
+
+def test_semibold_is_made_as_semibold_from_14_pixels_and_as_bold_below(made):
+    made.show(GAME_WINDOW, [Text(5, 5, "ab", size=13, face="system", weight=600), Text(5, 30, "ab", size=14, face="system", weight=650)])
+    made_fonts = {(face, weight, height) for face, weight, height in made.system.gdi.fonts.values()}
+    assert {("Segoe UI", 700, -13), ("Segoe UI Semibold", 600, -14)} <= made_fonts
+    assert not {font for font in made_fonts if font[0] == "Segoe UI Semibold" and font[2] > -14}
 
 
 def test_a_mark_the_main_font_lacks_is_measured_and_drawn_from_segoe_ui_symbol_on_one_baseline(made):
