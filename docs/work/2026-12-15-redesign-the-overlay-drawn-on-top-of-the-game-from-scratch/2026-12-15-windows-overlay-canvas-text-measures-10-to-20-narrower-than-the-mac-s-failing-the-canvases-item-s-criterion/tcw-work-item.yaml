@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: 'Windows: overlay canvas text measures 10 to 20% narrower than the Mac''s,
+  failing the canvases item''s criterion 8'
+stage: request
+priority: high
+effort: medium
+complexity: medium
+parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch

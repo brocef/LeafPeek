@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: 'Windows: a clock in a named time zone raises because Windows has no time zone
+  database and tzdata is not a dependency'
+stage: request
+priority: high
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
