@@ -163,7 +163,10 @@ Type steps and corners are `leafpeek.look`'s.
   lines have dropped since it was opened is drawn as a closed card, and opens again if its lines grow back.
 - **Width and height held**: both are measured each drawing, between the bounds. Each grows at once; each shrinks only
   after the content has been smaller for 3 seconds (parent's spec), so buttons do not jump while a value changes.
-  Placement uses these held sizes, not the sizes of the moment (Steady places).
+  Placement uses these held sizes, not the sizes of the moment (Steady places). *Review round 3:* a card's height is held
+  by whether the player opened its "N more", not by whether it is drawn open: lines going back and forth across its
+  closed cap then change what it shows, not its height. A held height never carries a card onto what lies below it,
+  whether drawn open or closed; there it is cut back to the height of the moment.
 - **Order**: the view's plugin order, never by content (today's sort by buttons, `host/screen.py:322`, goes).
 
 ### What a card draws
@@ -282,6 +285,8 @@ placed before it:
   folded. It unfolds again once the open card has fitted for 3 seconds, so it does not fold and unfold with each picture.
   *Review round 2:* while it is folded for want of room its open height is not held (it shows no lines that could jump),
   so "fitted" means fitted at the lines it would show there, not at the taller height it had before it was folded.
+  *Review round 3:* the same holds while the player has it folded, so a card the player unfolds after its room shrank
+  opens at once at the lines that fit. The dimmed card with no place at all shows "Fewer ▴" by the same rule as any other.
   The player can unfold it from its title bar or its chip; it is then placed open by these rules for the rest of the run
   (dimmed in its first slot if there is still no room), and the fold is not written to `overlay.json`. Its chip shows the
   folded dot meanwhile. The reason: dimmed cards at 150% were left over the status bar band and over each other, and the

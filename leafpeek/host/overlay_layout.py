@@ -1042,7 +1042,9 @@ class Layout:
                 # "N more" open: the lines that fit down to the band from where the player put it, never fewer than when closed
                 opened = card.more_open and not card.folded and card.units > MOST_LINES
                 cap = self._open_cap(card, card.dragged[1], band, MOST_LINES) if opened else MOST_LINES
-                h = self.heights.keep((card.name, card.folded, opened), (card.opened_height if opened else card.height)(cap), now)
+                if card.folded:
+                    self._forget_open(card.name)
+                h = self.heights.keep(_held_key(card), (card.opened_height if opened else card.height)(cap), now)
                 rect = inside(Rect(card.dragged[0], card.dragged[1], w, h), picture)
                 placed_cards[card.name] = Placed(rect, dimmed_by(rect, True), cap, opened=opened)
                 taken.append(rect)
@@ -1095,11 +1097,12 @@ class Layout:
             choice = self._hold(card.name, natural, current, columns, card, w, sizes, obstacles, end_of, next_x, picture, now)
             for_room = self._fold_for_room(card, choice is not None, now)
             box = card
+            if card.folded or for_room:
+                # A card drawn folded, by the player or for want of room, shows no lines: its open heights are not held meanwhile.
+                # It then fits again as soon as there is room for it at the lines it would show, not only once there is room for
+                # the height it had before it was folded.
+                self._forget_open(card.name)
             if for_room:  # no free place for it open: its title bar alone, which usually finds one
-                # Its open heights are not held while it shows no lines: it then fits again as soon as there is room for it at
-                # the lines it would show, not only once there is room for the height it had before it was folded.
-                self.heights.forget((card.name, False, False))
-                self.heights.forget((card.name, False, True))
                 box = replace(card, folded=True, more_open=False, height=lambda cap: sizes.bar)
                 found = self._search(box, w, columns, current, sizes, obstacles, end_of, next_x, picture, now)
                 choice, went_back = found if found is not None else (None, False)
@@ -1107,15 +1110,19 @@ class Layout:
                 start = self._start(columns[current], w, sizes, obstacles)
                 cursor = max(columns[current].cursor or start, start)
                 cap = MOST_LINES if box.folded else max(min(box.units, FEWEST_LINES), 1)
-                h = self.heights.keep((box.name, box.folded, box.more_open), box.height(cap), now)
+                opened = box.more_open and not box.folded and box.units > cap  # as on a free place: "Fewer" only with something to fold
+                real = (box.opened_height if opened else box.height)(cap)
+                h = self.heights.keep(_held_key(box), real, now)
+                if h > real and _first(inside(Rect(columns[current].x, cursor, w, h), picture), obstacles) is not None:
+                    h = real  # as on a free place, a held height never carries it onto what lies below (or, kept inside the picture, above)
                 rect = inside(Rect(columns[current].x, cursor, w, h), picture)
-                placed_cards[card.name] = Placed(rect, True, cap, for_room)
+                placed_cards[card.name] = Placed(rect, True, cap, for_room, opened)
                 taken.append(rect)
                 continue
             k, (rect, cap, opened) = choice
-            h = self.heights.keep((box.name, box.folded, opened), (box.opened_height if opened else box.height)(cap), now)
-            if opened and _first(replace(rect, height=h), obstacles) is not None:
-                h = rect.height  # a held height never carries an open card onto what lies below it
+            h = self.heights.keep(_held_key(box), (box.opened_height if opened else box.height)(cap), now)
+            if h > rect.height and _first(replace(rect, height=h), obstacles) is not None:
+                h = rect.height  # a held height never carries a card onto what lies below it
             rect = inside(replace(rect, height=h), picture)
             # never drawn at full strength where it meets something (the place found always lies clear; this is the safety net)
             placed_cards[card.name] = Placed(rect, dimmed_by(rect, False) or _first(rect, obstacles) is not None, cap, for_room, opened)
@@ -1124,6 +1131,11 @@ class Layout:
             columns[k].widest = max(columns[k].widest, w)
             current = max(current, k) if went_back else k  # the cards after one that went back still go on from where it was
         return Placement(Placed(dock_rect, dock_dim), notices_placed, {c.name: placed_cards[c.name] for c in cards if c.name in placed_cards})
+
+    def _forget_open(self, name: str) -> None:
+        """Drop the card's open heights held, with "N more" closed and open."""
+        self.heights.forget((name, False, False))
+        self.heights.forget((name, False, True))
 
     def _search(self, card: CardBox, w: float, columns: list[_Column], current: int, sizes: Sizes, obstacles: list[Rect],
                 end_of: Callable[[float, float], float], next_x: Callable[[_Column, float, list[Rect]], float],
@@ -1281,6 +1293,12 @@ class Layout:
                 y = hit.bottom + gap
             x += first.width + gap
         return None
+
+
+def _held_key(card: CardBox) -> tuple[str, bool, bool]:
+    """The key a card's height is held under: its name, folded and whether the player opened its "N more". Not whether "N more"
+    is drawn open, which changes as its lines cross its cap: the height would then change with each picture, never held."""
+    return (card.name, card.folded, card.more_open)
 
 
 def band_of(keep: Sequence[KeepOut], picture: tuple[float, float]) -> float:

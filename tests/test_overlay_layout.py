@@ -637,6 +637,76 @@ def test_fewer_is_drawn_only_when_an_open_n_more_has_something_to_fold():
     assert placed["long"].opened and placed["long"].cap > 14
 
 
+def _rows_card(name, units, **more):
+    """A card of `units` lines, 30 + 20 per line shown, with 20 more for its "N more" button when lines are hidden; open, its
+    "Fewer" button takes those 20."""
+    return CardBox(name, 200, lambda cap: 30 + 20 * min(cap, units) + (20 if units > cap else 0), units,
+                   open_height=lambda cap: 30 + 20 * min(cap, units) + 20, **more)
+
+
+def test_an_open_n_more_keeps_its_height_while_its_lines_go_back_and_forth_across_its_cap():
+    """Review round 3, finding 1: "N more" open on a card whose rows go 12, 16, 12, 16 with each picture. At 16 it is drawn open
+    (370 tall); at 12 it shows all its rows closed. Its height is held at 370, not 370, 270, 370... with each picture, and drops
+    to 270 only once it has stayed at 12 rows for 3 s."""
+    room = Layout()
+
+    def height(now, units):
+        placed = room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None,
+                            [_rows_card("b", units, more_open=True)], None, now).cards["b"]
+        return placed.rect.height, placed.opened
+
+    seen = [height(step / 10, 16 if step % 2 else 12) for step in range(1, 40)]
+    assert seen[0] == (370, True) and {h for h, _ in seen} == {370}, seen
+    assert {opened for _, opened in seen} == {True, False}  # "Fewer" only while there is something to fold
+    assert height(4.0, 12) == (370, False) and height(6.9, 12) == (370, False) and height(7.0, 12) == (270, False)
+
+
+def test_a_held_open_height_never_carries_a_card_closed_again_onto_what_lies_below():
+    """Review round 3, finding 1: the held height is cut whenever it would reach onto an area below, not only while the card is
+    drawn open. "N more" open at 16 rows (370 tall); its rows drop to 12 (270 tall) as an area appears from 422."""
+    room, sizes = Layout(), Sizes(1, 1)
+    room.place(NARROW, [_band(713)], sizes, (60, 26), None, None, None, [_rows_card("b", 16, more_open=True)], None, 0)
+    area = KeepOut(Rect(0, 422, NARROW[0], 760 - 422), "inventory")
+    placed = room.place(NARROW, [_band(713), area], sizes, (60, 26), None, None, None, [_rows_card("b", 12, more_open=True)],
+                        None, 0.1).cards["b"]
+    assert not placed.rect.meets(area.rect) and placed.rect.height == 270 and not placed.dimmed, placed
+
+
+def test_a_card_the_player_folded_unfolds_at_the_lines_that_fit_when_its_room_shrank_meanwhile():
+    """Review round 3, finding 2: the player folds "b" (14 lines, 310 tall) at 0.5 s; card "a" above it grows from 60 to 250 at
+    1 s; the player unfolds "b" at 2 s. It opens at once at the 6 lines that fit, as a fresh layout places it, rather than
+    being folded for want of room for 3 s because the height it had before the player folded it was still held."""
+    def cards(now):
+        folded = 0.5 <= now < 2.0
+        return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5),
+                CardBox("b", 200, lambda cap: 24 if folded else 30 + 20 * cap, 14, folded=folded)]
+
+    changes = _run(Layout(), _tenths(6), lambda now: [_band(713)], cards)
+    assert changes == [(0.0, False, False, 14), (2.0, False, False, 6)], changes
+
+
+def test_the_dimmed_card_with_no_place_at_all_shows_fewer_when_its_n_more_is_open():
+    """Review round 3, finding 3: a card the player unfolded anyway, with "N more" open and no place at all, is drawn dimmed at
+    4 lines like the rest, with "Fewer" (not "N more", which would only close what is open) and with no height held from
+    before the room went."""
+    room, sizes = Layout(), Sizes(1, 1)
+    card = _rows_card("b", 20, more_open=True, unfold=True)
+    assert room.place(NARROW, [_band(713)], sizes, (60, 26), None, None, None, [card], None, 0).cards["b"].rect.height > 300
+    placed = room.place(NARROW, _blocked((1, 2), bottom=760)(1), sizes, (60, 26), None, None, None, [card], None, 1).cards["b"]
+    assert placed.dimmed and placed.opened and placed.cap == 4 and placed.rect.height == 130, placed
+
+
+def test_a_dragged_card_with_n_more_open_and_nothing_hidden_is_placed_closed():
+    """Review round 3, finding 4: a dragged card with "N more" open whose 10 lines all show closed is drawn closed, with no
+    "Fewer" and no room taken for one; with 20 lines it is drawn open."""
+    sizes = Sizes(1, 1)
+    short = _rows_card("short", 10, more_open=True, dragged=(400, 200))
+    long = _rows_card("long", 20, more_open=True, dragged=(700, 150))
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [short, long], None, 0).cards
+    assert not placed["short"].opened and placed["short"].rect.height == 230, placed["short"]
+    assert placed["long"].opened and placed["long"].cap > 14, placed["long"]
+
+
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
     """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
     other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""
@@ -899,6 +969,24 @@ def test_fewer_is_not_drawn_on_a_card_whose_lines_dropped_after_n_more_was_opene
     assert "row 04" in words and "Fewer ▴" not in words and not any(w.endswith("more ▾") for w in words)
     screen.view["plugins"] = [plugin("Card", [[(f"row {i:02}",)] for i in range(20)])]
     assert "row 19" in [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
+
+
+def test_an_open_n_more_keeps_its_height_through_the_screen_while_its_rows_cross_its_cap():
+    """Review round 3, finding 1, through the screen: "N more" open on a card whose rows go 12, 16, 12, 16 with each picture. The
+    card's height stays at its open height rather than changing with each picture, moving every card below it."""
+    from test_host import plugin
+
+    def card_rows(count):
+        return plugin("Card", [[(f"row {i:02}",)] for i in range(count)])
+
+    screen, now = screen_for([card_rows(16)], status_bar=737)
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text.endswith("more ▾")).press()
+    heights = []
+    for step in range(1, 30):
+        now[0] = step / 10
+        screen.view["plugins"] = [card_rows(16 if step % 2 else 12)]
+        heights.append(rect_of(card_surfaces(screen.now(picture=PICTURE))["Card"]).height)
+    assert len(set(heights)) == 1, heights
 
 
 def test_each_card_is_one_surface_with_no_backed_text():
