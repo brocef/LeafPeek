@@ -3,11 +3,14 @@
 Parent: the overlay redesign. Found in review round 2 of the new overlay layout (finding 4). The layout item is merged on
 `main` and waits at qa for the owner; this item changes one of its placement rules.
 
+Revised after this item's spec review round 1 (comments/, 2026-12-16): every finding accepted.
+
 ## Capability changes
 
 - **Changed: `apps/overlay`** (Draw on top of the game). Its player paragraph gains: a card shows fewer lines to stay above
   something in the middle of its column, rather than going below it or folding. Its Gaps line ("one or two are folded" at
-  150%) stays true: at 1366 x 768 two cards are still folded, at the other two sizes one.
+  150%) stays true. At 1366 x 768, two cards are folded for the first 3.5 s after the windows open, then one, as on `main`.
+  At the other two sizes one card is folded.
 - No taxonomy change: `overlay/keep-out-area` already says what the cards keep clear of.
 
 ## Problem
@@ -21,29 +24,33 @@ So a card with room for 7 lines above an inventory window in the middle of its c
 is no room below either, it is folded to its title bar. The reviewer's example (300 x 768 picture, band at 713, an area from
 330 down to the band): 180 pixels are free from 142 to 322, enough for 7 lines, yet even a fresh layout folds the card.
 
-The same code has a second, smaller fault of the same kind. When the card meets two things at once, it jumps below
-whichever comes first in the list of obstacles (`_first`, `:1317`), not the one that ends highest, and can skip a free gap
-between them. Checked on `main`: a card of 30 + 30 u a line, with areas at 200-210 and 550-560 in that 300 x 768 picture,
-is placed at y 218 with 10 lines when the higher area is listed first, and folded when the lower one is. The notices
-(`_free`, `:1299-1302`) and the dock (`:1060-1061`) move past what they meet the same way. A search of `leafpeek/` for this
-pattern (`hit.bottom`, `hit.right`, `_first(`) finds these three places and no others; the other uses of `_first` only ask
-whether something is met.
+The same code has a second, smaller fault. When the card meets two things at once, it jumps below whichever comes first in
+the list of obstacles (`_first`, `:1317`), not the one that ends highest, and can skip a free gap between them. Checked on
+`main`: a card of 30 + 30 u a line, with areas at 200-210 and 550-560 in that 300 x 768 picture, is placed at y 218 with 10
+lines when the higher area is listed first, and folded when the lower one is.
+
+The notices (`_free`, `:1299-1302`) and the dock (`:1060-1061`) move past what they meet in the same way, but for them the
+order cannot skip a place that keeps the 8 u gap, so they are left alone (see "Moving past two things at once").
 
 ## Goals
 
 - A card takes the first place going down its column where it fits at its fewest lines (4, or all its lines when it has
-  fewer). Above something in the middle of the column counts, exactly as the space above the column's end does today.
+  fewer). The room above something in the middle of the column counts as a place.
 - An area that opens over the middle of a column makes the card above it shorter in place, rather than moving or folding it.
 - A card does not hop above and below an area with each picture.
-- Nothing moves past a free place because of the order its obstacles are listed in.
+- A card does not move past a free place because of the order its obstacles are listed in.
+- The column hold does not add moves: a card whose column changes when the windows first settle still moves once.
 
 ## Non-goals
 
-- The column's end, the chat box allowance, `MOST_LINES` (14) and `FEWEST_LINES` (4) stay as they are.
+- The column's end, the chat box allowance, `MOST_LINES` (14) and `FEWEST_LINES` (4) stay as they are. That includes how
+  the column's end judges a card's lines: by held heights, folding the card for 3 s when the room shrinks (see "The column's
+  end is different").
 - An open "N more" keeps today's rule: it opens down to the first thing under the card, with no gap (layout review round 2's
-  note). Not changed here.
+  note). Not changed here; what this means above an area is under "N more" above an area.
 - Dragged cards, the dimmed card with no place at all, and the fold-for-room rule itself are unchanged.
 - No new hold for column changes; the 3-second column hold stays as it is.
+- The notices and the dock: unchanged.
 
 ## Design
 
@@ -52,23 +59,24 @@ whether something is met.
 Yes: a card takes the room above a mid-column area at fewer lines. In order of preference, a card is placed:
 
 1. at the first place going down its column where it fits at its fewest lines or more, showing as many lines (up to 14) as
-   fit before the next thing below it or the column's end, whichever is higher;
+   fit before the next thing below it or the column's end, whichever comes first going down;
 2. else in a later column, then an earlier one (today's search);
 3. else folded to its title bar (today's rule).
 
 "Below the area at more lines" is never preferred over "above it at fewer". The reasons:
 
-- **It is the rule the column already has.** At the column's end, a card shows 4 to 14 lines where it is rather than starting
-  a new column where it would show 14. An area in the middle of the column is treated the same way.
-- **Fewer moves.** When an area opens over the middle of the column, the card's top stays where it was and only its bottom
-  rises; when the area goes, it grows back. Preferring "below" would move the card's top, and every card after it, each time
-  the area came and went.
+- **Fewer moves when areas come and go.** Players open and close windows such as the inventory often. When an area opens
+  over the middle of the column, the card's top stays where it was and only its bottom rises; when the area goes, it grows
+  back. Preferring "below" would move the card's top, and every card after it, each time the area came and went.
 - **No wasted room.** Cards keep their order down a column, so room above an area that this card leaves empty can be used by
   no later card.
 - **Reading order is kept.** Cards still run in the view's order down each column and then across; the card above the area
   comes before the cards below it.
-- **"N more" shows the rest.** A card shortened above an area counts its hidden lines, and opening "N more" shows the lines
-  that fit below its place, as now.
+
+The cost is a real trade, put to the owner at qa: in a fresh layout with an empty column to the right, a 14-line card may
+show 4 lines above an area where `main` shows all 14 in the next column, and the other lines cannot be opened while the
+area is there (see "N more" above an area). If the owner rejects it, the smaller fallback is to use the room above only
+when the card would otherwise fold; that keeps today's places everywhere else but loses the shortening in place.
 
 ### The rule
 
@@ -76,12 +84,26 @@ At each place tried going down a column (`_fit`):
 
 - **Nothing in the way**: as today. The cap is the most lines that fit before the column's end, never fewer than its fewest.
 - **It meets something that starts below its top** (a keep-out area, a dragged card, the notices or an earlier card): the room
-  above runs from its top to 8 u (the gap between cards) above the highest thing it meets, or to the column's end if that is
-  higher. It is placed there when its fewest lines fit, with as many lines as fit.
+  above runs from its top to 8 u (the gap between cards) above the highest thing it meets, or to the column's end if that
+  comes first going down. It is placed there when its fewest lines fit, with as many lines as fit.
 - **Otherwise** it moves below the thing it meets that ends highest, plus the 8 u gap, and tries again.
 
-With `force` (the column hold placing a card in its held column), the column's end does not count, as today, but the room
-above what it meets does: it is still never placed on a keep-out area.
+**The column hold.** With `force` (the column hold placing a card in its held column), a place where the card meets nothing
+works as today: the column's end does not count. But the room above what it meets always ends at the column's end, with
+`force` or without, both for whether the card fits and for how many lines it shows. Without this, a card whose column
+changes when the windows first settle (at 0.5 s) is held for 3 s at 4 lines below the inventory, partly past the column's
+end, and then moves on: two moves where `main` has one. Checked at 1280 x 720 and 100% in the 150% test's setup: with the
+rule as first written, the Debugger went to (376, 398) at 0.5 s, its bottom at 528, 13 u past the column's end at 515, and
+moved again to x 836 at 3.0 s, with the long plugin's card moving at both times too. With the column's end counted, each
+moves once at 0.5 s, as on `main`. The column hold is for a card that a growing neighbour pushed into the next column, not
+for holding a card in a column it never fitted.
+
+**The gap above what a card meets.** The 8 u gap is kept above a thing the card's rectangle meets (its rectangle at the lines
+that fit before the column's end, by held height). A card whose rectangle ends short of the thing meets nothing, is placed
+as today, and may end nearer it: in criterion 10 the card ends at 548, 2 u above the area at 550. In the same way, a card's
+top may sit nearer than 8 u below a second thing it moved past. Both happen on `main` today, and keep-out areas are already
+grown by 4 u on every side, so nothing read is covered. So the spec promises 8 u above a thing the card meets, not above
+every area.
 
 ### Held sizes
 
@@ -101,26 +123,52 @@ above what it meets does: it is still never placed on a keep-out area.
 Other causes of hopping are already held: an area counts only after 0.5 seconds and is kept clear for 3 seconds after it
 goes; the cards above it grow at once and shrink after 3 seconds.
 
+### The column's end is different
+
+The column's end and an area in the middle of the column do not follow the same rule, and this item keeps it that way.
+
+- **At the column's end**, a card's lines are judged by its held height, which is one number for every cap. When the room
+  there shrinks, the card folds for 3 s and then opens at fewer lines (pinned by
+  `test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines`).
+- **Above an area**, lines are judged by their heights now, so the card gets shorter in place at once.
+
+Checked with two 300 x 768 views where card "a" grows from 60 to 250 at 1 s and the 14-line card "b" is below it: with only
+the column's end, "b" folds at 1.0 s and opens at 6 lines at 4.2 s; with an area from 540 to the band added, "b" stays open
+at 5 lines at once. Using the new rule at the column's end too would save a move there, but it changes an existing, tested
+rule of the layout item and is left for a separate change if the owner wants it.
+
+### "N more" above an area
+
+Above an area, "N more" shows nothing more. The closed card already ends 8 u above the area, and an open "N more" opens down
+to the area's top with no gap; open and closed heights are the same at the same cap ("Fewer" is as tall as "N more"). So
+opening gains at most 8 u, less than a line: a 30-line card above an area at 330 shows 7 lines and is 170 tall both closed
+and open. What the player sees: the button changes from "N more" to "Fewer", and nothing else. The hidden lines can be seen
+only once the area goes, or by dragging the card.
+
 ### Moving past two things at once
 
-Wherever a card, the notices or the dock moves past what it meets, it moves past the one it can leave soonest: going down,
-the one that ends highest; going right (the dock), the one whose right edge is leftmost. Any place before that still meets
-that thing, so no free place is skipped.
+When a card moves past what it meets, it moves past the one that ends highest (the one it can leave soonest). Any place
+before that still meets that thing, so no free place is skipped.
+
+The notices and the dock keep the order they have. For a box of fixed size, the order cannot skip a place that keeps the
+gap: the box already reached the further thing B where it met both, and it is no shorter further down, so every place
+below the nearer thing still meets B until it is past B's bottom. The only places the order can pass over lie within 8 u
+below B. A search of 300,000 random cases on `main` found none that kept
+the gap. Only the card can be skipped past a real gap, because it gets shorter lower in the column.
 
 ### What changes on the owner's screen
 
-Run against the layout tests with a prototype of this rule (not committed), every test passes. The 150% test's cards change
-at two sizes: the long plugin's card, folded today, is open at 1280 x 720 (10 lines, in the third column) and at 1024 x 768
-(9 lines, below the inventory). The Debugger stays folded at 150% at every size. At 1280 x 720 and 100%, before the areas
-have settled for a second, the Debugger is held in its column at 4 lines below the inventory for up to 3 seconds instead of
-moving straight on: the column hold's forced place now succeeds where a held height used to defeat it.
+Run against the layout tests with a prototype of this rule (the review's copy with the column hold fix; not committed), the
+layout and host tests pass. The 150% test's cards change at two sizes: the long plugin's card, folded today, is open at 1280
+x 720 (10 lines, in the third column) and at 1024 x 768 (9 lines, below the inventory). The Debugger stays folded at 150% at
+every size. At 1280 x 720 and 100%, the cards move exactly as on `main`: once each, at 0.5 s.
 
 ## Acceptance criteria
 
-Each has a test in `tests/test_overlay_layout.py`, on a clock the test moves (no sleeps). Criteria 1 to 9, and
-criterion 10's card, were run against the prototype and give these numbers. On `main` each of them fails except criterion 3,
-which guards the rule's other side; the notices' and the dock's parts of criterion 10 were not prototyped. "Fresh layout" means one call to
-`Layout().place`. Cards of 14 lines are `_fourteen()`: 30 + 20 u a line, 110 tall at 4 lines.
+Each has a test in `tests/test_overlay_layout.py`, on a clock the test moves (no sleeps). Criteria 1 to 10 and 12 were run
+against the prototype and give these numbers. On `main` each of them fails except criteria 3 and 12, which guard the rule's
+other side. "Fresh layout" means one call to `Layout().place`. Cards of 14 lines are `_fourteen()`: 30 + 20 u a line, 110
+tall at 4 lines.
 
 1. **The reviewer's example.** A 300 x 768 picture, band at 713, an area from 330 to 713. A fresh layout places the 14-line
    card at (8, 142), 7 lines, 170 tall, not folded and not dimmed.
@@ -140,27 +188,38 @@ which guards the rule's other side; the notices' and the dock's parts of criteri
    the area at y 348 with 14 lines.
 7. **Items count, not only areas.** A card dragged to (8, 330), 100 tall: a fresh layout places a 14-line card at y 142 with 7
    lines.
-8. **"N more" open above an area.** A 30-line card (30 + 20 u a line, "Fewer" as tall as "N more") with "N more" open in
-   criterion 1's picture is placed at y 142, drawn open, and its bottom is at or above 330.
+8. **"N more" open above an area shows nothing more.** A 30-line card (30 + 20 u a line, "Fewer" as tall as "N more") with
+   "N more" open in criterion 1's picture is placed at y 142, drawn open, with 7 lines and 170 tall: the same lines and
+   height as when it is closed. Its bottom is at or above 330.
 9. **A card the player unfolds is judged by its lines now.** In criterion 5's picture, the card's 4-line height is 130 at
    0 s (it is below the area), the player folds it at 0.5 s, its 4-line height drops to 110 at 1 s, and the player unfolds
    it at 1.2 s: it is placed above the area, at y 142 with 4 lines, at 1.2 s.
-10. **No free place skipped for the order obstacles are listed in.** A card of 30 + 30 u a line, with areas at 200-210 and
-    550-560 in the 300 x 768 picture, is placed at y 218 with 10 lines whichever area is listed first. The notices, with two
-    things below the dock listed lower one first, take the gap between them when they fit there; the dock, with two things on
-    its row listed right one first, takes the gap between them when it fits there.
+10. **No free place skipped for the order the obstacles are listed in.** A card of 30 + 30 u a line, with areas at 200-210
+    and 550-560 in the 300 x 768 picture, is placed at y 218 with 10 lines whichever area is listed first.
 11. **The 150% test.** `test_with_every_built_in_plugin_on_nothing_covers_what_is_read` still passes at every size and text
-    size, and at 150% the long plugin's card is open at 1280 x 720 and 1024 x 768. Its docstring says so.
-12. **Everything else holds.** `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits 0, `tcw validate`
+    size, and at 150% the long plugin's card is open at 1280 x 720 and 1024 x 768. Its docstring gives the time it checks
+    (1 s): at that time two cards are folded at 1366 x 768 and one at the other two sizes. At 1366 x 768 the long plugin's
+    card opens at about 3.5 s, as on `main`.
+12. **The column hold adds no move.** In the 150% test's setup at 1280 x 720 and 100% text size, with the inventory open,
+    traced every 0.1 s from 0 to 4 s: each card changes place at most once (the Debugger to x 836 and the long plugin's card
+    to x 376, both at 0.5 s, as on `main`), and the Debugger is never drawn with its bottom past its column's end (515 in
+    the column at x 376).
+13. **Everything else holds.** `.venv/bin/pytest` passes, `.venv/bin/leafpeek check-rules leafpeek/` exits 0, `tcw validate`
     reports no errors.
 
 ## Risks
 
 - **A short card above an area.** A 14-line card may show only 4 lines above an inventory window when 14 would have fitted
-  below it. This is the decision, and the same trade the column's end already makes; the owner judges it at qa.
-- **The forced column hold now succeeds more often** (What changes on the owner's screen): a card can sit at 4 lines in its
-  held column for up to 3 seconds before moving on. That is what the hold was written to do.
+  below it or in an empty next column, and "N more" cannot show the rest while the area is there. This is the decision; the
+  owner judges it at qa, with the fallback above if the answer is no.
 - **The held fewest-lines height can keep a card below an area for 3 seconds** after its first lines become short again. This
   is the steadying asked for, and matches the other held sizes.
+- **The holds add up.** A card whose first lines grow 20 u for a single picture at 1.0 s leaves the room above and returns at
+  7.2 s: 3 s for the held fewest-lines height, then 3 s for the column hold. The existing back-after-three-seconds test
+  accepts the same kind of adding up (back at 7.0 s).
+- **Held fewest-lines heights are never removed for a plugin that is turned off**, the same as every other held size today.
+  A plugin turned back on is judged by its old value for up to 3 s.
 - **Two measures in one decision** (held height for "fits at all", height now for "how many lines"). The tests for criteria 4
   and 5 pin each one, so a later change that swaps them fails.
+- **Dragging a LeafPeek card slowly up the column.** The card above it shortens line by line with each picture, then jumps
+  below once fewer than 4 lines fit; dragged cards are not steadied. Seen only in play (QA plan).
