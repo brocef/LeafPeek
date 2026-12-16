@@ -1,5 +1,7 @@
 """The one rule that tells how two readings of the level and EXP stand to each other (design section 7.2)."""
 
+from __future__ import annotations
+
 from leafpeek.builtin.exp_need import JUMP, LOWER, NEED_FELL, NEXT, NOT_TOLD, SAME, UNEXPLAINED, need, relation
 
 
