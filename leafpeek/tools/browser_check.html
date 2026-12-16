@@ -1,13 +1,18 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>LeafPeek browser check</title>
+<link rel="stylesheet" href="/look.css">
 <style>
-  body { font: 15px system-ui; background: #12171c; color: #dde; margin: 32px; max-width: 900px; }
-  button { font: inherit; padding: 8px 16px; margin-right: 8px; }
+  body { font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); letter-spacing: var(--type-body-tracking); background: var(--canopy); color: var(--vellum); margin: 32px; max-width: 900px; }
+  h1 { font: var(--type-display-weight) var(--type-display-size)/var(--type-display-line) var(--face); letter-spacing: var(--type-display-tracking); }
+  h2 { font: var(--type-title-weight) var(--type-title-size)/var(--type-title-line) var(--face); letter-spacing: var(--type-title-tracking); }
+  button { font: var(--type-label-weight) var(--type-label-size)/var(--type-label-line) var(--face); letter-spacing: var(--type-label-tracking); color: var(--vellum); background: var(--understory); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn); padding: 8px 16px; margin-right: 8px; cursor: pointer; }
+  button:hover { border-color: var(--lantern); }
+  button:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
   table { border-collapse: collapse; margin-top: 16px; }
   td { padding: 3px 14px 3px 0; vertical-align: top; }
-  td:first-child { color: #9ab; }
-  pre { background: #1c232a; padding: 12px; white-space: pre-wrap; }
+  td:first-child { color: var(--lichen); }
+  pre { font: var(--type-mono-weight) var(--type-mono-size)/var(--type-mono-line) var(--mono); letter-spacing: var(--type-mono-tracking); background: var(--understory); border-radius: var(--leaf); padding: 12px; white-space: pre-wrap; }
   [hidden] { display: none; }
 </style>
 <h1>What LeafPeek reads from your browser's screen sharing</h1>

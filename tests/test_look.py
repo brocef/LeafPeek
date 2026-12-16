@@ -327,10 +327,11 @@ def test_text_reads_only_the_look_files():
 
 
 # Who reads the look so far: the UI parts (tones' colours on today's overlay and in panel.html, and /look.css; the UI parts item),
-# the canvases, for font names and weights (overlay canvases item), and the sample sheet. A later part that starts drawing with it
-# adds its files here. Paths are from leafpeek/.
+# the canvases, for font names and weights (overlay canvases item), the sample sheet, and the browser check's and the share's
+# pages, through /look.css. A later part that starts drawing with it adds its files here. Paths are from leafpeek/.
 READERS = {"host/process.py", "host/overlay_layout.py", "host/ui_parts.py", "overlay.py", "host/web_page.py", "ui_parts.py",
-           "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py"}
+           "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py",
+           "tools/browser_check.py", "tools/browser_share.py"}
 
 
 def test_only_the_ui_parts_and_the_canvases_read_the_look_yet():

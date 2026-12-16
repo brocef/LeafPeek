@@ -21,6 +21,10 @@ from leafpeek.tables import items
 COLUMNS, ROWS, FIRST, PITCH = 5, 6, (0, 44), (36, 34)
 TAB_ROW, TABS = 33, {"equip": 5, "use": 38, "setup": 71, "etc": 104, "cash": 137, "deco": 170}
 CHOSEN = (129, 101, 234)
+# The chosen tab's colours while it flashes after a new item arrives in it, in place of `CHOSEN` (blue, green, red, as `CHOSEN`; measured
+# on `report-item-20261216-151046`, `-151057` and `auto-session-20261204-105026`). A tab that is not chosen flashes in greys, which are
+# none of these.
+FLASHING = ((154, 132, 238), (179, 163, 242), (221, 214, 249))
 TOTAL = (60, 265, 98, 10)  # x, y, width, height of the mesos
 NEAR_TITLE = 400  # the title's mean squared difference per value in a browser's pictures: 0 where it is (black and white come through
 # exactly in Chrome's), 8,959 at least anywhere else
@@ -85,11 +89,12 @@ def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None) 
 
 
 def _tab(window: np.ndarray) -> str | None:
+    """The one tab drawn as chosen, still or flashing; None when no tab or several are."""
+    marks = [CHOSEN, *FLASHING]
+    row = window[TAB_ROW:TAB_ROW + 1]
     if from_browser():
-        window = snapped(window[TAB_ROW:TAB_ROW + 1], [CHOSEN], NEAR)
-        chosen = [tab for tab, x in TABS.items() if tuple(window[0, x].tolist()) == CHOSEN]
-        return chosen[0] if len(chosen) == 1 else None
-    chosen = [tab for tab, x in TABS.items() if tuple(window[TAB_ROW, x].tolist()) == CHOSEN]
+        row = snapped(row, marks, NEAR)
+    chosen = [tab for tab, x in TABS.items() if tuple(row[0, x].tolist()) in marks]
     return chosen[0] if len(chosen) == 1 else None
 
 

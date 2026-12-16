@@ -1,0 +1,9 @@
+# The two tools' capability records stay true word for word: only their pages' colours, type and corners change (spec,
+# "Capability changes").
+new: []
+changed: []
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

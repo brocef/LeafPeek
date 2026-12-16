@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import os
 import socket
 import struct
@@ -18,7 +19,7 @@ import numpy as np
 import pytest
 from test_status_bar import frame_with
 
-from leafpeek import platform
+from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
 from leafpeek.tools import browser_app, browser_share
 from leafpeek.tools.browser_share import SharedInput, Share
@@ -131,6 +132,37 @@ def test_the_page_is_served_only_to_its_own_address(share):
     status, _, page = ask(share, "GET", "/")
     assert status == 200 and b"getDisplayMedia" in page and b"/done" not in page
     assert ask(share, "GET", "/", host="evil.example")[0] == 403
+
+
+def test_the_look_is_served_to_its_own_address(share):
+    status, headers, body = ask(share, "GET", "/look.css")  # with no X-LeafPeek header, as a page's stylesheet link sends
+    assert status == 200 and headers["Content-Type"] == "text/css; charset=utf-8"
+    assert body == look.text("look.css").encode("utf-8")
+    assert body == Path(look.__file__).with_name("look.css").read_bytes().replace(b"\r\n", b"\n")
+    assert ask(share, "GET", "/look.css", host="evil.example")[0] == 403
+
+
+def test_the_look_is_read_at_each_request(share, monkeypatch):
+    """Two requests with the look changed between them: a server that kept the first answer would give it again."""
+    monkeypatch.setattr(look, "text", lambda name: "/* first */")
+    assert ask(share, "GET", "/look.css")[2] == b"/* first */"
+    monkeypatch.setattr(look, "text", lambda name: "/* changed */")
+    assert ask(share, "GET", "/look.css")[2] == b"/* changed */"
+
+
+def test_the_page_links_the_look():
+    page = browser_share.PAGE.read_text(encoding="utf-8")
+    link = '<link rel="stylesheet" href="/look.css">'
+    assert page.count(link) == 1 and page.index(link) < page.index("<style>")
+
+
+def test_the_page_has_no_colour_of_its_own():
+    page = browser_share.PAGE.read_text(encoding="utf-8")
+    assert not re.findall(r"#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{3})\b", page)
+    assert not re.findall(r"(?:rgba?|hsla?)\(", page, re.IGNORECASE)
+    defined = set(re.findall(r"^\s*(--[\w-]+):", look.text("look.css"), re.MULTILINE))
+    named = set(re.findall(r"var\((--[\w-]+)\)", page))
+    assert named and named <= defined, named - defined
 
 
 @pytest.mark.parametrize("change", ["host", "origin", "no_origin", "not_png", "reader_without_header", "options"])
