@@ -84,7 +84,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Feature | Mark | Note | Evidence |
 |---|---|---|---|
 | Learning items' pictures | Supported | | [learned items][cap-learned] |
-| Overlay on the game | Supported | | [overlay][cap-overlay] |
+| Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
 | Market Analyzer's verdict on a scrolled item | Supported | | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
 
@@ -145,7 +145,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Feature | Mark | Note | Evidence |
 |---|---|---|---|
 | Learning items' pictures | Untested | | [learned items][cap-learned] |
-| Overlay on the game | Supported | | [overlay][cap-overlay] |
+| Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Market Analyzer's verdict on a scrolled item | Untested | The descriptions whose stats read in full so far are clean ones, which get the clean verdict; no scrolled one reads yet. | [Market Analyzer][cap-market], [Windows stat letters][w-bold12] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
