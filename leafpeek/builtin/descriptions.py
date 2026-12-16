@@ -475,6 +475,16 @@ def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapp
         extend._FONT_SET.reset(token)
 
 
+def shown_forms(name: str) -> list[str]:
+    """How a description's name line shows an item of this name: with "(M)" or "(F)" after it for equipment only one gender
+    can wear (its ID says which, `items.gender`; docs/game-data.md), plainly for every other item, and both ways when items of
+    the name differ. A Cash Shop item whose own name ends in "(M)" or "(F)" shows only its name."""
+    if _own_name(name):
+        return [name]
+    genders = {items.gender(i) for item in items._index().by_name.get(name, ()) for i in item.ids}
+    return [name] * (not genders or None in genders) + [f"{name} ({g})" for g in ("M", "F") if g in genders]
+
+
 def candidates(text: str) -> list[str]:
     """The table's names a row's text can be: a whole name gives itself, a name shortened with "..." every name that begins with
     its text before the "...", in the table's order (sorted). A text the table does not know gives none."""

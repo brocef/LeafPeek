@@ -121,6 +121,8 @@ def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False) ->
     names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
     if not names:
         return "not in the table"
+    # the line shows "(M)" or "(F)" after the name of equipment only one gender can wear, though the row does not
+    names = list(dict.fromkeys(form for name in names for form in descriptions.shown_forms(name)))
     fits = {name: _fits(line.ink, name, known) for name in names}
     fitting = {name: found for name, found in fits.items() if found}
     if not fitting and pairs:
