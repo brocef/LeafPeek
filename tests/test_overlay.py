@@ -7,9 +7,10 @@ from dataclasses import replace
 import pytest
 
 import leafpeek
+from leafpeek import look
 from fakes import FakeGame, fake_platform
 from leafpeek.overlay import Box, Button, Overlay, Text
-from leafpeek.platform.base import Canvas
+from leafpeek.platform.base import Canvas, Size
 from test_engine import record
 
 
@@ -89,7 +90,7 @@ def test_text_can_have_a_solid_backing_of_a_colour_checked_like_its_own():
 
 def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
     """Plan step 1, criterion 15; since the UI parts item, through the conversion: a text with a backing becomes a `chip` label
-    keeping both its colours and no mark, and `read` gives what the overlay draws, the same Text as before."""
+    keeping both its colours and no mark, and `read` gives what the overlay draws."""
     from leafpeek.host import plugins as host
     from leafpeek.host.screen import drawn
     from leafpeek.host.ui_parts import read
@@ -100,8 +101,10 @@ def test_a_backing_passes_through_the_host_and_the_overlay_s_side_unchanged():
     assert view["shapes"][0] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "style": "chip", "colour": "#d00000", "background": "#ffffff",
                                  "mark": "none", "size": 12}
     assert view["shapes"][1] == view["shapes"][2] == {"shape": "label", "x": 1, "y": 2, "text": "+8%", "colour": "#d00000", "mark": "none", "size": 12}
-    assert [drawn(shape) for shape in read(view)["shapes"]] == [Text(1, 2, "+8%", "#d00000", 12, background="#ffffff"), Text(1, 2, "+8%", "#d00000", 12),
-                                                                Text(1, 2, "+8%", "#d00000", 12)]
+    # The new overlay layout draws a label as a surface and its text: the chip keeps both its colours, and neither has a mark.
+    chip, plain, again = (drawn(shape) for shape in read(view)["shapes"])
+    assert chip[0].fill == "#ffffff" and chip[1].text == "+8%" and chip[1].colour == "#d00000" and (chip[0].x, chip[0].y) == (1, 2)
+    assert plain[0].fill == leafpeek.look.colour("glass").hex and plain[1].colour == "#d00000" and plain[1].text == "+8%" and plain == again
     assert shape_message(Text(1, 2, "a")) == {"shape": "text", "x": 1, "y": 2, "text": "a", "colour": "#ffffff", "size": 12, "right": False}
     with pytest.raises(host.Wrong, match="shape 1, text: background does not look like #00ff00"):  # through the same path as a bad colour
         host.Drawing.of({"shapes": [{**text, "background": "white"}], "panel": []})
@@ -129,7 +132,7 @@ def test_only_one_dialog_is_drawn_at_a_time(caplog):
     overlay.step(0)
     overlay.step(1)
     (line,) = canvas.shown[1]
-    assert line.colour == "#ff5050" and "only one Dialog can be drawn at a time" in line.text
+    assert line.colour == look.tone("bad").colour.hex and "only one Dialog can be drawn at a time" in line.text
     assert caplog.text.count("the overlay's shapes could not be made") == 1  # logged once over two steps
     overlay, canvas, _ = make(lambda: [Dialog(0, 0, 10, 10), Box(1, 1, 1, 1)])
     overlay.step(0)
@@ -276,3 +279,38 @@ def test_a_plugin_s_shapes_keep_the_protocol_s_fields_only():
     for shape in ({"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "dash": 3}, {"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "opacity": 0.5}):
         with pytest.raises(host.Wrong, match=f"^shape 1, {shape['shape']}: a field LeafPeek does not know$"):
             host.Drawing.of({"shapes": [shape], "panel": []})
+
+
+class Pointing(Remembering):
+    """A canvas whose mouse is at a screen point the test sets."""
+
+    point = None
+
+    def pointer(self):
+        return self.point
+
+
+def test_the_pointer_is_mapped_into_the_picture_and_none_without_a_window():
+    """The new overlay layout's criterion 16: the screen point less the drawing area's corner, over the canvas's scale."""
+    canvas, game = Pointing(), FakeGame()
+    sizes = iter([None, (16, 12)])  # the game's own picture, then one shared at half its size (scale 2)
+    overlay = Overlay(list, platform=replace(fake_platform(game), overlay=lambda: canvas), picture=lambda: next(sizes))
+    canvas.point = (500.0, 500.0)
+    assert overlay.pointer() is None  # no window found yet
+    overlay.step(0)
+    area = canvas.shown[0].screen
+    canvas.point = (area.x + 10, area.y + 6)
+    assert overlay.pointer() == (10, 6)
+    overlay.step(1)
+    assert canvas.shown[0].drawing == Size(16, 12) and overlay.pointer() == (5, 3)
+    canvas.point = None
+    assert overlay.pointer() is None
+    game.present = False
+    overlay._window, overlay._search_at = None, 0
+    overlay.step(10)
+    canvas.point = (1, 1)
+    assert overlay.pointer() is None
+
+
+def test_a_canvas_that_does_not_read_the_pointer_gives_none():
+    assert Remembering().pointer() is None

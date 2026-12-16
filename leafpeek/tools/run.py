@@ -78,7 +78,8 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
     logs.catch_uncaught()
     host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
     try:
-        overlay = Overlay(lambda: screen.shapes(host.view(), watcher.notice))
+        overlay = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
+        screen.measure, screen.pointer = overlay.measure, overlay.pointer  # the canvas's own widths, and the mouse read on this computer
         host.start()
     except (PermissionError, RuntimeError) as error:
         print(error, file=sys.stderr)

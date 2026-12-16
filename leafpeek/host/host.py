@@ -77,7 +77,7 @@ class Host:
                                  *([development] if development is not None else [])])
         if development is not None:
             manifests = self._allow_development(manifests, development, collector is not None)
-        self._told, self._told_until = "", 0.0
+        self._told: list[list[Any]] = []  # each report as [text, its log level, until when a display shows it]
         self._log: logging.Handler | None = None
         self._detach: Any = None  # what takes the core's log off the `leafpeek` logger
         self._files, problems = self._open_settings(manifests, first_values or {})
@@ -162,8 +162,8 @@ class Host:
         early.release(self._log)
         if self._log is not None:
             self._detach = logs.attach(self._log)
-        if self._told:
-            self._told_until = time.monotonic() + TOLD  # from when a display can show it
+        for told in self._told:
+            told[2] = time.monotonic() + TOLD  # from when a display can show it
         self.engine.start()
         self._thread.start()
 
@@ -211,11 +211,24 @@ class Host:
     def view(self) -> dict[str, Any]:
         """What every display shows now, as JSON can hold it. Places are in pixels of the picture."""
         areas = self.engine.state.areas()
-        told = self._told if time.monotonic() < self._told_until else ""
+        now = time.monotonic()
+        told = [(text, level) for text, level, until in self._told if now < until]
+        notices = [{"text": self._notice, "tone": "warning"}] if self._notice else []
+        notices += [{"text": text, "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
-                "notice": "   ".join(t for t in (self._notice, told) if t), "settings": dict(self._values[CORE]),
-                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "on": p.on, "problem": p.shown_problem, "started": self._values[p.manifest.name]["started"],
+                "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
+                "minimap_right": self._minimap_right(areas), "notices": notices,
+                "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
+                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "short_title": p.manifest.short_title, "on": p.on, "problem": p.shown_problem, "started": self._values[p.manifest.name]["started"],
                              "shown": self._values[p.manifest.name]["shown"], **p.drawing.to_json()} for p in self._plugins.all]}
+
+    def _minimap_right(self, areas: Mapping[str, Any]) -> float | None:
+        """Where the minimap ends, in pixels of the picture: its area's x plus the minimap reader's edge times the area's scale.
+        None without either. The area alone cannot say it: held at x 0, it runs past the minimap's right edge."""
+        area, edge = areas.get("minimap"), self.engine.state.snapshot().get("minimap_edge")
+        if area is None or edge is None or not isinstance(edge.value, (int, float)):
+            return None
+        return area.x + edge.value * area.scale
 
     def send(self, message: Mapping[str, Any]) -> None:
         """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an
@@ -336,5 +349,6 @@ class Host:
         """A line in the log for each, and the view's notice for 10 seconds, kept apart from the engine's notice."""
         for problem in problems:
             log.log(level, "%s", problem)
-        if problems:
-            self._told, self._told_until = "   ".join(problems), time.monotonic() + TOLD
+        until = time.monotonic() + TOLD
+        self._told = [told for told in self._told if told[2] > time.monotonic() and told[0] not in problems]
+        self._told += [[problem, level, until] for problem in problems]

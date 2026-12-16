@@ -103,6 +103,12 @@ def test_shut_down_from_the_window_stops_the_host_once_and_changes_no_plugin_s_s
         def __init__(self, shapes):
             self.shapes = shapes
 
+        def measure(self, text, size, *, face, weight):  # the canvas's, which `play` gives its screen
+            return len(text) * 0.6 * size
+
+        def pointer(self):
+            return None
+
         def run(self, until):
             folder = leafpeek_folder / "settings" / "plugins"
             before.update({f.name: f.read_bytes() for f in folder.glob("*.yaml")})
@@ -130,6 +136,9 @@ class Scripted(Remembering):
 
     def __init__(self, steps):
         self.steps = list(steps)
+
+    def measure(self, text, size, face, weight, scale):
+        return len(text) * 0.6 * size
 
     def wait(self, seconds):
         if self.steps:

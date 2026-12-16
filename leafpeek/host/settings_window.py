@@ -86,6 +86,7 @@ class SettingsWindow:
         self.chosen: str | None = None  # the chosen plugin's name; the first while none is chosen
         self.first = 0  # the first plugin the list shows
         self._count = 0  # plugins at the last drawing, for scrolling
+        self._show_chosen = False  # scroll the list to the chosen plugin at the next drawing
 
     def toggle(self) -> None:
         if self.open:
@@ -98,6 +99,14 @@ class SettingsWindow:
 
     def choose(self, name: str) -> None:
         self.chosen = name
+
+    def open_at(self, name: str) -> None:
+        """Opens the window, or keeps it open, with the plugin `name` chosen and in the list's view (the dock's chip for a plugin
+        that is off or has a problem)."""
+        if not self.open:
+            self.toggle()
+        self.choose(name)
+        self._show_chosen = True
 
     def scroll(self, by: int) -> None:
         """By rows, never past either end."""
@@ -112,6 +121,9 @@ class SettingsWindow:
         names = [p.name for p in plugins]
         if self.chosen not in names:
             self.chosen = names[0] if names else None
+        elif self._show_chosen and not self.first <= names.index(self.chosen) < self.first + LIST_ROWS:
+            self.first = min(names.index(self.chosen), max(len(plugins) - LIST_ROWS, 0))
+        self._show_chosen = False
         chosen = next((p for p in plugins if p.name == self.chosen), None)
         found: list[Shape] = []
 

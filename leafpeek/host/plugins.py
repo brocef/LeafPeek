@@ -31,6 +31,7 @@ from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
+SHORT_TITLE = 16  # letters of a `short_title`, the dock's name for a plugin
 CORE = "core"  # the owner of the core's settings, so no plugin may have this name
 MOST_WAITING = 100  # messages on their way to a plugin; more events wait in its subscription, under the rules of design section 7.6
 STUCK = 10.0  # seconds for which a plugin may read nothing
@@ -67,6 +68,7 @@ class Manifest:
     # Whether it may ask the host to record or capture for a collection task. Only the host sets it, for the Development plugin found
     # in leafpeek/devtools/ (design section 12.5); `read` never does, so no plugin.yaml can claim it.
     collects: bool = field(default=False, compare=False)
+    short_title: str | None = None  # the dock's chip for it, at most SHORT_TITLE letters; else its title, cut to fit
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -92,8 +94,12 @@ class Manifest:
             raise ValueError(f"its `on` must be true or false, not {excerpt(on)}")
         # Kept as written, whatever it is: the host leaves out what is wrong with it and says so, and the plugin still starts.
         block = entries.get("settings") or {}
+        short = entries.get("short_title")
+        if short is not None and not (isinstance(short, str) and len(short) <= SHORT_TITLE):  # ignored: not worth the plugin
+            log.warning("the plugin %s's short_title is left out: it must be text of at most %d letters", folder.name, SHORT_TITLE)
+            short = None
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short)
 
 
 def _words(value: Any) -> bool:

@@ -1,4 +1,5 @@
 title: Market Analyzer
+short_title: Market
 command: [python, main.py]
 events: []
 settings:

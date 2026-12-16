@@ -484,6 +484,17 @@ class WinCanvas(Canvas):
             self._measures[key] = width
         return width / scale
 
+    def pointer(self) -> tuple[float, float] | None:
+        """The mouse pointer's place on the screen in physical pixels, as the game's window is measured, from GetCursorPos: a
+        question that sends nothing and never moves the pointer. None when Windows does not answer."""
+        from ctypes import wintypes
+
+        point = wintypes.POINT()
+        with self._sys.physical():
+            if not self._sys.user.GetCursorPos(ctypes.byref(point)):
+                return None
+        return float(point.x), float(point.y)
+
     def _controls_picture(self, shapes, size, scale, measure, coverage, into=None, area=None):
         return drawing.controls(shapes, size, scale, measure, coverage, DRAG_FLOOR if self._drag.active else 0, into, area)
 
@@ -670,7 +681,7 @@ class WinCanvas(Canvas):
 
     def wait(self, seconds: float) -> None:
         """Hands Windows' messages for our windows to their window procedure until the time is up; returns early once a drag
-        move has been handled and SMOOTH seconds have passed, so a dragged toolbar follows the mouse. Each wait in Windows lasts
+        move has been handled and SMOOTH seconds have passed, so a dragged dock or card follows the mouse. Each wait in Windows lasts
         at most STEP, so that Python runs a stop request's handler soon, and messages arriving without end cannot hold it past
         the time."""
         from ctypes import wintypes

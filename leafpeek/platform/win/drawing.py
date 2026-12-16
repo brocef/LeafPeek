@@ -62,11 +62,14 @@ def at_size(font: Font, size: int) -> Font:
 
 FIXED = font_for("mono", 500)  # a text's font by default, fixed width, as the Mac's monospaced font: ("Consolas", 500)
 PLAIN = font_for("system", 500)  # a button's font by default, as the Mac's system font: ("Segoe UI", 500)
-BACKING = ("#000000", 0.65)  # behind a text without a background
-BUTTON = ("#202830", 0.85)
-DIALOG = ("#202830", 0.92)
-BORDER = "#a0b0c0"
-WHITE = "#ffffff"
+# The canvas's own colours, from the shared look: a backed text's backing and a framed window on glass, a plain button on
+# Understory with a Bark border and Vellum text. Nothing LeafPeek draws for plugins uses them; today's settings window does.
+_GLASS, _UNDERSTORY = look.colour("glass"), look.colour("understory")
+BACKING = (_GLASS.hex, _GLASS.opacity)  # behind a text without a background
+BUTTON = (_UNDERSTORY.hex, _UNDERSTORY.opacity)
+DIALOG = (_GLASS.hex, _GLASS.opacity)
+BORDER = look.colour("bark").hex
+WHITE = look.colour("vellum").hex  # a plain button's text
 MARGIN = 4  # pixels of the game's picture between a button's edge and its text, with a detail
 TOP_FIRST = True  # of two overlapping buttons, the first in the list lies on top (as on the Mac)
 

@@ -84,13 +84,13 @@ def test_a_button_with_a_detail_has_its_text_at_the_left_and_the_detail_at_the_r
     assert any(_white(p) for row in _button() for p in row[90:110])  # without one, the text is in the middle, as before
 
 
-def test_a_dialog_is_drawn_dark_with_a_light_border_and_its_texts_moved_to_its_own_corner():
+def test_a_dialog_is_drawn_on_glass_with_a_bark_border_and_its_texts_moved_to_its_own_corner():
     view = DialogView.alloc().initWithFrame_(((0, 0), (100, 60)))
     view.dialog = Dialog(300, 200, 100, 60, (Text(305, 240, "ab", "#ffffff", 12),))
     pixels = _pixels(view, 100, 60)
     middle, edge = pixels[30][50], pixels[30][0]
-    assert middle[3] > 200 and max(middle[:3]) < 60  # #202830, nearly solid
-    assert edge[3] > 200 and min(edge[:3]) > 140  # #a0b0c0
+    assert middle[3] > 200 and max(middle[:3]) < 60  # the look's glass, nearly solid
+    assert edge[3] > 200 and all(abs(a - b) <= 16 for a, b in zip(edge[:3], (0x34, 0x46, 0x3F)))  # the look's Bark
     assert any(_white(p) for row in pixels for p in row[4:30])  # the text, at (5, 40) inside the dialog
 
 
@@ -362,3 +362,13 @@ def test_a_button_whose_drawing_is_all_clear_still_takes_the_mouse(canvas):
 
     canvas.show(canvas.game, [Button(110, 110, 40, 20, "", lambda: None, drawn=(RoundedBox(110, 110, 40, 20),))])
     assert canvas._buttons[0].isVisible() and not canvas._buttons[0].ignoresMouseEvents()
+
+
+def test_the_pointer_is_read_on_the_screen_from_its_top_left(canvas):
+    """The new overlay layout's criterion 16, on the Mac: the mouse's place, with y counted down from the main screen's top as
+    `GameWindow.screen` is. Only read: nothing here moves it."""
+    found = canvas.pointer()
+    location = AppKit.NSEvent.mouseLocation()
+    main_height = AppKit.NSScreen.screens()[0].frame().size.height
+    assert found is not None and all(isinstance(v, float) for v in found)
+    assert found == pytest.approx((location.x, main_height - location.y), abs=50)  # the real mouse may move between the two reads

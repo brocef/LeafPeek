@@ -1,1 +1,1 @@
-As a developer, I can get the map name and party size.
+As a developer, I can get the map name and party size, and where the minimap really ends (`minimap_edge`, from its WORLD button; not announced as events), so that what I draw can sit beside the minimap.

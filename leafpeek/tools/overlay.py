@@ -33,6 +33,8 @@ class Connected:
         # The core is elsewhere: the settings window's Configure and Open logs say so, and its last button closes only this overlay.
         self._screen = Screen(self._send, data.leafpeek_folder() / "overlay.json", targets=RemoteTargets())
         self.overlay = Overlay(self._draw, platform=platform, picture=lambda: self._view["picture"] if self._view else None)
+        # The canvas's own widths, and the mouse read here, on the game's computer: neither comes from the host.
+        self._screen.measure, self._screen.pointer = self.overlay.measure, self.overlay.pointer
 
     def _send(self, message: Any) -> None:
         print(json.dumps(message), file=self._out, flush=True)

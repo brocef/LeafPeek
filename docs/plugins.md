@@ -2,7 +2,7 @@
 
 LeafPeek's core reads the game. Everything that does something with it is a plugin: a program of its own that gets values and events from the core, and draws on the game through one shared overlay.
 
-`.venv/bin/leafpeek run` starts the core and every plugin. At the top of the game are a handle (⠿), a Settings button and a Hide button: Hide hides every drawing at once (it then reads Show). Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. Drag the handle (⠿) to the left of the toolbar, or of a plugin's panel, to move it. The text size and the Capture delay are the core's settings (below); the places are remembered for each resolution of the game, in `~/LeafPeekData/overlay.json`.
+`.venv/bin/leafpeek run` starts the core and every plugin. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is, and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The text size and the Capture delay are the core's settings (below); the places the player dragged things to are remembered for each resolution of the game, and the folded cards for every resolution, in `~/LeafPeekData/overlay.json`.
 
 | Comes with LeafPeek | |
 |---|---|
@@ -32,6 +32,7 @@ A folder with two files. `plugin.yaml`:
 
 ```yaml
 title: Kill Counter
+short_title: Kills               # optional: its name on the dock's chip, at most 16 letters
 command: [python, main.py]       # "python" is the one LeafPeek runs with; any other program works too
 events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
 on: true                         # whether it starts with LeafPeek the first time; this is the default
@@ -40,7 +41,8 @@ settings:                        # optional: what the player can change (below)
 ```
 
 `title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
-plugin out, with a line in the log saying why.
+plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
+(the chip then shows the title, cut to fit), with a line in the log, and the plugin still loads.
 
 `main.py`, drawn with UI parts and tones:
 
@@ -127,8 +129,10 @@ plugin.run()
 
 What a plugin's panel and drawings may hold. The Python kit (`leafpeek.plugin`) makes each of them, and checks its fields
 when it is made, so a mistake raises where it is made; a plugin in another language sends the JSON described here (see
-"In another language"). The overlay and the web pages draw them; until LeafPeek's new overlay and web app arrive, today's
-draw rows and shapes only, show any other part as the line "Needs a newer LeafPeek", and draw no symbols.
+"In another language"). The overlay draws every part in the plugin's card, each with its tone's colour and mark: a table shows
+its first 8 rows and "N more rows", a section its title and its parts unless folded, and a chart the line "Open the web page for the
+chart"; it leaves `chips` and `input` to the web pages, since they need the keyboard or more room. A part type it does not know
+shows as the line "Needs a newer LeafPeek".
 
 **Tones** (`TONES` in the kit):
 
@@ -208,7 +212,7 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); their other fields (a `thickness`, `dash`, `face`,
 `weight`, `opacity` and the rest) are for LeafPeek's own drawing, and a plugin that sets one gets an error in its panel rather than a
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
-of the protocol. Today's overlay draws every outline and line one pixel wide; thickness 2 is drawn once the new overlay layout lands.
+of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
 **Limits.** A drawing beyond one is refused whole (see "In another language"):
 

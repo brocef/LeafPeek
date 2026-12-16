@@ -285,6 +285,33 @@ def test_no_hand_written_colour_in_the_look_code():
         assert not re.findall(r"#[0-9A-Fa-f]{6}\b", path.read_text(encoding="utf-8")), path.name
 
 
+# The new overlay layout's criterion 12 (the parent's criterion 2): the host, the overlay and the canvases take their colours from
+# the look. Only these (file, value) pairs stay, each for its reason; a pair listed here that is no longer found fails too, so the
+# list never outlives its reasons. Paths are from leafpeek/.
+COVERED = ("host/*.py", "overlay.py", "platform/mac/overlay.py", "platform/win/*.py")
+ANY = "any"  # every value in the file
+ALLOWED = {
+    ("overlay.py", "#00ff00"): "the default colour of Box and Line in the plugin protocol, and the example in the colour error message",
+    ("overlay.py", "#ffffff"): "the default colour of Text in the plugin protocol",
+    ("overlay.py", "#000000"): "the placeholder Button and Dialog pass to _check, which then checks only their numbers; never drawn",
+    **{("host/ui_parts.py", value): "a value of the protocol's colour map: plugins send it, and it is mapped to the look, never drawn"
+       for value in ("#ff5050", "#ffe060", "#ffffff", "#00ff00", "#40ff80", "#60d060", "#60c0ff", "#e080ff", "#c0c0c0")},
+    ("host/settings_window.py", ANY): "until part 5 replaces the window",
+    ("host/web_page.py", ANY): "until the web app replaces it",
+}
+
+
+def test_the_host_the_overlay_and_the_canvases_take_their_colours_from_the_look():
+    root = REPOSITORY / "leafpeek"
+    found = {(path.relative_to(root).as_posix(), value.lower())
+             for pattern in COVERED for path in root.glob(pattern)
+             for value in re.findall(r"#[0-9A-Fa-f]{6}\b", path.read_text(encoding="utf-8"))}
+    anywhere = {name for name, value in ALLOWED if value == ANY}
+    assert {pair for pair in found if pair not in ALLOWED and pair[0] not in anywhere} == set()
+    assert {pair for pair in ALLOWED if pair[1] != ANY and pair not in found} == set()  # a listed pair that is gone
+    assert all(any(name == pair[0] for pair in found) for name in anywhere)
+
+
 # Spec test 9: the packaged files
 
 def test_the_look_files_are_packaged():
@@ -302,13 +329,14 @@ def test_text_reads_only_the_look_files():
 # Who reads the look so far: the UI parts (tones' colours on today's overlay and in panel.html, and /look.css; the UI parts item),
 # the canvases, for font names and weights (overlay canvases item), and the sample sheet. A later part that starts drawing with it
 # adds its files here. Paths are from leafpeek/.
-READERS = {"host/process.py", "host/screen.py", "host/ui_parts.py", "host/web_page.py", "ui_parts.py",
+READERS = {"host/process.py", "host/overlay_layout.py", "host/ui_parts.py", "overlay.py", "host/web_page.py", "ui_parts.py",
            "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py"}
 
 
 def test_only_the_ui_parts_and_the_canvases_read_the_look_yet():
-    """Nothing read the look in its own part (spec, Non-goals); the UI parts are the first to draw with it, the canvases read only
-    fonts and weights from it, and the new layout follows in a later part."""
+    """Nothing read the look in its own part (spec, Non-goals); the UI parts were the first to draw with it, the canvases read
+    fonts and weights from it, and the new overlay layout draws with it through its layout module (the screen reads it only
+    through that)."""
     import ast
 
     def reads(path) -> bool:

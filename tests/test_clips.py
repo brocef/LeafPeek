@@ -224,11 +224,17 @@ def test_the_overlay_says_what_a_capture_did_for_five_seconds(clips, monkeypatch
     watcher = diagnostics.Watcher.__new__(diagnostics.Watcher)
     watcher._clips = clips
     clips.captured = ("saved capture-x", 1000.0)
-    assert watcher.notice == "saved capture-x"
+    assert watcher.notice == ("saved capture-x", "info")
     now[0] += 4.9
-    assert watcher.notice == "saved capture-x"
+    assert watcher.notice == ("saved capture-x", "info")
     now[0] += 0.2
-    assert watcher.notice == ""
+    assert watcher.notice == ("", "info")
+    clips.saving = "run"
+    assert watcher.notice == ("saving run", "info")
+    clips.saving, clips.failed = "", "the recording could not be saved"
+    assert watcher.notice == ("the recording could not be saved", "bad")  # the new overlay layout: a failed save is bad
+    clips.captured = ("capture-y could not be written: the disk is full", now[0])
+    assert watcher.notice == ("capture-y could not be written: the disk is full", "bad")
 
 
 def test_a_capture_whose_header_cannot_be_written_leaves_nothing(clips, monkeypatch):

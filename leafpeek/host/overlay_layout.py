@@ -1,0 +1,1388 @@
+"""The overlay's layout (the new overlay layout's spec): sizes, keep-out areas, placement, steady places, and turning a plugin's
+card, the notices, the dock and the shapes on the game into the canvas's shapes.
+
+Nothing here draws or touches the platform. It is given a `measure(text, size, *, face, weight)` function, which gives a
+text's width in pixels of the picture as the canvas draws it, and the time as a number, so that every rule can be tested
+without a canvas and with a clock the test moves.
+
+Sizes follow the shared look's Decision 3: interface pixels times the view's scale (`u`), and type and the space around text
+times the text size too (`t`). Borders, outlines, the mark's corners and hit targets are not multiplied by the text size.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from leafpeek import look
+from leafpeek.host.ui_parts import age_text, clock_text, number_text, price_range_text, price_text
+from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, Shape, Text
+
+Measure = Callable[..., float]  # measure(text, size, *, face, weight): a width in pixels of the picture
+
+# Times, in seconds (spec "Steady places" and "Cards")
+SETTLE = 0.5  # an area moves things only once it has been in the view this long
+HOLD = 3.0  # a settled area that is gone or replaced is still kept clear this long; sizes shrink after this long; columns change at most this often
+SAME = 2  # a rectangle that moved by this many pixels or fewer is the same area
+DESCRIPTIONS = "descriptions"  # the reader of the description under the mouse: the only area that dims rather than moves things
+
+# Places and counts, in interface pixels (u) unless said
+DOCK_Y, DOCK_FALLBACK_X, DOCK_AFTER_MINIMAP = 6, 182, 10
+COLUMN_X, COLUMN_TOP, CHAT = 8, 142, 150  # the cards' first column; the top is under the minimap (assumed); the chat box allowance
+CHAT_WIDTH = 500  # the mockups' chat box reaches this far from the left: a column right of it runs down to the band
+BAND_MARGIN, BAND_UNFOUND = 24, 55  # above the status bar; the band's height from the picture's bottom when it is not found
+AREA_MARGIN = 4  # every read area is kept clear by this much on each side
+GAP = 8  # between cards, and between columns
+MOST_LINES, FEWEST_LINES = 14, 4  # a card's line cap, and the least it shrinks to in a short column
+TABLE_ROWS = 8  # rows of a table the overlay shows
+NOTICES_SHOWN = 3
+NOTICE_LINES = 3
+MOST_BUTTONS = 30  # the plugins' buttons on the whole overlay: each is a window of its own on the Mac
+
+# LeafPeek's own notices: the look's marks for bad and warning, and an "i" for info, which is LeafPeek's own and drawn only on them
+MARKS = {"bad": look.tone("bad").mark, "warning": look.tone("warning").mark, "info": "i"}
+CHEVRON_OPEN, CHEVRON_FOLDED = "▾", "▸"
+
+
+def _hex(name: str) -> str:
+    return look.colour(name).hex
+
+
+VELLUM, LICHEN, MOSS, LANTERN, BARK, UNDERSTORY, CANOPY = (_hex(n) for n in ("vellum", "lichen", "moss", "lantern", "bark", "understory", "canopy"))
+GLASS = look.colour("glass")
+CHIP_RING = look.colour("chip-ring")
+
+
+# ------------------------------------------------------------------------------------------------------------------ sizes
+
+
+@dataclass(frozen=True)
+class Font:
+    size: float  # in pixels of the picture
+    line: float
+    face: str
+    weight: int
+
+
+class Sizes:
+    """Every size of the spec's "Sizes" table, in pixels of the picture, for one scale and text size."""
+
+    def __init__(self, scale: float, text_size: float) -> None:
+        self.u, self.t = float(scale), float(text_size)
+        u, t = self.u, self.t
+        self.hit = look.HIT_TARGET * u
+        self.border = look.BORDER * u
+        self.item = max(20, 16 * t + 4) * u  # the dock's items: chips, buttons and the grip's square
+        self.dock_pad, self.dock_left, self.dock_right, self.dock_gap = 3 * u, 6 * u, 4 * u, 4 * u
+        self.chip_pad = 16 * t * u  # a chip's or button's width beyond its text
+        self.dot, self.dot_gap = 7 * u, 5 * u
+        self.chip_title = 96 * t * u  # a chip's title is cut to this
+        self.card_least, self.card_most = 180 * t * u, 360 * t * u
+        self.card_side = 10 * t * u
+        self.bar = max(24 * t * u, self.hit)  # a card's title bar
+        self.body_top, self.body_bottom, self.part_gap = 8 * t * u, 10 * t * u, 8 * t * u
+        self.column_gap = 12 * t * u  # between a table's columns and a row's pieces
+        self.notice_most = 400 * t * u
+        self.notice_v, self.notice_h = 5 * t * u, 10 * t * u
+        self.stripe, self.notice_gap = 3 * u, 4 * u
+        self.track = 4 * u
+        self.gap, self.margin = GAP * u, AREA_MARGIN * u
+
+    def font(self, step: str) -> Font:
+        found = look.step(step)
+        return Font(found.size * self.u * self.t, found.line * self.u * self.t, found.face, found.weight)
+
+    def corners(self, kind: str) -> tuple[float, float]:
+        found = look.corners(kind)
+        return found.large * self.u, found.small * self.u
+
+
+def width(measure: Measure, text: str, font: Font) -> float:
+    return measure(text, font.size, face=font.face, weight=font.weight) if text else 0.0
+
+
+def cut(measure: Measure, text: str, font: Font, most: float) -> str:
+    """The text, or its longest start ending in "…" that the measure says fits in `most`."""
+    most += 1e-6  # a text measured exactly as wide as the room fits
+    if width(measure, text, font) <= most:
+        return text
+    low, high = 0, len(text)
+    while low < high:  # the longest start that fits with the "…"
+        middle = (low + high + 1) // 2
+        if width(measure, text[:middle].rstrip() + "…", font) <= most:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low].rstrip() + "…"
+
+
+def wrap(measure: Measure, text: str, font: Font, most: float, lines: int = NOTICE_LINES) -> list[str]:
+    """The text in lines that fit in `most`, broken at spaces, at most `lines` of them, the last ending in "…" when more is left.
+    A word too long for a line on its own is cut."""
+    found: list[str] = []
+    words = text.split()
+    while words and len(found) < lines:
+        line = words.pop(0)
+        while words and width(measure, f"{line} {words[0]}", font) <= most:
+            line += " " + words.pop(0)
+        found.append(cut(measure, line, font, most))
+    if words:  # more than fits: the last line ends in "…", since its next word did not fit
+        found[-1] = cut(measure, f"{found[-1]} {' '.join(words)}", font, most)
+    return found or [""]
+
+
+# ---------------------------------------------------------------------------------------------------------------- the mark
+
+
+@dataclass(frozen=True)
+class Mark:
+    """`leafpeek/look/mark.svg` in its 32-unit box: the leaf's path runs round `leaf` (x, y, width, height), with these corner
+    radii, stroked `stroke` wide in `border`; then three circles, each (x, y, radius, colour name). A test reads mark.svg and
+    fails when these differ."""
+
+    leaf: tuple[float, float, float, float] = (2, 2, 28, 28)
+    large: float = 14.5  # the top-left and bottom-right corners
+    small: float = 2.5
+    stroke: float = 2
+    fill: str = "canopy"
+    border: str = "good"
+    circles: tuple[tuple[float, float, float, str], ...] = ((16, 16, 7.5, "vellum"), (16, 16, 4.75, "canopy"), (17.5, 17, 2, "lantern"))
+
+
+MARK = Mark()
+
+
+def mark_shapes(x: float, y: float, side: float) -> list[Shape]:
+    """The mark drawn from shapes in a square of `side` at (x, y). The path's stroke is centred on it, so the rounded box, whose
+    border lies inside its edge, is half the stroke larger on every side."""
+    k = side / 32
+    lx, ly, lw, lh = MARK.leaf
+    half = MARK.stroke / 2
+    shapes: list[Shape] = [RoundedBox(x + (lx - half) * k, y + (ly - half) * k, (lw + MARK.stroke) * k, (lh + MARK.stroke) * k,
+                                      fill=_hex(MARK.fill), large=(MARK.large + half) * k, small=(MARK.small + half) * k,
+                                      border=look.tone(MARK.border).colour.hex, border_width=MARK.stroke * k)]
+    for cx, cy, radius, colour in MARK.circles:
+        shapes.append(Dot(x + cx * k, y + cy * k, 2 * radius * k, fill=_hex(colour)))
+    return shapes
+
+
+# --------------------------------------------------------------------------------------------------------------- rectangles
+
+
+@dataclass(frozen=True)
+class Rect:
+    x: float
+    y: float
+    width: float
+    height: float
+
+    @property
+    def right(self) -> float:
+        return self.x + self.width
+
+    @property
+    def bottom(self) -> float:
+        return self.y + self.height
+
+    def meets(self, other: Rect) -> bool:
+        """Whether they share any area (touching edges do not)."""
+        return self.x < other.right and other.x < self.right and self.y < other.bottom and other.y < self.bottom
+
+    def grown(self, by: float) -> Rect:
+        return Rect(self.x - by, self.y - by, self.width + 2 * by, self.height + 2 * by)
+
+    def holds(self, point: tuple[float, float] | None) -> bool:
+        return point is not None and self.x <= point[0] < self.right and self.y <= point[1] < self.bottom
+
+
+def inside(rect: Rect, picture: tuple[float, float]) -> Rect:
+    """Moved as little as needed to lie inside the picture; its top-left corner first when the picture is smaller."""
+    x = max(0.0, min(rect.x, picture[0] - rect.width))
+    y = max(0.0, min(rect.y, picture[1] - rect.height))
+    return replace(rect, x=x, y=y)
+
+
+# ---------------------------------------------------------------------------------------------------------------- keep-out
+
+
+@dataclass(frozen=True)
+class KeepOut:
+    rect: Rect
+    name: str
+    dims: bool = False  # only dims what meets it (the description under the mouse); every other area moves things
+
+
+def band_top(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]) -> float:
+    """Where the status bar's band begins: 24 u above the status bar, or 55 u above the picture's bottom when it is not found."""
+    status_bar = view.get("status_bar")
+    if isinstance(status_bar, (int, float)) and not isinstance(status_bar, bool):
+        return status_bar - BAND_MARGIN * sizes.u
+    return picture[1] - BAND_UNFOUND * sizes.u
+
+
+def keep_out(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float], areas: Mapping[str, Sequence[Rect]],
+             minimap_right: float | None) -> list[KeepOut]:
+    """What the overlay keeps clear: the status bar's band across the whole width, and every area (as steadied), grown by 4 u,
+    the minimap's cut at its right edge."""
+    top = band_top(view, sizes, picture)
+    found = [KeepOut(Rect(0, top, picture[0], max(picture[1] - top, 0)), "status_bar")]
+    for name, rects in areas.items():
+        for rect in rects:
+            if name == "minimap" and minimap_right is not None and rect.x < minimap_right < rect.right:
+                rect = replace(rect, width=minimap_right - rect.x)
+            found.append(KeepOut(rect.grown(sizes.margin), name, name == DESCRIPTIONS))
+    return found
+
+
+def view_areas(view: Mapping[str, Any]) -> dict[str, Rect]:
+    """The view's `areas`, read leniently: an older host sends none, and a wrong entry is left out."""
+    found = {}
+    areas = view.get("areas")
+    if isinstance(areas, Mapping):
+        for name, entry in areas.items():
+            if isinstance(name, str) and isinstance(entry, (list, tuple)) and len(entry) == 4 and \
+                    all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) for n in entry):
+                found[name] = Rect(*map(float, entry))
+    return found
+
+
+def _number(value: Any) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+
+# ------------------------------------------------------------------------------------------------------------------ steady
+
+
+@dataclass
+class _Seen:
+    rect: Rect
+    first: float
+    gone: float | None = None  # when it was first missed from the view, or replaced
+
+
+class Steady:
+    """The areas that move things, steadied: an area counts once it has been in the view for 0.5 s; a settled one that is gone,
+    or replaced by another rectangle under the same name, is held for 3 s more. A rectangle within 2 pixels of a settled one is
+    the same area. The minimap's right edge is held with its area."""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, list[_Seen]] = {}
+        self._edge: float | None = None
+
+    def update(self, areas: Mapping[str, Rect], minimap_right: float | None, now: float) -> tuple[dict[str, list[Rect]], float | None]:
+        for name in set(self._seen) | set(areas):
+            kept = []
+            current = areas.get(name)
+            matched = None
+            for seen in self._seen.get(name, []):
+                if current is not None and matched is None and seen.gone is None and _close(seen.rect, current):
+                    matched = seen
+                    kept.append(seen)
+                    continue
+                if seen.gone is None:
+                    seen.gone = now
+                if seen.gone - seen.first >= SETTLE and now - seen.gone < HOLD:  # settled, and gone or replaced: held 3 s
+                    kept.append(seen)
+            if current is not None and matched is None:
+                kept.append(_Seen(current, now))
+            if kept:
+                self._seen[name] = kept
+            else:
+                self._seen.pop(name, None)
+        found = {}
+        for name, seens in self._seen.items():
+            rects = [s.rect for s in seens if (s.gone if s.gone is not None else now) - s.first >= SETTLE]
+            if rects:
+                found[name] = rects
+        if minimap_right is not None and "minimap" in areas:
+            self._edge = minimap_right
+        elif "minimap" not in self._seen:
+            self._edge = None
+        return found, self._edge
+
+
+def _close(a: Rect, b: Rect) -> bool:
+    return all(abs(p - q) <= SAME for p, q in ((a.x, b.x), (a.y, b.y), (a.width, b.width), (a.height, b.height)))
+
+
+class Held:
+    """Sizes that grow at once and shrink only after they have been smaller for 3 s."""
+
+    def __init__(self) -> None:
+        self._held: dict[Any, tuple[float, float | None]] = {}  # the size held, and since when a smaller one has been asked
+
+    def see(self, key: Any, value: float, now: float) -> float:
+        """What `keep` would give, without keeping it."""
+        held, since = self._held.get(key, (value, None))
+        if value >= held or since is not None and now - since >= HOLD:
+            return value
+        return held
+
+    def keep(self, key: Any, value: float, now: float) -> float:
+        held, since = self._held.get(key, (value, None))
+        if value >= held:
+            self._held[key] = (value, None)
+            return value
+        if since is None:
+            since = now
+        if now - since >= HOLD:
+            self._held[key] = (value, None)
+            return value
+        self._held[key] = (held, since)
+        return held
+
+    def forget(self, key: Any) -> None:
+        """Drop the size held for `key`, so that the next one asked is taken as it is."""
+        self._held.pop(key, None)
+
+
+# ------------------------------------------------------------------------------------------------------------- card content
+
+
+@dataclass
+class CardLine:
+    """One line of a card's body as it is laid out: how many of the cap's lines it counts as, its height, the width it needs,
+    whether a part begins with it (with the gap between parts above), and what draws it at (x, y, width) with what is left of
+    the 30 buttons, giving its shapes and the buttons it used."""
+
+    units: int
+    height: float
+    width: float
+    starts: bool
+    draw: Callable[[float, float, float, int], tuple[list[Shape], int]]
+    buttons: int = 0
+
+
+def tone_of(tone: str, strength: int = 3) -> str:
+    """Strength 0 is drawn neutral."""
+    return "neutral" if strength == 0 and tone in look.WITH_STRENGTH else tone
+
+
+def mark_of(tone: str, mark: str) -> str:
+    """The mark before a toned text: `down` ▼, `up` ▲, `none` nothing; `auto` the tone's own (none for info, neutral and
+    remembered)."""
+    if mark == "down":
+        return "▼"
+    if mark == "up":
+        return "▲"
+    if mark == "none":
+        return ""
+    return look.tone(tone).mark or ""
+
+
+def colour_of(tone: str, colour: str | None = None) -> str:
+    return colour or look.tone(tone).colour.hex
+
+
+def value_text(value: Mapping[str, Any], wall: float) -> str:
+    """A value as its text: part 3's formats, ages from the wall clock `wall`, the unit after it."""
+    if value.get("button"):
+        return value["button"]["text"]
+    if value.get("text") is not None:
+        found = value["text"]
+    elif value.get("number") is not None:
+        found = number_text(value["number"], value.get("decimals", 0))
+    elif value.get("price") is not None:
+        found = price_text(value["price"], value.get("approx", False))
+    elif value.get("price_range") is not None:
+        found = price_range_text(*value["price_range"], value.get("approx", False))
+    elif value.get("time") is not None:
+        found = age_text(wall - value["time"]) if value.get("time_form") == "age" else clock_text(value["time"])
+    else:
+        found = ""
+    return f"{found} {value['unit']}" if value.get("unit") and found else found
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A piece of a line: text in a font and colour, a plugin's button (`click`), or a chip (`fill`)."""
+
+    text: str
+    font: Font
+    colour: str
+    click: Callable[[], object] | None = None
+    fill: str | None = None
+    ring: bool = False
+
+
+class Cards:
+    """Turns a plugin's parts into card lines. `click(id)` gives what a plugin's button with that id does."""
+
+    def __init__(self, sizes: Sizes, measure: Measure, wall: float) -> None:
+        self.sizes, self.measure, self.wall = sizes, measure, wall
+        self.body, self.mono, self.caption = sizes.font("body"), sizes.font("mono"), sizes.font("caption")
+        self.label, self.small, self.figure, self.chip = sizes.font("label"), sizes.font("small"), sizes.font("figure"), sizes.font("chip")
+        self.inner = sizes.card_most - 2 * sizes.card_side  # the widest a line may be
+
+    # pieces
+
+    def _piece_width(self, piece: Piece) -> float:
+        found = width(self.measure, piece.text, piece.font)
+        return found + (max(self.sizes.chip_pad, 0) if piece.click is not None or piece.fill is not None else 0)
+
+    def _pieces_width(self, pieces: Sequence[Piece]) -> float:
+        return sum(self._piece_width(p) for p in pieces) + self.sizes.column_gap / 2 * max(len(pieces) - 1, 0)
+
+    def _draw_pieces(self, pieces: Sequence[Piece], x: float, y: float, height: float, budget: int,
+                     most: float | None = None) -> tuple[list[Shape], int]:
+        """Left to right from x; past `most`, the last text is cut."""
+        shapes: list[Shape] = []
+        used = 0
+        right = x + most if most is not None else None
+        for piece in pieces:
+            w = self._piece_width(piece)
+            if right is not None and x + w > right:
+                text = cut(self.measure, piece.text, piece.font, max(right - x - (w - width(self.measure, piece.text, piece.font)), 0))
+                piece, w = replace(piece, text=text), max(right - x, 0)
+            if piece.click is not None and used < budget:
+                bw, bh = max(w, self.sizes.hit), max(height, self.sizes.hit)
+                shapes.append(leaf_button(self.sizes, self.measure, x, y + (height - bh) / 2, bw, bh, piece.text, piece.click, piece.font))
+                used += 1
+                w = bw
+            elif piece.fill is not None:
+                shapes.extend(chip_shapes(self.sizes, self.measure, x, y, w, height, piece))
+            else:
+                pad = self.sizes.chip_pad / 2 if piece.click is not None else 0  # a button past the 30: its text where it was
+                shapes.append(Text(x + pad, y, piece.text, piece.colour, piece.font.size, face=piece.font.face, weight=piece.font.weight,
+                                   backed=False, line=height))
+            x += w + self.sizes.column_gap / 2
+        return shapes, used
+
+    def _line(self, pieces: list[Piece], font: Font, starts: bool, units: int = 1) -> CardLine:
+        buttons = sum(p.click is not None for p in pieces)
+        height = max(font.line, self.sizes.hit) if buttons else font.line
+        line_width = self._pieces_width(pieces)
+        return CardLine(units, height, line_width, starts,
+                        lambda x, y, w, budget: self._draw_pieces(pieces, x, y, height, budget, w), buttons)
+
+    def value_pieces(self, value: Mapping[str, Any], font: Font, click: Callable[[str], Callable[[], object]]) -> list[Piece]:
+        tone = tone_of(value.get("tone", "neutral"), value.get("strength", 3))
+        text = value_text(value, self.wall)
+        mark = mark_of(tone, value.get("mark", "auto"))
+        if value.get("button"):
+            return [Piece(text, font, LANTERN, click(value["button"]["id"]))]
+        if value.get("chip"):
+            colours = look.tone(tone, value.get("strength", 3) if tone in look.WITH_STRENGTH and value.get("strength", 3) else 3)
+            return [Piece(f"{mark} {text}" if mark else text, self.chip, colours.text.hex, fill=colours.fill.hex, ring=True)]
+        return [Piece(f"{mark} {text}" if mark else text, font, colour_of(tone))]
+
+    # parts
+
+    def lines(self, parts: Sequence[Mapping[str, Any]], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
+        """The card's lines, part by part. Rows one after another read as one list, so no gap between parts opens between them
+        (today's panels are all rows: a gap per row would cost a card half its room)."""
+        found: list[CardLine] = []
+        stats: list[Mapping[str, Any]] = []
+        last = None  # the type of the part before
+        for part in [*parts, None]:
+            kind = part.get("type") if part is not None else None
+            if part is not None and kind == "row" and last == "row":
+                found.extend(replace(line, starts=False) if number == 0 else line for number, line in enumerate(self._part(part, click)))
+                continue
+            last = kind
+            if part is not None and part.get("type") == "stat" and len(stats) < 2:
+                stats.append(part)
+                continue
+            if stats:
+                found.append(self._stats(stats))
+                stats = []
+                if part is not None and part.get("type") == "stat":
+                    stats.append(part)
+                    continue
+            if part is not None:
+                found.extend(self._part(part, click))
+        return found
+
+    def _part(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
+        kind = part.get("type")
+        tone = part.get("tone", "neutral")
+        if kind == "row":
+            font = self.mono if part.get("mono") else self.body
+            colour = colour_of(tone, part.get("colour"))
+            mark = mark_of(tone, part.get("mark", "auto"))
+            pieces = [Piece(p["button"], font, LANTERN, click(p["id"])) if "button" in p else Piece(p["text"], font, colour)
+                      for p in part.get("pieces", [])]
+            if mark:
+                pieces.insert(0, Piece(mark, font, colour))
+            return [self._line(pieces, font, True)]
+        if kind == "pairs":
+            return [self._pair(pair, click, number == 0) for number, pair in enumerate(part.get("pairs", []))]
+        if kind == "progress":
+            return [self._progress(part)]
+        if kind == "notice":
+            return [self._notice(part.get("text", ""), tone, mark_of(tone, "auto"))]
+        if kind == "table":
+            return self._table(part, click)
+        if kind == "section":
+            title = Piece(part.get("title", ""), self.label, VELLUM)
+            found = [self._line([title], self.label, True)]
+            if not part.get("folded"):
+                inner = self.lines(part.get("parts", []), click)
+                found.extend(inner)
+            return found
+        if kind == "chart":
+            return [self._line([Piece("Open the web page for the chart", self.caption, LICHEN)], self.caption, True)]
+        return []  # chips and input are not drawn on the overlay
+
+    def _pair(self, pair: Mapping[str, Any], click: Callable[[str], Callable[[], object]], starts: bool) -> CardLine:
+        label = Piece(pair.get("label", ""), self.body, LICHEN)
+        value = self.value_pieces(pair.get("value", {}), self.body, click)
+        buttons = sum(p.click is not None for p in value)
+        height = max(self.body.line, self.sizes.hit) if buttons else self.body.line
+        value_width = self._pieces_width(value)
+        line_width = self._piece_width(label) + self.sizes.column_gap + value_width
+
+        def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
+            shapes, _ = self._draw_pieces([label], x, y, height, 0, max(w - value_width - self.sizes.column_gap, 0))
+            more, used = self._draw_pieces(value, x + max(w - value_width, 0), y, height, budget, min(value_width, w))
+            return shapes + more, used
+
+        return CardLine(1, height, line_width, starts, draw, buttons)
+
+    def _stats(self, stats: Sequence[Mapping[str, Any]]) -> CardLine:
+        """One or two stats side by side: label (caption, Lichen), figure (figure step) and unit (caption, Moss)."""
+        columns = []
+        for stat in stats:
+            value = stat.get("value", {})
+            tone = tone_of(value.get("tone", stat.get("tone", "neutral")), value.get("strength", 3))
+            mark = mark_of(tone, value.get("mark", "auto"))
+            figure = value_text({**value, "unit": None}, self.wall)
+            figure = f"{mark} {figure}" if mark else figure
+            unit = value.get("unit") or ""
+            w = max(width(self.measure, stat.get("label", ""), self.caption),
+                    width(self.measure, figure, self.figure) + (self.sizes.column_gap / 2 + width(self.measure, unit, self.caption) if unit else 0))
+            columns.append((stat.get("label", ""), figure, unit, colour_of(tone), w))
+        height = self.caption.line + self.figure.line
+        line_width = sum(c[4] for c in columns) + self.sizes.column_gap * (len(columns) - 1)
+
+        def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
+            shapes: list[Shape] = []
+            each = (w - self.sizes.column_gap * (len(columns) - 1)) / len(columns)
+            for number, (label, figure, unit, colour, _) in enumerate(columns):
+                left = x + number * (each + self.sizes.column_gap)
+                shapes.append(_text(left, y, cut(self.measure, label, self.caption, each), self.caption, LICHEN))
+                shown = cut(self.measure, figure, self.figure, each)
+                shapes.append(_text(left, y + self.caption.line, shown, self.figure, colour))
+                if unit:
+                    after = left + width(self.measure, shown, self.figure) + self.sizes.column_gap / 2
+                    shapes.append(Text(after, y + self.caption.line, unit, MOSS, self.caption.size, face=self.caption.face,
+                                       weight=self.caption.weight, backed=False, line=self.figure.line))
+            return shapes, 0
+
+        return CardLine(2, height, line_width, True, draw)
+
+    def _progress(self, part: Mapping[str, Any]) -> CardLine:
+        label, text, fraction = part.get("label", ""), part.get("text") or "", part.get("fraction")
+        height = self.caption.line + self.sizes.track + 2 * self.sizes.u
+        line_width = width(self.measure, label, self.caption) + self.sizes.column_gap + width(self.measure, text, self.caption)
+
+        def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
+            text_width = width(self.measure, text, self.caption)
+            shapes: list[Shape] = [_text(x, y, cut(self.measure, label, self.caption, max(w - text_width - self.sizes.column_gap, 0)),
+                                         self.caption, VELLUM)]
+            if text:
+                shapes.append(_text(x + w - text_width, y, text, self.caption, LICHEN))
+            top = y + self.caption.line + self.sizes.u
+            shapes.append(RoundedBox(x, top, w, self.sizes.track, fill=BARK, large=self.sizes.track / 2, small=self.sizes.track / 2))
+            if fraction is not None and fraction > 0:
+                shapes.append(RoundedBox(x, top, w * fraction, self.sizes.track, fill=LANTERN, large=self.sizes.track / 2,
+                                         small=self.sizes.track / 2))
+            return shapes, 0
+
+        return CardLine(1, height, line_width, True, draw)
+
+    def _notice(self, text: str, tone: str, mark: str) -> CardLine:
+        """A notice part inside a card: a stripe in its tone, its own mark (none for info), the text wrapped to 3 lines."""
+        mark_width = width(self.measure, mark + " ", self.small) if mark else 0
+        room = self.inner - self.sizes.stripe - self.sizes.notice_h - mark_width
+        lines = wrap(self.measure, text, self.small, room)
+        height = len(lines) * self.small.line + 2 * self.sizes.notice_v / 2
+        line_width = self.sizes.stripe + self.sizes.notice_h + mark_width + max(width(self.measure, line, self.small) for line in lines)
+        colour = colour_of(tone)
+
+        def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
+            shapes: list[Shape] = [RoundedBox(x, y, self.sizes.stripe, height, fill=colour)]
+            left = x + self.sizes.stripe + self.sizes.notice_h
+            top = y + self.sizes.notice_v / 2
+            if mark:
+                shapes.append(_text(left, top, mark, self.small, colour))
+            for number, line in enumerate(lines):
+                shapes.append(_text(left + mark_width, top + number * self.small.line, cut(self.measure, line, self.small, max(x + w - left - mark_width, 0)),
+                                    self.small, VELLUM))
+            return shapes, 0
+
+        return CardLine(len(lines), height, line_width, True, draw)
+
+    def _table(self, part: Mapping[str, Any], click: Callable[[str], Callable[[], object]]) -> list[CardLine]:
+        found: list[CardLine] = []
+        starts = True
+        if part.get("title"):
+            found.append(self._line([Piece(part["title"], self.label, VELLUM)], self.label, starts))
+            starts = False
+        columns = list(part.get("columns", []))
+        rows = list(part.get("rows", []))
+        shown = rows[:TABLE_ROWS]
+        cells = [[self.value_pieces(cell, self.body, click) for cell in row.get("cells", [])] for row in shown]
+        widths = [width(self.measure, title, self.caption) for title in columns]
+        for row in cells:
+            for number, pieces in enumerate(row[:len(widths)]):
+                widths[number] = max(widths[number], self._pieces_width([replace(p, click=None) for p in pieces]))
+        gap = self.sizes.column_gap
+        row_width = sum(widths) + gap * max(len(widths) - 1, 0)
+
+        def placed(xs_from: float) -> list[float]:
+            xs, x = [], xs_from
+            for w in widths:
+                xs.append(x)
+                x += w + gap
+            return xs
+
+        if any(columns):
+            titles = [Piece(t, self.caption, LICHEN) for t in columns]
+
+            def draw_titles(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
+                return [_text(at, y, cut(self.measure, t.text, self.caption, max(x + w - at, 0)), self.caption, LICHEN)
+                        for at, t in zip(placed(x), titles)], 0
+
+            found.append(CardLine(1, self.caption.line, row_width, starts, draw_titles))
+            starts = False
+        if not rows and part.get("empty"):
+            found.append(self._line([Piece(part["empty"], self.body, LICHEN)], self.body, starts))
+            starts = False
+        for row, pieces_of in zip(shown, cells):
+            row_id = row.get("id")
+            plain = [[replace(p, click=None) for p in pieces] for pieces in pieces_of]
+            height = max(self.body.line, self.sizes.hit) if row_id is not None else self.body.line
+            inner = sum(p.click is not None for pieces in pieces_of for p in pieces)
+
+            def draw_row(x: float, y: float, w: float, budget: int, plain=plain, pieces_of=pieces_of, row_id=row_id,
+                         height=height) -> tuple[list[Shape], int]:
+                drawn: list[Shape] = []
+                used = 0
+                for at, cell_width, cell, clickable in zip(placed(x), widths, plain, pieces_of):
+                    more, u = self._draw_pieces(clickable if row_id is None else cell, at, y, height, budget - used if row_id is None else 0,
+                                                max(min(cell_width, x + w - at), 0))
+                    drawn += more
+                    used += u
+                if row_id is not None and budget > 0:  # a clickable row is one button drawn from its cells
+                    return [Button(x, y, w, height, " ".join(p.text for cell in plain for p in cell), click(row_id), self.body.size,
+                                   face=self.body.face, weight=self.body.weight, drawn=tuple(drawn))], 1
+                return drawn, used
+
+            found.append(CardLine(1, height, row_width, starts, draw_row, 1 if row_id is not None else inner))
+            starts = False
+        total = part.get("total")
+        hidden = (total - len(shown)) if total is not None else len(rows) - len(shown)
+        if hidden > 0:
+            found.append(self._line([Piece(f"{hidden} more rows", self.caption, LICHEN)], self.caption, starts))
+        return found
+
+
+def _text(x: float, y: float, text: str, font: Font, colour: str) -> Text:
+    return Text(x, y, text, colour, font.size, face=font.face, weight=font.weight, backed=False, line=font.line)
+
+
+def leaf_button(sizes: Sizes, measure: Measure, x: float, y: float, w: float, h: float, text: str, action: Callable[[], object],
+                font: Font, drag: Callable[[float, float, bool], object] | None = None, colour: str = VELLUM) -> Button:
+    """A button drawn from shapes: a leaf-cornered Understory surface with a Bark border, and its text in the middle."""
+    large, small = sizes.corners("button")
+    text_width = width(measure, text, font)
+    drawn = (RoundedBox(x, y, w, h, fill=UNDERSTORY, large=large, small=small, border=BARK, border_width=sizes.border),
+             Text(x + (w - text_width) / 2, y, text, colour, font.size, face=font.face, weight=font.weight, backed=False, line=h))
+    return Button(x, y, w, h, text, action, font.size, drag, face=font.face, weight=font.weight, drawn=drawn)
+
+
+def chip_shapes(sizes: Sizes, measure: Measure, x: float, y: float, w: float, h: float, piece: Piece) -> list[Shape]:
+    large, small = sizes.corners("chip")
+    text_width = width(measure, piece.text, piece.font)
+    return [RoundedBox(x, y, w, h, fill=piece.fill, large=large, small=small, border=CHIP_RING.hex if piece.ring else None,
+                       border_width=sizes.border, border_opacity=CHIP_RING.opacity),
+            Text(x + (w - text_width) / 2, y, piece.text, piece.colour, piece.font.size, face=piece.font.face, weight=piece.font.weight,
+                 backed=False, line=h)]
+
+
+# ---------------------------------------------------------------------------------------------------------------------- cards
+
+
+@dataclass
+class Card:
+    """A plugin's card, laid out but not placed."""
+
+    name: str
+    title: str
+    lines: list[CardLine]
+    width: float  # from the widest line, within the bounds
+
+    @property
+    def units(self) -> int:
+        return sum(line.units for line in self.lines)
+
+
+def make_card(name: str, title: str, parts: Sequence[Mapping[str, Any]], cards: Cards,
+              click: Callable[[str], Callable[[], object]]) -> Card:
+    lines = cards.lines(parts, click)
+    sizes = cards.sizes
+    title_width = width(cards.measure, title, cards.label) + width(cards.measure, CHEVRON_OPEN, cards.label) + sizes.column_gap
+    widest = max([line.width for line in lines] + [title_width])
+    return Card(name, title, lines, min(max(widest + 2 * sizes.card_side, sizes.card_least), sizes.card_most))
+
+
+def shown_lines(card: Card, cap: int) -> tuple[list[CardLine], int]:
+    """The lines within the cap, and how many lines (by the cap's count) are left out."""
+    shown, used = [], 0
+    for line in card.lines:
+        if used + line.units > cap and shown:
+            break
+        shown.append(line)
+        used += line.units
+    return shown, card.units - used
+
+
+def card_height(card: Card, sizes: Sizes, cap: int, folded: bool, more_open: bool = False) -> float:
+    """The card's height with its lines cut at `cap`. With "N more" open the cap is the lines that fit below the card's place,
+    and "Fewer" is drawn whatever is left out. Placement decides both, and opens "N more" only for a card with more lines than
+    it shows closed there (`Placed.opened`), so "Fewer" is never drawn with nothing to fold."""
+    if folded:
+        return sizes.bar
+    if not card.lines:
+        return sizes.bar
+    shown, hidden = shown_lines(card, cap)
+    height = sizes.bar + sizes.body_top + sizes.body_bottom
+    for number, line in enumerate(shown):
+        height += line.height + (sizes.part_gap if number and line.starts else 0)
+    if hidden > 0 or more_open:
+        height += sizes.part_gap + more_height(sizes)
+    return height
+
+
+def more_height(sizes: Sizes) -> float:
+    return max(sizes.font("caption").line, sizes.hit)
+
+
+def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int, folded: bool, more_open: bool, budget: int,
+                fold: Callable[[], object], more: Callable[[], object], drag: Callable[[float, float, bool], object] | None) -> tuple[list[Shape], int]:
+    """The card's one surface, its title bar (a button that folds it, and drags it), and its lines within the cap with "N more"
+    or "Fewer". Gives the shapes and how many of the plugins' buttons it used, of `budget`."""
+    large, small = sizes.corners("surface")
+    label = sizes.font("label")
+    shapes: list[Shape] = [RoundedBox(rect.x, rect.y, rect.width, rect.height, fill=GLASS.hex, opacity=GLASS.opacity, large=large,
+                                      small=small, border=BARK, border_width=sizes.border)]
+    chevron = CHEVRON_FOLDED if folded else CHEVRON_OPEN
+    chevron_width = width(measure, chevron, label)
+    inner = rect.width - 2 * sizes.card_side
+    title = cut(measure, card.title, label, max(inner - chevron_width - sizes.column_gap / 2, 0))
+    drawn = (Text(rect.x + sizes.card_side, rect.y, title, VELLUM, label.size, face=label.face, weight=label.weight, backed=False,
+                  line=sizes.bar),
+             Text(rect.right - sizes.card_side - chevron_width, rect.y, chevron, LICHEN, label.size, face=label.face, weight=label.weight,
+                  backed=False, line=sizes.bar))
+    shapes.append(Button(rect.x, rect.y, rect.width, sizes.bar, card.title, fold, label.size, drag, face=label.face, weight=label.weight,
+                         drawn=drawn))
+    used = 0
+    if folded or not card.lines:
+        return shapes, used
+    shown, hidden = shown_lines(card, cap)
+    y = rect.y + sizes.bar + sizes.body_top
+    x = rect.x + sizes.card_side
+    for number, line in enumerate(shown):
+        if number and line.starts:
+            y += sizes.part_gap
+        drawn_line, took = line.draw(x, y, inner, budget - used)
+        shapes.extend(drawn_line)
+        used += took
+        y += line.height
+    caption = sizes.font("caption")
+    if hidden > 0 or more_open:
+        y += sizes.part_gap
+        text = "Fewer ▴" if more_open else f"{hidden} more ▾"
+        w = max(width(measure, text, caption) + sizes.chip_pad, sizes.hit)
+        shapes.append(leaf_button(sizes, measure, x, y, w, more_height(sizes), text, more, caption, colour=LANTERN))
+    return shapes, used
+
+
+# -------------------------------------------------------------------------------------------------------------------- notices
+
+
+@dataclass(frozen=True)
+class Notice:
+    text: str
+    tone: str  # bad, warning or info
+    left: float | None = None  # seconds left, for the screen's own reports only
+
+
+ORDER = {"bad": 0, "warning": 1, "info": 2}
+
+
+def ordered(notices: Iterable[Notice]) -> list[Notice]:
+    """`bad`, then `warning`, then `info`; within a tone, as given."""
+    return sorted(notices, key=lambda n: ORDER.get(n.tone, 1))
+
+
+@dataclass
+class NoticeBlock:
+    """Up to three notices, each wrapped, and "N more in Settings"; laid out but not placed."""
+
+    notices: list[tuple[Notice, list[str]]]
+    more: int
+    width: float
+    height: float
+
+
+def notice_block(notices: Sequence[Notice], sizes: Sizes, measure: Measure) -> NoticeBlock | None:
+    if not notices:
+        return None
+    small, caption = sizes.font("small"), sizes.font("caption")
+    notices = ordered(notices)
+    shown = notices[:NOTICES_SHOWN]
+    laid = []
+    widest, height = 0.0, 0.0
+    for notice in shown:
+        mark = width(measure, MARKS.get(notice.tone, "!") + " ", small)
+        seconds = width(measure, _seconds(notice), caption) + sizes.column_gap / 2 if notice.left is not None else 0
+        room = sizes.notice_most - sizes.stripe - 2 * sizes.notice_h - mark - seconds
+        lines = wrap(measure, notice.text, small, room)
+        widest = max(widest, sizes.stripe + 2 * sizes.notice_h + mark + seconds + max(width(measure, line, small) for line in lines))
+        height += len(lines) * small.line + 2 * sizes.notice_v + (sizes.notice_gap if laid else 0)
+        laid.append((notice, lines))
+    more = len(notices) - len(shown)
+    if more:
+        text = f"{more} more in Settings"
+        widest = max(widest, width(measure, text, caption) + sizes.chip_pad)
+        height += sizes.notice_gap + more_height(sizes)
+    return NoticeBlock(laid, more, min(widest, sizes.notice_most), height)
+
+
+def _seconds(notice: Notice) -> str:
+    return f"{math.ceil(notice.left)} s" if notice.left is not None else ""
+
+
+def notice_shapes(block: NoticeBlock, sizes: Sizes, measure: Measure, x: float, y: float, open_settings: Callable[[], object]) -> list[Shape]:
+    small, caption = sizes.font("small"), sizes.font("caption")
+    large, small_corner = sizes.corners("button")
+    shapes: list[Shape] = []
+    for notice, lines in block.notices:
+        colour = look.tone(notice.tone).colour.hex
+        height = len(lines) * small.line + 2 * sizes.notice_v
+        shapes.append(RoundedBox(x, y, block.width, height, fill=GLASS.hex, opacity=GLASS.opacity, large=large, small=small_corner))
+        shapes.append(RoundedBox(x, y, sizes.stripe, height, fill=colour, large=min(large, sizes.stripe / 2), small=0))
+        mark = MARKS.get(notice.tone, "!")
+        left = x + sizes.stripe + sizes.notice_h
+        top = y + sizes.notice_v
+        shapes.append(_text(left, top, mark, small, colour))
+        mark_width = width(measure, mark + " ", small)
+        seconds = _seconds(notice)
+        seconds_width = width(measure, seconds, caption) if seconds else 0
+        room = block.width - sizes.stripe - 2 * sizes.notice_h - mark_width - (seconds_width + sizes.column_gap / 2 if seconds else 0)
+        for number, line in enumerate(lines):
+            shapes.append(_text(left + mark_width, top + number * small.line, cut(measure, line, small, max(room, 0)), small, VELLUM))
+        if seconds:
+            shapes.append(Text(x + block.width - sizes.notice_h - seconds_width, top, seconds, MOSS, caption.size, face=caption.face,
+                               weight=caption.weight, backed=False, line=small.line))
+        y += height + sizes.notice_gap
+    if block.more:
+        text = f"{block.more} more in Settings"
+        shapes.append(leaf_button(sizes, measure, x, y, max(width(measure, text, caption) + sizes.chip_pad, sizes.hit), more_height(sizes),
+                                  text, open_settings, caption, colour=LANTERN))
+    return shapes
+
+
+# ----------------------------------------------------------------------------------------------------------------------- dock
+
+
+@dataclass(frozen=True)
+class DockItem:
+    """`grip` (the mark, which drags the dock), `chip` (a plugin's, with a dot), `divider`, `quiet` (the countdown) or `button`."""
+
+    kind: str
+    text: str = ""
+    action: Callable[[], object] | None = None
+    dot: str | None = None  # for a chip: "bad", "off" (a ring), "folded" or "on"; for Show: a waiting notice's tone
+    drag: Callable[[float, float, bool], object] | None = None
+
+
+def chip_label(sizes: Sizes, measure: Measure, short_title: str | None, title: str) -> str:
+    """The short title, or the title cut with "…" to 96t u."""
+    return short_title if short_title else cut(measure, title, sizes.font("label"), sizes.chip_title)
+
+
+def _item_width(item: DockItem, sizes: Sizes, measure: Measure) -> float:
+    label = sizes.font("label")
+    if item.kind == "grip":
+        return sizes.item
+    if item.kind == "divider":
+        return sizes.border
+    extra = sizes.dot + sizes.dot_gap if item.dot is not None else 0
+    return max(width(measure, item.text, label) + sizes.chip_pad + extra, sizes.hit)
+
+
+def dock_size(items: Sequence[DockItem], sizes: Sizes, measure: Measure) -> tuple[float, float]:
+    widths = [_item_width(i, sizes, measure) for i in items]
+    return sizes.dock_left + sum(widths) + sizes.dock_gap * max(len(widths) - 1, 0) + sizes.dock_right, sizes.item + 2 * sizes.dock_pad
+
+
+DOTS = {"bad": ("bad", None), "off": (None, "moss"), "folded": ("lichen", None), "on": ("good", None),
+        "warning": ("warning", None)}
+
+
+def dock_shapes(items: Sequence[DockItem], sizes: Sizes, measure: Measure, x: float, y: float) -> list[Shape]:
+    w, h = dock_size(items, sizes, measure)
+    large, small = sizes.corners("surface")
+    label = sizes.font("label")
+    shapes: list[Shape] = [RoundedBox(x, y, w, h, fill=GLASS.hex, opacity=GLASS.opacity, large=large, small=small, border=BARK,
+                                      border_width=sizes.border)]
+    at, top = x + sizes.dock_left, y + sizes.dock_pad
+    button_large, button_small = sizes.corners("button")
+    for item in items:
+        iw = _item_width(item, sizes, measure)
+        if item.kind == "grip":
+            side = sizes.item * 0.7
+            drawn = tuple(mark_shapes(at + (iw - side) / 2, top + (sizes.item - side) / 2, side))
+            shapes.append(Button(at, top, iw, sizes.item, "", item.action or (lambda: None), label.size, item.drag, face=label.face,
+                                 weight=label.weight, drawn=drawn))
+        elif item.kind == "divider":
+            shapes.append(Line(at, top + sizes.item * 0.15, at, top + sizes.item * 0.85, BARK, thickness=sizes.border))
+        else:
+            quiet = item.kind == "quiet"
+            drawn: list[Shape] = [RoundedBox(at, top, iw, sizes.item, fill=CANOPY if quiet else UNDERSTORY, large=button_large,
+                                             small=button_small, border=BARK, border_width=sizes.border)]
+            left = at + sizes.chip_pad / 2
+            if item.dot is not None:
+                fill, ring = DOTS.get(item.dot, ("lichen", None))
+                drawn.append(Dot(left + sizes.dot / 2, top + sizes.item / 2, sizes.dot, fill=_tone_or_colour(fill) if fill else None,
+                                 ring=_tone_or_colour(ring) if ring else None, ring_width=sizes.border))
+                left += sizes.dot + sizes.dot_gap
+            drawn.append(Text(left, top, item.text, LICHEN if quiet else VELLUM, label.size, face=label.face, weight=label.weight,
+                              backed=False, line=sizes.item))
+            shapes.append(Button(at, top, iw, sizes.item, item.text, item.action or (lambda: None), label.size, face=label.face,
+                                 weight=label.weight, drawn=tuple(drawn)))
+        at += iw + sizes.dock_gap
+    return shapes
+
+
+def _tone_or_colour(name: str) -> str:
+    return look.tone(name).colour.hex if name in look.TONES else _hex(name)
+
+
+# ----------------------------------------------------------------------------------------------------------------- placement
+
+
+@dataclass
+class CardBox:
+    """A card to place: its width, its height for a line cap (`height(cap)`), its lines, and its kept place if dragged.
+    `open_height(cap)` is its height with "N more" open (its "Fewer" button in place of "N more"); without one, `height`."""
+
+    name: str
+    width: float
+    height: Callable[[int], float]
+    units: int
+    folded: bool = False
+    more_open: bool = False
+    dragged: tuple[float, float] | None = None
+    unfold: bool = False  # the player unfolded it while it was folded for want of room: placed open, dimmed if need be
+    open_height: Callable[[int], float] | None = None
+
+    def opened_height(self, cap: int) -> float:
+        return (self.open_height or self.height)(cap)
+
+
+@dataclass
+class Placed:
+    rect: Rect
+    dimmed: bool = False
+    cap: int = MOST_LINES
+    folded: bool = False  # folded to its title bar because the open card had no free place
+    opened: bool = False  # "N more" open with more lines than the card shows closed here: drawn with "Fewer"
+
+
+@dataclass
+class Placement:
+    dock: Placed
+    notices: Placed | None
+    cards: dict[str, Placed] = field(default_factory=dict)
+
+
+@dataclass
+class _Column:
+    x: float
+    cursor: float | None = None
+    widest: float = 0.0
+
+
+class Layout:
+    """Placement with its memory: the steadied areas, the held card sizes, each card's column, and the cards folded for want of
+    room."""
+
+    def __init__(self) -> None:
+        self.steady = Steady()
+        self.widths, self.heights = Held(), Held()
+        self._columns: dict[str, list[float | None]] = {}  # each card's column: [index, since, wanted elsewhere since]
+        self._for_room: dict[str, float | None] = {}  # the cards folded for want of room, and since when the open card has fitted
+
+    def place(self, picture: tuple[float, float], keep: Sequence[KeepOut], sizes: Sizes, dock: tuple[float, float],
+              dock_dragged: tuple[float, float] | None, minimap_right: float | None, notices: tuple[float, float] | None,
+              cards: Sequence[CardBox], window: Rect | None, now: float) -> Placement:
+        """The spec's "Placement": dragged items at their kept places; then the dock, the notices and the cards, each avoiding
+        the keep-out areas and everything placed before it; everything inside the picture."""
+        u = sizes.u
+        blocking = [k.rect for k in keep if not k.dims]
+        dims_only = [k.rect for k in keep if k.dims]
+        every = [k.rect for k in keep]
+        taken: list[Rect] = []
+        band = band_of(keep, picture)
+
+        def dimmed_by(rect: Rect, dragged: bool) -> bool:
+            return any(rect.meets(r) for r in (every if dragged else dims_only))
+
+        # 1. what the player dragged
+        placed_cards: dict[str, Placed] = {}
+        for card in cards:
+            if card.dragged is not None:
+                w = self.widths.keep(card.name, card.width, now)
+                # "N more" open: the lines that fit down to the band from where the player put it, never fewer than when closed
+                opened = card.more_open and not card.folded and card.units > MOST_LINES
+                cap = self._open_cap(card, card.dragged[1], band, MOST_LINES) if opened else MOST_LINES
+                if card.folded:
+                    self._forget_open(card.name)
+                h = self._keep_height(_held_key(card), (card.opened_height if opened else card.height)(cap), now)
+                rect = inside(Rect(card.dragged[0], card.dragged[1], w, h), picture)
+                placed_cards[card.name] = Placed(rect, dimmed_by(rect, True), cap, opened=opened)
+                taken.append(rect)
+        dock_rect: Rect
+        dock_dim = False
+        if dock_dragged is not None:
+            dock_rect = inside(Rect(dock_dragged[0], dock_dragged[1], *dock), picture)
+            dock_dim = dimmed_by(dock_rect, True)
+        else:
+            # 2. the dock
+            first = (minimap_right + DOCK_AFTER_MINIMAP * u) if minimap_right is not None else DOCK_FALLBACK_X * u
+            dock_rect = Rect(first, DOCK_Y * u, *dock)
+            while (hit := _first(dock_rect, blocking + taken)) is not None:
+                dock_rect = replace(dock_rect, x=hit.right + sizes.dock_gap)
+            if dock_rect.right > picture[0]:
+                dock_rect, dock_dim = Rect(first, DOCK_Y * u, *dock), True
+            dock_rect = inside(dock_rect, picture)
+            dock_dim = dock_dim or dimmed_by(dock_rect, False)
+        taken.append(dock_rect)
+        # 3. the notices, which also keep clear of the open settings window
+        notices_placed = None
+        if notices is not None:
+            first = Rect(dock_rect.x, dock_rect.bottom + sizes.notice_gap, *notices)
+            rect = self._free(first, blocking + taken + ([window] if window is not None else []), picture, band, sizes.gap)
+            notices_placed = Placed(inside(first, picture), True) if rect is None else Placed(inside(rect, picture), dimmed_by(rect, False))
+            taken.append(notices_placed.rect)
+
+        # 4. the cards, in the view's order
+        def end_of(start: float, x: float) -> float:
+            """Where a column at `x` ends: above the chat box allowance where it reaches over the chat box, else at the band."""
+            return max(band - (CHAT * u if x < CHAT_WIDTH * u else 0), start + sizes.bar)
+
+        def next_x(last: _Column, w: float, obstacles: list[Rect]) -> float:
+            """Where the column after `last` starts: 8 u right of its widest card, or, when it holds none (the card it was opened
+            for did not fit), 8 u right of what kept that card out of it between the column's top and the band."""
+            if last.widest:
+                return last.x + last.widest + sizes.gap
+            meeting = [r.right for r in obstacles if r.x < last.x + w and last.x < r.right and r.bottom > COLUMN_TOP * u and r.y < band]
+            return max([last.x + w, *meeting]) + sizes.gap
+
+        columns = [_Column(COLUMN_X * u)]
+        current = 0
+        for card in cards:
+            if card.dragged is not None:
+                continue
+            w = self.widths.keep(card.name, card.width, now)
+            obstacles = blocking + taken
+            found = self._search(card, w, columns, current, sizes, obstacles, end_of, next_x, picture, now)
+            natural, went_back = found if found is not None else (None, False)
+            choice = self._hold(card.name, natural, current, columns, card, w, sizes, obstacles, end_of, next_x, picture, now)
+            for_room = self._fold_for_room(card, choice is not None, now)
+            box = card
+            if card.folded or for_room:
+                # A card drawn folded, by the player or for want of room, shows no lines: its open heights are not held meanwhile.
+                # It then fits again as soon as there is room for it at the lines it would show, not only once there is room for
+                # the height it had before it was folded.
+                self._forget_open(card.name)
+            if for_room:  # no free place for it open: its title bar alone, which usually finds one
+                box = replace(card, folded=True, more_open=False, height=lambda cap: sizes.bar)
+                found = self._search(box, w, columns, current, sizes, obstacles, end_of, next_x, picture, now)
+                choice, went_back = found if found is not None else (None, False)
+            if choice is None:  # no free place in the picture, even for its title bar: its first slot, dimmed
+                start = self._start(columns[current], w, sizes, obstacles)
+                cursor = max(columns[current].cursor or start, start)
+                cap = MOST_LINES if box.folded else max(min(box.units, FEWEST_LINES), 1)
+                opened = box.more_open and not box.folded and box.units > cap  # as on a free place: "Fewer" only with something to fold
+                real = (box.opened_height if opened else box.height)(cap)
+                h = self._keep_height(_held_key(box), real, now)
+                if h > real and _first(inside(Rect(columns[current].x, cursor, w, h), picture), obstacles) is not None:
+                    h = real  # as on a free place, a held height never carries it onto what lies below (or, kept inside the picture, above)
+                rect = inside(Rect(columns[current].x, cursor, w, h), picture)
+                placed_cards[card.name] = Placed(rect, True, cap, for_room, opened)
+                taken.append(rect)
+                continue
+            k, (rect, cap, opened) = choice
+            h = self._keep_height(_held_key(box), (box.opened_height if opened else box.height)(cap), now)
+            if h > rect.height and _first(replace(rect, height=h), obstacles) is not None:
+                h = rect.height  # a held height never carries a card onto what lies below it
+            rect = inside(replace(rect, height=h), picture)
+            # never drawn at full strength where it meets something (the place found always lies clear; this is the safety net)
+            placed_cards[card.name] = Placed(rect, dimmed_by(rect, False) or _first(rect, obstacles) is not None, cap, for_room, opened)
+            taken.append(rect)
+            columns[k].cursor = rect.bottom + sizes.gap
+            columns[k].widest = max(columns[k].widest, w)
+            current = max(current, k) if went_back else k  # the cards after one that went back still go on from where it was
+        return Placement(Placed(dock_rect, dock_dim), notices_placed, {c.name: placed_cards[c.name] for c in cards if c.name in placed_cards})
+
+    def _keep_height(self, key: tuple[str, bool, bool], value: float, now: float) -> float:
+        """Holds the card's height under `key`. An unfolded card's height held under the other "N more" key is dropped: it is
+        from before the player opened or closed "N more", and `_fit` would otherwise go on judging by it with no time limit
+        (nothing keeps that key while the player leaves "N more" as it is), or show it again when "N more" is next toggled."""
+        name, folded, more_open = key
+        if not folded:
+            self.heights.forget((name, False, not more_open))
+        return self.heights.keep(key, value, now)
+
+    def _forget_open(self, name: str) -> None:
+        """Drop the card's open heights held, with "N more" closed and open."""
+        self.heights.forget((name, False, False))
+        self.heights.forget((name, False, True))
+
+    def _search(self, card: CardBox, w: float, columns: list[_Column], current: int, sizes: Sizes, obstacles: list[Rect],
+                end_of: Callable[[float, float], float], next_x: Callable[[_Column, float, list[Rect]], float],
+                picture: tuple[float, float], now: float) -> tuple[tuple[int, tuple[Rect, int, bool]], bool] | None:
+        """The first free place from the card's column rightwards, making columns while they fit in the picture; else the first
+        in an earlier column. Gives (column, (place, line cap, "N more" opened)) and whether it went back, or None."""
+        k = current
+        while True:
+            if k >= len(columns):
+                x = next_x(columns[-1], w, obstacles)
+                if x + w > picture[0]:
+                    break
+                columns.append(_Column(x))
+            found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
+            if found is not None:
+                return (k, found), False
+            k += 1
+        for k in range(current):  # no free place from its column rightwards: the first in an earlier column
+            found = self._fit(columns[k], card, w, sizes, obstacles, end_of, picture, now, force=False)
+            if found is not None:
+                return (k, found), True
+        return None
+
+    def _fold_for_room(self, card: CardBox, fits: bool, now: float) -> bool:
+        """Whether the card is folded to its title bar for want of room: at once when it has no free place open, and until it
+        has fitted open again for 3 s, so that it does not fold and unfold with each picture. Never for a card the player
+        folded or unfolded."""
+        if card.folded or card.unfold:
+            self._for_room.pop(card.name, None)
+            return False
+        if not fits:
+            self._for_room[card.name] = None
+            return True
+        if card.name not in self._for_room:
+            return False
+        since = self._for_room[card.name]
+        if since is None:
+            self._for_room[card.name] = since = now
+        if now - since >= HOLD:
+            del self._for_room[card.name]
+            return False
+        return True
+
+    def _hold(self, name: str, natural: tuple[int, tuple[Rect, int, bool]] | None, current: int, columns: list[_Column], card: CardBox,
+              w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float],
+              next_x: Callable[[_Column, float, list[Rect]], float], picture: tuple[float, float], now: float) -> tuple[int, tuple[Rect, int, bool]] | None:
+        """A card changes column at most once in 3 s, and goes back to an earlier one only after it has fitted there for 3 s."""
+        held = self._columns.get(name)
+        if natural is None:
+            return None
+        k = natural[0]
+        if held is None:
+            self._columns[name] = [k, now, None]
+            return natural
+        column, since, wanted = held
+        if k == column:
+            held[2] = None
+            return natural
+        if wanted is None:
+            held[2] = wanted = now
+        moved_lately = now - since < HOLD
+        waited = now - wanted >= HOLD
+        if (k > column and not moved_lately) or (k < column and waited and not moved_lately):
+            self._columns[name] = [k, now, None]
+            return natural
+        if column < current:  # cards keep their order: it cannot go back before the card above it
+            self._columns[name] = [k, now, None]
+            return natural
+        while column >= len(columns):  # an earlier column it is held in beyond those made: make it
+            x = next_x(columns[-1], w, obstacles)
+            if x + w > picture[0]:
+                self._columns[name] = [k, now, None]
+                return natural
+            columns.append(_Column(x))
+        kept = self._fit(columns[int(column)], card, w, sizes, obstacles, end_of, picture, now, force=True)
+        return (int(column), kept) if kept is not None else natural
+
+    def _start(self, column: _Column, w: float, sizes: Sizes, obstacles: list[Rect]) -> float:
+        """The column's top: 142 u, or below any keep-out area or item that reaches lower across the column's width from above."""
+        start = COLUMN_TOP * sizes.u
+        changed = True
+        while changed:
+            changed = False
+            for r in obstacles:
+                if r.x < column.x + w and column.x < r.right and r.y <= start < r.bottom + sizes.gap:
+                    start, changed = r.bottom + sizes.gap, True
+        return start
+
+    def _fit(self, column: _Column, card: CardBox, w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[float, float], float],
+             picture: tuple[float, float], now: float, force: bool) -> tuple[Rect, int, bool] | None:
+        """The card's place in this column below its cursor, its line cap there and whether its "N more" is open there, or None
+        when it does not fit even at 4 lines. With `force`, it is placed at 4 lines (or its cap) even past the column's end, though never on a keep-out area.
+
+        A column too narrow for the card before the picture's right edge is refused: kept inside the picture, the card would be
+        slid left onto what this place was chosen to avoid. A card with "N more" open is placed where it is when closed, so it
+        stays under the mouse that opened it, and shows the lines that fit below that place, down to the band or the first
+        thing under it. "N more" is open only for a card with more lines than its cap there: one with nothing hidden when closed
+        is placed closed, with no "Fewer"."""
+        if column.x + w > picture[0] + 1e-6:
+            return None
+        start = self._start(column, w, sizes, obstacles)
+        end = end_of(start, column.x)
+        y = max(column.cursor if column.cursor is not None else start, start)
+        least = max(min(card.units, FEWEST_LINES), 1)
+        key = (card.name, card.folded, False)  # an open card is placed by its closed height
+        while True:
+            if card.folded:
+                cap = MOST_LINES
+            else:
+                cap = least
+                for trying in range(min(MOST_LINES, max(card.units, 1)), least - 1, -1):
+                    if y + self.heights.see(key, card.height(trying), now) <= end:
+                        cap = trying
+                        break
+            h = self.heights.see(key, card.height(cap), now)
+            rect = Rect(column.x, y, w, h)
+            hit = _first(rect, obstacles)
+            if hit is not None:
+                y = hit.bottom + sizes.gap
+                if y > picture[1]:
+                    return None
+                continue
+            if not force and y + h > end:
+                return None
+            if card.more_open and not card.folded and card.units > cap:
+                below = [r.y for r in obstacles if r.x < rect.right and rect.x < r.right and r.bottom > y]
+                cap = self._open_cap(card, y, min([*below, picture[1]]), cap)
+                return replace(rect, height=card.opened_height(cap)), cap, True
+            return rect, cap, False
+
+    @staticmethod
+    def _open_cap(card: CardBox, y: float, limit: float, least: int) -> int:
+        """The most lines an open "N more" shows with its top at `y` and its bottom at `limit` or above; never fewer than
+        `least`, its cap when closed."""
+        low, high = least, max(card.units, least)
+        while low < high:  # the height grows with the cap: the largest cap that fits
+            middle = (low + high + 1) // 2
+            if y + card.opened_height(middle) <= limit + 1e-6:
+                low = middle
+            else:
+                high = middle - 1
+        return low
+
+    @staticmethod
+    def _free(first: Rect, obstacles: list[Rect], picture: tuple[float, float], bottom: float, gap: float) -> Rect | None:
+        """The first free place going down from `first`, then in the next column to the right."""
+        x = first.x
+        while x + first.width <= picture[0]:
+            y = first.y
+            while y + first.height <= bottom:
+                rect = replace(first, x=x, y=y)
+                hit = _first(rect, obstacles)
+                if hit is None:
+                    return rect
+                y = hit.bottom + gap
+            x += first.width + gap
+        return None
+
+
+def _held_key(card: CardBox) -> tuple[str, bool, bool]:
+    """The key a card's height is held under: its name, folded and whether the player opened its "N more". Not whether "N more"
+    is drawn open, which changes as its lines cross its cap: the height would then change with each picture, never held."""
+    return (card.name, card.folded, card.more_open)
+
+
+def band_of(keep: Sequence[KeepOut], picture: tuple[float, float]) -> float:
+    return next((k.rect.y for k in keep if k.name == "status_bar"), picture[1])
+
+
+def _first(rect: Rect, obstacles: Iterable[Rect]) -> Rect | None:
+    return next((r for r in obstacles if rect.meets(r)), None)
+
+
+# ------------------------------------------------------------------------------------------------------------ dimming
+
+
+def dimmed(shapes: Iterable[Shape], opacity: float = look.DIMMED) -> list[Shape]:
+    """Every shape at `opacity` (the look's `dimmed`), a button's drawing too: the canvases have no group opacity."""
+    found: list[Shape] = []
+    for shape in shapes:
+        if isinstance(shape, Button):
+            found.append(replace(shape, drawn=tuple(dimmed(shape.drawn, opacity))))
+        elif isinstance(shape, RoundedBox):
+            found.append(replace(shape, opacity=shape.opacity * opacity, border_opacity=shape.border_opacity * opacity))
+        elif isinstance(shape, (Box, Line, Text, Dot)):
+            found.append(replace(shape, opacity=shape.opacity * opacity))
+        else:
+            found.append(shape)
+    return found
+
+
+# ---------------------------------------------------------------------------------------------------------- shapes on the game
+
+
+def game_shapes(shapes: Iterable[Mapping[str, Any]], sizes: Sizes, picture: tuple[float, float] | None, measure: Measure) -> list[Shape]:
+    """A plugin's shapes on the game, as `leafpeek.host.ui_parts.read` gives them, as the spec's "Shapes on the game" table says."""
+    found: list[Shape] = []
+    for shape in shapes:
+        kind = shape["shape"]
+        if kind in ("outline", "line"):
+            colour = colour_of(shape["tone"], shape.get("colour"))
+            thickness = shape.get("thickness", 1) * sizes.u
+            dash = 3 * thickness if shape["tone"] == "remembered" else 0
+            if kind == "outline":
+                found.append(Box(shape["x"], shape["y"], shape["width"], shape["height"], colour, thickness, dash))
+            else:
+                found.append(Line(shape["x1"], shape["y1"], shape["x2"], shape["y2"], colour, thickness, dash))
+        else:
+            found.extend(_label(shape, sizes, picture, measure))
+    return found
+
+
+def _label(shape: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float] | None, measure: Measure) -> list[Shape]:
+    strength = shape.get("strength", 3)
+    tone = tone_of(shape["tone"], strength)
+    mark = mark_of(tone, shape.get("mark", "auto"))
+    text = f"{mark} {shape['text']}" if mark else shape["text"]
+    size = shape["size"]
+    chip = shape.get("style") == "chip"
+    step = look.step("chip" if chip else "label")
+    line = size * step.line / step.size
+    pad = size * 0.4
+    text_width = measure(text, size, face="system", weight=step.weight)
+    w, h = text_width + 2 * pad, line
+    x, y = shape["x"], shape["y"]
+    anchor = shape.get("anchor", "top-left")
+    if anchor.endswith("right"):
+        x -= w
+    if anchor.startswith("bottom"):
+        y -= h
+    if picture is not None:
+        rect = inside(Rect(x, y, w, h), picture)
+        x, y = rect.x, rect.y
+    large, small = sizes.corners("chip")
+    if chip:
+        colours = look.tone(tone, strength if tone in look.WITH_STRENGTH and strength else 3)
+        return [RoundedBox(x, y, w, h, fill=shape.get("background") or colours.fill.hex, large=large, small=small, border=CHIP_RING.hex,
+                           border_width=sizes.border, border_opacity=CHIP_RING.opacity),
+                Text(x + pad, y, text, shape.get("colour") or colours.text.hex, size, face="system", weight=step.weight, backed=False, line=h)]
+    return [RoundedBox(x, y, w, h, fill=GLASS.hex, opacity=GLASS.opacity, large=large, small=small),
+            Text(x + pad, y, text, colour_of(tone, shape.get("colour")), size, face="system", weight=step.weight, backed=False, line=h)]

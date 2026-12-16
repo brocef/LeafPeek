@@ -19,6 +19,11 @@ from leafpeek.platform.base import Canvas, GameWindow, canvas_scale
 from leafpeek.platform.mac import windows
 
 
+# The canvas's own colours, from the shared look: a backed text's backing and a framed window on glass, a plain button on
+# Understory with a Bark border and Vellum text. Nothing LeafPeek draws for plugins uses them; today's settings window does.
+GLASS, UNDERSTORY, BARK, VELLUM = (look.colour(name) for name in ("glass", "understory", "bark", "vellum"))
+
+
 def _colour(text: str, alpha: float = 1.0):
     red, green, blue = (int(text[i:i + 2], 16) / 255 for i in (1, 3, 5))
     return AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(red, green, blue, alpha)
@@ -137,7 +142,7 @@ def _text(shape: Text, s: float, dx: float, dy: float) -> None:
     """Its letters in its face and weight, on its backing unless it is not `backed`. With a `line`, the backing fills the line and
     the letters' ascent and descent are centred in it."""
     used = font(shape.face, shape.weight, shape.size * s)
-    backing = (_colour(shape.background, shape.opacity) if shape.background else _colour("#000000", 0.65 * shape.opacity)) if shape.backed else None
+    backing = (_colour(shape.background, shape.opacity) if shape.background else _colour(GLASS.hex, GLASS.opacity * shape.opacity)) if shape.backed else None
     attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour, shape.opacity), AppKit.NSFontAttributeName: used}
     if backing is not None and shape.line <= 0:
         attributes[AppKit.NSBackgroundColorAttributeName] = backing
@@ -195,7 +200,7 @@ def _draw(shape, s: float, dx: float = 0.0, dy: float = 0.0) -> None:
 def _today_text(shape: Text, s: float, dx: float, dy: float) -> None:
     """A text as it was always drawn: fixed-width, medium, on its backing."""
     attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
-                  AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour("#000000", 0.65),
+                  AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour(GLASS.hex, GLASS.opacity),
                   AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
     text = AppKit.NSString.stringWithString_(shape.text)
     left = (shape.x + dx) * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
@@ -251,13 +256,13 @@ class ButtonView(AppKit.NSView):
                 _draw(shape, self.scale, -self.button.x, -self.button.y)
             return
         area = self.bounds()
-        _colour("#202830", 0.85).set()
+        _colour(UNDERSTORY.hex, UNDERSTORY.opacity).set()
         AppKit.NSRectFill(area)
-        _colour("#a0b0c0").set()
+        _colour(BARK.hex).set()
         AppKit.NSFrameRect(area)
         if self.button is None:
             return
-        attributes = {AppKit.NSForegroundColorAttributeName: _colour("#ffffff"),
+        attributes = {AppKit.NSForegroundColorAttributeName: _colour(VELLUM.hex),
                       AppKit.NSFontAttributeName: font(self.button.face, self.button.weight, self.button.size * self.scale)}
         text = AppKit.NSString.stringWithString_(self.button.text)
         size = text.sizeWithAttributes_(attributes)
@@ -299,9 +304,9 @@ class DialogView(AppKit.NSView):
     def drawRect_(self, _) -> None:
         if self.dialog is None or self.dialog.framed:
             area = self.bounds()
-            _colour("#202830", 0.92).set()
+            _colour(GLASS.hex, GLASS.opacity).set()
             AppKit.NSRectFill(area)
-            _colour("#a0b0c0").set()
+            _colour(BARK.hex).set()
             AppKit.NSFrameRect(area)
         if self.dialog is None:
             return
@@ -354,6 +359,15 @@ class MacCanvas(Canvas):
             width = measure(text, face, weight, size * scale)
             self._measures[key] = width
         return width / scale
+
+    def pointer(self) -> tuple[float, float] | None:
+        """The mouse pointer's place on the screen in points, from the main screen's top-left as `GameWindow.screen` is. It only
+        reads where the pointer is (NSEvent's class method): nothing is sent, and the pointer is never moved."""
+        screens = AppKit.NSScreen.screens()
+        if not screens:
+            return None
+        location = AppKit.NSEvent.mouseLocation()  # y counted upwards from the bottom of the main screen
+        return float(location.x), float(screens[0].frame().size.height - location.y)
 
     def show(self, window: GameWindow, shapes) -> None:
         info = windows.window_info(window.id)

@@ -19,7 +19,6 @@ from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
 from leafpeek.builtin.shop import Shop, ShopItem
 from leafpeek.engine.inputs import PushInput
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
-from leafpeek.host.screen import HANDLE
 from leafpeek.overlay import Button
 from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
 from leafpeek.plugins.debugger import main
@@ -351,12 +350,12 @@ def test_a_setting_applies_without_a_restart(host, tmp_path):
 
 
 def _handle_count(plugins):
-    return sum(isinstance(s, Button) and s.text == HANDLE for s in Display(plugins).now())
+    return sum(isinstance(s, Button) and s.drag is not None and bool(s.text) for s in Display(plugins).now())  # a card's title bar
 
 
 def has_handle(view, name):
-    """Whether the overlay draws a handle for this plugin: a handle button carries no owner, so the plugin's view is drawn on its
-    own (spec decision 9), and compared with no plugin at all, since the toolbar always has a handle of its own."""
+    """Whether the overlay draws a card for this plugin, which is dragged by its title bar: the plugin's view is drawn on its own
+    (spec decision 9), and compared with no plugin at all, since the dock's mark drags too (it has no text)."""
     return _handle_count([p for p in view["plugins"] if p["name"] == name]) > _handle_count([])
 
 

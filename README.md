@@ -340,6 +340,7 @@ finally:
 | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name` | The status bar. |
 | `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. |
 | `map` | From the minimap: the map's game ID, name and street. |
+| `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
 | `inventory` | The open inventory's tab, mesos and visible slots. |

@@ -122,7 +122,7 @@ Type steps and corners are `leafpeek.look`'s.
 | chip, Settings, Hide | the label step; width = measure + `16t u` (+ dot 7 u and 5 u gap for chips) |
 | the mark | in a square grip as high as a chip; the leaf 0.7 of it |
 | card | width `180t u` to `360t u`, from the widest measured line plus `20t u` padding; title bar `24t u` |
-| card body | padding `8t u` top, `10t u` sides and bottom; `8t u` between parts |
+| card body | padding `8t u` top, `10t u` sides and bottom; `8t u` between parts, but none between two `row` parts in a row (implement, 2026-12-15: a list of rows) |
 | notice | width up to `400t u`; padding `5t u` by `10t u`; 3 u stripe; 4 u between notices |
 
 ### The dock
@@ -156,10 +156,19 @@ Type steps and corners are `leafpeek.look`'s.
   line). When the card's column has less room than that (from where the card starts to the column's end), the cap is
   the lines that fit there, but never fewer than 4. Past the cap, a "N more ▾" button counts the hidden lines and
   unfolds them, down to the picture's bottom keep-out; "Fewer ▴" folds them back. Unfolded "more" is not kept after a
-  restart.
+  restart. *Review round 1, 2026-12-15:* the card stays where it was when "N more" was clicked (its place is found by its
+  closed height), and shows the lines that fit below that place, down to the band or the first keep-out area or item
+  under it; lines that still do not fit are not shown, and "Fewer ▴" stays. *Review round 2:* "N more" counts as open, and
+  "Fewer ▴" is drawn and given room, only while the card has more lines than it shows closed at that place; a card whose
+  lines have dropped since it was opened is drawn as a closed card, and opens again if its lines grow back.
 - **Width and height held**: both are measured each drawing, between the bounds. Each grows at once; each shrinks only
   after the content has been smaller for 3 seconds (parent's spec), so buttons do not jump while a value changes.
-  Placement uses these held sizes, not the sizes of the moment (Steady places).
+  Placement uses these held sizes, not the sizes of the moment (Steady places). *Review round 3:* a card's height is held
+  by whether the player opened its "N more", not by whether it is drawn open: lines going back and forth across its
+  closed cap then change what it shows, not its height. A held height never carries a card onto what lies below it,
+  whether drawn open or closed; there it is cut back to the height of the moment.
+  *Review round 4:* when the player opens or closes "N more", the height held from before is dropped, so it neither
+  goes on deciding where the card fits nor shows again for 3 s the next time "N more" is toggled.
 - **Order**: the view's plugin order, never by content (today's sort by buttons, `host/screen.py:322`, goes).
 
 ### What a card draws
@@ -263,11 +272,30 @@ placed before it:
 - **The card column**: `x` 8; it starts at 142 (the mockups', under the minimap: an assumption, since the map picture
   under the title is not read; Risks) or below any keep-out area or item that reaches lower in the column's width,
   whichever is lower; it ends at the status bar band's top less a 150 u allowance for the chat box (the mockups' chat
-  box: 560 to 706 in 768), never above its start plus one title bar.
+  box: 560 to 706 in 768), never above its start plus one title bar. *Implement, 2026-12-15:* the allowance applies only
+  to a column that starts within the chat box's width (the mockups' 500 u); a column right of it ends at the band.
 - **Each card in order** takes the next free place: start at the column's cursor; while its rectangle meets a keep-out
   area or an item, move below it; when it would pass the column's end even at its smallest line cap (4 lines), start a
   new column 8 u right of the widest card in the last one. With no free place left in the picture it goes back to its
-  first slot and is dimmed.
+  first slot and is dimmed. *Implement, 2026-12-15:* a column that holds no card (the card it was opened for did not fit)
+  is followed 8 u right of what kept that card out of it, between the column's top and the band; and a card with no free
+  place from its column rightwards first takes the first free place in an earlier column (the cards after it go on from
+  where they were), before it is dimmed.
+  *Review round 1, 2026-12-15 (the orchestrator's decision):* a card with no free place anywhere is **folded to its title
+  bar** rather than dimmed in its first slot, and the title bar takes the first free place by the same rules. A title bar
+  alone is small, so it usually finds one. Only when even the title bar has none is it drawn dimmed in its first slot,
+  folded. It unfolds again once the open card has fitted for 3 seconds, so it does not fold and unfold with each picture.
+  *Review round 2:* while it is folded for want of room its open height is not held (it shows no lines that could jump),
+  so "fitted" means fitted at the lines it would show there, not at the taller height it had before it was folded.
+  *Review round 3:* the same holds while the player has it folded, so a card the player unfolds after its room shrank
+  opens at once at the lines that fit. The dimmed card with no place at all shows "Fewer ▴" by the same rule as any other.
+  The player can unfold it from its title bar or its chip; it is then placed open by these rules for the rest of the run
+  (dimmed in its first slot if there is still no room), and the fold is not written to `overlay.json`. Its chip shows the
+  folded dot meanwhile. The reason: dimmed cards at 150% were left over the status bar band and over each other, and the
+  review showed that a smaller line cap does not fix it.
+  Also from review round 1: a column too narrow for a card before the picture's right edge is never used for it (kept
+  inside the picture, the card would be slid onto what the place was chosen to avoid), and a card that would still meet a
+  keep-out area or another item where it is drawn is dimmed.
 - **Notices** take the first free place going down from under the dock, at the dock's left edge, then moving right
   the same way the cards' columns do. With no free place, they go to their first place under the dock and are dimmed
   (a notice can still be read at 0.4, and turns solid under the mouse).
@@ -296,8 +324,8 @@ picture can move a card at most once in 3 seconds, never back and forth each fra
 
 ### Dimming and the pointer
 
-- A card or dock the player dragged over a keep-out area (or a default card, dock or notice left with no free place,
-  or a card met by the description) is drawn with every shape at `opacity` 0.4 (`look`'s `dimmed`), until the pointer
+- A card or dock the player dragged over a keep-out area (or a default card's title bar, dock or notice left with no free
+  place, or a card met by the description) is drawn with every shape at `opacity` 0.4 (`look`'s `dimmed`), until the pointer
   is over it.
 - **`Canvas.pointer()`** gives the mouse's place on the screen, or `None`; `Overlay.pointer()` turns it into pixels
   of the picture. The Mac reads `NSEvent.mouseLocation()`; Windows `GetCursorPos`, declared in
@@ -563,7 +591,9 @@ The last review round (after 770edc5) found three gaps; they are settled here an
 - **Criterion 1 at text size 1.5.** At 1280 x 720 and 1366 x 768 it must pass. At 1024 x 768 with text size 1.5 the
   built-in cards may not all fit beside the fixed rectangles; there, a card left with no room is reported in the implement
   round as a finding (which card, and by how much), and the orchestrator decides. It does not by itself block "done". Plan
-  step 4's "Done when" says the same.
+  step 4's "Done when" says the same. *Review round 1:* with cards folded for want of room (Placement), a folded card is
+  neither dimmed nor over anything, so criterion 1 holds at all three sizes; at 150% the Debugger's and the long plugin's
+  cards are folded there. Every text then lies on its surface, which the test checks.
 - **Smaller points.** `MinimapReader.produces` stays in the order `("map", "minimap_edge")`, because an area's reason is taken
   from the first output listed with no value; `Reading.none` for the edge uses the reason `not_open`, as `read_title` does.
   On Windows, every button sits in one controls window, so the hover fallback needs `WM_MOUSEMOVE` and, to see the mouse

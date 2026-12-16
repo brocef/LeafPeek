@@ -1,0 +1,4 @@
+tcw-version: 4.3.0
+title: Read the minimap's height so cards start below its map picture
+stage: inbox
+priority: medium

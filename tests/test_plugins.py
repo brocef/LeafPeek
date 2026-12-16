@@ -968,3 +968,18 @@ def test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goe
         for child in made:
             child.real.end_all()
             child.real.wait(5)
+
+
+def test_a_short_title_for_the_dock_is_read_and_a_wrong_one_ignored_with_one_log_line(tmp_path, caplog):
+    """The new overlay layout's criterion 15: `short_title` is at most 16 letters of text; longer, or not text, the plugin still
+    loads, with no short title and one log line naming the plugin and the field."""
+    for name, value in (("fits", "Tracker"), ("long", "A title far too long"), ("number", "12"), ("listed", "[a]"), ("none", None)):
+        (tmp_path / name).mkdir()
+        line = "" if value is None else f"short_title: {value}\n"
+        (tmp_path / name / "plugin.yaml").write_text(f"title: A plugin\ncommand: [python, main.py]\n{line}", encoding="utf-8")
+    with caplog.at_level("WARNING", "leafpeek"):
+        found = {m.name: m.short_title for m in host.find([tmp_path])}
+    assert found == {"fits": "Tracker", "long": None, "number": None, "listed": None, "none": None}
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == 3 and all("short_title" in line for line in lines)
+    assert {name for name in ("long", "number", "listed") if any(name in line for line in lines)} == {"long", "number", "listed"}

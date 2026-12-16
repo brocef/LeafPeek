@@ -1,0 +1,1264 @@
+"""The new overlay layout: the pure layout module (plan step 3), with a fake measure and a clock the test moves."""
+
+from __future__ import annotations
+
+import re
+import sys
+import xml.etree.ElementTree as ElementTree
+
+import pytest
+
+from leafpeek import look
+from leafpeek.host import overlay_layout as layout
+from leafpeek.host.overlay_layout import (Card, CardBox, Cards, DockItem, KeepOut, Layout, Notice, Rect, Sizes, Steady, card_height,
+                                          card_shapes, dock_shapes, dock_size, game_shapes, keep_out, make_card, mark_shapes,
+                                          notice_block, notice_shapes)
+from leafpeek.host.ui_parts import check_panel, read_part, read_shape
+from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, Text
+from test_win_overlay_logic import made  # noqa: F401  (the Windows canvas on fake GDI, a fixture)
+
+PICTURE = (1366, 768)
+
+
+def measure(text, size, *, face, weight):
+    """Exact: every letter 0.6 of the size."""
+    assert face in ("system", "mono") and isinstance(weight, int)
+    return len(text) * 0.6 * size
+
+
+def flat(shapes):
+    for shape in shapes:
+        yield shape
+        if isinstance(shape, Button):
+            yield from flat(shape.drawn)
+
+
+def texts(shapes):
+    return [s.text for s in flat(shapes) if isinstance(s, Text)]
+
+
+def click(id):
+    return lambda: id
+
+
+def card(parts, sizes=None, name="one", title="One"):
+    sizes = sizes or Sizes(1, 1)
+    converted = [p if p.get("type") == "mystery" else check_panel([p])[0] for p in parts]  # today's rows as the host converts them
+    return make_card(name, title, [read_part(p) for p in converted], Cards(sizes, measure, 1_000_000), click)
+
+
+def drawn(made, sizes=None, cap=layout.MOST_LINES, folded=False, more_open=False, budget=30, at=(8, 142)):
+    sizes = sizes or Sizes(1, 1)
+    height = card_height(made, sizes, cap, folded, more_open)
+    return card_shapes(made, sizes, measure, Rect(*at, made.width, height), cap, folded, more_open, budget, lambda: None, lambda: None, None)
+
+
+def rows(count, letters=20):
+    return [{"parts": [{"text": f"{i:02}" + "x" * (letters - 2)}], "colour": "#ffe060"} for i in range(count)]
+
+
+# ---------------------------------------------------------------------------------------------------------------- the mark
+
+
+def test_the_mark_s_numbers_are_those_of_mark_svg():
+    """Criterion 8: the leaf's radii (large and small, from the path), its border, and the circles' centres, radii and colours."""
+    svg = ElementTree.fromstring(look.text("mark.svg"))
+    space = {"s": "http://www.w3.org/2000/svg"}
+    path = svg.find("s:path", space)
+    corners, points, at = [], [], (0.0, 0.0)
+    for command, numbers in re.findall(r"([MHVCZ])([^MHVCZ]*)", path.get("d")):
+        values = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", numbers)]
+        if command == "M":
+            at = (values[0], values[1])
+        elif command == "H":
+            at = (values[0], at[1])
+        elif command == "V":
+            at = (at[0], values[0])
+        elif command == "C":
+            end = (values[4], values[5])
+            corners.append((abs(end[0] - at[0]), abs(end[1] - at[1])))
+            at = end
+        points.append(at)
+    top_right, bottom_right = corners[0], corners[1]  # the path runs clockwise from the top edge
+    assert top_right[0] == top_right[1] and bottom_right[0] == bottom_right[1]  # each as far down as across
+    assert (layout.MARK.small, layout.MARK.large) == (top_right[0], bottom_right[0]) == (2.5, 14.5)
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    assert layout.MARK.leaf == (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+    assert float(path.get("stroke-width")) == layout.MARK.stroke
+    assert path.get("fill") == look.colour(layout.MARK.fill).hex and path.get("stroke") == look.tone(layout.MARK.border).colour.hex
+    circles = [(float(c.get("cx")), float(c.get("cy")), float(c.get("r")), c.get("fill")) for c in svg.findall("s:circle", space)]
+    assert circles == [(x, y, r, look.colour(name).hex) for x, y, r, name in layout.MARK.circles]
+
+
+def test_the_mark_is_drawn_from_a_rounded_box_and_three_dots_in_its_square():
+    shapes = mark_shapes(10, 20, 32)
+    assert [type(s) for s in shapes] == [RoundedBox, Dot, Dot, Dot]
+    leaf = shapes[0]
+    assert (leaf.x, leaf.y, leaf.width, leaf.height, leaf.border_width) == (11, 21, 30, 30, 2)  # the stroke centred on the path
+    assert (shapes[1].x, shapes[1].y, shapes[1].diameter) == (26, 36, 15)
+
+
+# ---------------------------------------------------------------------------------------------------------------- keep-out
+
+
+def test_the_status_bar_s_band_and_every_area_grown_by_4_with_the_minimap_cut_at_its_edge():
+    sizes = Sizes(2, 1)
+    areas = {"minimap": [Rect(0, 0, 1120, 132)], "inventory": [Rect(650, 110, 174, 276)], "descriptions": [Rect(10, 10, 960, 760)]}
+    keep = keep_out({"status_bar": 700}, sizes, (2732, 1536), areas, 344)
+    band = next(k for k in keep if k.name == "status_bar")
+    assert band.rect == Rect(0, 700 - 48, 2732, 1536 - 652) and not band.dims
+    assert next(k for k in keep if k.name == "minimap").rect == Rect(-8, -8, 344 + 16, 132 + 16)
+    assert next(k for k in keep if k.name == "inventory").rect == Rect(642, 102, 190, 292)
+    assert [k.name for k in keep if k.dims] == ["descriptions"]
+    unfound = keep_out({"status_bar": None}, Sizes(1, 1), PICTURE, {}, None)
+    assert unfound[0].rect.y == 768 - 55
+
+
+def test_the_view_s_areas_are_read_leniently():
+    assert layout.view_areas({}) == {}
+    assert layout.view_areas({"areas": {"a": [1, 2, 3, 4], "b": [1, 2], "c": "x", "d": [1, True, 3, 4]}}) == {"a": Rect(1, 2, 3, 4)}
+
+
+# ------------------------------------------------------------------------------------------------------------------ steady
+
+
+def test_an_area_counts_after_half_a_second_and_is_held_for_three_after_it_goes():
+    """Criterion 2: not before 0.5 s; an area present for one view moves nothing; gone, held 3 s and not more."""
+    steady, area = Steady(), Rect(0, 150, 300, 200)
+    assert steady.update({"inventory": area}, None, 0.0)[0] == {}
+    assert steady.update({"inventory": area}, None, 0.49)[0] == {}
+    assert steady.update({"inventory": area}, None, 0.5)[0] == {"inventory": [area]}
+    assert steady.update({}, None, 1.0)[0] == {"inventory": [area]}  # first missed here
+    assert steady.update({}, None, 3.99)[0] == {"inventory": [area]}
+    assert steady.update({}, None, 4.0)[0] == {}
+    once = Steady()
+    once.update({"shop": area}, None, 10.0)
+    assert once.update({}, None, 10.1)[0] == {} and once.update({}, None, 20)[0] == {}
+
+
+def test_a_moved_window_is_a_new_area_and_the_old_one_is_held():
+    """Criterion 2: moved 100 u, both are kept clear until the old one's 3 s have passed; moved 2 u, nothing waits again."""
+    steady, old = Steady(), Rect(0, 150, 300, 200)
+    steady.update({"inventory": old}, None, 0.0)
+    steady.update({"inventory": old}, None, 1.0)
+    new = Rect(100, 150, 300, 200)
+    assert steady.update({"inventory": new}, None, 1.25)[0] == {"inventory": [old]}
+    assert steady.update({"inventory": new}, None, 1.75)[0] == {"inventory": [old, new]}
+    assert steady.update({"inventory": new}, None, 4.125)[0] == {"inventory": [old, new]}
+    assert steady.update({"inventory": new}, None, 4.25)[0] == {"inventory": [new]}
+    nudged = Rect(102, 148, 300, 200)
+    assert steady.update({"inventory": nudged}, None, 4.375)[0] == {"inventory": [new]}
+
+
+def test_a_drag_leaves_held_only_where_the_window_paused():
+    """Final check: the inventory moved 300 u over ten pictures without a pause keeps clear only its start and its end."""
+    steady, start = Steady(), Rect(0, 150, 300, 200)
+    steady.update({"inventory": start}, None, 0.0)
+    steady.update({"inventory": start}, None, 1.0)
+    for step in range(1, 11):
+        steady.update({"inventory": Rect(30 * step, 150, 300, 200)}, None, 1.0 + 0.1 * step)
+    end = Rect(300, 150, 300, 200)
+    steady.update({"inventory": end}, None, 2.6)
+    assert steady.update({"inventory": end}, None, 2.6)[0] == {"inventory": [start, end]}
+
+
+def test_the_minimap_s_edge_is_held_with_its_area():
+    """Final check: the edge missing for one picture keeps the last one; the dock does not jump."""
+    steady, minimap = Steady(), Rect(0, 0, 560, 66)
+    steady.update({"minimap": minimap}, 172, 0.0)
+    assert steady.update({"minimap": minimap}, 172, 1.0)[1] == 172
+    assert steady.update({"minimap": minimap}, None, 1.1)[1] == 172
+    assert steady.update({}, None, 2.0)[1] == 172  # the area held, its edge with it
+    assert steady.update({}, None, 4.99)[1] == 172
+    assert steady.update({}, None, 5.0)[1] is None
+
+
+def test_a_size_grows_at_once_and_shrinks_after_three_seconds():
+    """Criterion 6's logic: a card whose content narrows keeps its width for 3 s, then shrinks."""
+    held = layout.Held()
+    assert held.keep("a", 200, 0) == 200 and held.keep("a", 300, 1) == 300
+    assert held.keep("a", 250, 2) == 300 and held.see("a", 250, 4.99) == 300 and held.keep("a", 250, 4.99) == 300
+    assert held.keep("a", 250, 5.0) == 250
+
+
+# ---------------------------------------------------------------------------------------------------------------- the parts
+
+
+def test_every_part_is_drawn_as_the_spec_s_table_says():
+    """Criterion 9, part by part: marks before toned values and rows, none on converted rows; old rows in the mono face."""
+    made = card([
+        {"type": "row", "pieces": [{"text": "found"}], "tone": "good"},
+        {"parts": [{"text": "an old row"}], "colour": "#ff5050"},
+        {"type": "pairs", "pairs": [{"label": "Price", "value": {"price": 1_380_000, "tone": "bad", "mark": "up"}}]},
+        {"type": "stat", "label": "EXP/h", "value": {"number": 12345, "unit": "/h"}},
+        {"type": "stat", "label": "Left", "value": {"number": 3, "tone": "warning"}},
+        {"type": "progress", "label": "Level", "fraction": 0.25, "text": "25%"},
+        {"type": "notice", "text": "a plugin's own news", "tone": "info"},
+        {"type": "notice", "text": "careful", "tone": "warning"},
+        {"type": "section", "title": "More", "parts": [{"type": "row", "pieces": [{"text": "inside"}]}]},
+        {"type": "section", "title": "Folded", "folded": True, "parts": [{"type": "row", "pieces": [{"text": "hidden"}]}]},
+        {"type": "chart", "series": []},
+        {"type": "chips", "choices": [{"id": "a", "text": "Chip A"}]},
+        {"type": "input", "id": "q", "button": "Search"},
+        {"type": "mystery"},
+    ])
+    shapes, _ = drawn(made, cap=100)
+    found = texts(shapes)
+    assert "✓" in found and "found" in found and "an old row" in found and "✕" not in found  # converted rows carry no mark
+    assert "▲ 1.38M" in found and "Price" in found
+    assert "EXP/h" in found and "12,345" in found and "/h" in found and "! 3" in found
+    assert "Level" in found and "25%" in found
+    assert "a plugin's own news" in found and "i" not in found  # a plugin's info notice has no mark
+    assert "!" in found and "careful" in found
+    assert "More" in found and "inside" in found and "Folded" in found and "hidden" not in found
+    assert "Open the web page for the chart" in found
+    assert "Chip A" not in found and "Search" not in found
+    assert "Needs a newer LeafPeek" in found and "?" in found
+    old = next(s for s in flat(shapes) if isinstance(s, Text) and s.text == "an old row")
+    assert old.face == "mono" and old.colour == look.tone("bad").colour.hex and not old.backed
+    assert all(not s.backed for s in flat(shapes) if isinstance(s, Text))
+    stat_line = next(line for line in made.lines if line.units == 2)  # two stats share one line
+    assert sum(line.units for line in made.lines if line.units == 2) == 2
+
+
+def test_a_table_shows_eight_rows_and_counts_the_rest():
+    """Criterion 9: 20 rows show 8 and "12 more rows"; a paged table with total 8 and 8 rows shows no more rows."""
+    table = {"type": "table", "title": "Listings", "columns": ["Item", "Price"],
+             "rows": [{"cells": [f"item {i}", {"price": 1000 * i}]} for i in range(20)]}
+    found = texts(drawn(card([table]), cap=100)[0])
+    assert "Listings" in found and "Item" in found and "item 7" in found and "item 8" not in found and "12 more rows" in found
+    paged = {**table, "rows": table["rows"][:8], "id": "t", "total": 8, "offset": 0}
+    assert not any("more rows" in t for t in texts(drawn(card([paged]), cap=100)[0]))
+    many = {**table, "rows": table["rows"][:8], "id": "t", "total": 50, "offset": 0}
+    assert "42 more rows" in texts(drawn(card([many]), cap=100)[0])
+
+
+def test_a_long_card_shows_fourteen_lines_and_n_more_which_unfolds():
+    """Criterion 9: a 30-line card shows 14 lines and "16 more ▾", which unfolds; "Fewer ▴" folds them back."""
+    made = card(rows(30))
+    shown = texts(drawn(made)[0])
+    assert "13" + "x" * 18 in shown and "14" + "x" * 18 not in shown and "16 more ▾" in shown
+    opened = texts(drawn(made, cap=30, more_open=True)[0])  # placement gives an open card the lines that fit below it
+    assert "29" + "x" * 18 in opened and "Fewer ▴" in opened
+
+
+def test_a_card_s_cap_shrinks_to_its_column_but_not_below_four_lines():
+    """Criterion 9: in a column with room for 6 lines, the 30-line card shows 6; with room for 2, it is not cut below 4 lines but
+    starts a new column, where it shows what fits there."""
+    sizes = Sizes(1, 1)
+    made = card(rows(30))
+    box = CardBox("one", made.width, lambda cap: card_height(made, sizes, cap, False), made.units)
+    line = sizes.font("mono").line
+    room_for = lambda n: card_height(made, sizes, n, False)  # noqa: E731
+    end = 563  # the column ends at the band's top (713) less the chat allowance
+    for lines, expected_cap, column in ((6, 6, 0), (2, 14, 1)):
+        # something across the first column's width only, so that the card starts lower there and the next column is free
+        above = KeepOut(Rect(0, 0, made.width, end - room_for(lines) - 0.5 - 8 - 4), "a plugin's reader")
+        keep = [KeepOut(Rect(0, 713, PICTURE[0], 55), "status_bar"), above]
+        placed = Layout().place(PICTURE, keep, sizes, (100, 26), None, None, None, [box], None, 0).cards["one"]
+        assert placed.cap == expected_cap and (placed.rect.x == 8) == (column == 0), (lines, placed)
+    assert line > 0
+
+
+def test_the_30_plugin_buttons_are_shared_in_card_order():
+    """Criterion 10: two cards of 25 buttons each: the first draws 25 Buttons, the second 5 and the rest as text in the same
+    places. The title bar and "N more" are drawn whatever the count."""
+    def buttons_card(name):
+        return card([{"type": "row", "pieces": [{"button": f"B{i}", "id": f"{name}{i}"}]} for i in range(25)], name=name, title=name)
+
+    first, second = buttons_card("a"), buttons_card("b")
+    shapes, used = drawn(first, cap=100, budget=30)
+    assert used == 25 and sum(isinstance(s, Button) and s.text.startswith("B") for s in shapes) == 25
+    shapes, used = drawn(second, cap=100, budget=30 - 25)
+    plugin_buttons = [s for s in shapes if isinstance(s, Button) and s.text.startswith("B")]
+    assert used == 5 and len(plugin_buttons) == 5
+    as_text = [s for s in shapes if isinstance(s, Text) and s.text.startswith("B")]
+    assert len(as_text) == 20 and any(isinstance(s, Button) and s.text == "b" for s in shapes)  # the title bar still a button
+    folded, used = drawn(first, folded=True, budget=30)
+    assert used == 0
+    shapes, used = drawn(second, cap=100, budget=30)
+    assert used == 25
+    capped, used = drawn(second, budget=0)
+    assert used == 0 and any(isinstance(s, Button) and "more" in s.text for s in capped)
+
+
+def widths_hold(measure):
+    """Criteria 6 and 13 with a given measure: at text sizes 0.6 to 2.5, every button is at least the measure of its text plus its
+    padding, at least 20 u by 20 u, and every text lies inside its button and its card; a 200-letter title is cut with "…"."""
+    for scale in (1, 2):
+        for text_size in (0.6, 1, 1.5, 2.5):
+            sizes = Sizes(scale, text_size)
+            parts = [{"type": "row", "pieces": [{"button": "Go", "id": "go"}, {"text": "and more"}]},
+                     {"type": "table", "columns": ["A"], "rows": [{"cells": ["a row"], "id": "r"}]}, *rows(20)]
+            converted = [check_panel([p])[0] for p in parts]
+            made = make_card("one", "x" * 200, [read_part(p) for p in converted], Cards(sizes, measure, 1_000_000), click)
+            height = card_height(made, sizes, layout.MOST_LINES, False)
+            card_drawn, _ = card_shapes(made, sizes, measure, Rect(8, 142, made.width, height), layout.MOST_LINES, False, False, 30,
+                                        lambda: None, lambda: None, None)
+            items = [DockItem("grip"), DockItem("chip", "Tracker", dot="on"), DockItem("divider"), DockItem("button", "Settings"),
+                     DockItem("button", "Hide")]
+            shapes = card_drawn + dock_shapes(items, sizes, measure, 200, 6)
+            for button in (s for s in shapes if isinstance(s, Button)):
+                assert button.width >= sizes.hit - 1e-9 and button.height >= sizes.hit - 1e-9, button
+                for text in (s for s in button.drawn if isinstance(s, Text)):
+                    w = measure(text.text, text.size, face=text.face, weight=text.weight)
+                    assert button.x - 1e-6 <= text.x and text.x + w <= button.x + button.width + 1e-6, (scale, text_size, text.text, button)
+            surface = card_drawn[0]
+            assert isinstance(surface, RoundedBox) and surface.width <= sizes.card_most + 1e-9
+            for text in (s for s in flat(card_drawn) if isinstance(s, Text)):
+                w = measure(text.text, text.size, face=text.face, weight=text.weight)
+                assert surface.x <= text.x and text.x + w <= surface.x + surface.width + 1e-6, (text_size, text.text)
+            title = next(s for s in shapes if isinstance(s, Button) and s.text == "x" * 200)
+            label = sizes.font("label")
+            if measure("x" * 200, label.size, face=label.face, weight=label.weight) > sizes.card_most:  # wider than any card
+                assert any(t.text.endswith("…") for t in title.drawn if isinstance(t, Text))
+
+
+def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
+    """Criteria 6 and 13, with the fake measure."""
+    widths_hold(measure)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the Mac canvas's measure needs AppKit")
+def test_the_widths_hold_with_the_mac_canvas_s_measure():
+    """Criterion 6 with AppKit's own widths."""
+    from leafpeek.platform.mac.overlay import measure as appkit
+    widths_hold(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+
+
+@pytest.fixture
+def real_windows_canvas():
+    """The Windows canvas with real GDI, for its measure; closed after the test."""
+    from leafpeek.platform.win.overlay import WinCanvas
+    canvas = WinCanvas()
+    yield canvas
+    canvas.close()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows canvas's real measure needs GDI")
+def test_the_widths_hold_with_the_windows_canvas_s_real_measure(real_windows_canvas):
+    """Criterion 6 with real GDI's widths (the twin of the Mac's test above)."""
+    widths_hold(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+
+
+def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
+    """Criterion 6 with the Windows canvas's measure, on the fake GDI of tests/test_win_overlay_logic.py (real GDI waits for the
+    owner's Windows check)."""
+    widths_hold(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
+
+
+def test_a_card_is_one_surface():
+    """Criterion 4's logic: exactly one RoundedBox with the surface corners, and no backed text."""
+    shapes, _ = drawn(card(rows(5)))
+    surfaces = [s for s in shapes if isinstance(s, RoundedBox) and (s.large, s.small) == (10, 2)]
+    assert len(surfaces) == 1 and surfaces[0].fill == look.colour("glass").hex and surfaces[0].border == look.colour("bark").hex
+    assert not any(s.backed for s in flat(shapes) if isinstance(s, Text))
+
+
+# ------------------------------------------------------------------------------------------------------------------ notices
+
+
+def test_notices_are_ordered_three_shown_and_the_rest_counted():
+    """Criterion 7's logic: bad, warning, info; three shown and "2 more in Settings"; each with its stripe and mark."""
+    sizes = Sizes(1, 1)
+    notices = [Notice("info one", "info"), Notice("warning one", "warning"), Notice("a plugin failed", "bad"),
+               Notice("info two", "info", left=9.2), Notice("warning two", "warning")]
+    block = notice_block(notices, sizes, measure)
+    assert [n.text for n, _ in block.notices] == ["a plugin failed", "warning one", "warning two"] and block.more == 2
+    opened = []
+    shapes = notice_shapes(block, sizes, measure, 100, 40, lambda: opened.append(True))
+    found = texts(shapes)
+    assert found[:2] == ["✕", "a plugin failed"] and "!" in found and "i" not in found
+    more = next(s for s in shapes if isinstance(s, Button))
+    assert more.text == "2 more in Settings"
+    more.press()
+    assert opened == [True]
+    stripes = [s for s in shapes if isinstance(s, RoundedBox) and s.width == sizes.stripe]
+    assert [s.fill for s in stripes] == [look.tone(t).colour.hex for t in ("bad", "warning", "warning")]
+    own = notice_shapes(notice_block([Notice("opened", "info", left=9.2)], sizes, measure), sizes, measure, 0, 0, lambda: None)
+    assert texts(own) == ["i", "opened", "10 s"]
+    host_info = notice_shapes(notice_block([Notice("next start", "info")], sizes, measure), sizes, measure, 0, 0, lambda: None)
+    assert texts(host_info) == ["i", "next start"]
+
+
+def test_a_long_notice_wraps_to_three_lines_at_word_breaks():
+    sizes = Sizes(1, 1)
+    block = notice_block([Notice(" ".join(["word"] * 200), "warning")], sizes, measure)
+    lines = block.notices[0][1]
+    assert len(lines) == 3 and lines[-1].endswith("…") and all(not line.startswith(" ") for line in lines)
+    assert block.width <= sizes.notice_most
+
+
+# --------------------------------------------------------------------------------------------------------------------- dock
+
+
+def test_the_dock_s_chips_have_their_dots():
+    sizes = Sizes(1, 1)
+    items = [DockItem("grip"), DockItem("chip", "Bad", dot="bad"), DockItem("chip", "Off", dot="off"),
+             DockItem("chip", "Folded", dot="folded"), DockItem("chip", "On", dot="on")]
+    shapes = dock_shapes(items, sizes, measure, 0, 0)
+    dots = {b.text: next(s for s in b.drawn if isinstance(s, Dot)) for b in shapes if isinstance(b, Button) and b.text}
+    assert dots["Bad"].fill == look.tone("bad").colour.hex and dots["On"].fill == look.tone("good").colour.hex
+    assert dots["Off"].fill is None and dots["Off"].ring == look.colour("moss").hex
+    assert dots["Folded"].fill == look.colour("lichen").hex
+    assert dock_size(items, sizes, measure)[1] == sizes.item + 2 * sizes.dock_pad
+
+
+def test_a_chip_s_title_is_its_short_title_or_its_title_cut():
+    sizes = Sizes(1, 1)
+    assert layout.chip_label(sizes, measure, "Tracker", "Progression Tracker") == "Tracker"
+    cut = layout.chip_label(sizes, measure, None, "Progression Tracker")
+    assert cut.endswith("…") and measure(cut, sizes.font("label").size, face="system", weight=600) <= sizes.chip_title
+
+
+# ------------------------------------------------------------------------------------------------------------------ placement
+
+
+def _box(name, height, width=200, units=5, dragged=None):
+    return CardBox(name, width, lambda cap: height, units, dragged=dragged)
+
+
+def _band(top):
+    return KeepOut(Rect(0, top, PICTURE[0], PICTURE[1] - top), "status_bar")
+
+
+def test_the_dock_sits_beside_the_minimap_or_at_182_and_moves_past_what_it_meets():
+    """Criterion 8: x is minimap_right + 10 u when given, else 182 u; it moves right past a keep-out."""
+    sizes = Sizes(1, 1)
+    assert Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, None, [], None, 0).dock.rect.x == 182
+    assert Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, None, None, [], None, 0).dock.rect.x == 182
+    assert Layout().place(PICTURE, [_band(713)], Sizes(2, 1), (300, 52), None, 400, None, [], None, 0).dock.rect.x == 420
+    met = [_band(713), KeepOut(Rect(250, 0, 100, 50), "shop")]
+    placed = Layout().place(PICTURE, met, sizes, (300, 26), None, 172, None, [], None, 0).dock
+    assert placed.rect.x == 354 and not placed.dimmed
+    full = [_band(713), KeepOut(Rect(250, 0, 1200, 50), "shop")]
+    placed = Layout().place(PICTURE, full, sizes, (300, 26), None, 172, None, [], None, 0).dock
+    assert placed.rect.x == 182 and placed.dimmed
+
+
+def test_cards_avoid_the_keep_out_areas_and_one_another_and_start_new_columns():
+    sizes = Sizes(1, 1)
+    keep = [_band(713), KeepOut(Rect(0, 200, 300, 100), "inventory")]
+    cards = [_box("a", 100), _box("b", 100), _box("c", 200)]
+    placed = Layout().place(PICTURE, keep, sizes, (300, 26), None, 172, None, cards, None, 0)
+    a, b, c = (placed.cards[n].rect for n in "abc")
+    # c does not fit below b above the column's end (563), so it starts the next column, below the inventory it meets there
+    assert a == Rect(8, 308, 200, 100) and b.y == a.bottom + 8 and c == Rect(8 + 200 + 8, 308, 200, 200)
+    assert not any(r.meets(k.rect) for r in (a, b, c) for k in keep)
+
+
+def test_notices_go_under_the_dock_and_keep_clear_of_the_settings_window():
+    sizes = Sizes(1, 1)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, (250, 60), [], None, 0)
+    assert placed.notices.rect == Rect(182, 6 + 26 + 4, 250, 60)
+    window = Rect(182, 30, 300, 400)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, (250, 60), [], window, 0)
+    assert not placed.notices.rect.meets(window) and not placed.notices.dimmed
+    everywhere = Rect(0, 30, PICTURE[0], 700)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, (250, 60), [], everywhere, 0)
+    assert placed.notices.rect == Rect(182, 36, 250, 60) and placed.notices.dimmed
+
+
+def test_dragged_items_stay_where_they_were_put_and_are_dimmed_over_a_keep_out():
+    sizes = Sizes(1, 1)
+    keep = [_band(713), KeepOut(Rect(0, 0, 100, 100), "descriptions", dims=True)]
+    placed = Layout().place(PICTURE, keep, sizes, (300, 26), None, 172, None,
+                            [_box("a", 100, dragged=(500, 700)), _box("b", 100, dragged=(2000, 300)), _box("c", 50)], None, 0)
+    assert placed.cards["a"].rect.y == 668 and placed.cards["a"].dimmed  # moved inside the picture, over the band
+    assert placed.cards["b"].rect.x == PICTURE[0] - 200 and not placed.cards["b"].dimmed
+    met = Layout().place(PICTURE, [_band(713), KeepOut(Rect(0, 140, 100, 100), "descriptions", dims=True)], sizes, (300, 26), None, 172,
+                         None, [_box("c", 50)], None, 0).cards["c"]
+    assert met.rect.x == 8 and met.rect.y == 142 and met.dimmed  # the description dims a card, never moves it
+
+
+def clear_of_everything(placed, keep):
+    """Every card drawn at full strength meets no keep-out area that moves things, and no other item."""
+    items = [placed.dock.rect, *([placed.notices.rect] if placed.notices else []), *(p.rect for p in placed.cards.values())]
+    for name, card_placed in placed.cards.items():
+        if card_placed.dimmed:
+            continue
+        rect = card_placed.rect
+        assert not [k for k in keep if not k.dims and rect.meets(k.rect)], (name, rect)
+        assert not [other for other in items if other is not rect and rect.meets(other)], (name, rect)
+
+
+def test_a_wide_card_never_takes_a_column_too_narrow_for_it_at_the_picture_s_right_edge():
+    """Review finding 1: columns 360, 300 and 180 wide in a 1024 x 768 picture, then a 360-wide card. The third column starts at
+    684, so the card would pass the picture's right edge there and be slid left onto the second column. It must not be placed
+    there at full strength."""
+    sizes = Sizes(1, 1)
+    keep = [_band(713)]
+    cards = [_box("a", 400, 360), _box("b", 400, 300), _box("c", 100, 180), _box("d", 300, 360)]
+    placed = Layout().place((1024, 768), keep, sizes, (300, 26), None, 172, None, cards, None, 0)
+    assert [placed.cards[n].rect.x for n in "abc"] == [8, 376, 684]
+    d = placed.cards["d"]
+    assert d.rect.right <= 1024 and d.folded and not d.dimmed  # no free place open: folded to its title bar, which finds one
+    clear_of_everything(placed, keep)
+    # the forced column hold and a column kept from an earlier picture are refused the same way
+    room = Layout()
+    assert room._fit(layout._Column(684), _box("d", 100, 360), 360, sizes, [keep[0].rect], lambda start, x: 713, (1024, 768), 0,
+                     force=True) is None
+
+
+def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_seconds():
+    """Criterion 2: a card whose content grows and shrinks every view, pushing the next card between columns, moves it at most
+    once in 3 s."""
+    sizes = Sizes(1, 1)
+    keep = [_band(713)]  # the column runs from 142 to 713 - 150 = 563
+    room = Layout()
+    moves, last = [], None
+    for step in range(60):  # 6 seconds at 10 views a second
+        now = step * 0.1
+        tall = 300 if step % 2 else 100
+        placed = room.place(PICTURE, keep, sizes, (300, 26), None, 172, None,
+                            [CardBox("a", 200, lambda cap, t=tall: t, 5), _box("b", 200)], None, now)
+        x = placed.cards["b"].rect.x
+        if last is not None and x != last:
+            moves.append(now)
+        last = x
+    assert len(moves) <= 3 and all(later - earlier >= 3 - 1e-9 for earlier, later in zip(moves, moves[1:]))
+
+
+def test_a_card_held_in_its_column_moves_back_after_three_seconds_and_away_again_no_sooner_than_three_after():
+    """Review finding 4: the neighbour shrinks for more than 3 seconds, then grows. The card goes back only once it has fitted in
+    the first column for 3 s (after the neighbour's held height has itself shrunk, 3 s after it did), and moves away again only
+    3 s after that move. Taking the natural column at once would move it at 4.0 and 8.0 instead."""
+    sizes = Sizes(1, 1)
+    keep = [_band(713)]  # the first column runs from 142 to 563
+    room = Layout()
+    moves, last = [], None
+    for step in range(0, 121):  # 12 seconds at 10 views a second
+        now = step / 10
+        tall = 100 if 1.0 <= now < 8.0 else 300  # short from 1 s to 8 s
+        placed = room.place(PICTURE, keep, sizes, (300, 26), None, 172, None,
+                            [CardBox("a", 200, lambda cap, t=tall: t, 5), _box("b", 200)], None, now)
+        x = placed.cards["b"].rect.x
+        if last is not None and x != last:
+            moves.append((now, x))
+        last = x
+        assert not placed.cards["b"].dimmed
+    assert moves == [(pytest.approx(7.0), 8), (pytest.approx(10.0), 216)], moves
+
+
+def test_an_open_n_more_shows_the_lines_that_fit_below_where_the_card_is():
+    """Review finding 3: a 40-row card at 1280 x 720. "N more" opens it where it was clicked, and its lines stop above the status
+    bar's band; it never covers the band or the minimap's title."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Forty", [[(f"row {i:02}",)] for i in range(40)])], status_bar=689)
+    screen.view.update(areas={"minimap": [0, 0, 560, 66]}, minimap_right=MINIMAP_RIGHT)
+    window = (1280, 720)
+    screen.now(picture=window)
+    now[0] = 1.0
+    shapes = screen.now(picture=window)
+    closed = rect_of(card_surfaces(shapes)["Forty"])
+    more = next(s for s in shapes if isinstance(s, Button) and s.text.endswith("more ▾"))
+    more.press()
+    now[0] = 1.1
+    shapes = screen.now(picture=window)
+    opened = rect_of(card_surfaces(shapes)["Forty"])
+    words = [s.text for s in deep(shapes) if isinstance(s, Text)]
+    assert (opened.x, opened.y) == (closed.x, closed.y) and opened.height > closed.height
+    assert opened.bottom <= 689 - 24 and not overlaps(opened, Rect(0, 0, MINIMAP_RIGHT, 66).grown(4))
+    assert "Fewer ▴" in words and "row 39" not in words  # the rest do not fit there
+    assert faintness(shapes, "Forty") == {1}
+
+
+NARROW = (300, 768)  # one column of 200 wide cards: the next would start at 216 and pass the picture's right edge
+
+
+def _fourteen(name="b"):
+    """A card of 14 lines, 30 + 20 per line shown: 110 tall at 4 lines, 310 at 14."""
+    return CardBox(name, 200, lambda cap: 30 + 20 * cap, 14)
+
+
+def _run(room, times, keep_at, cards_at=lambda now: [_fourteen()], name="b"):
+    """Places the cards at each time, with the keep-out areas `keep_at(now)`, and gives each change of the card's state as (time,
+    folded, dimmed, cap)."""
+    changes, last = [], None
+    for now in times:
+        placed = room.place(NARROW, keep_at(now), Sizes(1, 1), (60, 26), None, None, None, cards_at(now), None, now).cards[name]
+        state = (placed.folded, placed.dimmed, placed.cap)
+        if state != last:
+            changes.append((pytest.approx(now), *state))
+            last = state
+    return changes
+
+
+def _tenths(until):
+    return [step / 10 for step in range(int(until * 10) + 1)]
+
+
+def test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines():
+    """Review round 2, finding 1: card "a" above card "b" grows from 60 to 250 at 1 s. "b" (14 lines, 310 tall) no longer fits
+    open at the height it had, so it folds; it fits at 6 lines below "a", so it unfolds 3 s later at 6 lines and stays open.
+    With the folded card's open height still held at 310, it stayed folded for as long as "a" was tall."""
+    def cards(now):
+        return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5), _fourteen()]
+
+    changes = _run(Layout(), _tenths(60), lambda now: [_band(713)], cards)
+    assert [c[1:] for c in changes] == [(False, False, 14), (True, False, 14), (False, False, 6)], changes
+    assert changes[1][0] == 1.0 and 4.0 <= changes[2][0].expected <= 4.3  # unfolded about 3 s after it fitted again at 1.1
+
+
+def _blocked(*spans, bottom=480):
+    """The band, and an area across the column from 142 down to `bottom` during each (start, end) span of time."""
+    return lambda now: [_band(713), *[KeepOut(Rect(0, 142, NARROW[0], bottom - 142), "inventory") for start, end in spans
+                                      if start <= now < end]]
+
+
+def test_a_card_folded_for_room_unfolds_three_seconds_after_the_room_comes_back():
+    """Below an area reaching to 480 the column (to 563) has no room for "b" at 4 lines (488 + 110), only for its title bar. The
+    area goes at 2 s; "b" stays folded until 5 s, not unfolding at 2 s."""
+    changes = _run(Layout(), _tenths(8), _blocked((1, 2)))
+    assert changes == [(0.0, False, False, 14), (1.0, True, False, 14), (5.0, False, False, 14)], changes
+
+
+def test_the_three_second_wait_starts_again_when_the_room_is_lost_during_it():
+    """The area is back from 3.5 s to 4 s, while "b" waits to unfold: it unfolds 3 s after 4 s, not at 5 s."""
+    changes = _run(Layout(), _tenths(10), _blocked((1, 2), (3.5, 4)))
+    assert changes == [(0.0, False, False, 14), (1.0, True, False, 14), (7.0, False, False, 14)], changes
+
+
+def test_a_card_whose_title_bar_has_no_place_is_folded_and_dimmed_and_waits_three_seconds_too():
+    """An area down past the band leaves not even the title bar a free place: "b" is drawn folded and dimmed. The area goes at
+    2 s: "b" is then drawn folded at full strength, and unfolds at 5 s."""
+    changes = _run(Layout(), _tenths(8), _blocked((1, 2), bottom=760))
+    assert changes == [(0.0, False, False, 14), (1.0, True, True, 14), (2.0, True, False, 14), (5.0, False, False, 14)], changes
+
+
+def test_fewer_is_drawn_only_when_an_open_n_more_has_something_to_fold():
+    """Review round 2, finding 3: "N more" opened on a card that then has no more lines than it shows closed is placed closed,
+    with no "Fewer" button and no room taken for one. A card with more lines than its cap is opened."""
+    sizes = Sizes(1, 1)
+    short = CardBox("short", 200, lambda cap: 30 + 20 * min(cap, 5), 5, more_open=True, open_height=lambda cap: 30 + 20 * min(cap, 5) + 20)
+    long = CardBox("long", 200, lambda cap: 30 + 20 * min(cap, 20), 20, more_open=True, open_height=lambda cap: 30 + 20 * min(cap, 20) + 20)
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (300, 26), None, 172, None, [short, long], None, 0).cards
+    assert not placed["short"].opened and placed["short"].rect.height == 130 and placed["short"].cap == 5
+    assert placed["long"].opened and placed["long"].cap > 14
+
+
+def _rows_card(name, units, **more):
+    """A card of `units` lines, 30 + 20 per line shown, with 20 more for its "N more" button when lines are hidden; open, its
+    "Fewer" button takes those 20."""
+    return CardBox(name, 200, lambda cap: 30 + 20 * min(cap, units) + (20 if units > cap else 0), units,
+                   open_height=lambda cap: 30 + 20 * min(cap, units) + 20, **more)
+
+
+def test_an_open_n_more_keeps_its_height_while_its_lines_go_back_and_forth_across_its_cap():
+    """Review round 3, finding 1: "N more" open on a card whose rows go 12, 16, 12, 16 with each picture. At 16 it is drawn open
+    (370 tall); at 12 it shows all its rows closed. Its height is held at 370, not 370, 270, 370... with each picture, and drops
+    to 270 only once it has stayed at 12 rows for 3 s."""
+    room = Layout()
+
+    def height(now, units):
+        placed = room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None,
+                            [_rows_card("b", units, more_open=True)], None, now).cards["b"]
+        return placed.rect.height, placed.opened
+
+    seen = [height(step / 10, 16 if step % 2 else 12) for step in range(1, 40)]
+    assert seen[0] == (370, True) and {h for h, _ in seen} == {370}, seen
+    assert {opened for _, opened in seen} == {True, False}  # "Fewer" only while there is something to fold
+    assert height(4.0, 12) == (370, False) and height(6.9, 12) == (370, False) and height(7.0, 12) == (270, False)
+
+
+def test_a_held_open_height_never_carries_a_card_closed_again_onto_what_lies_below():
+    """Review round 3, finding 1: the held height is cut whenever it would reach onto an area below, not only while the card is
+    drawn open. "N more" open at 16 rows (370 tall); its rows drop to 12 (270 tall) as an area appears from 422."""
+    room, sizes = Layout(), Sizes(1, 1)
+    room.place(NARROW, [_band(713)], sizes, (60, 26), None, None, None, [_rows_card("b", 16, more_open=True)], None, 0)
+    area = KeepOut(Rect(0, 422, NARROW[0], 760 - 422), "inventory")
+    placed = room.place(NARROW, [_band(713), area], sizes, (60, 26), None, None, None, [_rows_card("b", 12, more_open=True)],
+                        None, 0.1).cards["b"]
+    assert not placed.rect.meets(area.rect) and placed.rect.height == 270 and not placed.dimmed, placed
+
+
+def test_a_card_the_player_folded_unfolds_at_the_lines_that_fit_when_its_room_shrank_meanwhile():
+    """Review round 3, finding 2: the player folds "b" (14 lines, 310 tall) at 0.5 s; card "a" above it grows from 60 to 250 at
+    1 s; the player unfolds "b" at 2 s. It opens at once at the 6 lines that fit, as a fresh layout places it, rather than
+    being folded for want of room for 3 s because the height it had before the player folded it was still held."""
+    def cards(now):
+        folded = 0.5 <= now < 2.0
+        return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5),
+                CardBox("b", 200, lambda cap: 24 if folded else 30 + 20 * cap, 14, folded=folded)]
+
+    changes = _run(Layout(), _tenths(6), lambda now: [_band(713)], cards)
+    assert changes == [(0.0, False, False, 14), (2.0, False, False, 6)], changes
+
+
+def test_the_dimmed_card_with_no_place_at_all_shows_fewer_when_its_n_more_is_open():
+    """Review round 3, finding 3: a card the player unfolded anyway, with "N more" open and no place at all, is drawn dimmed at
+    4 lines like the rest, with "Fewer" (not "N more", which would only close what is open) and with no height held from
+    before the room went."""
+    room, sizes = Layout(), Sizes(1, 1)
+    card = _rows_card("b", 20, more_open=True, unfold=True)
+    assert room.place(NARROW, [_band(713)], sizes, (60, 26), None, None, None, [card], None, 0).cards["b"].rect.height > 300
+    placed = room.place(NARROW, _blocked((1, 2), bottom=760)(1), sizes, (60, 26), None, None, None, [card], None, 1).cards["b"]
+    assert placed.dimmed and placed.opened and placed.cap == 4 and placed.rect.height == 130, placed
+
+
+def test_a_dragged_card_with_n_more_open_and_nothing_hidden_is_placed_closed():
+    """Review round 3, finding 4: a dragged card with "N more" open whose 10 lines all show closed is drawn closed, with no
+    "Fewer" and no room taken for one; with 20 lines it is drawn open."""
+    sizes = Sizes(1, 1)
+    short = _rows_card("short", 10, more_open=True, dragged=(400, 200))
+    long = _rows_card("long", 20, more_open=True, dragged=(700, 150))
+    placed = Layout().place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [short, long], None, 0).cards
+    assert not placed["short"].opened and placed["short"].rect.height == 230, placed["short"]
+    assert placed["long"].opened and placed["long"].cap > 14, placed["long"]
+
+
+def _opened_then_shrunk(now):
+    """Card "a" (60 tall, 300 from 8 s) above card "b" (20 lines, 330 tall closed). The player opens "N more" on "b" at 1 s; its
+    lines drop to 4 at 3 s."""
+    return [CardBox("a", 200, lambda cap, t=300 if now >= 8 else 60: t, 5),
+            _rows_card("b", 20 if now < 3 else 4, more_open=now >= 1)]
+
+
+def _placed_b(room, picture, now):
+    return room.place(picture, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, _opened_then_shrunk(now), None, now).cards["b"]
+
+
+def test_a_height_held_from_before_n_more_was_opened_no_longer_counts_once_it_is_open():
+    """Review round 4, finding 1: with "N more" open, the closed height "b" had before it was opened (330) was still held,
+    with no time limit, and judged where it fits. When "a" grows at 8 s, "b" then went to the second column and stayed there.
+    It stays in the first column under "a", open, at 4 lines, where a fresh layout places it."""
+    room = Layout()
+    placed = {now: _placed_b(room, PICTURE, now) for now in _tenths(30)}
+    fresh = _placed_b(Layout(), PICTURE, 8.0).rect
+    assert fresh == Rect(8, 450, 200, 110)
+    assert {p.rect for now, p in placed.items() if now >= 8} == {fresh} and not any(p.folded for p in placed.values())
+
+
+def test_a_card_with_n_more_open_is_never_folded_for_room_by_a_height_from_before_it_was_opened():
+    """Review round 4, finding 1, in one column: "b" was folded for want of room from 8 s to 11 s, by the closed height it
+    had before "N more" was opened. It is never folded."""
+    room = Layout()
+    placed = {now: _placed_b(room, NARROW, now) for now in _tenths(15)}
+    assert not any(p.folded for p in placed.values()), [now for now, p in placed.items() if p.folded]
+    assert {p.rect for now, p in placed.items() if now >= 8} == {Rect(8, 450, 200, 110)}
+
+
+def test_reopening_n_more_shows_its_open_height_now_not_one_from_before_it_was_closed():
+    """Review round 4, finding 2: "N more" open at 20 lines (450 tall) is closed at 1 s; at 12 s, with 16 lines, it is opened
+    again. It is drawn 370 tall at once, not 450 for 3 s."""
+    room = Layout()
+
+    def placed(now, units, more_open):
+        return room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None,
+                          [_rows_card("b", units, more_open=more_open)], None, now).cards["b"]
+
+    assert placed(0, 20, True).rect.height == 450 and placed(1, 20, False).rect.height == 330
+    reopened = placed(12, 16, True)
+    assert reopened.opened and reopened.rect.height == 370, reopened
+
+
+def test_a_dragged_card_unfolded_shows_its_height_now_not_one_from_before_it_was_folded():
+    """Review round 4, finding 3: a dragged card of 14 lines (310 tall) is folded by the player at 0.5 s; its lines drop to 4
+    meanwhile, and it is unfolded at 1 s. It is drawn 110 tall at once, not 310 for 3 s."""
+    room = Layout()
+
+    def placed(now, units, folded):
+        card = CardBox("b", 200, lambda cap: 24 if folded else 30 + 20 * min(cap, units), units, folded=folded, dragged=(400, 100))
+        return room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, [card], None, now).cards["b"]
+
+    assert placed(0, 14, False).rect.height == 310 and placed(0.5, 4, True).rect.height == 24
+    assert placed(1, 4, False).rect.height == 110
+
+
+def test_the_30_plugin_buttons_are_shared_through_the_screen():
+    """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
+    other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""
+    from test_host import plugin
+
+    def plugin_buttons(shapes, prefix):  # not the title bar, whose text is the name alone
+        return [s for s in deep(shapes) if isinstance(s, Button) and s.text.startswith(prefix) and s.text != prefix]
+
+    # five rows of five buttons, so that every button lies within the card's 14 lines
+    two = [plugin(name, [[(f"{name}{row}{i}", f"{name}{row}{i}") for i in range(5)] for row in range(5)]) for name in ("P", "Q")]
+    screen, now = screen_for(two, status_bar=737 * 2)
+    picture = (1366 * 2, 768 * 2)  # room enough for both cards open
+    shapes = screen.now(picture=picture)
+    assert len(plugin_buttons(shapes, "P")) == 25 and len(plugin_buttons(shapes, "Q")) == 5
+    as_text = [s for s in shapes if isinstance(s, Text) and s.text.startswith("Q") and s.text != "Q"]  # not inside a Button
+    assert len(as_text) == 20
+    assert any(isinstance(s, Button) and s.text == "Q" and s.drag for s in shapes)  # its title bar
+    every = [s for s in deep(shapes) if isinstance(s, Button)]
+    assert len(every) - len(plugin_buttons(shapes, "P")) - len(plugin_buttons(shapes, "Q")) > 0  # the dock's and the title bars
+    screen.fold("P")
+    shapes = screen.now(picture=picture)
+    assert len(plugin_buttons(shapes, "P")) == 0 and len(plugin_buttons(shapes, "Q")) == 25
+
+
+# ------------------------------------------------------------------------------------------------------------ shapes on the game
+
+
+def test_shapes_on_the_game():
+    """Criterion 11: an outline at scale 2 is a Box with thickness 2; a remembered one has dash 6; a chip label anchored
+    bottom-right at the picture's corner stays inside the picture; a plain label is a glass RoundedBox and a Text(backed=False)."""
+    sizes = Sizes(2, 1)
+    shapes = [read_shape(s) for s in (
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "good"},
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "remembered"},
+        {"shape": "outline", "x": 1, "y": 2, "width": 3, "height": 4, "tone": "bad", "thickness": 2},
+        {"shape": "line", "x1": 0, "y1": 0, "x2": 9, "y2": 9, "colour": "#123456"},
+        {"shape": "label", "x": 2732, "y": 1536, "text": "−8%", "tone": "good", "mark": "down", "style": "chip", "anchor": "bottom-right"},
+        {"shape": "label", "x": 10, "y": 10, "text": "plain", "tone": "warning"},
+        {"shape": "label", "x": 10, "y": 10, "text": "weak", "tone": "good", "strength": 0, "style": "chip"})]
+    found = game_shapes(shapes, sizes, (2732, 1536), measure)
+    assert found[0] == Box(1, 2, 3, 4, look.tone("good").colour.hex, 2, 0)
+    assert found[1].thickness == 2 and found[1].dash == 6 and found[2].thickness == 4
+    assert isinstance(found[3], Line) and found[3].colour == "#123456" and found[3].thickness == 2
+    chip_box, chip_text = found[4], found[5]
+    assert chip_box.x + chip_box.width <= 2732 and chip_box.y + chip_box.height <= 1536 and chip_text.text == "▼ −8%"
+    assert chip_box.border == look.colour("chip-ring").hex
+    plain_box, plain_text = found[6], found[7]
+    assert plain_box.fill == look.colour("glass").hex and not plain_text.backed and plain_text.text == "! plain"
+    weak_box, weak_text = found[8], found[9]
+    assert weak_box.fill == look.tone("neutral").fill.hex and weak_text.text == "weak"  # strength 0 is drawn neutral, unmarked
+
+
+def test_dimmed_shapes_carry_the_look_s_opacity_into_buttons():
+    shapes = layout.dimmed([Box(0, 0, 1, 1), Button(0, 0, 20, 20, "a", lambda: None, drawn=(Text(0, 0, "a"),)), RoundedBox(0, 0, 1, 1)])
+    assert shapes[0].opacity == look.DIMMED and shapes[1].drawn[0].opacity == look.DIMMED
+    assert shapes[2].opacity == look.DIMMED and shapes[2].border_opacity == look.DIMMED
+
+
+# ------------------------------------------------------------------------------------------------ through the screen (step 4)
+#
+# These draw through `Screen`, as the overlay does, with the helpers of tests/test_host.py, the fake measure above and a clock
+# the test moves.
+
+import json  # noqa: E402
+import logging  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from leafpeek.host.plugins import Drawing  # noqa: E402
+from leafpeek.overlay import Dialog  # noqa: E402
+from leafpeek.plugin import Plugin  # noqa: E402
+
+DEBUGGER_DRAWING = Path(__file__).parent / "fixtures" / "debugger" / "all-on.json"  # the Debugger's whole drawing, made by its tests
+
+# Criterion 1's areas, as written in the spec (Decision 18): (x, y, width, height) at 1366 x 768, 1280 x 720 and 1024 x 768;
+# None where the area is not open.
+WINDOWS = ((1366, 768), (1280, 720), (1024, 768))
+SPEC_AREAS = {
+    "level_badge": ((329, 744, 34, 13), (286, 696, 34, 13), (158, 744, 34, 13)),
+    "job_text": ((363, 738, 128, 11), (320, 690, 128, 11), (192, 738, 128, 11)),
+    "name_text": ((363, 752, 128, 11), (320, 704, 128, 11), (192, 752, 128, 11)),
+    "hp_text": ((520, 737, 90, 12), (477, 689, 90, 12), (349, 737, 90, 12)),
+    "mp_text": ((631, 737, 90, 12), (588, 689, 90, 12), (460, 737, 90, 12)),
+    "exp_text": ((747, 737, 106, 12), (704, 689, 106, 12), (576, 737, 106, 12)),
+    "gain_lines": ((1060, 536, 300, 82), (1017, 488, 300, 82), (889, 536, 300, 82)),
+    "minimap": ((0, 0, 560, 66), (0, 0, 560, 66), (0, 0, 560, 66)),
+    "inventory": ((650, 110, 174, 276), (650, 110, 174, 276), (650, 110, 174, 276)),
+    "player_shop": ((840, 110, 512, 400), None, None),
+}
+MINIMAP_RIGHT = 172
+
+
+def message(items):
+    """A plugin's drawing message, as the plugin side makes it from what its `draw` gives."""
+    made = Plugin()
+    made.draw(lambda state: items)
+    return made.drawing(None)
+
+
+def entry(name, drawing, short_title=None, **more):
+    """A plugin's part of the view, as the host makes it."""
+    return {"name": name, "title": name, "short_title": short_title, "on": True, "problem": "", "shown": True,
+            **Drawing.of(drawing).to_json(), **more}
+
+
+def built_in_plugins(folder, on_the_game=True):
+    """The three built-in plugins' drawings, made by their own tests' fakes, and a fourth plugin of 30 lines of 20 letters.
+    Without `on_the_game`, their shapes on the game are left out: those are drawn where the plugin says, not placed, and the
+    Debugger's labels are glass surfaces too."""
+    from test_market_analyzer import Game, row, shop
+    from test_progression_tracker import Player
+    folder.mkdir(parents=True, exist_ok=True)
+    player = Player(folder)
+    player.press("Start session")
+    player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=4000020)
+    market = Game().show(shop([row("Leaf", 100, 3), row("Opal", 800), row("Garnet", 1200, 2), row("Red Potion", 50, 100)]))
+    long = [{"colour": "#ffffff", "parts": [{"text": f"line {i:02} " + "x" * 12}]} for i in range(30)]
+    made = [entry("Progression Tracker", message(player.rows()), "Tracker"), entry("Market Analyzer", message(market), "Market"),
+            entry("Debugger", json.loads(DEBUGGER_DRAWING.read_text(encoding="utf-8")), "Debugger"),
+            entry("Long", {"shapes": [], "panel": long})]
+    return made if on_the_game else [{**p, "shapes": []} for p in made]
+
+
+def screen_for(plugins, file=None, **given):
+    """A `Display` measuring with the fake measure, on a clock the test moves: `now[0]`."""
+    from test_host import Display
+    now = [0.0]
+    screen = Display(plugins, file, clock=lambda: now[0], **given)
+    screen.measure = measure
+    return screen, now
+
+
+def deep(shapes):
+    found = []
+    for shape in shapes:
+        found.append(shape)
+        if isinstance(shape, Button):
+            found.extend(deep(shape.drawn))
+        elif isinstance(shape, Dialog):
+            found.extend(deep(shape.contents))
+    return found
+
+
+def surfaces(shapes):
+    """The glass surfaces of the dock, the cards and the notices."""
+    glass = look.colour("glass").hex
+    return [s for s in shapes if isinstance(s, RoundedBox) and s.fill == glass]
+
+
+def rect_of(shape):
+    return Rect(shape.x, shape.y, shape.width, shape.height)
+
+
+def card_surfaces(shapes):
+    """Each card's surface, by its title bar: a dragging Button with a title, at the surface's top-left corner."""
+    bars = [s for s in shapes if isinstance(s, Button) and s.drag and s.text]
+    return {bar.text: next(s for s in surfaces(shapes) if (s.x, s.y) == (bar.x, bar.y)) for bar in bars}
+
+
+def overlaps(a, b):
+    return a.x < b.right and b.x < a.right and a.y < b.bottom and b.y < a.bottom
+
+
+@pytest.mark.parametrize("text_size", [1, 1.5])
+@pytest.mark.parametrize("window", WINDOWS)
+def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, window, text_size):
+    """Criterion 1: at every size and text size, no rectangle of the dock, a card or a notice meets the status bar's band, the
+    minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. At 150% the
+    Debugger's and the long plugin's cards have no free place open, so they are folded to their title bars (review round 1's
+    decision); every text then lies on its surface, so a folded card draws its title bar alone."""
+    column = WINDOWS.index(window)
+    areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
+    status_bar = areas["exp_text"][1]
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=status_bar, settings={"text_size": text_size})
+    screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT,
+                       notices=[{"text": "The game's window is partly covered", "tone": "warning"}, {"text": "Saved a picture", "tone": "info"}])
+    screen.now(picture=window)
+    now[0] = 1.0  # every area settled
+    shapes = screen.now(picture=window)
+    items = [rect_of(s) for s in surfaces(shapes)]
+    cards = card_surfaces(shapes)
+    assert set(cards) == {"Progression Tracker", "Market Analyzer", "Debugger", "Long"} and len(items) == len(cards) + 3  # the dock and each notice
+    keep = [Rect(0, status_bar - 24, window[0], window[1] - (status_bar - 24))]
+    keep += [Rect(*(at if name != "minimap" else (0, 0, MINIMAP_RIGHT, 66))).grown(4) for name, at in areas.items()]
+    for item in items:
+        assert 0 <= item.x and 0 <= item.y and item.right <= window[0] and item.bottom <= window[1], item
+        assert not [k for k in keep if overlaps(item, k)], (item, [k for k in keep if overlaps(item, k)])
+    assert all(s.border_opacity == 1 for s in surfaces(shapes))  # dimming multiplies it; the glass's own opacity is its colour's
+    on_surfaces = [rect_of(s) for s in surfaces(shapes)]
+    for text in (s for s in deep(shapes) if isinstance(s, Text)):  # a card folded for want of room draws its title bar alone
+        assert any(r.holds((text.x, text.y)) and text.y + text.line <= r.bottom + 1e-6 for r in on_surfaces), text
+
+
+def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_path):
+    """Review round 1's decision: at 150% in criterion 1's view at 1366 x 768 the Debugger's card has no free place open, so it
+    is folded to its title bar, not dimmed, and its chip shows the folded dot. Clicking its title bar unfolds it anyway, for this
+    run: it is then placed open, dimmed where it has no room, and overlay.json is not changed. Clicking again folds it as the
+    player's own fold, which is kept."""
+    file = tmp_path / "overlay.json"
+    areas = {name: list(at[0]) for name, at in SPEC_AREAS.items()}
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), file, status_bar=737, settings={"text_size": 1.5})
+    screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT)
+    screen.now(picture=PICTURE)
+    now[0] = 1.0
+    shapes = screen.now(picture=PICTURE)
+    bar = next(s for s in shapes if isinstance(s, Button) and s.text == "Debugger" and s.drag)
+    assert bar.height == rect_of(card_surfaces(shapes)["Debugger"]).height  # its title bar alone
+    assert card_surfaces(shapes)["Debugger"].border_opacity == 1  # not dimmed
+    chip = [s for s in shapes if isinstance(s, Button) and s.text == "Debugger"][-1]
+    assert next(d for d in chip.drawn if isinstance(d, Dot)).fill == look.colour("lichen").hex
+    bar.press()
+    now[0] = 1.1
+    shapes = screen.now(picture=PICTURE)
+    opened = card_surfaces(shapes)["Debugger"]
+    assert opened.height > bar.height and opened.border_opacity == look.DIMMED
+    assert not file.exists() and screen.folded == set()
+    next(s for s in shapes if isinstance(s, Button) and s.text == "Debugger" and s.drag).press()
+    assert screen.folded == {"Debugger"} and json.loads(file.read_text(encoding="utf-8"))["folded"] == ["Debugger"]
+
+
+def test_a_card_folded_for_room_waits_three_seconds_to_unfold_and_its_chip_unfolds_it_at_once():
+    """Through the screen: an area across the first column folds a 14-row card for want of room. The area goes at 2 s, and is
+    still kept clear until 5 s (an area is held 3 s after it goes). At 6 s the room is back but the card waits, folded, with its
+    chip's folded dot; a press on its chip unfolds it at once."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Tall", [[(f"row {i:02}",)] for i in range(14)])], status_bar=737)
+    window = (300, 768)
+    area = {"inventory": [0, 130, 300, 345]}  # with its 4 u margin it ends at 479: 14 rows do not fit below it, 4 do not either
+
+    def view(at, areas):
+        now[0] = at
+        screen.view["areas"] = areas
+        screen.view["minimap_right"] = None
+        return screen.now(picture=window)
+
+    def folded(shapes):
+        return rect_of(card_surfaces(shapes)["Tall"]).height == next(s for s in shapes if isinstance(s, Button) and s.text == "Tall" and s.drag).height
+
+    view(0, area)
+    assert folded(view(1, area))
+    for at in (2, 3, 4, 5, 6):
+        shapes = view(at, {})
+    assert folded(shapes)  # the room is back since 5 s: still folded at 6 s
+    chip = [s for s in shapes if isinstance(s, Button) and s.text == "Tall"][-1]
+    assert next(d for d in chip.drawn if isinstance(d, Dot)).fill == look.colour("lichen").hex
+    chip.press()
+    assert not folded(view(6.1, {}))
+
+
+def test_fewer_is_not_drawn_on_a_card_whose_lines_dropped_after_n_more_was_opened():
+    """Review round 2, finding 3, through the screen: "N more" opened on a 20-row card, whose rows then drop to 5. The card shows
+    its 5 rows with no "Fewer" button; when its rows grow again, its "N more" is still open."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Card", [[(f"row {i:02}",)] for i in range(20)])], status_bar=737)
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text.endswith("more ▾")).press()
+    assert "Fewer ▴" in [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
+    screen.view["plugins"] = [plugin("Card", [[(f"row {i:02}",)] for i in range(5)])]
+    now[0] = 10.0  # past the 3 s a card's height is held
+    shapes = screen.now(picture=PICTURE)
+    words = [s.text for s in deep(shapes) if isinstance(s, Text)]
+    assert "row 04" in words and "Fewer ▴" not in words and not any(w.endswith("more ▾") for w in words)
+    screen.view["plugins"] = [plugin("Card", [[(f"row {i:02}",)] for i in range(20)])]
+    assert "row 19" in [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
+
+
+def test_an_open_n_more_keeps_its_height_through_the_screen_while_its_rows_cross_its_cap():
+    """Review round 3, finding 1, through the screen: "N more" open on a card whose rows go 12, 16, 12, 16 with each picture. The
+    card's height stays at its open height rather than changing with each picture, moving every card below it."""
+    from test_host import plugin
+
+    def card_rows(count):
+        return plugin("Card", [[(f"row {i:02}",)] for i in range(count)])
+
+    screen, now = screen_for([card_rows(16)], status_bar=737)
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text.endswith("more ▾")).press()
+    heights = []
+    for step in range(1, 30):
+        now[0] = step / 10
+        screen.view["plugins"] = [card_rows(16 if step % 2 else 12)]
+        heights.append(rect_of(card_surfaces(screen.now(picture=PICTURE))["Card"]).height)
+    assert len(set(heights)) == 1, heights
+
+
+def test_each_card_is_one_surface_with_no_backed_text():
+    """Criterion 4, in criterion 1's view at 1366 x 768."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        plugins = built_in_plugins(Path(folder) / "tracker", on_the_game=False)
+    screen, now = screen_for(plugins, status_bar=737)
+    screen.view.update(areas={name: list(at[0]) for name, at in SPEC_AREAS.items()}, minimap_right=MINIMAP_RIGHT)
+    screen.now(picture=PICTURE)
+    now[0] = 1.0
+    shapes = screen.now(picture=PICTURE)
+    corners = Sizes(1, 1).corners("surface")
+    for title, surface in card_surfaces(shapes).items():
+        inside_it = [s for s in deep(shapes) if isinstance(s, (RoundedBox, Text)) and rect_of(surface).holds((s.x, s.y))]
+        assert [s for s in inside_it if isinstance(s, RoundedBox) and (s.large, s.small) == corners] == [surface], title
+        assert not [s for s in inside_it if isinstance(s, Text) and s.backed], title
+
+
+def faintness(shapes, title):
+    """How faint each shape of a card is drawn: its opacity, or a surface's border opacity (its glass has an opacity of its own),
+    for those whose corner lies on the card's surface."""
+    surface = rect_of(card_surfaces(shapes)[title])
+    on_it = [s for s in deep(shapes) if hasattr(s, "opacity") and surface.holds((getattr(s, "x", getattr(s, "x1", -1)), getattr(s, "y", getattr(s, "y1", -1))))]
+    assert len(on_it) > 3
+    return {round(s.border_opacity if isinstance(s, RoundedBox) else s.opacity, 6) for s in on_it}
+
+
+def test_a_card_dragged_onto_the_status_bar_or_met_by_the_description_is_dimmed_unless_the_mouse_is_over_it(tmp_path):
+    """Criterion 3."""
+    from test_host import plugin
+    pointer = [None]
+    screen, now = screen_for([plugin("One", [[("hello",)]])], tmp_path / "overlay.json", status_bar=700)
+    screen.pointer = lambda: pointer[0]
+    shapes = screen.now(picture=PICTURE)
+    assert faintness(shapes, "One") == {1}  # off every area
+    bar = next(s for s in shapes if isinstance(s, Button) and s.text == "One" and s.drag)
+    bar.dragged(0, 690 - bar.y, True)  # onto the status bar's band
+    shapes = screen.now(picture=PICTURE)
+    assert faintness(shapes, "One") == {look.DIMMED}
+    surface = card_surfaces(shapes)["One"]
+    pointer[0] = (surface.x + 5, surface.y + 5)
+    assert faintness(screen.now(picture=PICTURE), "One") == {1}
+
+    for area, moves in (("descriptions", False), ("my_extension", True)):  # only the description dims; another area moves the card
+        screen, now = screen_for([plugin("One", [[("hello",)]])], status_bar=700)
+        before = rect_of(card_surfaces(screen.now(picture=PICTURE))["One"])
+        screen.view["areas"] = {area: [0, before.y + 4, 400, 30]}
+        screen.now(picture=PICTURE)
+        now[0] = 1.0
+        shapes = screen.now(picture=PICTURE)
+        after = rect_of(card_surfaces(shapes)["One"])
+        assert (after != before) == moves
+        assert faintness(shapes, "One") == ({1} if moves else {look.DIMMED})
+
+
+def test_a_card_folds_from_its_title_bar_and_its_chip_and_stays_folded(tmp_path):
+    """Criterion 5: the title bar's click and the dock chip's click each fold and unfold; overlay.json holds `folded`; a new
+    screen on that file starts with the card folded."""
+    from test_host import plugin
+    file = tmp_path / "overlay.json"
+    screen, _ = screen_for([plugin("One", [[("hello",)]])], file)
+
+    def words(on):
+        return [s.text for s in deep(on.now(picture=PICTURE)) if isinstance(s, Text)]
+
+    def press(on, which):  # 0 is the title bar, -1 the dock's chip
+        [s for s in on.now(picture=PICTURE) if isinstance(s, Button) and s.text == "One"][which].press()
+
+    for which in (0, -1):
+        assert "hello" in words(screen)
+        press(screen, which)
+        assert "hello" not in words(screen) and json.loads(file.read_text(encoding="utf-8"))["folded"] == ["One"]
+        press(screen, which)
+        assert "hello" in words(screen) and json.loads(file.read_text(encoding="utf-8"))["folded"] == []
+    press(screen, 0)
+    again, _ = screen_for([plugin("One", [[("hello",)]])], file)
+    assert "hello" not in words(again) and "One" in words(again)
+
+
+def test_today_s_overlay_json_and_a_wrong_folded_are_read(tmp_path, caplog):
+    """Criterion 5: today's file (no `folded`, a place for the toolbar, "") is read with nothing folded and the dock at that place;
+    a `folded` that is a number, or a list holding a number, folds nothing, keeps every place and logs one line."""
+    from test_host import plugin
+    file = tmp_path / "overlay.json"
+    for folded in (None, 3, ["One", 4]):
+        saved = {"text_size": 1, "capture_delay": 0, "places": {"1366x768": {"": [300, 20]}}}
+        if folded is not None:
+            saved["folded"] = folded
+        file.write_text(json.dumps(saved), encoding="utf-8")
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="leafpeek"):
+            screen, _ = screen_for([plugin("One", [[("hello",)]])], file)
+            shapes = screen.now(picture=PICTURE)
+        dock = surfaces(shapes)[-1]
+        assert screen.folded == set() and (dock.x, dock.y) == (300, 20)
+        assert len([r for r in caplog.records if "folded" in r.getMessage()]) == (0 if folded is None else 1)
+
+
+def test_notices_through_the_screen():
+    """Criterion 7, the screen's half: a plugin's problem is drawn as its text alone; a host info notice has no seconds left; an
+    older view's `notice` is one warning; five notices show three and "2 more in Settings", which opens the window; with the
+    window open, no notice meets it."""
+    from test_host import plugin
+    screen, _ = screen_for([{**plugin("One", []), "problem": "It stopped: see its log"}])
+    screen.view["notices"] = [{"text": "Reading is paused", "tone": "info"}]
+    words = [s.text for s in deep(screen.now(picture=PICTURE)) if isinstance(s, Text)]
+    assert "It stopped: see its log" in words and not [w for w in words if "One" in w and "stopped" in w]
+    assert not [w for w in words if re.fullmatch(r"\d+ s", w)]
+
+    screen, _ = screen_for([plugin("One", [[("hello",)]])])
+    words = [s.text for s in deep(screen.now("The game is not found", PICTURE)) if isinstance(s, Text)]
+    assert words.count("!") == 1 and "The game is not found" in words  # a text alone, as an older host's `notice`, is a warning
+
+    screen.view["notices"] = [{"text": f"warning {i}", "tone": "warning"} for i in range(2)] + [{"text": f"info {i}", "tone": "info"} for i in range(2)]
+    shapes = screen.now(("bad one", "bad"), PICTURE)
+    words = [s.text for s in deep(shapes) if isinstance(s, Text)]
+    assert [w for w in words if w.startswith(("bad", "warning", "info"))] == ["bad one", "warning 0", "warning 1"]
+    more = next(s for s in shapes if isinstance(s, Button) and s.text == "2 more in Settings")
+    more.press()
+    shapes = screen.now(("bad one", "bad"), PICTURE)
+    window = next(rect_of(s) for s in shapes if isinstance(s, Dialog))
+    notices = [rect_of(s) for s in surfaces(shapes) if any(t.text == "bad one" for t in deep(shapes) if isinstance(t, Text) and rect_of(s).holds((t.x, t.y)))]
+    assert notices and not overlaps(notices[0], window)
+
+
+def test_a_delayed_capture_counts_down_as_a_quiet_chip_in_the_dock(monkeypatch):
+    """Criterion 7: "Capture in N" is a dock chip, and no notice."""
+    from test_host import plugin
+    clock = [100.0]
+    monkeypatch.setattr(layout.time if hasattr(layout, "time") else __import__("time"), "monotonic", lambda: clock[0])
+    import time as time_module
+    monkeypatch.setattr(time_module, "monotonic", lambda: clock[0])
+    screen, _ = screen_for([plugin("One", [])], capture=lambda: None, settings={"capture_delay": 3})
+    screen.press("Capture", PICTURE)
+    shapes = screen.now(picture=PICTURE)
+    chip = next(s for s in shapes if isinstance(s, Button) and s.text == "Capture in 3")
+    dock = surfaces(shapes)[-1]
+    assert rect_of(dock).holds((chip.x, chip.y)) and not [s for s in deep(shapes) if isinstance(s, Text) and s.text in ("!", "i", "✕")]
+
+
+def test_the_dock_s_chips_open_the_window_at_a_plugin_with_a_problem_or_off():
+    """Criterion 8, the screen's half: a problem chip's or an off chip's click opens the settings window at that plugin; the dock
+    is at minimap_right + 10 u when given and at 182 u when it is null or absent."""
+    from test_host import plugin
+    for changed in ({"problem": "It stopped"}, {"on": False}):
+        screen, _ = screen_for([plugin("One", [[("hello",)]]), {**plugin("Two", []), **changed}])
+        chip = [s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text == "Two"][-1]
+        chip.press()
+        window = screen.window(PICTURE)
+        assert window is not None and "▸ Two" in [s.text for s in window.contents if isinstance(s, Button)]
+    for right, x in ((172, 182), (None, 182), (300, 310)):
+        screen, now = screen_for([plugin("One", [[("hello",)]])])
+        screen.view.update(minimap_right=right, areas={"minimap": [0, 0, 560, 66]} if right else {})  # the edge comes with its area
+        screen.now(picture=PICTURE)
+        now[0] = 1.0  # the edge is steadied with the areas
+        assert surfaces(screen.now(picture=PICTURE))[-1].x == x
+
+
+def test_a_warning_from_the_overlay_shows_in_the_notices():
+    """Criterion 14: a `warning` notice the overlay gives (as the share warning will) shows in the stack with its mark."""
+    from test_host import plugin
+    screen, _ = screen_for([plugin("One", [[("hello",)]])])
+    words = [s.text for s in deep(screen.now([("Sharing the whole screen shows the overlay twice", "warning")], PICTURE)) if isinstance(s, Text)]
+    assert "!" in words and "Sharing the whole screen shows the overlay twice" in words
+
+
+def worst_case_seconds(measure):
+    """Criterion 17's worst case: the dock, six cards of 14 lines (of 30), three notices, the settings window open, at scale 1.5;
+    the median time of `Screen.shapes` over 20 drawings, after one to warm up."""
+    import statistics
+    import time
+    from test_host import plugin
+    plugins = [plugin(f"Plugin {n}", [[(f"line {i:02} of plugin {n}",)] for i in range(30)]) for n in range(6)]
+    screen, now = screen_for(plugins, scale=1.5, status_bar=737 * 1.5)
+    screen.measure = measure
+    screen.view["notices"] = [{"text": "A bad thing", "tone": "bad"}, {"text": "A warning", "tone": "warning"}, {"text": "Some news", "tone": "info"}]
+    picture = (1366 * 1.5, 768 * 1.5)
+    screen.press("Settings", picture)
+    times = []
+    for number in range(21):
+        now[0] = number
+        start = time.perf_counter()
+        screen.now(picture=picture)
+        times.append(time.perf_counter() - start)
+    return statistics.median(times[1:])
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="timed with the Mac canvas's measure")
+def test_the_worst_case_draws_in_under_10_ms_on_the_mac():
+    """Criterion 17, with AppKit's measure kept as the Mac canvas keeps it (by text, size, face and weight)."""
+    import functools
+    from leafpeek.platform.mac.overlay import measure as appkit
+    kept = functools.lru_cache(maxsize=None)(lambda text, size, face, weight: appkit(text, face, weight, size))
+    seconds = worst_case_seconds(lambda text, size, *, face, weight: kept(text, size, face, weight))
+    print(f"criterion 17: {seconds * 1000:.2f} ms")
+    assert seconds < 0.010
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="timed with the Windows canvas's real measure")
+@pytest.mark.parametrize("screen_scale", [1.0, 1.5])
+def test_the_worst_case_draws_in_under_10_ms_on_windows(real_windows_canvas, screen_scale):
+    """Criterion 17 with real GDI's measure, which the Windows canvas keeps itself, at the screen scales 1 and 1.5."""
+    seconds = worst_case_seconds(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, screen_scale))
+    print(f"criterion 17 on Windows at screen scale {screen_scale}: {seconds * 1000:.2f} ms")
+    assert seconds < 0.010
+
+
+def test_rows_one_after_another_read_as_one_list_with_no_gap_between_parts():
+    """Implement decision: no part gap opens between consecutive rows (today's panels are all rows), but one does before a
+    part of another type."""
+    sizes = Sizes(1, 1)
+    three = card(rows(3, 10), sizes)
+    line = three.lines[0].height
+    assert card_height(three, sizes, layout.MOST_LINES, False) == pytest.approx(sizes.bar + sizes.body_top + sizes.body_bottom + 3 * line)
+    mixed = card([*rows(2, 10), {"type": "stat", "label": "Kills", "value": {"number": 3}}], sizes)
+    assert [l.starts for l in mixed.lines] == [True, False, True]

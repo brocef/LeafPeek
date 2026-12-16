@@ -107,11 +107,15 @@ class Watcher:
         self._message_saved = -math.inf  # when the message area was last saved
 
     @property
-    def notice(self) -> str:
+    def notice(self) -> tuple[str, str]:
+        """What the overlay shows of what is saved, and its tone: a capture saved, or a recording being saved, is `info`; a save
+        that failed is `bad`. Empty text when there is nothing to show."""
         told, at = self._clips.captured
-        if told and time.monotonic() - at < CAPTURE_SHOWN:
-            return told
-        return f"saving {self._clips.saving}" if self._clips.saving else self._clips.failed
+        if told and time.monotonic() - at < CAPTURE_SHOWN:  # "saved …" or "saving …", or what went wrong (leafpeek/frames/clips.py)
+            return told, "info" if told.startswith(("saved ", "saving ")) else "bad"
+        if self._clips.saving:
+            return f"saving {self._clips.saving}", "info"
+        return (self._clips.failed, "bad") if self._clips.failed else ("", "info")
 
     def step(self) -> None:
         now, areas, new = time.monotonic(), self._engine.state.areas(), self._events.poll()

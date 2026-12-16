@@ -19,7 +19,7 @@ from leafpeek.frames import data, debug
 from leafpeek.frames.clips import Clips
 from leafpeek.host import early
 from leafpeek.host.host import Host
-from leafpeek.host.screen import old_values
+from leafpeek.host.screen import estimate, old_values
 from leafpeek.tools import run
 
 PLUGINS = Path(__file__).parent / "plugins"
@@ -188,6 +188,11 @@ def test_play_applies_the_limits_before_the_overlay_s_loop(leafpeek, monkeypatch
         def __init__(self, shapes):
             pass
 
+        measure = staticmethod(estimate)  # the canvas's measure and mouse, which `play` gives its screen
+
+        def pointer(self):
+            return None
+
         def run(self, until):
             seen.append(_counts(leafpeek))
 
@@ -322,6 +327,11 @@ def test_play_stops_when_the_system_asks_and_ignores_requests_once_stopping(leaf
     class Overlay:
         def __init__(self, shapes):
             pass
+
+        measure = staticmethod(estimate)  # the canvas's measure and mouse, which `play` gives its screen
+
+        def pointer(self):
+            return None
 
         def run(self, until):
             seen.append(("loop", list(requests.calls)))

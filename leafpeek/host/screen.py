@@ -1,5 +1,8 @@
-"""The overlay's layout of a host's view: its own toolbar and settings window, and what the plugins draw. The player can drag each
-group of them by its handle, and the settings window by its title bar."""
+"""The overlay's drawing of a host's view (the new overlay layout's spec): the dock with a chip for each plugin, a card for each
+plugin's panel, the notices, the plugins' shapes on the game, and the settings window. It reads the view, keeps where the player
+put things and which cards are folded in `overlay.json`, and does what the buttons say; `leafpeek.host.overlay_layout` decides
+where everything goes and turns it into shapes. The player drags the dock by its mark, a card by its title bar, and the settings
+window by its title bar."""
 
 from __future__ import annotations
 
@@ -13,28 +16,26 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from leafpeek import desktop, look
+from leafpeek import desktop
+from leafpeek.host import overlay_layout as layout
 from leafpeek.host import settings_window
 from leafpeek.host.host import MOST_DELAY, SIZES
+from leafpeek.host.overlay_layout import CardBox, Cards, DockItem, Notice, Rect, Sizes
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
-from leafpeek.host.ui_parts import UNKNOWN_PART, read
-from leafpeek.overlay import Box, Button, Line, Shape, Text
+from leafpeek.host.ui_parts import read
+from leafpeek.overlay import Shape
 from leafpeek.plugin import set_aside
 
 log = logging.getLogger("leafpeek")
-RED = "#ff5050"
-LEFT, TOP = 470, 8  # beside the minimap, in pixels of the game's interface
-ROWS = 24  # in a column, where the status bar's place is not known
-FEWEST = 10  # rows for which there must be room below a panel's top
-LETTER = 0.62  # the width of a letter, compared with its size
-TEXT_ROW, BUTTON_ROW = 15, 19  # their heights; 15 is as close as lines can be
-HANDLE, HANDLE_WIDTH = "⠿", 12
 SURE = 4.0  # seconds in which a second click shuts LeafPeek down
-TOOLBAR = ""  # the group of the overlay's own buttons; the others have their plugin's name
+TOOLBAR = ""  # the dock's group in overlay.json (the toolbar's before the new layout, so its saved place still applies); cards have their plugin's name
 WINDOW = "core"  # the settings window's group, which no plugin can have
 REPORT_KEPT = 10.0  # seconds for which what opening a place reported is shown
 SENT_KEPT = 1.0  # seconds for which a value the overlay sent counts until the view shows it, so that two quick clicks add up
+WINDOW_BELOW = 4  # interface pixels between the dock and the settings window below it
+NO_PICTURE = (100_000.0, 100_000.0)  # the picture's size before the first picture: nothing is moved to fit it
+TONES = ("bad", "warning", "info")  # of a notice
 
 
 def old_values(file: Path) -> dict[str, Any]:
@@ -55,17 +56,12 @@ def old_values(file: Path) -> dict[str, Any]:
     return found
 
 
-def _inside(start: float, length: float, whole: float | None) -> float:
-    """The start moved as little as possible to fit, if the whole is known."""
-    return start if whole is None else max(0.0, min(start, whole - length))
 
 
-@dataclass(frozen=True)
-class Part:
-    """A piece of a row as today's overlay draws it: text, or a button with its id."""
-
-    text: str
-    button: str | None = None
+def estimate(text: str, size: float, *, face: str, weight: int) -> float:
+    """A width for a screen whose caller has not given it the canvas's measure (`Screen.measure`): only for tests and before the
+    overlay exists. What is drawn is always measured by its canvas."""
+    return len(text) * 0.62 * size
 
 
 @dataclass(frozen=True)
@@ -78,75 +74,72 @@ class Shown:
     problem: str
     drawing: dict[str, list[dict[str, Any]]]  # its panel and shapes as `leafpeek.host.ui_parts.read` gives them
     shown: bool = True  # its `shown` setting: whether the overlay draws its shapes and panel
+    short_title: str | None = None  # the dock's name for it
 
 
-def _tone_colour(tone: str) -> str:
-    return look.tone(tone).colour.hex
+def drawn(shape: dict[str, Any], scale: float = 1, picture: tuple[float, float] | None = None, measure: layout.Measure = estimate) -> list[Shape]:
+    """A shape of the view (as `read` gives it) as the overlay draws it (the new overlay layout, "Shapes on the game"): an outline
+    as a `Box` and a line as a `Line`, `thickness` its own (1 or 2) times the interface scale, dashed when `remembered`; a label as a
+    glass surface or a chip with its text, its tone's mark first, kept inside the picture. Colours come from the shared look, or
+    are the plugin's own."""
+    return layout.game_shapes([shape], Sizes(scale, 1), picture, measure)
 
 
-def _rows(panel: list[dict[str, Any]]) -> list[tuple[tuple[Part, ...], str]]:
-    """Today's overlay draws `row` parts as rows, in their tone's colour or the colour a converted row kept, and no marks
-    (they come with the new overlay); any other part is the "Needs a newer LeafPeek" line."""
-    rows = []
-    for part in panel:
-        if part["type"] == "row":
-            pieces = tuple(Part(p["button"], p["id"]) if "button" in p else Part(p["text"]) for p in part["pieces"])
-            rows.append((pieces, part["colour"] or _tone_colour(part["tone"])))
-        else:
-            rows.append(((Part(UNKNOWN_PART["text"]),), _tone_colour(UNKNOWN_PART["tone"])))
-    return rows
-
-
-def drawn(shape: dict[str, Any]) -> Shape:
-    """A shape of the view (as `read` gives it) as today's overlay draws it: an outline as a box, a label as a text, a line as a
-    line, coloured from the shared look, or in the colour the plugin named. Thickness and marks come with the new canvases."""
-    if shape["shape"] == "outline":
-        return Box(shape["x"], shape["y"], shape["width"], shape["height"], shape["colour"] or _tone_colour(shape["tone"]))
-    if shape["shape"] == "line":
-        return Line(shape["x1"], shape["y1"], shape["x2"], shape["y2"], shape["colour"] or _tone_colour(shape["tone"]))
-    size, anchor = shape["size"], shape["anchor"]
-    y = shape["y"] if anchor.startswith("top") else shape["y"] - size * TEXT_ROW / 12  # today's texts are placed by a top corner
-    if shape["style"] == "chip":
-        strength = shape["strength"]
-        tone = "neutral" if strength == 0 else shape["tone"]
-        colours = look.tone(tone, strength if tone in look.WITH_STRENGTH and strength else 3)
-        return Text(shape["x"], y, shape["text"], shape["colour"] or colours.text.hex, size, anchor.endswith("right"),
-                    shape["background"] or colours.fill.hex)
-    return Text(shape["x"], y, shape["text"], shape["colour"] or _tone_colour(shape["tone"]), size, anchor.endswith("right"))
+def _notices(given: Any) -> list[tuple[str, str]]:
+    """The caller's notices: (text, tone) pairs, one pair, or a text alone (a warning). Empty texts are left out."""
+    if isinstance(given, str):
+        return [(given, "warning")] if given else []
+    if isinstance(given, tuple) and len(given) == 2 and all(isinstance(v, str) for v in given):
+        given = [given]
+    return [(text, tone if tone in TONES else "warning") for text, tone in given if text]
 
 
 class Screen:
     def __init__(self, send: Callable[[Mapping[str, Any]], object], file: Path | None = None, capture: Callable[[], object] | None = None, *,
-                 targets: Targets | None = None, opener: Callable[[desktop.Target, Callable[[str], object]], object] | None = None) -> None:
-        """`send` passes messages to the host. `file` keeps where the player put things. `capture`, where the pictures are at hand,
-        saves the newest one; the settings window then has a button for it. The text size and the Capture delay are the core's
-        settings, read from each view, and changed with `setting` messages. `targets` says what the window's Configure, Open logs,
-        View screenshots and Report issue open (by default what is safe with the core elsewhere: no paths), and whether Shut down
-        shuts LeafPeek down or closes only this overlay; `opener` opens them (`leafpeek.desktop.open`)."""
+                 targets: Targets | None = None, opener: Callable[[desktop.Target, Callable[[str], object]], object] | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        """`send` passes messages to the host. `file` keeps where the player put things and which cards are folded. `capture`, where
+        the pictures are at hand, saves the newest one; the settings window then has a button for it. The text size and the Capture
+        delay are the core's settings, read from each view, and changed with `setting` messages. `targets` says what the window's
+        Configure, Open logs, View screenshots and Report issue open (by default what is safe with the core elsewhere: no paths), and
+        whether Shut down shuts LeafPeek down or closes only this overlay; `opener` opens them (`leafpeek.desktop.open`). `clock`
+        gives the time for the layout's waits (tests move it).
+
+        Its caller sets `measure` (the canvas's: `Overlay.measure`) and `pointer` (`Overlay.pointer`) once the overlay exists."""
         self._send, self._file, self._capture = send, file, capture
         self._targets = targets if targets is not None else RemoteTargets()
         self._opener = opener if opener is not None else desktop.open
+        self._clock = clock
+        self.measure: layout.Measure = estimate
+        self.pointer: Callable[[], tuple[float, float] | None] = lambda: None
         self._window = SettingsWindow()
-        self._reports: queue.SimpleQueue[str] = queue.SimpleQueue()  # what opening a place reported, from any thread
-        self._report, self._report_until = "", 0.0
-        self._toolbar_at = (LEFT, TOP)  # where the toolbar was last drawn, in pixels of the picture
+        self._reports: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()  # (text, tone) from any thread
+        self._shown_reports: list[tuple[str, str, float]] = []  # each with when it goes
+        self._layout = layout.Layout()
+        self._dock_at = Rect(layout.DOCK_FALLBACK_X, layout.DOCK_Y, 0, 0)  # where the dock was last drawn, in pixels of the picture
+        self._window_at: Rect | None = None  # where the settings window opened: it stays there while open
         self._plugins: list[Shown] = []
         self.hidden, self.scale = False, 1
         self.shut_down = False  # whether the player asked for it
         self._asked = -SURE  # when the button for it was clicked once
-        self._picture: tuple[float | None, float | None] = (None, None)  # its width and height
-        self._widest: dict[tuple, float] = {}
+        self._picture: tuple[float, float] = NO_PICTURE
         self._writes = True  # False when overlay.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
+        self.folded: set[str] = set()  # the plugins whose cards are folded, for every size of the picture
+        self._more: set[str] = set()  # the cards whose "N more" is open; not kept
+        self._for_room: set[str] = set()  # the cards the layout last folded for want of room
+        self._unfold: set[str] = set()  # those the player unfolded anyway: drawn open, dimmed where there is no room; not kept
         self._saved = self._read()
         self._settings: Mapping[str, Any] = {}  # the core's, from the last view
         self._sent: dict[str, tuple[Any, float]] = {}  # values sent that the view may not show yet, and when
         self._due: float | None = None  # when a delayed capture is taken
         self._places: dict[str, tuple[float, float]] = {}  # of the groups that were dragged, in pixels of the game's interface, for this size of the picture
 
+    # overlay.json
+
     def _read(self) -> dict[str, dict[str, tuple[float, float]]]:
-        """The places for each size of the picture. Only a missing file means there are none yet. A file that cannot be opened
-        is left alone and not written this run, and a damaged one is set aside, so that the player's places are never written
-        over; either is logged and shown."""
+        """The places for each size of the picture, and the folded cards. Only a missing file means there are none yet. A file that
+        cannot be opened is left alone and not written this run, and a damaged one is set aside, so that the player's places are
+        never written over; either is logged and shown. A wrong `folded` costs only the folds, with one log line."""
         if not self._file:
             return {}
         try:
@@ -158,11 +151,18 @@ class Screen:
             return self._tell(f"{self._file.name} could not be opened ({error.strerror or error}); the overlay's places are not saved this run")
         try:
             saved = json.loads(data.decode("utf-8"))
-            return {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
+            places = {size: {group: (float(x), float(y)) for group, (x, y) in groups.items()} for size, groups in saved["places"].items()}
         # damaged: not UTF-8 or not JSON, or not the shape this writes (no "places", a place that is not two numbers), a place too
         # large for a float (OverflowError), or nesting too deep for Python's JSON reader (RecursionError)
         except (ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
             pass
+        else:
+            folded = saved.get("folded", [])
+            if isinstance(folded, list) and all(isinstance(name, str) for name in folded):
+                self.folded = set(folded)  # names of plugins not loaded are kept: one turned off and on again keeps its fold
+            else:
+                log.warning("%s: its folded cards are not a list of names, so none is folded; its places are kept", self._file.name)
+            return places
         try:
             moved = set_aside(self._file)
         except OSError as error:
@@ -171,20 +171,24 @@ class Screen:
         return self._tell(f"{self._file.name} could not be read; it is kept as {moved.name} and a new one is begun")
 
     def _tell(self, text: str) -> dict[str, dict[str, tuple[float, float]]]:
-        """Logs what happened to the file of places, and shows it on the overlay for a while; there are no places."""
+        """Logs what happened to the file of places, and shows it on the overlay for a while as a warning; there are no places."""
         log.warning("%s (in %s)", text, self._file.parent)
-        self._reports.put(text)
+        self._reports.put((text, "warning"))
         return {}
 
     def _save(self) -> None:
-        """The places, and the text size and delay too, which an older LeafPeek on the same folder still reads from here."""
+        """The places and the folded cards, and the text size and delay too, which an older LeafPeek on the same folder still reads
+        from here. An older LeafPeek reads only `places`, and drops `folded` when it next writes the file."""
         if self._file and self._writes:  # never over a file that could not be read and was not moved aside
             try:
                 self._file.parent.mkdir(parents=True, exist_ok=True)
                 self._file.write_text(json.dumps({"text_size": self.text_size, "capture_delay": self.delay,
-                                                       "places": {size: groups for size, groups in self._saved.items() if groups}}), encoding="utf-8")
+                                                  "places": {size: groups for size, groups in self._saved.items() if groups},
+                                                  "folded": sorted(self.folded)}), encoding="utf-8")
             except OSError as error:
                 log.warning("the overlay's places could not be saved: %s", error)
+
+    # the core's settings
 
     def _value(self, name: str, usual: Any) -> Any:
         """A core setting as the view shows it, or the value last sent for it while the view does not show that yet."""
@@ -210,6 +214,8 @@ class Screen:
         self._send({"type": "setting", "owner": "core", "name": name, "value": value})
         self._save()
 
+    # what the buttons do
+
     def _dragged(self, group: str, x: float, y: float) -> Callable[[float, float, bool], None]:
         """What moves a group drawn at (x, y), and saves its place when it is let go."""
         scale = self.scale
@@ -222,12 +228,9 @@ class Screen:
 
         return drag
 
-    def _handle(self, group: str, x: float, y: float, height: float) -> Button:
-        return Button(x, y, HANDLE_WIDTH * self.scale, height, HANDLE, lambda: None, 10 * self.scale, self._dragged(group, x, y))
-
-    def _place(self, group: str, x: float, y: float) -> tuple[float, float]:
-        """Where the player put a group, or else the given place."""
-        return tuple(v * self.scale for v in self._places[group]) if group in self._places else (x, y)
+    def _place(self, group: str) -> tuple[float, float] | None:
+        """Where the player put a group, in pixels of the picture, or None."""
+        return (self._places[group][0] * self.scale, self._places[group][1] * self.scale) if group in self._places else None
 
     def _resize(self, factor: float) -> None:
         self._set("text_size", min(max(self.text_size * factor, SIZES[0]), SIZES[1]))
@@ -238,7 +241,7 @@ class Screen:
 
     def _press_capture(self) -> None:
         """At once, or after the delay, so that the mouse can be put on something first; a second click cancels it. A delayed
-        capture closes the settings window, so that the game is uncovered; the countdown goes on in the toolbar."""
+        capture closes the settings window, so that the game is uncovered; the countdown goes on in the dock."""
         if self._due is not None:
             self._due = None
         elif self.delay:
@@ -263,7 +266,7 @@ class Screen:
         return f"Capture in {math.ceil(left)}"
 
     def _toggle(self) -> None:
-        """The toolbar's Hide and Show: every drawing hidden, or shown again. Hiding closes the settings window."""
+        """The dock's Hide and Show: every drawing hidden, or shown again. Hiding closes the settings window."""
         self.hidden = not self.hidden
         if self.hidden:
             self._window.close()
@@ -281,136 +284,210 @@ class Screen:
         else:
             self._window.toggle()
 
+    def _open_settings(self) -> None:
+        """"N more in Settings": the window, open."""
+        if not self._window.open:
+            self._window.toggle()
+
+    def fold(self, name: str) -> None:
+        """Folds a card to its title bar, or unfolds it; kept in overlay.json for every size of the picture. A card folded for want
+        of room is unfolded anyway, for this run: the layout then places it open, dimmed if it still has no free place."""
+        if name in self._for_room:
+            self._unfold.add(name)
+            self._for_room.discard(name)
+            return
+        self.folded ^= {name}
+        self._unfold.discard(name)
+        self._save()
+
+    def _more_or_fewer(self, name: str) -> None:
+        self._more ^= {name}
+
+    def _chip(self, plugin: Shown) -> Callable[[], None]:
+        """A plugin's chip in the dock: opens the settings window at it when it has a problem, is off or is not shown; otherwise
+        folds or unfolds its card."""
+        def press() -> None:
+            if plugin.problem or not plugin.on or not plugin.shown:
+                self._window.open_at(plugin.name)
+            else:
+                self.fold(plugin.name)
+
+        return press
+
     def _open(self, what: str, owner: str) -> None:
         """A button of the settings window that opens a place, or says where the thing is."""
         target = self._targets.where(what, owner)
         if isinstance(target, str):
-            self._reports.put(target)
+            self._reports.put((target, "info"))
         else:
-            self._opener(target, self._reports.put)
+            self._opener(target, lambda text: self._reports.put((text, "info")))
 
     def _plugin_setting(self, owner: str, name: str, value: Any) -> None:
         self._send({"type": "setting", "owner": owner, "name": name, "value": value})
 
-    def _take_reports(self) -> str:
-        """Empties the queue of reports, on the main thread, and gives the newest one while it is shown."""
-        now = time.monotonic()
+    def _take_reports(self, now: float) -> list[tuple[str, str, float]]:
+        """Empties the queue of reports, on the main thread, and gives those still shown, each with when it goes."""
         while True:
             try:
-                self._report, self._report_until = self._reports.get_nowait(), now + REPORT_KEPT
+                text, tone = self._reports.get_nowait()
             except queue.Empty:
                 break
-        return self._report if now < self._report_until else ""
+            self._shown_reports = [r for r in self._shown_reports if r[0] != text] + [(text, tone, now + REPORT_KEPT)]
+        self._shown_reports = [r for r in self._shown_reports if now < r[2]]
+        return self._shown_reports
 
-    def shapes(self, view: Mapping[str, Any], notice: str = "") -> list[Shape]:
-        self.scale, self._picture = view["scale"], tuple(view["picture"] or (None, None))
-        self._places = self._saved.setdefault("x".join(map(str, view["picture"])), {}) if view["picture"] else {}  # nothing can be moved before the first picture
+    # the drawing
+
+    def shapes(self, view: Mapping[str, Any], notices: Any = ()) -> list[Shape]:
+        """What the overlay draws for this view. `notices` are the caller's, as (text, tone) pairs (bad, warning or info), one
+        pair, or a text alone, which is a warning."""
+        self.scale = view["scale"]
+        picture = view.get("picture")
+        self._picture = (float(picture[0]), float(picture[1])) if picture else NO_PICTURE
+        self._places = self._saved.setdefault("x".join(map(str, picture)), {}) if picture else {}  # nothing can be moved before the first picture
         self._settings = view.get("settings") or {}  # an older host sends none
-        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], read(p), p.get("shown", True)) for p in view["plugins"]]
-        report = self._take_reports()  # also while hidden, so that reports never pile up
-        in_window = self._window.open and not self.hidden
-        found = self._toolbar("   ".join(t for t in (self._counting(), view["notice"], notice, "" if in_window else report, *(p.problem for p in self._plugins)) if t))
+        self._plugins = [Shown(p["name"], p["title"], p["on"], p["problem"], read(p), p.get("shown", True),
+                               p.get("short_title") if isinstance(p.get("short_title"), str) else None) for p in view["plugins"]]
+        now = self._clock()
+        if not self._window.open or self.hidden:
+            self._window_at = None
+        sizes = Sizes(self.scale, self.text_size)
+        reports = self._take_reports(now)  # also while hidden, so that reports never pile up
+        notices = self._all_notices(view, _notices(notices), reports)
+        counting = self._counting()
         if self.hidden:
-            return found
+            waiting = next((n.tone for n in layout.ordered(notices) if n.tone in ("bad", "warning")), None)
+            items = [self._grip(), DockItem("button", "Show", self._toggle, dot=waiting)]
+            return self._dock_only(items, sizes, view, now)
+        found: list[Shape] = []
         for plugin in self._plugins:
             if plugin.shown:
-                found += [drawn(shape) for shape in plugin.drawing["shapes"]]
-        found += self._panels(view["status_bar"])
+                found += layout.game_shapes(plugin.drawing["shapes"], sizes, picture and self._picture, self.measure)
+        found += self._layout_shapes(view, sizes, notices, counting, now)
         if self._window.open:  # last, so that it is drawn above everything else
-            found.append(self._dialog(report))
+            found.append(self._dialog(reports[-1][0] if reports else ""))
         return found
 
-    def _dialog(self, report: str) -> Shape:
-        """The settings window, where the player left it for this size of the picture, or just below the toolbar's left end; always
-        inside the picture, its top-left corner first when the picture is smaller."""
+    def _all_notices(self, view: Mapping[str, Any], given: list[tuple[str, str]], reports: list[tuple[str, str, float]]) -> list[Notice]:
+        """Each plugin's problem (bad), the host's notices, the caller's, and the screen's own reports with their seconds left."""
+        found = [Notice(p.problem, "bad") for p in self._plugins if p.problem]
+        host = view.get("notices")
+        if isinstance(host, list):
+            found += [Notice(n["text"], n["tone"] if n.get("tone") in TONES else "warning") for n in host
+                      if isinstance(n, Mapping) and isinstance(n.get("text"), str) and n["text"]]
+        elif isinstance(view.get("notice"), str) and view["notice"]:  # an older host
+            found.append(Notice(view["notice"], "warning"))
+        found += [Notice(text, tone) for text, tone in given]
+        now = self._clock()
+        found += [Notice(text, tone, left=until - now) for text, tone, until in reports]
+        return found
+
+    def _grip(self) -> DockItem:
+        return DockItem("grip", drag=self._dragged(TOOLBAR, self._dock_at.x, self._dock_at.y))
+
+    def _dock_items(self, counting: str) -> list[DockItem]:
+        items = [self._grip()]
+        chips = []
+        for plugin in self._plugins:
+            has_card = bool(plugin.drawing["panel"])
+            if not (has_card or not plugin.on or plugin.problem):
+                continue
+            if plugin.problem:
+                dot = "bad"
+            elif not plugin.on:
+                dot = "off"
+            elif plugin.name in self.folded or plugin.name in self._for_room or not plugin.shown:
+                dot = "folded"
+            else:
+                dot = "on"
+            label = layout.chip_label(Sizes(self.scale, self.text_size), self.measure, plugin.short_title, plugin.title)
+            chips.append(DockItem("chip", label, self._chip(plugin), dot=dot))
+        items += chips
+        if chips:
+            items.append(DockItem("divider"))
+        if counting:
+            items.append(DockItem("quiet", counting, self._press_capture))
+        items += [DockItem("button", "Settings", self._settings_button), DockItem("button", "Hide", self._toggle)]
+        return items
+
+    def _areas(self, view: Mapping[str, Any], sizes: Sizes, now: float) -> tuple[list[layout.KeepOut], float | None]:
+        areas, minimap_right = self._layout.steady.update(layout.view_areas(view), layout._number(view.get("minimap_right")), now)
+        return layout.keep_out(view, sizes, self._picture, areas, minimap_right), minimap_right
+
+    def _dock_only(self, items: list[DockItem], sizes: Sizes, view: Mapping[str, Any], now: float) -> list[Shape]:
+        keep, minimap_right = self._areas(view, sizes, now)
+        size = layout.dock_size(items, sizes, self.measure)
+        placed = self._layout.place(self._picture, keep, sizes, size, self._place(TOOLBAR), minimap_right, None, [], None, now)
+        self._dock_at = placed.dock.rect
+        items[0] = self._grip()
+        return self._dimmed(layout.dock_shapes(items, sizes, self.measure, placed.dock.rect.x, placed.dock.rect.y), placed.dock)
+
+    def _dimmed(self, shapes: list[Shape], placed: layout.Placed) -> list[Shape]:
+        """Drawn faint where it was placed dimmed, unless the mouse is over it."""
+        return layout.dimmed(shapes) if placed.dimmed and not placed.rect.holds(self.pointer()) else shapes
+
+    def _layout_shapes(self, view: Mapping[str, Any], sizes: Sizes, notices: list[Notice], counting: str, now: float) -> list[Shape]:
+        keep, minimap_right = self._areas(view, sizes, now)
+        items = self._dock_items(counting)
+        dock = layout.dock_size(items, sizes, self.measure)
+        block = layout.notice_block(notices, sizes, self.measure)
+        cards_maker = Cards(sizes, self.measure, time.time())
+        cards = []
+        for plugin in self._plugins:
+            if plugin.drawing["panel"] and plugin.shown:
+                click = lambda id, name=plugin.name: lambda: self._send({"type": "click", "plugin": name, "id": id})  # noqa: E731
+                cards.append(layout.make_card(plugin.name, plugin.title, plugin.drawing["panel"], cards_maker, click))
+        boxes = [CardBox(c.name, c.width, lambda cap, c=c: layout.card_height(c, sizes, cap, c.name in self.folded),
+                         c.units, c.name in self.folded, c.name in self._more, self._place(c.name), c.name in self._unfold,
+                         lambda cap, c=c: layout.card_height(c, sizes, cap, c.name in self.folded, True)) for c in cards]
+        window = self._window_rect(sizes) if self._window.open else None
+        placed = self._layout.place(self._picture, keep, sizes, dock, self._place(TOOLBAR), minimap_right,
+                                    (block.width, block.height) if block else None, boxes, window, now)
+        self._dock_at = placed.dock.rect
+        self._for_room = {name for name, where in placed.cards.items() if where.folded}
+        items = self._dock_items(counting)  # again, with the grip where the dock now is and the dots of cards folded for room
+        found: list[Shape] = []
+        budget = layout.MOST_BUTTONS
+        for card in cards:
+            where = placed.cards[card.name]
+            folded = card.name in self.folded or where.folded
+            shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, folded, where.opened and not folded,
+                                              budget, lambda name=card.name: self.fold(name), lambda name=card.name: self._more_or_fewer(name),
+                                              self._dragged(card.name, where.rect.x, where.rect.y))
+            budget -= used
+            found += self._dimmed(shapes, where)
+        if block is not None and placed.notices is not None:
+            found += self._dimmed(layout.notice_shapes(block, sizes, self.measure, placed.notices.rect.x, placed.notices.rect.y,
+                                                       self._open_settings), placed.notices)
+        found += self._dimmed(layout.dock_shapes(items, sizes, self.measure, placed.dock.rect.x, placed.dock.rect.y), placed.dock)
+        return found
+
+    def _window_rect(self, sizes: Sizes) -> Rect:
+        """The settings window, where the player left it for this size of the picture, or just below the dock's left end where it
+        opened; always inside the picture, its top-left corner first when the picture is smaller. It stays where it opened while
+        it is open, though the dock grows with the text size, so that its buttons stay under the mouse."""
         s, capture = self.scale, self._capture is not None
         width, height = settings_window.WIDTH * s, settings_window.height(capture) * s
-        left, top = self._place(WINDOW, self._toolbar_at[0], self._toolbar_at[1] + 22 * s)
-        left, top = _inside(left, width, self._picture[0]), _inside(top, height, self._picture[1])
+        kept = self._place(WINDOW)
+        if kept is not None:
+            left, top = kept
+        elif self._window_at is not None:
+            left, top = self._window_at.x, self._window_at.y
+        else:
+            left, top = self._dock_at.x, self._dock_at.bottom + WINDOW_BELOW * s
+        self._window_at = layout.inside(Rect(left, top, width, height), self._picture)
+        return self._window_at
+
+    def _dialog(self, report: str) -> Shape:
+        rect = self._window_rect(Sizes(self.scale, self.text_size))
         asked = time.monotonic() - self._asked < SURE
         if self._targets.local:
             shut_down = "Click again to shut down" if asked else "Shut down"
         else:
             shut_down = "Click again to close" if asked else "Close overlay"
+        capture = self._capture is not None
         controls = Controls(text_size=self.text_size, delay=self.delay, capture=capture, capture_text="Cancel capture" if self._due is not None else "Capture",
-                            shut_down_text=shut_down, notice=report, drag=self._dragged(WINDOW, left, top), setting=self._plugin_setting, open=self._open,
+                            shut_down_text=shut_down, notice=report, drag=self._dragged(WINDOW, rect.x, rect.y), setting=self._plugin_setting, open=self._open,
                             resize=self._resize, press_capture=self._press_capture, set_delay=self._set_delay, hide_all=self._hide_all,
                             shut_down=self._shut_down)
-        return self._window.dialog(left, top, s, self._plugins, controls)
-
-    def _toolbar(self, notice: str) -> list[Shape]:
-        """The handle, Settings and Hide, which keep their size and place, and the notices beside them."""
-        buttons = [("Settings", self._settings_button), ("Show" if self.hidden else "Hide", self._toggle)]
-        s = self.scale
-        widths = [(12 + 7 * len(text)) * s for text, _ in buttons]
-        length = (HANDLE_WIDTH + 4) * s + sum(widths) + 4 * s * (len(widths) - 1)
-        left, top = self._place(TOOLBAR, LEFT * s, TOP * s)
-        left, top = _inside(left, length, self._picture[0]), _inside(top, 18 * s, self._picture[1])
-        self._toolbar_at = (left, top)
-        found: list[Shape] = [self._handle(TOOLBAR, left, top, 18 * s)]
-        x = left + (HANDLE_WIDTH + 4) * s
-        for (text, action), width in zip(buttons, widths):
-            found.append(Button(x, top, width, 18 * s, text, action, 11 * s))
-            x += width + 4 * s
-        if notice:  # beside the buttons, so that the panels stay where they are
-            fits = self._picture[0] is None or left < self._picture[0] - x  # on the side with more room
-            found.append(Text(x if fits else left - 4 * s, top, notice, RED, 11 * s, right=not fits))
-        return found
-
-    def _panels(self, status_bar: float | None) -> list[Shape]:
-        """The plugins' rows. Each plugin has a place of its own, beside the one before unless it was dragged."""
-        found: list[Shape] = []
-        x = LEFT * self.scale
-        # Panels with buttons come first, so that a panel that grows does not move them.
-        for plugin in sorted(self._plugins, key=lambda p: not any("button" in piece for part in p.drawing["panel"] if part["type"] == "row"
-                                                                    for piece in part["pieces"])):
-            if plugin.drawing["panel"] and plugin.shown:
-                shapes, width = self._panel(plugin, x, None if status_bar is None else status_bar - 24 * self.scale)
-                found += shapes
-                x += width + 12 * self.text_size * self.scale
-        return found
-
-    def _panel(self, plugin: Shown, x: float, status_bar: float | None) -> tuple[list[Shape], float]:
-        """A plugin's handle and rows, and their width. A long column goes on beside itself, above the status bar or, for a panel beside that, the picture's end."""
-        unit = self.text_size * self.scale
-        size = 12 * unit
-        rows = [(parts, colour, (BUTTON_ROW if any(p.button is not None for p in parts) else TEXT_ROW) * unit) for parts, colour in _rows(plugin.drawing["panel"])]
-        least = sum(height for *_, height in rows[:FEWEST])
-        left, top = self._place(plugin.name, x, (TOP + 24) * self.scale)
-        top = _inside(top, least, self._picture[1])
-        if status_bar is not None and top + least <= status_bar:
-            end = status_bar
-        else:
-            end = self._picture[1] or top + max(least, ROWS * TEXT_ROW * unit)
-        columns: list[list] = [[]]
-        y = top
-        for parts, colour, height in rows:
-            if columns[-1] and y + height > end:
-                columns.append([])
-                y = top
-            columns[-1].append((y, parts, colour, height))
-            y += height
-        widths = []
-        for number, column in enumerate(columns):
-            key = (plugin.name, number, size)
-            self._widest[key] = max(self._widest.get(key, 0.0), *(sum(self._width(p, size) + size / 2 for p in parts) for _, parts, *_ in column))
-            widths.append(self._widest[key])  # it never shrinks, so that the buttons beside it do not move about
-        handle = (HANDLE_WIDTH + 4) * self.scale
-        whole = handle + sum(widths) + size * (len(widths) - 1)
-        left = _inside(left, whole, self._picture[0])
-        found: list[Shape] = [self._handle(plugin.name, left, top, rows[0][2] * 0.9)]
-        for number, column in enumerate(columns):
-            for y, parts, colour, height in column:
-                at = left + handle + sum(widths[:number]) + size * number
-                for part in parts:
-                    width = self._width(part, size)
-                    if part.button is None:
-                        found.append(Text(at, y, part.text, colour, size))
-                    else:
-                        found.append(Button(at, y, width, height * 0.9, part.text, lambda b=part.button: self._send({"type": "click", "plugin": plugin.name, "id": b}), size * 0.9))
-                    at += width + size / 2
-        return found, whole
-
-    @staticmethod
-    def _width(part: Part, size: float) -> float:
-        return len(part.text) * LETTER * size + (size if part.button is not None else 0.0)
+        return self._window.dialog(rect.x, rect.y, self.scale, self._plugins, controls)

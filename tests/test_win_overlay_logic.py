@@ -792,3 +792,20 @@ def test_a_gdi_error_on_the_fallback_s_check_leaves_the_letters_with_the_main_fo
     assert text._has("ok", unknown=True) == [True, True]
     text._use(overlay.SYMBOL, 12)
     assert text._has("✓", unknown=False) == [False] and text._has("✓", unknown=True) == [True]
+
+
+def test_the_pointer_is_read_with_getcursorpos_in_physical_pixels(made):
+    """The new overlay layout's criterion 16, on Windows with fakes: one question to Windows, in the canvas's own pixels; None
+    when Windows does not answer."""
+    asked = []
+
+    def where(point_ref):
+        asked.append(True)
+        point = point_ref._obj
+        point.x, point.y = 640, 360
+        return 1
+
+    made.system.user.GetCursorPos = where
+    assert made.pointer() == (640.0, 360.0) and asked == [True]
+    made.system.user.GetCursorPos = lambda point_ref: 0
+    assert made.pointer() is None

@@ -180,6 +180,12 @@ class Canvas(ABC):
         ("system" or "mono") at the CSS `weight`, `scale` screen units per such pixel."""
         raise NotImplementedError("this canvas does not measure text")
 
+    def pointer(self) -> tuple[float, float] | None:
+        """Where the mouse pointer is on the screen, in the same units and from the same corner as `GameWindow.screen`, or None
+        when it is not known. It only reads the pointer's place: nothing is sent, no window is changed, and the pointer is never
+        moved (design section 2). None by default, for a canvas that does not read it."""
+        return None
+
 
 # Opening a place for the player (design section 5). Needs no capture package: `leafpeek overlay` and the tests use it without one.
 

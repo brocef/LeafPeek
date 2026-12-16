@@ -256,18 +256,14 @@ from test_host import DRAWN_BOX, Display, flat, plugin  # noqa: E402
 SMALL = (1366, 768)
 
 
-def own_buttons(shapes):
-    """The toolbar's buttons: those not inside the window and not of a plugin's panel."""
-    return [s for s in shapes if isinstance(s, Button) and s.text not in ("Go",) and not (s.drag and s.text != "⠿")]
-
-
-def test_the_toolbar_holds_the_handle_settings_and_hide_and_the_notice():
-    """Criterion 1."""
+def test_the_dock_holds_the_mark_a_chip_settings_and_hide_and_the_notice_goes_below_it():
+    """Criterion 1, since the new overlay layout: the dock, drawn last, holds the mark, a chip per plugin, Settings and Hide; a
+    notice is its own line below it."""
     screen = Display([plugin("One", [[("Go", "go")], [("hello",)]])], capture=lambda: None)
-    shapes = screen.now("saving a recording", SMALL)
-    toolbar = [s for s in shapes if isinstance(s, Button)][:3]
-    assert [b.text for b in toolbar] == ["⠿", "Settings", "Hide"] and toolbar[0].drag
-    assert [s.text for s in shapes if isinstance(s, Button)] == ["⠿", "Settings", "Hide", "⠿", "Go"]  # and the panel's handle and button
+    shapes = screen.now(("saving a recording", "info"), SMALL)
+    pressed = [s for s in shapes if isinstance(s, Button)]
+    assert [b.text for b in pressed[-4:]] == ["", "One", "Settings", "Hide"] and pressed[-4].drag  # the mark drags the dock
+    assert [b.text for b in pressed] == ["One", "Go", "", "One", "Settings", "Hide"]  # the card's title bar and button first
     assert "saving a recording" in [s.text for s in shapes if isinstance(s, Text)]
     assert not {"−", "+", "Capture", "Shut down", "One: on"} & {s.text for s in shapes if isinstance(s, Button)}
 
@@ -305,7 +301,7 @@ def test_the_title_bar_moves_the_window_which_opens_there_again(tmp_path, scale)
     screen = Display([plugin("One", [])], tmp_path / "overlay.json", scale=scale)
     screen.press("Settings", picture)
     before = screen.window(picture)
-    assert (before.x, before.y) == (470 * scale, 30 * scale)  # just below the toolbar's left end
+    assert (before.x, before.y) == (182 * scale, 36 * scale)  # just below the dock's left end: the dock is 6 u down and 26 u high
     title = button(before, window.TITLE)
     title.dragged(20 * scale, 10 * scale, False)
     title.dragged(40 * scale, 30 * scale, True)  # always from where it was pressed
@@ -314,7 +310,7 @@ def test_the_title_bar_moves_the_window_which_opens_there_again(tmp_path, scale)
     was = [(s.x, s.y) if not isinstance(s, Line) else (s.x1, s.y1) for s in (before, *before.contents)]
     assert moved == [(x + 40 * scale, y + 30 * scale) for x, y in was]
     saved = json.loads((tmp_path / "overlay.json").read_text(encoding="utf-8"))["places"]
-    assert saved["x".join(map(str, picture))]["core"] == [510, 60]
+    assert saved["x".join(map(str, picture))]["core"] == [222, 66]
     again = Display([plugin("One", [])], tmp_path / "overlay.json", scale=scale)
     again.press("Settings", picture)
     assert (again.window(picture).x, again.window(picture).y) == (after.x, after.y)
@@ -364,7 +360,7 @@ def test_a_view_that_leaves_things_out_is_drawn_with_the_defaults():
 
 
 def test_hiding_everything_closes_the_window_and_show_or_settings_bring_it_all_back():
-    """Criterion 11, and Settings pressed while everything is hidden."""
+    """Criterion 11. Since the new overlay layout, the hidden dock has no Settings button."""
     one = plugin("One", [[("Go", "go")]], [Box(1, 2, 3, 4)])
     for hide in ("Hide all drawings", "toolbar"):
         screen = Display([one])
@@ -373,14 +369,12 @@ def test_hiding_everything_closes_the_window_and_show_or_settings_bring_it_all_b
             next(s for s in screen.now(picture=SMALL) if isinstance(s, Button) and s.text == "Hide").press()
         else:
             screen.press(hide, SMALL)
-        assert [s.text for s in screen.now(picture=SMALL)] == ["⠿", "Settings", "Show"]
+        assert [s.text for s in screen.now(picture=SMALL) if isinstance(s, Button)] == ["", "Show"]  # the mark, and Show
         screen.press("Show", SMALL)
         shapes = screen.now(picture=SMALL)
         assert DRAWN_BOX in shapes and "Go" in [getattr(s, "text", "") for s in shapes] and screen.window(SMALL) is None
     screen.press("Hide", SMALL)
-    screen.press("Settings", SMALL)
-    shapes = screen.now(picture=SMALL)
-    assert DRAWN_BOX in shapes and isinstance(shapes[-1], Dialog) and "Hide" in [getattr(s, "text", "") for s in shapes[:3]]
+    assert "Settings" not in [s.text for s in screen.now(picture=SMALL) if isinstance(s, Button)]  # hidden: the mark and Show only
 
 
 def test_remotely_the_last_button_closes_the_overlay_after_a_second_click_and_sends_nothing(monkeypatch):
@@ -435,22 +429,24 @@ def test_remotely_only_the_web_address_is_opened_and_the_rest_say_where_things_a
     assert not any("/" in json.dumps(m) for m in screen.sent)
 
 
-def test_a_report_shows_in_the_window_while_open_in_the_toolbar_while_closed_for_ten_seconds(monkeypatch):
-    """The notice rule (plan decision 5): reported from any thread through the queue, taken out of it when the screen draws."""
+def test_a_report_shows_in_the_window_and_as_a_notice_with_its_seconds_left_for_ten_seconds(monkeypatch):
+    """The notice rule (plan decision 5): reported from any thread through the queue, taken out of it when the screen draws. Since
+    the new overlay layout it is also a notice, with an "i" and its seconds left, while the window is open too."""
     now = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
     screen = Display([plugin("One", [])])
-    screen._reports.put("open stopped with code 1")
+    screen._reports.put(("open stopped with code 1", "info"))
     screen.press("Settings", SMALL)
     in_window = lambda: [s.text for s in screen.window(SMALL).contents if isinstance(s, Text) and s.colour == window.RED]  # noqa: E731
-    in_toolbar = lambda: [s.text for s in screen.now(picture=SMALL) if isinstance(s, Text)]  # noqa: E731
-    assert in_window() == ["open stopped with code 1"] and in_toolbar() == []
+    notices = lambda: [s.text for s in screen.now(picture=SMALL) if isinstance(s, Text)]  # noqa: E731
+    assert in_window() == ["open stopped with code 1"] and notices() == ["i", "open stopped with code 1", "10 s"]
     screen.press("Settings", SMALL)
-    assert in_toolbar() == ["open stopped with code 1"]
-    now[0] += 10.1
-    assert in_toolbar() == []
+    now[0] += 4.5
+    assert notices() == ["i", "open stopped with code 1", "6 s"]
+    now[0] += 5.6
+    assert notices() == []
     screen.press("Hide", SMALL)
-    screen._reports.put("while hidden")
+    screen._reports.put(("while hidden", "info"))
     screen.now(picture=SMALL)
     assert screen._reports.empty()  # taken out while hidden, so reports never pile up
 
