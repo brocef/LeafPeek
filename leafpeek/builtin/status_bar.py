@@ -11,6 +11,7 @@ from functools import cache
 import cv2
 import numpy as np
 
+from leafpeek.builtin.exp_need import EXACT, NEXT, SAME, relation
 from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -256,9 +257,6 @@ class _AtMost(GroupCheck):
         return values[self.values[0]] <= values[self.values[1]]
 
 
-EXACT = 0.5  # percent from which the EXP and its percentage tell well enough how much EXP the level needs
-
-
 class LevelAndExp(GroupCheck):
     """The rules of design section 7.2. The check against the EXP table waits for the table."""
 
@@ -278,11 +276,10 @@ class LevelAndExp(GroupCheck):
             return None
         if not old["exp"] or not old["exp_percent"]:  # just after a level-up that was read
             return {**read, "level": old["level"]}
-        more = (read["exp"] / read["exp_percent"]) / (old["exp"] / old["exp_percent"])
-        rounded = 0.01 / old["exp_percent"] + 0.01 / read["exp_percent"]  # how far the percentages' last digit can move it
-        if abs(more - 1) < 0.005 + rounded:
+        told = relation(old, read)  # the level is not read, so the needs decide
+        if told == SAME:
             return {**read, "level": old["level"]}
-        return {**read, "level": old["level"] + 1} if 1.03 < more < 1.35 else None
+        return {**read, "level": old["level"] + 1} if told == NEXT else None
 
     def resolve(self, old: dict, held: dict, later: dict) -> str:
         if held["level"] < old["level"]:
