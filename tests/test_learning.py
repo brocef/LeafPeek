@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
-from leafpeek.builtin import descriptions, inventory, shop, slots
+from leafpeek.builtin import descriptions, inventory, pointer, shop, slots
 from leafpeek.builtin.descriptions import Description
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.shop import Shop, ShopItem
@@ -18,7 +19,7 @@ from leafpeek.engine.learning import FRAME, OFTEN, Learner
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
-from leafpeek.frames import data
+from leafpeek.frames import data, pictures
 from leafpeek.tables import items
 from leafpeek.tables.seen import SeenItems
 
@@ -242,3 +243,93 @@ def test_a_learned_item_under_the_hand_is_never_counted_short(tmp_path):
     readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)), "shop": CLOSED, "descriptions": CLOSED}
     done, _ = learner.complete(pixels, readings, AREAS)
     assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].count) == ("Odd Leaf", None)
+
+
+HAM = Path(__file__).parent / "fixtures" / "maplemas-ham"  # crops of the owner's reports (crops.json)
+HAM_SLOT = (72, 180)  # in the inventory window
+HAM_FINGERPRINT = "ec346359885c5d84"
+LEAF = (0, 221, 136)  # a pixel of the ham's garnish, which reaches over its slot's left frame
+
+
+def ham_frame(hand=False, described=False):
+    """A black picture with the inventory window of report-item-20261216-145457 at (10, 10); with `hand`, the closed hand pasted
+    where report-item-20261216-145447 shows it over the ham (top 180, left 78 in the window); with `described`, the ham's
+    description picture at (300, 300), where the description built by `ham_readings` shows its picture (its corner and LARGE's
+    last offset, (4, 59))."""
+    from fakes import pasted
+    from test_pointer_hand import form
+
+    pixels = np.zeros((400, 500, 3), np.uint8)
+    pixels[10:286, 10:184] = pictures.read(HAM / "inventory-use.png")
+    if hand:
+        closed = form("closed")
+        pixels = pasted(pixels, closed[..., :3], closed[..., 3] > 0, 10 + 180, 10 + 78)
+    if described:
+        pixels[300:364, 300:364] = pictures.read(HAM / "described.png")
+    return pixels
+
+
+def ham_readings(pixels, described):
+    """The inventory read by its reader, and the ham's description built by hand, since the made picture holds only its picture."""
+    areas = {}
+    readings = analyse(pixels, [inventory.EXTENSION], areas)
+    areas["descriptions"] = ReadArea(296, 241, 200, 150, "")
+    readings["descriptions"] = Reading.of((Description("Maplemas Ham", place=(0, 0, 113, 14)),)) if described else CLOSED
+    readings["shop"] = CLOSED
+    return readings, areas
+
+
+def ham_learned(learner, hand=False):
+    """The ham's slot after its description was read twice, then OFTEN pictures with no description open."""
+    for _ in range(2):
+        learner.complete(ham_frame(described=True), *ham_readings(ham_frame(described=True), True))
+    for _ in range(OFTEN):
+        done, _ = learner.complete(ham_frame(hand=hand), *ham_readings(ham_frame(hand=hand), False))
+    return next(slot for slot in done["inventory"].value.slots if slot.place[:2] == HAM_SLOT)
+
+
+@pytest.mark.xfail(strict=True, reason="the second cover rule comes in step 3")
+def test_an_item_whose_own_colours_reach_over_its_frame_is_learned_from_its_description(tmp_path):
+    """The Maplemas Ham's plate and garnish reach over its slot's frame in their own colours (report-item-20261216-145457)."""
+    slot = ham_learned(Learner(SeenItems(tmp_path)))
+    assert (slot.name, slot.count, slot.id) == ("Maplemas Ham", 16, 2020036)
+
+
+def test_a_hand_over_an_item_that_reaches_over_its_frame_is_still_a_cover(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    assert ham_learned(learner, hand=True).name is None
+    assert HAM_FINGERPRINT not in {fingerprint for fingerprint, _ in learner.seen.pictures()}
+
+
+def spilling(pixels):
+    """A made item whose own colours reach over its slot's left frame, as the ham's garnish does."""
+    pixels[60:62, 9] = LEAF
+    return pixels
+
+
+def test_an_item_reaching_over_a_frame_more_than_half_covered_is_not_recorded(tmp_path):
+    learner, pixels = Learner(SeenItems(tmp_path)), spilling(screen(in_inventory=art(3)))
+    pixels[82, 10:30] = 9  # 20 of the bottom frame's 32 pixels: another window, neither black nor a shadow
+    look(learner, pixels, inventory=True)
+    assert not list(learner.seen.pictures())
+
+
+def many_hand_colours(pixels, many):
+    """`many` pixels of the hand's colour in the made slot, left of its item's picture and too few for any form of the hand."""
+    block = pixels[56:60, 12:17]  # 4 x 5, inside the slot
+    block.reshape(-1, 3)[:many] = slots.HAND[0]
+    assert pointer.hand_over(pixels[:286, :174]) is None  # so a refusal comes from the colours' count
+    return pixels
+
+
+def test_an_item_reaching_over_its_frame_with_many_hand_colours_is_not_recorded(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, many_hand_colours(spilling(screen(in_inventory=art(3))), slots.HIDES), inventory=True)
+    assert not list(learner.seen.pictures())
+
+
+@pytest.mark.xfail(strict=True, reason="the second cover rule comes in step 3")
+def test_an_item_reaching_over_its_frame_with_fewer_hand_colours_than_the_limit_is_recorded(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, many_hand_colours(spilling(screen(in_inventory=art(3))), slots.HIDES - 1), inventory=True)
+    assert len(list(learner.seen.pictures())) == 1
