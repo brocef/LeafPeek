@@ -234,7 +234,102 @@ def test_windows_shortened_rows_read_with_their_tier(crop, row, name, count, pri
     assert (found["name"], found["count"], found["price"], found["sold"]) == (name, count, price, False)
 
 
-# Criterion 6 is in tests/test_player_shop.py (`ROWS`); criterion 3 (the 45 rows) waits for the Windows item.
+# Criterion 6 is in tests/test_player_shop.py (`ROWS`).
+
+# Criterion 3, done on Windows (the Windows tier-icon item): real Windows rows read with their tier, and the 45 rows the Windows
+# measurement found dropped. The crops in fixtures/windows/tier-icons are cut at `player_shop.ROW_PLACE` from
+# report-item-20261214-081847 (rows 1, 3 and 4): a sold Lesser and a sold Greater row, whose sold icons were otherwise pinned only
+# as values, and the 450,000 "Overall Armor DEX Scroll:..." row. (name, count, per bundle, price, sold)
+WINDOWS_TIERS = Path(__file__).parent / "fixtures" / "windows" / "tier-icons"
+WINDOWS_CROPS = {
+    "overall-dex-intermediate.png": ("Overall Armor DEX Scroll: Intermediate", 1, 1, 450000, False),  # row 1
+    "overall-int-lesser-sold.png": ("Overall Armor INT Scroll: Lesser", 0, 1, 130000, True),  # row 3
+    "overall-luk-greater-sold.png": ("Overall Armor LUK Scroll: Greater", 0, 1, 50000, True),  # row 4
+}
+WINDOWS_SOURCE = ("report-item-20261214-081847", {"overall-dex-intermediate.png": 0, "overall-int-lesser-sold.png": 2,
+                                                  "overall-luk-greater-sold.png": 3})
+
+
+def windows_crop(name):
+    return cv2.imread(str(WINDOWS_TIERS / name))
+
+
+@pytest.mark.parametrize("name, expected", WINDOWS_CROPS.items())
+def test_windows_rows_read_with_their_tier(name, expected):
+    from test_shop_covers import reading
+
+    found = reading("windows", player_shop._row, window_with(windows_crop(name)), 0)
+    assert as_tuple(found) == expected
+
+
+def test_the_windows_sold_rows_show_the_computed_sold_icons():
+    """The sold Lesser and Greater icons seen in the game are the ones `items.sold_icon` computes (the table's sold fingerprints)."""
+    for name, tier in (("overall-int-lesser-sold.png", "Lesser"), ("overall-luk-greater-sold.png", "Greater")):
+        assert slots.fingerprint(windows_crop(name)[3:3 + slots.SIZE, 0:slots.SIZE]) == SOLD[tier], name
+
+
+def owner_frame(folder, recording, frame):
+    """A frame of the owner's recording or report, or a skip where it is not on this computer."""
+    path = (data.recordings_folder() if folder == "recordings" else data.data_folder(make=False) / "reports") / recording
+    path = path / "frames" / f"{frame:06d}.png"
+    if not path.exists():
+        pytest.skip(f"needs the owner's recording {recording}")
+    return cv2.imread(str(path))
+
+
+def shop_window(pixels):
+    """The player shop's window as `player_shop.read_window` is given it, and the shop's reading."""
+    windows = []
+    original = player_shop.read_window
+
+    def keep(window):
+        windows.append(window.copy())
+        return original(window)
+
+    player_shop.read_window = keep
+    try:
+        shop = analyse(pixels, [player_shop.EXTENSION], font_set="windows")["player_shop"].value
+    finally:
+        player_shop.read_window = original
+    return windows[0], shop
+
+
+@pytest.mark.owner_data
+def test_the_windows_crops_are_the_report_s_own():
+    window, _ = shop_window(owner_frame("reports", WINDOWS_SOURCE[0], 1))
+    left, top, width, height = player_shop.ROW_PLACE
+    for name, row in WINDOWS_SOURCE[1].items():
+        place = top + row * player_shop.PITCH
+        assert (window[place:place + height, left:left + width] == windows_crop(name)).all(), name
+
+
+DROPPED = json.loads((WINDOWS_TIERS / "dropped-rows.json").read_text(encoding="utf-8"))["rows"]
+
+
+def test_the_dropped_rows_are_the_measured_45():
+    """The spec's measurement: 45 rows in 9 recordings, of 8 shortened names, each with one of the eight known icons."""
+    assert len(DROPPED) == 45 and len({row["recording"] for row in DROPPED}) == 9
+    shown = {}
+    for row in DROPPED:
+        shown[row["shown"]] = shown.get(row["shown"], 0) + 1
+        assert items.tier_icons()[row["fingerprint"]] == row["name"].rsplit(": ", 1)[1]
+        assert row["fingerprint"] == (SOLD if row["sold"] else FOR_SALE)[row["name"].rsplit(": ", 1)[1]]
+    assert shown == {"Staff Magic Attack Scroll:...": 11, "Gloves Magic Attack Scrol...": 12, "One-Handed Axe Attack S...": 11,
+                     "Wand Magic Attack Scroll:...": 3, "Earring Crit. Damage Scr...": 3, "Overall Armor LUK Scroll:...": 3,
+                     "Overall Armor DEX Scroll:...": 1, "Overall Armor INT Scroll:...": 1}
+
+
+@pytest.mark.parametrize("row", [pytest.param(row, marks=pytest.mark.owner_data) for row in DROPPED],
+                         ids=lambda row: f"{row['recording']}-{row['frame']}-{row['row']}")
+def test_each_dropped_windows_row_is_named_by_its_tier(row):
+    """Read from its frame, the row has its expected name and price; without its icon the shortened name stays unread."""
+    window, shop = shop_window(owner_frame(row["folder"], row["recording"], row["frame"]))
+    found = shop.rows[row["row"] - 1]
+    assert found is not None
+    assert (found.name, found.price, found.sold) == (row["name"], row["price"], row["sold"])
+    x, y = player_shop.SLOT[0], player_shop.SLOT[1] + (row["row"] - 1) * player_shop.PITCH
+    assert slots.fingerprint(window[y:y + slots.SIZE, x:x + slots.SIZE]) == row["fingerprint"]
+    assert items.shown_anywhere(row["shown"]) is None
 
 # Criterion 4: a newly named row reaches the Market Analyzer
 
