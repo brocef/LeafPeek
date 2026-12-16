@@ -1,11 +1,11 @@
 ---
 verdict: accepted
-judges: 3
+judges: 1
 ---
 
 # Review round 1
 
-A multi-review at 4e33e89e: the orchestrator (reading the diff and `leafpeek/engine/colours.py`), Codex (read-only, three
+A multi-review of implementation round 1, at 4e33e89e, by three reviewers: the orchestrator (reading the diff and `leafpeek/engine/colours.py`), Codex (read-only, three
 bounded questions; `sandbox: read-only`, HEAD and the tree unchanged after) and the local model (one slice of 126 lines with a
 guidance file). All three: no defect.
 
