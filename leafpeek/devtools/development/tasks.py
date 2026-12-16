@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import math
 import re
-import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +17,6 @@ from leafpeek.frames.recording import read_entries
 from leafpeek.host.collecting import LONGEST, MOST_AMOUNT, TASK, count, newest, without_task_file
 from leafpeek.plugin import Button, Row
 
-GREEN, RED, USUAL = "#60d060", "#ff5050", "#ffe060"
 SHOWN = 10.0  # seconds for which the last answer is shown
 # How long each answer from the host is waited for, on the clock of `state.time`, before the panel gives up (spec decision 1)
 CAPTURE_WAIT = 30.0  # seconds a capture's answer is waited for
@@ -122,11 +120,16 @@ def pictures_from(message: Mapping[str, Any]) -> str | None:
     return value if value in ("mac", "windows") else None
 
 
-def wrap(text: str, width: int = 70, most: int = 15) -> list[str]:
-    """Rows of at most `width` letters, broken between words, at most `most` of them. A line that begins a step ("1." or "-")
-    begins a new row; every other line break is a space."""
+def steps(text: str) -> list[str]:
+    """The instructions as rows, one per step: a line that begins a step ("1." or "-") begins a new row, and every other line
+    break is a space. Nothing is cut: the overlay wraps each row to the card's width."""
     parts = re.split(r"\n\s*(?=\d+\.\s|-\s)", text.strip())
-    return [row for part in parts for row in textwrap.wrap(" ".join(part.split()), width)][:most]
+    return [joined for part in parts if (joined := " ".join(part.split()))]
+
+
+def line(*parts: str | Button, tone: str = "neutral") -> Row:
+    """A row of the panel: in a tone, and wrapped by the overlay when it is too long for one line."""
+    return Row(*parts, tone=tone, wrap=True)
 
 
 def about_result(path: Path) -> str:
@@ -189,7 +192,7 @@ class Panel:
         # The names of the recordings this run of the panel gave up on after their `started`: a late answer with one of these
         # names never ends the wait of a recording started since, before or after its own `started`.
         self.given_up: set[str] = set()
-        self.answer: tuple[str, str, float] | None = None  # the last answer's text, its colour, and when it came
+        self.answer: tuple[str, str, float] | None = None  # the last answer's text, its tone, and when it came
         # Per task, when each capture not yet answered was asked for, oldest first: its result is being written.
         self.capturing: dict[str, list[float]] = {}
         self.confirming: tuple[str, str] | None = None  # the result Discard Last would discard, and what it holds
@@ -215,46 +218,50 @@ class Panel:
 
     def rows(self, now: float) -> list[Row]:
         menu = self.menu.rows(now) if self.results is not None else []
-        answer = [Row(self.answer[0], colour=self.answer[1])] if self.answer is not None and now - self.answer[2] < SHOWN else []
+        answer = [line(self.answer[0], tone=self.answer[1])] if self.answer is not None and now - self.answer[2] < SHOWN else []
         if self.missing:
-            return [*menu, Row(f"No tasks folder at {self.folder}"), *answer]
-        problems = [Row(text, colour=RED) for text in self.problems]
-        not_shown = [Row(f"Not shown: {self.hidden[p]} task{'' if self.hidden[p] == 1 else 's'} for {COMPUTER[p]}")
+            return [*menu, line(f"No tasks folder at {self.folder}"), *answer]
+        problems = [line(text, tone="bad") for text in self.problems]
+        not_shown = [line(f"Not shown: {self.hidden[p]} task{'' if self.hidden[p] == 1 else 's'} for {COMPUTER[p]}")
                      for p in ("mac", "windows") if self.hidden.get(p)]
         n = self.leftovers
-        leftover = [Row(f"Results with no task file: {n} folder{'' if n == 1 else 's'} in the data folder (leafpeek recording "
-                        "task-folders lists them)")] if n else []
+        leftover = [line(f"Results with no task file: {n} folder{'' if n == 1 else 's'} in the data folder (leafpeek recording "
+                         "task-folders lists them)")] if n else []
         if not self.tasks and not_shown:
-            return [*menu, Row(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *leftover, *problems,
+            return [*menu, line(f"No collection tasks for pictures from {FROM[self.pictures_from]}."), *not_shown, *leftover, *problems,
                     *answer]
         if not self.tasks:
-            return [*menu, Row("No collection tasks."), *leftover, *problems, *answer]
-        unknown = [Row("Where the pictures come from is not known: check which computer each task is for.")] \
+            return [*menu, line("No collection tasks."), *leftover, *problems, *answer]
+        unknown = [line("Where the pictures come from is not known: check which computer each task is for.")] \
             if self.pictures_from is None and any(t.platform != "any" for t in self.tasks) else []
         task, done = self.task, self.counts.get(self.task.id, 0)
         moving = [Button("Previous", self.previous), Button("Next", self.next)] if len(self.tasks) > 1 and not self.busy else []
-        rows = [*menu, Row(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *leftover, *unknown,
-                *problems, Row(f"{task.heading}: {done} of {task.amount}", colour=GREEN if done >= task.amount else USUAL),
-                *(Row(line) for line in wrap(task.instructions))]
+        # The task's buttons come straight after its heading, before its instructions, so that a card cut short at its foot
+        # still shows them.
+        return [*menu, line(f"Development: task {self.index + 1} of {len(self.tasks)}", *moving), *not_shown, *leftover, *unknown,
+                *problems, line(f"{task.heading}: {done} of {task.amount}", tone="good" if done >= task.amount else "neutral"),
+                *self._task_row(now), *answer, *(line(step) for step in steps(task.instructions))]
+
+    def _task_row(self, now: float) -> list[Row]:
+        """The task's buttons, or the line standing in for them; none while a report counts down or is saved."""
+        task = self.task
         if self.results is None:
-            rows.append(Row("LeafPeek gave this plugin no tasks folder, so it cannot collect", colour=RED))
-        elif task.kind == "recording" and self.recording == task.id:
+            return [line("LeafPeek gave this plugin no tasks folder, so it cannot collect", tone="bad")]
+        if task.kind == "recording" and self.recording == task.id:
             shown = "starting the recording" if self.since is None else f"recording {_clock(now - self.since)} of {_clock(task.seconds)}"
-            rows.append(Row(shown, Button("Stop Recording", self.stop)))
-        elif self.menu.busy:
-            pass  # one countdown at a time: a report counts down or is being saved
-        elif self.discarding is not None:
-            rows.append(Row(f"Discarding {self.discarding}…"))
-        elif self.confirming is not None:
-            rows.append(Row(f"Discard {self.confirming[0]} {self.confirming[1]}?", Button("Yes, Discard", self.discard),
-                            Button("Keep", self.keep)))
-        elif task.kind == "recording":
-            rows.append(Row(Button("Start Recording", self.start), *self._discard_last()))
-        elif self.due is not None:
-            rows.append(Row(f"Capture in {max(1, math.ceil(self.due - now))}", Button("Cancel", self.cancel)))
-        else:
-            rows.append(Row(Button("Capture", self.capture), *self._discard_last()))
-        return rows + answer
+            return [line(shown, Button("Stop Recording", self.stop))]
+        if self.menu.busy:
+            return []  # one countdown at a time: a report counts down or is being saved
+        if self.discarding is not None:
+            return [line(f"Discarding {self.discarding}…")]
+        if self.confirming is not None:
+            return [line(f"Discard {self.confirming[0]} {self.confirming[1]}?", Button("Yes, Discard", self.discard),
+                         Button("Keep", self.keep))]
+        if task.kind == "recording":
+            return [line(Button("Start Recording", self.start), *self._discard_last())]
+        if self.due is not None:
+            return [line(f"Capture in {max(1, math.ceil(self.due - now))}", Button("Cancel", self.cancel))]
+        return [line(Button("Capture", self.capture), *self._discard_last())]
 
     def _may_discard(self) -> bool:
         """The task shown has a result, and nothing is under way that it could be, or that a discard could disturb."""
@@ -328,7 +335,7 @@ class Panel:
         for task in list(self.capturing):
             for _ in [at for at in self.capturing[task] if now >= at + CAPTURE_WAIT]:
                 self.capturing[task].pop(0)  # oldest first, so the ones given up are at the front
-                self.answer = (f"{NO_ANSWER} about the capture for {task} after {CAPTURE_WAIT:g} seconds; check the core's log", RED, now)
+                self.answer = (f"{NO_ANSWER} about the capture for {task} after {CAPTURE_WAIT:g} seconds; check the core's log", "bad", now)
             if not self.capturing[task]:
                 del self.capturing[task]
         if self.recording is not None and self.recording_until is not None and now >= self.recording_until:
@@ -342,14 +349,14 @@ class Panel:
                 if self.recording_name:
                     self.given_up.add(self.recording_name)
             self.recording, self.since, self.recording_until, self.recording_name = None, None, None, None
-            self.answer = (text, RED, now)
+            self.answer = (text, "bad", now)
         if self.discarding is not None and self.discard_until is not None and now >= self.discard_until:
             name, task = self.discarding, self.discarding.rsplit("-", 1)[0]
             self.discarding, self.discard_until = None, None
             self.answer = (f"{NO_ANSWER} about discarding {name} after {DISCARD_WAIT:g} seconds; check the core's log and "
-                           f"tasks/{task}/discarded/ in the data folder", RED, now)
+                           f"tasks/{task}/discarded/ in the data folder", "bad", now)
         if report_given_up is not None:  # shown last, so it is the one shown if two give up at once
-            self.answer = (report_given_up, RED, now)
+            self.answer = (report_given_up, "bad", now)
 
     def _seconds(self, task: str) -> int:
         """The longest a recording of the task lasts. It is always listed: Previous and Next are hidden while it records."""
@@ -367,11 +374,11 @@ class Panel:
         if kind == "report":  # counts toward no task
             if self.menu.level == "saving":
                 self.menu.answered()
-            self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)
+            self.answer = (str(message.get("text", "")), "bad" if status in ("refused", "failed") else "neutral", now)
             return
         if kind == "stop" and status == "refused":
             return  # the stop sent at start, with nothing left to end; or Stop pressed just as the recording ended by itself
-        self.answer = (str(message.get("text", "")), RED if status in ("refused", "failed") else USUAL, now)
+        self.answer = (str(message.get("text", "")), "bad" if status in ("refused", "failed") else "neutral", now)
         if kind == "discard":  # also one that reaches a run of the plugin started since: it is shown and recounts
             if status in ("discarded", "refused", "failed") and message.get("name") == self.discarding:
                 self.discarding, self.discard_until = None, None

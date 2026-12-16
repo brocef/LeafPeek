@@ -18,7 +18,7 @@ from typing import Any
 
 from leafpeek import look
 from leafpeek.host.ui_parts import age_text, clock_text, number_text, price_range_text, price_text
-from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, Shape, Text
+from leafpeek.overlay import Box, Button, Dot, Line, RoundedBox, ScrollArea, Shape, Text
 
 Measure = Callable[..., float]  # measure(text, size, *, face, weight): a width in pixels of the picture
 
@@ -118,6 +118,19 @@ def cut(measure: Measure, text: str, font: Font, most: float) -> str:
         else:
             high = middle - 1
     return text[:low].rstrip() + "…"
+
+
+def break_word(measure: Measure, text: str, font: Font, most: float) -> tuple[str, str]:
+    """The longest start of `text` that the measure says fits in `most` (at least one letter), and the rest. No "…"."""
+    most += 1e-6
+    low, high = 1, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if width(measure, text[:middle], font) <= most:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low], text[low:]
 
 
 def wrap(measure: Measure, text: str, font: Font, most: float, lines: int = NOTICE_LINES) -> list[str]:
@@ -357,6 +370,18 @@ class CardLine:
     buttons: int = 0
 
 
+@dataclass(frozen=True)
+class Scroll:
+    """A card's scroll position, kept by the screen, and how to move it. `at` is the first line shown, counted in the card's
+    lines. `by(lines, most)` moves it by that many lines, never below 0 or past `most`, the last position of the drawing it
+    came from; `wheel(steps, most)` hands on a wheel turn, positive steps showing later lines. Moves are differences, so that
+    several wheel turns between two drawings add up."""
+
+    at: int
+    by: Callable[[int, int], object]
+    wheel: Callable[[float, int], object]
+
+
 def tone_of(tone: str, strength: int = 3) -> str:
     """Strength 0 is drawn neutral."""
     return "neutral" if strength == 0 and tone in look.WITH_STRENGTH else tone
@@ -459,6 +484,61 @@ class Cards:
         return CardLine(units, height, line_width, starts,
                         lambda x, y, w, budget: self._draw_pieces(pieces, x, y, height, budget, w), buttons)
 
+    def _wrapped(self, pieces: Sequence[Piece]) -> list[list[Piece]]:
+        """The pieces laid into lines no wider than a card's widest line. Text breaks at spaces, the words of one text on one
+        line joined into one piece; a word wider than a whole line breaks between letters at the last that fits. A button is
+        never split: one that does not fit after what is on its line starts the next."""
+        most = self.inner + 1e-6
+        gap = self.sizes.column_gap / 2
+        lines: list[list[Piece]] = [[]]
+        done = 0.0  # the width of the current line's pieces before the one still growing, with the gap after them
+
+        def close(piece: Piece) -> None:
+            nonlocal done
+            lines[-1].append(piece)
+            done += self._piece_width(piece) + gap
+
+        def new_line() -> None:
+            nonlocal done
+            lines.append([])
+            done = 0.0
+
+        for piece in pieces:
+            if piece.click is not None or piece.fill is not None:
+                if lines[-1] and done + self._piece_width(piece) > most:
+                    new_line()
+                close(piece)
+                continue
+            growing = ""  # the words of this text on the current line
+            for word in piece.text.split():
+                joined = f"{growing} {word}" if growing else word
+                if done + width(self.measure, joined, piece.font) <= most:
+                    growing = joined
+                    continue
+                if width(self.measure, word, piece.font) <= most:  # the word starts the next line
+                    if growing:
+                        close(replace(piece, text=growing))
+                    new_line()
+                    growing = word
+                    continue
+                # a word wider than a whole line: it starts in the room left on this line, and breaks between letters
+                head = f"{growing} " if growing else ""
+                if lines[-1] or growing:
+                    if done + width(self.measure, head + word[:1], piece.font) > most:
+                        if growing:
+                            close(replace(piece, text=growing))
+                        new_line()
+                        head = ""
+                text = head + word
+                while done + width(self.measure, text, piece.font) > most:
+                    start, text = break_word(self.measure, text, piece.font, most - done)
+                    close(replace(piece, text=start))
+                    new_line()
+                growing = text
+            if growing:
+                close(replace(piece, text=growing))
+        return [line for line in lines if line] or [[]]
+
     def value_pieces(self, value: Mapping[str, Any], font: Font, click: Callable[[str], Callable[[], object]]) -> list[Piece]:
         tone = tone_of(value.get("tone", "neutral"), value.get("strength", 3))
         text = value_text(value, self.wall)
@@ -508,6 +588,8 @@ class Cards:
                       for p in part.get("pieces", [])]
             if mark:
                 pieces.insert(0, Piece(mark, font, colour))
+            if part.get("wrap") and self._pieces_width(pieces) > self.inner:
+                return [replace(self._line(line, font, number == 0), width=self.inner) for number, line in enumerate(self._wrapped(pieces))]
             return [self._line(pieces, font, True)]
         if kind == "pairs":
             return [self._pair(pair, click, number == 0) for number, pair in enumerate(part.get("pairs", []))]
@@ -759,14 +841,50 @@ def card_height(card: Card, sizes: Sizes, cap: int, folded: bool, more_open: boo
     return height
 
 
+def _body_height(lines: Sequence[CardLine], sizes: Sizes) -> float:
+    return sum(line.height + (sizes.part_gap if number and line.starts else 0) for number, line in enumerate(lines))
+
+
+def scroll_window(card: Card, sizes: Sizes, cap: int, at: int) -> tuple[int, int, int]:
+    """For a card with "N more" open at `cap`: the first line shown from position `at`, how many whole lines are shown, and the
+    last position (`most`), from which the window reaches the card's last line. The window has the height of the body the cap
+    shows (as `card_height` adds it); from the first line, whole lines are taken while they fit, at least one."""
+    lines = card.lines
+    if not lines:
+        return 0, 0, 0
+    room = _body_height(shown_lines(card, cap)[0], sizes) + 1e-6
+    most, height = len(lines) - 1, lines[-1].height
+    while most > 0:
+        more = lines[most - 1].height + (sizes.part_gap if lines[most].starts else 0)
+        if height + more > room:
+            break
+        height += more
+        most -= 1
+    first = min(max(at, 0), most)
+    count, height = 1, lines[first].height
+    while first + count < len(lines):
+        line = lines[first + count]
+        more = line.height + (sizes.part_gap if line.starts else 0)
+        if height + more > room:
+            break
+        height += more
+        count += 1
+    return first, count, most
+
+
 def more_height(sizes: Sizes) -> float:
     return max(sizes.font("caption").line, sizes.hit)
 
 
 def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int, folded: bool, more_open: bool, budget: int,
-                fold: Callable[[], object], more: Callable[[], object], drag: Callable[[float, float, bool], object] | None) -> tuple[list[Shape], int]:
+                fold: Callable[[], object], more: Callable[[], object], drag: Callable[[float, float, bool], object] | None,
+                scroll: Scroll | None = None) -> tuple[list[Shape], int]:
     """The card's one surface, its title bar (a button that folds it, and drags it), and its lines within the cap with "N more"
-    or "Fewer". Gives the shapes and how many of the plugins' buttons it used, of `budget`."""
+    or "Fewer". Gives the shapes and how many of the plugins' buttons it used, of `budget`.
+
+    With `scroll`, a card whose "N more" is open and whose lines still do not all fit scrolls: it shows a window of its lines
+    from the scroll position, at the same height, with its place in them, Up and Down at its foot, and a `ScrollArea` over its
+    body that takes the wheel. Up and Down are LeafPeek's own buttons, not among the plugins'."""
     large, small = sizes.corners("surface")
     label = sizes.font("label")
     shapes: list[Shape] = [RoundedBox(rect.x, rect.y, rect.width, rect.height, fill=GLASS.hex, opacity=GLASS.opacity, large=large,
@@ -785,8 +903,13 @@ def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int
     if folded or not card.lines:
         return shapes, used
     shown, hidden = shown_lines(card, cap)
-    y = rect.y + sizes.bar + sizes.body_top
-    x = rect.x + sizes.card_side
+    top = rect.y + sizes.bar + sizes.body_top
+    first, most = 0, 0
+    if more_open and scroll is not None:
+        first, count, most = scroll_window(card, sizes, cap, scroll.at)
+        if most > 0:
+            shown = card.lines[first:first + count]
+    y, x = top, rect.x + sizes.card_side
     for number, line in enumerate(shown):
         if number and line.starts:
             y += sizes.part_gap
@@ -796,11 +919,33 @@ def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int
         y += line.height
     caption = sizes.font("caption")
     if hidden > 0 or more_open:
-        y += sizes.part_gap
         text = "Fewer ▴" if more_open else f"{hidden} more ▾"
         w = max(width(measure, text, caption) + sizes.chip_pad, sizes.hit)
+        if most > 0:  # the foot stays where the body the cap shows ends, whichever lines are in the window
+            assert scroll is not None
+            y = top + _body_height(shown_lines(card, cap)[0], sizes) + sizes.part_gap
+            shapes.insert(1, ScrollArea(rect.x, rect.y + sizes.bar, rect.width, rect.height - sizes.bar,
+                                        lambda steps, most=most: scroll.wheel(steps, most)))
+            shapes.extend(_scroll_foot(sizes, measure, rect, x + w, y, first, len(shown), len(card.lines), scroll, most))
+        else:
+            y += sizes.part_gap
         shapes.append(leaf_button(sizes, measure, x, y, w, more_height(sizes), text, more, caption, colour=LANTERN))
     return shapes, used
+
+
+def _scroll_foot(sizes: Sizes, measure: Measure, rect: Rect, left: float, y: float, first: int, count: int, total: int,
+                 scroll: Scroll, most: int) -> list[Shape]:
+    """A scrolling card's foot after "Fewer ▴" (which ends at `left`): its place in its lines, then Up and Down at the right
+    end, whose places depend only on the card's rectangle so that neither moves under the mouse."""
+    caption, height, gap = sizes.font("caption"), more_height(sizes), sizes.column_gap / 2
+    down_w = max(width(measure, "Down", caption) + sizes.chip_pad, sizes.hit)
+    up_w = max(width(measure, "Up", caption) + sizes.chip_pad, sizes.hit)
+    down_x = rect.right - sizes.card_side - down_w
+    up_x = down_x - gap - up_w
+    place = cut(measure, f"Lines {first + 1}–{first + count} of {total}", caption, max(up_x - gap - (left + gap), 0))
+    found: list[Shape] = [_text(left + gap, y, place, caption, LICHEN)] if place.strip("…") else []  # a narrow card has no room for it
+    return [*found, leaf_button(sizes, measure, up_x, y, up_w, height, "Up", lambda: scroll.by(-1, most), caption, colour=LANTERN),
+            leaf_button(sizes, measure, down_x, y, down_w, height, "Down", lambda: scroll.by(1, most), caption, colour=LANTERN)]
 
 
 # -------------------------------------------------------------------------------------------------------------------- notices

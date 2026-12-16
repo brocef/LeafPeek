@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/host/settings
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/web-library
+    - leafpeek.taxonomy/web-app
+  changed: []
+  removed: []

@@ -402,14 +402,16 @@ class Row(Part):
     """A line of the plugin's panel: text and buttons. The host decides where the panel is.
 
     `Row(*parts, colour=…)` (or no colour, tone or mark) is today's row: drawn monospaced, so columns padded with spaces line
-    up, in its colour. `Row(*parts, tone=…, mark=…, mono=False)` is a `row` part, drawn in the interface font unless `mono`."""
+    up, in its colour. `Row(*parts, tone=…, mark=…, mono=False, wrap=False)` is a `row` part, drawn in the interface font
+    unless `mono`. With `wrap=True` a row too long for one line is drawn on as many lines as it needs, broken at spaces,
+    instead of being cut with "…"; only a `row` part takes it, so a colour with `wrap` is refused."""
 
     def __init__(self, *parts: str | Button, colour: str | None = None, tone: str | None = None, mark: str | None = None,
-                 mono: bool = False) -> None:
-        if colour is not None and (tone is not None or mark is not None):
-            raise TypeError("a Row has a colour (today's row) or a tone and mark, not both")
-        self.parts, self.tone, self.mark, self.mono = parts, tone, mark, mono
-        self.typed = tone is not None or mark is not None or (mono and colour is None)
+                 mono: bool = False, wrap: bool = False) -> None:
+        if colour is not None and (tone is not None or mark is not None or wrap):
+            raise TypeError("a Row has a colour (today's row) or a tone, mark and wrap, not both")
+        self.parts, self.tone, self.mark, self.mono, self.wrap = parts, tone, mark, mono, wrap
+        self.typed = tone is not None or mark is not None or wrap or (mono and colour is None)
         self.colour = None if self.typed else (colour if colour is not None else checks.OLD_ROW)
         if self.typed:
             Part.__post_init__(self)
@@ -421,7 +423,7 @@ class Row(Part):
         if not self.typed:
             return {"parts": self._pieces(), "colour": self.colour}
         found: dict[str, Any] = {"type": "row", "pieces": self._pieces()}
-        for name in ("mono", "mark", "tone"):
+        for name in ("mono", "wrap", "mark", "tone"):
             if getattr(self, name):
                 found[name] = getattr(self, name)
         return found

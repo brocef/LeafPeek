@@ -61,7 +61,9 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 - a shape of a kind it does not know, or missing a field it needs, is left out;
 - a number outside ±(2^53 − 1), or not finite, is missing; a value it cannot read is empty text, and a chart point it cannot
   read is left out;
-- a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3.
+- a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3;
+- a row's `wrap` is given only when it is `true`, and left out otherwise. LeafPeek's web panel breaks such a row at the
+  page's width (`white-space: pre-wrap`) and draws every other row on one line.
 
 A reader in another language passes the same cases: `tests/ui_parts/display.json` (what `read` gives for each view) and
 `tests/ui_parts/formats.json` (how numbers, prices, ages and clock times are written). Count letters as Unicode code points.

@@ -1,0 +1,6 @@
+tcw-version: 4.4.0
+title: 'LeafPeek''s own controls on the web page: Capture, Shut down, Open logs, Configure,
+  View screenshots and Report issue'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch

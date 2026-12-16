@@ -14,7 +14,7 @@ import AppKit
 import objc
 
 from leafpeek import look
-from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
+from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, ScrollArea, Text
 from leafpeek.platform.base import Canvas, GameWindow, canvas_scale
 from leafpeek.platform.mac import windows
 
@@ -315,6 +315,34 @@ class DialogView(AppKit.NSView):
                 _draw(shape, self.scale, -self.dialog.x, -self.dialog.y)
 
 
+class ScrollView(AppKit.NSView):
+    """A scrolling card's body: its window takes every click and drag on it and drops them, so none reaches the game, and hands
+    each wheel turn to the card's scroll area. The card's buttons have windows of their own above it. It draws nothing."""
+
+    area = None
+
+    def isFlipped(self) -> bool:
+        return True
+
+    def acceptsFirstMouse_(self, _) -> bool:
+        return True
+
+    def mouseDown_(self, _) -> None:
+        pass
+
+    def mouseDragged_(self, _) -> None:
+        pass
+
+    def mouseUp_(self, _) -> None:
+        pass
+
+    def scrollWheel_(self, event) -> None:
+        # AppKit's deltaY is in lines, fractional from a trackpad, and follows the player's scrolling direction setting;
+        # positive steps show later lines.
+        if self.area is not None:
+            self.area.turned(-float(event.deltaY()))
+
+
 def _panel(view, clicks: bool):
     """A see-through window that never becomes active or takes the keyboard."""
     style = AppKit.NSWindowStyleMaskBorderless | AppKit.NSWindowStyleMaskNonactivatingPanel
@@ -346,6 +374,7 @@ class MacCanvas(Canvas):
         self._buttons: list = []  # a small window for each button, so that all other clicks go to the game
         self._dialog = None  # the settings window's own window, made when first needed
         self._dialog_buttons: list = []  # and one for each of its buttons, above it
+        self._scrolls: list = []  # a window for each scroll area, between the drawing and the buttons, made when first needed
         self._measures: dict[tuple[str, float, str, int], float] = {}
 
     def measure(self, text: str, size: float, face: str, weight: int, scale: float) -> float:
@@ -379,7 +408,7 @@ class MacCanvas(Canvas):
         self._panel.setFrame_display_(((area.x, main_height - area.y - area.height), (area.width, area.height)), False)
         self._view.scale = canvas_scale(window)
         shapes = tuple(shapes)
-        self._view.shapes = tuple(s for s in shapes if not isinstance(s, (Button, Dialog)))
+        self._view.shapes = tuple(s for s in shapes if not isinstance(s, (Button, Dialog, ScrollArea)))
         self._view.setNeedsDisplay_(True)
         layer = int(info.get("kCGWindowLayer", 0))
         if windows.is_covered(info, windows.windows_above(window.id), os.getpid()):
@@ -391,14 +420,30 @@ class MacCanvas(Canvas):
             if self._panel.level() != level or not self._panel.isVisible():
                 self._panel.setLevel_(level)
                 self._panel.orderFrontRegardless()
+        scrolls = [s for s in shapes if isinstance(s, ScrollArea)]
+        self._show_scrolls(scrolls, area, main_height)
+        highest = self._scrolls[0] if scrolls else self._panel
         buttons = [s for s in shapes if isinstance(s, Button)]
-        self._show_buttons(self._buttons, buttons, area, main_height, self._panel)
-        self._show_dialog(next((s for s in shapes if isinstance(s, Dialog)), None), self._buttons[0] if buttons else self._panel, area, main_height)
+        self._show_buttons(self._buttons, buttons, area, main_height, highest)
+        self._show_dialog(next((s for s in shapes if isinstance(s, Dialog)), None), self._buttons[0] if buttons else highest, area, main_height)
 
     def _place(self, panel, shape, area, main_height: float) -> None:
         """Puts a shape's window on the screen, where the shape is in the game's picture."""
         s, top = self._view.scale, area.y + shape.y * self._view.scale
         panel.setFrame_display_(((area.x + shape.x * s, main_height - top - shape.height * s), (shape.width * s, shape.height * s)), False)
+
+    def _show_scrolls(self, scrolls: list[ScrollArea], area, main_height: float) -> None:
+        """Each scroll area's window directly above the drawing, on its level, so the buttons placed after lie above them all."""
+        while len(self._scrolls) < len(scrolls):
+            self._scrolls.append(_panel(ScrollView.alloc().initWithFrame_(((0, 0), (1, 1))), clicks=True))
+        for panel, scroll in zip(self._scrolls, scrolls):
+            self._place(panel, scroll, area, main_height)
+            panel.contentView().area = scroll
+            panel.setLevel_(self._panel.level())
+            panel.orderWindow_relativeTo_(AppKit.NSWindowAbove, self._panel.windowNumber())
+        for panel in self._scrolls[len(scrolls):]:
+            panel.contentView().area = None
+            panel.orderOut_(None)
 
     def _show_buttons(self, panels: list, buttons: list[Button], area, main_height: float, below) -> None:
         """Each button's window directly above `below`'s, on its level; so the first button ends up highest."""
@@ -432,7 +477,7 @@ class MacCanvas(Canvas):
         self._show_buttons(self._dialog_buttons, [s for s in dialog.contents if isinstance(s, Button)], area, main_height, self._dialog)
 
     def _all(self) -> tuple:
-        return (self._panel, *self._buttons, *([self._dialog] if self._dialog is not None else []), *self._dialog_buttons)
+        return (self._panel, *self._scrolls, *self._buttons, *([self._dialog] if self._dialog is not None else []), *self._dialog_buttons)
 
     def hide(self) -> None:
         for panel in self._all():

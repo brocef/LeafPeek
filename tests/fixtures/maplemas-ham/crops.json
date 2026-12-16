@@ -1,0 +1,27 @@
+{
+  "about": "Crops of two of the owner's item reports from the Development panel (2026-12-16; Mac, 1366 x 768, the interface at its normal size, the Use tab of the inventory). The Maplemas Ham's slot is at (72, 180) in the inventory window, count 16, id 2020036, fingerprint ec346359885c5d84; its plate and garnish reach over the slot's frame in their own colours. described.png is the double-size picture Learner._descriptions takes from the ham's description, at the LARGE offset (4, 59) below the description's corner (803, 491) and three lines. The description is see-through and a player's name behind it shows faintly, so every pixel of described.png except the ham's own (learning._solid of the slot's picture, each pixel doubled to a 2 x 2 block) is painted the inventory frame's colour (247, 246, 245); learning._shows compares only those pixels.",
+  "crops": [
+    {
+      "file": "inventory-use.png",
+      "report": "report-item-20261216-145457",
+      "x": 707,
+      "y": 266,
+      "width": 174,
+      "height": 276,
+      "frame_width": 1366,
+      "frame_height": 768,
+      "shows": "the inventory window alone on its Use tab: its title, tabs, 30 slots and meso total, with no description open and no pointer on it; no player's name"
+    },
+    {
+      "file": "described.png",
+      "report": "report-item-20261216-145447",
+      "x": 807,
+      "y": 550,
+      "width": 64,
+      "height": 64,
+      "frame_width": 1366,
+      "frame_height": 768,
+      "shows": "the Maplemas Ham at double size from its description, only the ham's own pixels kept and the rest painted (247, 246, 245); no text"
+    }
+  ]
+}

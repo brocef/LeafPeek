@@ -1,0 +1,10 @@
+tcw-version: 4.4.0
+title: 'The view''s additions for the web app: how reading goes, the settings'' declarations
+  with choices, each plugin''s settings and own page, and why a message was refused'
+stage: request
+priority: medium
+effort: medium
+complexity: medium
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html
+blocked-by:
+- leafpeek.work/2026-12-16-leafpeek-run-shows-the-web-page-by-default-and-draws-the-overlay-only-when-asked-with-overlay

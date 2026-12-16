@@ -3,7 +3,7 @@
 **Supported**: a test, a recording or the owner's use shows it working (linked). **Not supported**: known not to work.
 **Untested**: no evidence either way.
 
-A "Supported" reader still has its own limits (levels with a 9, names with I or l, and others). Each feature's full list of
+A "Supported" reader still has its own limits (levels of one or three digits, names with I or l, and others). Each feature's full list of
 limits is in its record in [capabilities/](capabilities/); this page gathers the ones that depend on your setup.
 
 ## Sizes and UI Size
@@ -85,6 +85,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 |---|---|---|---|
 | Learning items' pictures | Supported | | [learned items][cap-learned] |
 | Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
+| Scrolling a card with the wheel | Untested | A card whose "N more" is open and whose lines still do not fit takes the wheel over it, through a window of its own; to be checked at the Development panel item's qa. Up and Down scroll it too. | [overlay][cap-overlay], [design.md][design] (cards) |
 | Market Analyzer's verdict on a scrolled item | Supported | | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
 
@@ -146,6 +147,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 |---|---|---|---|
 | Learning items' pictures | Untested | | [learned items][cap-learned] |
 | Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
+| Scrolling a card with the wheel | Untested | Windows gives the wheel to the window with the keyboard focus, the game; whether it ever gives the overlay's window one over a scrolling card is measured at the Development panel item's qa. Up and Down scroll the card either way. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Market Analyzer's verdict on a scrolled item | Untested | The descriptions whose stats read in full so far are clean ones, which get the clean verdict; no scrolled one reads yet. | [Market Analyzer][cap-market], [Windows stat letters][w-bold12] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |

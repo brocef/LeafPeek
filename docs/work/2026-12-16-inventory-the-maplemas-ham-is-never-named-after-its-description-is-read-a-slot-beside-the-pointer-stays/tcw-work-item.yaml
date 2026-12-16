@@ -1,0 +1,5 @@
+tcw-version: 4.4.0
+title: 'Inventory: the Maplemas Ham is never named after its description is read,
+  a slot beside the pointer stays unnamed, and an empty last slot is not marked empty'
+stage: qa
+priority: medium

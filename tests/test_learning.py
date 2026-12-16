@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
-from leafpeek.builtin import descriptions, inventory, shop, slots
+from leafpeek.builtin import descriptions, inventory, pointer, shop, slots
 from leafpeek.builtin.descriptions import Description
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.shop import Shop, ShopItem
@@ -18,7 +19,7 @@ from leafpeek.engine.learning import FRAME, OFTEN, Learner
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
-from leafpeek.frames import data
+from leafpeek.frames import data, pictures
 from leafpeek.tables import items
 from leafpeek.tables.seen import SeenItems
 
@@ -193,6 +194,10 @@ def test_no_item_of_a_recording_is_learned_wrongly(tmp_path, monkeypatch):
         if pixels is not None:
             learner.complete(pixels, analyse(pixels, [shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION], areas), areas)
     learned = {fingerprint: learner.seen.named(fingerprint) for fingerprint, _ in learner.seen.pictures()}
+    # The Greater tier scroll's picture, which every Greater scroll shares, is in the Use tab while that tab flashes (frames 401 to 461),
+    # and the table lacks it (work item 2026-12-14-learned-item-pictures-name-the-greater-scroll-s-picture-blackbull-s-deed-to-the-land-…).
+    # It may be recorded, but never named.
+    known |= {"405f01a9636901f0": None}
     assert learned.keys() <= known.keys() and all(name in (None, known[f]) for f, name in learned.items())
     assert sum(name is not None for name in learned.values()) >= 60
 
@@ -242,3 +247,139 @@ def test_a_learned_item_under_the_hand_is_never_counted_short(tmp_path):
     readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)), "shop": CLOSED, "descriptions": CLOSED}
     done, _ = learner.complete(pixels, readings, AREAS)
     assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].count) == ("Odd Leaf", None)
+
+
+HAM = Path(__file__).parent / "fixtures" / "maplemas-ham"  # crops of the owner's reports (crops.json)
+HAM_SLOT = (72, 180)  # in the inventory window
+HAM_FINGERPRINT = "ec346359885c5d84"
+LEAF = (0, 221, 136)  # a pixel of the ham's garnish, which reaches over its slot's left frame
+
+
+def ham_frame(hand=False, described=False):
+    """A black picture with the inventory window of report-item-20261216-145457 at (10, 10); with `hand`, the closed hand pasted
+    where report-item-20261216-145447 shows it over the ham (top 180, left 78 in the window); with `described`, the ham's
+    description picture at (300, 300), where the description built by `ham_readings` shows its picture (its corner and LARGE's
+    last offset, (4, 59))."""
+    from fakes import pasted
+    from test_pointer_hand import form
+
+    pixels = np.zeros((400, 500, 3), np.uint8)
+    pixels[10:286, 10:184] = pictures.read(HAM / "inventory-use.png")
+    if hand:
+        closed = form("closed")
+        pixels = pasted(pixels, closed[..., :3], closed[..., 3] > 0, 10 + 180, 10 + 78)
+    if described:
+        pixels[300:364, 300:364] = pictures.read(HAM / "described.png")
+    return pixels
+
+
+def ham_readings(pixels, described):
+    """The inventory read by its reader, and the ham's description built by hand, since the made picture holds only its picture."""
+    areas = {}
+    readings = analyse(pixels, [inventory.EXTENSION], areas)
+    areas["descriptions"] = ReadArea(296, 241, 200, 150, "")
+    readings["descriptions"] = Reading.of((Description("Maplemas Ham", place=(0, 0, 113, 14)),)) if described else CLOSED
+    readings["shop"] = CLOSED
+    return readings, areas
+
+
+def ham_learned(learner, hand=False):
+    """The ham's slot after its description was read twice, then OFTEN pictures with no description open."""
+    for _ in range(2):
+        learner.complete(ham_frame(described=True), *ham_readings(ham_frame(described=True), True))
+    for _ in range(OFTEN):
+        done, _ = learner.complete(ham_frame(hand=hand), *ham_readings(ham_frame(hand=hand), False))
+    return next(slot for slot in done["inventory"].value.slots if slot.place[:2] == HAM_SLOT)
+
+
+def test_an_item_whose_own_colours_reach_over_its_frame_is_learned_from_its_description(tmp_path):
+    """The Maplemas Ham's plate and garnish reach over its slot's frame in their own colours (report-item-20261216-145457)."""
+    slot = ham_learned(Learner(SeenItems(tmp_path)))
+    assert (slot.name, slot.count, slot.id) == ("Maplemas Ham", 16, 2020036)
+
+
+def test_a_hand_over_an_item_that_reaches_over_its_frame_is_still_a_cover(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    assert ham_learned(learner, hand=True).name is None
+    x, y = 10 + HAM_SLOT[0], 10 + HAM_SLOT[1]
+    covered = slots.fingerprint(ham_frame(hand=True)[y:y + slots.SIZE, x:x + slots.SIZE])
+    kept = {fingerprint for fingerprint, _ in learner.seen.pictures()}
+    assert covered != HAM_FINGERPRINT  # the hand reaches into the part the fingerprint covers
+    assert not {covered, HAM_FINGERPRINT} & kept  # no picture at all from the covered slot, with or without the hand
+
+
+def spilling(pixels):
+    """A made item whose own colours reach over its slot's left frame, as the ham's garnish does."""
+    pixels[60:62, 9] = LEAF
+    return pixels
+
+
+def test_an_item_reaching_over_a_frame_more_than_half_covered_is_not_recorded(tmp_path):
+    learner, pixels = Learner(SeenItems(tmp_path)), spilling(screen(in_inventory=art(3)))
+    pixels[82, 10:30] = 9  # 20 of the bottom frame's 32 pixels: another window, neither black nor a shadow
+    look(learner, pixels, inventory=True)
+    assert not list(learner.seen.pictures())
+
+
+def many_hand_colours(pixels, many):
+    """`many` pixels of the hand's colour in the made slot, left of its item's picture and too few for any form of the hand."""
+    for n in range(many):  # in a 4 x 5 block at rows 56 to 59, columns 12 to 16, inside the slot
+        pixels[56 + n // 5, 12 + n % 5] = slots.HAND[0]
+    assert slots.hand_pixels(pixels[49:83, 9:43]) == many
+    assert pointer.hand_over(pixels[:286, :174]) is None  # so a refusal comes from the colours' count
+    return pixels
+
+
+def test_an_item_reaching_over_its_frame_with_many_hand_colours_is_not_recorded(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, many_hand_colours(spilling(screen(in_inventory=art(3))), slots.HIDES), inventory=True)
+    assert not list(learner.seen.pictures())
+
+
+def test_an_item_reaching_over_its_frame_with_fewer_hand_colours_than_the_limit_is_recorded(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, many_hand_colours(spilling(screen(in_inventory=art(3))), slots.HIDES - 1), inventory=True)
+    assert len(list(learner.seen.pictures())) == 1
+
+
+def test_the_hand_found_on_a_slot_s_frame_alone_stops_the_second_rule():
+    from leafpeek.engine.learning import _spilled
+
+    window, (x, y) = pictures.read(HAM / "inventory-use.png"), HAM_SLOT
+    assert _spilled(window, x, y, FRAME, None)
+    near = np.zeros((slots.SIZE + 2, slots.SIZE + 2), bool)
+    near[0, 10] = True  # one pixel of the top frame
+    assert not _spilled(window, x, y, FRAME, near)
+
+
+def corner_covered(pixels):
+    """Something that is not the hand, such as a menu's edge, over the made slot's top left corner: under half of its top and left
+    sides, and outside the part of the slot the fingerprint covers, so the picture's fingerprint is the clean one's."""
+    pixels[49:60, 9:20] = 9
+    return pixels
+
+
+def test_a_picture_kept_with_a_covered_corner_is_replaced_by_the_whole_one(tmp_path):
+    learner, clean = Learner(SeenItems(tmp_path)), screen(in_inventory=art(3))
+    look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True)
+    assert [slots.fingerprint(kept) for _, kept in learner.seen.pictures()] == [slots.fingerprint(art(3))]  # the same fingerprint
+    look(learner, clean, inventory=True)
+    assert [kept.tolist() for _, kept in learner.seen.pictures()] == [art(3).tolist()]
+
+
+def test_a_picture_kept_with_a_covered_corner_is_replaced_after_a_restart(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True)
+    learner.seen.save()
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_inventory=art(3)), inventory=True)
+    learner.seen.save()
+    assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]
+
+
+def test_a_whole_picture_is_never_replaced_by_one_with_a_covered_corner(tmp_path):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_inventory=art(3)), inventory=True)
+    look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True, times=2 * OFTEN)
+    learner.seen.save()
+    assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]

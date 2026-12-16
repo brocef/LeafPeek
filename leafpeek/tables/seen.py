@@ -110,17 +110,26 @@ class SeenItems:
     def pictures(self) -> Iterator[tuple[str, np.ndarray]]:
         yield from self._art.items()
 
-    def picture(self, fingerprint: str, art: np.ndarray | None, name: str | None) -> bool:
-        """Records a picture, or its name. A picture that two items have gets no name. Whether the picture was new."""
+    def picture(self, fingerprint: str, art: np.ndarray | None, name: str | None, spilled: bool = False) -> bool:
+        """Records a picture, or its name. A picture that two items have gets no name. Whether the picture was new.
+
+        `spilled` says the picture was kept while its slot's frame was not wholly seen (learning's `_spilled`): something may cover
+        a corner of it outside the part the fingerprint covers, so the fingerprint is the clean picture's. The entry says so
+        (`"spilled": true`), and the first picture of the same fingerprint kept with its whole frame seen takes its place."""
         entry = self._pictures.get(fingerprint)
         if entry is None:
             if art is None or items.has_picture(fingerprint):
                 return False
-            self._pictures[fingerprint] = {"name": name, "shared": False, "first_seen": _now()}
+            self._pictures[fingerprint] = {"name": name, "shared": False, "first_seen": _now()} | ({"spilled": True} if spilled else {})
             self._art[fingerprint] = art.copy()
             self._unsaved.add(fingerprint)
             self._changed = True
             return True
+        if art is not None and not spilled and entry.get("spilled") is True:
+            del entry["spilled"]
+            self._art[fingerprint] = art.copy()
+            self._unsaved.add(fingerprint)
+            self._changed = True
         if name and name != entry["name"] and not entry["shared"]:
             entry.update({"name": name} if entry["name"] is None else {"name": None, "shared": True})
             self._changed = True

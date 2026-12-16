@@ -28,6 +28,12 @@ REPORT_ANSWER_WAIT = 60.0  # seconds a report's answer is waited for (not collec
 PER_ROW = 4  # kind buttons in one row
 
 
+def _row(*parts: str | Button) -> Row:
+    """A row of the menu: neutral, and wrapped by the overlay when it is too long for one line, so a button that does not fit
+    starts the next line instead of being cut."""
+    return Row(*parts, tone="neutral", wrap=True)
+
+
 class Menu:
     """The menu's levels: closed, report, kinds, counting (down to the picture) and saving (until the host answers). `send`
     passes a `collect` to the host; `blocked` says that a task capture counts down, so the menu waits. `now` is the newest
@@ -49,18 +55,18 @@ class Menu:
     def rows(self, now: float) -> list[Row]:
         if self.blocked() and not self.busy:
             self.level = "closed"  # a task capture counts down: one countdown at a time
-            return [Row(Button("Report", lambda: None))]
+            return [_row(Button("Report", lambda: None))]
         if self.level == "report":
-            return [Row("Report:", Button("Unrecognized element", self.unrecognized), Button("Back", self.back))]
+            return [_row("Report:", Button("Unrecognized element", self.unrecognized), Button("Back", self.back))]
         if self.level == "kinds":
             buttons = [Button(kind[1], lambda kind=kind: self.choose(kind)) for kind in KINDS]
-            return [Row("What was not recognized?", Button("Back", self.back)),
-                    *(Row(*buttons[n:n + PER_ROW]) for n in range(0, len(buttons), PER_ROW))]
+            return [_row("What was not recognized?", Button("Back", self.back)),
+                    *(_row(*buttons[n:n + PER_ROW]) for n in range(0, len(buttons), PER_ROW))]
         if self.level == "counting" and self.due is not None and self.chosen is not None:
-            return [Row(f"Report ({self.chosen[1]}) in {max(1, math.ceil(self.due - now))}", Button("Cancel", self.cancel))]
+            return [_row(f"Report ({self.chosen[1]}) in {max(1, math.ceil(self.due - now))}", Button("Cancel", self.cancel))]
         if self.level == "saving":
-            return [Row("Saving the report…")]
-        return [Row(Button("Report", self.open))]
+            return [_row("Saving the report…")]
+        return [_row(Button("Report", self.open))]
 
     def open(self) -> None:
         if self.level == "closed" and not self.blocked():
