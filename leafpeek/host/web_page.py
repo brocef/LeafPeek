@@ -4,12 +4,10 @@ and `examples/web_page.py`."""
 from __future__ import annotations
 
 import json
-import socket
-import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-from leafpeek import look
+from leafpeek import look, platform
 from leafpeek.host.host import Host
 from leafpeek.host.quiet_server import QuietServer
 
@@ -115,14 +113,12 @@ class Handler(BaseHTTPRequestHandler):
 
 class _PageServer(QuietServer):
     """On Windows, `SO_REUSEADDR` would let a second program bind a port another is already listening on, so that two LeafPeeks
-    would share it without a word. There the port is taken for this server alone. On the Mac `SO_REUSEADDR` only lets a port left
-    closing by an earlier run be used again, which is wanted."""
+    would share it without a word: there the port is taken for this server alone (`platform.bind_alone`)."""
 
-    allow_reuse_address = sys.platform != "win32"
+    allow_reuse_address = platform.reuse_closing_ports()
 
     def server_bind(self) -> None:
-        if sys.platform == "win32":
-            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        platform.bind_alone(self.socket)
         super().server_bind()
 
 

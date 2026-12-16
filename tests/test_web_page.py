@@ -56,3 +56,16 @@ def test_a_port_another_program_listens_on_is_refused():
         other.listen()
         with pytest.raises(OSError):
             web_page.listen(other.getsockname()[1]).server_close()
+
+
+def test_only_windows_keeps_a_port_to_itself():
+    """Plan decision 4, from the platform layer. The Windows half of `bind_alone` is run only on Windows, by the test above."""
+    from leafpeek import platform
+
+    assert platform.reuse_closing_ports("Darwin") and not platform.reuse_closing_ports("Windows")
+
+    class Socket:
+        def setsockopt(self, *_):
+            raise AssertionError("set on a Mac")
+
+    platform.bind_alone(Socket(), "Darwin")
