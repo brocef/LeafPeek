@@ -1,7 +1,7 @@
 tcw-version: 4.4.0
 title: 'The web workspace and the web library: UI part components, the lenient reader
   and formats in TypeScript, and the Connection seam'
-stage: request
+stage: spec
 priority: medium
 effort: high
 complexity: high
