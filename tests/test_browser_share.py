@@ -387,3 +387,38 @@ def test_a_port_in_use_is_one_line_and_starts_nothing(started, capsys):
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
     assert printed.out == "" and not started
+
+
+def _app_untouched(data_folder):
+    return not data_folder.exists() or not any(data_folder.iterdir())
+
+
+@pytest.mark.parametrize("port", [70000, 65536, -1])
+def test_the_app_s_port_out_of_range_is_one_line_and_starts_nothing(data_folder, monkeypatch, capsys, port):
+    """The port-checks item, criteria 1 and 3: no host starts, and nothing is written in the data folder."""
+    import argparse
+
+    starts = []
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: starts.append(self))
+    assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not starts and _app_untouched(data_folder)
+
+
+def test_the_app_s_port_in_use_is_one_line_and_starts_nothing(data_folder, monkeypatch, capsys):
+    """The port-checks item, criteria 2 and 3."""
+    import argparse
+
+    starts = []
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: starts.append(self))
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not starts and _app_untouched(data_folder)
