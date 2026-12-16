@@ -2054,7 +2054,8 @@ LeafPeek/
 ```
 
 Dependencies: Python 3.13 or newer, numpy, OpenCV (headless build), PyYAML (collection guides and
-`collection.yaml`), a WebSocket library, and PyObjC (Mac capture
+`collection.yaml`), tzdata (Windows only: Windows has no time zone database of its own for named time zones), a
+WebSocket library, and PyObjC (Mac capture
 only, with the ScreenCaptureKit and Quartz frameworks). Tesseract is optional. The label window and the
 example overlay need a Python that includes Tk (section 13). An engine in a container needs no
 operating-system-specific dependency.

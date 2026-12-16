@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone, tzinfo
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from leafpeek.look import TONES, WITH_STRENGTH
 
@@ -908,15 +908,20 @@ def clock_text(time: float, zone: str | tzinfo | None = None) -> str:
     """A moment (UTC seconds since 1970, in the years 1 to 9999, as a value's `time` is) as date and time to the minute in a
     time zone, by default the computer's: "2026-12-15 14:03". Within a day of the first or last moment of those years, where
     a zone's time could fall outside them, it is written in UTC followed by " UTC"; so is any moment the system cannot put
-    in the computer's zone (Windows cannot before 1970). Never raises for a time in those years."""
+    in the computer's zone (Windows cannot before 1970), and so is every moment when the zone is a name this computer does
+    not know (an unknown or malformed name, or no time zone data at all). Never raises for a time in those years."""
+    unknown = False
     if isinstance(zone, str):
-        zone = timezone.utc if zone == "UTC" else ZoneInfo(zone)
+        try:
+            zone = timezone.utc if zone == "UTC" else ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError):  # ValueError: a name that is not a usable path, such as "../x"
+            unknown = True
     whole = int(_decimal(time).to_integral_value(ROUND_FLOOR))
     moment = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=whole)
     written = lambda m: f"{m.year:04}-{m.month:02}-{m.day:02} {m.hour:02}:{m.minute:02}"  # noqa: E731  (strftime's %Y gives "1" on Linux)
     if zone is timezone.utc:
         return written(moment)
-    if not EARLIEST_TIME + 86_400 <= whole <= LATEST_TIME - 86_400:
+    if unknown or not EARLIEST_TIME + 86_400 <= whole <= LATEST_TIME - 86_400:
         return written(moment) + " UTC"
     try:
         return written(moment.astimezone(zone) if zone is not None else moment.astimezone())
