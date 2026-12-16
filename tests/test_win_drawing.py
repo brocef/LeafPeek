@@ -471,6 +471,14 @@ def test_the_font_table():
     assert drawing.FIXED == ("Consolas", 500) and drawing.PLAIN == ("Segoe UI", 500)  # today's fonts
 
 
+def test_semibold_below_14_pixels_is_asked_for_in_bold():
+    """Segoe UI Semibold draws lighter than regular at 11 to 13 screen pixels; every other font, and semibold from 14, is kept."""
+    semibold = ("Segoe UI Semibold", 600)
+    assert [drawing.at_size(semibold, size) for size in (1, 11, 13, 14, 21)] == [("Segoe UI", 700)] * 3 + [semibold] * 2
+    for font in (("Segoe UI", 400), ("Segoe UI", 700), ("Consolas", 700), ("Segoe UI Symbol", 400)):
+        assert drawing.at_size(font, 12) == font
+
+
 def test_halves_round_up_whatever_the_whole_part():
     assert [drawing.half_up(v) for v in (1.5, 2.5, 4.5, 4.49, 0.5, 0.2)] == [2, 3, 5, 4, 1, 0]
 

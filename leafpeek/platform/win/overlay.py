@@ -177,6 +177,7 @@ class GdiText:
         self._first_font = None
 
     def _font(self, face: str, weight: int, size: int) -> Any:
+        face, weight = drawing.at_size((face, weight), size)
         font = self._fonts.get((face, weight, size))
         if font is None:
             font = self._gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, face)
