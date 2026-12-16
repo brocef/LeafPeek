@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from leafpeek import look
 from leafpeek.overlay import Box, Button, Dialog, Dot, Line, RoundedBox, Text
 from leafpeek.platform.win import drawing
 
@@ -28,6 +29,14 @@ def picture(*shapes, scale=1.0):
 
 def controls(*shapes, scale=1.0, floor=0):
     return drawing.controls(shapes, SIZE, scale, measure, coverage, floor)
+
+
+# The canvas's own colours, from the shared look (the new overlay layout's criterion 12): a backing and a framed dialog on glass, a
+# button on Understory with a Bark border.
+GLASS = (look.colour("glass").hex, look.colour("glass").opacity)
+UNDERSTORY = (look.colour("understory").hex, look.colour("understory").opacity)
+BARK = look.colour("bark").hex
+VELLUM = look.colour("vellum").hex  # a button's text
 
 
 def bgra(colour, alpha=1.0):
@@ -74,8 +83,8 @@ def test_a_line_covers_its_ends_and_one_pixel_a_step_between_them():
 def test_a_text_has_its_dark_see_through_backing_under_its_letters_at_its_top_left():
     pixels = picture(Text(10, 20, "ab", "#ffff00", 12))
     assert tuple(pixels[25, 13]) == bgra("#ffff00")  # coverage 255: the text's colour, solid
-    assert tuple(pixels[20, 10]) == bgra("#000000", 0.65)  # coverage 0, the cell's edge: the backing alone
-    assert tuple(pixels[31, 25]) == bgra("#000000", 0.65)  # the backing's bottom-right pixel
+    assert tuple(pixels[20, 10]) == bgra(*GLASS)  # coverage 0, the cell's edge: the backing alone
+    assert tuple(pixels[31, 25]) == bgra(*GLASS)  # the backing's bottom-right pixel
     assert nothing(pixels[32, 25]) and nothing(pixels[25, 26]) and nothing(pixels[19, 10]) and nothing(pixels[25, 9])
 
 
@@ -98,18 +107,18 @@ def test_the_drawing_window_draws_no_button_or_dialog_and_the_controls_window_no
     assert (picture(*free, *held)[..., 3] > 0).any() and (controls(*free, *held)[..., 3] > 0).any()
 
 
-def test_a_button_is_dark_with_a_light_border_and_its_text_in_the_middle():
+def test_a_button_is_on_understory_with_a_bark_border_and_its_text_in_the_middle():
     pixels = controls(Button(100, 100, 200, 20, "ab", lambda: None))
-    assert tuple(pixels[101, 101]) == bgra("#202830", 0.85)  # inside, away from the text
-    assert tuple(pixels[100, 150]) == bgra("#a0b0c0") and tuple(pixels[119, 299]) == bgra("#a0b0c0")  # the border, inside its edges
+    assert tuple(pixels[101, 101]) == bgra(*UNDERSTORY)  # inside, away from the text
+    assert tuple(pixels[100, 150]) == bgra(BARK) and tuple(pixels[119, 299]) == bgra(BARK)  # the border, inside its edges
     assert nothing(pixels[120, 150]) and nothing(pixels[110, 300])
-    white = [x for x in range(100, 300) if tuple(pixels[110, x]) == bgra("#ffffff")]
+    white = [x for x in range(100, 300) if tuple(pixels[110, x]) == bgra(VELLUM)]
     assert white and min(white) >= 190 and max(white) <= 209  # 16 pixels of letters, around the middle (200)
 
 
 def test_a_button_with_a_detail_has_its_text_at_the_left_and_the_detail_at_the_right():
     pixels = controls(Button(100, 100, 200, 20, "ab", lambda: None, detail="cd"))
-    white = [x for x in range(100, 300) if tuple(pixels[110, x]) == bgra("#ffffff")]
+    white = [x for x in range(100, 300) if tuple(pixels[110, x]) == bgra(VELLUM)]
     assert white and min(white) >= 104 and max(white) < 296  # 4 pixels in from each edge
     assert any(x < 120 for x in white) and any(x > 280 for x in white)
     assert not any(190 <= x <= 210 for x in white)  # nothing in the middle
@@ -123,22 +132,22 @@ def test_a_button_s_text_is_cut_to_the_button():
 def test_of_two_overlapping_buttons_the_first_lies_on_top_as_on_the_mac():
     pixels = controls(Button(100, 100, 50, 20, "", lambda: None), Button(110, 100, 50, 20, "", lambda: None))
     assert drawing.TOP_FIRST
-    assert tuple(pixels[110, 149]) == bgra("#a0b0c0")  # the first's right border, over the second's background
-    assert tuple(pixels[110, 110]) == over("#202830", 0.85, bgra("#a0b0c0"))  # the second's left border, under the first's background
-    assert tuple(pixels[110, 159]) == bgra("#a0b0c0")  # where only the second lies
+    assert tuple(pixels[110, 149]) == bgra(BARK)  # the first's right border, over the second's background
+    assert tuple(pixels[110, 110]) == over(*UNDERSTORY, bgra(BARK))  # the second's left border, under the first's background
+    assert tuple(pixels[110, 159]) == bgra(BARK)  # where only the second lies
 
 
 def test_a_dialog_lies_above_a_button_under_it_with_its_contents_where_they_are_and_cut_to_it():
     dialog = Dialog(100, 100, 200, 100, (Text(105, 140, "ab", "#ffffff", 12, background="#ff0000"), Box(280, 180, 50, 50, "#00ff00"),
                                          Button(120, 170, 60, 20, "", lambda: None)))
     pixels = controls(Button(90, 110, 50, 20, "", lambda: None), dialog)
-    assert tuple(pixels[150, 150]) == bgra("#202830", 0.92)  # its background
-    assert tuple(pixels[100, 200]) == bgra("#a0b0c0") and tuple(pixels[199, 299]) == bgra("#a0b0c0")  # its border
-    assert tuple(pixels[115, 120]) == over("#202830", 0.92, bgra("#202830", 0.85))  # over the button beneath it
-    assert tuple(pixels[115, 95]) == bgra("#202830", 0.85)  # the part of that button outside the dialog
+    assert tuple(pixels[150, 150]) == bgra(*GLASS)  # its background
+    assert tuple(pixels[100, 200]) == bgra(BARK) and tuple(pixels[199, 299]) == bgra(BARK)  # its border
+    assert tuple(pixels[115, 120]) == over(*GLASS, bgra(*UNDERSTORY))  # over the button beneath it
+    assert tuple(pixels[115, 95]) == bgra(*UNDERSTORY)  # the part of that button outside the dialog
     assert tuple(pixels[140, 105]) == bgra("#ff0000")  # its text, at the text's own place in the game's picture
     assert tuple(pixels[180, 280]) == bgra("#00ff00") and nothing(pixels[180, 300]) and nothing(pixels[229, 280])  # cut to it
-    assert tuple(pixels[170, 150]) == bgra("#a0b0c0") and tuple(pixels[175, 150]) == over("#202830", 0.85, bgra("#202830", 0.92))  # its button, on top
+    assert tuple(pixels[170, 150]) == bgra(BARK) and tuple(pixels[175, 150]) == over(*UNDERSTORY, bgra(*GLASS))  # its button, on top
 
 
 @pytest.mark.parametrize("floor", [0, 1])
@@ -429,7 +438,7 @@ def test_shapes_are_see_through_by_their_opacity():
     solid, dim = picture(Text(10, 20, "ab", "#ffffff", 12, backed=False)), picture(Text(10, 20, "ab", "#ffffff", 12, backed=False, opacity=0.4))
     assert dim[25, 13, 3] == round(0.4 * solid[25, 13, 3])
     backed = picture(Text(10, 20, "ab", "#ffffff", 12, opacity=0.4))
-    assert tuple(backed[20, 10]) == bgra("#000000", 0.65 * 0.4)
+    assert tuple(backed[20, 10]) == bgra(GLASS[0], GLASS[1] * 0.4)
 
 
 def test_text_without_a_backing_and_text_centred_in_its_line():

@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 import leafpeek
+from leafpeek import look
 from fakes import FakeGame, fake_platform
 from leafpeek.overlay import Box, Button, Overlay, Text
 from leafpeek.platform.base import Canvas, Size
@@ -131,7 +132,7 @@ def test_only_one_dialog_is_drawn_at_a_time(caplog):
     overlay.step(0)
     overlay.step(1)
     (line,) = canvas.shown[1]
-    assert line.colour == "#ff5050" and "only one Dialog can be drawn at a time" in line.text
+    assert line.colour == look.tone("bad").colour.hex and "only one Dialog can be drawn at a time" in line.text
     assert caplog.text.count("the overlay's shapes could not be made") == 1  # logged once over two steps
     overlay, canvas, _ = make(lambda: [Dialog(0, 0, 10, 10), Box(1, 1, 1, 1)])
     overlay.step(0)

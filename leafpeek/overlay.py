@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
+from leafpeek import look
 from leafpeek.platform import Platform
 from leafpeek.platform.base import GameWindow, Size, canvas_scale
 
@@ -333,4 +334,4 @@ class Overlay:
             if text != self._error:
                 log.exception("the overlay's shapes could not be made")
             self._error = text
-            return [Text(8, 8, text, "#ff5050")]
+            return [Text(8, 8, text, look.tone("bad").colour.hex)]
