@@ -3,7 +3,6 @@ changed:
   - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/tools/plugins-web-page
   - leafpeek.capabilities/host/settings
-  - leafpeek.capabilities/host/process
 removed: []
 taxonomy:
   new:
