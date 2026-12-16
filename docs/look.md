@@ -3,13 +3,16 @@
 LeafPeek's look is its colours, tones, type, spacing and corners. They live in one file,
 `leafpeek/look/look.json`, so that the overlay on the game and the web pages look like one product.
 
-- **The overlay** will read it through the Python module `leafpeek.look` (`colour`, `tone`, `step`, `corners`, `face`).
-- **The web pages** will read `leafpeek/look/look.css`: CSS variables (named values a stylesheet uses with `var(--…)`),
+- **The overlay** reads it through the Python module `leafpeek.look` (`colour`, `tone`, `step`, `corners`, `face`).
+- **The web pages** read `leafpeek/look/look.css`: CSS variables (named values a stylesheet uses with `var(--…)`),
   written from the JSON.
 - **The mark**, `leafpeek/look/mark.svg`, is LeafPeek's plain icon (the leaf outline and the eye), for the overlay's
   dock and a web page's tab. The full icon and banner are in `docs/brand/`.
 
-Nothing draws with the look yet. The redesigned overlay and web pages start using it in their later parts.
+What draws with the look today: the overlay on the game (its layout, cards and tones, and the fonts its drawing uses), the
+plugins' panels on the local web page, and the pages of `leafpeek browser-check` and `leafpeek browser-share`; those pages
+load `look.css` from their own server at `/look.css`. The rest of the web pages take it up in the later parts of the web
+redesign.
 
 ## Tones, for plugin authors
 
