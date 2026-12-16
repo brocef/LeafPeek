@@ -23,3 +23,4 @@ export { Section } from "./parts/Section.js";
 export { Chips } from "./parts/Chips.js";
 export { Input } from "./parts/Input.js";
 export { Table } from "./parts/Table.js";
+export { Chart } from "./parts/Chart.js";

@@ -97,3 +97,23 @@
 .lp-empty { color: var(--lichen); padding: var(--s4); }
 .lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
 .lp-pager-text { color: var(--lichen); margin-right: auto; }
+
+/* Charts. Each series takes its tone's colour through currentColor. */
+.lp-chart { display: grid; gap: var(--s3); margin: 0; }
+.lp-chart-title { font-weight: var(--type-label-weight); color: var(--lichen); }
+.lp-chart-ranges { display: flex; gap: var(--s2); }
+.lp-chart-plot { width: 100%; height: auto; overflow: visible; }
+.lp-chart-plot:focus { outline: none; }
+.lp-chart-plot:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-chart-series polyline { stroke: currentColor; stroke-width: var(--outline-2); }
+.lp-chart-series circle, .lp-chart-series text { fill: currentColor; }
+.lp-chart-band { fill: var(--band); }
+.lp-chart-reference line { stroke: currentColor; stroke-width: var(--outline-1); stroke-dasharray: 4 3; }
+.lp-chart-reference text { fill: currentColor; font-size: var(--type-caption-size); }
+.lp-chart-focus { fill: none; stroke: var(--vellum); stroke-width: var(--outline-2); }
+.lp-chart-readout { min-height: var(--type-small-line); color: var(--lichen); font-size: var(--type-small-size); }
+.lp-chart-legend { display: flex; flex-wrap: wrap; gap: var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--type-small-size); }
+.lp-chart-legend li { display: inline-flex; gap: var(--s2); align-items: baseline; }
+.lp-legend-name { color: var(--vellum); }
+.lp-legend-band .lp-legend-name::before { content: ""; display: inline-block; width: var(--s5); height: var(--s3); margin-right: var(--s2);
+  background: var(--band); }

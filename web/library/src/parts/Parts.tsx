@@ -4,6 +4,7 @@
 // second, and a button drawn again in the same place is the same element.
 import type { ReactNode } from "react";
 import type { ReadPart } from "../read/types.js";
+import { Chart } from "./Chart.js";
 import { Chips } from "./Chips.js";
 import { PartsContext, type Send } from "./context.js";
 import { Input } from "./Input.js";
@@ -15,8 +16,8 @@ import { Section } from "./Section.js";
 import { Stat } from "./Stat.js";
 import { Table } from "./Table.js";
 
-/** How each type of part is drawn; the types not drawn yet draw nothing. */
-const DRAWN: Partial<Record<ReadPart["type"], (part: any) => ReactNode>> = {
+/** How each type of part is drawn. */
+const DRAWN: Record<ReadPart["type"], (part: any) => ReactNode> = {
   row: (part) => <Row part={part} />,
   pairs: (part) => <Pairs part={part} />,
   stat: (part) => <Stat part={part} />,
@@ -26,6 +27,7 @@ const DRAWN: Partial<Record<ReadPart["type"], (part: any) => ReactNode>> = {
   chips: (part) => <Chips part={part} />,
   input: (part) => <Input part={part} />,
   table: (part) => <Table part={part} />,
+  chart: (part) => <Chart part={part} />,
 };
 
 /** A part's key: its place, its type and its id. */
@@ -39,7 +41,7 @@ export function PartList({ parts }: { parts: ReadPart[] }) {
   return (
     <>
       {parts.map((part, place) => {
-        return <div key={partKey(part, place)} className={`lp-part lp-part-${part.type}`}>{DRAWN[part.type]?.(part) ?? null}</div>;
+        return <div key={partKey(part, place)} className={`lp-part lp-part-${part.type}`}>{DRAWN[part.type](part)}</div>;
       })}
     </>
   );

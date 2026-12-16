@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Value } from "../src/parts/Value.js";
 import { readValue } from "../src/read/values.js";
+import { PARTS } from "../src/read/parts.js";
 import { partsElement, within } from "./helpers.js";
 
 describe("drawing on a server", () => {
@@ -28,7 +29,12 @@ describe("drawing on a server", () => {
     ["chips", { type: "chips", choices: [{ id: "a", text: "All", count: 3 }], chosen: "a" }, "aria-pressed=\"true\""],
     ["input", { type: "input", id: "q", button: "Search", value: "Hat" }, "value=\"Hat\""],
     ["table", { type: "table", id: "t", columns: ["Item"], rows: [{ cells: ["Hat"] }], total: 3, offset: 0 }, "1–1 of 3"],
+    ["chart", { type: "chart", series: [{ name: "Sold", tone: "good", points: [[0, 1], [60, 2]] }] }, "Sold"],
   ];
+  it("draws one of each of the ten types", () => {
+    expect(new Set(parts.map(([type]) => type))).toEqual(new Set(PARTS));
+  });
+
   for (const [type, part, shown] of parts) {
     it(`draws a ${type}`, () => {
       expect(renderToString(partsElement([part]))).toContain(shown);
