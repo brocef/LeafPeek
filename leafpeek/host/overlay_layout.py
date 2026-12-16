@@ -1147,7 +1147,7 @@ class Layout:
             # put its title bar in the room a later card needs, folding that card too.
             if for_room != was_for_room and natural is not None and card.name in self._columns:
                 self._columns[card.name] = [natural[0], now, None]
-            choice = self._hold(card.name, natural, went_back, current, columns, box, w, sizes, obstacles, ends, next_x, picture, now)
+            choice = self._hold(card.name, natural, columns, box, w, sizes, obstacles, ends, next_x, picture, now)
             if choice is None:  # no free place in the picture, even for its title bar: its first slot, dimmed
                 start = self._start(columns[current], w, sizes, obstacles)
                 cursor = max(columns[current].cursor or start, start)
@@ -1247,7 +1247,7 @@ class Layout:
             return False
         return True
 
-    def _hold(self, name: str, natural: tuple[int, tuple[Rect, int, bool]] | None, went_back: bool, current: int, columns: list[_Column],
+    def _hold(self, name: str, natural: tuple[int, tuple[Rect, int, bool]] | None, columns: list[_Column],
               card: CardBox, w: float, sizes: Sizes, obstacles: list[Rect], end_of: Callable[[_Column, float], float],
               next_x: Callable[[_Column, float, list[Rect]], float], picture: tuple[float, float], now: float) -> tuple[int, tuple[Rect, int, bool]] | None:
         """A card goes back to an earlier column only after it has fitted there for 3 s, and no sooner than 3 s after it last
@@ -1265,11 +1265,11 @@ class Layout:
         if k == column:
             held[2] = None
             return natural
-        # A later column: the search tried the card's own column first and it did not fit there. An earlier column before the
-        # card above it: cards keep their order. Either way it moves at once. But where its natural place too went back, behind
-        # the card above, the order is not kept either way: it is held there like any other card, so that it does not jump
-        # between two columns behind the card above as the room in one comes and goes.
-        if k > column or (column < current and not went_back):
+        # A later column moves at once: either the search tried the held column first and the card did not fit there, or the
+        # held column lies behind the card above and the card keeps its order by moving on. An earlier column is held, whether
+        # or not it lies behind the card above, so that the card does not jump between two columns as the room in one comes
+        # and goes.
+        if k > column:
             self._columns[name] = [k, now, None]
             return natural
         if wanted is None:

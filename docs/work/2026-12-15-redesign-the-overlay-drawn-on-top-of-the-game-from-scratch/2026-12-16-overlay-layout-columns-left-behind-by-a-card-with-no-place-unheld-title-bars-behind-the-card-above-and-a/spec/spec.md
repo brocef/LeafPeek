@@ -28,10 +28,14 @@ Each was checked with a test on a moving clock, before any change. All three are
 ## The changes
 
 - **(1)** The dimmed card with no place counts in its column's `widest`, and the empty columns after it are dropped, as
-  after a placed card. The next column is then 8 u right of the dimmed card, whether or not it had a place.
+  after a placed card. Where the card's place, when it has one, is in the column it is drawn dimmed in, the next column is
+  then 8 u right of it whether or not it had a place. Where that place would be in another column, the next column's x can
+  still change with it (review round 1, finding 1); that is a separate item.
 - **(2)** The "before the card above, so move at once" rule applies only when the natural place did not go back. A card
   whose natural place went back is held by the usual rule: it goes back further only after 3 s, it never stays where it no
-  longer fits.
+  longer fits. (Review round 1 found that the rule never decided anything once this holds: a natural place that did not go
+  back is never in an earlier column than the held one. Implement round 2 removed it, so a later column moves at once and
+  an earlier one is held.)
 - **(3)** A column's end is computed from its top counting only what was placed before the cards (the areas, the band, the
   dock, the notices, dragged cards). A title bar fits where its top lies before that end, so one title bar may reach past
   the end by less than its height, and no second one starts below it. A title bar with no place before any column's end
@@ -53,12 +57,15 @@ other place, and fewer pictures than on `main` have anything over the band.
   there instead. Only where no column has room do they go past the end, over the chat box, and then rather than dimmed
   over the status bar.
 - A folded title bar that went back behind the card above stays in its column for 3 s rather than jumping for a picture.
-- After a card with no place at all, the next columns stay at the same x.
+- After a card with no place at all, the next columns stay at the same x, where the card's place, when it has one, is in
+  the column it is drawn dimmed in. A card whose place would be in another column can still move the next column.
 - The built-in plugins at every size and text size are placed as before.
 
 ## Acceptance criteria
 
-1. A card's x in its column stays the same while an earlier card alternately has no place at all and a place (defect 1).
+1. A card's x in its column stays the same while an earlier card alternately has no place at all and a place in the column
+   it is drawn dimmed in (defect 1). Where that place would be in another column, the later card's x can still change; that
+   case is left to a separate item (review round 1, finding 1).
 2. A title bar that went back behind the card above stays in its column while the room in an earlier column comes and goes,
    and goes there only once that room has stayed for 3 s (defect 2).
 3. A title bar never starts past a chat-box column's end below the card above; one whose top lies before the end still

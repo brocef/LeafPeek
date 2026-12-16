@@ -2491,7 +2491,9 @@ own spec review:
   little empty space at its bottom for 3 seconds, so a card below it can wait up to 3 seconds longer to open.
 - The item after it (2026-12-16, from the column-hold item's code review) closed three more gaps. A card with no place at
   all, drawn dimmed in its column, now counts in that column's width and leaves behind no empty columns its search made, as
-  a placed card does, so the next column's x no longer depends on whether it had a place. A card whose natural place went
+  a placed card does. So where the card's place, when it has one, is in the column it is drawn dimmed in, the next
+  column's x no longer depends on whether it had a place. Where its place would be in another column, the next column's x
+  can still change with it; that is left to a separate item (the review round 1 of this one). A card whose natural place went
   back behind the card above is held in its column like any other card, rather than moved at once by the rule that keeps
   cards in order, since there the order is not kept either way; its title bar used to jump between two earlier columns for
   a picture as the room in one came and went. And a column's end is no longer moved down by the cards placed in it: its
