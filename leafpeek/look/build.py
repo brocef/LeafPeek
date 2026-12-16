@@ -1,7 +1,8 @@
-"""Writes what is made from look.json: look.css (the web pages' CSS variables), mark.svg (LeafPeek's plain mark) and the value
-tables in docs/look.md. Run `python -m leafpeek.look.build` after changing look.json; never edit what it writes by hand.
+"""Writes what is made from look.json: look.css (the web pages' CSS variables), mark.svg (LeafPeek's plain mark), the value
+tables in docs/look.md, and the web library's copies of look.css, look.json and mark.svg in web/library/look/. Run
+`python -m leafpeek.look.build` after changing look.json; never edit what it writes by hand.
 
-`tests/test_look.py` fails when any of the three differs from what this would write now.
+`tests/test_look.py` and `tests/test_web_library.py` fail when any of them differs from what this would write now.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from leafpeek.look import THEME, check, resolve
 
 FOLDER = Path(__file__).resolve().parent
 DOCUMENT = FOLDER.parents[1] / "docs" / "look.md"  # only in the source tree; an installed copy has none
+LIBRARY = FOLDER.parents[1] / "web" / "library" / "look"  # the web library's copies; only the source tree has web/library
 COMMAND = "python -m leafpeek.look.build"
 NOTICE = f"generated from leafpeek/look/look.json by {COMMAND}; do not edit"
 BEGIN = f"<!-- The tables below are {NOTICE}. -->"
@@ -160,18 +162,29 @@ def _write(path: Path, text: str) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog=COMMAND, description="Writes look.css, mark.svg and docs/look.md's tables from look.json.")
+    parser = argparse.ArgumentParser(prog=COMMAND, description="Writes look.css, mark.svg, docs/look.md's tables and the web library's "
+                                                               "copies of look.css, look.json and mark.svg from look.json.")
     parser.add_argument("--css", type=Path, default=FOLDER / "look.css")
     parser.add_argument("--mark", type=Path, default=FOLDER / "mark.svg")
     parser.add_argument("--docs", type=Path, default=DOCUMENT)
+    parser.add_argument("--library", type=Path, default=LIBRARY, help="the folder of the web library's copies (web/library/look)")
     places = parser.parse_args(argv)
     data = check(json.loads((FOLDER / "look.json").read_text(encoding="utf-8")))
-    _write(places.css, css_text(data))
-    _write(places.mark, mark_text(data))
+    css, mark = css_text(data), mark_text(data)
+    _write(places.css, css)
+    _write(places.mark, mark)
     if places.docs.is_file():
         _write(places.docs, with_tables(places.docs.read_text(encoding="utf-8"), tables_text(data)))
     else:
         print(f"skipped the tables: there is no {places.docs} (only the source tree has docs/look.md)")
+    if places.library.parent.is_dir():
+        places.library.mkdir(exist_ok=True)
+        _write(places.library / "look.css", css)
+        _write(places.library / "mark.svg", mark)
+        (places.library / "look.json").write_bytes((FOLDER / "look.json").read_bytes())  # a copy, byte for byte
+        print(f"wrote {places.library / 'look.json'}")
+    else:
+        print(f"skipped the library's copies: there is no {places.library.parent} (only the source tree has web/library)")
 
 
 if __name__ == "__main__":

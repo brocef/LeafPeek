@@ -1716,6 +1716,19 @@ the player signs in on a LeafPeek server, shares the game's window there, and ru
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
 
+**The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
+the repository's root (`package.json`, one committed `package-lock.json`, Node 24 as `.nvmrc` says), so the server's
+application can later sit beside `web/` as a sibling. Its library, `@leafpeek/web` in `web/library/`, holds everything both the
+local web app and the server show: one React component for each UI part, the lenient reader and the value formats in
+TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
+newest view, its state (connecting, connected, reconnecting or lost) and a way to send. `PollingConnection` asks the Python
+host's `/view` and posts to `/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
+`dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
+and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
+seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+`web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
+(`npm run check:next`). Playing and the Python tests need no Node.
+
 ### 12.6 Writing an extension
 
 An extension is an ordinary Python package that adds panels, readers, value definitions, group checks,
@@ -1850,7 +1863,8 @@ wrong place marks the wrong thing, so it is hidden rather than stretched.
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
 corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The
 overlay will read it through `leafpeek.look`; the web pages through `look.css`, which `python -m leafpeek.look.build`
-writes from it, with the plain mark `mark.svg` and `docs/look.md`'s tables. Tests fail when anything written from it is
+writes from it, with the plain mark `mark.svg`, `docs/look.md`'s tables, and the web library's copies of `look.css`,
+`look.json` and `mark.svg` in `web/library/look/`. Tests fail when anything written from it is
 out of date or when text falls below its contrast floor. Sizes are interface pixels; the host applies the interface
 scale and text size, the canvas its own scale, and only the canvas rounds (`docs/look.md`, "Units"). The overlay's
 dock, cards and notices are drawn with it (`leafpeek/host/overlay_layout.py`), the canvases take their faces, weights and their

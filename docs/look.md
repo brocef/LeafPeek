@@ -46,8 +46,8 @@ Each scale is applied in exactly one place, and only the last step rounds:
 ## How to change the look
 
 1. Edit `leafpeek/look/look.json`.
-2. Run `python -m leafpeek.look.build`. It writes `look.css`, `mark.svg` and the tables below. Never edit those by
-   hand.
+2. Run `python -m leafpeek.look.build`. It writes `look.css`, `mark.svg`, the tables below, and the web library's
+   copies of `look.css`, `look.json` and `mark.svg` in `web/library/look/`. Never edit those by hand.
 3. Run the tests. `tests/test_look.py` holds the approved values on purpose, so a change to the look changes the test
    too. It also checks that text stays readable: at least 4.5:1 against canopy for text, 6:1 for a tone, and 4.5:1
    for every chip's text on its fill.

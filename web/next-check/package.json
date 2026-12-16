@@ -1,0 +1,21 @@
+{
+  "name": "@leafpeek/next-check",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Next.js application of one page that imports @leafpeek/web as the server will. A check, never shipped.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@leafpeek/web": "*",
+    "next": "^16.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

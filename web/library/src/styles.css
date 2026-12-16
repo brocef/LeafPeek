@@ -1,0 +1,123 @@
+/* LeafPeek's web library: the layout of the UI parts. It names no colour and no size of the look, only var(--…) names that
+   look.css defines (python -m leafpeek.look.build writes look.css from leafpeek/look/look.json). A page imports both. */
+
+/* Values and tones. A tone colours its text; a chip is filled with the tone's chip colour, and for good and bad by its
+   strength. The mark beside the colour means colour is never the only signal. */
+.lp-value { display: inline-flex; flex-direction: column; gap: var(--s1); }
+.lp-value-main { display: inline-flex; align-items: baseline; gap: var(--s2); }
+.lp-mark { font-weight: 700; }
+.lp-unit, .lp-note { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-chip { padding: 0 var(--s3); border-radius: var(--leaf-chip); font: var(--type-chip-weight) var(--type-chip-size)/var(--type-chip-line) var(--face); }
+.lp-chip .lp-unit, .lp-chip .lp-note { color: inherit; }
+.lp-spark { vertical-align: middle; }
+.lp-button { display: inline-flex; align-items: center; gap: var(--s3); padding: var(--s1) var(--s4); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-btn); background: var(--understory); color: var(--vellum); font: inherit; font-weight: 600; cursor: pointer; }
+.lp-button:hover:not(:disabled) { border-color: var(--lichen); }
+.lp-button:disabled { opacity: var(--dimmed); cursor: default; }
+:where(.lp-parts) :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-tone-good { color: var(--good); }
+.lp-tone-bad { color: var(--bad); }
+.lp-tone-warning { color: var(--warning); }
+.lp-tone-unknown { color: var(--unknown); }
+.lp-tone-remembered { color: var(--remembered); }
+.lp-tone-info { color: var(--info); }
+.lp-tone-neutral { color: var(--neutral); }
+.lp-chip.lp-tone-good { background: var(--good-chip); color: var(--good-chip-text); }
+.lp-chip.lp-tone-bad { background: var(--bad-chip); color: var(--bad-chip-text); }
+.lp-chip.lp-tone-warning { background: var(--warning-chip); color: var(--warning-chip-text); }
+.lp-chip.lp-tone-unknown { background: var(--unknown-chip); color: var(--unknown-chip-text); }
+.lp-chip.lp-tone-remembered { background: var(--remembered-chip); color: var(--remembered-chip-text); }
+.lp-chip.lp-tone-info { background: var(--info-chip); color: var(--info-chip-text); }
+.lp-chip.lp-tone-neutral { background: var(--neutral-chip); color: var(--neutral-chip-text); }
+.lp-chip.lp-tone-good.lp-strength-1 { background: var(--good-1); color: var(--good-1-text); }
+.lp-chip.lp-tone-good.lp-strength-2 { background: var(--good-2); color: var(--good-2-text); }
+.lp-chip.lp-tone-good.lp-strength-3 { background: var(--good-3); color: var(--good-3-text); }
+.lp-chip.lp-tone-bad.lp-strength-1 { background: var(--bad-1); color: var(--bad-1-text); }
+.lp-chip.lp-tone-bad.lp-strength-2 { background: var(--bad-2); color: var(--bad-2-text); }
+.lp-chip.lp-tone-bad.lp-strength-3 { background: var(--bad-3); color: var(--bad-3-text); }
+
+/* The parts: one after another, in the order sent. */
+.lp-parts { display: grid; gap: var(--s4); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face);
+  color: var(--vellum); font-variant-numeric: tabular-nums; }
+.lp-part { min-width: 0; }
+.lp-row { white-space: pre; overflow-x: auto; }
+.lp-row.lp-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lp-mono { font-family: var(--mono); font-size: var(--type-mono-size); line-height: var(--type-mono-line); }
+.lp-row-button { margin: 0 var(--s1); }
+.lp-pairs { display: grid; grid-template-columns: 1fr auto; column-gap: var(--s5); row-gap: var(--s1); margin: 0; }
+.lp-pair { display: contents; }
+.lp-pair dt { color: var(--lichen); }
+.lp-pair dd { margin: 0; text-align: right; }
+.lp-stat { display: grid; gap: var(--s1); padding: var(--s5); background: var(--understory); border-radius: var(--leaf); }
+.lp-stat-label { color: var(--lichen); font-size: var(--type-label-size); font-weight: var(--type-label-weight); }
+.lp-stat-figure { font-size: var(--type-figure-size); line-height: var(--type-figure-line); font-weight: var(--type-figure-weight); }
+.lp-progress { display: grid; gap: var(--s2); }
+.lp-progress-head { display: flex; justify-content: space-between; gap: var(--s4); }
+.lp-progress-text { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-progress-track { height: var(--s2); border-radius: var(--s1); background: var(--bark); overflow: hidden; }
+.lp-progress-fill { height: 100%; background: currentColor; }
+.lp-progress.lp-tone-neutral .lp-progress-fill { background: var(--lantern); }
+.lp-notice { display: flex; gap: var(--s4); align-items: flex-start; padding: var(--s3) var(--s5); background: var(--understory);
+  border: var(--border) solid var(--bark); border-left: var(--s2) solid currentColor; border-radius: var(--leaf-btn); }
+.lp-notice .lp-mark { min-width: var(--s5); text-align: center; }
+.lp-notice-text { color: var(--vellum); }
+.lp-section { display: grid; gap: var(--s4); }
+.lp-section-title { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); }
+.lp-section-title button { display: inline-flex; gap: var(--s3); align-items: center; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; font-weight: var(--type-title-weight); cursor: pointer; }
+.lp-chevron { color: var(--lichen); }
+.lp-section-body { display: grid; gap: var(--s4); }
+
+/* Chips and the input. */
+.lp-chips { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.lp-choice { display: inline-flex; align-items: center; gap: var(--s3); padding: var(--s1) var(--s4); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-chip); background: transparent; color: var(--lichen); font: inherit; cursor: pointer; }
+.lp-choice.lp-chosen { background: var(--understory); border-color: var(--lantern); color: var(--vellum); }
+.lp-choice:disabled { opacity: var(--dimmed); cursor: default; }
+.lp-count { color: var(--moss); font-size: var(--type-small-size); }
+.lp-check { color: var(--lantern); font-weight: 700; }
+/* A toned group of chips: every chip's text and edge take the group's tone, so its colour is not hidden by the chips' own. */
+.lp-chips:not(.lp-tone-neutral) .lp-choice { color: inherit; border-color: currentColor; }
+.lp-chips:not(.lp-tone-neutral) .lp-check { color: inherit; }
+.lp-input { display: flex; gap: var(--s3); }
+.lp-input input { flex: 1; min-width: 0; padding: var(--s2) var(--s4); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
+  background: var(--loam); color: var(--vellum); font: inherit; }
+.lp-input input::placeholder { color: var(--moss); }
+.lp-input input:disabled { opacity: var(--dimmed); }
+
+/* Tables. */
+.lp-table { display: grid; gap: var(--s3); overflow-x: auto; }
+.lp-table-title { font-weight: var(--type-label-weight); color: var(--lichen); }
+.lp-table table { width: 100%; border-collapse: collapse; }
+.lp-table th { text-align: left; color: var(--lichen); font-weight: var(--type-label-weight); font-size: var(--type-label-size);
+  padding: var(--s2) var(--s4); border-bottom: var(--border) solid var(--bark); white-space: nowrap; }
+.lp-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lp-table td { padding: var(--s2) var(--s4); border-bottom: var(--border) solid var(--line-soft); vertical-align: top; }
+.lp-table-row.lp-clickable { cursor: pointer; }
+.lp-table-row.lp-clickable:hover, .lp-table-row.lp-open { background: var(--understory); }
+.lp-table-row[aria-disabled="true"] { cursor: default; opacity: var(--dimmed); }
+.lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
+.lp-empty { color: var(--lichen); padding: var(--s4); }
+.lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
+.lp-row-mark { margin-right: var(--s2); }
+.lp-pager-text { color: var(--lichen); margin-right: auto; }
+
+/* Charts. Each series takes its tone's colour through currentColor. */
+.lp-chart { display: grid; gap: var(--s3); margin: 0; }
+.lp-chart-title { font-weight: var(--type-label-weight); color: var(--lichen); }
+.lp-chart-ranges { display: flex; gap: var(--s2); }
+.lp-chart-plot { width: 100%; height: auto; overflow: visible; }
+.lp-chart-plot:focus { outline: none; }
+.lp-chart-plot:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-chart-series polyline { stroke: currentColor; stroke-width: var(--outline-2); }
+.lp-chart-series circle, .lp-chart-series text { fill: currentColor; }
+.lp-chart-band { fill: var(--band); }
+.lp-chart-reference line { stroke: currentColor; stroke-width: var(--outline-1); stroke-dasharray: 4 3; }
+.lp-chart-reference text { fill: currentColor; font-size: var(--type-caption-size); }
+.lp-chart-focus { fill: none; stroke: var(--vellum); stroke-width: var(--outline-2); }
+.lp-chart-readout { min-height: var(--type-small-line); color: var(--lichen); font-size: var(--type-small-size); }
+.lp-chart-legend { display: flex; flex-wrap: wrap; gap: var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--type-small-size); }
+.lp-chart-legend li { display: inline-flex; gap: var(--s2); align-items: baseline; }
+.lp-legend-name { color: var(--vellum); }
+.lp-legend-band .lp-legend-name::before { content: ""; display: inline-block; width: var(--s5); height: var(--s3); margin-right: var(--s2);
+  background: var(--band); }

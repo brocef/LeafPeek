@@ -93,20 +93,30 @@ def test_a_changed_colour_without_the_command_is_caught():
 def test_the_command_writes_the_same_bytes_twice(tmp_path):
     document = tmp_path / "look.md"
     document.write_text((REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8"), encoding="utf-8")
-    places = ["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(document)]
+    (tmp_path / "library").mkdir()
+    places = ["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(document),
+              "--library", str(tmp_path / "library" / "look")]
     build.main(places)
-    first = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    written = lambda: {path.relative_to(tmp_path).as_posix(): path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}  # noqa: E731
+    first = written()
     build.main(places)
-    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == first
+    assert written() == first
     assert first["look.css"] == (FOLDER / "look.css").read_bytes()
     assert first["mark.svg"] == (FOLDER / "mark.svg").read_bytes()
     assert first["look.md"] == (REPOSITORY / "docs" / "look.md").read_bytes()
+    library = REPOSITORY / "web" / "library" / "look"
+    for name in ("look.css", "mark.svg", "look.json"):  # the library's copies: as the repository holds them, and as leafpeek/look's
+        assert first[f"library/look/{name}"] == (library / name).read_bytes() == (FOLDER / name).read_bytes()
 
 
 def test_the_command_says_when_there_is_no_document(tmp_path, capsys):
-    build.main(["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(tmp_path / "none.md")])
-    assert "skipped" in capsys.readouterr().out
+    build.main(["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(tmp_path / "none.md"),
+                "--library", str(tmp_path / "none" / "look")])
+    out = capsys.readouterr().out
+    assert "skipped the tables" in out
+    assert "skipped the library's copies" in out
     assert not (tmp_path / "none.md").exists()
+    assert not (tmp_path / "none").exists()
 
 
 def test_each_generated_file_says_it_is_generated():
