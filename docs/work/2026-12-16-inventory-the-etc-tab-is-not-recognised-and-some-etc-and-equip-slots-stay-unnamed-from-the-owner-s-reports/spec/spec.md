@@ -40,9 +40,9 @@ and `-151021`, where Equip is chosen and is read correctly.
 Evidence across every recording in the data folder (every second frame where the inventory is open):
 
 - a tab read as chosen showed `CHOSEN` 614 times and nothing else;
-- the three pinks appeared only where no tab was read (51 times in Equip, Use and Etc); never on a tab while another tab was
+- the three pinks appeared only where no tab was read (98 times, in Equip, Use and Etc), never on a tab while another tab was
   read as chosen;
-- the greys appeared only on unchosen tabs.
+- the greys never appeared on a tab read as chosen.
 
 In `auto-session-20261204-105026` the chosen Use tab flashed for 19 seconds (125.8 to 144.7) and again for 24 seconds (195.5
 to 219.2), without `CHOSEN` in between. The tab was None for all of that time.
@@ -75,8 +75,8 @@ reads as not empty and unnamed, as `Slot` says (`inventory.py:32-33`).
 - 0 (orange hat): never hovered by then. Expected. It is named Old Wisconsin in the owner's learned items now, so it was
   learned after a later hover.
 - 3 (Beige Nitty): not hovered yet. Expected. It is hovered in `-151021` and named there.
-- 6: under the hand. 7-9, 11-14, 16-19, 21-24, 26-29: under the Leaf Earrings and Yellow Square descriptions, which start at
-  x 62 of the window. Expected (covered); most are empty slots.
+- 6: under the hand. 7-9, 11-14, 16-19, 21-24, 26-29: under the Leaf Earrings and Yellow Square descriptions, which cover
+  columns 1 to 4 from row 1 down. Expected (covered); most are empty slots.
 
 **`-151021`, Equip.** Unnamed: 0, 4, 8, 9, 14, 19, 24, 29.
 
@@ -92,9 +92,9 @@ reads as not empty and unnamed, as `Slot` says (`inventory.py:32-33`).
 - 6 (red bow ×82), 8 and 9 (one picture, ×200 and ×4): never hovered in these reports. Expected; they are learned unnamed
   once the tab is read, and named when hovered.
 - 18 (snowflake ×1): the new item, drawn with an orange frame. Learning's frame check refuses it (`learning.py:143-154`),
-  since the frame is not the frame's colour. The same orange frame appears in the recordings only together with a flashing
-  tab (`auto-session-20261204-105026`, `gains-bright-2`, `gameplay-2026-12-03`), so it goes when the flashing does. It was also
-  never hovered. Expected.
+  since the frame is not the frame's colour. In the recordings an orange frame appears only in pictures where no tab is read,
+  that is while a tab flashes (`auto-session-20261204-105026`, `gains-bright-2`, `gameplay-2026-12-03`). Assumption: it goes
+  when the flashing does. It was also never hovered. Expected.
 - 22: under the hand. 23, 24, 27-29: under the description. Expected (covered).
 
 **`-151057`, Etc.** Unnamed: 1, 6, 7, 8, 9, 11-14, 16-19, 21-24.
@@ -177,7 +177,7 @@ Documents updated in the same change:
 
 ## Risks
 
-- **A flash phase not seen.** The three pinks are all that 51 flashing pictures showed, sampled about three times a second. A
+- **A flash phase not seen.** The three pinks are all that 98 flashing pictures showed, sampled about three times a second. A
   fourth phase would still give None for that moment, as today, never a wrong tab.
 - **Windows.** No Windows recording shows a flashing tab. Assumption: the game draws the same colours there, as it does
   `CHOSEN`.
