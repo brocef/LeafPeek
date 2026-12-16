@@ -632,3 +632,50 @@ def test_a_line_with_the_gender_after_the_name_teaches_it_and_not_another_f():
     # a gendered item's line without its mark is not what the game shows: never taken
     _, report = df.learn([line("Piece of Ice"), line("Blue Calaf")])
     assert outcomes(report)["Blue Calaf"] != "taken: Blue Calaf"
+
+
+# --- a source that gives nothing (the sample keepers item) ---------------------------------------------------------------------
+
+
+def task_folder(tmp_path):
+    """A task's folder as the Development plugin leaves it: each result a recording in a folder of its own."""
+    folder = tmp_path / "tasks" / "shop-names"
+    for n in (1, 2):
+        (folder / f"shop-names-{n}" / "frames").mkdir(parents=True)
+        pictures.write(folder / f"shop-names-{n}" / "frames" / "000001.png", np.zeros((40, 60, 3), np.uint8))
+    return folder
+
+
+READERS = {"bold14": df.lines_of, "bold12": df.value_lines_from}
+
+
+@pytest.mark.parametrize("letters", READERS)
+def test_a_missing_source_is_refused_by_name(tmp_path, letters):
+    missing = tmp_path / "no such folder"
+    with pytest.raises(SystemExit, match=re.escape(f"{missing} was not found") + ".*nothing was written"):
+        READERS[letters]([str(missing)], "windows")
+
+
+@pytest.mark.parametrize("letters", READERS)
+def test_a_task_s_folder_is_refused_and_its_results_named(tmp_path, letters):
+    folder = task_folder(tmp_path)
+    with pytest.raises(SystemExit, match=r"only recordings in folders of their own \(shop-names-1, shop-names-2\); give those"):
+        READERS[letters]([str(folder)], "windows")
+    READERS[letters]([str(folder / "shop-names-1")], "windows")  # one of its results is read
+
+
+@pytest.mark.parametrize("letters", READERS)
+def test_an_empty_folder_and_a_range_with_no_frame_are_refused(tmp_path, letters):
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(SystemExit, match="empty holds nothing that can be read"):
+        READERS[letters]([str(tmp_path / "empty")], "windows")
+    recording = task_folder(tmp_path) / "shop-names-1"
+    with pytest.raises(SystemExit, match="has no frame numbered 5 to 9"):
+        READERS[letters]([f"{recording}:5-9"], "windows")
+
+
+def test_the_command_says_why_a_source_gave_nothing(tmp_path):
+    with pytest.raises(SystemExit) as refused:
+        run("--font-set", "windows", "--dry-run", str(tmp_path / "nowhere"))
+    assert str(refused.value) == (f"description-font: {tmp_path / 'nowhere'} was not found: there is no such file or folder, and"
+                                  " no recording by that name; nothing was written")

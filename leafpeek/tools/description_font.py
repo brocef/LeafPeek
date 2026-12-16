@@ -503,11 +503,14 @@ def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tu
     said: list[tuple[str, str]] = []
     found = committed(font_set)
     for source in sources:
+        before = (len(found), len(said))
         path = Path(source).expanduser()
         if path.is_dir() and not (path / "frames").is_dir():
             found += kept_samples(path, said)
         else:
             found += from_pictures(source, font_set, said)
+        if (len(found), len(said)) == before:
+            raise SystemExit(f"description-font: {_nothing_in(source)}; nothing was written")
     distinct: dict[tuple, Line] = {}
     for line in found:
         distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates), line)
@@ -587,21 +590,51 @@ def value_lines_from(sources: Iterable[str], font_set: str) -> tuple[list[Line],
     said: list[tuple[str, str]] = []
     found = committed(font_set, "bold12")
     for source in sources:
-        path = Path(source).expanduser()
-        if path.is_dir() and not (path / "frames").is_dir() and is_value_samples(path):
-            found += kept_value_samples(path, said)
-            continue
-        for picture_path in _pictures(source):
-            pixels = pictures.read(str(picture_path))
-            label = f"{picture_path.parent.parent.name if picture_path.parent.name == 'frames' else picture_path.parent.name}/{picture_path.stem}"
-            if pixels is None:
-                said.append((label, "the picture cannot be read"))
-                continue
-            found += value_lines_of(pixels, font_set, label, said)
+        before = (len(found), len(said))
+        _value_lines_of_source(source, font_set, found, said)
+        if (len(found), len(said)) == before:
+            raise SystemExit(f"description-font: {_nothing_in(source)}; nothing was written")
     distinct: dict[tuple, Line] = {}
     for line in found:
         distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates, line.table, line.item), line)
     return list(distinct.values()), list(dict.fromkeys(said))
+
+
+def _value_lines_of_source(source: str, font_set: str, found: list[Line], said: list[tuple[str, str]]) -> None:
+    """One source's stat value lines, added to `found`; what gave none, with why, added to `said`. Pictures that show no
+    equipment description at all are said once for the source, not once each."""
+    path = Path(source).expanduser()
+    if path.is_dir() and not (path / "frames").is_dir() and is_value_samples(path):
+        found += kept_value_samples(path, said)
+        return
+    paths = _pictures(source)
+    before = (len(found), len(said))
+    for picture_path in paths:
+        pixels = pictures.read(str(picture_path))
+        label = f"{picture_path.parent.parent.name if picture_path.parent.name == 'frames' else picture_path.parent.name}/{picture_path.stem}"
+        if pixels is None:
+            said.append((label, "the picture cannot be read"))
+            continue
+        found += value_lines_of(pixels, font_set, label, said)
+    if paths and (len(found), len(said)) == before:
+        said.append((source, f"no equipment description in its {len(paths)} picture{'s' if len(paths) > 1 else ''}"))
+
+
+def _nothing_in(source: str) -> str:
+    """Why a source gave nothing at all, not even a picture without a line: it is missing, or holds nothing that can be read.
+    A task's folder (`tasks/<id>/` in the data folder) holds its results each in a folder of their own; those are named."""
+    path = Path(source).expanduser()
+    ranged = re.fullmatch(r"(.+):(\d+)-(\d+)", source)
+    where = path if path.exists() else data.recording_path(ranged[1] if ranged else source)
+    if not where.exists():
+        return f"{source} was not found: there is no such file or folder, and no recording by that name"
+    if ranged and (where / "frames").is_dir():
+        return f"{source}: the recording has no frame numbered {ranged[2]} to {ranged[3]}"
+    held = sorted((p.name for p in where.iterdir() if (p / "frames").is_dir()), key=lambda n: (len(n), n)) if where.is_dir() else []
+    if held:
+        shown = ", ".join(held[:3]) + (f" and {len(held) - 3} more" if len(held) > 3 else "")
+        return f"{source} holds no samples, pictures or frames itself, only recordings in folders of their own ({shown}); give those"
+    return f"{source} holds nothing that can be read: no kept samples, no pictures and no frames"
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:

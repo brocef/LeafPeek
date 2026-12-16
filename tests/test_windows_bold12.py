@@ -23,6 +23,7 @@ from leafpeek.engine.glyphs import TEMPLATES, Font
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import pictures
 from leafpeek.tools import description_font as df
+from test_samples import BLOCKED, blocked_samples_folder, counted_threads
 from test_status_bar import frame_with
 
 LINES = Path(__file__).parent / "fixtures" / "windows" / "bold12"
@@ -397,6 +398,21 @@ def test_a_failure_to_keep_value_samples_is_said_once_and_never_stops_the_name_s
         running.process(Observation(i * 0.125, WINDOW, calaf, None))
     assert len(calls) == 3
     assert caplog.text.count("the stat values' letters could not be kept") == 1 and "bold12" in caplog.text
+
+
+@pytest.mark.parametrize("how", BLOCKED)
+def test_value_samples_in_a_folder_that_cannot_be_written_are_tried_once_and_said_once(tmp_path, monkeypatch, caplog, request, how):
+    """As for the name samples (test_samples.py): after the first write that fails, no thread is started for later frames."""
+    blocked_samples_folder(tmp_path, how, request)
+    started = counted_threads(monkeypatch)
+    running = engine(tmp_path)
+    calaf = frame(next(c for c in CROPS if c["shows"] == "Blue Calaf (F)"))
+    for i in range(4):
+        step(running, i * 0.125, calaf)
+    running._samples.wait()
+    assert started.count(running._value_samples) == 1
+    assert caplog.text.count("the stat values' letters could not be kept") == 1 and "no more are tried" in caplog.text
+    assert not (tmp_path / "samples" / "bold12").exists()
 
 
 # --- the review's round 1 -------------------------------------------------------------------------------------------------------

@@ -43,23 +43,25 @@ class _Kept:
         self.folder = Path(folder) / self.SIZE
         self._keys: set[str] | None = None  # those of the samples kept, read from the folder at the first sample
         self._writing: threading.Thread | None = None  # the one write going on; another one meanwhile is dropped
-        self._failed = False
+        self._failed = False  # set once a write failed: no more are tried this run, and no thread is started for them
 
     def _start(self, *args: Any) -> bool:
-        """Starts writing on a thread of its own, unless the one before is still writing: then this is dropped, never waited for."""
-        if self._writing is not None and self._writing.is_alive():
+        """Starts writing on a thread of its own, unless the one before is still writing: then this is dropped, never waited for.
+        After a write failed (the data folder cannot be written, say), nothing more is tried until LeafPeek starts again."""
+        if self._failed or (self._writing is not None and self._writing.is_alive()):
             return False
         self._writing = threading.Thread(target=self._writing_all, args=args, name="leafpeek-sample", daemon=True)
         self._writing.start()
         return True
 
     def _writing_all(self, *args: Any) -> None:
-        """On the writing thread. An error, such as a full disk, is logged once and never reaches the reading."""
+        """On the writing thread. An error, such as a full disk or a folder that cannot be written, is logged once and never
+        reaches the reading; no more samples of these letters are tried this run, since the next would most likely fail too."""
         try:
             self._write(*args)
         except Exception:
-            if not self._failed:
-                log.exception("a sample of %s could not be kept in %s", self.WHAT, self.folder)
+            log.exception("a sample of %s could not be kept in %s; no more are tried until LeafPeek starts again", self.WHAT,
+                          self.folder)
             self._failed = True
 
     def _write(self, *args: Any) -> None:

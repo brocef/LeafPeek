@@ -357,11 +357,15 @@ does not have.
   picture by eye, then run it without `--dry-run`, and add the name line of each new picture taken to the committed crops
   (its white ink only, two colours, with its name in `names.json`). For equipment only one gender can wear, the line shows
   "(M)" or "(F)" after the name though the row does not; the tool tries the name that way (the item's ID says which), and
-  `names.json` holds the name without it.
+  `names.json` holds the name without it. A source that is not found, or holds nothing that can be read (no samples, no
+  pictures, no frames), stops the run and is named; a task's folder (`tasks/<id>/`) is refused with its results named,
+  since each result is a recording of its own: give those.
 - **Samples kept in play.** In development mode on Windows, LeafPeek keeps in `samples/bold14/` in the data folder the name
   line of each description it could not read whose item the row under the mouse names: a black-and-white picture of the
   name's white ink and a JSON file with the row's text and the names it can be (at most 500; they stay until deleted). The
-  owner does nothing; after the owner plays, an agent runs `description-font` over that folder as above.
+  owner does nothing; after the owner plays, an agent runs `description-font` over that folder as above. When a sample
+  cannot be written (the data folder is full or cannot be written), LeafPeek says so once in its log and tries no more
+  samples of those letters until it starts again.
 - **The small bold letters of equipment stat values** (`windows/bold12.json`) are learned by `leafpeek description-font
   --letters bold12`. Each stat line labels itself: its Type from the item's ID (when the name reads), a changed stat's total
   as its base plus its change (the base checked against `equipment.json`), an unchanged stat as the table's standard for the
