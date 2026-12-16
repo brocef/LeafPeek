@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: Learn the small bold letters (bold12) of equipment stat values from Windows
   pictures
-stage: request
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows
 blocked-by:
