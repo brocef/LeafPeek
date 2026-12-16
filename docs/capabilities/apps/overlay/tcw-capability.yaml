@@ -6,7 +6,7 @@ Gaps: 'With a host on another computer, the developer brings the connection. On 
   the window with the keyboard focus, which is the game''s. The overlay is not shown
   over a game in exclusive full screen. Only what LeafPeek reads is kept clear: the
   chat box, the minimap''s map picture and game windows it does not read are not.
-  At 150% text size, the built-in plugins'' cards do not all fit beside an open inventory
-  and player shop, so one or two are drawn faint.'
+  At 150% text size beside an open inventory and player shop, the built-in plugins''
+  cards do not all fit open, so one or two are folded to their titles.'
 Subject:
 - leafpeek.taxonomy/engine-embedding

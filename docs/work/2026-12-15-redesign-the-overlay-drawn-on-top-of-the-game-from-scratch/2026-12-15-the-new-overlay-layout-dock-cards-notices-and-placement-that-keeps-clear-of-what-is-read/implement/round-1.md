@@ -97,6 +97,10 @@ rejection.
 
 ## Finding: at 150% the built-in cards do not all fit (criterion 1)
 
+*Corrected in round 2:* this section was wrong to say the spec allows all three cases to be reported. The spec's Final
+check answers require 1366 × 768 and 1280 × 720 to pass at 150%; only 1024 × 768 may be left as a finding. Round 2 makes all
+three pass by folding a card that has no room (review round 1's decision).
+
 The spec asks for this to be reported rather than its numbers changed. At text size 1, criterion 1 holds at all three
 window sizes.
 

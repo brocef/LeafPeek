@@ -7,7 +7,8 @@
 - Problems and messages are now separate lines under that bar, each with its colour and mark, the most serious first. When
   there are more than three, "N more in Settings" opens the settings window.
 - The bar, the cards and the messages keep clear of what LeafPeek reads on the game: the shops, the inventory, the
-  messages about what you gained, the status bar at the bottom and the minimap. Where nothing is free, or where you dragged
+  messages about what you gained, the status bar at the bottom and the minimap. A card with no free place is folded to its
+  title until there is room again; click its title to open it anyway. Where nothing is free even so, or where you dragged
   a card over one of them, the card is drawn faint until the mouse is over it, so the game still shows through. An item's
   description fades the cards it covers instead of pushing them around.
 - A delayed Capture now counts down as a quiet chip in the bar.

@@ -156,7 +156,9 @@ Type steps and corners are `leafpeek.look`'s.
   line). When the card's column has less room than that (from where the card starts to the column's end), the cap is
   the lines that fit there, but never fewer than 4. Past the cap, a "N more ▾" button counts the hidden lines and
   unfolds them, down to the picture's bottom keep-out; "Fewer ▴" folds them back. Unfolded "more" is not kept after a
-  restart.
+  restart. *Review round 1, 2026-12-15:* the card stays where it was when "N more" was clicked (its place is found by its
+  closed height), and shows the lines that fit below that place, down to the band or the first keep-out area or item
+  under it; lines that still do not fit are not shown, and "Fewer ▴" stays.
 - **Width and height held**: both are measured each drawing, between the bounds. Each grows at once; each shrinks only
   after the content has been smaller for 3 seconds (parent's spec), so buttons do not jump while a value changes.
   Placement uses these held sizes, not the sizes of the moment (Steady places).
@@ -272,6 +274,17 @@ placed before it:
   is followed 8 u right of what kept that card out of it, between the column's top and the band; and a card with no free
   place from its column rightwards first takes the first free place in an earlier column (the cards after it go on from
   where they were), before it is dimmed.
+  *Review round 1, 2026-12-15 (the orchestrator's decision):* a card with no free place anywhere is **folded to its title
+  bar** rather than dimmed in its first slot, and the title bar takes the first free place by the same rules. A title bar
+  alone is small, so it usually finds one. Only when even the title bar has none is it drawn dimmed in its first slot,
+  folded. It unfolds again once the open card has fitted for 3 seconds, so it does not fold and unfold with each picture.
+  The player can unfold it from its title bar or its chip; it is then placed open by these rules for the rest of the run
+  (dimmed in its first slot if there is still no room), and the fold is not written to `overlay.json`. Its chip shows the
+  folded dot meanwhile. The reason: dimmed cards at 150% were left over the status bar band and over each other, and the
+  review showed that a smaller line cap does not fix it.
+  Also from review round 1: a column too narrow for a card before the picture's right edge is never used for it (kept
+  inside the picture, the card would be slid onto what the place was chosen to avoid), and a card that would still meet a
+  keep-out area or another item where it is drawn is dimmed.
 - **Notices** take the first free place going down from under the dock, at the dock's left edge, then moving right
   the same way the cards' columns do. With no free place, they go to their first place under the dock and are dimmed
   (a notice can still be read at 0.4, and turns solid under the mouse).
@@ -300,8 +313,8 @@ picture can move a card at most once in 3 seconds, never back and forth each fra
 
 ### Dimming and the pointer
 
-- A card or dock the player dragged over a keep-out area (or a default card, dock or notice left with no free place,
-  or a card met by the description) is drawn with every shape at `opacity` 0.4 (`look`'s `dimmed`), until the pointer
+- A card or dock the player dragged over a keep-out area (or a default card's title bar, dock or notice left with no free
+  place, or a card met by the description) is drawn with every shape at `opacity` 0.4 (`look`'s `dimmed`), until the pointer
   is over it.
 - **`Canvas.pointer()`** gives the mouse's place on the screen, or `None`; `Overlay.pointer()` turns it into pixels
   of the picture. The Mac reads `NSEvent.mouseLocation()`; Windows `GetCursorPos`, declared in
@@ -567,7 +580,9 @@ The last review round (after 770edc5) found three gaps; they are settled here an
 - **Criterion 1 at text size 1.5.** At 1280 x 720 and 1366 x 768 it must pass. At 1024 x 768 with text size 1.5 the
   built-in cards may not all fit beside the fixed rectangles; there, a card left with no room is reported in the implement
   round as a finding (which card, and by how much), and the orchestrator decides. It does not by itself block "done". Plan
-  step 4's "Done when" says the same.
+  step 4's "Done when" says the same. *Review round 1:* with cards folded for want of room (Placement), a folded card is
+  neither dimmed nor over anything, so criterion 1 holds at all three sizes; at 150% the Debugger's and the long plugin's
+  cards are folded there. Every text then lies on its surface, which the test checks.
 - **Smaller points.** `MinimapReader.produces` stays in the order `("map", "minimap_edge")`, because an area's reason is taken
   from the first output listed with no value; `Reading.none` for the edge uses the reason `not_open`, as `read_title` does.
   On Windows, every button sits in one controls window, so the hover fallback needs `WM_MOUSEMOVE` and, to see the mouse
