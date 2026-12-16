@@ -96,3 +96,9 @@ def test_the_reader_never_raises():
         ui_parts.read({"panel": [_random_part(chance) for _ in range(3)], "shapes": [_random_part(chance) for _ in range(3)]})
         ui_parts.read(given)
         ui_parts.read({"panel": given if isinstance(given, list) else [given], "shapes": given if isinstance(given, list) else [given]})
+
+
+@pytest.mark.parametrize("zone", ["Nowhere/Nothing", "../etc", ""])
+def test_a_zone_this_computer_does_not_know_is_written_in_utc(zone):
+    assert ui_parts.clock_text(1_765_807_392, zone) == "2025-12-15 14:03 UTC"
+    assert ui_parts.clock_text(-62_135_596_800, zone) == "0001-01-01 00:00 UTC"

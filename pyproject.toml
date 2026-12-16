@@ -13,6 +13,7 @@ dependencies = [
     "numpy",
     "opencv-python-headless",
     "PyYAML",
+    "tzdata; sys_platform == 'win32'",  # Windows has no time zone database of its own for zoneinfo
 ]
 
 [project.optional-dependencies]
