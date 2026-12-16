@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import sys
 import threading
 import time
 import webbrowser
@@ -23,6 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 from leafpeek import look, platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
 from leafpeek.host.quiet_server import QuietServer
+from leafpeek.tools import ports
 
 PAGE = Path(__file__).with_name("browser_share.html")
 PORT = 8772
@@ -214,10 +216,19 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    what = "browser-share cannot show its page"
+    refused = ports.out_of_range(args.port, what, PORT)
+    if refused:  # binding such a port raises OverflowError, not OSError
+        print(refused, file=sys.stderr)
+        return 1
+    try:
+        share = Share(args.port)  # bound first, answering nobody until `start`: nothing has started when the port cannot be used
+    except OSError as error:
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
+        return 1
     asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
     stops = platform.stop_requests()
     stops.handle(lambda: asked.append(True))  # before the share answers, so a reader that sees it can also stop it
-    share = Share(args.port)
     share.start()
     url = f"http://{share.address}/"
     print(f"Open {url} in the browser, if it did not open by itself, press the button there and choose the game's window.")
