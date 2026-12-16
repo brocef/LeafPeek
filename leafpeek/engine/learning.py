@@ -26,6 +26,11 @@ LOOKS = 3  # at each description, of which the last ones are kept, since the mou
 SOLID = 40  # the fewest pixels that say which item it is
 TWICE = 2  # pictures of the game in which a description must have the same name
 SHARED = "Scroll: "  # scrolls for equipment share their pictures
+# The smallest share of each side of a slot's frame that must still be the frame's colour, black or a shadow when an item's own
+# colours reach over it (`_spilled`). Measured on every inventory and shop recording up to 2026-12-16: the Maplemas Ham's worst
+# side is 0.78; of the 37 other pictures covered by something that is not the hand (a window, a menu, a description), none
+# reaches more than 0.34.
+HALF = 0.5
 
 
 class Learner:
@@ -115,6 +120,12 @@ class Learner:
             over, (x, y) = masks[0], slot.place[:2]
             return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
 
+        def near(slot: inventory.Slot) -> np.ndarray | None:
+            """The hand's mask over the slot and its one-pixel frame, cut off where the frame lies outside the window."""
+            hand(slot)
+            over, (x, y) = masks[0], slot.place[:2]
+            return None if over is None else over[max(y - 1, 0):y + slots.SIZE + 1, max(x - 1, 0):x + slots.SIZE + 1]
+
         for slot in value.slots:
             if slot.name is None and not slot.empty:
                 x, y = corner[0] + slot.place[0], corner[1] + slot.place[1]
@@ -128,7 +139,7 @@ class Learner:
                         slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None)
                     done.append(slot)
                     continue
-                if free and value.tab and _framed(pixels, x, y, FRAME) and self._often(fingerprint, None):
+                if free and value.tab and (_framed(pixels, x, y, FRAME) or _spilled(pixels, x, y, FRAME, near(slot))) and self._often(fingerprint, None):
                     solid = _solid(picture)
                     shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
                     self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None)
@@ -140,18 +151,46 @@ class Learner:
         return replace(value, slots=tuple(done))
 
 
+def _sides(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> tuple[list[np.ndarray], list[np.ndarray]] | None:
+    """The sides of a slot's one-pixel frame (top, bottom, right and, with `left`, left), and for each which of its pixels are the
+    frame's colour, black, or the frame's colour darkened evenly (a shadow); None when the slot is at the picture's edge."""
+    end = slots.SIZE
+    if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
+        return None
+    sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
+    return sides, [(side == colour).all(-1) | (side == 0).all(-1) | _shadow(side, colour) for side in sides]
+
+
 def _framed(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> bool:
     """Whether the frame around a slot can be seen, so that nothing covers the item. In shops, the count is on its left side.
     Some items reach over the frame (Cranberry Sauce): their black outline, and their shadow, which darkens the frame's colour
-    evenly, are not a cover. The pointer's outline is black too, but its hand's colours are then near."""
-    end = slots.SIZE
-    if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
+    evenly, are not a cover. The pointer's outline is black too, but its hand's colours are then near. An item whose own colours
+    reach over the frame is judged by `_spilled`, in the inventory only."""
+    found = _sides(pixels, x, y, colour, left)
+    if found is None:
         return False
-    sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
+    sides, item = found
     if all(bool((side == colour).all()) for side in sides):
         return True
-    item = [(side == colour).all(-1) | (side == 0).all(-1) | _shadow(side, colour) for side in sides]
-    return all(bool(seen.all()) for seen in item) and slots.hand_pixels(pixels[y - 1:y + end + 1, x - 1:x + end + 1]) == 0
+    return all(bool(seen.all()) for seen in item) and slots.hand_pixels(pixels[y - 1:y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1]) == 0
+
+
+def _spilled(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], near: np.ndarray | None) -> bool:
+    """Whether an item's own colours reach over its slot's frame with nothing covering it, as the Maplemas Ham's plate and garnish
+    do. For a frame `_framed` refused: some pixel of the frame is neither its colour, black nor a shadow; on each side at least
+    HALF still is; the pointer's hand found over the window (`near`, over the slot and its frame) touches neither; and the slot
+    and its frame hold fewer than slots.HIDES pixels of the hand's colours (the ham has 12). A cover that passes all of this anyway
+    (a hand of a form never recorded, over less than half of each side) costs an unnamed learned picture, never a wrong name: a
+    picture is named only when a description shows exactly its own pixels (`_shows`)."""
+    found = _sides(pixels, x, y, colour)
+    if found is None:
+        return False
+    _, item = found
+    if all(bool(seen.all()) for seen in item) or any(float(seen.mean()) < HALF for seen in item):
+        return False
+    if near is not None and near.any():
+        return False
+    return slots.hand_pixels(pixels[y - 1:y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1]) < slots.HIDES
 
 
 SHADOW = (0.4, 1.0)  # how much a see-through edge or shadow darkens what is behind it

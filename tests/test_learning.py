@@ -288,7 +288,6 @@ def ham_learned(learner, hand=False):
     return next(slot for slot in done["inventory"].value.slots if slot.place[:2] == HAM_SLOT)
 
 
-@pytest.mark.xfail(strict=True, reason="the second cover rule comes in step 3")
 def test_an_item_whose_own_colours_reach_over_its_frame_is_learned_from_its_description(tmp_path):
     """The Maplemas Ham's plate and garnish reach over its slot's frame in their own colours (report-item-20261216-145457)."""
     slot = ham_learned(Learner(SeenItems(tmp_path)))
@@ -316,8 +315,9 @@ def test_an_item_reaching_over_a_frame_more_than_half_covered_is_not_recorded(tm
 
 def many_hand_colours(pixels, many):
     """`many` pixels of the hand's colour in the made slot, left of its item's picture and too few for any form of the hand."""
-    block = pixels[56:60, 12:17]  # 4 x 5, inside the slot
-    block.reshape(-1, 3)[:many] = slots.HAND[0]
+    for n in range(many):  # in a 4 x 5 block at rows 56 to 59, columns 12 to 16, inside the slot
+        pixels[56 + n // 5, 12 + n % 5] = slots.HAND[0]
+    assert slots.hand_pixels(pixels[49:83, 9:43]) == many
     assert pointer.hand_over(pixels[:286, :174]) is None  # so a refusal comes from the colours' count
     return pixels
 
@@ -328,8 +328,17 @@ def test_an_item_reaching_over_its_frame_with_many_hand_colours_is_not_recorded(
     assert not list(learner.seen.pictures())
 
 
-@pytest.mark.xfail(strict=True, reason="the second cover rule comes in step 3")
 def test_an_item_reaching_over_its_frame_with_fewer_hand_colours_than_the_limit_is_recorded(tmp_path):
     learner = Learner(SeenItems(tmp_path))
     look(learner, many_hand_colours(spilling(screen(in_inventory=art(3))), slots.HIDES - 1), inventory=True)
     assert len(list(learner.seen.pictures())) == 1
+
+
+def test_the_hand_found_on_a_slot_s_frame_alone_stops_the_second_rule():
+    from leafpeek.engine.learning import _spilled
+
+    window, (x, y) = pictures.read(HAM / "inventory-use.png"), HAM_SLOT
+    assert _spilled(window, x, y, FRAME, None)
+    near = np.zeros((slots.SIZE + 2, slots.SIZE + 2), bool)
+    near[0, 10] = True  # one pixel of the top frame
+    assert not _spilled(window, x, y, FRAME, near)
