@@ -42,7 +42,7 @@ evidence for each.
 
 ### Not read yet
 
-- Levels 1 to 9, levels of 100 or more, and any level containing the digit 9.
+- Levels 1 to 9 and levels of 100 or more.
 - The EXP bar from about level 57, where the game shows only a percentage.
 - Names with a capital I or a lowercase l, which the game draws the same.
 - Equipment stats in item descriptions on Windows.
