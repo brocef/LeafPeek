@@ -202,7 +202,8 @@ class _Process:
 
     What it writes is read as it arrives, with no pause, and checked on a thread of its own. A `draw` waits in a box of one place
     until the checking thread takes it; a newer one replaces it unchecked (`dropped`), so the newest drawing never waits behind
-    older ones. Between two of the host's steps (`stepped`) the reader reads at most MOST_LINES lines (or about LONGEST bytes)
+    older ones. Between two of the host's steps (`stepped`) the reader reads at most MOST_LINES lines (or stops once it has read
+    LONGEST bytes, which one whole line may take to just under twice that; the dropped rest of a line that is too long counts too)
     and the checker checks at most MOST_CHECKS drawings, and a step renews those limits only within MOST_SHARE of the host's
     time. Every thread waits on the one condition `_changed`, each for its own test, and every change wakes all of them."""
 
@@ -350,10 +351,17 @@ class _Process:
                     break
                 if self._ending:
                     continue
+                spent, dropped = 0.0, 0
                 if len(line) == LONGEST and not line.endswith(b"\n"):
-                    while (rest := output.readline(LONGEST)) and not rest.endswith(b"\n"):
-                        pass  # the rest of a line that is too long is read and dropped
-                self._read_line(line)
+                    # The rest of a line that is too long is read and dropped. That reading is work like any other, and its
+                    # bytes count against the limit, so that a plugin writing a huge line each step stays within MOST_SHARE.
+                    start = time.perf_counter()
+                    while rest := output.readline(LONGEST):
+                        dropped += len(rest)
+                        if rest.endswith(b"\n"):
+                            break
+                    spent = time.perf_counter() - start
+                self._read_line(line, spent, dropped)
         except (OSError, ValueError):
             pass
         finally:
@@ -361,10 +369,12 @@ class _Process:
                 self._reading_done = True
                 self._changed.notify_all()
 
-    def _read_line(self, line: bytes) -> None:
+    def _read_line(self, line: bytes, dropping: float = 0.0, dropped: int = 0) -> None:
         """One line from the plugin (cut at LONGEST bytes). A `draw` goes in the box, replacing one not checked yet; a `collect`
         is handled at once; a line that is too long or not readable is refused at once and leaves the box alone; a message of a
-        type the host does not know is ignored (a later plugin may send more). Parsing and handling run with the lock released."""
+        type the host does not know is ignored (a later plugin may send more). Parsing and handling run with the lock released.
+        `dropping` is the time `_read` spent reading the rest of a line that is too long, and `dropped` the bytes it read and
+        dropped; both count like the line's own."""
         start = time.perf_counter()
         why, message = "", None
         if len(line) == LONGEST and not line.endswith(b"\n"):
@@ -383,10 +393,10 @@ class _Process:
                 log.warning("the plugin %s sent a collect that could not be handled: %s", self._name, type(error).__name__)
         spent = time.perf_counter() - start
         with self._changed:
-            self.work += spent
+            self.work += spent + dropping
             self.lines_read += 1
             self.lines_left -= 1
-            self.bytes_left -= len(line)
+            self.bytes_left -= len(line) + dropped
             if not why and message["type"] == "draw":
                 empty = self._box is None
                 self.dropped += not empty
@@ -429,22 +439,28 @@ class _Process:
             why = f"the drawing could not be checked ({type(error).__name__})"
         with self._changed:
             self.work += time.perf_counter() - start
-            self._checking = False
             if drawing is not None:
                 self.drawing, self.refused = drawing, ""
+            news = self._refusal(why) if why else ""  # recorded before the check ends, so that a settled run shows it
+            self._checking = False
             self._changed.notify_all()  # for a test that waits for the run to settle
-        if why:
-            self._refuse(why)
+        if news:
+            log.warning("the plugin %s: %s", self._name, news)
         return True
 
     def _refuse(self, why: str) -> None:
         """Keeps the last good drawing, and says why this one was refused: in the plugin's problem, and in the core's log once
         each time it goes from an accepted drawing (or its start) to a refused one. `why` never quotes what the plugin sent."""
-        text = f"{self._title}'s drawing was refused: {why} (LeafPeek {leafpeek.__version__})"
         with self._changed:
-            said, self.refused = bool(self.refused), text
-        if not said:
-            log.warning("the plugin %s: %s", self._name, text)
+            news = self._refusal(why)
+        if news:
+            log.warning("the plugin %s: %s", self._name, news)
+
+    def _refusal(self, why: str) -> str:
+        """Records the refusal, with the lock held. The text to log, if the last drawing was not refused already; or nothing."""
+        text = f"{self._title}'s drawing was refused: {why} (LeafPeek {leafpeek.__version__})"
+        said, self.refused = bool(self.refused), text
+        return "" if said else text
 
     def _read_errors(self) -> None:
         """Each line of its standard error, after the time, into its log. At most LINE_BYTES of a line are kept, and the log cuts it to

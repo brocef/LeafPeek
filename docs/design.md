@@ -1562,8 +1562,9 @@ plugin LeafPeek's version. The limits were measured so a drawing at all of them 
 reads each line a plugin writes as it arrives, with no pause after it, and checks drawings on a thread of its own. A `draw`
 waits in a box of one place, and a newer one replaces it unchecked, so a plugin's newest drawing never waits behind older
 ones; a `collect` is always handled, in order, and a line that is too long or not readable is refused at once. The work
-stays bounded by the host's steps instead of by sleeping: between two steps a run reads at most 1,000 lines (about 1 MB)
-and checks at most two drawings (a click's step brings two), and a step renews those limits only if the run's reading and
+stays bounded by the host's steps instead of by sleeping: between two steps a run reads at most 1,000 lines, and stops once it has
+read 1 MB (one whole line may take it to just under 2 MB; the rest of a line that is too long is read to its end and
+dropped, and that reading counts in both the bytes and the time), and checks at most two drawings (a click's step brings two), and a step renews those limits only if the run's reading and
 checking since the last renewal took at most a fifth of the time since then, on the host's own clock. That keeps a plugin
 that writes without end to about a fifth of a core, as the pause did, however fast the host steps and however slow the
 machine. The pause it replaces (four times as long as each line took, at least 20 ms) also held back plugins that were not

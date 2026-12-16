@@ -424,4 +424,5 @@ LeafPeek running it can read `hello`'s `leafpeek` and leave out what that versio
 writes as soon as it arrives, and checks at most two of its drawings each time it steps (several times a second). A drawing
 that a newer one replaced before it was checked is dropped unchecked: it is never shown and never refused, so the last good
 drawing is the last good one that was checked. A line that is too long or not readable is still refused at once, and does
-not drop a drawing waiting to be checked.
+not drop a drawing waiting to be checked. That refusal is cleared soon after if the drawing sent before the line is then
+checked and accepted, so a plugin that sends a good drawing and then a garbled line may show the good drawing and no problem.

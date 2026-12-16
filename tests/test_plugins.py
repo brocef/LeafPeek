@@ -225,11 +225,20 @@ def test_drawings_sent_without_a_pause_are_held_back(start, monkeypatch):
     as each renewal allows. Each step's `now` moves 0.1 s, so the share rule always has time on its side and no clock is waited on."""
     plugins, _ = start("flood")
     checks = count_checks(monkeypatch, plugins)
+    renewing, stepped = [], host._Process.stepped
+
+    def counted_from(process, now):  # the count just before the step renews, so that a check it starts counts for that step
+        renewing.append(len(checks))
+        stepped(process, now)
+
+    monkeypatch.setattr(host._Process, "stepped", counted_from)
     flood, start_at = plugins.all[0], 1000.0
     for number in range(100):
         plugins.step(start_at + 0.1 * number, STATE)
-        process, before = flood._process, len(checks)
+        process = flood._process
         assert process is not None, flood.problem
+        assert len(renewing) == number + 1
+        before = renewing[-1]
         with process._changed:
             assert process._changed.wait_for(lambda: len(checks) - before >= 3 or getattr(process, "settled", False), 5), \
                 "the run neither settled nor checked again within 5 seconds"
@@ -359,6 +368,70 @@ def test_a_step_renews_only_within_the_share():
     assert run.renewals == 2 and run.checks_left == host.MOST_CHECKS and run.work == 0.0
 
 
+def test_a_renewal_allows_two_checks_and_no_more():
+    """Criterion 4, exactly: the flood test's plugin rarely gets the checker to its limit (the reader fills its own first), so the
+    limit itself is shown here, one drawing at a time."""
+    run = taker()
+    run.stepped(1.0)
+    for number in range(2):
+        run._read_line(draw(f"drawing {number}"))
+        assert run._check_once()
+    run._read_line(draw("one too many"))
+    assert not run._check_once() and shown(run) == ["drawing 1"]
+    run.stepped(2.0)
+    assert run._check_once() and shown(run) == ["one too many"]
+
+
+def test_a_huge_line_each_step_counts_its_reading_as_work(monkeypatch):
+    """A line far longer than LONGEST is read to its end and dropped. That reading counts as work and its bytes count against the
+    limit, so a plugin that writes one each step is held to a fifth of the host's time like any other. Each `readline` here moves
+    a stand-in clock by one second, so the work counted is exact."""
+    clock, parts = [0.0], [b"x" * host.LONGEST] * 9 + [b"x" * 10 + b"\n"]
+
+    class Output:
+        def readline(self, size):
+            clock[0] += 1.0
+            return parts.pop(0) if parts else b""
+
+    monkeypatch.setattr(host, "time", type("Clock", (), {"perf_counter": staticmethod(lambda: clock[0]), "monotonic": staticmethod(time.monotonic)}))
+    run = taker()
+    run._program = type("Program", (), {"stdout": Output()})()
+    run.stepped(1.0)
+    reader = threading.Thread(target=run._read, name="leafpeek test reader")
+    reader.start()
+    try:
+        with run._changed:
+            assert run._changed.wait_for(lambda: run._reader_held or run._reading_done, 5)
+        assert run._reader_held and run.lines_read == 1 and run.refused
+        assert run.work == 9.0  # the nine readings of the rest of the line (the first is the line's head, read before it is known)
+        assert run.bytes_left == host.LONGEST - (9 * host.LONGEST + 11)
+        run.stepped(1.0 + 44.0)  # 9 s of work in 44 s: more than a fifth
+        assert run.renewals == 1 and run._reader_held
+    finally:
+        with run._changed:
+            run._ending = True
+            run._changed.notify_all()
+        reader.join()
+
+
+def test_a_refused_check_is_recorded_before_the_run_settles():
+    """Whoever is woken when a check ends (as a test waiting for `settled` is) already sees its refusal."""
+    run, seen = taker(), []
+
+    class Watched(type(run._changed)):
+        def notify_all(self):
+            seen.append((run._checking, run.refused))
+            super().notify_all()
+
+    run._changed = Watched()
+    run.stepped(1.0)
+    run._read_line(json.dumps({"type": "draw", "shapes": [{"shape": "nothing"}], "panel": []}).encode() + b"\n")
+    seen.clear()
+    assert run._check_once()
+    assert seen and all(refused for checking, refused in seen if not checking)
+    assert run.refused
+
+
 def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
     """Criterion 7: a run whose checker waits for a renewal that never comes (no check is allowed at all here) still ends its
     threads when it is turned off, with no further step."""
@@ -366,6 +439,7 @@ def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
     (tmp_path / "burst").mkdir()
     (tmp_path / "burst" / "mode").write_text("burst", encoding="utf-8")
     plugins, _ = start("burst")
+    checks = count_checks(monkeypatch, plugins)
     burst = plugins.all[0]
     plugins.step(1000.0, STATE)
     process = burst._process
@@ -374,7 +448,7 @@ def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
     assert len(threads) == 4  # writing, reading, checking, and reading its standard error
     burst.turn(False)
     wait_for(lambda: not any(t.is_alive() for t in threads), 5)
-    assert not burst.drawing.panel
+    assert not checks and process.checks_left == 0 and not process.drawing.panel  # the checker never checked: it only waited
 
 
 def test_a_run_closed_while_its_reader_is_held_says_goodbye(start, tmp_path, monkeypatch):
@@ -797,11 +871,11 @@ def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path):
     assert not [line for line in after_line(log_of(tmp_path, "escapes"), "LeafPeek: crashed:") if "| child still here" in line]
 
 
-@pytest.mark.parametrize("which", [1, 3])
+@pytest.mark.parametrize("which", [1, 3, 4])
 def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(start, tmp_path, monkeypatch, which):
     """The item "end a plugin's program when the host fails to finish starting it", criteria 1 to 5. The `which`-th of the run's
-    three threads cannot start: the first is the writer (so `hello` is never written), the third reads standard error (the writer
-    and reader run, and the plugin has started its two other programs)."""
+    four threads cannot start: the first is the writer (so `hello` is never written), the third is the checker and the fourth
+    reads standard error (for those two, the writer and reader run, and the plugin has started its two other programs)."""
     real_start, real_init = threading.Thread.start, host._Process.__init__
     real_killpg = getattr(os, "killpg", None)  # POSIX only: the spy below is for the process group
     counted, runs, calls = [0], [], []
@@ -810,7 +884,7 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
         if thread.name == "leafpeek plugin orphans":
             counted[0] += 1
             if counted[0] == which:
-                if which == 3:
+                if which >= 3:
                     wait_for((tmp_path / "orphans" / "pids").exists, 5)
                 raise RuntimeError("can't start new thread")
         return real_start(thread)
@@ -839,7 +913,7 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
         program = runs[0]._program
         assert plugin.problem == "orphans could not start: can't start new thread"
         assert program.returncode is not None and not alive(program.pid)
-        if which == 3:
+        if which >= 3:
             pids = pids_of(tmp_path, "orphans")
             wait_for(lambda: not any(alive(pid) for pid in pids), 2)
         if real_killpg is not None:
