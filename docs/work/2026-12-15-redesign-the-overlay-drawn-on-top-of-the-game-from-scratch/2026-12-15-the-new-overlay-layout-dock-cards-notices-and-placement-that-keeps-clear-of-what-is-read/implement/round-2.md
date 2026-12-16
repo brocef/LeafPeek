@@ -92,4 +92,12 @@ Answers review round 1 (rejected). Every finding below was accepted by the orche
   `test_overlay.py`): 531 passed.
 - `leafpeek check-rules leafpeek/`: "No forbidden names found." (exit 0).
 - `tcw validate`: 0 errors, 0 warnings, 0 unresolved.
-- Full suite: see below.
+- Full suite, `.venv/bin/pytest` at 0ccdc1b: **4004 passed, 62 skipped in 807.07 s**, exit 0.
+- After it, `tests/test_overlay_layout.py` alone with the Windows twins below: 50 passed, 3 skipped (the twins, on the Mac).
+
+## Windows twins of two Mac-only tests
+
+- `test_the_widths_hold_with_the_windows_canvas_s_real_measure` and `test_the_worst_case_draws_in_under_10_ms_on_windows`
+  (at screen scales 1 and 1.5) use a real `WinCanvas`'s measure, with real GDI. They run only on Windows.
+- The Windows agent ran both checks by hand on this branch: the widths hold, and the worst case took 2.39 ms at scale 1 and
+  2.38 ms at 1.5. The committed tests wait for the Windows agent's run.

@@ -326,6 +326,21 @@ def test_the_widths_hold_with_the_mac_canvas_s_measure():
     widths_hold(lambda text, size, *, face, weight: appkit(text, face, weight, size))
 
 
+@pytest.fixture
+def real_windows_canvas():
+    """The Windows canvas with real GDI, for its measure; closed after the test."""
+    from leafpeek.platform.win.overlay import WinCanvas
+    canvas = WinCanvas()
+    yield canvas
+    canvas.close()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows canvas's real measure needs GDI")
+def test_the_widths_hold_with_the_windows_canvas_s_real_measure(real_windows_canvas):
+    """Criterion 6 with real GDI's widths (the twin of the Mac's test above)."""
+    widths_hold(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+
+
 def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
     """Criterion 6 with the Windows canvas's measure, on the fake GDI of tests/test_win_overlay_logic.py (real GDI waits for the
     owner's Windows check)."""
@@ -961,6 +976,15 @@ def test_the_worst_case_draws_in_under_10_ms_on_the_mac():
     kept = functools.lru_cache(maxsize=None)(lambda text, size, face, weight: appkit(text, face, weight, size))
     seconds = worst_case_seconds(lambda text, size, *, face, weight: kept(text, size, face, weight))
     print(f"criterion 17: {seconds * 1000:.2f} ms")
+    assert seconds < 0.010
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="timed with the Windows canvas's real measure")
+@pytest.mark.parametrize("screen_scale", [1.0, 1.5])
+def test_the_worst_case_draws_in_under_10_ms_on_windows(real_windows_canvas, screen_scale):
+    """Criterion 17 with real GDI's measure, which the Windows canvas keeps itself, at the screen scales 1 and 1.5."""
+    seconds = worst_case_seconds(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, screen_scale))
+    print(f"criterion 17 on Windows at screen scale {screen_scale}: {seconds * 1000:.2f} ms")
     assert seconds < 0.010
 
 
