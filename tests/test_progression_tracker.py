@@ -622,10 +622,36 @@ def test_through_the_real_game_state(player, level_read):
         player.areas = bar(level="" if read else "unreadable")
         shown.append((seconds, line(player)))
     gained = player.tracker.session.exp
-    if level_read == "never":
-        assert shown == [(s, WAITS if s >= 5 else None) for s, _ in shown] and gained == 0
-    else:
-        assert all(text is None for _, text in shown) and gained == 12_000
+    assert all(text is None for _, text in shown) and gained == 12_000  # the EXP is counted with or without the level
+
+
+def test_a_level_up_with_no_level_ever_read_waits_then_counts_the_lump(player):
+    """Criterion 11 of 2026-12-16-count-exp-gained-without-an-accepted-level-…: below 0.5% the new level's need cannot be
+    told, so the EXP waits and the panel says so; the second reading at or above 0.5% confirms the level-up."""
+    game, window = GameState([status_bar.EXTENSION]), make_window(1366, 768)
+    helpers = Running(game, ["exp_progress"])
+    player.press("Start session")
+    start = player.time + 1
+
+    def draw(seconds, exp, percent):
+        t = start + seconds
+        readings = {"level": Reading.none("unreadable"), "exp": Reading.of(exp), "exp_percent": Reading.of(percent),
+                    "exp_format": Reading.of("number_and_percent"), "character_name": Reading.of("Snow")}
+        for e in helpers.run(t, game.observe(t, window, readings)):
+            if e.kind == "exp_progress":
+                player.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))
+        player.time, player.values = t, {n: Value(a.value, a.read_at, a.visible) for n, a in game.snapshot().items()}
+        player.areas = bar()
+        return line(player)
+
+    assert draw(0, 499_500, 99.9) is None
+    for quarter in range(1, 25):  # 6 seconds below 0.5% of the next level, which needs 550,000
+        exp = 100 + 10 * quarter
+        assert draw(quarter / 4, exp, round(exp / 5500, 2)) == (WAITS if quarter >= 20 else None)
+    assert player.tracker.session.exp == 0
+    assert draw(6.25, 2_860, 0.52) == WAITS  # held
+    assert draw(6.5, 3_300, 0.6) is None
+    assert player.tracker.session.exp == 500 + 3_300
 
 
 def test_the_area_names_are_the_readers_names():

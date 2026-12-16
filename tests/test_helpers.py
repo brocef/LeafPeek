@@ -99,6 +99,101 @@ def test_an_unexplained_change_has_no_amount():
     assert (data["amount"], data["reason"], data["gained"]) == (None, "level_unknown", 0)
 
 
+# Counting EXP while the level is never read (2026-12-16-count-exp-gained-without-an-accepted-level-…). Every reading has the
+# level unread unless a level is named.
+
+def group_changes(events):
+    return [e for e in events if e.kind == "value_changed" and "exp" in e.data["new"]]
+
+
+def amounts(p):
+    return [e.data["amount"] for e in of(p.events, "exp_progress")]
+
+
+def test_exp_is_counted_from_the_start_without_a_level():
+    """Criterion 1."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    first, = group_changes(p.see())
+    assert first.data["first"] and first.data["new"]["level"] is None
+    assert {"exp", "exp_percent"} <= set(p.state.snapshot()) and "level" not in p.state.snapshot()
+    for n in range(1, 20):
+        p.see(exp=100_000 + 1000 * n, exp_percent=round((100_000 + 1000 * n) / 5000, 2))
+    progress = of(p.events, "exp_progress")
+    assert progress[-1].data["gained"] == 19_000 and not any(e.data["estimated"] for e in progress)
+
+
+def test_a_stint_that_starts_below_half_a_percent_waits_for_it():
+    """Criterion 2."""
+    p = Played("exp_progress", level=None, exp=1_000, exp_percent=0.2)
+    p.see()
+    assert not {"level", "exp", "exp_percent", "exp_format"} & set(p.state.snapshot())
+    first, = group_changes(p.see(exp=2_500, exp_percent=0.5))
+    assert first.data["first"]
+    assert [e.data["amount"] for e in of(p.see(exp=3_000, exp_percent=0.6), "exp_progress")] == [500]
+
+
+def test_a_level_up_with_no_level_known():
+    """Criterion 3."""
+    p = Played("exp_progress", "level_ups", level=None, exp=499_500, exp_percent=99.9)
+    p.see()
+    assert p.see(exp=100, exp_percent=0.02) == []
+    assert p.state.snapshot()["exp"].value == 499_500
+    assert of(p.see(exp=2_860, exp_percent=0.52), "value_changed", "level_up", "exp_progress") == []
+    events = of(p.see(exp=3_300, exp_percent=0.6), "level_up", "exp_progress")
+    assert kinds(events) == ["level_up", "exp_progress", "exp_progress"]
+    assert (events[0].data["old"], events[0].data["new"]) == (None, None)
+    assert [(e.data["amount"], e.data["estimated"]) for e in events[1:]] == [(3_360, True), (440, False)]
+    assert events[-1].data["gained"] == 3_800
+
+
+def test_a_death_and_a_misread_fall_with_no_level_known():
+    """Criterion 4: the fall is confirmed by a reading still below the old EXP, which is then counted on its own."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=50_000, exp_percent=10.0)
+    p.see(exp=50_100, exp_percent=10.02)
+    assert amounts(p) == [-50_000, 100]
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=50_000, exp_percent=10.0)
+    p.see(exp=100_500, exp_percent=20.1)
+    assert amounts(p) == [500]
+
+
+def test_an_unexplained_change_is_accepted_without_an_amount():
+    """Criterion 5."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=300_000, exp_percent=20.0)
+    p.see(exp=301_500, exp_percent=20.1)
+    assert [(e.data["amount"], e.data["reason"]) for e in of(p.events, "exp_progress")] == [(None, "level_unknown"), (1_500, None)]
+    assert of(p.events, "exp_progress")[-1].data["gained"] == 1_500
+    p.see(exp=303_000, exp_percent=20.2)
+    assert amounts(p)[-1] == 1_500
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=300_000, exp_percent=20.0)
+    p.see(exp=100_500, exp_percent=20.1)
+    assert amounts(p) == [500]
+
+
+def test_the_first_level_read_is_held_until_read_again():
+    """Criterion 8."""
+    p = Played("exp_progress", "level_ups", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(level=49, exp=100_500, exp_percent=20.1)
+    p.see(level=49, exp=100_600, exp_percent=20.12)
+    assert p.state.snapshot()["level"].value == 49
+    assert amounts(p) == [500, 100] and of(p.events, "level_up") == []
+    p = Played("exp_progress", "level_ups", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    levels = []
+    for n, level in enumerate([48, 49, 49, 49]):
+        p.see(level=level, exp=100_500 + 100 * n, exp_percent=round((100_500 + 100 * n) / 5000, 2))
+        levels.append(p.state.snapshot()["level"].value if "level" in p.state.snapshot() else None)
+    assert 48 not in levels and levels[-1] == 49
+
+
 def test_totals_start_again_with_a_new_stint():
     p = Played("exp_progress")
     p.see()

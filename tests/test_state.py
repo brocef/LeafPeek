@@ -261,6 +261,40 @@ def test_without_a_name_the_level_and_exp_decide_after_thirty_seconds(back, same
     assert ("stint_ended" in kinds(events)) is not same
 
 
+def test_a_falling_need_starts_an_identity_check():
+    """Criterion 6 of 2026-12-16-count-exp-gained-without-an-accepted-level-…: a level that needs less EXP is a lower level."""
+    p = Player(level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    assert kinds(p.see(character_name=None, exp=50_000, exp_percent=20.0)) == ["identity_check_started"]
+    assert p.state.snapshot()["exp"].value == 100_000
+    p = Player(level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    for _ in range(5):
+        assert p.see(exp=50_000, exp_percent=20.0) == []  # with the name read and the same, no check, and nothing accepted
+    assert p.state.snapshot()["exp"].value == 100_000
+
+
+@pytest.mark.parametrize("back, same", [(dict(exp=100_000, exp_percent=20.0), True), (dict(exp=100_000, exp_percent=10.0), False)])
+def test_without_a_name_or_level_the_need_decides_after_thirty_seconds(back, same):
+    """Criterion 7 of the same item."""
+    p = Player(level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    away_by_panel(p)
+    p.see(character_name=None, **back)
+    for _ in range(118):
+        assert p.see() == []
+    events = []
+    while not events:
+        events = p.see()
+    assert "problem" in kinds(events)
+    ended = [e.data["reason"] for e in events if e.kind == "stint_ended"]
+    if same:
+        assert events[-1].stint == 1 and ended == []
+        assert [e.data["outcome"] for e in events if e.kind == "identity_check_ended"] == ["same_character"]
+    else:
+        assert ended == ["character_unknown"]
+
+
 def test_the_first_name_of_a_stint_needs_no_check():
     p = Player(character_name=None)
     p.see()
