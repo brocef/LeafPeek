@@ -1,0 +1,8 @@
+tcw-version: 4.3.0
+title: 'Windows: semibold overlay text (Segoe UI Semibold) looks lighter and more
+  widely spaced than regular at scale 1'
+stage: request
+priority: low
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
