@@ -1,0 +1,5 @@
+tcw-version: 4.3.0
+title: The Market Analyzer may judge every bow NO_MATCH, because bows show Knockback
+  Chance and the equipment table leaves knockback out
+stage: request
+priority: medium
