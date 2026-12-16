@@ -1,0 +1,11 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/helpers/exp-progress
+  - leafpeek.capabilities/state/values
+  - leafpeek.capabilities/state/sessions
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
