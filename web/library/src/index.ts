@@ -22,3 +22,4 @@ export { Notice } from "./parts/Notice.js";
 export { Section } from "./parts/Section.js";
 export { Chips } from "./parts/Chips.js";
 export { Input } from "./parts/Input.js";
+export { Table } from "./parts/Table.js";

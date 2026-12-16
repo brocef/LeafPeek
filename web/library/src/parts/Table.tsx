@@ -1,0 +1,109 @@
+"use client";
+// A table. An unpaged one sorts by a click on a header; a paged one (id, total, offset) is never re-sorted here and has a pager
+// that sends `page`. A row with an id sends `click`; a row with detail unfolds it under itself and folds it on a second click.
+// Open rows, the sort and the largest page seen are kept across views.
+import { useRef, useState, type KeyboardEvent } from "react";
+import type { ReadTable, ReadTableRow } from "../read/types.js";
+import { useSender } from "./context.js";
+import { PartList } from "./Parts.js";
+import { clickedSort, earlierOffset, laterOffset, pageSize, pagerText, sortRows, type Sort } from "./table-order.js";
+import { toneClasses } from "./tone.js";
+import { Value } from "./Value.js";
+
+function rowKey(row: ReadTableRow, place: number): string {
+  return row.id !== null ? `id:${row.id}` : `place:${place}`;
+}
+
+export function Table({ part }: { part: ReadTable }) {
+  const send = useSender();
+  const paged = part.id !== null && part.total !== null && part.offset !== null;
+  const [chosen, setChosen] = useState<Sort | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const mostSeen = useRef(0);
+  mostSeen.current = pageSize(mostSeen.current, part.rows.length);
+  const sort = chosen ?? part.sort;
+  const keyed = part.rows.map((row, place) => ({ row, key: rowKey(row, place) }));
+  const shown = paged || sort === null ? keyed
+    : sortRows(part.rows, sort).map((row) => keyed.find((entry) => entry.row === row)!);
+
+  const toggle = (key: string) => setOpen((now) => {
+    const next = new Set(now);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+
+  const act = (row: ReadTableRow, key: string) => {
+    if (row.detail.length > 0) toggle(key);
+    if (row.id !== null) send?.({ type: "click", id: row.id });
+  };
+
+  const header = (column: string, index: number) => {
+    const sorted = sort !== null && sort.column === index;
+    const ariaSort = sorted ? (sort.descending ? "descending" : "ascending") : undefined;
+    const arrow = sorted ? (sort.descending ? " ▼" : " ▲") : "";
+    if (paged) return <th key={index} scope="col" aria-sort={ariaSort}>{column}{arrow}</th>;
+    return (
+      <th key={index} scope="col" aria-sort={ariaSort}>
+        <button type="button" className="lp-sort" onClick={() => setChosen(clickedSort(sort, index))}>{column}{arrow}</button>
+      </th>
+    );
+  };
+
+  const body = shown.flatMap(({ row, key }) => {
+    const unfolds = row.detail.length > 0;
+    const sends = row.id !== null;
+    const usable = unfolds || (sends && send !== null);
+    const isOpen = unfolds && open.has(key);
+    const classes = ["lp-table-row", toneClasses(row.tone), sends || unfolds ? "lp-clickable" : "", isOpen ? "lp-open" : ""];
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        act(row, key);
+      }
+    };
+    const drawn = [
+      <tr key={key} className={classes.filter(Boolean).join(" ")} tabIndex={usable ? 0 : undefined}
+        aria-expanded={unfolds ? isOpen : undefined} aria-disabled={(sends || unfolds) && !usable ? true : undefined}
+        onClick={usable ? () => act(row, key) : undefined} onKeyDown={usable ? keys : undefined}>
+        {row.cells.map((cell, index) => <td key={index}><Value value={cell} /></td>)}
+      </tr>,
+    ];
+    if (isOpen) {
+      drawn.push(
+        <tr key={`${key}:detail`} className="lp-detail">
+          <td colSpan={part.columns.length}><PartList parts={row.detail} /></td>
+        </tr>,
+      );
+    }
+    return drawn;
+  });
+
+  let pager = null;
+  if (paged) {
+    const size = mostSeen.current;
+    const offset = part.offset as number;
+    const total = part.total as number;
+    pager = (
+      <div className="lp-pager">
+        <span className="lp-pager-text">{pagerText(offset, part.rows.length, total)}</span>
+        <button type="button" className="lp-button" disabled={!send || offset === 0}
+          onClick={() => send?.({ type: "page", id: part.id, offset: earlierOffset(offset, size) })}>Earlier</button>
+        <button type="button" className="lp-button" disabled={!send || offset + part.rows.length >= total}
+          onClick={() => send?.({ type: "page", id: part.id, offset: laterOffset(offset, size) })}>Later</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lp-table">
+      {part.title !== null && <div className="lp-table-title">{part.title}</div>}
+      <table>
+        <thead><tr>{part.columns.map(header)}</tr></thead>
+        <tbody>{body}</tbody>
+      </table>
+      {part.rows.length === 0 && part.empty !== null && <div className="lp-empty">{part.empty}</div>}
+      {pager}
+    </div>
+  );
+}

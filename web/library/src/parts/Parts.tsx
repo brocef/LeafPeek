@@ -13,6 +13,7 @@ import { Progress } from "./Progress.js";
 import { Row } from "./Row.js";
 import { Section } from "./Section.js";
 import { Stat } from "./Stat.js";
+import { Table } from "./Table.js";
 
 /** How each type of part is drawn; the types not drawn yet draw nothing. */
 const DRAWN: Partial<Record<ReadPart["type"], (part: any) => ReactNode>> = {
@@ -24,6 +25,7 @@ const DRAWN: Partial<Record<ReadPart["type"], (part: any) => ReactNode>> = {
   section: (part) => <Section part={part} />,
   chips: (part) => <Chips part={part} />,
   input: (part) => <Input part={part} />,
+  table: (part) => <Table part={part} />,
 };
 
 /** A part's key: its place, its type and its id. */

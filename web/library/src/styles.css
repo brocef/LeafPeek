@@ -81,3 +81,19 @@
   background: var(--loam); color: var(--vellum); font: inherit; }
 .lp-input input::placeholder { color: var(--moss); }
 .lp-input input:disabled { opacity: var(--dimmed); }
+
+/* Tables. */
+.lp-table { display: grid; gap: var(--s3); overflow-x: auto; }
+.lp-table-title { font-weight: var(--type-label-weight); color: var(--lichen); }
+.lp-table table { width: 100%; border-collapse: collapse; }
+.lp-table th { text-align: left; color: var(--lichen); font-weight: var(--type-label-weight); font-size: var(--type-label-size);
+  padding: var(--s2) var(--s4); border-bottom: var(--border) solid var(--bark); white-space: nowrap; }
+.lp-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lp-table td { padding: var(--s2) var(--s4); border-bottom: var(--border) solid var(--line-soft); vertical-align: top; }
+.lp-table-row.lp-clickable { cursor: pointer; }
+.lp-table-row.lp-clickable:hover, .lp-table-row.lp-open { background: var(--understory); }
+.lp-table-row[aria-disabled="true"] { cursor: default; opacity: var(--dimmed); }
+.lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
+.lp-empty { color: var(--lichen); padding: var(--s4); }
+.lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
+.lp-pager-text { color: var(--lichen); margin-right: auto; }

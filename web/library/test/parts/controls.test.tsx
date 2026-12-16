@@ -63,16 +63,23 @@ describe("input", () => {
 });
 
 describe("with no send", () => {
-  it("disables every chip, input and button, and folding still works", () => {
+  it("disables every chip, input, button and clickable row, and folding, sorting and a row's detail still work", () => {
     draw([
       CHIPS, INPUT, { type: "row", pieces: [{ button: "Reset", id: "reset" }] },
+      { type: "table", columns: ["Item"], rows: [{ cells: ["Hat"], id: "hat" }, { cells: ["Glove"], detail: [{ type: "notice", text: "open" }] }] },
       { type: "section", title: "More", folded: true, parts: [{ type: "pairs", pairs: [{ label: "Go", value: { button: { text: "Go", id: "go" } } }] }] },
     ]);
     const section = screen.getByRole("button", { name: /More/ });
     fireEvent.click(section);
     expect(section.getAttribute("aria-expanded")).toBe("true");
-    const controls = [...document.querySelectorAll("button, input")].filter((e) => e !== section) as (HTMLButtonElement | HTMLInputElement)[];
+    const sorter = screen.getByRole("button", { name: "Item" });
+    fireEvent.click(sorter);
+    expect(screen.getByRole("columnheader", { name: /Item/ }).getAttribute("aria-sort")).toBe("ascending");
+    const controls = [...document.querySelectorAll("button, input")].filter((e) => e !== section && e !== sorter) as (HTMLButtonElement | HTMLInputElement)[];
     expect(controls.length).toBe(6);
     for (const control of controls) expect(control.disabled, control.outerHTML).toBe(true);
+    expect(screen.getByText("Hat").closest("tr")?.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByText("Glove").closest("tr") as HTMLElement);
+    expect(screen.getByText("open")).toBeTruthy();
   });
 });
