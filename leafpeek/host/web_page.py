@@ -65,6 +65,10 @@ update();
 </script>"""
 
 
+UNDERSTOOD = "Not a message LeafPeek understands."  # `/send`'s answer to a body it cannot read; never Python's own error text
+_UNREADABLE = object()  # what `_message` answers for such a body (not None, since `null` is a message JSON can hold)
+
+
 class Handler(BaseHTTPRequestHandler):
     """Only this computer can connect, and no other web site can use it through your browser. The host is the server's
     (`start`)."""
@@ -104,11 +108,30 @@ class Handler(BaseHTTPRequestHandler):
         if not self._own() or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}":
             self._answer(403)
             return
+        message = self._message()
+        if message is _UNREADABLE:
+            self._answer(400, UNDERSTOOD.encode())
+            return
         try:
-            self.server.host.send(json.loads(self.rfile.read(min(int(self.headers["Content-Length"]), 10_000))))
+            self.server.host.send(message)
+        except ValueError as refused:  # the host's own sentence; half a letter (a lone surrogate) is written as \ud800
+            self._answer(400, str(refused).encode("utf-8", "backslashreplace"))
+        except (TypeError, RecursionError):  # not expected from the host; its text is Python's, so it is not sent
+            self._answer(400, UNDERSTOOD.encode())
+        else:
             self._answer(204)
-        except (ValueError, TypeError):
-            self._answer(400)
+
+    def _message(self) -> object:
+        """The body as JSON, or `_UNREADABLE`. A length that is not plain digits (missing, below 0, or a form only `int()` takes,
+        such as "+5") is refused without reading anything, so that no read waits for a body that will not come. At most 10,000
+        bytes are read."""
+        length = self.headers.get("Content-Length")
+        if length is None or not (length.isascii() and length.isdigit()):
+            return _UNREADABLE
+        try:
+            return json.loads(self.rfile.read(min(int(length), 10_000)))
+        except (ValueError, RecursionError):  # ValueError covers JSON that is not JSON, and bytes that are not UTF-8
+            return _UNREADABLE
 
 
 class _PageServer(QuietServer):
