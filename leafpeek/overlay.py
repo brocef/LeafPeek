@@ -274,6 +274,7 @@ class Overlay:
         self._canvas = platform.overlay()
         self._picture = picture
         self._window: GameWindow | None = None
+        self._shown: GameWindow | None = None  # as last drawn, with the picture's size when that is not the game's own
         self._search_at = 0.0
         self._error = ""
         self._scale = 1.0  # the canvas's screen units per pixel of the game's picture, at the last drawing; 1 before any
@@ -295,10 +296,11 @@ class Overlay:
         elif now >= self._search_at:
             self._window, self._search_at = self._windows.find_game_window(), now + SEARCH
         if self._window is None:
+            self._shown = None
             self._canvas.hide()
         else:
             size = self._picture()
-            shown = replace(self._window, drawing=Size(*size)) if size else self._window
+            shown = self._shown = replace(self._window, drawing=Size(*size)) if size else self._window
             self._scale = canvas_scale(shown)  # before the shapes are made, so that a measure inside them has this drawing's scale
             self._canvas.show(shown, self._shapes())
 
@@ -307,6 +309,15 @@ class Overlay:
         one; 1 before a game window was found). `size` is in pixels of the game's picture too. `face` and `weight` have no
         defaults, so that a measure is never of another font than the one drawn."""
         return self._canvas.measure(text, size, face, weight, self._scale)
+
+    def pointer(self) -> tuple[float, float] | None:
+        """Where the mouse pointer is, in pixels of the game's picture as last drawn, or None with no game window or when the canvas
+        does not know. It is read on this computer only, and only read: the pointer is never moved and nothing is sent."""
+        point, shown = self._canvas.pointer(), self._shown
+        if point is None or shown is None:
+            return None
+        scale = canvas_scale(shown)
+        return (point[0] - shown.screen.x) / scale, (point[1] - shown.screen.y) / scale
 
     def _shapes(self) -> list[Shape]:
         try:

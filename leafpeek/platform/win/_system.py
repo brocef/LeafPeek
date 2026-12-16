@@ -50,6 +50,9 @@ def user32():
     # read the window manager's own records of a window. Neither sends the window anything.
     _declare(lib.GetWindow, handle, handle, wintypes.UINT)
     _declare(lib.GetWindowLongPtrW, ctypes.c_ssize_t, handle, ctypes.c_int)
+    # Where the mouse pointer is on the screen (the new overlay layout, "Dimming and the pointer"): it reads the pointer's place
+    # and nothing else. It moves nothing and sends nothing to any window; the call that moves the pointer is on the rules check's list.
+    _declare(lib.GetCursorPos, wintypes.BOOL, point_p)
     return lib
 
 

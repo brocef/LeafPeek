@@ -362,3 +362,13 @@ def test_a_button_whose_drawing_is_all_clear_still_takes_the_mouse(canvas):
 
     canvas.show(canvas.game, [Button(110, 110, 40, 20, "", lambda: None, drawn=(RoundedBox(110, 110, 40, 20),))])
     assert canvas._buttons[0].isVisible() and not canvas._buttons[0].ignoresMouseEvents()
+
+
+def test_the_pointer_is_read_on_the_screen_from_its_top_left(canvas):
+    """The new overlay layout's criterion 16, on the Mac: the mouse's place, with y counted down from the main screen's top as
+    `GameWindow.screen` is. Only read: nothing here moves it."""
+    found = canvas.pointer()
+    location = AppKit.NSEvent.mouseLocation()
+    main_height = AppKit.NSScreen.screens()[0].frame().size.height
+    assert found is not None and all(isinstance(v, float) for v in found)
+    assert found == pytest.approx((location.x, main_height - location.y), abs=50)  # the real mouse may move between the two reads

@@ -9,7 +9,7 @@ import pytest
 import leafpeek
 from fakes import FakeGame, fake_platform
 from leafpeek.overlay import Box, Button, Overlay, Text
-from leafpeek.platform.base import Canvas
+from leafpeek.platform.base import Canvas, Size
 from test_engine import record
 
 
@@ -276,3 +276,38 @@ def test_a_plugin_s_shapes_keep_the_protocol_s_fields_only():
     for shape in ({"shape": "box", "x": 1, "y": 2, "width": 3, "height": 4, "dash": 3}, {"shape": "line", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "opacity": 0.5}):
         with pytest.raises(host.Wrong, match=f"^shape 1, {shape['shape']}: a field LeafPeek does not know$"):
             host.Drawing.of({"shapes": [shape], "panel": []})
+
+
+class Pointing(Remembering):
+    """A canvas whose mouse is at a screen point the test sets."""
+
+    point = None
+
+    def pointer(self):
+        return self.point
+
+
+def test_the_pointer_is_mapped_into_the_picture_and_none_without_a_window():
+    """The new overlay layout's criterion 16: the screen point less the drawing area's corner, over the canvas's scale."""
+    canvas, game = Pointing(), FakeGame()
+    sizes = iter([None, (16, 12)])  # the game's own picture, then one shared at half its size (scale 2)
+    overlay = Overlay(list, platform=replace(fake_platform(game), overlay=lambda: canvas), picture=lambda: next(sizes))
+    canvas.point = (500.0, 500.0)
+    assert overlay.pointer() is None  # no window found yet
+    overlay.step(0)
+    area = canvas.shown[0].screen
+    canvas.point = (area.x + 10, area.y + 6)
+    assert overlay.pointer() == (10, 6)
+    overlay.step(1)
+    assert canvas.shown[0].drawing == Size(16, 12) and overlay.pointer() == (5, 3)
+    canvas.point = None
+    assert overlay.pointer() is None
+    game.present = False
+    overlay._window, overlay._search_at = None, 0
+    overlay.step(10)
+    canvas.point = (1, 1)
+    assert overlay.pointer() is None
+
+
+def test_a_canvas_that_does_not_read_the_pointer_gives_none():
+    assert Remembering().pointer() is None

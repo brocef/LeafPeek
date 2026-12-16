@@ -355,6 +355,15 @@ class MacCanvas(Canvas):
             self._measures[key] = width
         return width / scale
 
+    def pointer(self) -> tuple[float, float] | None:
+        """The mouse pointer's place on the screen in points, from the main screen's top-left as `GameWindow.screen` is. It only
+        reads where the pointer is (NSEvent's class method): nothing is sent, and the pointer is never moved."""
+        screens = AppKit.NSScreen.screens()
+        if not screens:
+            return None
+        location = AppKit.NSEvent.mouseLocation()  # y counted upwards from the bottom of the main screen
+        return float(location.x), float(screens[0].frame().size.height - location.y)
+
     def show(self, window: GameWindow, shapes) -> None:
         info = windows.window_info(window.id)
         if info is None or not info.get("kCGWindowIsOnscreen"):  # closed, minimised, or on another desktop

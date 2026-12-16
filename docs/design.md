@@ -107,7 +107,11 @@ them is rejected.
 **Ordinary things the framework does for itself, which are allowed:** drawing its own and programs' windows
 (including see-through overlays on top of the game); listening for the user's own global hotkeys (listening only,
 never sending); writing its own settings, logs and recordings; running AI models or other analysis on the user's
-own machine; and talking to other programs through its own interfaces (sections 5.5 and 12).
+own machine; and talking to other programs through its own interfaces (sections 5.5 and 12). Reading where the mouse
+pointer is on the screen is allowed too, so that the overlay can show a faint card clearly while the mouse is over it
+(decided 2026-12-15, the new overlay layout): it only reads the pointer's place (`NSEvent.mouseLocation` on the Mac,
+`GetCursorPos` on Windows). The pointer is never moved, nothing is sent to the game or any window, and the game is not
+touched.
 
 **Sending pictures and results elsewhere.** Pictures of the game, and the values read from them, may travel
 between LeafPeek's own parts (capture agent, engine, plugins) over a network, but **only to addresses that the
