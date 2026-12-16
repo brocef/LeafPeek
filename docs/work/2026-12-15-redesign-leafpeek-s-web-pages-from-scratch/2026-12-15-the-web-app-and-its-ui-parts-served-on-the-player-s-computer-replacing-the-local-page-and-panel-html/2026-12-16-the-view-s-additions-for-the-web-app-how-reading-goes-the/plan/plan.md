@@ -177,7 +177,7 @@ with the bundled plugins.
   - `UNDERSTOOD = "Not a message LeafPeek understands."` at module level.
   - A method `_message()` that answers the parsed body, or a sentinel `_UNREADABLE` (not `None`, since `null` is valid
     JSON). It refuses, without reading, a missing `Content-Length` or one that is not `str.isascii()` and `str.isdigit()`
-    (so below 0 is refused); otherwise reads `min(int(length), 10_000)` bytes and `json.loads` them, catching
+    (so below 0 is refused), or one above 10,000 (implement round 2); otherwise reads `int(length)` bytes and `json.loads` them, catching
     `ValueError` (which covers `JSONDecodeError` and `UnicodeDecodeError`) and `RecursionError`.
   - `do_POST`: the `Host` and `Origin` checks stay first and unchanged. Then `_message()`; `_UNREADABLE` answers 400 with
     `UNDERSTOOD`. Then `host.send(message)`: a `ValueError` answers 400 with `str(error)` (Decision 8); a `TypeError`

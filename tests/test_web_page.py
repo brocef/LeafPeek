@@ -110,11 +110,9 @@ def test_a_body_that_is_not_a_message_is_answered_with_one_sentence(page, body):
     assert (status, kind, text) == (400, "text/plain; charset=utf-8", web_page.UNDERSTOOD.encode()) and b"Expecting" not in text
 
 
-@pytest.mark.parametrize("length", [None, "abc", "-1", "+5", "5 "])
-def test_a_length_that_is_not_plain_digits_is_answered_at_once_without_reading(page, length):
-    """The client keeps its connection open and sends no body: the answer must not wait for one. `int()` would take "+5" and
-    "5 " (and digits of other scripts, which cannot arrive here: headers are read as Latin-1), so the server does not use it alone."""
-    port = page[1]
+def answer_without_a_body(port, length):
+    """The answer to `/send` with this `Content-Length` (none for None) and no body, the connection held open: a server that
+    waited for the body would never answer, and the 2-second time limit fails the test."""
     lines = ["POST /send HTTP/1.1", f"Host: 127.0.0.1:{port}", f"Origin: http://127.0.0.1:{port}"]
     if length is not None:
         lines.append(f"Content-Length: {length}")
@@ -125,7 +123,28 @@ def test_a_length_that_is_not_plain_digits_is_answered_at_once_without_reading(p
             part = connection.recv(4096)  # a socket.timeout after 2 seconds fails the test
             assert part, f"the server closed the connection having sent {answer!r}"
             answer += part
+    return answer
+
+
+@pytest.mark.parametrize("length", [None, "abc", "-1", "+5", "5 "])
+def test_a_length_that_is_not_plain_digits_is_answered_at_once_without_reading(page, length):
+    """The client keeps its connection open and sends no body: the answer must not wait for one. `int()` would take "+5" and
+    "5 " (and digits of other scripts, which cannot arrive here: headers are read as Latin-1), so the server does not use it alone."""
+    answer = answer_without_a_body(page[1], length)
     assert answer.startswith(b"HTTP/1.0 400") or answer.startswith(b"HTTP/1.1 400")
+
+
+@pytest.mark.parametrize("length", ["10001", "99999999999999999999"])
+def test_a_length_above_ten_thousand_is_refused_without_reading(page, length):
+    """Review round 1, finding 1: such a body was read only to 10,000 bytes, so a message padded with spaces past the limit was
+    carried out. Nothing is read, so the answer comes with no body sent."""
+    answer = answer_without_a_body(page[1], length)
+    assert answer.startswith(b"HTTP/1.0 400") or answer.startswith(b"HTTP/1.1 400")
+
+
+def test_a_message_of_exactly_ten_thousand_bytes_is_still_taken(page):
+    body = json.dumps({"type": "turn", "plugin": "debugger", "on": False}).encode()
+    assert post(page[1], body.ljust(10_000))[0] == 204
 
 
 def test_a_message_the_host_takes_and_the_page_itself_are_unchanged(page):

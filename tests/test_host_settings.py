@@ -189,6 +189,15 @@ def test_a_core_file_nested_too_deep_or_holding_itself_does_not_stop_the_host(tm
     assert f"settings/core.yaml cannot be read: it has a value that cannot be read ({why}); using the defaults" in host.view()["notice"]
     assert host.view()["settings"]["text_size"] == 1.0
 
+def test_a_font_set_the_engine_does_not_take_is_refused_naming_the_choices(tmp_path):
+    """Review round 1, finding 2: the view offers `font_set`'s choices, so a display's message must keep to them."""
+    host = make(tmp_path)  # not started: send checks a value before it queues anything
+    with pytest.raises(ValueError) as refused:
+        host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "bogus"})
+    assert str(refused.value) == "core's font_set must be auto, crossover or windows, not 'bogus'"
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
+
+
 def test_a_number_too_large_for_a_float_from_a_display_is_refused(tmp_path):
     host = make(tmp_path, "settings")  # not started: send checks a value before it queues anything
     with pytest.raises(ValueError):

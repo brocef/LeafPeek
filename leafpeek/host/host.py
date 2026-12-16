@@ -283,6 +283,8 @@ class Host:
             raise ValueError(f"{owner} has no setting {name!r} here")
         if "value" not in message or not setting.fit(message["value"])[0]:
             raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
+        if (owner, name) == (CORE, "font_set") and message["value"] not in CHOICES:  # the choices the view offers (`_declarations`)
+            raise ValueError(f"{owner}'s {name} must be {', '.join(CHOICES[:-1])} or {CHOICES[-1]}, not {message['value']!r}")
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""

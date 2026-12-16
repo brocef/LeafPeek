@@ -66,6 +66,7 @@ update();
 
 
 UNDERSTOOD = "Not a message LeafPeek understands."  # `/send`'s answer to a body it cannot read; never Python's own error text
+LONGEST_BODY = 10_000  # bytes; `/send` refuses a longer body unread
 _UNREADABLE = object()  # what `_message` answers for such a body (not None, since `null` is a message JSON can hold)
 
 
@@ -123,13 +124,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _message(self) -> object:
         """The body as JSON, or `_UNREADABLE`. A length that is not plain digits (missing, below 0, or a form only `int()` takes,
-        such as "+5") is refused without reading anything, so that no read waits for a body that will not come. At most 10,000
-        bytes are read."""
+        such as "+5") is refused without reading anything, so that no read waits for a body that will not come. So is a length
+        above `LONGEST_BODY`: reading only its start would carry out a message padded past the limit."""
         length = self.headers.get("Content-Length")
-        if length is None or not (length.isascii() and length.isdigit()):
+        if length is None or not (length.isascii() and length.isdigit()) or int(length) > LONGEST_BODY:
             return _UNREADABLE
         try:
-            return json.loads(self.rfile.read(min(int(length), 10_000)))
+            return json.loads(self.rfile.read(int(length)))
         except (ValueError, RecursionError):  # ValueError covers JSON that is not JSON, and bytes that are not UTF-8
             return _UNREADABLE
 

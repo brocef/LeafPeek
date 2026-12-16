@@ -173,7 +173,8 @@ stay first.
 
 - Reading the body and calling the host are two separate steps, so a decoding error is never reported as the host's reason,
   and the host's reason is never replaced by the general sentence.
-- A `Content-Length` above 10,000 still reads only the first 10,000 bytes, as today.
+- A `Content-Length` above 10,000 is refused without reading anything, like the lengths above (changed in implement round 2,
+  from review round 1: reading only the first 10,000 bytes, as before, carried out a message padded past the limit).
 - Python's own error text (`JSONDecodeError`'s "Expecting value: line 1 column 1") is never sent.
 - `Host.send` raises only `ValueError` for a refusal (checked: every path in `host.py:233-262` guards its types before
   using them), so the reason is always the host's own sentence, such as "core's capture_delay must be a whole number from 0

@@ -49,7 +49,7 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   other request: `{"core": [...], <each plugin's name>: [...]}`, in the order of `plugins`. Each setting is `{"name",
   "type", "default", "description", "minimum", "maximum", "restart"}`, in the order its file lists them; `type` is
   `boolean`, `integer`, `number` or `text`, and `minimum` and `maximum` are `null` when it has none. The core's `font_set`
-  alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes. A plugin's list begins with
+  alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes; `send()` refuses any other. A plugin's list begins with
   `started` and `shown`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
   it. Whole-number limits may be beyond what JavaScript holds exactly (2^53); read them leniently.
 - A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
@@ -145,7 +145,7 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 LeafPeek's own page posts each message to `/send` as JSON. It answers `204` when the host takes it, and otherwise `400`
 with plain text (`text/plain; charset=utf-8`): the host's own reason when `send()` refused it ("core's capture_delay must
 be a whole number from 0 to 30, not 99"), or "Not a message LeafPeek understands." when the body is not JSON, not UTF-8,
-or has no `Content-Length` of plain digits. Only the first 10,000 bytes of a body are read.
+or has no `Content-Length` of plain digits, or one above 10,000; such a body is not read at all.
 
 ## A host in a process of its own
 
