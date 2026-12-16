@@ -10,7 +10,7 @@ still learns in play is which **picture** is which item, because the inventory s
 - a shop shows the name beside the picture;
 - a description shows the name above the same picture at double size, so pointing at an unknown item once is enough.
 
-A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because every scroll of one tier shares one picture.
+A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and in the inventory neither are their own colours (the Maplemas Ham's plate), as long as each side of the frame is still at least half frame, black or shadow, the pointer's hand is not found there, and fewer than 20 pixels of the hand's colours are on the slot and its frame; and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because every scroll of one tier shares one picture.
 The pictures are kept in `~/LeafPeekData/items/`.
 
 A name seen in gain messages, shops or descriptions that the tables lack is recorded there too (`seen.json`), each one once. A shortened name and the whole one count as one item.
