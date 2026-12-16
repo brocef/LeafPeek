@@ -236,6 +236,50 @@ def _equipment(area: np.ndarray) -> tuple[Equipment, int] | None:
     return Equipment(found["Type"], found.get("Attack Speed"), tuple(zip(REQUIREMENTS, requirements)), jobs, stats, found["Remaining Enhancements"]), top
 
 
+@dataclass(frozen=True)
+class ValueLine:
+    """One stat line of an equipment description, for learning the bold12 letters (`leafpeek description-font --letters
+    bold12`): its label, its value's exact-white ink (`HEIGHT` rows, from the value's first column to its last), and what
+    follows the value. A changed stat shows "(base", the change in MORE or LESS ink, and ")"; `base` and `change` are what of
+    them read (None for a part that did not), and `changed` says whether anything follows the value at all."""
+
+    label: str  # without its ":"; "" when it does not read
+    ink: np.ndarray
+    changed: bool
+    base: int | None = None
+    change: int | None = None
+
+
+def value_lines(area: np.ndarray) -> list[ValueLine] | None:
+    """The stat lines of the equipment description whose box begins at the area's top left (as `_equipment` reads it), each
+    with its value's ink; None when there is no white line or the box is narrower than an equipment description."""
+    white = _is(area[LINE.start:LINE.stop, :WIDTH], WHITE).all(axis=1)
+    if area.shape[1] < WIDTH or not white.any():
+        return None
+    top = LINE.start + int(np.argmax(white)) + STATS
+    found = []
+    while top + HEIGHT <= area.shape[0] and _is(area[top + MARK[0], MARK[1]:MARK[2]], CAN).all():
+        part = area[top:top + HEIGHT, 8:WIDTH]
+        top += PITCH
+        ink = _is(part, WHITE)
+        filled = np.flatnonzero(ink.any(axis=0))
+        if not len(filled):
+            continue
+        cream, more, less = _is(part, CREAM), _is(part, MORE), _is(part, LESS)
+        label = _plain(cream[:, :filled[0]])
+        label = label[:-1] if label.endswith(":") else ""
+        after = cream[:, filled[-1] + 1:].any() or more.any() or less.any()
+        base = change = None
+        moved = np.flatnonzero((more | less).any(axis=0))
+        if after and len(moved):
+            read_base = re.fullmatch(r"\((\d+)", _plain(cream[:, filled[-1] + 1:moved[0]]))
+            read_change = re.fullmatch(r"\+\d+|-\d+", _plain(less) or "".join(_all(11, more[:8])))
+            if read_base and read_change and _plain(cream[:, moved[-1] + 1:]) == ")":
+                base, change = int(read_base[1]), int(read_change[0])
+        found.append(ValueLine(label, ink[:, filled[0]:filled[-1] + 1], bool(after), base, change))
+    return found
+
+
 @cache
 def _packed_colours() -> tuple[int, int, int]:
     """WHITE, CAN and CANNOT as `_packed` gives them: one number per pixel."""

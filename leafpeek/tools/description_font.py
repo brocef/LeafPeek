@@ -39,12 +39,13 @@ from pathlib import Path
 
 import numpy as np
 
+from leafpeek import extend
 from leafpeek.builtin import descriptions, inventory, player_shop, shop
-from leafpeek.builtin.descriptions import candidates
-from leafpeek.engine.analysis import ReadArea, analyse
+from leafpeek.builtin.descriptions import ValueLine, candidates
+from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
 from leafpeek.engine.glyphs import SHARED, Font, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import data, pictures
-from leafpeek.tables import items
+from leafpeek.tables import equipment, items
 from leafpeek.tools import letter_groups
 from leafpeek.tools.letter_groups import EmptyWord  # noqa: F401 (what `_fits` raises for a name with an empty word)
 from leafpeek.tools.minimap_font import frames
@@ -56,14 +57,20 @@ FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 SPACES = range(1, 16)  # the widths of the space the solver tries; one of 0 would not move the pen, and reading would go round forever
 DEFAULT_SPACE = 4  # the Mac's, taken when the pictures do not settle the space's width
+SPACE = {14: DEFAULT_SPACE, 12: 3}  # the Mac's space of each size of bold letters (`descriptions._bold`)
+HEIGHTS = {14: descriptions.NAME_HEIGHT, 12: descriptions.HEIGHT}  # the rows of each size's letters
 MOST_GROUPINGS = 2  # a line is taken only with exactly one; looking further is not needed
 
 
 @dataclass(frozen=True)
 class Line:
-    ink: np.ndarray  # the name line's exact-white ink, `descriptions.NAME_HEIGHT` rows
-    candidates: tuple[str, ...]  # the names it can show
+    ink: np.ndarray  # the line's exact-white ink: a name line's (`descriptions.NAME_HEIGHT` rows) or a stat value's (bold12, `HEIGHT`)
+    candidates: tuple[str, ...]  # the texts it can show
     label: str  # where it came from, for the report
+    # bold12 only: whether the candidates came from the equipment and item tables (a Type, or an unchanged stat's standard)
+    # rather than from the line's own ink, and the IDs of the item the description names
+    table: bool = False
+    item: tuple[int, ...] = ()
 
 
 class Clash(Exception):
@@ -115,14 +122,20 @@ def _fits(ink: np.ndarray, text: str, known: Mapping[str, np.ndarray], pairs: bo
     return found
 
 
-def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False) -> tuple[str, list[list[Placed]]] | str:
-    """The name the line shows and how its letters lie, or why it cannot be taken (yet). With `pairs`, when no candidate fits
-    with single letters, two letters of a word may touch: a line single letters fit is settled the same either way."""
-    names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
-    if not names:
-        return "not in the table"
-    # the line shows "(M)" or "(F)" after the name of equipment only one gender can wear, though the row does not
-    names = list(dict.fromkeys(form for name in names for form in descriptions.shown_forms(name)))
+def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False, size: int = 14) -> tuple[str, list[list[Placed]]] | str:
+    """The text the line shows and how its letters lie, or why it cannot be taken (yet). With `pairs`, when no candidate fits
+    with single letters, two letters of a word may touch: a line single letters fit is settled the same either way. A name
+    line's (bold14) candidates are checked against the item table; a stat value's (bold12) are its labels, as given."""
+    if size == 12:
+        names = list(dict.fromkeys(line.candidates))
+        if not names:
+            return "no label"
+    else:
+        names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
+        if not names:
+            return "not in the table"
+        # the line shows "(M)" or "(F)" after the name of equipment only one gender can wear, though the row does not
+        names = list(dict.fromkeys(form for name in names for form in descriptions.shown_forms(name)))
     fits = {name: _fits(line.ink, name, known) for name in names}
     fitting = {name: found for name, found in fits.items() if found}
     if not fitting and pairs:
@@ -140,8 +153,9 @@ WITH_PAIRS_DISAGREES = "touching letters (taken with two letters as one entry, i
 
 
 def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None,
-          notes: list[str] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
-    """The letters the lines teach, as a bold14 letters file (with the space as a letter " "), and what became of each line
+          notes: list[str] | None = None, size: int = 14) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+    """The letters the lines teach, as a letters file of bold letters of this size (14, names; 12, stat values), with the space
+    as a letter " ", and what became of each line
     ("taken: NAME" or why not), in order. `letters` are inks known before; `notes`, when given, gets what the report should
     say about the spacing. Raises `Clash` when the lines disagree.
 
@@ -155,14 +169,14 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
     known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
     taken: Taken = {}
     why: dict[int, str] = {}
-    _rounds(lines, known, taken, why, pairs=False)
+    _rounds(lines, known, taken, why, pairs=False, size=size)
     said: list[str] = []
-    written, sides, space_settled = _written(lines, taken, known, said)
+    written, sides, space_settled = _written(lines, taken, known, said, size)
     if len(taken) < len(lines):
         known_more, taken_more, why_more, said_more = dict(known), dict(taken), dict(why), []
         try:
-            _rounds(lines, known_more, taken_more, why_more, pairs=True)
-            more, _, _ = _written(lines, taken_more, known_more, said_more)
+            _rounds(lines, known_more, taken_more, why_more, pairs=True, size=size)
+            more, _, _ = _written(lines, taken_more, known_more, said_more, size)
             changed = _changed(written, more, sides, space_settled)
             if changed:
                 raise Clash(f"it changes {', '.join(map(repr, changed))}")
@@ -178,35 +192,35 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
     return written, report
 
 
-def _rounds(lines: Sequence[Line], known: dict[str, np.ndarray], taken: Taken, why: dict[int, str], pairs: bool) -> None:
+def _rounds(lines: Sequence[Line], known: dict[str, np.ndarray], taken: Taken, why: dict[int, str], pairs: bool, size: int = 14) -> None:
     """Settles the lines not taken yet, and learns what the taken lines agree on, again until nothing more is taken or
     learned. Raises `Clash` when the lines disagree."""
     while True:
         before = (len(taken), len(known))
         for i, line in enumerate(lines):
             if i not in taken:
-                outcome = _settle(line, known, pairs)
+                outcome = _settle(line, known, pairs, size)
                 if isinstance(outcome, str):
                     why[i] = outcome
                 else:
                     taken[i] = outcome
                     why.pop(i, None)
-        known.update(_agreed(lines, taken, known))
+        known.update(_agreed(lines, taken, known, size))
         if (len(taken), len(known)) == before:
             break
 
 
 def _written(lines: Sequence[Line], taken: Taken, known: Mapping[str, np.ndarray],
-             notes: list[str]) -> tuple[dict[str, dict], list[set[tuple[str, str]]], bool]:
+             notes: list[str], size: int = 14) -> tuple[dict[str, dict], list[set[tuple[str, str]]], bool]:
     """The letters file of what was learned, with the spacing solved from the taken lines' gaps; the groups of sides
     (("before", c) or ("after", c)) that the gaps link; and whether a word gap settled the space's width. Raises `Clash`."""
     observed, spaces = _gaps(lines, taken, known)
     said = len(notes)
-    befores, afters, width = spacing(observed, spaces, notes)
+    befores, afters, width = spacing(observed, spaces, notes, SPACE[size])
     written = {c: {"rows": ["".join("#" if p else "." for p in row) for row in ink], "before": befores.get(c, 0),
                    "after": afters.get(c, 0)} for c, ink in sorted(known.items())}
     if written:
-        written[" "] = {"rows": [""] * descriptions.NAME_HEIGHT, "before": 0, "after": width}
+        written[" "] = {"rows": [""] * HEIGHTS[size], "before": 0, "after": width}
     return written, _linked([*observed, *spaces]), len(notes) == said and bool(spaces)
 
 
@@ -244,10 +258,14 @@ def _with_pair(grouping: list[list[Placed]]) -> bool:
     return any(len(c) == 2 for word in grouping for c, _, _ in word)
 
 
-def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """The letters the taken lines agree on: the ink of each letter that lines of two different names show (or that was known).
+def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed]]]], known: Mapping[str, np.ndarray],
+            size: int = 14) -> dict[str, np.ndarray]:
+    """The letters the taken lines agree on: the ink of each letter that lines of two different texts show (or that was known).
+    Stat values (bold12) also agree on a letter when descriptions of two different items show it in the same text, and that
+    text came from the tables, not from the line's ink (`Line.table`): the two items vouch for the label each on its own.
     Raises `Clash` when lines show two inks for one letter."""
     shown: dict[str, dict[bytes, tuple[np.ndarray, set[str], list[str]]]] = defaultdict(dict)
+    vouched: dict[tuple[str, bytes], dict[str, set[tuple[int, ...]]]] = defaultdict(lambda: defaultdict(set))
     for i, (name, grouping) in taken.items():
         for c, a, b in (one for word in grouping for one in word):
             ink = lines[i].ink[:, a:b]
@@ -256,6 +274,8 @@ def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Plac
             entry[1].add(name)
             if lines[i].label not in entry[2]:
                 entry[2].append(lines[i].label)
+            if size == 12 and lines[i].table and lines[i].item:
+                vouched[c, key][name].add(lines[i].item)
     agreed = {}
     for c, inks in shown.items():
         if c in known:
@@ -267,8 +287,8 @@ def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Plac
             continue
         if len(inks) > 1:
             raise Clash(f"the letter {c!r} has {len(inks)} inks: " + "; ".join(", ".join(entry[2]) for entry in inks.values()))
-        ink, names, _ = next(iter(inks.values()))
-        if len(names) >= 2:
+        (key, (ink, names, _)), = inks.items()
+        if len(names) >= 2 or any(len(items_shown) >= 2 for items_shown in vouched.get((c, key), {}).values()):
             agreed[c] = ink
     # A grouping never gives a new letter a known pair's ink, nor a new pair a known letter's; a pair and a letter agreed in
     # the same round are both new to it, so they are compared here
@@ -308,20 +328,20 @@ def _gaps(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Placed
 
 
 def spacing(observed: Mapping[tuple[str, str], Iterable[int]], spaces: Mapping[tuple[str, str], Iterable[int]],
-            notes: list[str] | None = None) -> tuple[dict[str, int], dict[str, int], int]:
+            notes: list[str] | None = None, default: int = DEFAULT_SPACE) -> tuple[dict[str, int], dict[str, int], int]:
     """Each letter's `before` and `after`, and the space's width, that give every gap seen: `after[a] + before[b]` between
     neighbours a and b, and `after[a] + space + before[b]` across a space. The gaps fix only sums, so each group of letters they
     link has one free offset; it is chosen so that the group's smallest `before` is 0 (the reader needs none below -1). When
-    no word gap settles the space's width, `DEFAULT_SPACE` is taken, and `notes` (when given) says so. Raises `Clash` when no
+    no word gap settles the space's width, `default` (the Mac's) is taken, and `notes` (when given) says so. Raises `Clash` when no
     spacing gives every gap."""
     edges = [(a, b, single(gaps), False) for (a, b), gaps in observed.items()] + \
             [(a, b, single(gaps), True) for (a, b), gaps in spaces.items()]
     solutions = {width: solved for width in SPACES if (solved := _solve(edges, width)) is not None}
     if not solutions:
         raise Clash("no spacing of the letters gives every gap seen")
-    width = next(iter(solutions)) if len(solutions) == 1 else DEFAULT_SPACE if DEFAULT_SPACE in solutions else min(solutions)
+    width = next(iter(solutions)) if len(solutions) == 1 else default if default in solutions else min(solutions)
     if len(solutions) > 1 and notes is not None:
-        notes.append("the Mac's: no word gap settles it" if width == DEFAULT_SPACE else "the narrowest: no word gap settles it")
+        notes.append("the Mac's: no word gap settles it" if width == default else "the narrowest: no word gap settles it")
     befores, afters = solutions[width]
     return befores, afters, width
 
@@ -371,17 +391,23 @@ def ink_of(path: Path) -> np.ndarray | None:
     return None if picture is None else (picture == 255).all(axis=-1)
 
 
-def committed(font_set: str) -> list[Line]:
-    folder = FIXTURES / font_set / "bold14"
-    if not (folder / "names.json").exists():
+def committed(font_set: str, letters: str = "bold14") -> list[Line]:
+    """The committed lines of these letters: bold14's name lines (`names.json`, file to name), or bold12's stat values
+    (`lines.json`, file to its text, whether the text came from the tables, and the IDs of its item)."""
+    folder = FIXTURES / font_set / letters
+    about = folder / ("names.json" if letters == "bold14" else "lines.json")
+    if not about.exists():
         return []
-    names = json.loads((folder / "names.json").read_text(encoding="utf-8"))
+    entries = json.loads(about.read_text(encoding="utf-8"))
     found = []
-    for file, name in sorted(names.items()):
+    for file, entry in sorted(entries.items()):
         ink = ink_of(folder / file)
         if ink is None:
-            raise SystemExit(f"description-font: the committed name line {folder / file} cannot be read; nothing was written")
-        found.append(Line(ink, (name,), f"committed {file}"))
+            raise SystemExit(f"description-font: the committed line {folder / file} cannot be read; nothing was written")
+        if letters == "bold14":
+            found.append(Line(ink, (entry,), f"committed {file}"))
+        else:
+            found.append(Line(ink, (entry["text"],), f"committed {file}", entry["table"], tuple(entry["item"])))
     return found
 
 
@@ -489,10 +515,127 @@ def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tu
     return list(distinct.values()), said
 
 
+# The stat values' letters (bold12). A value labels itself from its own line and, when the description's name reads, from the
+# tables (the spec of the bold12 item, "Labels"). Every candidate has the form the game shows: a "+" before every stat's total.
+TYPE_OF_KIND = {kind: type for type, kind in equipment.TYPE_KINDS.items()}
+UNLABELLED = ("Remaining Enhancements", "Knockback Chance")  # neither the line nor the table says what they show
+
+
+def item_ids(name: str, gender: str | None) -> tuple[int, ...]:
+    """The IDs of every item of this name whose gender is the one the description shows ("F", "M" or none)."""
+    return tuple(sorted(i for item in items._index().by_name.get(name, ()) for i in item.ids if items.gender(i) == gender))
+
+
+def value_labels(name: str | None, gender: str | None, lines: Sequence[ValueLine]) -> list[tuple[tuple[str, ...], bool, str]]:
+    """For each stat line of a description: the texts its value can be, whether they came from the tables, and why there are
+    none ("" when there are). `name` is the description's name when it reads (without its gender mark), else None."""
+    ids = item_ids(name, gender) if name else ()
+    kinds = {i // 10000 for i in ids}
+    builds = {tuple(sorted(e.stats.items())): e for e in equipment.of(name) if e.gender == gender and e.kind in kinds} if name else {}
+    standard = dict(next(iter(builds.values())).stats) if len(builds) == 1 else None
+    found: list[tuple[tuple[str, ...], bool, str]] = []
+    for line in lines:
+        if line.label == "Type":
+            types = tuple(sorted({TYPE_OF_KIND[k] for k in kinds if k in TYPE_OF_KIND}))
+            why = "no Type: the name did not read" if not name else "no Type: none of the item's kinds has one"
+            found.append((types, True, "") if types else ((), False, why))
+        elif line.label == "Attack Speed":
+            found.append((tuple(sorted(descriptions.SPEEDS)), False, ""))
+        elif not line.label or line.label in UNLABELLED or line.label not in equipment.stat_names():
+            found.append(((), False, f"no label for {line.label or 'a label that did not read'}"))
+        elif line.changed:
+            if line.base is None or line.change is None:
+                found.append(((), False, "the base or the change did not read"))
+            elif name and standard is None:
+                found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
+            elif name and standard.get(line.label) != line.base:
+                found.append(((), False, f"base {line.base} is not the table's {standard.get(line.label)}"))
+            elif line.base + line.change < 0:
+                found.append(((), False, "a total below 0"))
+            else:
+                found.append(((f"+{line.base + line.change}",), False, ""))
+        elif not name:
+            found.append(((), False, "unchanged, and the name did not read"))
+        elif standard is None:
+            found.append(((), False, f"the table has {len(builds) or 'no'} builds of {name}"))
+        elif line.label not in standard:
+            found.append(((), False, f"the table's {name} has no {line.label}"))
+        else:
+            found.append(((f"+{standard[line.label]}",), True, ""))
+    return found
+
+
+def _pictures(source: str) -> list[Path]:
+    """A source's pictures: one picture, a folder of pictures (the debug pictures), or a recording's, task result's or report's
+    frames (or those of `NAME:FIRST-LAST`)."""
+    path = Path(source).expanduser()
+    if path.is_file():
+        return [path]
+    if path.is_dir() and not (path / "frames").is_dir():
+        return sorted(path.glob("*.png"))
+    return frames(source)
+
+
+def value_lines_of(pixels: np.ndarray, font_set: str, label: str, said: list[tuple[str, str]]) -> list[Line]:
+    """The stat value lines of every equipment description in one picture, each with its labels; what became of each box or line
+    that gives none is added to `said`. A box at the frame's edge is skipped: a line cut short could fit a wrong text."""
+    areas: dict[str, ReadArea] = {}
+    analyse(pixels, (descriptions.EXTENSION,), areas=areas, font_set=font_set)
+    if "descriptions" not in areas:
+        return []
+    area = areas["descriptions"]
+    picture = interface(pixels, area)
+    left, top = corner(area)
+    window = picture[top:top + area.height // area.scale, left:left + area.width // area.scale]
+    found = []
+    token = extend._FONT_SET.set(font_set)
+    try:
+        for x, y in sorted(descriptions._dot().places(window)):
+            x, y = left + x, top + y
+            one = picture[y - descriptions.DOT_AT[1]:, x - descriptions.DOT_AT[0]:]
+            lines = descriptions.value_lines(one)
+            if not lines:
+                continue
+            name = descriptions._name(one)
+            box = f"{label} at {x},{y} ({name[0] if name else 'name not read'})"
+            if descriptions._box_touches_edge(picture, x, y):
+                said.append((box, "the box is at the frame's edge"))
+                continue
+            for line, (texts, table, why) in zip(lines, value_labels(name[0] if name else None, name[2] if name else None, lines)):
+                where = f"{box} {line.label or '?'}"
+                if texts:
+                    found.append(Line(line.ink, texts, where, table, item_ids(name[0], name[2]) if table else ()))
+                else:
+                    said.append((where, why))
+    finally:
+        extend._FONT_SET.reset(token)
+    return found
+
+
+def value_lines_from(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tuple[str, str]]]:
+    """Every source's stat value lines, the committed ones first, each distinct line once; and what gave none, with why."""
+    said: list[tuple[str, str]] = []
+    found = committed(font_set, "bold12")
+    for source in sources:
+        for path in _pictures(source):
+            pixels = pictures.read(str(path))
+            if pixels is None:
+                said.append((f"{Path(source).name}/{path.stem}", "the picture cannot be read"))
+                continue
+            found += value_lines_of(pixels, font_set, f"{Path(source).name}/{path.stem}", said)
+    distinct: dict[tuple, Line] = {}
+    for line in found:
+        distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates, line.table, line.item), line)
+    return list(distinct.values()), list(dict.fromkeys(said))
+
+
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("sources", nargs="*", metavar="SOURCE",
                         help="a recording (by name or path, or RECORDING:FIRST-LAST), a task result's or report's folder, or a folder of"
                              " kept samples (samples/bold14 in the data folder); the committed name lines are always read too")
+    parser.add_argument("--letters", choices=("bold14", "bold12"), default="bold14",
+                        help="the names' letters (bold14, the default), or the stat values' (bold12), learned from the equipment"
+                             " descriptions in the sources: recordings, task results, reports, single pictures or folders of them")
     parser.add_argument("--dry-run", action="store_true", help="say what would be learned, and write nothing")
     parser.add_argument("--allow-fewer", action="store_true",
                         help="write even when letters the overlay has now would be lost (each run learns from nothing again)")
@@ -509,14 +652,16 @@ def _run(args: argparse.Namespace) -> int:
     if font_set == SHARED and not args.dry_run:
         raise SystemExit("description-font: the shared bold letters are not rewritten from pictures; give --font-set windows,"
                          " or --dry-run; nothing was written")
-    lines, said = lines_of(args.sources, font_set)
+    which = args.letters
+    size = int(which[4:])
+    lines, said = lines_of(args.sources, font_set) if size == 14 else value_lines_from(args.sources, font_set)
     notes: list[str] = []
     try:
-        letters, report = learn(lines, notes=notes)
+        letters, report = learn(lines, notes=notes, size=size)
     except Clash as clash:
         print(f"nothing was written: {clash}")
         return 1
-    before = set(overlaid("bold14", font_set)) - {" "} if font_set == SHARED or overlay_path("bold14", font_set).exists() else set()
+    before = set(overlaid(which, font_set)) - {" "} if font_set == SHARED or overlay_path(which, font_set).exists() else set()
     learned = sorted(set(letters) - {" "})
     lost = _shown(before - set(learned))
     singles = [c for c in learned if len(c) == 1]
@@ -531,14 +676,14 @@ def _run(args: argparse.Namespace) -> int:
         print("no line was taken; nothing was written")
         return 1
     if not learned:
-        print("lines were taken, but no letter was shown by two names; nothing was written")
+        print(f"lines were taken, but no letter was shown by two {'names' if size == 14 else 'texts'}; nothing was written")
         return 1
     if lost and not args.allow_fewer and font_set != SHARED:
         print(f"letters the overlay has would be lost ({lost}); give --allow-fewer to write anyway;"
               f" {'nothing would be written' if args.dry_run else 'nothing was written'}")
         return 0 if args.dry_run else 1
     if not args.dry_run:
-        print(f"wrote {write_letters('bold14', font_set, letters, left_out_missing=True)}")
+        print(f"wrote {write_letters(which, font_set, letters, left_out_missing=True)}")
     return 0
 
 
