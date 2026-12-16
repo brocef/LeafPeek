@@ -430,3 +430,164 @@ def test_without_the_overlay_a_failed_save_is_printed_once(without_overlay, monk
     assert run.play(overlay=False) == 0
     err = capsys.readouterr().err
     assert err.count("LeafPeek: could not save X") == 1 and "capture-1" not in err
+
+
+# The command: `--overlay`, `--port`, the hidden `--page`, and a port in use (the overlay opt-in item's step 3). Each run asks for
+# port 0, so that the system picks a free one; none uses 8770.
+
+def _command(*words):
+    from leafpeek.cli import build_parser
+
+    return build_parser().parse_args(["run", *words])
+
+
+def _ask(port, path, data=None, **headers):
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", data, headers), timeout=10) as answer:
+            return answer.status, answer.read()
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+
+
+def _port(printed):
+    import re
+
+    return int(re.search(r"http://127\.0\.0\.1:(\d+)", printed).group(1))
+
+
+def test_run_shows_the_page_and_its_buttons_work_without_the_overlay(without_overlay, capsys):
+    """Criteria 1, 2, 3 and 5 through the command."""
+    from test_host import buttons, until
+
+    seen = {}
+
+    def on_the_page():
+        printed = capsys.readouterr().out
+        seen["printed"] = printed
+        port = _port(printed)
+        own = f"http://127.0.0.1:{port}"
+
+        def tracker():
+            status, body = _ask(port, "/view")
+            assert status == 200
+            return next(p for p in json.loads(body)["plugins"] if p["name"] == "progression_tracker")
+
+        until(lambda: buttons(tracker()) == ["Start session"])
+        click = json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}).encode()
+        assert _ask(port, "/send", click, Origin=own)[0] == 204
+        until(lambda: buttons(tracker()) == ["Pause", "End"])
+
+    without_overlay.steps = [on_the_page]
+    assert run._run(_command("--port", "0")) == 0
+    first, address = seen["printed"].splitlines()[:2]
+    assert "Ctrl+C" in first and "Settings" not in first and "Shut down" not in first
+    assert address.startswith("The plugins are at http://127.0.0.1:")
+    assert without_overlay.calls == ["handle", "ignore"]
+
+
+def test_run_with_overlay_draws_it_first_serves_the_page_and_shuts_down_from_the_window(without_overlay, monkeypatch, capsys):
+    """Criterion 7."""
+    from test_settings_window_tools import last_button, press
+
+    order, real_start = [], run.Host.start
+    monkeypatch.setattr(run.Host, "start", lambda self: order.append("host") or real_start(self))
+
+    class Overlay:
+        def __init__(self, shapes):
+            order.append("overlay")
+            self.shapes = shapes
+
+        measure = staticmethod(estimate)
+
+        def pointer(self):
+            return None
+
+        def run(self, until):
+            assert _ask(_port(capsys.readouterr().out), "/view")[0] == 200
+            press(self.shapes(), "Settings")
+            last_button(self.shapes()).press()
+            last_button(self.shapes()).press()
+            assert until()
+
+    monkeypatch.setattr(run, "Overlay", Overlay)
+    assert run._run(_command("--overlay", "--port", "0")) == 0
+    assert order == ["overlay", "host"]
+
+
+def test_run_with_overlay_where_none_can_be_drawn_says_so_and_starts_nothing(without_overlay, monkeypatch, capsys):
+    """Criterion 8."""
+    from leafpeek.host import web_page
+
+    servers, starts, real_listen = [], [], web_page.listen
+    monkeypatch.setattr(web_page, "listen", lambda port: servers.append(real_listen(port)) or servers[-1])
+    monkeypatch.setattr(run.Host, "start", lambda self: starts.append(self))
+
+    class Overlay:
+        def __init__(self, shapes):
+            raise RuntimeError("drawing over the game is not supported on this system yet")
+
+    monkeypatch.setattr(run, "Overlay", Overlay)
+    assert run._run(_command("--overlay", "--port", "0")) == 1
+    assert "drawing over the game is not supported" in capsys.readouterr().err
+    assert not starts and servers[0].socket.fileno() == -1  # the page's port is given back
+
+
+@pytest.mark.parametrize("words, overlay", [(["--page"], False), (["--page", "--overlay"], True)])
+def test_page_is_still_accepted_and_changes_nothing(without_overlay, monkeypatch, words, overlay):
+    """Criterion 9."""
+    made = []
+
+    class Overlay:
+        def __init__(self, shapes):
+            made.append(1)
+
+        measure = staticmethod(estimate)
+
+        def pointer(self):
+            return None
+
+        def run(self, until):
+            pass
+
+    monkeypatch.setattr(run, "Overlay", Overlay)
+    args = _command(*words, "--port", "0")
+    assert args.overlay is overlay
+    assert run._run(args) == 0 and len(made) == overlay
+
+
+def test_run_s_help_lists_overlay_port_and_record_but_not_page(capsys):
+    """Criterion 9, the help."""
+    with pytest.raises(SystemExit):
+        _command("--help")
+    shown = capsys.readouterr().out
+    assert "--overlay" in shown and "--port" in shown and "--record" in shown and "--page" not in shown
+
+
+def test_run_s_port_is_the_page_s(without_overlay, monkeypatch):
+    """Criterion 10. The spy answers with a server on a port the system picks, so that 8771 is never bound."""
+    from leafpeek.host import web_page
+
+    asked, real_listen = [], web_page.listen
+    monkeypatch.setattr(web_page, "listen", lambda port: asked.append(port) or real_listen(0))
+    assert run._run(_command("--port", "8771")) == 0
+    assert asked == [8771]
+
+
+def test_a_port_in_use_is_one_line_and_starts_nothing(without_overlay, monkeypatch, capsys):
+    """Criterion 11."""
+    import socket
+
+    starts = []
+    monkeypatch.setattr(run.Host, "start", lambda self: starts.append(self))
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert run._run(_command("--port", str(port))) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
+    assert not starts and "Running with" not in printed.out

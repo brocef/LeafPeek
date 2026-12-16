@@ -1,4 +1,5 @@
-"""`leafpeek run`: reads the running game, runs the plugins, and shows on top of the game what they draw (design section 12.5)."""
+"""`leafpeek run`: reads the running game, runs the plugins, and shows them on a web page on this computer; with `--overlay`, also
+on top of the game (design section 12.5)."""
 
 from __future__ import annotations
 
@@ -25,8 +26,12 @@ from leafpeek.tools.following import add_font_set
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--overlay", action="store_true", help="also draw on top of the game what the plugins draw, with the Settings and Hide buttons")
+    parser.add_argument("--port", type=int, default=PAGE_PORT, help=f"the port of the plugins' page on this computer (default {PAGE_PORT})")
     parser.add_argument("--record", action="store_true", help="also record everything until it stops (about 300 MB a minute)")
-    parser.add_argument("--page", action="store_true", help=f"also show the plugins on a web page on this computer, http://127.0.0.1:{PAGE_PORT}")
+    # Before the page was always shown, --page asked for it. It is still accepted, so that older commands and notes keep working,
+    # and it changes nothing. It is left out of --help, where a flag that does nothing would only confuse.
+    parser.add_argument("--page", action="store_true", help=argparse.SUPPRESS)
     add_font_set(parser)
 
 
@@ -138,13 +143,26 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 
 
 def _run(args: argparse.Namespace) -> int:
-    if not args.page:
-        return play(args.record, font_set=args.font_set)
-    from leafpeek.host.web_page import serve
+    from leafpeek.host import web_page  # here, so that importing leafpeek.cli stays light (tests/test_cli_openblas.py)
+
+    try:
+        server = web_page.listen(args.port)  # first: a port in use stops LeafPeek before any plugin starts
+    except OSError as error:
+        print(f"LeafPeek cannot show its page on port {args.port}: {error.strerror or error}. Another program, perhaps another "
+              f"LeafPeek, is using it; start with --port and another number, for example --port {args.port + 1}.", file=sys.stderr)
+        return 1
+    serving: list[bool] = []
 
     def started(host: Host) -> None:
-        serve(host, PAGE_PORT)  # which says where
-    return play(args.record, started, args.font_set)
+        web_page.start(server, host)  # which says where
+        serving.append(True)
+    try:
+        return play(args.record, started, args.font_set, overlay=args.overlay)
+    finally:
+        if serving:  # shutdown waits for the server's loop, which never began if the host did not start
+            server.shutdown()
+        server.server_close()
 
 
-COMMAND = ("run", "Read the running game, and show on top of it what the plugins draw", _arguments, _run)
+COMMAND = ("run", "Read the running game, run the plugins and show them on a web page on this computer; --overlay also draws on top of the game",
+           _arguments, _run)
