@@ -1,0 +1,12 @@
+new:
+  - leafpeek.capabilities/tools/plugins-web-page
+changed:
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/tools/settings-window
+  - leafpeek.capabilities/tools/development-tasks
+  - leafpeek.capabilities/tools/development-reports
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
