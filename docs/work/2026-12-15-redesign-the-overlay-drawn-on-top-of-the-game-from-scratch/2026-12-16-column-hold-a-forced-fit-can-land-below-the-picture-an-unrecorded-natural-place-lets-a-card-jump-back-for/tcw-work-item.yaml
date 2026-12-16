@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: 'Column hold: a forced fit can land below the picture, an unrecorded natural
   place lets a card jump back for one picture, and a held column index can move'
-stage: request
+stage: qa
 priority: low
 parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
