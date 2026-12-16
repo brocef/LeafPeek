@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from leafpeek import platform
+from leafpeek import look, platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
 from leafpeek.host.quiet_server import QuietServer
 
@@ -65,6 +65,10 @@ class Share:
                     self._answer(403)
                 elif where.path == "/":
                     self._answer(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                elif where.path == "/look.css":
+                    # The page's colours and type. Read at each request, since the share promises never to need a restart when
+                    # LeafPeek changes; it needs no X-LeafPeek header, which guards only the pictures.
+                    self._answer(200, look.text("look.css").encode("utf-8"), "text/css; charset=utf-8")
                 elif where.path != "/latest":
                     self._answer(404)
                 elif self.headers.get("X-LeafPeek") != READER:

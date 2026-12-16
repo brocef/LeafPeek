@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 
+from leafpeek import look
 from leafpeek.engine import inputs
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
@@ -143,6 +144,9 @@ class Check(Results):
                     self._answer(403)
                 elif self.path.split("?")[0] == "/":  # the page is opened with ?seconds=
                     self._answer(200, PAGE.read_bytes(), "text/html")
+                elif self.path.split("?")[0] == "/look.css":
+                    # The page's colours and type, read at each request so that a change to the look shows without a restart.
+                    self._answer(200, look.text("look.css").encode("utf-8"), "text/css")
                 else:
                     self._answer(404)
 
