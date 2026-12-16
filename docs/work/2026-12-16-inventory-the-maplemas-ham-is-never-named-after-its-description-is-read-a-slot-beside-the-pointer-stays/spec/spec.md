@@ -79,7 +79,9 @@ no open description, and fail `_framed` while the hand finder finds no hand on t
 pictures fail `_framed`. For each, the smallest share of a frame side that is still frame colour, black or shadow was measured:
 
 - 20 have the hand finder's hand on the slot or its frame every time they are seen;
-- 37 have no hand found on them but are covered by something else, mostly another window over the inventory: their worst side is at most 0.34 frame;
+- 37 have no hand found on them but are covered by something else: their worst side is at most 0.34 frame. Two frames were
+  looked at by eye: in frame 571 a cash item's description covers the slots that the description reader did not find (so
+  `free` was true and only the frame check stopped learning); in frame 784 the game's Short Cut menu covers them;
 - one is the Maplemas Ham: its worst side is 0.78 frame (25 of 32).
 
 So the ham is the only item in the recordings that reaches over its frame in colour. The shop's learning uses the same
@@ -92,8 +94,9 @@ Windows: learning runs the same code on Windows pictures (`Learner.complete` ski
 
 1. An inventory item whose own coloured pixels reach over its slot's frame is learned from its description, like any other,
    once nothing covers it: the Maplemas Ham is named after its description has been read.
-2. Every cover that stops learning today still stops it: the hand finder's hand, the hand's colours in bulk, and another
-   window over the slot.
+2. Every cover that stops learning today still stops it: the hand finder's hand, the hand's colours in bulk, another
+   window over the slot, and a description the description reader does not find (as in frame 571 of
+   `auto-session-20261204-105026`).
 
 ## Non-goals
 

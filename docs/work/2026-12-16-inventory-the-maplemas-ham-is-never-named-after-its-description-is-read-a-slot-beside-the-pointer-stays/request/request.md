@@ -45,3 +45,17 @@ None of the inventory's other behaviour changes.
 - Never use the game's JPEG screenshots; crops come from these PNG reports (design section 10).
 - A committed crop shows no player's name.
 - Mac first; say whether the same fault would show on Windows.
+
+## Added 2026-12-16
+
+From the spec stage's findings, accepted by the orchestrator:
+
+- **Fault 3 was the orchestrator's mistake.** The last slot of the third report is read `empty: true`; the orchestrator's
+  script listed every slot without a name, empty ones included. Product change 3 is withdrawn.
+- **Fault 2 is LeafPeek working as designed.** The blue scroll ×2 is the picture every Lesser equipment scroll shares, which
+  learning leaves unnamed on purpose (docs/items.md). Product change 2 is withdrawn.
+- The third report also shows Greater-scroll pictures named "Blackbull's Deed to the Land", which is the existing item
+  `2026-12-14-learned-item-pictures-name-the-greater-scroll-s-picture-blackbull-s-deed-to-the-land-…`; the reports are
+  noted there.
+
+This item now covers fault 1 only: the Maplemas Ham, whose plate spills over its slot's border so learning never records it.
