@@ -135,7 +135,7 @@ def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path
     share.start()
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
     served = []
-    monkeypatch.setattr(browser_check, "ThreadingHTTPServer", lambda *a, **k: served.append(a))
+    monkeypatch.setattr(browser_check, "QuietServer", lambda *a, **k: served.append(a))
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     keep = threading.Event()
 
@@ -161,3 +161,59 @@ def test_the_check_says_when_no_share_is_running(capsys):
         port = one.getsockname()[1]
     assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1"]) == 1
     assert "leafpeek browser-share" in capsys.readouterr().out
+
+
+def test_a_second_check_on_the_same_port_is_refused(tmp_path):
+    """The port-checks item, criterion 6: on Windows SO_REUSEADDR would let a second check share the port without a word."""
+    first = browser_check.Check(tmp_path / "one", 0)
+    try:
+        with pytest.raises(OSError):
+            second = browser_check.Check(tmp_path / "two", first.server.server_port)
+            second.server.server_close()
+    finally:
+        first.server.server_close()
+
+
+@pytest.fixture
+def opened(monkeypatch, tmp_path):
+    """What the command asks the browser to open (nothing ever opens), with the data folder in tmp_path."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    found = []
+    monkeypatch.setattr(browser_check.webbrowser, "open", lambda url, *a, **k: found.append(url))
+    return found
+
+
+@pytest.mark.parametrize("port", ["70000", "65536", "-1"])
+def test_a_port_out_of_range_is_one_line_and_opens_nothing(opened, capsys, port):
+    """The port-checks item, criteria 1 and 3."""
+    assert browser_check.main([f"--port={port}"]) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and port in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not opened
+
+
+def test_a_port_in_use_is_one_line_and_opens_nothing(opened, capsys):
+    """The port-checks item, criteria 2 and 3."""
+    import socket
+
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert browser_check.main(["--port", str(port)]) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not opened
+
+
+def test_a_shared_check_ignores_the_port(capsys):
+    """The port-checks item, criterion 5: with --shared it opens no port, so --port is not checked."""
+    import socket
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        port = one.getsockname()[1]
+    assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1", "--port", "70000"]) == 1
+    printed = capsys.readouterr()
+    assert "leafpeek browser-share" in printed.out and "65535" not in printed.err and "Traceback" not in printed.err

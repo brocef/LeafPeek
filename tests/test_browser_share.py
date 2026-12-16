@@ -328,3 +328,97 @@ def test_the_share_stops_cleanly_when_asked_to_stop(tmp_path):
     finally:
         share.end_all()
         share.wait(10)
+
+
+def test_a_second_share_on_the_same_port_is_refused():
+    """The port-checks item, criterion 6: on Windows SO_REUSEADDR would let a second share take the port without a word."""
+    first = Share(port=0)
+    try:
+        with pytest.raises(OSError):
+            Share(port=first.server.server_port).server.server_close()
+    finally:
+        first.server.server_close()
+
+
+class _Stops:
+    """A stand-in for platform.stop_requests(), recording its calls."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def handle(self, on_stop):
+        self.calls.append("handle")
+
+    def ignore(self):
+        self.calls.append("ignore")
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """What browser-share starts: the browser it opens and its stop handler (neither real here)."""
+    calls = []
+    monkeypatch.setattr(browser_share.webbrowser, "open", lambda url, *a, **k: calls.append(("open", url)))
+    monkeypatch.setattr(browser_share.platform, "stop_requests", lambda: calls.append("stop_requests") or _Stops(calls))
+    return calls
+
+
+@pytest.mark.parametrize("port", [70000, 65536, -1])
+def test_a_port_out_of_range_is_one_line_and_starts_nothing(started, capsys, port):
+    """The port-checks item, criteria 1 and 3."""
+    import argparse
+
+    assert browser_share._run(argparse.Namespace(port=port)) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not started
+
+
+def test_a_port_in_use_is_one_line_and_starts_nothing(started, capsys):
+    """The port-checks item, criteria 2 and 3."""
+    import argparse
+
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert browser_share._run(argparse.Namespace(port=port)) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not started
+
+
+def _app_untouched(data_folder):
+    return not data_folder.exists() or not any(data_folder.iterdir())
+
+
+@pytest.mark.parametrize("port", [70000, 65536, -1])
+def test_the_app_s_port_out_of_range_is_one_line_and_starts_nothing(data_folder, monkeypatch, capsys, port):
+    """The port-checks item, criteria 1 and 3: no host starts, and nothing is written in the data folder."""
+    import argparse
+
+    starts = []
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: starts.append(self))
+    assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not starts and _app_untouched(data_folder)
+
+
+def test_the_app_s_port_in_use_is_one_line_and_starts_nothing(data_folder, monkeypatch, capsys):
+    """The port-checks item, criteria 2 and 3."""
+    import argparse
+
+    starts = []
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: starts.append(self))
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not starts and _app_untouched(data_folder)

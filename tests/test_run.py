@@ -593,6 +593,25 @@ def test_a_port_in_use_is_one_line_and_starts_nothing(without_overlay, monkeypat
     assert not starts and "Running with" not in printed.out
 
 
+def test_a_port_in_use_at_65535_suggests_a_port_that_exists(without_overlay, monkeypatch, capsys):
+    """The port-checks item, criterion 4: the next port up from 65535 does not exist, so the one below is suggested."""
+    import errno
+
+    from leafpeek.host import web_page
+
+    def refused(port):
+        raise OSError(errno.EADDRINUSE, "Address already in use")
+
+    starts = []
+    monkeypatch.setattr(run.Host, "start", lambda self: starts.append(self))
+    monkeypatch.setattr(web_page, "listen", refused)
+    assert run._run(_command("--port", "65535")) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and "--port 65534" in lines[0] and "65536" not in lines[0]
+    assert not starts
+
+
 @pytest.mark.parametrize("port", ["70000", "65536", "-1"])
 def test_a_port_out_of_range_is_one_line_and_starts_nothing(without_overlay, monkeypatch, capsys, port):
     """Review round 1, finding E: a port no system can use is said in one line, as a port in use is, not as a traceback."""

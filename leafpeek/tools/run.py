@@ -22,6 +22,7 @@ from leafpeek.host.host import Host
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
+from leafpeek.tools import ports
 from leafpeek.tools.following import add_font_set
 
 
@@ -145,15 +146,15 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 def _run(args: argparse.Namespace) -> int:
     from leafpeek.host import web_page  # here, so that importing leafpeek.cli stays light (tests/test_cli_openblas.py)
 
-    if not 0 <= args.port <= 65535:  # binding such a port raises OverflowError, not OSError: said here in one line instead
-        print(f"LeafPeek cannot show its page on port {args.port}: a port is a number from 0 to 65535; start with --port and "
-              f"another number, for example --port {PAGE_PORT}.", file=sys.stderr)
+    what = "LeafPeek cannot show its page"
+    refused = ports.out_of_range(args.port, what, PAGE_PORT)
+    if refused:  # binding such a port raises OverflowError, not OSError: said here in one line instead
+        print(refused, file=sys.stderr)
         return 1
     try:
         server = web_page.listen(args.port)  # first: a port in use stops LeafPeek before any plugin starts
     except OSError as error:
-        print(f"LeafPeek cannot show its page on port {args.port}: {error.strerror or error}. Another program, perhaps another "
-              f"LeafPeek, is using it; start with --port and another number, for example --port {args.port + 1}.", file=sys.stderr)
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
         return 1
     serving: list[bool] = []
 

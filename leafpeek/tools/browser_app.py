@@ -8,13 +8,15 @@ they and the host write goes to `<data folder>/browser-app`, so the records of `
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 from pathlib import Path
 
 from leafpeek import platform
 from leafpeek.frames import data
 from leafpeek.host.host import Host
-from leafpeek.host.web_page import serve
+from leafpeek.host import web_page
+from leafpeek.tools import ports
 from leafpeek.tools.browser_share import PORT, SharedInput
 
 
@@ -30,23 +32,38 @@ def host_for(data_folder: Path, leafpeek_folder: Path, share: str) -> Host:
 
 
 def _run(args: argparse.Namespace) -> int:
-    host = host_for(data.data_folder(), data.leafpeek_folder(), args.share)
-    asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
-    stops = platform.stop_requests()
-    stops.handle(lambda: asked.append(True))  # every way the system asks it to stop lets the plugins save, as host-process does
-    host.start()
-    server = None
+    what = "browser-app cannot show the plugins' page"
+    refused = ports.out_of_range(args.port, what, 8770)
+    if refused:  # binding such a port raises OverflowError, not OSError
+        print(refused, file=sys.stderr)
+        return 1
     try:
-        server = serve(host, args.port)
+        server = web_page.listen(args.port)  # first: a port in use stops it before the plugins start or anything is written
+    except OSError as error:
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
+        return 1
+    serving = False
+    host = stops = None  # the host is set once it has started, so that a host that never started is not stopped
+    try:
+        made = host_for(data.data_folder(), data.leafpeek_folder(), args.share)
+        asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
+        stops = platform.stop_requests()
+        stops.handle(lambda: asked.append(True))  # every way the system asks it to stop lets the plugins save, as host-process does
+        made.start()
+        host = made
+        web_page.start(server, host)  # which says where
+        serving = True
         print(f"Reading the game from leafpeek browser-share at {args.share}. Ctrl+C stops; start it again at any time.", flush=True)
         while not asked:
             time.sleep(0.5)
     finally:
-        if server is not None:
+        if serving:  # shutdown waits for the server's loop, which never began if the host did not start
             server.shutdown()
-            server.server_close()
-        host.stop()
-        stops.ignore()  # nothing is left to save
+        server.server_close()
+        if host is not None:
+            host.stop()
+        if stops is not None:
+            stops.ignore()  # nothing is left to save
     return 0
 
 
