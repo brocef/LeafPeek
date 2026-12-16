@@ -1869,3 +1869,68 @@ def test_a_narrow_card_s_foot_leaves_out_its_place_rather_than_crowd_up_and_down
     """Implement finding: at a card's least width the foot has room for "Fewer ▴", Up and Down but hardly a letter between."""
     shapes = scrolled(card(rows(40)), 0)[0]
     assert "Up" in texts(shapes) and "Down" in texts(shapes) and not [t for t in texts(shapes) if t.startswith("Lines") or t == "…"]
+
+
+def _scrolling_screen(count=40):
+    """A screen with one card of `count` rows whose "N more" is open, past the 3 s its height is held."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("Forty", [[(f"row {i:02}",)] for i in range(count)])], status_bar=737)
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text.endswith("more ▾")).press()
+    now[0] = 1.0
+    return screen, now
+
+
+def _shown_rows(shapes):
+    return [s.text for s in deep(shapes) if isinstance(s, Text) and s.text.startswith("row ")]
+
+
+def _press(screen, text):
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text == text).press()
+
+
+def test_down_and_up_move_the_window_by_a_line_and_stop_at_either_end():
+    """Spec criterion 10, through the screen: Down shows the second line first, Up goes back; Up at the top and Down at the
+    bottom change nothing; "Fewer ▴" then "N more ▾" shows the card from its first line."""
+    screen, _ = _scrolling_screen()
+    first = _shown_rows(screen.now(picture=PICTURE))
+    assert first[0] == "row 00" and "row 39" not in first
+    _press(screen, "Down")
+    assert _shown_rows(screen.now(picture=PICTURE))[0] == "row 01"
+    _press(screen, "Up")
+    _press(screen, "Up")
+    assert _shown_rows(screen.now(picture=PICTURE)) == first
+    for _ in range(60):
+        _press(screen, "Down")
+    last = _shown_rows(screen.now(picture=PICTURE))
+    assert last[-1] == "row 39"
+    _press(screen, "Down")
+    assert _shown_rows(screen.now(picture=PICTURE)) == last
+    _press(screen, "Fewer ▴")
+    next(s for s in screen.now(picture=PICTURE) if isinstance(s, Button) and s.text.endswith("more ▾")).press()
+    assert _shown_rows(screen.now(picture=PICTURE))[0] == "row 00"
+
+
+def test_at_the_bottom_a_card_that_loses_lines_still_shows_a_full_window_to_its_last_line():
+    """Spec criterion 11: with the window at the bottom, the plugin drops 5 rows; the last row shown is the card's last, and one
+    Up moves one line up from there."""
+    from test_host import plugin
+    screen, _ = _scrolling_screen()
+    for _ in range(60):
+        _press(screen, "Down")
+    screen.view["plugins"] = [plugin("Forty", [[(f"row {i:02}",)] for i in range(35)])]
+    shown = _shown_rows(screen.now(picture=PICTURE))
+    assert shown[-1] == "row 34" and len(shown) == len(_shown_rows(screen.now(picture=PICTURE)))
+    _press(screen, "Up")
+    assert _shown_rows(screen.now(picture=PICTURE))[0] == f"row {int(shown[0][4:]) - 1:02}"
+
+
+def test_a_wheel_step_moves_one_line_and_half_steps_add_up():
+    """Spec criterion 12: one step down moves one line, three steps three, and two half steps one."""
+    from leafpeek.overlay import ScrollArea
+    screen, _ = _scrolling_screen()
+
+    def turn(steps):
+        next(s for s in screen.now(picture=PICTURE) if isinstance(s, ScrollArea)).turned(steps)
+        return int(_shown_rows(screen.now(picture=PICTURE))[0][4:])
+
+    assert turn(1) == 1 and turn(3) == 4 and turn(0.5) == 4 and turn(0.5) == 5 and turn(-2) == 3
