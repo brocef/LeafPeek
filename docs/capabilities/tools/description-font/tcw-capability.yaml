@@ -4,7 +4,9 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/labelling-and-building
 - leafpeek.taxonomy/template
-Gaps: Learns only white names (not orange +N names or (F)/(M)) and only bold14, not
-  the bold12 stat values of equipment. Two letters that touch (tt in Attack) are learned as one entry only when no name fits without them, and only once two names show the same pair.
+Gaps: Learns only white names (not orange +N names or (F)/(M)). The bold12 stat values'
+  letters (`--letters bold12`) are learned from 18 letters so far, and most Type and
+  attack speed lines still fit several ways, as a letter's white ink falls into pieces
+  one column apart. Two letters that touch (tt in Attack) are learned as one entry only when no name fits without them, and only once two names show the same pair.
   A letter is learned only when pictures of two different names agree on it, so many
   letters still wait for more pictures (20 learned from the first 17).

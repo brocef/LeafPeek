@@ -1,0 +1,19 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/win-bold12-equipment/ in the data folder, named win-bold12-equipment-1, ...
+# Wanted: Windows pictures of equipment descriptions with the Types and attack speeds the small bold letters have not been seen in.
+title: Equipment descriptions for the stat letters
+work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures
+kind: capture          # recording or capture
+platform: windows      # mac, windows or any
+amount: 12             # how many results finish the task
+delay: 5               # seconds counted down before each picture
+instructions: |
+  In an NPC weapon or armour shop, another player's shop, or your Equip tab: one picture per item, each a different item.
+  1. Press Capture.
+  2. Within 5 seconds, rest the pointer on the item so its whole description shows, away from the game's edges, and keep still.
+  Get one of each, as far as you can:
+  - weapons with Attack Speed: Average, Slow, Very Fast;
+  - a two-handed weapon (sword, axe or blunt);
+  - a Polearm and a Crossbow;
+  - an Outfit (overall), Gloves, Earrings, Shoes and a Shield;
+  - any item showing "+10" as a stat value.

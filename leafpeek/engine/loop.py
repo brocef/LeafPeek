@@ -18,7 +18,7 @@ from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
 from leafpeek.engine.learning import Learner
-from leafpeek.engine.samples import Samples
+from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
 from leafpeek.extend import Extension, Reading
@@ -74,8 +74,8 @@ class Engine:
         `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`). `font_set` is the
         core's setting: `auto` reads with the letters of the computer the pictures come from, or forces `crossover` or `windows`.
         `keep_last_picture` keeps the newest picture with what was read from it, for development mode's reports; off for every other
-        program. `keep_samples` is a folder for samples of the windows set's bold name letters (`leafpeek.engine.samples`), kept
-        in development mode only; without it, none are kept."""
+        program. `keep_samples` is a folder for samples of the windows set's bold letters of names and stat values
+        (`leafpeek.engine.samples`), kept in development mode only; without it, none are kept."""
         self._browser, self._font_set = browser, font_set
         self.state = StateView()
         self._frames = frames or LocalCapture()
@@ -101,7 +101,9 @@ class Engine:
         self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
         self._kept_lock = threading.Lock()
         self._samples = Samples(Path(keep_samples)) if keep_samples is not None else None
+        self._value_samples = ValueSamples(Path(keep_samples)) if keep_samples is not None else None
         self._samples_failed = False
+        self._value_samples_failed = False
 
     def start(self) -> None:
         """Runs in the background and returns at once. Raises an error when something the input needs is missing."""
@@ -123,6 +125,8 @@ class Engine:
         self._subscriptions.close(0.8)
         if self._samples is not None:
             self._samples.wait(0.8)  # a sample being written is finished, not cut off
+        if self._value_samples is not None:
+            self._value_samples.wait(0.8)
         with self._kept_lock:  # `_stopped` is set: no later picture is kept (`_keep_picture`)
             self._kept = self._picture_time = None
 
@@ -203,7 +207,7 @@ class Engine:
                 self._kept = None
 
     def _keep_sample(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea], used: str) -> None:
-        """Keeps a sample of the bold name letters, in development mode. An error, such as a full disk, must not stop the reading."""
+        """Keeps samples of the bold name letters and of the stat values' letters, in development mode. An error, such as a full disk, must not stop the reading."""
         if self._samples is None:
             return
         try:
@@ -212,6 +216,14 @@ class Engine:
             if not self._samples_failed:
                 log.exception("a sample of the bold letters could not be kept in %s", self._samples.folder)
             self._samples_failed = True
+        if self._value_samples is None:
+            return
+        try:
+            self._value_samples.keep(pixels, readings, areas, used)
+        except Exception:
+            if not self._value_samples_failed:
+                log.exception("a sample of the stat values' letters could not be kept in %s", self._value_samples.folder)
+            self._value_samples_failed = True
 
     def _learn(self, step: Callable[[Learner], Any]) -> Any:
         """What a step of learning answers, or None when nothing is learned. An error, such as a full disk, must not stop the reading."""

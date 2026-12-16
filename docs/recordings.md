@@ -362,6 +362,24 @@ does not have.
   line of each description it could not read whose item the row under the mouse names: a black-and-white picture of the
   name's white ink and a JSON file with the row's text and the names it can be (at most 500; they stay until deleted). The
   owner does nothing; after the owner plays, an agent runs `description-font` over that folder as above.
+- **The small bold letters of equipment stat values** (`windows/bold12.json`) are learned by `leafpeek description-font
+  --letters bold12`. Each stat line labels itself: its Type from the item's ID (when the name reads), a changed stat's total
+  as its base plus its change (the base checked against `equipment.json`), an unchanged stat as the table's standard for the
+  named item, the five attack speeds; Remaining Enhancements and Knockback Chance get no label. A letter is kept when lines
+  of two different texts show it, or when two different items show it in a text that came from the tables. Its sources are
+  single pictures, folders of pictures (the debug pictures), recordings, task results and `samples\bold12`; the committed
+  value lines in `tests/fixtures/windows/bold12/` (`lines.json`) are always read too:
+
+  ```powershell
+  .venv\Scripts\leafpeek description-font --letters bold12 --font-set windows --dry-run <data folder>\samples\bold12 <data folder>\debug
+  ```
+
+  It prints, for each line, the text taken or why not (several fit, none fits, no label, a base that is not the table's,
+  the box at the frame's edge). A box at the frame's edge is used only when its Remaining Enhancements line shows and no
+  value touches the edge. Add each new line taken to the committed lines (white ink only, two colours) and pin the letters in
+  `tests/test_windows_bold12.py`. In development mode LeafPeek also keeps the labelled value lines of each equipment
+  description it could not read in full, in `samples/bold12/` (the value's white ink and a JSON with its texts; at most 500).
+  A kept sample that makes a run clash (a pointer over its value, say) is named by its path: delete its `.png` and `.json`.
 - **A letter whose spacing was predicted** (from Windows' own drawing of Arial) rather than seen in a picture is marked
   `"predicted": true` in the overlay, until a picture shows it.
 - **Reading a recording** uses the letters of the computer it was made on (its header's `platform`). `--font-set` on

@@ -136,7 +136,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
 | Player shops | Supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
-| Equipment stats in descriptions | Not supported | | [item descriptions][cap-descriptions], [Windows stat letters][w-bold12] |
+| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 3 of the 19 seen so far (Hats). | [item descriptions][cap-descriptions], [Windows stat letters][w-bold12] |
 | EXP, meso and item messages | Supported | Shown in one recording. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
 
@@ -147,7 +147,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Learning items' pictures | Untested | | [learned items][cap-learned] |
 | Overlay on the game | Supported | | [overlay][cap-overlay] |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
-| Market Analyzer's verdict on a scrolled item | Not supported | It needs equipment stats. | [Market Analyzer][cap-market] |
+| Market Analyzer's verdict on a scrolled item | Untested | The descriptions whose stats read in full so far are clean ones, which get the clean verdict; no scrolled one reads yet. | [Market Analyzer][cap-market], [Windows stat letters][w-bold12] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
 
 ## Linux

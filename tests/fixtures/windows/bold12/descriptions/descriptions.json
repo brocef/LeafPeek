@@ -1,0 +1,769 @@
+{
+ "about": "The 19 Windows equipment descriptions of the bold12 item's survey (2026-12-15), each cut from a frame of LeafPeek's own lossless captures, at the interface's size (x, y and the frame's size in its pixels), keeping only the descriptions reader's exact colours (DOT, WHITE, ORANGE, CREAM, CAN, CANNOT, NOT_NEEDED, NOT_MET, MORE, LESS) and black elsewhere, since the box is see-through. No crop has a line naming who made or first owned the item, nor any player's name: `painted` is empty for each. Paste a crop at x, y into a black frame of that size and read it with the descriptions extension and the windows font set. `expected` was read by eye from the crop; a stat's `added` is what the line shows in brackets.",
+ "crops": [
+  {
+   "file": "01.png",
+   "source": "debug/20261214-081944-458556-level_badge.png",
+   "x": 606,
+   "y": 511,
+   "frame_width": 1366,
+   "frame_height": 768,
+   "shows": "Sapphire Fitted Mail (F)",
+   "painted": [],
+   "expected": {
+    "type": "Outfit",
+    "attack_speed": null,
+    "requirements": [
+     35,
+     80,
+     25,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "STR",
+      6,
+      0
+     ],
+     [
+      "MaxMP",
+      5,
+      0
+     ],
+     [
+      "Weapon Def.",
+      117,
+      2
+     ],
+     [
+      "Magic Def.",
+      10,
+      0
+     ]
+    ],
+    "enhancements": 10
+   }
+  },
+  {
+   "file": "02.png",
+   "source": "debug/20261214-082952-630020-level_badge.png",
+   "x": 521,
+   "y": 335,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Bone Helm",
+   "painted": [],
+   "expected": {
+    "type": "Hat",
+    "attack_speed": null,
+    "requirements": [
+     45,
+     80,
+     35,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "STR",
+      4,
+      0
+     ],
+     [
+      "MaxHP",
+      5,
+      0
+     ],
+     [
+      "Weapon Def.",
+      49,
+      -1
+     ],
+     [
+      "Accuracy",
+      4,
+      0
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "03.png",
+   "source": "debug/20261214-083628-708787-level_badge.png",
+   "x": 521,
+   "y": 487,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Blue Calaf (F)",
+   "painted": [],
+   "expected": {
+    "type": "Outfit",
+    "attack_speed": null,
+    "requirements": [
+     50,
+     0,
+     0,
+     90,
+     40,
+     0
+    ],
+    "jobs": [
+     "magician"
+    ],
+    "stats": [
+     [
+      "INT",
+      10,
+      0
+     ],
+     [
+      "Weapon Def.",
+      65,
+      -3
+     ],
+     [
+      "Magic Def.",
+      79,
+      2
+     ]
+    ],
+    "enhancements": 9
+   }
+  },
+  {
+   "file": "04.png",
+   "source": "debug/20261214-083942-204084-level_badge.png",
+   "x": 530,
+   "y": 485,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Black Red-Lined Shoes",
+   "painted": [],
+   "expected": {
+    "type": "Shoes",
+    "attack_speed": null,
+    "requirements": [
+     40,
+     0,
+     30,
+     0,
+     70,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "DEX",
+      2,
+      0
+     ],
+     [
+      "Weapon Def.",
+      22,
+      0
+     ],
+     [
+      "Evasion",
+      4,
+      0
+     ],
+     [
+      "Jump",
+      2,
+      0
+     ]
+    ],
+    "enhancements": 5
+   }
+  },
+  {
+   "file": "05.png",
+   "source": "debug/20261214-084300-892476-level_badge.png",
+   "x": 554,
+   "y": 418,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Blue Avenger (F)",
+   "painted": [],
+   "expected": {
+    "type": "Outfit",
+    "attack_speed": null,
+    "requirements": [
+     35,
+     0,
+     25,
+     0,
+     60,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "DEX",
+      6,
+      0
+     ],
+     [
+      "MaxMP",
+      5,
+      0
+     ],
+     [
+      "Weapon Def.",
+      81,
+      -2
+     ]
+    ],
+    "enhancements": 9
+   }
+  },
+  {
+   "file": "06.png",
+   "source": "debug/20261214-084404-174171-level_badge.png",
+   "x": 556,
+   "y": 470,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Magical Destruction Bow",
+   "painted": [],
+   "expected": {
+    "type": "Bow",
+    "attack_speed": "Average",
+    "requirements": [
+     45,
+     45,
+     95,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "bowman"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      65,
+      0
+     ],
+     [
+      "Knockback Chance",
+      20,
+      0
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "07.png",
+   "source": "debug/20261214-084858-317513-level_badge.png",
+   "x": 807,
+   "y": 327,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Titan",
+   "painted": [],
+   "expected": {
+    "type": "Two-handed Blunt Weapon",
+    "attack_speed": "Slow",
+    "requirements": [
+     40,
+     85,
+     40,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      66,
+      1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "08.png",
+   "source": "debug/20261214-084858-317513-level_badge.png",
+   "x": 1045,
+   "y": 327,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Bazlud (+7)",
+   "painted": [],
+   "expected": {
+    "type": "Dagger",
+    "attack_speed": "Very Fast",
+    "requirements": [
+     45,
+     40,
+     0,
+     0,
+     90,
+     0
+    ],
+    "jobs": [
+     "warrior",
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      71,
+      9
+     ]
+    ],
+    "enhancements": 0
+   }
+  },
+  {
+   "file": "09.png",
+   "source": "debug/20261214-085834-732611-level_badge.png",
+   "x": 807,
+   "y": 354,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Green Hawkeye",
+   "painted": [],
+   "expected": {
+    "type": "Hat",
+    "attack_speed": null,
+    "requirements": [
+     30,
+     20,
+     50,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "bowman"
+    ],
+    "stats": [
+     [
+      "DEX",
+      3,
+      0
+     ],
+     [
+      "Weapon Def.",
+      28,
+      1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "10.png",
+   "source": "debug/20261214-085834-732611-level_badge.png",
+   "x": 1045,
+   "y": 354,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Dark Pilfer",
+   "painted": [],
+   "expected": {
+    "type": "Hat",
+    "attack_speed": null,
+    "requirements": [
+     40,
+     0,
+     25,
+     0,
+     60,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "LUK",
+      4,
+      0
+     ],
+     [
+      "Weapon Def.",
+      34,
+      1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "11.png",
+   "source": "recordings/auto-new-level-digit-20261214-081726/frames/000075.png",
+   "x": 601,
+   "y": 497,
+   "frame_width": 1366,
+   "frame_height": 768,
+   "shows": "Sai",
+   "painted": [],
+   "expected": {
+    "type": "Dagger",
+    "attack_speed": "Very Fast",
+    "requirements": [
+     50,
+     45,
+     0,
+     0,
+     100,
+     0
+    ],
+    "jobs": [
+     "warrior",
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      66,
+      -1
+     ]
+    ],
+    "enhancements": 6
+   }
+  },
+  {
+   "file": "12.png",
+   "source": "recordings/auto-new-level-digit-20261214-083324/frames/000001.png",
+   "x": 570,
+   "y": 328,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Blue Avenger (F) (+6)",
+   "painted": [],
+   "expected": {
+    "type": "Outfit",
+    "attack_speed": null,
+    "requirements": [
+     35,
+     0,
+     25,
+     0,
+     60,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "DEX",
+      9,
+      3
+     ],
+     [
+      "LUK",
+      10,
+      10
+     ],
+     [
+      "MaxMP",
+      5,
+      0
+     ],
+     [
+      "Weapon Def.",
+      83,
+      0
+     ]
+    ],
+    "enhancements": 0
+   }
+  },
+  {
+   "file": "13.png",
+   "source": "recordings/report-item-20261213-184550/frames/000001.png",
+   "x": 482,
+   "y": 457,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Iron Truncheon",
+   "painted": [],
+   "expected": {
+    "type": "One-handed Blunt Weapon",
+    "attack_speed": "Fast",
+    "requirements": [
+     45,
+     90,
+     40,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      65,
+      1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "14.png",
+   "source": "tasks/win-fonts-descriptions/win-fonts-descriptions-2/frames/000001.png",
+   "x": 332,
+   "y": 316,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Bronze Missel",
+   "painted": [],
+   "expected": {
+    "type": "Gloves",
+    "attack_speed": null,
+    "requirements": [
+     30,
+     50,
+     20,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "DEX",
+      3,
+      0
+     ],
+     [
+      "Weapon Def.",
+      21,
+      0
+     ],
+     [
+      "Accuracy",
+      1,
+      0
+     ],
+     [
+      "Critical Rate",
+      2,
+      0
+     ]
+    ],
+    "enhancements": 5
+   }
+  },
+  {
+   "file": "15.png",
+   "source": "tasks/win-fonts-descriptions/win-fonts-descriptions-2/frames/000001.png",
+   "x": 570,
+   "y": 316,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Silver Sylvia",
+   "painted": [],
+   "expected": {
+    "type": "Gloves",
+    "attack_speed": null,
+    "requirements": [
+     30,
+     0,
+     20,
+     0,
+     50,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "DEX",
+      3,
+      0
+     ],
+     [
+      "Weapon Def.",
+      14,
+      0
+     ],
+     [
+      "Critical Rate",
+      2,
+      0
+     ]
+    ],
+    "enhancements": 5
+   }
+  },
+  {
+   "file": "16.png",
+   "source": "tasks/win-fonts-descriptions/win-fonts-descriptions-3/frames/000001.png",
+   "x": 548,
+   "y": 341,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Fairy Wand",
+   "painted": [],
+   "expected": {
+    "type": "Wand",
+    "attack_speed": "Average",
+    "requirements": [
+     40,
+     0,
+     0,
+     80,
+     30,
+     0
+    ],
+    "jobs": [
+     "magician"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      51,
+      3
+     ],
+     [
+      "Magic Attack",
+      68,
+      -1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "17.png",
+   "source": "tasks/win-fonts-descriptions/win-fonts-descriptions-8/frames/000001.png",
+   "x": 532,
+   "y": 359,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Lollipop",
+   "painted": [],
+   "expected": {
+    "type": "One-handed Blunt Weapon",
+    "attack_speed": "Fast",
+    "requirements": [
+     30,
+     10,
+     10,
+     10,
+     10,
+     0
+    ],
+    "jobs": [
+     "beginner",
+     "warrior",
+     "magician",
+     "bowman",
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      29,
+      0
+     ],
+     [
+      "Magic Attack",
+      15,
+      0
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "18.png",
+   "source": "tasks/win-fonts-npc-shop/win-fonts-npc-shop-2/frames/000001.png",
+   "x": 589,
+   "y": 512,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Forked Dagger",
+   "painted": [],
+   "expected": {
+    "type": "Dagger",
+    "attack_speed": "Fast",
+    "requirements": [
+     27,
+     0,
+     22,
+     0,
+     54,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      45,
+      0
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "19.png",
+   "source": "tasks/win-fonts-npc-shop/win-fonts-npc-shop-2/frames/000001.png",
+   "x": 827,
+   "y": 512,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Bazlud (+7)",
+   "painted": [],
+   "expected": {
+    "type": "Dagger",
+    "attack_speed": "Very Fast",
+    "requirements": [
+     45,
+     40,
+     0,
+     0,
+     90,
+     0
+    ],
+    "jobs": [
+     "warrior",
+     "thief"
+    ],
+    "stats": [
+     [
+      "Weapon Attack",
+      71,
+      9
+     ]
+    ],
+    "enhancements": 0
+   }
+  }
+ ]
+}

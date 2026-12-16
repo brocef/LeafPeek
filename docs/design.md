@@ -1293,6 +1293,14 @@ artwork, so it never depends on the font set.
   from samples kept in play (section 12.5). The second run (2026-12-14, from the owner's first samples kept in play) took
   6 more lines and learned F, L, M, b and p: 25 letters, enough for 148 table names by their letters
   (work item 2026-12-14-windows-bold-letters-learn-f-l-m-b-and-p-from-the-name-samples-kept-in-play).
+  The small bold letters of equipment stat values (`windows/bold12.json`) are learned the same way with `--letters bold12`,
+  each value labelled by its own line and, when the name reads, by `equipment.json` (the Type from the item's ID, an
+  unchanged stat's standard, a changed stat's base checked against it); a letter is also kept when two different items show
+  it in a text from the tables. The first run (2026-12-16, the 19 surveyed descriptions) learned `+ 0-9 D H a e g r t`, and 3
+  of the 19 read in full: as exact-white pixels a letter falls into pieces one column apart, like the gap between letters,
+  so most Type and speed lines fit several ways. Value lines are kept as samples in play (`samples/bold12/`), and a collection
+  task asks for the missing Types and speeds (work item
+  2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures).
 
 The installed game also ships a font of its own (Noto Sans KR Medium, embedded in its interface data) and maps a
 font called Moris9 to Galmuri9 on Mac. Milestone 0 found Arial for names, chat, EXP lines and most other text. The full minimap's title

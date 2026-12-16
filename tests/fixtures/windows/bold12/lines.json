@@ -1,0 +1,290 @@
+{
+ "01.png": {
+  "text": "+6",
+  "table": true,
+  "item": [
+   1051010
+  ],
+  "from": "debug/20261214-081944-458556-level_badge at 613,517 (Sapphire Fitted Mail) STR"
+ },
+ "02.png": {
+  "text": "+5",
+  "table": true,
+  "item": [
+   1051010
+  ],
+  "from": "debug/20261214-081944-458556-level_badge at 613,517 (Sapphire Fitted Mail) MaxMP"
+ },
+ "03.png": {
+  "text": "+117",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-081944-458556-level_badge at 613,517 (Sapphire Fitted Mail) Weapon Def."
+ },
+ "04.png": {
+  "text": "+10",
+  "table": true,
+  "item": [
+   1051010
+  ],
+  "from": "debug/20261214-081944-458556-level_badge at 613,517 (Sapphire Fitted Mail) Magic Def."
+ },
+ "05.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002160
+  ],
+  "from": "debug/20261214-082952-630020-level_badge at 528,341 (Bone Helm) Type"
+ },
+ "06.png": {
+  "text": "+4",
+  "table": true,
+  "item": [
+   1002160
+  ],
+  "from": "debug/20261214-082952-630020-level_badge at 528,341 (Bone Helm) STR"
+ },
+ "07.png": {
+  "text": "+5",
+  "table": true,
+  "item": [
+   1002160
+  ],
+  "from": "debug/20261214-082952-630020-level_badge at 528,341 (Bone Helm) MaxHP"
+ },
+ "08.png": {
+  "text": "+49",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-082952-630020-level_badge at 528,341 (Bone Helm) Weapon Def."
+ },
+ "09.png": {
+  "text": "+10",
+  "table": true,
+  "item": [
+   1051023
+  ],
+  "from": "debug/20261214-083628-708787-level_badge at 528,493 (Blue Calaf) INT"
+ },
+ "10.png": {
+  "text": "+65",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-083628-708787-level_badge at 528,493 (Blue Calaf) Weapon Def."
+ },
+ "11.png": {
+  "text": "+79",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-083628-708787-level_badge at 528,493 (Blue Calaf) Magic Def."
+ },
+ "12.png": {
+  "text": "+6",
+  "table": true,
+  "item": [
+   1051014
+  ],
+  "from": "debug/20261214-084300-892476-level_badge at 561,424 (Blue Avenger) DEX"
+ },
+ "13.png": {
+  "text": "+5",
+  "table": true,
+  "item": [
+   1051014
+  ],
+  "from": "debug/20261214-084300-892476-level_badge at 561,424 (Blue Avenger) MaxMP"
+ },
+ "14.png": {
+  "text": "+81",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-084300-892476-level_badge at 561,424 (Blue Avenger) Weapon Def."
+ },
+ "15.png": {
+  "text": "+65",
+  "table": true,
+  "item": [
+   1452013
+  ],
+  "from": "debug/20261214-084404-174171-level_badge at 563,476 (Magical Destruction Bow) Weapon Attack"
+ },
+ "16.png": {
+  "text": "+66",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-084858-317513-level_badge at 814,333 (Titan) Weapon Attack"
+ },
+ "17.png": {
+  "text": "+71",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-084858-317513-level_badge at 1052,333 (name not read) Weapon Attack"
+ },
+ "18.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002110
+  ],
+  "from": "debug/20261214-085834-732611-level_badge at 814,360 (Green Hawkeye) Type"
+ },
+ "19.png": {
+  "text": "+3",
+  "table": true,
+  "item": [
+   1002110
+  ],
+  "from": "debug/20261214-085834-732611-level_badge at 814,360 (Green Hawkeye) DEX"
+ },
+ "20.png": {
+  "text": "+28",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-085834-732611-level_badge at 814,360 (Green Hawkeye) Weapon Def."
+ },
+ "21.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002156
+  ],
+  "from": "debug/20261214-085834-732611-level_badge at 1052,360 (Dark Pilfer) Type"
+ },
+ "22.png": {
+  "text": "+4",
+  "table": true,
+  "item": [
+   1002156
+  ],
+  "from": "debug/20261214-085834-732611-level_badge at 1052,360 (Dark Pilfer) LUK"
+ },
+ "23.png": {
+  "text": "+34",
+  "table": false,
+  "item": [],
+  "from": "debug/20261214-085834-732611-level_badge at 1052,360 (Dark Pilfer) Weapon Def."
+ },
+ "24.png": {
+  "text": "Dagger",
+  "table": true,
+  "item": [
+   1332016
+  ],
+  "from": "auto-new-level-digit-20261214-081726/000075 at 608,503 (Sai) Type"
+ },
+ "25.png": {
+  "text": "+9",
+  "table": false,
+  "item": [],
+  "from": "auto-new-level-digit-20261214-083324/000001 at 577,334 (name not read) DEX"
+ },
+ "26.png": {
+  "text": "+10",
+  "table": false,
+  "item": [],
+  "from": "auto-new-level-digit-20261214-083324/000001 at 577,334 (name not read) LUK"
+ },
+ "27.png": {
+  "text": "+3",
+  "table": true,
+  "item": [
+   1082028
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 339,322 (Bronze Missel) DEX"
+ },
+ "28.png": {
+  "text": "+21",
+  "table": true,
+  "item": [
+   1082028
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 339,322 (Bronze Missel) Weapon Def."
+ },
+ "29.png": {
+  "text": "+1",
+  "table": true,
+  "item": [
+   1082028
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 339,322 (Bronze Missel) Accuracy"
+ },
+ "30.png": {
+  "text": "+2",
+  "table": true,
+  "item": [
+   1082028
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 339,322 (Bronze Missel) Critical Rate"
+ },
+ "31.png": {
+  "text": "+3",
+  "table": true,
+  "item": [
+   1082038
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 577,322 (Silver Sylvia) DEX"
+ },
+ "32.png": {
+  "text": "+14",
+  "table": true,
+  "item": [
+   1082038
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 577,322 (Silver Sylvia) Weapon Def."
+ },
+ "33.png": {
+  "text": "+2",
+  "table": true,
+  "item": [
+   1082038
+  ],
+  "from": "win-fonts-descriptions-2/000001 at 577,322 (Silver Sylvia) Critical Rate"
+ },
+ "34.png": {
+  "text": "+51",
+  "table": false,
+  "item": [],
+  "from": "win-fonts-descriptions-3/000001 at 555,347 (Fairy Wand) Weapon Attack"
+ },
+ "35.png": {
+  "text": "+68",
+  "table": false,
+  "item": [],
+  "from": "win-fonts-descriptions-3/000001 at 555,347 (Fairy Wand) Magic Attack"
+ },
+ "36.png": {
+  "text": "+29",
+  "table": true,
+  "item": [
+   1322012,
+   1702020
+  ],
+  "from": "win-fonts-descriptions-8/000001 at 539,365 (Lollipop) Weapon Attack"
+ },
+ "37.png": {
+  "text": "+15",
+  "table": true,
+  "item": [
+   1322012,
+   1702020
+  ],
+  "from": "win-fonts-descriptions-8/000001 at 539,365 (Lollipop) Magic Attack"
+ },
+ "38.png": {
+  "text": "Dagger",
+  "table": true,
+  "item": [
+   1332008
+  ],
+  "from": "win-fonts-npc-shop-2/000001 at 596,518 (Forked Dagger) Type"
+ },
+ "39.png": {
+  "text": "+45",
+  "table": true,
+  "item": [
+   1332008
+  ],
+  "from": "win-fonts-npc-shop-2/000001 at 596,518 (Forked Dagger) Weapon Attack"
+ }
+}
