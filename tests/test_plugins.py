@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import leafpeek
 from leafpeek.engine.state import Event
 from leafpeek.engine.subscriptions import Subscriptions
 from leafpeek.host import plugins as host
@@ -201,14 +202,197 @@ def test_a_failure_in_the_bridge_itself_counts_as_a_crash_of_that_plugin(start, 
     assert "failed" in plugins.all[1].problem and row(plugins.all[0])
 
 
+def count_checks(monkeypatch, plugins):
+    """Counts each check of a drawing (`Drawing.of`) as it starts, and wakes whoever waits on the run's condition, so that a test
+    can wait on it for the next check or for the run to settle."""
+    checks = []
+    check = host.Drawing.of
+
+    def counted(message):
+        checks.append(1)
+        process = plugins.all[0]._process
+        if process is not None:
+            with process._changed:
+                process._changed.notify_all()
+        return check(message)
+
+    monkeypatch.setattr(host.Drawing, "of", counted)
+    return checks
+
+
 def test_drawings_sent_without_a_pause_are_held_back(start, monkeypatch):
-    read = []
-    monkeypatch.setattr(host.Drawing, "of", lambda message: read.append(1) or host.Drawing())
+    """Criterion 4: a plugin that writes drawings without end gets at most two checked between two steps, and reads only as far
+    as each renewal allows. Each step's `now` moves 0.1 s, so the share rule always has time on its side and no clock is waited on."""
     plugins, _ = start("flood")
-    until(plugins, lambda: read)
-    before = len(read)
-    time.sleep(0.5)
-    assert len(read) - before <= 26
+    checks = count_checks(monkeypatch, plugins)
+    flood, start_at = plugins.all[0], 1000.0
+    for number in range(100):
+        plugins.step(start_at + 0.1 * number, STATE)
+        process, before = flood._process, len(checks)
+        assert process is not None, flood.problem
+        with process._changed:
+            assert process._changed.wait_for(lambda: len(checks) - before >= 3 or getattr(process, "settled", False), 5), \
+                "the run neither settled nor checked again within 5 seconds"
+        assert len(checks) - before <= 2, f"{len(checks) - before} checks between two steps"
+        if process.renewals >= 20:
+            break
+    assert process.renewals >= 20
+    assert len(checks) <= 2 * process.renewals and process.renewals <= number + 1
+    assert host.MOST_LINES * process.renewals <= process.lines_read <= host.MOST_LINES * (process.renewals + 1)
+
+
+def test_no_pause_in_reading_plugin_output():
+    """Criterion 1: nothing on the path from a plugin's output to its drawing waits for a set time."""
+    import ast
+
+    tree = ast.parse(Path(host.__file__).read_text(encoding="utf-8"))
+    process = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "_Process")
+    methods = {node.name: node for node in process.body if isinstance(node, ast.FunctionDef)}
+    found = []
+    for name in ("_read", "_read_line", "_check", "_check_once", "stepped"):
+        for node in ast.walk(methods[name]) if name in methods else ():
+            if not isinstance(node, ast.Call):
+                continue
+            called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            timed = [a for a in [*node.args, *(k.value for k in node.keywords)] if isinstance(a, ast.Constant) and isinstance(a.value, (int, float))]
+            if called == "sleep" or (called in ("wait", "wait_for", "join") and (timed or (called == "wait_for" and len(node.args) > 1))):
+                found.append(f"{name}: {called}")
+    assert not found
+    assert {"_read", "_read_line", "_check", "_check_once", "stepped"} <= methods.keys()
+
+
+def test_a_burst_of_stale_drawings_does_not_delay_the_newest(start, tmp_path, monkeypatch):
+    """Criterion 2: 500 drawings and then a newest one, in one write. The newest is shown within two steps of being read; the
+    stale ones are dropped unchecked, all but a few."""
+    plugins, _ = start("burst")
+    checks = count_checks(monkeypatch, plugins)
+    burst = plugins.all[0]
+    said = lambda: [part["text"] for part in burst.drawing.panel]  # noqa: E731
+    until(plugins, lambda: said() == ["quiet"], 5)
+    process = burst._process
+    read = lambda: getattr(process, "lines_read", 0)  # noqa: E731  (so that today's code fails for its real reason, the time)
+    lines, checked = read(), len(checks)
+    (tmp_path / "burst" / "mode").write_text("burst", encoding="utf-8")
+    seen = []  # before each step: lines read since the switch, and whether the newest is shown
+
+    def newest():
+        seen.append((read() - lines, said() == ["newest"]))
+        return seen[-1][1]
+
+    until(plugins, newest, 5)
+    steps = len(seen) - 1
+    read_all = next(number for number, (read, _) in enumerate(seen) if read >= 501)
+    assert len(checks) - checked < 2 * (steps + 1)
+    assert len(checks) - checked + process.dropped == 501
+    assert len(seen) - 1 - read_all <= 2, seen
+
+
+def taker():
+    """A plugin's run as far as reading its lines and checking its drawings goes, with no program behind it."""
+    run = object.__new__(host._Process)
+    run._name, run._title = "author", "Author's Plugin"
+    run._on_collect = lambda message: None
+    run._fresh_state()
+    return run
+
+
+def draw(text):
+    return json.dumps({"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": text}]}).encode() + b"\n"
+
+
+def shown(run):
+    return [part["text"] for part in run.drawing.panel]
+
+
+def test_a_collect_between_drawings_is_handled_and_only_the_newest_is_checked(monkeypatch):
+    """Criterion 5."""
+    run, collected, checked = taker(), [], []
+    run._on_collect = collected.append
+    check = host.Drawing.of
+    monkeypatch.setattr(host.Drawing, "of", lambda message: checked.append(1) or check(message))
+    run.stepped(1.0)
+    run._read_line(draw("first"))
+    run._read_line(json.dumps({"type": "collect", "kind": "stop"}).encode() + b"\n")
+    run._read_line(draw("second"))
+    assert collected == [{"type": "collect", "kind": "stop"}]
+    assert run._check_once() and not run._check_once()
+    assert shown(run) == ["second"] and len(checked) == 1 and run.dropped == 1
+
+
+def test_an_unreadable_line_does_not_drop_a_waiting_drawing(caplog):
+    """Criterion 9."""
+    run = taker()
+    run.stepped(1.0)
+    run._read_line(draw("waiting"))
+    run._read_line(b"{not json\n")
+    assert run.refused.endswith(f"the drawing was not readable (LeafPeek {leafpeek.__version__})")
+    assert run._check_once()
+    assert shown(run) == ["waiting"] and run.dropped == 0 and not run.refused
+    assert len([r for r in caplog.records if "drawing was refused" in r.getMessage()]) == 1
+
+
+def test_a_click_s_extra_drawing_does_not_leave_the_plugin_a_step_behind():
+    """Criterion 10: a click's step brings two drawings (the click's and the state's), and both are checked in it; each later
+    step's one drawing is then checked at once."""
+    run = taker()
+    run.stepped(1.0)
+    run._read_line(draw("click"))
+    assert run._check_once() and shown(run) == ["click"]
+    run._read_line(draw("state 1"))
+    assert run._check_once() and shown(run) == ["state 1"]
+    for number in range(2, 5):
+        run.stepped(float(number))
+        run._read_line(draw(f"state {number}"))
+        assert run._check_once() and shown(run) == [f"state {number}"]
+        assert not run._check_once()
+
+
+def test_a_step_renews_only_within_the_share():
+    """Criterion 11: a step renews a run's limits only if its work since the last renewal took at most a fifth of the time since."""
+    run = taker()
+    run.stepped(10.0)
+    assert run.renewals == 1 and run.checks_left == host.MOST_CHECKS
+    run.checks_left, run.work = 0, 1.0
+    run.stepped(14.0)  # 1 s of work in 4 s: more than a fifth
+    assert run.renewals == 1 and run.checks_left == 0
+    run.stepped(15.0)  # 1 s in 5 s: a fifth
+    assert run.renewals == 2 and run.checks_left == host.MOST_CHECKS and run.work == 0.0
+
+
+def test_a_run_s_threads_end_without_another_step(start, tmp_path, monkeypatch):
+    """Criterion 7: a run whose checker waits for a renewal that never comes (no check is allowed at all here) still ends its
+    threads when it is turned off, with no further step."""
+    monkeypatch.setattr(host, "MOST_CHECKS", 0)
+    (tmp_path / "burst").mkdir()
+    (tmp_path / "burst" / "mode").write_text("burst", encoding="utf-8")
+    plugins, _ = start("burst")
+    burst = plugins.all[0]
+    plugins.step(1000.0, STATE)
+    process = burst._process
+    wait_for(lambda: process.lines_read == 501 and process._box is not None, 5)
+    threads = [t for t in threading.enumerate() if t.name == "leafpeek plugin burst"]
+    assert len(threads) == 4  # writing, reading, checking, and reading its standard error
+    burst.turn(False)
+    wait_for(lambda: not any(t.is_alive() for t in threads), 5)
+    assert not burst.drawing.panel
+
+
+def test_a_run_closed_while_its_reader_is_held_says_goodbye(start, tmp_path, monkeypatch):
+    """Criterion 8: closed while its reader waits at its limit, with no further step, it still gets its goodbye, saves, and
+    stops by itself."""
+    plugins, _ = start("flood_listening")
+    count_checks(monkeypatch, plugins)
+    flooding = plugins.all[0]
+    plugins.step(1000.0, STATE)
+    process = flooding._process
+    with process._changed:
+        assert process._changed.wait_for(lambda: process.settled, 5)
+    threads = [t for t in threading.enumerate() if t.name == "leafpeek plugin flood_listening"]
+    plugins.close()
+    assert (tmp_path / "flood_listening" / "goodbye").read_text(encoding="utf-8") == "saved"
+    assert process.how_it_ended() == "stopped with exit code 0"
+    assert "forcibly" not in log_of(tmp_path, "flood_listening")
+    wait_for(lambda: not any(t.is_alive() for t in threads), 5)
 
 
 def test_a_plugin_that_runs_well_again_has_no_problem(start, monkeypatch):
@@ -494,11 +678,14 @@ def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, 
     (folder / "plugin.yaml").write_text("title: windowed\ncommand: [python, main.py]\n", encoding="utf-8")
     first = json.dumps({"type": "draw", "shapes": [{"shape": "text", "x": 1, "y": 2, "text": "before", "colour": "#ffffff", "size": 12, "right": False}], "panel": []})
     then = json.dumps({"type": "draw", "shapes": [DIALOG, {"shape": "box", "x": 1, "y": 1, "width": 2, "height": 2, "colour": "#00ff00"}], "panel": []})
-    (folder / "main.py").write_text(f"import sys\nfor number, line in enumerate(sys.stdin):\n    print({first!r} if number == 0 else {then!r}, flush=True)\n", encoding="utf-8")
+    # The refused drawing only once the first is shown: the host checks only the newest of drawings that arrive together.
+    (folder / "main.py").write_text(f"import os, sys\nfor line in sys.stdin:\n    print({then!r} if os.path.exists('then') else {first!r}, flush=True)\n",
+                                    encoding="utf-8")
     plugins = host.Plugins([host.Manifest.read(folder)], tmp_path / "data", Subscriptions().subscribe, logs=tmp_path / "logs" / "plugins")
     try:
         windowed = plugins.all[0]
         until(plugins, lambda: windowed.drawing.shapes == (label(1, 2, "before"),))
+        (folder / "then").write_text("", encoding="utf-8")
         until(plugins, lambda: "windowed's drawing was refused: shape 1: a shape LeafPeek does not know" in caplog.text)
         assert windowed.drawing.shapes == (label(1, 2, "before"),)  # the refused drawing replaced nothing
         assert windowed.shown_problem.startswith("windowed's drawing was refused: shape 1")
