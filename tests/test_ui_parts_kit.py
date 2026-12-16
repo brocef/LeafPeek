@@ -94,8 +94,16 @@ def test_rows_both_ways():
     assert Row("a", mono=True).message() == {"type": "row", "pieces": [{"text": "a"}], "mono": True}
     with pytest.raises(TypeError):
         Row("a", colour="#ff5050", tone="bad")
+    with pytest.raises(TypeError):
+        Row("a", colour="#ff5050", wrap=True)
     with pytest.raises(ValueError):
         Row("a", tone="purple")
+
+
+def test_a_row_asks_to_be_wrapped_only_when_told():
+    assert Row("text", wrap=True, tone="good").message() == {"type": "row", "pieces": [{"text": "text"}], "wrap": True, "tone": "good"}
+    assert Row("text", wrap=True).message() == {"type": "row", "pieces": [{"text": "text"}], "wrap": True}
+    assert "wrap" not in Row("text").message() and "wrap" not in Row("text", tone="good").message()
 
 
 def test_two_things_with_one_id_are_refused():

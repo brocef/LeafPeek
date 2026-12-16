@@ -139,3 +139,41 @@ def test_a_button_without_a_drag_is_only_pressed():
     drag.move(5, 5, 1.0)
     drag.release(5, 5, 1.0)
     assert pressed == [1]
+
+
+# A scrolling card's body (the Development panel item, spec criterion 15)
+
+def _area(x=10, y=40, width=200, height=150):
+    from leafpeek.overlay import ScrollArea
+    turns = []
+    return ScrollArea(x, y, width, height, turns.append), turns
+
+
+def test_a_press_in_a_scroll_area_is_taken_on_its_buttons_it_presses_them_and_outside_it_is_the_game_s():
+    area, _ = _area()
+    inside = button(20, 60, text="inside")
+    shapes = [area, inside]
+    assert controls.hit(shapes, 100, 150, 1.0) is area  # taken, and nothing done with it
+    assert controls.hit(shapes, 30, 70, 1.0) is inside
+    assert controls.hit(shapes, 300, 150, 1.0) is None and controls.hit(shapes, 100, 30, 1.0) is None
+    assert controls.hit(shapes, 209, 189, 1.0) is area and controls.hit(shapes, 210, 189, 1.0) is None
+
+
+def test_a_dialog_over_a_scroll_area_takes_the_press_and_the_wheel():
+    area, _ = _area()
+    dialog = Dialog(100, 100, 200, 100)
+    assert controls.hit([area, dialog], 150, 150, 1.0) is dialog
+    assert controls.wheel_at([area, dialog], 150, 150, 1.0) is None and controls.wheel_at([area, dialog], 50, 50, 1.0) is area
+
+
+def test_the_wheel_goes_to_the_scroll_area_under_the_pointer_and_nowhere_else():
+    area, _ = _area()
+    inside = button(20, 60)
+    assert controls.wheel_at([area, inside], 30, 70, 1.0) is area and controls.wheel_at([area, inside], 100, 150, 1.0) is area
+    assert controls.wheel_at([area, inside], 300, 150, 1.0) is None and controls.wheel_at([inside], 30, 70, 1.0) is None
+    assert controls.wheel_at([area], 400, 300, 2.0) is area and controls.wheel_at([area], 420, 300, 2.0) is None  # at scale 2
+
+
+def test_a_wheel_message_s_steps_are_its_signed_turn_over_120_positive_toward_the_player():
+    assert controls.wheel_steps(120 << 16) == -1 and controls.wheel_steps(((-240) & 0xFFFF) << 16 | 0x0008) == 2
+    assert controls.wheel_steps(60 << 16) == -0.5

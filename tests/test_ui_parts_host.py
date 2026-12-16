@@ -463,6 +463,14 @@ def test_the_local_web_page_serves_look_css_and_panel_html_names_no_colour(tmp_p
         server.server_close()
 
 
+def test_the_web_panel_breaks_a_wrapped_row_at_the_page_s_width_and_no_other():
+    """Spec criterion 24: a row with `wrap` is drawn with `white-space: pre-wrap`, every other row with `white-space: pre`. This
+    reads the page's text; it cannot show the page breaking a line."""
+    panel = (Path(leafpeek.__file__).parent / "host" / "web" / "panel.html").read_text(encoding="utf-8")
+    assert re.search(r"\.row \{ white-space: pre;", panel) and re.search(r"\.row\.wrap \{ white-space: pre-wrap;", panel)
+    assert "wrap: part.wrap === true" in panel and '"wrap"' in panel
+
+
 def test_a_shape_s_colour_on_the_overlay_comes_from_the_look():
     """The overlay's side of the new shapes: tones as the shared look's colours, a chip's strength, a colour the plugin named, an
     outline's thickness times the interface scale (the new overlay layout)."""

@@ -1,5 +1,5 @@
 tcw-version: 4.4.0
 title: 'Development plugin panel: wrap long text instead of cutting it with an ellipsis,
   and scroll the panel when it is taller than its space'
-stage: implement
+stage: qa
 priority: medium

@@ -159,7 +159,11 @@ class Canvas(ABC):
     no background or border of its own. Sizes are in pixels of the game's picture; the canvas applies only its own screen scale
     (docs/look.md, "Units").
 
-    On Windows, wheel turns go to the window with the keyboard focus, so a dialog does not take them."""
+    A `ScrollArea` draws nothing. Every click and drag inside it that is not on a button is taken and does nothing; buttons inside
+    it lie above it and work as elsewhere; a wheel turn the system gives the overlay inside it is handed to it.
+
+    On Windows, wheel turns go to the window with the keyboard focus, so a dialog does not take them; the controls window hands
+    a wheel turn it is given inside a scroll area to that area, and drops any other."""
 
     @abstractmethod
     def show(self, window: GameWindow, shapes: Iterable[Any]) -> None:

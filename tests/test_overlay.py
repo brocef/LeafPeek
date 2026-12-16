@@ -142,7 +142,7 @@ def test_only_one_dialog_is_drawn_at_a_time(caplog):
 def test_a_shape_of_another_kind_is_named_with_every_kind():
     overlay, canvas, _ = make(lambda: [object()])
     overlay.step(0)
-    assert "is not a Box, Line, Text, Button, Dialog, RoundedBox or Dot" in canvas.shown[1][0].text
+    assert "is not a Box, Line, Text, Button, Dialog, RoundedBox, Dot or ScrollArea" in canvas.shown[1][0].text
 
 
 def test_a_button_has_an_empty_detail_unless_given_one():
@@ -196,6 +196,22 @@ def test_a_button_draws_only_drawing_shapes_and_a_dialog_may_hold_the_new_ones()
             Button(0, 0, 10, 10, "", print, drawn=(wrong,))
     inside = (RoundedBox(0, 0, 10, 10), Dot(1, 1, 2), Button(0, 0, 5, 5, "", print, drawn=drawn[:1]))
     assert Dialog(0, 0, 10, 10, inside, framed=False).contents == inside
+
+
+def test_a_scroll_area_is_a_shape_the_overlay_draws_and_hands_on_wheel_turns_safely(caplog):
+    from leafpeek.overlay import ScrollArea
+    turns = []
+    area = ScrollArea(8, 160, 200, 300, turns.append)
+    overlay, canvas, _ = make(lambda: [Box(1, 1, 1, 1), area])
+    overlay.step(0)
+    assert canvas.shown[1] == [Box(1, 1, 1, 1), area]
+    area.turned(1.5)
+    area.turned(-1)
+    assert turns == [1.5, -1]
+    ScrollArea(0, 0, 10, 10, lambda steps: 1 / 0).turned(1)  # a mistake in it does not end the overlay
+    assert "ZeroDivisionError" in caplog.text
+    with pytest.raises(TypeError):
+        ScrollArea(0, None, 10, 10, print)
 
 
 def test_the_new_shapes_are_shapes_the_overlay_draws():
