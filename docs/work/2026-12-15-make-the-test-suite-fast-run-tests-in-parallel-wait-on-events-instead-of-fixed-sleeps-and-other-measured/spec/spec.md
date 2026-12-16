@@ -217,9 +217,25 @@ name; the plan's check (D4) finds them by their form from now on.
 | `threading.Timer(<seconds>, ...)` that causes the thing a test then waits for | `test_browser_share.py`: 112 (0.3 s); `test_win_capture.py`: 173 (0.1 s), 187, 215 (0.05 s); `test_win_wgc_logic.py`: 130 (0.05 s); `test_collecting.py`: 1173 (0.2 s) | C or D: the test wants the thing to happen while a call is already waiting. Replaced by doing it when the code says it is waiting (a count of waiting readers, an Event the fake sets when asked), or a named exception where the waiting call gives no sign. |
 | A loop that paces itself: `while not keep.wait(<seconds>)` | `test_browser_share.py`: 229 (0.5 s); `test_browser_check.py`: 102 (0.2 s) | C: a stand-in page posting pictures. Post when the share has a waiting reader, or a named exception. |
 | A wait whose result is thrown away and whose Event is never set, used as a pause | `test_win_overlay_logic.py`: 425, 572, 576, 589 (0.01 to 0.2 s) | B: read each in step 6h. |
-| A wait whose result is thrown away, as a safety net in a stand-in (`held.wait(5)`, `release.wait(30)` and the like, about 30 sites) | `test_engine.py`, `test_host.py`, `test_collecting.py`, `test_clips.py`, `test_extension.py` and others | Not a fixed wait, but its limit does not fail anything: when reached, the stand-in carries on as if released. Each is changed so that reaching the limit fails (D4, "Time limits as safety nets"). |
+| A wait or join with a number limit whose result is thrown away (51 waits and one join; the next table decides each) | across `tests/` | Mostly safety nets whose limit fails nothing: when it is reached, the code carries on as if released. |
 | `child.wait(0.1) is None` | `test_processes.py`: 90 | Kept: the limit is what the test checks (`wait` with a limit gives `None` while the program runs). The program it starts changes from `time.sleep(1)` to reading its standard input to the end (kind F), so the check can no longer race the program's end. |
 | `threading.Timer(30, os._exit, ...)` watchdogs | `tests/plugins/escapes/main.py`: 16; `tests/plugins/orphans/main.py`: 15 | F: programs that must outlive their parent on purpose, with a bounded life. Named exceptions. |
+
+### Waits whose result is thrown away: a decision for each
+
+Found with a syntax-tree scan for an expression statement `<x>.wait(<number>)` (round 2 review). "Fail visibly" is the
+helper described in D4, "Time limits as safety nets".
+
+| Decision | Where (file: lines) | Count |
+| --- | --- | ---: |
+| **Cleanup reap, allowed as a category.** The statement just before ends the same program by force (`end_all()` or `kill()`); the wait only collects its exit code. A limit reached here means a system fault, and failing inside a `finally` would hide the test's own result. The check recognises the form (D4), so these need no list entry. | `test_browser_share.py`: 208, 255, 298; `test_host_process.py`: 36; `test_plugins.py`: 669, 970; `test_processes.py`: 94, 134, 144, 181, 210, 247, 279, 324; `test_system_help.py`: 20 | 15 |
+| **On the test's own thread: becomes `assert <wait>, "<what did not happen>"`.** | `test_clips.py`: 268; `test_extension.py`: 199; `test_host.py`: 417; `test_engine.py`: 131 (`engine.wait(5)`, the engine's own wait for a recording's end) | 4 |
+| **In a stand-in that runs on a product thread, or on a thread the test started: fail visibly.** An `AssertionError` there is lost: `host.py:259-261` logs any `Exception` and carries on, and pytest reports an exception that ends a thread only as a warning. | `test_clips.py`: 260 (a `.join(5)`), 262, 598; `test_collecting.py`: 278, 492, 691, 855; `test_engine.py`: 85, 184; `test_extension.py`: 194; `test_host.py`: 411, 647, 676; `test_host_process.py`: 324; `test_settings_window_tools.py`: 146 | 15 |
+| **Behaviour the stand-in models: changed, not excepted.** `test_desktop.py:31` (`self._blocked.wait(1.0)`): "a program that never ends is taken to end a second later". It becomes a fail-visibly wait with a 10 s limit. `test_desktop.py:208` ("never set") then sets the event once the stand-in's `wait` has returned `None` (the stand-in sets an Event of its own when it does), so the reading thread ends and the test also checks that nothing is said when the program ends late. `test_desktop.py:199` already sets it. If step 6h finds that ending late makes `desktop._wait` say something, `:31` becomes a named exception with that reason instead. | `test_desktop.py`: 31 (and 208) | 1 |
+| **The overlay's own `wait`, the code under test** (`leafpeek/platform/win/overlay.py:671`, which handles the window's messages for up to that long, here against a fake system). Named exceptions: 570, 589, 615 and 626 test `wait` itself; 425, 572 and 576 call it to have queued messages handled, and step 6h keeps each at the shortest limit that does it. | `test_win_overlay_logic.py`: 425, 570, 572, 576, 589, 615, 626 | 7 |
+| **Inner-run code (kind E):** the thread records what happened in a list the inner test asserts on (the helper cannot be imported there). Step 6g. | `test_conftest.py`: the string at 305 (its line 12) | 1 |
+| **A 10 ms poll in a fake** (`self.arrived.wait(min(left, 0.01))`), which the check's number rule does not catch: becomes a `threading.Condition` with `wait_for`. Step 6h. | `test_win_capture.py`: 66 | 1 |
+| **Live tests (kind G):** named exceptions. | `platform_contract/test_win_overlay.py`: 139, 142, 191, 333, 360, 411, 431, 434, 446 | 9 |
 
 ### Fixed waits in the product code the tests wait on
 
@@ -246,21 +262,22 @@ name; the plan's check (D4) finds them by their form from now on.
    test with their reasons.
 4. The guard in `tests/conftest.py` works in every worker and is not loosened: a refusal, a thread left after a test, and a
    thread or refusal after the last test each still fail the run, now also when they happen in a worker.
-5. Timing tests are decided by the code's own speed, not by this run's other workers or by another run of this suite.
+5. Timing tests are decided by the code's own speed, not by this run's other workers. Another run of this suite going at the
+   same time is limited by the bound in goal 7 and by taking the fastest of several measurements (D3), not by a lock.
 6. One command runs both passes, and every document that tells people how to run the tests names it.
-7. A run of this suite takes no more of the Mac than it does now leaves room for: other runs and the owner's game keep at
-   least 4 logical processors.
+7. Two runs of this suite at once still leave the owner's game and other work at least 4 logical processors: each run
+   takes at most half of the logical processors less 4 (D1).
 
 ### How the 2-minute target was set
 
 - The summed time after this work: 702 s, less about 40 s of fixed waits, is about 660 s of work.
-- On this Mac, 8 workers run on the 6 faster cores and 2 of the 12 slower ones. If a slower core does about half the work
-  of a faster one (an assumption plan step 4 checks; the true gap on this chip is probably smaller), that is roughly 7
-  faster-core equivalents: 660 / 7 is about 95 s.
+- The bound of goal 7 gives this Mac (18 logical processors) at most 7 workers: the 6 faster cores and one of the 12
+  slower ones. If a slower core does about half the work of a faster one (an assumption plan step 4 checks; the true gap on
+  this chip is probably smaller), that is roughly 6.5 faster-core equivalents: 660 / 6.5 is about 100 s.
 - Starting the workers (each imports NumPy, OpenCV and LeafPeek) and the uneven end of the run add perhaps 10 to 15 s.
 - The timing pass is about 11 tests, a few seconds.
-- So about 110 s is expected at 8 workers, and less with more. **2 minutes** is the target; it is missed only if the
-  parallel run scales much worse than the measurement says, which plan step 4 shows early.
+- So about 115 s is expected at 7 workers. **2 minutes** stays the target. It is close at this bound, and plan step 4 shows
+  early whether it holds; splitting the longest tests (D9) shortens the uneven end.
 
 ## Non-goals
 
@@ -297,16 +314,25 @@ they are new. Plan step 2 confirms these versions install and behave as below; i
 
 **The count.** `addopts` gets `-n auto` and `--dist worksteal`. "worksteal" lets an idle worker take tests queued for a busy
 one, which suits a suite where 30 tests take half the time. `tests/conftest.py` answers xdist's
-`pytest_xdist_auto_num_workers` hook, so "auto" means:
+`pytest_xdist_auto_num_workers` hook with a plain function of its own, `worker_count(processors, arguments, live)`, so that
+its rules can be tested with given numbers (criterion 7). "auto" means:
 
-- **The chosen count**, measured in plan step 4 (the smallest within 10% of the fastest), but never more than the
-  machine's logical processors less 4 (`os.cpu_count() - 4`, at least 1). So the rule holds on the Windows PC and on a
-  contributor's 8-processor laptop, not just on this Mac.
-- **Fewer for a small run.** A command naming only test files or tests gets at most 4 workers per file named. A command
-  naming one or two single tests (`file::test`) gets none: it runs in one process, as `-n 0` does.
-- **Less when another parallel pass is running** (D3, "The lock"): the count is lowered so that all the parallel passes of
-  this suite running at once, together, stay within the bound. The first pass keeps its count; a later one takes what is
-  left, at least 2 workers.
+- **The bound.** At most `(logical processors - 4) // 2` workers, from `os.cpu_count()`. Two runs at once then still leave 4
+  logical processors free: 7 on this 18-processor Mac (two runs, 14), 2 on an 8-processor laptop. No run registers itself
+  or reads another's count. A third run at once would pass the bound; the standing rule of at most two full runs at once
+  covers that.
+- **The chosen count**, measured in plan step 4 (the smallest within 10% of the fastest), never more than the bound.
+- **No workers on a small machine.** If the bound gives 1 or less (7 logical processors or fewer), or `os.cpu_count()`
+  gives `None`, the hook returns 0 and the run is one process: one worker would cost xdist's start-up and leave the timing
+  tests out, for no gain.
+- **Fewer for a small run.** The command's path arguments decide it. A command naming one or two single tests
+  (`file::test`) and nothing else gets 0 workers. A command naming only files, or tests within files, gets at most 4
+  workers per file named. A command naming a folder anywhere (`tests`, `tests/platform_contract`) has no cap per file: the
+  bound alone applies. A command with no path (only `-k` or `-m`) also gets the bound; CONTRIBUTING.md says to add `-n 0`
+  for a narrow filter.
+- **Never with live tests.** A run with `LEAFPEEK_LIVE` set, or naming any path inside `tests/platform_contract`, gets 0
+  workers. Live tests share the one game window and the screen, and the owner sits at them, so the documented
+  `LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract` keeps running in one process.
 
 `-n 0` (or any `-n` on the command line, which overrides `addopts`) still runs everything in one process, for a debugger
 or one test.
@@ -352,6 +378,14 @@ Four details of the fix:
 
 `tests/test_conftest.py` gets inner runs with `-n 2` that prove each of the three failures above in a worker.
 
+**All of it stays inside `tests/conftest.py`.** The inner runs copy only that file's text into a folder of their own
+(`_inner`, `tests/test_conftest.py:164`), with the repository's root, not `tests/`, on the import path. So the forwarding to
+the controller, the count hook (D1), leaving out timing tests (D3) and the record of missed waits (D4) are written in
+`conftest.py` itself, and it imports no new module from `tests/`. `_inner` is unchanged. The new `tests/waiting.py` imports
+`conftest` (as `tests/test_conftest.py` and `tests/fakes.py` already do), never the other way round. Inner runs get no
+`-n auto` from `pyproject.toml`'s `addopts`, since they run in a folder of their own; each gives `-n` itself where it needs
+workers.
+
 **Temporary folders per worker** need no change, from reading the code: the controller's `pytest_configure` chooses this
 run's folder (`tests/conftest.py:262-274`) and puts it in `TMPDIR`, `TEMP` and `TMP`; workers inherit that, find it outside
 the home folder and use it as it is, so only the controller clears old runs (`_clear_old_runs`). xdist gives each worker its
@@ -361,7 +395,7 @@ from each worker's own base. Plan step 2 confirms this on the Mac and step 9 on 
 **The worktree check** (root `conftest.py`) needs no change: it runs in the controller first, so a wrong import stops the
 run before any worker starts, and each worker runs the same check again.
 
-### D3. Timing tests: a pass of their own, and a lock against other runs
+### D3. Timing tests: a pass of their own
 
 The tests whose result depends on how fast the machine is:
 
@@ -384,41 +418,21 @@ Plan step 3.1 confirms the list (below, "Other elapsed-time checks").
   test itself (`file::test`): a test named on the command line is never left out. (A command naming one or two single tests
   runs in one process anyway, D1.) The run's summary ends with one line naming how many were left out and the command that
   runs them.
-- **The timing pass** is `.venv/bin/pytest -m timing -n 0`: one process.
-- **In a run without workers**, timing tests run last, after every other test, so that the lock below is held only at the
-  end.
+- **The timing pass** is `.venv/bin/pytest -m timing -n 0`: one process. `-m timing` without `-n 0` would run with workers
+  and leave every timing test out (pytest then exits 5, "no tests collected"); CONTRIBUTING.md says so.
+- **In a run without workers** (`-n 0`, or a count of 0 from D1), timing tests run with the others.
 - Where a timing test takes a single measurement, it takes the fastest of several (at least 5) after one unmeasured
-  warm-up, keeping its limit. The fastest is the measurement least changed by other programs on the machine. Where the
+  warm-up, keeping its limit. The fastest is the measurement least changed by other programs on the machine, including a
+  second run of this suite, which D1's bound keeps to at most half of the logical processors less 4. Where the
   code being timed keeps something per input (`engine/glyphs.py:127-134` keeps results by font set and arguments;
   `status_bar.py:38` keeps templates), the warm-up uses a different input from the measured ones, and a check made per input
   ("each reading under 50 ms") stays per input. Tests that already take a median of many frames keep the median. The
   limits stay as they are.
 
-**The lock.** Today a second run of the suite on the Mac uses one core. After this change it uses up to 14. Without a guard,
-one agent's timing pass could run while another agent's parallel pass loads every core, which is worse than today's
-problem. So the suite's runs on one machine take turns through lock files that the operating system holds for them:
-
-- **Where:** a folder of its own in the system's temporary folder (`leafpeek-test-lock`), beside the runs' own folders and
-  never inside them, so `_clear_old_runs` never touches it. It is opened in the controller's `pytest_configure` before the
-  write guard is installed, and only the controller (or a run without workers) touches it.
-- **A parallel pass** takes the gate (`gate`, a file locked by one run at a time), makes and locks a file of its own in
-  `runs/` that records its worker count, lets go of the gate, and keeps its own file locked until it ends. Files in `runs/`
-  that nobody holds are left by runs that ended; the next run to take the gate deletes them.
-- **A timing test, in a run without workers,** takes the gate and keeps it, then waits until it can lock every file in
-  `runs/` (each such wait ends when that parallel pass ends), and holds all of this to the end of the run. Since timing
-  tests run last, that is from the first timing test to the end.
-- **Fairness.** While a timing test holds the gate, new parallel passes wait for it rather than starting, so a timing pass
-  is never kept waiting by a stream of new runs. A parallel pass that starts while others run reads their counts from
-  their files and takes what is left of the bound (D1). Two timing passes take turns through the gate.
-- **Waiting is on the lock itself**, not a poll: the system wakes the waiting run when the lock is let go, and a lock is let
-  go when its run ends however it ends. A run that has to wait prints one line saying so and which runs it waits for. A
-  safety limit of 20 minutes fails the run with that list (no run of this suite should take that long).
-- **On each system:** `fcntl.flock` on the Mac. On Windows, `LockFileEx` through `ctypes`, which can block until the lock
-  is free; `msvcrt.locking` cannot (it tries ten times, a second apart). Plan step 3 writes this as one small helper in
-  `tests/`.
-- **Inner runs never take the lock.** The run's `pytest_configure` sets `LEAFPEEK_TEST_RUN` in its environment; a run that
-  finds it already set was started by a test, and skips the lock. Otherwise an inner `-n 0` run of a timing test inside a
-  parallel pass would wait for its own parent.
+**Other runs of this suite.** Today a second run on the Mac uses one core; after this change it uses up to 7. No lock
+makes runs take turns (a cross-run lock was designed in round 1 and dropped after round 2 found defects in each form of it;
+see "Not in this item"). What keeps a timing test fair instead: a pass of its own in one process, the fastest of
+at least 5 measurements after a warm-up, and D1's bound, which leaves at least 4 logical processors free with two runs going.
 
 **Other elapsed-time checks.** A search for `monotonic()` and `perf_counter()` differences compared with a number finds
 about 29 more outside `platform_contract`, mostly in functional tests: for example `test_subscriptions.py:77` (`< 0.1`),
@@ -459,23 +473,50 @@ waits on (an Event, a queue, a pipe, a count read beforehand) before it causes t
 and fails the test with `why` after `seconds`. Every remaining poll uses it, and `why` says what it waits for and why no
 event exists. It is the only place in `tests/` allowed to pause.
 
-**The check.** `tests/test_no_fixed_sleeps.py` reads every `.py` file under `tests/` with Python's syntax tree and fails on:
+**The check.** `tests/test_no_fixed_sleeps.py` reads every `.py` file under `tests/` with Python's syntax tree and fails on
+these forms.
 
-1. any call to `sleep`, whatever it was imported as (`time.sleep`, `from time import sleep as pause`, `asyncio.sleep`);
-2. `Timer(<number>, ...)`;
-3. an expression statement whose value is `<anything>.wait(<number>)`: a wait whose result is thrown away, which is either a
-   pause or a safety net that does not fail;
-4. `while not <anything>.wait(<number>)`: a loop that paces itself.
+1. **A sleep, under any name.** Any use (a call, or passing it on as a value) of `sleep` from the `time` or `asyncio`
+   module: `time.sleep`, `t.sleep` after `import time as t`, `pause` after `from time import sleep as pause`, and
+   `<anything>.time.sleep` (a module's own `time`, as in `collecting.time.sleep`). Names are resolved through the file's own
+   imports. A fake clock's method (`clock.sleep` on `tests/fakes.py`'s clock, as in `test_collect.py:57` and
+   `test_record_and_doctor.py:49,100,135`) is not reached through `time` or `asyncio`, so it is not flagged, and neither is
+   a method defined as `def sleep`. Naming `sleep` as a string (`monkeypatch.setattr(collecting.time, "sleep", ...)`) is
+   not a use.
+2. **`threading.Timer(<number>, ...)`**, or `Timer(<number>, ...)` imported from `threading`.
+3. **A wait whose result is thrown away.** An expression statement `<anything>.wait(<number>)`,
+   `<anything>.wait(timeout=<number>)`, `<anything>.join(<number>)` or `<anything>.join(timeout=<number>)`. Such a wait is
+   either a pause or a safety net that fails nothing. One form is allowed without a list entry, the cleanup reap: the
+   statement just before it, in the same block, is `<same receiver>.end_all()`, `.kill()` or `.terminate()`.
+4. **`while not <anything>.wait(<number>)`**: a loop that paces itself.
 
-Code held in strings (kinds E and F, and the stand-in programs written by tests) is parsed too: each string constant that
-parses as Python is checked the same way, and one that does not parse is scanned as text for `sleep(`. The check passes over
-its own file. An exception names the file, the line's text and a reason, and the list must not grow without a reason
-written beside the entry. It starts with `tests/waiting.py`, the live tests, and the named ones from kinds D and F and the
-table of other fixed waits.
+A limit written as an expression (`wait(min(left, 0.01))`) is not caught; the one such poll found today is changed (the
+table of thrown-away waits), and review catches new ones.
+
+Code held in strings (kinds E and F, and the stand-in programs written by tests) is checked too. Each string constant that
+parses as Python is checked the same way. An f-string is not one constant: its literal pieces are joined, with each `{...}`
+part replaced by a plain name, and parsed. A string that does not parse is scanned as text for `sleep(`, `Timer(` and
+`.wait(` followed by a number. The check passes over its own file.
+
+An exception names the file, the line's text and a reason, and the list must not grow without a reason written beside the
+entry. It starts with `tests/waiting.py`, the live tests, the named ones from kinds D and F, and the named entries of the
+tables of other fixed waits and thrown-away waits.
 
 **Time limits as safety nets.** Every wait has a limit, and reaching it fails the test with a message saying what did not
 happen; a wait whose limit is reached and then carries on is not a safety net. Limits are generous (10 s or more for things
-that take milliseconds) because they cost nothing when things work.
+that take milliseconds) because they cost nothing when things work. How a reached limit fails depends on where the wait
+runs.
+
+- **On the test's own thread:** `assert event.wait(10), "<what did not happen>"`.
+- **On any other thread** (a stand-in called by product code on the product's thread, or on a thread the test started):
+  `tests/waiting.py`'s `held(waitable, seconds, why)`, which takes an Event or a Thread. When the limit is reached it adds
+  `why` to `conftest.MISSED` and raises `WaitMissed`, a `BaseException` subclass defined in `conftest.py` beside
+  `OwnerDataTouched`. Being a `BaseException`, it passes through product code's `except Exception` (`host.py:259-261`
+  would otherwise log an `AssertionError` and carry on). A check after each test in `conftest.py`, written as
+  `_nothing_refused` is, fails the test during which `MISSED` grew, whatever thread the wait was on. A missed wait after the
+  last test fails the run, as a refusal does, and in a worker it reaches the controller the same way (D2).
+- **In inner-run code (kind E)**, where `tests/waiting.py` is not importable, the thread records what happened in a list
+  the inner test asserts on.
 
 **Branches that add a sleep.** Other worktrees are open while this item is built, and the check will fail the first run of
 any branch that adds a fixed wait to a test after this item merges. So:
@@ -521,6 +562,18 @@ ready (`browser_app.py:41`); that line gains the address. The test at `test_brow
 `stdout=subprocess.DEVNULL` today; it changes to a pipe, and the test keeps reading that pipe to its end on a thread of its
 own, so the app never blocks on a full pipe. Plan step 6e checks whether `browser-check` needs the same.
 
+Two more uses of `free_port` in `tests/test_browser_share.py`:
+
+- **Line 170 keeps it.** `test_a_reader_follows_the_share_through_stops_and_restarts` opens its reader on the share's
+  address before the share runs, and starts the share again on the same port. Neither works with a port the system chooses
+  at start. The share is in the test's own process, and the window between closing the probe socket and the share's bind is
+  a few lines, so the risk is small; `free_port` stays, used only there, with a comment saying why.
+- **Line 280 changes, with no product change.** `test_the_share_stops_cleanly_when_asked_to_stop` starts `leafpeek
+  browser-share --port <guessed>`. browser-share already binds the port it is given and prints its real address in its first
+  line (`browser_share.py:110,218-219`), so `--port 0` works today. That line is printed without `flush`, so the test sets
+  `PYTHONUNBUFFERED=1` in the program's environment, reads its output on a pipe (read to its end on a thread of its own), and
+  takes the address from the first line.
+
 No test uses a fixed port today: the sweep (`grep` for `bind(`, `port=` with a number and `:NNNN` in `tests/`) found only
 port 0 and `free_port`.
 
@@ -551,7 +604,7 @@ list of files in `tests/conftest.py`). It is kept only if it saves 5 s or more.
 ### D10. No quick set
 
 A quick set (for example `-m "not slow"`) would save at most the time of the slowest tests, about 30 to 40 s of a run
-expected near 100 s, and it adds a second "it passes" that can hide a failure until merge. People already run one file
+expected near 115 s, and it adds a second "it passes" that can hide a failure until merge. People already run one file
 when they want speed. Revisit only if the parallel run misses the 2-minute target.
 
 ### D11. No shared started programs
@@ -564,7 +617,7 @@ behind, for a few seconds at most.
 ### D12. Native thread limits in workers
 
 Each worker imports NumPy, whose OpenBLAS starts one thread per logical processor, and each such thread reserves memory
-(about 480 MB in all for 16 threads on Windows, `leafpeek/cli.py:48-53`). With 8 or more workers that is several
+(about 480 MB in all for 16 threads on Windows, `leafpeek/cli.py:48-53`). With 7 workers that is several
 gigabytes reserved for arithmetic the tests do not use. The root `conftest.py` sets `OPENBLAS_NUM_THREADS=1` when
 `PYTEST_XDIST_WORKER` is set and `OPENBLAS_NUM_THREADS` is not, before anything imports NumPy (the root conftest runs
 first, `conftest.py:1-12`).
@@ -583,13 +636,26 @@ OpenCV's own thread count is left alone: the slowest test runs on one core alrea
 
 People run single files and the plain command; there is no CI here to catch what a local run leaves out. So:
 
-- `tools/test.py` runs the parallel pass and then the timing pass with the same arguments, and exits with the first
-  failing pass's code (a timing pass that finds no timing test in the files named counts as passing). Run as
-  `.venv/bin/python tools/test.py [pytest arguments]`; on Windows `.venv\Scripts\python tools\test.py`.
+- `tools/test.py` runs the parallel pass and then the timing pass. Run as `.venv/bin/python tools/test.py [pytest
+  arguments]`; on Windows `.venv\Scripts\python tools\test.py`. Its rules follow.
+- **Which pytest.** It starts `sys.executable -m pytest`: the Python that started it, which is the `.venv` one in every
+  documented command (from a worktree, the main tree's `.venv`, by its full path, as the implement rule already says). The
+  current folder for both passes is the tree that holds this `tools/test.py`, so a worktree's copy tests the worktree (the
+  root `conftest.py` then makes sure its code is the one imported). Before changing folder, every argument whose part
+  before any `::` names an existing file or folder from the caller's folder is made absolute, so relative paths keep their
+  meaning.
+- **The parallel pass** gets every argument as given. A `-n` or `-m` the person gives applies to this pass only.
+- **The timing pass** always gets `-m timing -n 0`, followed by the path arguments only (those found above); every other
+  option is left out of it. With no path arguments it runs every timing test. When the person gave `-n 0`, the parallel pass
+  already ran the timing tests it selected, so the timing pass is skipped. (When D1's count is 0 for another reason, such as
+  one named test, a selected timing test runs in both passes; that costs a few seconds and keeps the script simple.)
+- **Exit code.** Both passes always run. Exit 5 ("no tests collected") counts as passing for a pass only when the other pass
+  ran something; if both exit 5, the script exits 5. Otherwise it exits with the first failing pass's code, or 0.
 - Every document that tells people to run the tests names this command (plan, Documentation Sync), including
   `docs/game-data.md:113`, whose table update is exactly what `test_game_tables.py::test_lookups_are_quick` checks.
-- The plain `.venv/bin/pytest` still works and says, in its last line, how many timing tests it left out and the command
-  that runs them.
+- **The plain `.venv/bin/pytest` stays documented and keeps working.** It is the parallel pass alone: it runs everything
+  but the timing tests, and its last line says how many it left out and the command that runs them. The documents give it
+  beside `tools/test.py`, as the quicker check that leaves the timing tests out.
 
 ### Decisions on Codex's 12 ideas
 
@@ -603,7 +669,7 @@ People run single files and the plain command; there is no CI here to catch what
 | 6 | Controlled clocks for timeouts and debounce | **Narrowed** | No clock is given to product code. `KEEP_ALIVE` and `CHECKED` are module constants a test lowers with `monkeypatch`, and ordering markers replace "nothing happens" windows (D5, D6). |
 | 7 | Explicit child-program readiness and cleanup | **Accepted, mostly done already** | Programs are started with `stoppable=True` and stopped through `Child.ask_to_stop` (CLAUDE.md). What remains is the readiness padding (kind C) and stand-ins that sleep (kind F). |
 | 8 | System-chosen ports; a serial phase for exclusive resources | **Port part accepted** (D8). **Serial phase only for timing tests** (D3) | No test needs the desktop or another exclusive resource outside the live tests, which are skipped. |
-| 9 | Frame-time tests in their own quiet pass, with warm-up and repeats | **Accepted** | D3, with a lock against other runs. Limits unchanged. |
+| 9 | Frame-time tests in their own quiet pass, with warm-up and repeats | **Accepted** | D3: a pass of its own in one process, the fastest of at least 5 after a warm-up, and D1's bound against other runs. Limits unchanged. A cross-run lock was tried in the design and dropped ("Not in this item"). |
 | 10 | Measure setup, call and teardown; compare worker counts; balance scheduling | **Accepted** | Done here (Problem) and in plan step 4; balancing by splitting (D9) and `worksteal` (D1). Session fixtures cost 1.5 s in all, so their running once per worker does not matter. |
 | 11 | Make test-owned threads stop promptly; do not lower the guard's limits | **Accepted** | Part of D4 and D7; the guard's limits stay (non-goal). |
 | 12 | The hardest sleeps: guard self-tests, `KEEP_ALIVE`, settings waits, delayed simulated work | **Accepted, with the plans above** | Guard self-tests: kind E. `KEEP_ALIVE`: D6. Settings: D5. `test_host_process.py:208` (the sweep of delays between closing input and asking to stop): the delays are the behaviour, a list of times at which the request arrives; they become a named exception unless plan step 6c finds an event at each stage of stopping to wait on instead. |
@@ -618,6 +684,13 @@ Found in review; nothing is filed for them now. If one shows up as a failure dur
 - **Writes into the repository.** The guard allows the repository (`tests/conftest.py:283`). A spot check of `test_look.py`,
   `test_build_templates.py` and `test_font_sets.py` found them writing into temporary copies, but not every test was read.
   A test writing there would race with another worker without being refused.
+- **A lock between runs of this suite.** Rounds 1 and 2 designed one (a gate and a file per parallel pass, so a timing test
+  waits until no parallel pass runs) and found defects in each form: where its folder lives on each system, a time limit
+  that is not a poll, Windows reading a locked file, and its own tests waiting on their parent run. It is not needed for
+  the goals. If timing tests still fail under another run's load after this item lands, a cross-run lock gets an item of
+  its own, starting from round 2's findings (this item's comments).
+- **A third run at once.** D1's bound holds for two runs. A third (for example a single-file run beside two full runs)
+  passes it; the standing rule of at most two full runs at once is what limits that.
 
 ## Acceptance criteria
 
@@ -626,21 +699,29 @@ Found in review; nothing is filed for them now. If one shows up as a failure dur
 2. **Time.** On a quiet Mac, `.venv/bin/python tools/test.py` (both passes) takes 120 s or less from start to end,
    measured outside pytest, on the median of 3 runs.
 3. **Repeated passes.** On the Mac, the parallel pass passes 5 times in a row with no change between runs, each while a
-   second parallel pass of the suite runs beside it (it then gets the shared count, D1). Both passes pass once on the
+   second parallel pass of the suite runs beside it (each with D1's bound). Both passes pass once on the
    Windows PC with `.venv\Scripts\python tools\test.py`.
 4. **No fixed sleeps.** `tests/test_no_fixed_sleeps.py` passes, and fails on each of the four forms in D4 (shown by cases
-   that run its check on temporary files, including `sleep` imported under another name and a sleep inside a string). Its
-   exception list names each entry's reason.
+   that run its check on temporary files, including `sleep` imported under another name, a sleep inside a string and inside
+   an f-string, `wait(timeout=<number>)` and a thrown-away `join(<number>)`). It passes on a fake clock's `clock.sleep` and
+   on a cleanup reap after `end_all()`. Its exception list names each entry's reason. Every wait in the table of thrown-away
+   waits has the decision written there. A missed `held` wait fails its test: `tests/test_waiting.py` shows that one
+   reached on another thread passes through `except Exception` and adds to `MISSED` (the case then takes its own entry out
+   again), and an inner run in `tests/test_conftest.py`, with `-n 0` and with `-n 2`, shows that a test during which
+   `MISSED` grows fails.
 5. **The guard per worker.** `tests/test_conftest.py` has inner runs with `-n 2` that show, each in a worker: a refusal fails
    its test; a thread still running after its test fails that test; a thread still running, or a refusal, after the last
    test makes the run exit with 1 and prints its name or path. The existing inner runs still pass unchanged in what they
    check.
 6. **Timing tests.** Every test in D3's table, and any other plan step 3.1 finds, carries `timing`; a parallel run reports
    them as left out with the command for them, but runs one named on the command line; `-m timing -n 0` runs them.
-7. **The lock.** Inner runs show: a timing pass waits while a parallel pass holds its file and starts when it ends; a
-   parallel pass started while a timing test holds the gate waits for it; a second parallel pass gets a lower count; an
-   inner run started by a test takes no lock.
-8. **Ports.** No test chooses a port by binding and closing a socket; `grep -rn "def free_port" tests` finds nothing.
+7. **The worker count.** Tests of `conftest.worker_count` with given numbers show D1's rules: 18 logical processors give at
+   most 7, 8 give 2, 7 or fewer and `None` give 0; one or two named tests give 0; files only give at most 4 per file; a
+   folder gives the bound; `LEAFPEEK_LIVE` set, or a path inside `tests/platform_contract`, gives 0. An inner run with
+   `-n auto` and `--dist worksteal` whose hook returns 0 runs in one process and runs its timing test.
+8. **Ports.** No test chooses a port by binding and closing a socket, except
+   `test_a_reader_follows_the_share_through_stops_and_restarts` (D8): `grep -rn "free_port" tests` finds only its
+   definition and that test.
 9. **Longest test.** After plan step 8, on a one-process run on the quiet Mac, no test that is not an owner-data test takes
    more than 10 s in the call phase.
 10. **Rules kept.** `.venv/bin/leafpeek check-rules leafpeek/` exits 0; `os.kill`, `CTRL_C_EVENT` and `send_signal` appear
@@ -659,7 +740,7 @@ Found in review; nothing is filed for them now. If one shows up as a failure dur
 | A worker's late failure is lost (the gap in D2). | The inner runs of criterion 5 fail if it is. |
 | A replaced sleep waits for the wrong thing and the test stops testing what it did. | Each change is read against what the test asserts; a test whose wait is replaced must still fail when the behaviour is broken: plan step 6 breaks the behaviour once by hand for each kind B or C test and records that it fails. Ordering markers (kind B) cannot pass with a wrong message still in transit. |
 | Threads that end in 1 to 3 s today pass `TEST_THREAD_WAIT` (5 s) under load. | The guard's limits stay (non-goal); criterion 3's runs are made with a second run going, so a test this affects fails there and is fixed at its cause. |
-| Another run of this suite loads the machine during a timing test, or two parallel passes take every core. | The lock and the shared count (D1, D3); the bound of logical processors less 4. |
+| Another run of this suite loads the machine during a timing test, or two parallel passes take every core. | D1's bound (two runs leave 4 logical processors free); timing tests in a pass of their own, taking the fastest of at least 5 (D3). If timing tests still fail under another run's load, a cross-run lock gets an item of its own ("Not in this item"). |
 | The 12 slower cores make one worker much slower than another. | The count is measured (D1), and the longest tests are split (D9). |
 | xdist behaves differently on Windows (workers started differently, Ctrl+Break, `tasklist`). | Criterion 3 runs it there; `tests/system_help.py` is unchanged. Workers are ordinary child processes in the controller's console group, so `Child.ask_to_stop`'s Ctrl+Break to a program's own group does not reach them; plan step 9 checks it. |
 | A debugger (`pdb`) does not work in a worker. | The documents say to use `-n 0`. |
