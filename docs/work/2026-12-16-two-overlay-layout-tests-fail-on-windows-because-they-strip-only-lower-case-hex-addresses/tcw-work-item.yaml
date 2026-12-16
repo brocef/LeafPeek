@@ -1,0 +1,5 @@
+tcw-version: 4.4.1
+title: Two overlay layout tests fail on Windows because they strip only lower-case
+  hex addresses
+stage: request
+priority: medium
