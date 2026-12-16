@@ -304,9 +304,10 @@ placed before it:
   it has) fit before 8 u above that thing or the column's end, whichever comes first going down, showing as many lines as
   fit there; otherwise it moves on. Whether it fits is judged by its fewest-lines height, held like its other sizes (and
   dropped while it is folded); how many lines it shows, by their heights now, so an area opening over the column makes the
-  card above it shorter in place. That room always ends at the column's end, with the column hold too. The column's end
-  itself keeps its rule (held height; folded for 3 s when the room shrinks). A card that meets two things at once moves
-  below the one that ends highest, not the first one listed. See that item's spec.
+  card above it shorter in place. That room always ends at the column's end, with the column hold too. From that item's
+  code review round 1, the column's end follows the same rule: where nothing is in the way the room ends at the column's
+  end, so a card whose room shrinks there gets shorter in place, down to its fewest lines, rather than folding for 3 s. A
+  card that meets two things at once moves below the one that ends highest, not the first one listed. See that item's spec.
 - **Notices** take the first free place going down from under the dock, at the dock's left edge, then moving right
   the same way the cards' columns do. With no free place, they go to their first place under the dock and are dimmed
   (a notice can still be read at 0.4, and turns solid under the mouse).
@@ -332,6 +333,10 @@ clock):
 On top of that, **a card changes column at most once every 3 seconds**: a card that a growing neighbour pushed into
 the next column stays there until it has fitted back in the earlier one for 3 seconds. So a value that changes every
 picture can move a card at most once in 3 seconds, never back and forth each frame.
+*The mid-column line cap item's code review round 1, 2026-12-16:* the hold never keeps a card past its column's end. A
+card that no longer fits in its column before the end moves on at once; it still goes back to an earlier column only after
+it has fitted there for 3 seconds and 3 seconds after its last change of column. So it still never moves back and forth
+each frame, but a move back can be followed at once by a move on, where it used to be held past the column's end for 3 s.
 
 ### Dimming and the pointer
 

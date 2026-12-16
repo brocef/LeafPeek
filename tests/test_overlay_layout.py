@@ -496,8 +496,7 @@ def test_a_wide_card_never_takes_a_column_too_narrow_for_it_at_the_picture_s_rig
     clear_of_everything(placed, keep)
     # the forced column hold and a column kept from an earlier picture are refused the same way
     room = Layout()
-    assert room._fit(layout._Column(684), _box("d", 100, 360), 360, sizes, [keep[0].rect], lambda start, x: 713, (1024, 768), 0,
-                     force=True) is None
+    assert room._fit(layout._Column(684), _box("d", 100, 360), 360, sizes, [keep[0].rect], lambda start, x: 713, (1024, 768), 0) is None
 
 
 def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_seconds():
@@ -519,10 +518,12 @@ def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_secon
     assert len(moves) <= 3 and all(later - earlier >= 3 - 1e-9 for earlier, later in zip(moves, moves[1:]))
 
 
-def test_a_card_held_in_its_column_moves_back_after_three_seconds_and_away_again_no_sooner_than_three_after():
+def test_a_card_held_in_its_column_moves_back_after_three_seconds_and_away_again_at_once_when_it_no_longer_fits():
     """Review finding 4: the neighbour shrinks for more than 3 seconds, then grows. The card goes back only once it has fitted in
-    the first column for 3 s (after the neighbour's held height has itself shrunk, 3 s after it did), and moves away again only
-    3 s after that move. Taking the natural column at once would move it at 4.0 and 8.0 instead."""
+    the first column for 3 s (after the neighbour's held height has itself shrunk, 3 s after it did); taking the natural
+    column at once would move it back at 4.0 instead. When the neighbour grows again at 8 s, the card no longer fits in the
+    first column before its end, so it moves away at once (the mid-column line cap item's code review round 1: the column hold
+    never keeps a card past its column's end; it used to keep it there, past the end, until 10.0)."""
     sizes = Sizes(1, 1)
     keep = [_band(713)]  # the first column runs from 142 to 563
     room = Layout()
@@ -532,12 +533,12 @@ def test_a_card_held_in_its_column_moves_back_after_three_seconds_and_away_again
         tall = 100 if 1.0 <= now < 8.0 else 300  # short from 1 s to 8 s
         placed = room.place(PICTURE, keep, sizes, (300, 26), None, 172, None,
                             [CardBox("a", 200, lambda cap, t=tall: t, 5), _box("b", 200)], None, now)
-        x = placed.cards["b"].rect.x
-        if last is not None and x != last:
-            moves.append((now, x))
-        last = x
-        assert not placed.cards["b"].dimmed
-    assert moves == [(pytest.approx(7.0), 8), (pytest.approx(10.0), 216)], moves
+        b = placed.cards["b"]
+        if last is not None and b.rect.x != last:
+            moves.append((now, b.rect.x))
+        last = b.rect.x
+        assert not b.dimmed and (b.rect.x != 8 or b.rect.bottom <= 563), (now, b)
+    assert moves == [(pytest.approx(7.0), 8), (pytest.approx(8.0), 216)], moves
 
 
 def test_an_open_n_more_shows_the_lines_that_fit_below_where_the_card_is():
@@ -588,16 +589,21 @@ def _tenths(until):
     return [step / 10 for step in range(int(until * 10) + 1)]
 
 
-def test_a_card_folded_for_room_unfolds_once_it_fits_at_fewer_lines():
-    """Review round 2, finding 1: card "a" above card "b" grows from 60 to 250 at 1 s. "b" (14 lines, 310 tall) no longer fits
-    open at the height it had, so it folds; it fits at 6 lines below "a", so it unfolds 3 s later at 6 lines and stays open.
-    With the folded card's open height still held at 310, it stayed folded for as long as "a" was tall."""
+def test_a_card_whose_room_shrinks_at_the_column_s_end_gets_shorter_in_place():
+    """Card "a" above card "b" grows from 60 to 250 at 1 s. "b" (14 lines, 310 tall) no longer fits at the height it had, but
+    its 4 lines do, below "a" and before the column's end at 563: it shows the 6 lines that fit at once, drawn 150 tall (not
+    its held 310, past the column's end), and stays open. Review round 2 of the layout item had it fold for 3 s first; the mid-
+    column line cap item's code review round 1 made the column's end follow the same rule as the room above an area."""
     def cards(now):
         return [CardBox("a", 200, lambda cap, t=250 if now >= 1 else 60: t, 5), _fourteen()]
 
-    changes = _run(Layout(), _tenths(60), lambda now: [_band(713)], cards)
-    assert [c[1:] for c in changes] == [(False, False, 14), (True, False, 14), (False, False, 6)], changes
-    assert changes[1][0] == 1.0 and 4.0 <= changes[2][0].expected <= 4.3  # unfolded about 3 s after it fitted again at 1.1
+    changes = _run(Layout(), _tenths(6), lambda now: [_band(713)], cards)
+    assert changes == [(0.0, False, False, 14), (1.0, False, False, 6)], changes
+    room = Layout()
+    drawn = {now: room.place(NARROW, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, cards(now), None, now).cards["b"].rect
+             for now in _tenths(6)}
+    assert drawn[0.5] == Rect(8, 210, 200, 310)
+    assert {rect for now, rect in drawn.items() if now >= 1} == {Rect(8, 400, 200, 150)}, drawn  # its held 310 never drawn
 
 
 def _blocked(*spans, bottom=480):
@@ -892,6 +898,34 @@ def test_a_card_moves_past_the_thing_it_can_leave_soonest_whatever_order_they_ar
     placed = _fresh(NARROW, keep, [card])
     assert (placed.rect.y, placed.cap) == (218, 10) and not placed.folded, placed
 
+
+
+def test_a_card_ends_8_u_above_what_it_meets_in_the_middle_of_its_column():
+    """Code review round 1, finding 3: the room above an area at 316 ends at 308, so the card shows 6 lines (ends at 292), not
+    the 7 (ends at 312) that would fit with no gap."""
+    placed = _fresh(NARROW, [_band(713), _area(316, 713)], [_fourteen()])
+    assert placed.rect == Rect(8, 142, 200, 150) and placed.cap == 6 and not placed.folded, placed
+
+
+def test_the_column_hold_never_keeps_a_card_past_its_column_s_end():
+    """Code review round 1, finding 2: card "b" (14 lines) under card "a" (198 tall) in a 600 x 768 picture. At 0.5 s an area
+    opens in the first column (360 to 495) and a shop in the second (from x 300, 382 down to the band). "b" no longer fits in
+    the first column before its end (563), so it moves once, at 0.5 s, to the room above the shop in the second column. The
+    hold used to keep it in the first column, drawn past the column's end into the chat box allowance, and move it at 3.0 s."""
+    picture = (600, 768)
+    band = KeepOut(Rect(0, 713, 600, 55), "status_bar")
+    areas = [KeepOut(Rect(0, 360, 180, 135), "inventory"), KeepOut(Rect(300, 382, 300, 331), "shop")]
+    room, moves, last = Layout(), [], None
+    for now in _tenths(6):
+        keep = [band, *(areas if now >= 0.5 else [])]
+        cards = [CardBox("a", 200, lambda cap: 198, 5), _fourteen()]
+        b = room.place(picture, keep, Sizes(1, 1), (60, 26), None, None, None, cards, None, now).cards["b"]
+        assert b.rect.bottom <= 563 and not b.folded and not b.dimmed, (now, b)  # both columns end at 563, over the chat box
+        assert not any(b.rect.meets(k.rect) for k in keep), (now, b)
+        if last is not None and (b.rect.x, b.rect.y) != last:
+            moves.append((now, b.rect.x, b.rect.y))
+        last = (b.rect.x, b.rect.y)
+    assert moves == [(pytest.approx(0.5), 216, 142)], moves
 
 
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
