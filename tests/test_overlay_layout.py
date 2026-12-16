@@ -496,7 +496,7 @@ def test_a_wide_card_never_takes_a_column_too_narrow_for_it_at_the_picture_s_rig
     clear_of_everything(placed, keep)
     # the forced column hold and a column kept from an earlier picture are refused the same way
     room = Layout()
-    assert room._fit(layout._Column(684), _box("d", 100, 360), 360, sizes, [keep[0].rect], lambda start, x: 713, (1024, 768), 0) is None
+    assert room._fit(layout._Column(684), _box("d", 100, 360), 360, sizes, [keep[0].rect], lambda column, w: 713, (1024, 768), 0) is None
 
 
 def test_a_card_pushed_by_a_neighbour_changes_column_at_most_once_in_three_seconds():
@@ -1040,15 +1040,81 @@ def test_a_column_s_x_does_not_depend_on_a_search_that_found_no_room():
 def test_a_title_bar_folded_for_want_of_room_is_held_in_its_column():
     """The new defect (the mid-column line cap item's code review round 2): "b" is too tall to fit open anywhere and is folded
     for want of room. Until 2 s, room for its title bar in the first column comes and goes with each picture (an area just
-    below "a"). With no column hold, its title bar went to the first column and back to the second with each picture. It now
-    keeps the second column, where it went first, and goes back only once the first has had room for 3 s."""
+    below "a", reaching past the column's end at 563, so that the title bar cannot start below it before that end). With no
+    column hold, its title bar went to the first column and back to the second with each picture. It now keeps the second
+    column, where it went first, and goes back only once the first has had room for 3 s."""
     def keep_at(now):
         flicker = round(now * 10) % 2 == 0 and now < 2
-        return [_wide_band(), *([KeepOut(Rect(0, 510, 200, 30), "inventory")] if flicker else [])]
+        return [_wide_band(), *([KeepOut(Rect(0, 510, 200, 60), "inventory")] if flicker else [])]
 
     moves, seen = _moves(Layout(), WIDE, _tenths(6), keep_at, lambda now: [_box("a", 350, units=3), _box("b", 500, units=3)], "b")
     assert all(placed.folded and not placed.dimmed for now, placed in seen), seen
     assert moves == [(0.0, 216, 142), (4.9, 8, 500)], moves
+
+
+# The item after it: columns left behind by a card with no place, title bars that went back with no hold, and title bars past
+# a chat-box column's end.
+
+def test_a_column_s_x_does_not_depend_on_a_card_with_no_place_at_all():
+    """Defect 1: "b" (300 wide) has no place at all, not even for its title bar, while an area covers the first column below
+    "a" (on even tenths), and is drawn dimmed there; on odd tenths its title bar fits under "a". Its search with no place made
+    every column it could, the second 8 u right of "a" (216, not of "b" drawn there) and the third 8 u right of that one's
+    width for "b", so "c" (100 wide) was drawn at 524 and 424 by turns in its third column. The dimmed card now counts in
+    its column's width and leaves no empty columns behind, so "c" stays at 424."""
+    picture = (900, 768)
+
+    def keep_at(now):
+        covered = round(now * 10) % 2 == 0
+        return [KeepOut(Rect(0, 713, 900, 55), "status_bar"), KeepOut(Rect(310, 142, 20, 571), "shop"),
+                KeepOut(Rect(640, 142, 260, 571), "trade"), *([KeepOut(Rect(0, 450, 230, 263), "inventory")] if covered else [])]
+
+    cards = lambda now: [_box("a", 300, units=3), _box("b", 100, width=300, units=3), _box("c", 100, width=100, units=3)]
+    room = Layout()
+    moves, seen = _moves(room, picture, _tenths(2), keep_at, cards, "c")
+    assert moves == [(0.0, 424, 142)], moves
+    dimmed = [room.place(picture, keep_at(now), Sizes(1, 1), (60, 26), None, None, None, cards(now), None, now).cards["b"].dimmed
+              for now in (2.1, 2.2)]
+    assert dimmed == [False, True], "b has no place at all on even tenths"
+
+
+def test_a_title_bar_that_went_back_behind_the_card_above_is_held_in_its_column():
+    """Defect 2: "b" is folded for want of room, and its title bar has no place from the column of "n" (the third, filled
+    to the band) rightwards, so it goes back to an earlier column: the second, under "m", or the first, under "a", while an
+    area below "a" comes and goes with each picture until 2 s. The rule that moves a card at once when its held column lies
+    before the card above's sent it back and forth with each picture. It now keeps the second column, and goes back to the
+    first only once that has had room for 3 s."""
+    picture = (900, 768)
+
+    def keep_at(now):
+        covered = round(now * 10) % 2 == 0 and now < 2
+        return [KeepOut(Rect(0, 713, 900, 55), "status_bar"), *([KeepOut(Rect(0, 450, 250, 263), "inventory")] if covered else [])]
+
+    cards = lambda now: [_box("a", 300, width=250, units=3), _box("m", 300, width=250, units=3), _box("n", 560, width=250, units=3),
+                         _box("b", 300, units=3)]
+    moves, seen = _moves(Layout(), picture, _tenths(6), keep_at, cards, "b")
+    assert all(placed.folded and not placed.dimmed for now, placed in seen), seen
+    assert moves == [(0.0, 266, 450), (4.9, 8, 450)], moves
+
+
+def test_a_title_bar_never_sits_past_a_chat_box_column_s_end_below_the_card_above():
+    """Defect 3: "a" fills the first column to its end (563, over the chat box). The column's end was never above its start
+    plus a title bar, and its start counted "a", so the title bar of "b" (folded by the player) fitted at 571 to 595, past
+    the column's end, and any title bars after it below that. It now goes to the second column: a title bar fits only where
+    its top lies before the column's end. Under a card ending at 542 it still fits, at 550, reaching past the end by 11. A
+    column whose top an area pushes down below its end still has room for a title bar just below the area. And where no
+    column has room before its end, the title bar goes past a chat-box column's end, over the chat box, which is not read,
+    rather than being drawn dimmed in its first slot over the band."""
+    folded = CardBox("b", 200, lambda cap: 24, 5, folded=True)
+    moves, seen = _moves(Layout(), WIDE, _tenths(2), lambda now: [_wide_band()], lambda now: [_box("a", 421, units=3), folded], "b")
+    assert moves == [(0.0, 216, 142)], moves
+    assert all(not placed.dimmed for now, placed in seen), seen
+    shorter = _moves(Layout(), WIDE, _tenths(1), lambda now: [_wide_band()], lambda now: [_box("a", 400, units=3), folded], "b")[0]
+    assert shorter == [(0.0, 8, 550)], shorter
+    pushed = [_wide_band(), KeepOut(Rect(0, 100, 600, 480), "inventory")]  # both columns' tops at 588, below their end
+    alone = _fresh(WIDE, pushed, [folded])
+    assert alone.rect == Rect(8, 588, 200, 24) and not alone.dimmed, alone
+    full = _fresh(WIDE, [_wide_band()], [_box("a", 421, units=3), _box("m", 421, units=3), folded])
+    assert full.rect == Rect(216, 571, 200, 24) and not full.dimmed, full
 
 
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
