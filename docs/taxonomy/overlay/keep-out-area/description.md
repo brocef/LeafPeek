@@ -1,0 +1,1 @@
+A place on the game's picture that LeafPeek reads (a shop, the inventory, the gain messages, the status bar, the minimap up to its real edge), which the overlay's dock, cards and notices are placed clear of. A card the player drags over one is drawn faint, and the item description, which follows the mouse, fades what it meets rather than moving it.

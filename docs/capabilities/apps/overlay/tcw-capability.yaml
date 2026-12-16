@@ -4,6 +4,9 @@ Status: Partial
 Gaps: 'With a host on another computer, the developer brings the connection. On Windows,
   wheel turns over the settings window are not taken by it: Windows sends them to
   the window with the keyboard focus, which is the game''s. The overlay is not shown
-  over a game in exclusive full screen.'
+  over a game in exclusive full screen. Only what LeafPeek reads is kept clear: the
+  chat box, the minimap''s map picture and game windows it does not read are not.
+  At 150% text size, the built-in plugins'' cards do not all fit beside an open inventory
+  and player shop, so one or two are drawn faint.'
 Subject:
 - leafpeek.taxonomy/engine-embedding

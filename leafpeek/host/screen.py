@@ -29,7 +29,7 @@ from leafpeek.plugin import set_aside
 
 log = logging.getLogger("leafpeek")
 SURE = 4.0  # seconds in which a second click shuts LeafPeek down
-TOOLBAR = ""  # the group of the overlay's own buttons; the others have their plugin's name
+TOOLBAR = ""  # the dock's group in overlay.json (the toolbar's before the new layout, so its saved place still applies); cards have their plugin's name
 WINDOW = "core"  # the settings window's group, which no plugin can have
 REPORT_KEPT = 10.0  # seconds for which what opening a place reported is shown
 SENT_KEPT = 1.0  # seconds for which a value the overlay sent counts until the view shows it, so that two quick clicks add up

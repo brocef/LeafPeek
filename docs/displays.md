@@ -32,9 +32,18 @@ host.stop()                                      # plugins have 2 seconds to sav
 
 ## The view and the messages
 
-`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `notice`, `settings` (the core's settings and their
-values, such as `text_size`), and `plugins`. Each of these has `name`, `title`, `on`, `problem`, its `started` and `shown` settings,
-and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md). A display that draws on the game leaves out the shapes and
+`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
+`settings` (the core's settings and their values, such as `text_size`), and `plugins`. Each of these has `name`, `title`,
+`short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`, its `started` and `shown`
+settings, and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md).
+
+- `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
+  messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
+- `minimap_right` is the minimap's real right edge, from its WORLD button, or `null` when the minimap is not found. The
+  `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge.
+- `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
+  `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
+ A display that draws on the game leaves out the shapes and
 panel of a plugin whose `shown` is `false`.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later.
 
@@ -185,7 +194,8 @@ other players' names and chat.
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
 
-Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
+The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
+never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start, Stop, Show, Hide and the text size send `setting` messages on standard output, as every display does. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.
 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the

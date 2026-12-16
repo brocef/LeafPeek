@@ -680,7 +680,7 @@ class WinCanvas(Canvas):
 
     def wait(self, seconds: float) -> None:
         """Hands Windows' messages for our windows to their window procedure until the time is up; returns early once a drag
-        move has been handled and SMOOTH seconds have passed, so a dragged toolbar follows the mouse. Each wait in Windows lasts
+        move has been handled and SMOOTH seconds have passed, so a dragged dock or card follows the mouse. Each wait in Windows lasts
         at most STEP, so that Python runs a stop request's handler soon, and messages arriving without end cannot hold it past
         the time."""
         from ctypes import wintypes
