@@ -136,6 +136,25 @@ def test_a_folder_that_cannot_be_written_is_tried_once_and_said_once(tmp_path, m
     assert kept(tmp_path) == []
 
 
+def test_an_unexpected_error_is_logged_as_a_defect_and_samples_go_on_being_kept(tmp_path, monkeypatch, caplog):
+    """Only an error writing the files (OSError) stops the keeper; any other is a defect in LeafPeek, said once in full, and
+    the next sample is still kept."""
+    one, odd = samples._Kept._one, []
+
+    def once_odd(self, *args):
+        if not odd:
+            odd.append(1)
+            raise ValueError("an odd line")
+        return one(self, *args)
+
+    monkeypatch.setattr(samples._Kept, "_one", once_odd)
+    running = engine(tmp_path)
+    twice(running, 0.0, frame())
+    twice(running, 0.25, frame("Pink Bow"))
+    assert [json.loads(p.read_text(encoding="utf-8"))["text"] for p in kept(tmp_path)] == ["Pink Bow"]
+    assert caplog.text.count("because of a defect in LeafPeek") == 1 and "no more are tried" not in caplog.text
+
+
 def test_the_host_keeps_samples_only_with_a_collector(tmp_path):
     """Only development mode gives the host a collector, as it decides `keep_last_picture`."""
     assert leafpeek.Host(leafpeek.PushInput(), tmp_path / "data").engine._samples is None

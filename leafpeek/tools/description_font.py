@@ -502,6 +502,8 @@ def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tu
     """Every source's name lines, the committed ones first, each distinct line once; and the pictures that gave none, with why."""
     said: list[tuple[str, str]] = []
     found = committed(font_set)
+    sources = list(sources)
+    nothing: list[str] = []
     for source in sources:
         before = (len(found), len(said))
         path = Path(source).expanduser()
@@ -510,7 +512,8 @@ def lines_of(sources: Iterable[str], font_set: str) -> tuple[list[Line], list[tu
         else:
             found += from_pictures(source, font_set, said)
         if (len(found), len(said)) == before:
-            raise SystemExit(f"description-font: {_nothing_in(source)}; nothing was written")
+            _gave_nothing(source, "bold14", said, nothing)
+    _unless_all_gave_nothing(sources, nothing)
     distinct: dict[tuple, Line] = {}
     for line in found:
         distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates), line)
@@ -589,11 +592,14 @@ def value_lines_from(sources: Iterable[str], font_set: str) -> tuple[list[Line],
     of kept samples (samples/bold12 in the data folder, `is_value_samples`) is read as samples; any other folder as pictures."""
     said: list[tuple[str, str]] = []
     found = committed(font_set, "bold12")
+    sources = list(sources)
+    nothing: list[str] = []
     for source in sources:
         before = (len(found), len(said))
         _value_lines_of_source(source, font_set, found, said)
         if (len(found), len(said)) == before:
-            raise SystemExit(f"description-font: {_nothing_in(source)}; nothing was written")
+            _gave_nothing(source, "bold12", said, nothing)
+    _unless_all_gave_nothing(sources, nothing)
     distinct: dict[tuple, Line] = {}
     for line in found:
         distinct.setdefault((line.ink.shape, line.ink.tobytes(), line.candidates, line.table, line.item), line)
@@ -620,21 +626,47 @@ def _value_lines_of_source(source: str, font_set: str, found: list[Line], said: 
         said.append((source, f"no equipment description in its {len(paths)} picture{'s' if len(paths) > 1 else ''}"))
 
 
-def _nothing_in(source: str) -> str:
-    """Why a source gave nothing at all, not even a picture without a line: it is missing, or holds nothing that can be read.
-    A task's folder (`tasks/<id>/` in the data folder) holds its results each in a folder of their own; those are named."""
+def _gave_nothing(source: str, letters: str, said: list[tuple[str, str]], nothing: list[str]) -> None:
+    """A source that gave nothing at all, not even a picture without a line: why is added to `said`, so it is printed with the
+    other outcomes, and to `nothing`, and the run goes on with the other sources (a samples folder LeafPeek has not made yet,
+    or one emptied by hand, is normal). A task's folder stops the run at once, naming its results: giving it is almost always
+    a mistake for giving one of them."""
+    why, task = _nothing_in(source, letters)
+    if task:
+        raise SystemExit(f"description-font: {why}; nothing was written")
+    said.append((source, why))
+    nothing.append(why)
+
+
+def _unless_all_gave_nothing(sources: list[str], nothing: list[str]) -> None:
+    """Stops the run when sources were given and every one of them gave nothing, saying why for each: only the committed lines
+    would be read, which is never what was meant."""
+    if sources and len(nothing) == len(sources):
+        raise SystemExit("description-font: no source gave anything to read (" + "; ".join(nothing) + "); nothing was written")
+
+
+def _nothing_in(source: str, letters: str = "bold14") -> tuple[str, bool]:
+    """Why a source gave nothing at all, not even a picture without a line, and whether it is a task's folder (`tasks/<id>/`
+    in the data folder, which holds its results each in a folder of their own; those are named): it is missing, a samples
+    folder LeafPeek has not made yet, pictures the bold14 letters are not learned from, or holds nothing that can be read."""
     path = Path(source).expanduser()
     ranged = re.fullmatch(r"(.+):(\d+)-(\d+)", source)
     where = path if path.exists() else data.recording_path(ranged[1] if ranged else source)
     if not where.exists():
-        return f"{source} was not found: there is no such file or folder, and no recording by that name"
+        if path.parent.name == "samples" and path.name in ("bold12", "bold14"):
+            return (f"{source} was not found: LeafPeek has kept no samples of these letters yet (it makes the folder at the"
+                    " first one)", False)
+        return f"{source} was not found: there is no such file or folder, and no recording by that name", False
     if ranged and (where / "frames").is_dir():
-        return f"{source}: the recording has no frame numbered {ranged[2]} to {ranged[3]}"
+        return f"{source}: the recording has no frame numbered {ranged[2]} to {ranged[3]}", False
     held = sorted((p.name for p in where.iterdir() if (p / "frames").is_dir()), key=lambda n: (len(n), n)) if where.is_dir() else []
     if held:
         shown = ", ".join(held[:3]) + (f" and {len(held) - 3} more" if len(held) > 3 else "")
-        return f"{source} holds no samples, pictures or frames itself, only recordings in folders of their own ({shown}); give those"
-    return f"{source} holds nothing that can be read: no kept samples, no pictures and no frames"
+        return f"{source} holds no samples, pictures or frames itself, only recordings in folders of their own ({shown}); give those", True
+    if letters == "bold14" and (where.suffix.lower() == ".png" if where.is_file() else next(where.glob("*.png"), None) is not None):
+        return (f"{source}: the bold14 letters are not learned from single pictures or folders of them; give a recording, a"
+                " task result, a report or a samples folder", False)
+    return f"{source} holds nothing that can be read: no kept samples, no pictures and no frames", False
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:

@@ -358,8 +358,10 @@ does not have.
   (its white ink only, two colours, with its name in `names.json`). For equipment only one gender can wear, the line shows
   "(M)" or "(F)" after the name though the row does not; the tool tries the name that way (the item's ID says which), and
   `names.json` holds the name without it. A source that is not found, or holds nothing that can be read (no samples, no
-  pictures, no frames), stops the run and is named; a task's folder (`tasks/<id>/`) is refused with its results named,
-  since each result is a recording of its own: give those.
+  pictures, no frames; or single pictures, which these letters are not learned from), is named with why among the outcomes
+  and the other sources are read; a `samples` folder not made yet (LeafPeek makes it at the first sample) is said as that.
+  The run stops, writing nothing, only when every source gave nothing, or at a task's folder (`tasks/<id>/`), which is
+  refused with its results named, since each result is a recording of its own: give those.
 - **Samples kept in play.** In development mode on Windows, LeafPeek keeps in `samples/bold14/` in the data folder the name
   line of each description it could not read whose item the row under the mouse names: a black-and-white picture of the
   name's white ink and a JSON file with the row's text and the names it can be (at most 500; they stay until deleted). The
@@ -383,6 +385,8 @@ does not have.
   value touches the edge. Add each new line taken to the committed lines (white ink only, two colours) and pin the letters in
   `tests/test_windows_bold12.py`. In development mode LeafPeek also keeps the labelled value lines of each equipment
   description it could not read in full, in `samples/bold12/` (the value's white ink and a JSON with its texts; at most 500).
+  A missing or empty `samples\bold12` (none kept yet, or all deleted after a clash) is noted and the debug pictures are
+  still read, as for bold14 above.
   A kept sample that makes a run clash (a pointer over its value, say) is named by its path: delete its `.png` and `.json`.
 - **A letter whose spacing was predicted** (from Windows' own drawing of Arial) rather than seen in a picture is marked
   `"predicted": true` in the overlay, until a picture shows it.

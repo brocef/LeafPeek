@@ -1645,6 +1645,9 @@ the mouse names its item, the name line's exact-white ink alone, as a black-and-
 names it can be, in `<data folder>/samples/bold14/`, when the frame before showed the same line over the same text, and not
 from a browser's pictures; once per line and names, at most 500, kept until a person deletes them. A sample that cannot be
 read is skipped and logged; its description is written under another name and renamed, so a crash never leaves half of one.
+When a sample cannot be written (an OSError: the data folder is full or cannot be written), it is said once in the log and no
+more samples of that size are tried until LeafPeek starts again, so a broken folder does not start a writing thread every
+frame; any other error is a defect, logged, and samples go on being kept.
 The owner does nothing for it; an agent runs `leafpeek description-font` over that folder (docs/recordings.md). The owner asked for the menu under the Debugger; it is in this plugin instead, since both are shown only to the
 developer and this one already has the leave to collect, the countdown and the events file, so no second leave or messages
 were needed.

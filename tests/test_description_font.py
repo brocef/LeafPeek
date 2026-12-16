@@ -677,5 +677,40 @@ def test_an_empty_folder_and_a_range_with_no_frame_are_refused(tmp_path, letters
 def test_the_command_says_why_a_source_gave_nothing(tmp_path):
     with pytest.raises(SystemExit) as refused:
         run("--font-set", "windows", "--dry-run", str(tmp_path / "nowhere"))
-    assert str(refused.value) == (f"description-font: {tmp_path / 'nowhere'} was not found: there is no such file or folder, and"
-                                  " no recording by that name; nothing was written")
+    assert str(refused.value) == (f"description-font: no source gave anything to read ({tmp_path / 'nowhere'} was not found: there"
+                                  " is no such file or folder, and no recording by that name); nothing was written")
+
+
+# --- review round 1: a source that gives nothing is noted, and the run stops only when every source gave nothing -------------
+
+
+def test_an_empty_source_or_a_samples_folder_not_made_yet_is_noted_and_the_others_are_read(tmp_path):
+    (tmp_path / "empty").mkdir()
+    not_made = tmp_path / "data" / "samples" / "bold14"  # LeafPeek makes it at the first sample it keeps
+    good = samples(tmp_path / "good", ["Iron Ore"])
+    found, said = df.lines_of([str(tmp_path / "empty"), str(not_made), str(good)], "windows")
+    assert any(line.label == "sample 0 (Iron Ore)" for line in found)
+    notes = dict(said)
+    assert "holds nothing that can be read" in notes[str(tmp_path / "empty")]
+    assert "LeafPeek has kept no samples of these letters yet" in notes[str(not_made)]
+
+
+def test_when_every_source_gives_nothing_the_run_stops_with_each_reason(tmp_path):
+    (tmp_path / "empty").mkdir()
+    not_made = tmp_path / "data" / "samples" / "bold14"
+    with pytest.raises(SystemExit) as refused:
+        df.lines_of([str(tmp_path / "empty"), str(not_made)], "windows")
+    assert str(refused.value).startswith("description-font: no source gave anything to read (")
+    assert "empty holds nothing that can be read" in str(refused.value) and "kept no samples of these letters yet" in str(refused.value)
+
+
+def test_bold14_given_pictures_says_it_does_not_learn_from_them_not_that_there_are_none(tmp_path):
+    folder = tmp_path / "pictures"
+    folder.mkdir()
+    pictures.write(folder / "one.png", np.zeros((40, 60, 3), np.uint8))
+    good = samples(tmp_path / "good", ["Iron Ore"])
+    _, said = df.lines_of([str(folder), str(folder / "one.png"), str(good)], "windows")
+    notes = dict(said)
+    for source in (folder, folder / "one.png"):
+        assert "the bold14 letters are not learned from single pictures or folders of them" in notes[str(source)]
+        assert "no pictures" not in notes[str(source)]
