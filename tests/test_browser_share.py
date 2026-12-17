@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 import pytest
 from test_status_bar import frame_with
-from test_web_page import refused_before_the_body
+from test_web_page import closed_without_answer, refused_before_the_body, short_post
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
@@ -421,3 +421,13 @@ def test_the_app_s_port_in_use_is_one_line_and_starts_nothing(data_folder, monke
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
     assert printed.out == "" and not starts and _app_untouched(data_folder)
+
+
+def test_a_picture_shorter_than_its_length_is_closed_without_an_answer(share):
+    """Criterion 4 of the short-body item: closed with nothing sent back, no picture taken, and the page still answers."""
+    share.server.idle = 0.5  # read at each connection the server accepts
+    port = share.server.server_port
+    assert closed_without_answer(port, short_post(port, "/picture", b"\x89PNG\r\n\x1a\n")) == b""
+    share.server.idle = 10
+    assert ask(share, "GET", "/")[0] == 200
+    assert share.arrived == 0

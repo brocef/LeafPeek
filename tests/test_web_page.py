@@ -597,3 +597,97 @@ def test_an_own_page_that_cannot_be_read_is_404(app, tmp_path, monkeypatch):
     assert ask(port, "/plugins/own%20page")[0] == 404
     monkeypatch.setattr(host, "page", lambda name: tmp_path)  # a folder, which cannot be read as a file
     assert ask(port, "/plugins/own%20page")[0] == 404
+
+
+# A request that stops sending is closed without an answer (the short-body item).
+
+def closed_without_answer(port: int, data: bytes) -> bytes:
+    """Sends `data` (nothing, when empty) and reads until the server closes the connection; returns what came. A close in order
+    and a reset both count as closed. A `TimeoutError` after 5 seconds, from a server that never closed it, fails the test."""
+    came = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+        if data:
+            connection.sendall(data)
+        try:
+            while part := connection.recv(4096):
+                came += part
+        except (ConnectionResetError, ConnectionAbortedError):
+            pass
+    return came
+
+
+def short_post(port: int, path: str, body: bytes) -> bytes:
+    """A `POST` to `path` that says its body is 100 bytes long, and sends `body`, which is shorter."""
+    assert len(body) < 100
+    head = [f"POST {path} HTTP/1.1", f"Host: 127.0.0.1:{port}", f"Origin: http://127.0.0.1:{port}", "Content-Length: 100"]
+    return ("\r\n".join(head) + "\r\n\r\n").encode("utf-8") + body
+
+
+def test_a_body_shorter_than_its_length_is_closed_without_an_answer(tmp_path, capfd, monkeypatch):
+    """Criterion 1: the request is closed with nothing sent back and no message carried out, nothing is printed, and the page
+    still answers afterwards."""
+    host = leafpeek.Host(PushInput(), tmp_path, local=True)
+    sent = []
+    monkeypatch.setattr(host, "send", sent.append)
+    server = web_page.listen(0)
+    server.idle = 0.5
+    try:
+        web_page.start(server, host)
+        port = server.server_port
+        assert closed_without_answer(port, short_post(port, "/send", b"{}")) == b""
+        server.idle = 10
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/view", timeout=10) as answer:
+            assert answer.status == 200
+        assert sent == []
+        out, err = capfd.readouterr()
+        assert err == "" and out == f"The plugins are at http://127.0.0.1:{port}\n"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_connection_that_sends_nothing_is_closed(tmp_path):
+    """Criterion 2."""
+    server = web_page.listen(0)
+    server.idle = 0.5
+    try:
+        web_page.start(server, leafpeek.Host(PushInput(), tmp_path, local=True))
+        assert closed_without_answer(server.server_port, b"") == b""
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_every_leafpeek_server_limits_each_connection_to_ten_seconds(tmp_path):
+    """Criterion 5: the page's server, the browser check's and the share's give each connection they accept a 10-second limit.
+    No server thread runs: the test accepts the connection itself and reads the limit of the socket a handler would get."""
+    from leafpeek.host.quiet_server import QuietServer
+    from leafpeek.tools import browser_check
+    from leafpeek.tools.browser_share import Share
+
+    assert QuietServer.idle == 10
+    for make in (lambda: web_page.listen(0), lambda: browser_check.Check(tmp_path, 0).server, lambda: Share(port=0).server):
+        server = make()  # one at a time, so that a server that cannot be made leaves none of the others open
+        try:
+            with socket.create_connection(server.server_address, timeout=5):
+                server.socket.settimeout(5)
+                connection, _ = server.get_request()
+                try:
+                    assert connection.gettimeout() == 10
+                finally:
+                    connection.close()
+        finally:
+            server.server_close()
+
+
+def test_a_time_out_is_ordinary_and_prints_nothing(capsys):
+    """Criterion 6."""
+    server = web_page.listen(0)
+    try:
+        try:
+            raise TimeoutError("timed out")
+        except TimeoutError:
+            server.handle_error(None, ("127.0.0.1", 0))
+        assert capsys.readouterr().err == ""
+    finally:
+        server.server_close()

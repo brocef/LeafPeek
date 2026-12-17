@@ -153,6 +153,9 @@ with plain text (`text/plain; charset=utf-8`): the host's own reason when `send(
 be a whole number from 0 to 30, not 99"), or "Not a message LeafPeek understands." when the body is not JSON, not UTF-8,
 or has no `Content-Length` of plain digits, or one above 10,000; such a body is not read at all.
 
+A request that stops sending for 10 seconds, such as one whose body is shorter than its `Content-Length`, is closed
+without an answer, and so is an answer that takes longer than 10 seconds to write; LeafPeek's own page never does either.
+
 ## A host in a process of its own
 
 A program that is not written in Python, such as the LeafPeek server, can run each player's host as a process of its own:
