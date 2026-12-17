@@ -41,3 +41,23 @@ describe("drawing on a server", () => {
     });
   }
 });
+
+describe("drawing the app's shell on a server", () => {
+  it("draws the sidebar and the Overview from a fixed view, reading no browser global", async () => {
+    const { App } = await import("../src/pages/App.js");
+    const { realLook } = await import("./helpers.js");
+    const view = {
+      plugins: [{ name: "kills", title: "Kill Counter", on: true, problem: "", panel: [{ type: "stat", label: "Kills", value: 12 }] }],
+      reading: { state: "reading", reason: null, per_second: 3 }, notices: [{ text: "Hello.", tone: "info" }], areas: {},
+    };
+    const connection = {
+      current: () => ({ view, state: "connected" as const, failures: 0 }), subscribe: () => () => undefined,
+      send: async () => ({ taken: true as const }), close: () => undefined,
+    };
+    const html = renderToString(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    expect(html).toContain("Kill Counter");
+    expect(html).toContain("Reading · 3 a second");
+    expect(html).toContain("What is read");
+    expect(html).toContain("Hello.");
+  });
+});

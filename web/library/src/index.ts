@@ -28,3 +28,5 @@ export { readView } from "./read/view.js";
 export type { Declaration, ReadView, Reading, ReadingState, SettingType, ViewNotice, ViewPlugin } from "./read/view.js";
 export { hashFromRoute, routeFromHash } from "./pages/routes.js";
 export type { Route } from "./pages/routes.js";
+export { App } from "./pages/App.js";
+export type { AppProps } from "./pages/App.js";
