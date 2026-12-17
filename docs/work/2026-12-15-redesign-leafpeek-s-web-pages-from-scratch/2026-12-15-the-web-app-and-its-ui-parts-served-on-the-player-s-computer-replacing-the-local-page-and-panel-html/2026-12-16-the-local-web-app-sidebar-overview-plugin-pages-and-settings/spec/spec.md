@@ -248,8 +248,9 @@ every-part parts included) holds:
   its five cells, each a number cell with every field that holds no text). The every-part parts already use part of the limit (the paged table's rows and their cells among them), so
   the table's number of rows is not estimated here: implement counts the whole drawing with `check_panel` and a `Count` and
   gives the table as many rows as bring the total into the range;
-- **letters** between 19,600 and 20,000 (`MOST_LETTERS`), mostly Hangul, as players' names are, almost all in the ids, so the
-  view's size approaches the worst case the parts item measured (992,352 bytes, `plugins.py:52-55`);
+- **letters** between 19,600 and 19,800, 200 under `MOST_LETTERS` (20,000), mostly Hangul, as players' names are, almost all in
+  the ids, so the view's size approaches the worst case the parts item measured (992,352 bytes, `plugins.py:52-55`). The 200
+  left over are for a search's notice, the input's value and later pages' longer names (implement round 3);
 - **chart points** between 3,920 and 4,000 (`MOST_POINTS`), in one more chart, almost all in its band (three numbers a point);
 - **ids** between 196 and 200 (`MOST_IDS`), on the table's first rows;
 - **data** under 200,000 bytes (`MOST_DATA`), of Hangul.
@@ -418,8 +419,9 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 **Added after the spec review**
 
 28. With `many_rows` on, the every-part plugin's drawing passes `Drawing.of` with no problem, and its counts lie in the ranges of
-    "The test plugin with every part" (entries 1,470 to 1,500, letters 19,600 to 20,000, points 3,920 to 4,000, ids 196 to
-    200), checked against `plugins.py`'s constants; served by the fake host, its view entry has an empty `problem`.
+    "The test plugin with every part" (entries 1,470 to 1,500, letters 19,600 to 19,800, points 3,920 to 4,000, ids 196 to
+    200), checked against `plugins.py`'s constants; after a search and on the last full page, with and without a search, it
+    still passes every limit; served by the fake host, its view entry has an empty `problem`.
 29. **The server's answers, shared.** `tests/web_cases/answers.json` states, for each case, the request (method, path, body,
     and whether the page's `Origin` is sent) and the answer (status and exact body): `/view` 200 with a JSON object; `/send`
     with a message the host takes, 204 with an empty body; with `capture_delay` 99, 400 with the host's exact reason; with the

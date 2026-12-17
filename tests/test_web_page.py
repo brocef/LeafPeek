@@ -277,9 +277,31 @@ def test_many_rows_fills_the_drawing_to_just_under_every_limit():
     count = host_ui_parts.Count()
     host_ui_parts.check_panel(message["panel"], count)
     assert 1470 <= count.entries <= host_plugins.MOST_PANEL == 1500
-    assert 19_600 <= count.letters <= host_plugins.MOST_LETTERS == 20_000
+    # review round 2, finding 1: at least 200 letters of room, for a search and later pages
+    assert 19_600 <= count.letters <= host_plugins.MOST_LETTERS - 200 == 19_800
     assert 3920 <= count.points <= host_plugins.MOST_POINTS == 4000
     assert 196 <= count.ids <= host_plugins.MOST_IDS == 200
+
+
+@pytest.mark.parametrize("search, offset", [("Item 11", 50), ("Item 1", 300), ("", 1150), ("Item 12", 0)])
+def test_many_rows_stays_under_every_limit_after_a_search_and_paging(search, offset):
+    """Review round 2, finding 1: a search adds its notice and the input's value, and later pages have longer names. "Item 11"
+    and "Item 1" at these pages, and the last full page with no search, show 50 names of 9 letters ("Item 1xxx"); "Item 12"
+    is the search the review counted over the limit."""
+    plugin = runpy.run_path(str(EVERY_PART / "main.py"), run_name="every_part")
+    if search:
+        plugin["searched"](search)
+    plugin["page"](offset)
+    message = {"type": "draw", "shapes": [], "panel": [part.message() for part in plugin["parts"](True)], "data": plugin["many_data"]()}
+    listings = next(part for part in message["panel"] if part.get("id") == "listings")
+    assert listings["offset"] == offset
+    if search != "Item 12":
+        assert len(listings["rows"]) == 50 and all(len(row["cells"][0]) == 9 for row in listings["rows"])
+    host_plugins.Drawing.of(message)  # raises when over a limit
+    count = host_ui_parts.Count()
+    host_ui_parts.check_panel(message["panel"], count)
+    assert count.letters <= host_plugins.MOST_LETTERS and count.entries <= host_plugins.MOST_PANEL
+    assert count.points <= host_plugins.MOST_POINTS and count.ids <= host_plugins.MOST_IDS
 
 
 def test_many_rows_is_drawn_with_no_problem(tmp_path, monkeypatch):

@@ -21,13 +21,15 @@ KILLS = [("Snail", 3, "small"), ("Slime", 10, "small"), ("Mushroom", 5, "small")
 
 # With many_rows on: the view near its worst case, for timing it. The parts item measured 992,352 bytes at every limit, 2,000
 # shapes included; here the plugin's data stands in for the shapes, which would cover the game. Counted with check_panel and a
-# Count, with the every-part parts above, on 2026-12-17: 1,494 panel entries (at most 1,500), 19,889 letters (20,000), 3,990
-# chart points (4,000), 198 ids (200), 193,920 bytes of data (200,000); the line written is 946,438 bytes (1,000,000).
-# tests/test_web_page.py checks each count, and that the view is at least 900,000 bytes.
+# Count, with the every-part parts above, on 2026-12-17: 1,494 panel entries (at most 1,500), 19,702 letters (20,000), 3,990
+# chart points (4,000), 198 ids (200), 193,920 bytes of data (200,000); the line written is 945,316 bytes (1,000,000). At least
+# 200 letters are left for a search's notice, the input's value and later pages' longer names: the most, searching "Item 11"
+# and turning to its second page, is 19,828. tests/test_web_page.py checks each count, those states, and that the view is at
+# least 900,000 bytes.
 COLUMNS = ["이름", "가격", "범위", "값", "끝"]  # of the table of many rows; each row is 6 entries (the row and its five cells)
 MANY_ROWS = 216  # rows of that table
 WITH_IDS = 187  # of them, the first ones have an id, at ID_LETTERS letters
-ID_LETTERS = 102
+ID_LETTERS = 101
 HANGUL = "가나다라마바사아자차카타파하"  # letters of the kind players' names use: six bytes each in the view's JSON (\uac00)
 TRIPLES = 3975  # of the band of the chart of many points: three numbers each
 DATA_LETTERS = 65000  # of Hangul in the plugin's data, which the view holds too
