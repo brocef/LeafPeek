@@ -11,6 +11,7 @@ from pathlib import Path
 import cv2
 import pytest
 from test_status_bar import EXPECTED, frame_with
+from test_web_page import refused_before_the_body
 
 from leafpeek import look
 from leafpeek.tools import browser_check
@@ -100,17 +101,14 @@ def test_the_page_has_no_colour_of_its_own():
 def test_what_is_not_its_own_is_refused(check, change):
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     if change == "too_large":  # only declared: the server must refuse before reading it
-        connection = http.client.HTTPConnection(check.address, timeout=10)
-        connection.putrequest("POST", "/picture")
-        connection.putheader("Origin", f"http://{check.address}")
-        connection.putheader("Content-Length", str(browser_check.LARGEST + 1))
-        connection.endheaders()
-        status = connection.getresponse().status
+        status = refused_before_the_body(check.address, "/picture", check.address, f"http://{check.address}", browser_check.LARGEST + 1)
+    elif change in ("origin", "host"):  # refused before the body is read, so none is sent (it would race the server's close)
+        status = refused_before_the_body(check.address, "/picture", "evil.example" if change == "host" else check.address,
+                                         "http://evil.example" if change == "origin" else f"http://{check.address}", len(png))
     else:
         if change == "too_many_pixels":  # a header that claims 40000 x 40000
             png = png[:16] + (40000).to_bytes(4, "big") * 2 + png[24:]
-        status, _ = post(check, "/picture", b"GIF89a" + png if change == "not_png" else png,
-                         host="evil.example" if change == "host" else None, origin="http://evil.example" if change == "origin" else None)
+        status, _ = post(check, "/picture", b"GIF89a" + png if change == "not_png" else png)
     assert 400 <= status < 500 and not check.folder.exists() and not check.results
     if change == "too_many_pixels":  # refused by the size check, not by the broken checksum after it
         assert b"too large" in _

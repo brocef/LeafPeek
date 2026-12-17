@@ -3,6 +3,7 @@ port another program already uses, on Windows too (the overlay opt-in item's pla
 
 from __future__ import annotations
 
+import http.client
 import json
 import socket
 import urllib.error
@@ -141,6 +142,24 @@ def answer_without_a_body(port, length):
             assert part, f"the server closed the connection having sent {answer!r}"
             answer += part
     return answer
+
+
+def refused_before_the_body(address, path, host, origin, length):
+    """The status of a POST whose headers promise `length` bytes that are never sent. A server that refuses before reading
+    answers at once; one that waited for the body would give no answer within 10 seconds, which fails the test. The body is
+    not sent because a server that has answered and closed makes Windows abort the connection when it then arrives, and
+    throw the answer away."""
+    connection = http.client.HTTPConnection(address, timeout=10)
+    try:
+        connection.putrequest("POST", path, skip_host=True)
+        connection.putheader("Host", host)
+        if origin is not None:
+            connection.putheader("Origin", origin)
+        connection.putheader("Content-Length", str(length))
+        connection.endheaders()
+        return connection.getresponse().status
+    finally:
+        connection.close()
 
 
 @pytest.mark.parametrize("length", [None, "abc", "-1", "+5", "5 "])
