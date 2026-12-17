@@ -66,16 +66,17 @@ LeafPeek's own clients already set a limit: `latest` (`browser_share.py:151`, `W
 
 ## Goals
 
-1. Every connection to a `QuietServer`, so to all three servers, has a time limit on each read and each write: 10 seconds
-   with no data moving.
+1. Every connection to a `QuietServer`, so to all three servers, has a time limit of 10 seconds: on reads, for each pause
+   with no data arriving; on writes, for each whole write of an answer (D1).
 2. When the limit passes, the server closes that connection without an answer, prints nothing, and goes on answering
    others.
 3. Every request LeafPeek's own pages and readers make is answered as it is today.
 
 ## Non-goals
 
-- **A limit on a whole request's length.** The limit is on a pause, not on the total. A 40 MB picture that keeps moving is
-  read in full, however long it takes.
+- **A limit on a whole request's length.** On reads the limit is on a pause, not on the total. A 40 MB picture that keeps
+  moving is read in full, however long it takes. Writes are bounded differently: each whole write has 10 seconds (D1,
+  Risks).
 - **A cap on connections or threads.** Many connections that each keep sending are not limited. Only this computer can
   connect.
 - **An answer to the stopped request** (such as `408`). The other side has stopped sending, so an answer would usually go
@@ -87,10 +88,15 @@ LeafPeek's own clients already set a limit: `latest` (`browser_share.py:151`, `W
 
 ## Design
 
-**D1. The limit lives in `QuietServer`, once for all three servers.** `QuietServer` gets a class attribute `idle`, the
-seconds a connection may go with no data moving, set to `10`. It sets that time limit on each connection it accepts, before
-any handler reads from it. One server can be given a shorter limit by setting `idle` on it. The tests do that, so that no
-test waits 10 seconds.
+**D1. The limit lives in `QuietServer`, once for all three servers.** `QuietServer` gets a class attribute `idle`, set to
+`10` seconds. It sets that as the time limit of each connection it accepts (`settimeout`), before any handler reads from
+it. One server can be given a shorter limit by setting `idle` on it. The tests do that, so that no test waits 10 seconds.
+
+A socket's time limit bounds reads and writes differently. Each `recv` gets its own limit, so a read waits at most 10
+seconds for the next data, and a body that keeps arriving is read however long it is. A `sendall` gets one limit for all of
+its data: since Python 3.5, the time limit is "the maximum total duration to send all data" (Python's `socket.sendall`
+documentation). The handlers' `wfile.write` goes through `sendall` (`wfile` is unbuffered), so each whole write of an
+answer has 10 seconds, even while bytes keep moving. Risks says why that is accepted.
 
 **D2. The standard library ends the request.** With a time limit on the connection, a read or a write that waits longer
 raises `TimeoutError`. `BaseHTTPRequestHandler.handle_one_request` catches it around both the reading of the request line
@@ -141,6 +147,11 @@ read the answer through a socket with its own 5-second limit, so that the test f
 
 ## Risks
 
+- **An answer that takes more than 10 seconds to write is cut off part-way, after its headers** (D1: a write's limit is
+  on the whole write). Every reader of these servers is on this computer. The largest answer is one picture from
+  `browser-share`'s `/latest`, and its reader, `latest`, gives up after 4 seconds itself (`browser_share.py:148-151`). The
+  page's answers are a few kilobytes. So it does not happen to LeafPeek's own readers. Accepted **(decided at spec review,
+  2026-12-17)**.
 - **A slow computer pauses longer than 10 seconds inside one request.** Only between two pieces of one request over this
   computer's own connection, which carries a whole body at once (Problem, "What a limit must leave alone"). A browser that
   is stalled that long would already have given up under the web library's 2 seconds. Accepted.
