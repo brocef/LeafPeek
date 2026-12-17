@@ -235,6 +235,9 @@ keeps today's code unchanged. Otherwise:
   back at once; it goes on to the `next`/`unexplained` rule, so a level read twice replaces a wrong value with no level.
   When A and the held change both have a level and `later` has none, `resolve` answers the new `ignore`, which
   `state.py` neither judges nor counts as undecided.)*
+- *(Implement round 3, after review round 2: in that rule, `relation(held, later)` compares only the levels when both are
+  read, so it also needs the two needs to agree, compared with the levels left out (`_needs_agree`). Without it, a first
+  level read with its EXP misread once was confirmed by the true reading after it.)*
 - **`identity_signal(old, new)`**: as step 2 when values are missing; with both levels read, a lower level (today);
   otherwise `relation` is `need_fell`.
 - **`continuity(old, new)`**: as step 2 when values are missing; with both levels read, today's rule; otherwise `None` for

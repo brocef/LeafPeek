@@ -980,14 +980,16 @@ With a level read on both sides, the table above is unchanged. Otherwise:
 | same level, EXP falls | yes | a later reading of the same level is still below the old EXP | a later reading at or above the old EXP |
 | same level, EXP rises by more than 15 points of percentage | yes | a later reading of the same level is at or above the held EXP | a later reading below the held EXP |
 | next level | yes | a later reading of the held level (by the need), with EXP at or above the held EXP | a later reading of the old level |
-| first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there; when the need fell, as for unexplained | a later reading of another level |
+| first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there; when the need fell, a later reading of the same level whose need also agrees with the held one's, with EXP at or above it | a later reading of another level |
 | need fell | thrown away at once, and an identity signal (7.4); except a first level read, as above | — | — |
 | unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above it | a later reading whose need agrees with the old one's |
 
 A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
 second reading agrees keeps a one-frame misread out. Two misreads in a row can still agree on a wrong value with no level,
 and true readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
-fell is confirmed as an unexplained change is, with no amount, and counting goes on. While the level stays unread and the
+fell is confirmed by a later reading of the same level whose need agrees with the held one's too, with no amount, and
+counting goes on. The level alone is not enough: a first level read with its EXP misread once also has a need that fell, and
+the true reading after it, of the same level, would then be counted against the misread. While the level stays unread and the
 name is read, nothing replaces it (an accepted limit: before this, nothing was counted at all with the level unread). After a level-up below 0.5% the EXP waits, and is then counted in one
 lump. Two level-ups in that time can count as one until the level is read again. While the EXP waits with the level unread,
 the Progression Tracker says so. The percentage-only bar (from about level 57) is never read, so its EXP is not counted.
@@ -2575,3 +2577,9 @@ not read. Changes made as a result (7.2, 6.6):
   levels.
 - A level read twice replaces a value accepted without a level whose need is too high, so counting does not stop for the
   rest of a stint.
+
+**Counting EXP without a level, review round 2 (2026-12-17)**: a multi review of the fixes for round 1. Change made as a
+result (7.2): a level read twice replaces a value accepted without a level only when the two readings' needs agree too, so
+a first level read with its EXP misread once is not confirmed by the true reading after it and counted against it. A read
+level with a percentage below 0.5% still compares the needs with the wide allowance, as before this item; that is a
+separate item.

@@ -219,6 +219,32 @@ def test_a_level_read_twice_replaces_a_value_accepted_without_one():
     assert amounts(p)[-4:] == [100, 100, 100, 100]
 
 
+def test_a_first_level_read_with_its_exp_misread_once_is_not_counted():
+    """Review round 2, finding 1: a first level read whose EXP is misread once has a need below the accepted one's. The
+    level read again does not confirm it unless that reading's need agrees too, so the true reading after it is counted
+    against the accepted value, not against the misread."""
+    p = Played("exp_progress", level=49, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.running.run(p.time, p.fail())
+    p.see(level=None, exp=220_000, exp_percent=40.0)
+    p.see(level=None, exp=220_100, exp_percent=40.02)
+    p.see(level=50, exp=22_000, exp_percent=40.04)  # the EXP misread
+    p.see(level=50, exp=220_300, exp_percent=40.06)
+    assert p.state.snapshot()["exp"].value != 22_000
+    assert all(abs(amount) < 1_000 for amount in amounts(p) if amount is not None)
+
+
+def test_a_first_level_read_with_its_exp_misread_once_is_not_counted_from_the_start():
+    """Review round 2, finding 1, its second sequence: the value accepted without a level is the first one of the stint."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(level=49, exp=10_000, exp_percent=20.0)  # the EXP misread
+    p.see(level=49, exp=100_100, exp_percent=20.02)  # a first level read again: it waits to be read once more
+    p.see(level=49, exp=100_200, exp_percent=20.04)
+    assert (p.state.snapshot()["level"].value, p.state.snapshot()["exp"].value) == (49, 100_200)
+    assert sum(amounts(p)) == 200 and all(amount > 0 for amount in amounts(p))
+
+
 def test_totals_start_again_with_a_new_stint():
     p = Played("exp_progress")
     p.see()

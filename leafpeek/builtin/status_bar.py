@@ -257,6 +257,11 @@ class _AtMost(GroupCheck):
         return values[self.values[0]] <= values[self.values[1]]
 
 
+def _needs_agree(one: dict, other: dict) -> bool:
+    """Whether two readings' needs say they are of the same level, whatever levels were read with them."""
+    return relation({**one, "level": None}, {**other, "level": None}) == SAME
+
+
 class LevelAndExp(GroupCheck):
     """The rules of design section 7.2. The check against the EXP table waits for the table.
 
@@ -324,8 +329,10 @@ class LevelAndExp(GroupCheck):
                 return "confirm" if later["exp"] < old["exp"] else "back"
             return "confirm" if later["exp"] >= held["exp"] else "back"
         # The next level, a change the need cannot explain, or a first level read whose need is below the accepted one's. That
-        # accepted value, which has no level, was then wrong: the level read twice, with the EXP not falling, replaces it.
-        if relation(held, later) == SAME and later["exp"] >= held["exp"]:
+        # accepted value, which has no level, was then wrong: the level read twice, with the needs agreeing and the EXP not
+        # falling, replaces it. The needs are compared with the levels left out, since relation compares only the levels when
+        # both are read, and a held reading whose EXP was misread would otherwise be confirmed by the true one after it.
+        if (relation(held, later) == SAME and _needs_agree(held, later)) and later["exp"] >= held["exp"]:
             return "confirm"
         return "back" if relation(old, later) == SAME else "undecided"
 

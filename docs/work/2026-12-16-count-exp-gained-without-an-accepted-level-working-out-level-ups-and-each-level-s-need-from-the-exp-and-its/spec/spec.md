@@ -157,7 +157,7 @@ Two conditions were added in review round 1 **(decided there)**:
 | same level, EXP falls | yes | a later reading at the same level is still below the old EXP | a later reading at or above the old EXP |
 | same level, EXP rises by more than 15 points of percentage | yes | a later reading at the same level is at or above the held EXP | a later reading below the held EXP |
 | next level | yes | a later reading at the held level (by level when both are read, else by need), with EXP at or above the held EXP | a later reading at the old level |
-| first level read (A has none, R has one) | yes | a later reading of the same level, then the change's own row; when the need fell, the unexplained row's | a later reading of another level |
+| first level read (A has none, R has one) | yes | a later reading of the same level, then the change's own row; when the need fell, a later reading of the same level whose need also agrees with the held one's, with EXP at or above the held EXP | a later reading of another level |
 | need fell | identity signal (below); never accepted within a stint, except as a first level read | — | — |
 | unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above the held EXP | a later reading whose need agrees with A's |
 | a lower read level | as today | — | — |
@@ -170,8 +170,10 @@ judged. Without this, three of them would throw away a read level-up.
 
 **A value accepted without a level, replaced (decided in review round 1).** Two misreads in a row with the level unread
 can agree on a need that is too high, and be confirmed as unexplained. Every true reading is then "need fell" against it.
-A first level read whose need fell is therefore confirmed as an unexplained change is: by a later reading of the same
-level with EXP at or above the held EXP, with no amount. So a level read twice replaces the wrong value, and counting goes
+A first level read whose need fell is therefore confirmed by a later reading of the same level whose need, worked out
+with the levels left out, agrees with the held one's, with EXP at or above the held EXP, and with no amount **(decided in
+review round 2: the level alone is not enough; a first level read with its EXP misread once has a need that fell too, and
+the true reading after it would otherwise confirm the misread and be counted against it)**. So a level read twice replaces the wrong value, and counting goes
 on. With the name unread, a need that fell starts an identity check, which ends the stint after 30 seconds; with the name
 read and the level never read, the wrong value stays until the level is read (Risks).
 
@@ -331,6 +333,10 @@ Amounts are exact integers.
 - **A level-up across a gap with more EXP than before** is "unexplained" when the level is not read on both sides: accepted
   with no amount, where before this item, with a read level, it was counted as an estimate. The price of not taking a
   percentage misread for a level-up. Accepted.
+- **A read level with a percentage below 0.5%** (review round 2). `complete` compares the needs with
+  `compare_needs`'s wide allowance there, as on main, not with `relation`'s 0.5% rule. A reading with the level and name
+  unread can then be taken as the same level: from level 50 at 50 EXP (0.01%), a reading of 1,000 at 10.00% is accepted
+  and 950 EXP counted. Main does the same; not changed by this item, and filed as an item of its own.
 - **`level_up` with `None`.** A program that does arithmetic on `old` and `new` now meets `None`. Only built-ins use
   `level_up` today (`diagnostics.py:36`, the Debugger's event list). design.md 8.1 says so.
 - **Items open at the same time.**
