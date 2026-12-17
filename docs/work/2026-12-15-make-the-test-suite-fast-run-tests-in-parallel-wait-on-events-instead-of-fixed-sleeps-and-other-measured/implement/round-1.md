@@ -226,7 +226,21 @@ MAC NUMBER: step 10 (3 timed runs of `tools/test.py` on the quiet Mac, and 5 par
 
 ## Test result
 
-TEST RESULT
+Run just now in this worktree on the Windows PC (16 logical processors, 6 workers), after every step above:
+`..\..\..\.venv\Scripts\python tools\test.py -q`, 225 s from start to end, exit 1.
+
+- Parallel pass: 4246 passed, 304 skipped, 2 failed, 199.7 s. Its last line says 22 timing tests were left out, with the
+  command for them. The two failures are the upper-case hex layout tests in `tests/test_overlay_layout.py`
+  (`test_a_wrapped_row_that_fits_is_drawn_as_the_same_row_without_wrap`,
+  `test_a_card_closed_or_open_with_every_line_shown_draws_as_today`), which fail on main too and which the layout-hex
+  item fixes. Nothing else failed, and no worker crashed or was replaced.
+- Timing pass: 18 passed, 5 skipped, 23.4 s.
+- Earlier, before step 8: parallel pass 203 s at the end of step 7, 264 s at step 4 (Windows).
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings. `os.kill`, `CTRL_C_EVENT` and
+  `send_signal` appear in `tests/` outside `tests/system_help.py` only in `tests/test_os_boundary.py`'s lists of names the
+  boundary check looks for, unchanged from main.
+- Criterion 3's Windows half therefore holds except for the layout-hex item's two tests; the Mac half, and criteria 1, 2
+  and 9, are Mac numbers.
 
 ## What the plan or spec got wrong
 
