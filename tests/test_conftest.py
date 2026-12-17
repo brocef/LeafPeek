@@ -445,6 +445,54 @@ def test_timing_tests_are_left_out_only_of_a_run_with_workers(pytester, monkeypa
     assert ("1 timing tests were left out of this run with workers" in result.stdout.str()) == left_out
 
 
+@pytest.mark.parametrize("processors, arguments, live, expected", [
+    (18, ["tests"], False, 7),  # the bound: (18 - 4) // 2, which leaves 4 logical processors free with two runs at once
+    (8, ["tests"], False, 2),
+    (7, ["tests"], False, 0),  # a bound of 1 or less: one process
+    (6, ["tests"], False, 0),
+    (None, ["tests"], False, 0),  # the number of processors unknown
+    (18, [], False, 7),  # no path (only -k or -m): the bound
+    (18, ["tests/test_a.py::test_one"], False, 0),  # one or two single tests: one process
+    (18, ["tests/test_a.py::test_one", "tests/test_b.py::test_two[1]"], False, 0),
+    (18, ["tests/test_a.py::test_one", "tests/test_a.py::test_two", "tests/test_a.py::test_three"], False, 4),  # one file
+    (18, ["tests/test_a.py"], False, 4),  # files only: at most 4 for each
+    (18, ["tests/test_a.py", "tests/test_b.py::test_two"], False, 7),  # two files: 8, then the bound
+    (8, ["tests/test_a.py"], False, 2),  # the bound comes first
+    (18, ["tests/test_a.py", "tests"], False, 7),  # a folder anywhere: the bound alone
+    (18, ["tests"], True, 0),  # LEAFPEEK_LIVE set
+    (18, ["tests/platform_contract"], False, 0),  # a path inside the live tests
+    (18, ["tests/platform_contract/test_capture.py::test_one", "tests/test_a.py"], False, 0),
+])
+def test_the_worker_count_follows_its_rules(processors, arguments, live, expected):
+    """Spec D1 and acceptance criterion 7, with given numbers."""
+    assert conftest.worker_count(processors, arguments, live) == expected
+
+
+TIMED_IN_ONE_PROCESS = """
+import os
+import pytest
+
+@pytest.mark.timing
+def test_timed():
+    assert os.environ.get("PYTEST_XDIST_WORKER") is None  # in the run's own process, not a worker
+
+def test_plain():
+    assert os.environ.get("PYTEST_XDIST_WORKER") is None
+"""
+
+
+def test_a_run_whose_count_is_0_runs_in_one_process_with_its_timing_tests(pytester, monkeypatch):
+    """Acceptance criterion 7: with `-n auto` and `--dist worksteal`, a hook answering 0 (here for LEAFPEEK_LIVE) gives one
+    process, and the timing test runs."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-n auto --dist worksteal")
+    monkeypatch.setenv("LEAFPEEK_LIVE", "1")
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)  # set when this test itself runs in a worker
+    result = _inner(pytester, monkeypatch, TIMED_IN_ONE_PROCESS, settings=TIMING_MARKER)
+    assert result.ret == 0, result.stdout.str()
+    assert result.parseoutcomes() == {"passed": 2}, result.stdout.str()
+    assert "left out" not in result.stdout.str()
+
+
 @pytest.mark.skipif(os.name == "nt", reason="on Windows conftest chooses a folder outside the home folder instead")
 def test_a_temporary_folder_inside_the_home_folder_ends_the_run(pytester, monkeypatch):
     inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder

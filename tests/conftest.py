@@ -356,6 +356,41 @@ def _worker(config) -> bool:
     return hasattr(config, "workerinput")
 
 
+# How many workers a run gets (`-n auto`, from pyproject.toml's addopts; any `-n` on the command line overrides it).
+
+CHOSEN: int | None = None  # MAC NUMBER: step 4. The count measured as best on the owner's Mac (spec D1); until then, the bound alone
+PER_FILE = 4  # the most workers for each test file a command names, when it names only files or tests in files
+
+
+def worker_count(processors: int | None, arguments: list[str], live: bool) -> int:
+    """The number of workers for a run, from the number of logical processors, the command's path arguments and whether live
+    tests are asked for (spec D1). 0 means one process, as `-n 0`.
+
+    - At most half of the logical processors less 4, so that two runs at once leave 4 free; none when that is 1 or less.
+    - None with live tests (LEAFPEEK_LIVE, or a path in tests/platform_contract): they share the game's window and the screen.
+    - None for one or two single tests (`file::test`) and nothing else.
+    - At most PER_FILE for each file, when only files or tests in files are named; a folder anywhere gives the bound alone.
+    A path is a file when the part before any `::` ends in `.py`; anything else is a folder."""
+    if processors is None:
+        return 0
+    bound = (processors - 4) // 2
+    if bound <= 1 or live:
+        return 0
+    paths = [argument.split("::", 1)[0] for argument in arguments]
+    if any("platform_contract" in Path(path).parts for path in paths):
+        return 0
+    count = bound if CHOSEN is None else min(CHOSEN, bound)
+    if not paths or any(not path.endswith(".py") for path in paths):
+        return count  # no path (only -k or -m), or a folder: the bound alone
+    if all("::" in argument for argument in arguments) and len(arguments) <= 2:
+        return 0
+    return min(count, PER_FILE * len({os.path.normcase(os.path.abspath(path)) for path in paths}))
+
+
+@pytest.hookimpl(optionalhook=True)  # pytest-xdist's hook for `-n auto`
+def pytest_xdist_auto_num_workers(config):
+    return worker_count(os.cpu_count(), [str(argument) for argument in config.args], bool(os.environ.get("LEAFPEEK_LIVE")))
+
 # Timing tests (the `timing` marker): in a run with workers they are left out, so that the other workers' load does not decide
 # them; `tools/test.py` runs them afterwards in one process (`-m timing -n 0`). A run without workers runs them with the others.
 
