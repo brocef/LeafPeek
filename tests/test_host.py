@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 import pytest
 
+import waiting
 import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
@@ -184,10 +185,8 @@ def test_cards_do_not_cover_one_another_or_the_status_bar_at_any_text_size(scale
 
 
 def until(true, seconds=15.0):
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.05)
+    waiting.until(true, seconds, "the host's view, or a file it writes, reached the state waited for (it signals no event a test"
+                  " could wait on instead)")
 
 
 def tracker(host):
@@ -451,13 +450,13 @@ def test_a_picture_that_was_unpacked_too_late_is_dropped(monkeypatch):
     def imdecode(data, how):
         if bytes(data) == old:
             started.set()
-            slow.wait(5)
+            waiting.held(slow, 5, "slow was set")
         return unpack(data, how)
 
     monkeypatch.setattr(cv2, "imdecode", imdecode)
     late = threading.Thread(target=frames.submit, args=(old,))
     late.start()
-    started.wait(5)
+    assert started.wait(5), "started was not set in time"
     frames.submit(new)
     slow.set()
     late.join()
@@ -690,7 +689,7 @@ def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog)
 
     def step(now):
         stuck.set()
-        release.wait(30)
+        waiting.held(release, 30, "release was set")
 
     monkeypatch.setattr(host, "_step", step)
     host.start()
@@ -719,7 +718,7 @@ def test_a_step_released_after_the_plugins_were_closed_starts_and_ends_nothing(t
         started = [p for p in host._plugins.all if p.on]
         if started and all(p._process for p in started) and not held.is_set():  # every plugin running: hold this step
             held.set()
-            release.wait(30)
+            waiting.held(release, 30, "release was set")
             real(time.monotonic())
             done.set()
             return

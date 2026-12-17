@@ -11,6 +11,7 @@ import pytest
 
 from leafpeek.host import logs
 from system_help import unwritable
+import waiting
 
 TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
 
@@ -356,13 +357,16 @@ def test_no_log_keeps_other_players_names_shop_titles_or_chat(tmp_path, monkeypa
             text = (tmp_path / "player" / "logs" / "core.log").read_text(encoding="utf-8")
             return all(f"the plugin spills_{part}: spills's drawing was refused: " in text for part in ("colour", "shape", "text", "key", "row"))
 
-        end = time.monotonic() + 15
-        sequence = 1000
-        while not told_all():
-            assert time.monotonic() < end, "the wrong drawings were not all noticed"
-            sequence += 1
-            host.engine._subscriptions.publish([Event("level_up", 1, 1.0, sequence, MappingProxyType({"level": 42, "line": CHAT, "seller": SELLER}))])
-            time.sleep(0.1)
+        sequence = [1000]
+
+        def published_and_told():
+            if told_all():
+                return True
+            sequence[0] += 1
+            host.engine._subscriptions.publish([Event("level_up", 1, 1.0, sequence[0], MappingProxyType({"level": 42, "line": CHAT, "seller": SELLER}))])
+            return False
+
+        waiting.until(published_and_told, 15, "the wrong drawings were all noticed in the core's log (a file is all that tells)")
     finally:
         host.stop()
     files = [p for p in (tmp_path / "player" / "logs").rglob("*") if p.is_file()]
@@ -381,22 +385,41 @@ def test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_li
     from test_status_bar import frame_with
 
     frames = PushInput()
+    asked, real_next = [0], frames.next
+
+    def counted_next(stopped):  # the engine asks for the next picture only once it has finished the one before
+        asked[0] += 1
+        return real_next(stopped)
+
+    frames.next = counted_next
     host = Host(frames, tmp_path / "player")
     host.start()
     try:
         png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
-        end = time.monotonic() + 15
         core = tmp_path / "player" / "logs" / "core.log"
-        while "at scale 1" not in core.read_text(encoding="utf-8") or "window was found" not in core.read_text(encoding="utf-8"):
-            assert time.monotonic() < end, "no line about the window and its picture"
+
+        def logged(*texts):
+            text = core.read_text(encoding="utf-8") if core.exists() else ""
+            return all(t in text for t in texts)
+
+        def submitted_and_logged():
+            if logged("at scale 1", "window was found"):
+                return True
             frames.submit(png)
-            time.sleep(0.1)
+            return False
+
+        waiting.until(submitted_and_logged, 15, "lines about the window and its picture in the core's log")
         host.engine._subscriptions.publish([Event("game_window_lost", 1, 2.0, 10_000, MappingProxyType({}))])
-        while "window was lost" not in core.read_text(encoding="utf-8"):
-            assert time.monotonic() < end, "no line about the window being lost"
-            time.sleep(0.05)
+        waiting.until(lambda: logged("window was lost"), 15, "a line about the window being lost")
         frames.submit(png)
-        time.sleep(0.5)
+        # Ordering markers instead of a pause: the engine asks for another picture once it has finished this one, and the
+        # host logs two problems in order, the second on a step after the one that would have logged this picture again.
+        waiting.until(frames._waiting.empty, 15, "the engine took the picture")
+        before = asked[0]
+        waiting.until(lambda: asked[0] > before, 15, "the engine finished the picture")
+        for number, text in enumerate(("first marker", "second marker")):
+            host.engine._subscriptions.publish([Event("problem", 1, 3.0, 20_000 + number, MappingProxyType({"text": text}))])
+            waiting.until(lambda: logged(text), 15, f"the host logged the {text}")
     finally:
         host.stop()
     text = core.read_text(encoding="utf-8")
@@ -414,10 +437,7 @@ def test_what_open_logs_shows_for_a_host_here_and_for_a_core_elsewhere(tmp_path)
     assert logs.where("core", host) == (folder, "") and logs.where("debugger", host) == (folder, "")  # no file yet
     host.start()
     try:
-        end = time.monotonic() + 10
-        while not (folder / "plugins" / "debugger.log").exists():
-            assert time.monotonic() < end
-            time.sleep(0.05)
+        waiting.until((folder / "plugins" / "debugger.log").exists, 10, "the Debugger's log was made")
     finally:
         host.stop()
     assert logs.where("core", host) == (folder / "core.log", "") and logs.where("debugger", host) == (folder / "plugins" / "debugger.log", "")

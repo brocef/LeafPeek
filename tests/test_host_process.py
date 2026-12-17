@@ -14,6 +14,8 @@ from queue import Empty, Queue
 
 import cv2
 import pytest
+
+import waiting
 import yaml
 from test_status_bar import frame_with
 
@@ -151,7 +153,7 @@ def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
         # test rather than hold it up; ending the program in `finally` ends the thread's read.
         watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
-        watcher.join(30)
+        waiting.held(watcher, 30, "watcher ended")
         assert repeated, "the same view did not come twice within 30 s"
         program.stdout.close()
         assert program.wait(10) == 2  # while its input is still open
@@ -314,7 +316,7 @@ def test_the_view_is_written_again_when_it_has_not_changed(monkeypatch):
         assert out.enough.wait(10), "the same view was not written a second time"
     finally:
         process.stop_asked()
-        thread.join(10)
+        waiting.held(thread, 10, "thread ended")
         os.close(writing)
         source.close()
     assert result == [130]
@@ -329,7 +331,7 @@ def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(mon
 
     def stuck(kind, content):
         handling.set()
-        release.wait(10)
+        waiting.held(release, 10, "release was set")
 
     monkeypatch.setattr(process, "handle", stuck)
     result = []
@@ -339,7 +341,7 @@ def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(mon
         assert handling.wait(10)
         started = time.monotonic()
         process.stop_asked()
-        thread.join(10)
+        waiting.held(thread, 10, "thread ended")
         assert result == [130] and time.monotonic() - started < host_process.HANDLING_WAIT + 1
         assert [r.getMessage() for r in caplog.records] == ["a message was still being handled after 0.5 seconds; stopping anyway"]
     finally:
@@ -393,6 +395,5 @@ def test_a_stop_request_takes_no_lock():
     with process._ended._cond:
         asking = threading.Thread(target=process.stop_asked, daemon=True)
         asking.start()
-        asking.join(2)
-        assert not asking.is_alive()
+        waiting.held(asking, 10, "stop_asked returned while the Event's lock was held")
     assert process.signalled

@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+import waiting
 pytestmark = pytest.mark.skipif(sys.platform != "win32" or os.environ.get("LEAFPEEK_LIVE") != "1",
                                 reason="needs Windows and LEAFPEEK_LIVE=1 (it shows a window)")
 
@@ -110,5 +111,5 @@ def test_close_returns_within_a_second_while_a_grab_waits(own_window):
     before = time.monotonic()
     source.close()
     assert time.monotonic() - before < 1.0
-    grabbing.join(1.0)
+    waiting.held(grabbing, 1.0, "grabbing ended")
     assert results and results[0].frame is None and "closed" in results[0].detail

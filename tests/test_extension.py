@@ -7,6 +7,7 @@ import threading
 import numpy as np
 import pytest
 
+import waiting
 from conftest import make_frame
 from leafpeek.engine.analysis import analyse
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, from_browser
@@ -191,16 +192,16 @@ def test_another_thread_reading_at_the_same_time_is_not_told_it_came_from_a_brow
 
         def read(self, area):
             inside.set()
-            outside.wait(5)
+            waiting.held(outside, 5, "outside was set")
             return {"test.browser": Reading.of(from_browser())}
 
     reading = threading.Thread(target=lambda: seen.update(analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Waits()])], browser=True)))
     reading.start()
-    inside.wait(5)
+    assert inside.wait(5), "inside was not set in time"
     seen["other"] = from_browser()
     seen["other read"] = analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Asks()])])["test.browser"].value
     outside.set()
-    reading.join(5)
+    waiting.held(reading, 5, "reading ended")
     assert seen["test.browser"].value is True and seen["other"] is False and seen["other read"] is False
 
 

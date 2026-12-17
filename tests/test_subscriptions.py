@@ -7,6 +7,7 @@ import time
 
 from leafpeek.engine.state import Event
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
+import waiting
 
 
 def event(number, kind="value_changed", frequent=True, **new):
@@ -14,10 +15,7 @@ def event(number, kind="value_changed", frequent=True, **new):
 
 
 def wait_until(condition, seconds=2.0):
-    end = time.monotonic() + seconds
-    while not condition() and time.monotonic() < end:
-        time.sleep(0.005)
-    assert condition()
+    waiting.until(condition, seconds, "the subscribers' threads reached the state waited for")
 
 
 def test_a_subscription_to_an_old_event_name_is_told_the_new_one(caplog):
@@ -80,9 +78,22 @@ def test_a_function_that_never_returns_or_fails_affects_only_itself():
     release.set()
 
 
-def test_closing_first_delivers_what_is_waiting():
-    subs, seen = Subscriptions(), []
-    subs.on("value_changed", lambda e: (time.sleep(0.01), seen.append(e.sequence)))
+def test_closing_first_delivers_what_is_waiting(monkeypatch):
+    """The first event is held until closing has begun, so that the other nine are still waiting when it does."""
+    subs, seen, closing = Subscriptions(), [], threading.Event()
+    end = Subscription.end
+
+    def ending(sub):
+        closing.set()
+        end(sub)
+
+    def slow(e):
+        if e.sequence == 0:
+            waiting.held(closing, 10, "closing began")
+        seen.append(e.sequence)
+
+    monkeypatch.setattr(Subscription, "end", ending)
+    subs.on("value_changed", slow)
     subs.publish([event(n) for n in range(10)])
     subs.close(2.0)
     assert seen == list(range(10))

@@ -155,7 +155,7 @@ def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(sh
     assert came.wait(10), "the reader's question did not reach the share"
     sent = time.monotonic()
     post(share, picture(2))
-    question.join(10)
+    waiting.held(question, 10, "question ended")
     (status, headers, body), answered = asked[0]
     assert status == 200 and headers["X-Number"] == "2" and body == picture(2) and answered - sent < 0.5 - 0.05  # not at WAIT
 
@@ -342,8 +342,7 @@ def test_a_reader_that_drops_its_connection_mid_answer_prints_nothing(share, cap
     reader.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if os.name == "nt" else "ii", 1, 0))  # gone at once, with a reset
     reader.close()
     post(share, picture(2))  # the share now answers the reader that went
-    entered[0].join(10)  # the thread that answered it has ended: whatever it printed, it has printed
-    assert not entered[0].is_alive()
+    waiting.held(entered[0], 10, "the thread that answered the reader that went ended")  # whatever it printed, it has printed
     assert "Traceback" not in capsys.readouterr().err
 
 

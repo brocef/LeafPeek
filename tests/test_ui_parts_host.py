@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+import waiting
+
 import leafpeek
 from leafpeek import look
 from leafpeek.engine.inputs import PushInput
@@ -212,15 +214,23 @@ def _mode(folder, mode):
 
 
 def _until(plugins, true, seconds=10.0, why=lambda: ""):
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, f"it did not happen {why()}"
+    def stepped():
+        if true():
+            return True
         plugins.step(time.monotonic(), STATE)
-        time.sleep(0.02)
+        return False
+
+    try:
+        waiting.until(stepped, seconds, "the plugin, stepped as the host steps it, reached the state waited for")
+    except BaseException as missed:
+        raise AssertionError(f"it did not happen {why()}") from missed
 
 
-def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, caplog):
-    """Criterion 2 through a running plugin, and the final check's too long and not readable."""
+def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, caplog, monkeypatch):
+    """Criterion 2 through a running plugin, and the final check's too long and not readable. Each check of a drawing is
+    counted, so that the test waits for the same mistake to come again instead of a fixed time."""
+    checks, real_of = [], bridge.Drawing.of.__func__
+    monkeypatch.setattr(bridge.Drawing, "of", classmethod(lambda cls, message: (checks.append(1), real_of(cls, message))[1]))
     marked = next(c for c in REFUSED if c["name"] == "a price below 0")
     good = {"type": "draw", "shapes": [], "panel": [{"type": "notice", "text": "fine"}]}
     folder = _plugin_folder(tmp_path, {"good": good, "bad": marked["message"], "long": "x" * (bridge.LONGEST + 10), "garbled": "{not json"})
@@ -231,9 +241,8 @@ def test_a_refused_drawing_keeps_the_last_good_one_and_says_why_once(tmp_path, c
         _until(plugins, lambda: author.drawing.panel == ({"type": "notice", "text": "fine"},))
         _mode(folder, "bad")
         _until(plugins, lambda: author.shown_problem)
-        for _ in range(10):  # the same mistake again and again: one line in the core's log
-            plugins.step(time.monotonic(), STATE)
-            time.sleep(0.03)
+        checked = len(checks)  # the same mistake again and again, five more drawings checked: one line in the core's log
+        _until(plugins, lambda: len(checks) >= checked + 5)
         version = leafpeek.__version__
         assert author.shown_problem == f"Author's Plugin's drawing was refused: panel 1, table, row 1, cell 2: a price below 0 (LeafPeek {version})"
         assert marked["marker"] not in author.shown_problem and author.drawing.panel == ({"type": "notice", "text": "fine"},)
@@ -335,11 +344,10 @@ def _entry(host, name):
 
 
 def _wait(true, seconds=15.0):
-    end = time.monotonic() + seconds
-    while not (found := true()):
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.05)
-    return found
+    found = []
+    waiting.until(lambda: found.append(true()) or found[-1], seconds, "the host's view reached the state waited for (it signals"
+                  " no event a test could wait on)")
+    return found[-1]
 
 
 def _exp(host, amount, sequence):

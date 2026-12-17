@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+import waiting
 import leafpeek
 from fakes import FakeGame, fake_platform
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
@@ -82,7 +83,7 @@ def test_stop_returns_soon_while_a_capture_is_waiting():
 
     class Waiting(FrameInput):
         def next(self, stopped):
-            released.wait(30)
+            waiting.held(released, 30, "released was set")
 
     engine = leafpeek.Engine(frames=Waiting())
     engine.on("value_changed", lambda e: released.wait(30))
@@ -128,7 +129,7 @@ def test_a_recording_gives_its_failures_too(tmp_path):
     engine = leafpeek.Engine(frames=leafpeek.Replay(tmp_path / "rec"))
     sub = engine.subscribe(["capture_paused", "capture_resumed", "stint_ended"])
     engine.start()
-    engine.wait(5)
+    assert engine.wait(5), "the engine did not reach the recording's end"
     engine.stop()
     assert [e.kind for e in sub.poll()] == ["capture_paused", "capture_resumed", "stint_ended"]
 
@@ -181,7 +182,7 @@ def test_stopping_while_a_picture_is_taken_changes_nothing():
                 self.first = False
                 return Observation(0.0, frame.window, frame.pixels, None)
             self.waiting.set()
-            self.closed.wait(5)  # closing the Mac capture ends a waiting grab with a failure
+            waiting.held(self.closed, 5, "self.closed was set")  # closing the Mac capture ends a waiting grab with a failure
             return Observation(0.25, frame.window, None, CaptureReason.TIMED_OUT)
 
         def close(self):

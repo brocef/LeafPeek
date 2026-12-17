@@ -17,8 +17,7 @@ def test_until_returns_as_soon_as_the_condition_holds():
     setter.start()
     go.set()
     until(ready.is_set, 10, "the other thread sets the event")
-    setter.join(10)
-    assert not setter.is_alive()
+    held(setter, 10, "the other thread ended")
 
 
 def test_until_fails_with_its_message_at_its_limit():
@@ -53,8 +52,7 @@ def test_a_missed_held_on_another_thread_passes_through_except_exception_and_is_
 
     worker = threading.Thread(target=product_code)
     worker.start()
-    worker.join(10)
-    assert not worker.is_alive()
+    held(worker, 10, "the thread with the missed wait ended")
     assert caught == [] and len(through) == 1 and isinstance(through[0], conftest.WaitMissed)
     assert len(conftest.MISSED) == before + 1 and "a stand-in waited for a call that never came" in conftest.MISSED[-1]
     del conftest.MISSED[before:]

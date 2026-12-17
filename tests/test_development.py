@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+import waiting as waits  # tests/waiting.py; this file has a `waiting` of its own
+
 from conftest import make_frame
 from leafpeek.devtools.development import tasks
 from leafpeek.devtools.development.tasks import Panel, Task, TaskError, count, load, load_all, steps
@@ -1067,21 +1069,22 @@ def test_the_development_plugin_runs_draws_its_panel_and_ends_a_leftover_recordi
     plugins = host.Plugins([manifest], tmp_path / "plugin-data", Subscriptions().subscribe, collector=collector)
     state = {"time": 1.0, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0}
     try:
-        end = time.monotonic() + 15
-        while not plugins.all[0].drawing.panel:
-            assert time.monotonic() < end, "no panel was drawn"
+        def drawn():
             plugins.step(time.monotonic(), state)
-            time.sleep(0.05)
+            return plugins.all[0].drawing.panel
+
+        waits.until(drawn, 15, "the plugin drew its panel, stepped as the host steps it (nothing signals a drawing)")
         first = plugins.all[0].drawing.panel
         assert collector.asked[:1] == [{"type": "collect", "task": "", "kind": "stop"}]  # a recording left from an earlier run ends
         words = json.dumps(list(first))  # the view's parts
         assert "Development" in words or "No collection tasks" in words
         if '"Next"' in words:
             plugins.all[0].click("Next")
-            while plugins.all[0].drawing.panel == first:
-                assert time.monotonic() < end, "Next changed nothing"
+            def changed():
                 plugins.step(time.monotonic(), state)
-                time.sleep(0.05)
+                return plugins.all[0].drawing.panel != first
+
+            waits.until(changed, 15, "Next changed the panel")
     finally:
         plugins.close()
 
@@ -1111,11 +1114,13 @@ def test_a_development_host_shows_report_and_passes_a_report_to_the_collector(tm
         return [piece.get("button", piece.get("text")) for part in plugin["panel"] if part["type"] == "row" for piece in part["pieces"]]
 
     def until(seen, what):
-        end = time.monotonic() + 20
-        while not seen(panel()):
-            assert time.monotonic() < end, f"the panel never showed {what}: {panel()}"
+        def stepped():
+            if seen(panel()):
+                return True
             built._step(time.monotonic() + later[0])
-            time.sleep(0.05)
+            return False
+
+        waits.until(stepped, 20, f"the panel showed {what}, stepped as the host steps it")
 
     try:
         until(lambda shown: "Report" in shown, "Report")

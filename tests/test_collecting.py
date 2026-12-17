@@ -9,6 +9,7 @@ from datetime import datetime
 
 import pytest
 
+import waiting
 from fakes import FakeGame, fake_platform
 from leafpeek.engine.inputs import LocalCapture
 from leafpeek.frames import recording
@@ -48,9 +49,9 @@ def ask(collector, **message):
 
 def wait(clips):
     for thread in clips._capturing:
-        thread.join(5)
+        waiting.held(thread, 5, "thread ended")
     if clips._writer is not None:
-        clips._writer.join(5)
+        waiting.held(clips._writer, 5, "clips._writer ended")
 
 
 def test_a_capture_for_a_task_is_saved_in_its_folder_and_answered(clips, collector, tmp_path):
@@ -275,7 +276,7 @@ def test_two_captures_in_flight_together_write_one_complete(clips, collector, tm
     held, real = threading.Event(), recording.RecordingWriter.frame
 
     def frame(self, *args, **kwargs):
-        held.wait(5)
+        waiting.held(held, 5, "held was set")
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
@@ -384,7 +385,7 @@ def test_lines_written_from_two_threads_are_all_whole(collector, tmp_path):
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(10)
+        waiting.held(thread, 10, "thread ended")
     assert len(events(tmp_path)) == 100
 
 
@@ -415,11 +416,18 @@ def kept():
     return kept_picture()
 
 
+def finished(collector, seconds):
+    """Waits for the collector's report being saved and its discard being done; fails visibly when one is still going."""
+    for thread in (collector._saving, collector._discarding):
+        if thread is not None and thread.ident is not None:  # started
+            waiting.held(thread, seconds, "the collector's report or discard ended")
+
+
 @pytest.fixture
 def reporter(collector, kept):
     collector.read_from(FakeEngine(kept))
     yield collector
-    collector.join(10)
+    finished(collector, 10)
 
 
 def report(collector, about="level", readers=("level_badge",), wait=True):
@@ -428,7 +436,7 @@ def report(collector, about="level", readers=("level_badge",), wait=True):
     collector.ask({"type": "collect", "kind": "report", "about": about,
                    "readers": list(readers) if isinstance(readers, tuple) else readers}, answers.append)
     if wait:
-        collector.join(10)
+        finished(collector, 10)
     return answers
 
 
@@ -489,7 +497,7 @@ def hold_frames(monkeypatch):
     held, real = threading.Event(), recording.RecordingWriter.frame
 
     def frame(self, *args, **kwargs):
-        held.wait(5)
+        waiting.held(held, 5, "held was set")
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(recording.RecordingWriter, "frame", frame)
@@ -502,7 +510,7 @@ def test_a_second_report_while_one_is_saved_is_refused(reporter, tmp_path, monke
     (answer,) = report(reporter, about="map", readers=["minimap"], wait=False)
     assert (answer["status"], answer["text"]) == ("refused", "a report is still being saved")
     held.set()
-    reporter.join(10)
+    finished(reporter, 10)
     assert len(reports(tmp_path)) == 1 and reports(tmp_path)[0].startswith("report-level-")
 
 
@@ -627,13 +635,10 @@ def test_a_slow_report_does_not_hold_the_lock(clips, reporter, tmp_path, monkeyp
     assert report(reporter, wait=False) == []
     asked = threading.Thread(target=lambda: ask(reporter, type="collect", task="t", kind="capture"))
     asked.start()
-    asked.join(2)
-    still = asked.is_alive()
+    waiting.held(asked, 10, "the capture request was answered while a slow report was being saved")
     held.set()
-    asked.join(5)
     wait(clips)
-    reporter.join(10)
-    assert not still
+    finished(reporter, 10)
 
 
 def test_each_report_adds_one_line_to_the_events_file(reporter, kept, tmp_path, monkeypatch):
@@ -688,19 +693,19 @@ def test_a_report_never_lands_between_a_result_and_its_complete_line(clips, repo
         real(fields)
         if fields["event"] == "result":
             in_result.set()
-            go.wait(5)
+            waiting.held(go, 5, "go was set")
 
     reporter._line = line
     ask(reporter, type="collect", task="t", kind="capture", amount=1)
     assert in_result.wait(5)
     asking = threading.Thread(target=lambda: report(reporter, readers="not a list", wait=False))
     asking.start()
-    asking.join(0.3)
-    waiting = asking.is_alive()  # the refusal waits for the lock that the result's lines hold
+    asking.join(0.3)  # a named exception: nothing signals that a thread is blocked on a lock
+    blocked = asking.is_alive()  # the refusal waits for the lock that the result's lines hold
     go.set()
-    asking.join(5)
+    waiting.held(asking, 5, "asking ended")
     wait(clips)
-    assert waiting and [(e["event"], e.get("status")) for e in events(tmp_path)] == [
+    assert blocked and [(e["event"], e.get("status")) for e in events(tmp_path)] == [
         ("result", "saved"), ("complete", None), ("report", "refused")]
 
 
@@ -736,7 +741,7 @@ def test_a_thread_that_cannot_start_fails_the_report_and_removes_its_folder(repo
     (answer,) = report(reporter)
     assert answer["status"] == "failed" and answer["text"] == f"{answer['name']} could not be saved: can't start new thread"
     assert reports(tmp_path) == [] and reporter._saving is None
-    reporter.join(1)  # does not raise
+    assert reporter.join(1) is None  # does not raise, with a thread that never started
     (line,) = events(tmp_path)
     assert (line["status"], line["name"], line["folder"]) == ("failed", answer["name"], "")
     monkeypatch.undo()
@@ -778,7 +783,7 @@ def test_an_answer_that_fails_is_logged_and_the_report_is_kept(collector, kept, 
         raise BrokenPipeError("the plugin has gone")
 
     collector.ask({"type": "collect", "kind": "report", "about": "level", "readers": []}, broken)
-    collector.join(10)
+    finished(collector, 10)
     (name,) = reports(tmp_path)
     assert (tmp_path / "reports" / name / "readings.json").exists()
     assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == [
@@ -790,7 +795,7 @@ def test_the_plugin_s_end_does_not_wait_for_a_report(reporter, tmp_path, monkeyp
     report(reporter, wait=False)
     reporter.end()  # returning at all, while the report's pictures are still held, shows it did not wait for the report
     held.set()
-    reporter.join(10)
+    finished(reporter, 10)
     assert len(reports(tmp_path)) == 1
 
 
@@ -814,7 +819,7 @@ def discard(collector, task="t", name="t-2", amount=2, wait=True, **more):
     answers = []
     collector.ask({"type": "collect", "kind": "discard", "task": task, "name": name, "amount": amount, **more}, answers.append)
     if wait and collector._discarding is not None:
-        collector._discarding.join(5)
+        waiting.held(collector._discarding, 5, "collector._discarding ended")
     return answers
 
 
@@ -849,7 +854,7 @@ def held_move(monkeypatch):
 
     def move(source, target):
         held.reached.set()
-        held.wait(5)
+        waiting.held(held, 5, "held was set")
         real(source, target)
 
     monkeypatch.setattr(collecting.TaskCollector, "_move", staticmethod(move))
@@ -880,7 +885,7 @@ def test_a_discard_is_answered_from_its_own_thread(clips, collector, tmp_path, h
     answers = discard(collector, wait=False)
     assert answers == [] and collector._discarding.is_alive()
     held_move.set()
-    collector._discarding.join(5)
+    waiting.held(collector._discarding, 5, "collector._discarding ended")
     assert [a["status"] for a in answers] == ["discarded"]
 
 
@@ -942,7 +947,7 @@ def test_a_second_discard_while_one_runs_is_refused(clips, collector, tmp_path, 
     (line,) = events(tmp_path)[lines:]
     assert (line["event"], line["status"]) == ("discard", "refused")
     held_move.set()
-    collector._discarding.join(5)
+    waiting.held(collector._discarding, 5, "collector._discarding ended")
     assert [a["status"] for a in first] == ["discarded"]
 
 
@@ -1055,7 +1060,7 @@ def test_a_capture_of_a_task_being_discarded_is_refused(clips, collector, tmp_pa
     wait(clips)
     assert [a["status"] for a in other] == ["saved"]
     held_move.set()
-    collector._discarding.join(5)
+    waiting.held(collector._discarding, 5, "collector._discarding ended")
     assert [a["status"] for a in discarded] == ["discarded"]
     assert capture(clips, collector)[0]["status"] == "saved"
 
@@ -1072,7 +1077,7 @@ def test_a_capture_asked_for_as_soon_as_the_discard_answers_is_saved(clips, coll
             collector.ask({"type": "collect", "task": "t", "kind": "capture", "amount": 2}, answers.append)
 
     collector.ask({"type": "collect", "kind": "discard", "task": "t", "name": "t-2", "amount": 2}, answer)
-    collector._discarding.join(5)
+    waiting.held(collector._discarding, 5, "collector._discarding ended")
     wait(clips)
     assert [(a["kind"], a["status"]) for a in answers] == [("discard", "discarded"), ("capture", "saved")]
     assert answers[1]["name"] == "t-3"
@@ -1155,21 +1160,24 @@ def test_a_slow_move_does_not_hold_the_lock(clips, collector, tmp_path, held_mov
     answers = []
     asked = threading.Thread(target=lambda: answers.extend(ask(collector, type="collect", task="u", kind="capture")))
     asked.start()
-    asked.join(2)
-    still = asked.is_alive()
+    waiting.held(asked, 10, "the capture request was answered while a slow move was under way")
     held_move.set()
-    asked.join(5)
     wait(clips)
-    collector._discarding.join(5)
-    assert not still
+    waiting.held(collector._discarding, 5, "collector._discarding ended")
 
 
 def test_join_waits_for_a_discard(clips, collector, tmp_path, held_move):
     two(clips, collector)
     discard(collector, wait=False)
-    threading.Timer(0.2, held_move.set).start()
-    collector.join(5)
-    assert not collector._discarding.is_alive()
+    assert held_move.reached.wait(5), "the move did not begin"
+    thread, real = collector._discarding, collector._discarding.join
+
+    def join(timeout=None):
+        held_move.set()  # the move ends only once `collector.join` waits for it
+        return real(timeout)
+
+    thread.join = join
+    assert collector.join(5) is None and not thread.is_alive()
 
 
 @pytest.mark.skipif(__import__("sys").platform != "win32", reason="a real Windows lock")

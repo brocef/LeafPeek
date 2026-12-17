@@ -12,23 +12,25 @@ from pathlib import Path
 
 import pytest
 
+import waiting
+
 from leafpeek import desktop
 from leafpeek.desktop import Target
 
 
 class Process:
     """A stand-in for a started program (a `Child`): it exits with `code` after printing `output`, or, with `blocked`, runs until
-    that is set. While it runs it holds its output open, as Notepad does; a program that never ends is taken to end a second
-    later, so that the reading thread ends with it."""
+    that is set. While it runs it holds its output open, as Notepad does. `gave_up` is set when a wait for it ends with it still
+    running; a test then sets `blocked`, so that the reading thread ends (the read fails visibly after 10 seconds)."""
 
     def __init__(self, code=0, output=b"", blocked=None):
         self.returncode, self._output, self._blocked = None, output, blocked
-        self.code, self.waited = code, threading.Event()
+        self.code, self.waited, self.gave_up = code, threading.Event(), threading.Event()
         self.stdout = self  # its output: `read` and `close`
 
     def read(self):
         if self._blocked is not None:
-            self._blocked.wait(1.0)
+            waiting.held(self._blocked, 10, "the test let the program end")
         return self._output
 
     def close(self):
@@ -36,6 +38,7 @@ class Process:
 
     def wait(self, timeout):
         if self._blocked is not None and not self._blocked.wait(timeout):
+            self.gave_up.set()
             return None
         self.returncode = self.code
         self.waited.set()
@@ -150,10 +153,8 @@ def test_explorer_s_exit_code_is_ignored(monkeypatch, started):
 
 def wait_for_threads():
     """The waiting threads have nothing left to do once the stand-in process has answered; let them end."""
-    end = time.monotonic() + 5
-    while any(t.name == desktop.THREAD for t in threading.enumerate()):
-        assert time.monotonic() < end, "the waiting thread did not end"
-        time.sleep(0.01)
+    waiting.until(lambda: not any(t.name == desktop.THREAD for t in threading.enumerate()), 5,
+                  "the thread waiting for the opened program ended (it is started by the code under test, which keeps no hold on it)")
     return True
 
 
@@ -205,8 +206,11 @@ def test_a_program_that_never_ends_does_not_hold_up_the_caller(started, files):
 
 def test_a_program_still_running_after_the_wait_is_left_and_nothing_is_said(monkeypatch, started, files):
     monkeypatch.setattr(desktop, "WAIT", 0.05)
-    started.process = Process(blocked=threading.Event())  # never set
+    blocked = threading.Event()
+    started.process = Process(blocked=blocked)
     said = opened(Target("folder", str(files)), "Darwin")
+    assert started.process.gave_up.wait(10), "the wait for the program did not end"
+    blocked.set()  # it ends late: nothing is said then either
     assert wait_for_threads() and said == []
 
 
