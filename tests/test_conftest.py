@@ -415,6 +415,36 @@ def test_uses_it(crash_at_the_end):
     assert "ended without finishing" in result.stdout.str()
 
 
+TIMED = """
+import pytest
+
+@pytest.mark.timing
+def test_timed():
+    pass
+
+def test_plain():
+    pass
+"""
+TIMING_MARKER = """
+def pytest_configure(config):
+    config.addinivalue_line("markers", "timing: a timing test")
+"""
+
+
+@pytest.mark.parametrize("asked, ran, left_out", [
+    ("-n 2", {"passed": 1}, True),  # with workers: left out (the workers leave it out, so the summary counts no "deselected"), and the line says so
+    ("-n 2 test_inner.py::test_timed", {"passed": 1}, False),  # named on the command line: never left out
+    ("-n 0", {"passed": 2}, False),  # without workers: run with the others
+])
+def test_timing_tests_are_left_out_only_of_a_run_with_workers(pytester, monkeypatch, asked, ran, left_out):
+    """Spec D3 and acceptance criterion 6."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", asked)
+    result = _inner(pytester, monkeypatch, TIMED, settings=TIMING_MARKER)
+    assert result.ret == 0, result.stdout.str()
+    assert result.parseoutcomes() == ran, result.stdout.str()
+    assert ("1 timing tests were left out of this run with workers" in result.stdout.str()) == left_out
+
+
 @pytest.mark.skipif(os.name == "nt", reason="on Windows conftest chooses a folder outside the home folder instead")
 def test_a_temporary_folder_inside_the_home_folder_ends_the_run(pytester, monkeypatch):
     inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder

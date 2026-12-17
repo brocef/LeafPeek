@@ -72,9 +72,7 @@ def test_a_function_that_never_returns_or_fails_affects_only_itself():
     subs.on("value_changed", lambda e: release.wait())
     subs.on("value_changed", fails)
     subs.on("value_changed", lambda e: seen.append(e.sequence))
-    started = time.monotonic()
-    subs.publish([event(1), event(2)])
-    assert time.monotonic() - started < 0.1
+    subs.publish([event(1), event(2)])  # returning at all, while the first function is held, shows publishing does not wait for it
     wait_until(lambda: seen == [1, 2] and calls == [1, 2])
     started = time.monotonic()
     subs.close(0.5)

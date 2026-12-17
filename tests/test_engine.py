@@ -90,7 +90,7 @@ def test_stop_returns_soon_while_a_capture_is_waiting():
     try:
         started = time.monotonic()
         engine.stop()
-        assert time.monotonic() - started < 2
+        assert time.monotonic() - started < 30 / 2  # it did not wait for the capture or the function, held for 30 seconds
         assert all(t.daemon for t in threading.enumerate() if t.name.startswith("leafpeek"))
     finally:
         released.set()

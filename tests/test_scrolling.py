@@ -160,14 +160,17 @@ def test_taking_q_as_one_less_a_chance_of_starting_again_would_lose_its_digits()
     assert abs((1 - (1 - q)) - q) > 1e-5 * q
 
 
+@pytest.mark.timing
 def test_three_stats_are_worked_out_quickly():
-    """16 x 693 states x 9 scrolls, about 100,000 pairs a round. The best of three runs, so a busy machine does not fail it."""
+    """16 x 693 states x 9 scrolls, about 100,000 pairs a round. The best of five runs after one unmeasured run, so a busy
+    machine does not fail it."""
     choices = []
     for stat, prices in enumerate(((49_000, 675_700, 70_000), (27_000, 420_000, 65_000), (30_000, 500_000, 80_000))):
         for (chance, amount), price in zip(((0.1, 3), (0.6, 2), (1.0, 1)), prices):
             choices.append(Choice(f"{stat} {amount}", price, chance, 0, tuple(amount if s == stat else 0 for s in range(3))))
+    cost(CLEAN, choices, (10, 6, 8), 15)  # the warm-up; `cost` keeps nothing between calls
     times = []
-    for _ in range(3):
+    for _ in range(5):
         began = time.perf_counter()
         found = cost(CLEAN, choices, (10, 6, 8), 15)
         times.append(time.perf_counter() - began)

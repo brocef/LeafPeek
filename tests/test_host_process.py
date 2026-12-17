@@ -362,12 +362,20 @@ def test_a_closed_string_is_left_by_its_quote_even_after_an_escaped_backslash():
     assert host_process.parse(b'["\\\\", [1]]') == ["\\", [1]]
 
 
+@pytest.mark.timing
 def test_a_long_unclosed_string_of_escaped_quotes_is_checked_in_linear_time():
-    """Review round 1, fix 6: the check runs before json.loads on every message, so it may never take long."""
-    started = time.monotonic()
+    """Review round 1, fix 6: the check runs before json.loads on every message, so it may never take long. The fastest of
+    five checks after one unmeasured one, so that a busy machine does not fail it."""
+    message = b'["' + b'\\"' * 200_000
     with pytest.raises(ValueError):
-        host_process.parse(b'["' + b'\\"' * 200_000)
-    assert time.monotonic() - started < 2
+        host_process.parse(message)
+    fastest = float("inf")
+    for _ in range(5):
+        started = time.perf_counter()
+        with pytest.raises(ValueError):
+            host_process.parse(message)
+        fastest = min(fastest, time.perf_counter() - started)
+    assert fastest < 2
 
 
 def test_a_stop_request_takes_no_lock():

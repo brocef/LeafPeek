@@ -79,16 +79,21 @@ def test_a_shortened_name_that_several_names_begin_with_is_not_guessed():
     assert items.identify("No Such Thing", "Etc") is None and not items.known("No Such Thing")
 
 
+@pytest.mark.timing
 def test_lookups_are_quick(tmp_path):
+    """Each kind of lookup, after one unmeasured call: the fastest of five rounds of 10,000 calls."""
     calls = 10_000
     seen = SeenItems(tmp_path)
     for look in (lambda: items.named("Horny Mushroom Cap", among={"Etc"}), lambda: items.identify("Horny Mushroo...", "Etc"),
                  lambda: items.known("Horny Mushroo..."), lambda: seen.add("Horny Mushroo...", "Etc", "message")):
         look()
-        start = time.perf_counter()
-        for _ in range(calls):
-            look()
-        assert (time.perf_counter() - start) / calls < 0.0001
+        fastest = float("inf")
+        for _ in range(5):
+            start = time.perf_counter()
+            for _ in range(calls):
+                look()
+            fastest = min(fastest, time.perf_counter() - start)
+        assert fastest / calls < 0.0001
 
 
 def test_maps_are_found_by_id_and_title():

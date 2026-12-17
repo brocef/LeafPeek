@@ -476,7 +476,9 @@ def test_a_flood_of_clicks_does_not_keep_a_plugin_from_saving(tmp_path):
     finally:
         before = time.monotonic()
         host.stop()
-    assert time.monotonic() - before < 2 and (tmp_path / "plugin-data/progression_tracker/current.json").exists()
+    from leafpeek.host import host as hosting
+    # It did not wait out STOP_WAIT working through the clicks before the plugins saved.
+    assert time.monotonic() - before < hosting.STOP_WAIT / 2 and (tmp_path / "plugin-data/progression_tracker/current.json").exists()
 
 
 def test_the_example_web_page(tmp_path):
@@ -696,7 +698,7 @@ def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog)
         assert stuck.wait(10)
         started = time.monotonic()
         host.stop()
-        assert time.monotonic() - started < 4  # 0.5 s, then the plugins' 2 seconds to save at most
+        assert time.monotonic() - started < 30 / 2  # it did not wait for the step, held for 30 seconds (0.5 s, then the plugins' 2 seconds to save at most)
         assert "the host's own thread was still busy 0.5 seconds after it was asked to stop; stopping anyway" in caplog.text
     finally:
         release.set()

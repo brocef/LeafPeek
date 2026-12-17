@@ -80,6 +80,7 @@ def test_an_enlarged_interface_is_reported_as_unsupported(recording, frame):
     assert {(r.value, r.reason) for r in readings.values()} == {(None, "unsupported_display_mode")}
 
 
+@pytest.mark.timing
 def test_one_frame_takes_less_than_50_ms():
     pixels = picture(*FRAMES[0][:2])
     times = []

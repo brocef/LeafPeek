@@ -115,6 +115,7 @@ def test_a_plugin_gets_values_events_and_clicks_and_saves_at_the_end(start, tmp_
     assert not (tmp_path / "good" / "log.txt").exists()
 
 
+@pytest.mark.timing
 def test_misbehaving_plugins_do_not_disturb_the_others(start):
     plugins, events = start("crashes", "deaf", "stubborn", "nonsense", "good")
     good = plugins.all[-1]
@@ -609,6 +610,7 @@ def test_what_a_plugin_writes_on_standard_error_is_in_its_log_with_the_time(star
     assert not (tmp_path / "talks" / "log.txt").exists() and talks.on and not talks.problem
 
 
+@pytest.mark.timing
 def test_a_loud_plugin_does_not_hold_up_the_host_and_its_log_keeps_its_size(start, tmp_path, monkeypatch):
     """Criteria 4 (for a plugin's log) and 5."""
     # The plugin writes its 20 MB before it reads anything, so a busy computer can take longer than STUCK to read them all and the
@@ -663,6 +665,7 @@ def test_a_plugin_turned_off_after_crashes_says_so_in_both_logs(start, tmp_path,
     assert "turned off after 5 crashes in 10 minutes" in caplog.text
 
 
+@pytest.mark.timing
 def test_a_crash_noticed_on_a_step_does_not_wait_for_output_that_never_ends(start, tmp_path):
     """Criterion 6: a program the plugin started keeps its standard error open after it crashed."""
     plugins, _ = start("forks")
@@ -1052,15 +1055,22 @@ def doubling(n, name):
     return "x0: &l0 [a]\n" + "".join(f"x{i}: &l{i} [*l{i-1}, *l{i-1}]\n" for i in range(1, n)) + f"{name}: *l{n-1}\n"
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize("key", ["title", "command", "events"])
 def test_a_manifest_value_that_grows_when_written_is_refused_quickly(tmp_path, key):
+    """The fastest of five refusals after one unmeasured one, so that a busy machine does not fail it."""
     others = {"title": "title: T\n", "command": "command: [python, main.py]\n", "events": "events: [x]\n"}
     (tmp_path / "grows").mkdir()
     (tmp_path / "grows" / "plugin.yaml").write_text(doubling(20, key) + "".join(v for k, v in others.items() if k != key), encoding="utf-8")
-    start = time.monotonic()
     with pytest.raises(ValueError):
         host.Manifest.read(tmp_path / "grows")
-    assert time.monotonic() - start < 1
+    fastest = float("inf")
+    for _ in range(5):
+        start = time.perf_counter()
+        with pytest.raises(ValueError):
+            host.Manifest.read(tmp_path / "grows")
+        fastest = min(fastest, time.perf_counter() - start)
+    assert fastest < 1
 
 
 def test_a_manifest_s_on_that_grows_when_written_gives_a_short_reason(tmp_path):

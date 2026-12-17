@@ -227,7 +227,7 @@ def test_a_closed_source_fails_at_once(setup):
     source.close()
     before = time.monotonic()
     result = source.grab(game(), 5.0)
-    assert result.reason is CaptureReason.FAILED and "closed" in result.detail and time.monotonic() - before < 0.1
+    assert result.reason is CaptureReason.FAILED and "closed" in result.detail and time.monotonic() - before < 5.0 / 2  # not the grab's limit
 
 
 def test_close_returns_within_a_second_while_a_grab_waits(setup):

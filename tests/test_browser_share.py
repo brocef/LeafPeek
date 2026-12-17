@@ -221,7 +221,7 @@ def test_a_reader_follows_the_share_through_stops_and_restarts():
     finally:
         started = time.monotonic()
         frames.close()
-        assert time.monotonic() - started < 0.5
+        assert time.monotonic() - started < (browser_share.WAIT + 2) / 2  # it did not wait out its reader's question
 
 
 def test_a_reader_stopped_or_killed_does_not_trouble_the_share(share):

@@ -383,13 +383,18 @@ def test_a_file_nested_too_deep_cannot_be_read(tmp_path, text):
     assert settings.read_values(file.path) == {}
 
 
+@pytest.mark.timing
 def test_repeated_aliases_too_deep_are_refused_quickly():
     """Each line holds the one above twice, so written out in full the last would hold 2 ** 400 lists; walked once per list
-    that YAML made, it is 401."""
+    that YAML made, it is 401. The fastest of five refusals after one unmeasured one, so that a busy machine does not fail it
+    (`parse` keeps nothing between calls)."""
     text = "l0: &l0 [x]\n" + "".join(f"l{i}: &l{i} [*l{i - 1}, *l{i - 1}]\n" for i in range(1, 401))
-    began = time.monotonic()
     found, why = settings.parse(text.encode())
-    took = time.monotonic() - began
+    took = float("inf")
+    for _ in range(5):
+        began = time.perf_counter()
+        settings.parse(text.encode())
+        took = min(took, time.perf_counter() - began)
     # compared one at a time: on a failure pytest would otherwise try to describe the whole value
     assert found is None and why == TOO_DEEP and took < 2
 

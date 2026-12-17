@@ -356,6 +356,48 @@ def _worker(config) -> bool:
     return hasattr(config, "workerinput")
 
 
+# Timing tests (the `timing` marker): in a run with workers they are left out, so that the other workers' load does not decide
+# them; `tools/test.py` runs them afterwards in one process (`-m timing -n 0`). A run without workers runs them with the others.
+
+TIMING_COMMAND = "python -m pytest -m timing -n 0"  # what the summary line names; tools/test.py runs it after the parallel pass
+_left_out = [0]  # in a worker: how many timing tests it left out; in the controller: the most any worker left out
+
+
+def _named(item, config) -> bool:
+    """Whether the command line names `item` itself (`file::test`, with or without its parameters), not only its file or a
+    folder: a test named on the command line is never left out."""
+    for argument in config.args:
+        path, colons, rest = str(argument).partition("::")
+        if not colons:
+            continue
+        where = os.path.join(config.invocation_params.dir, path)  # relative to where pytest was started, in a worker too
+        try:
+            same = os.path.exists(where) and os.path.samefile(where, item.path)
+        except OSError:
+            same = False
+        if same and (item.nodeid.split("::", 1)[1] == rest or item.nodeid.split("::", 1)[1].startswith(rest + "[")
+                     or item.nodeid.split("::", 1)[1].startswith(rest + "::")):
+            return True
+    return False
+
+
+def pytest_collection_modifyitems(config, items):
+    """In a worker, leaves out the timing tests the command line does not name, and counts them for the summary."""
+    if not _worker(config):
+        return
+    left = [item for item in items if item.get_closest_marker("timing") is not None and not _named(item, config)]
+    if left:
+        items[:] = [item for item in items if item not in left]
+        config.hook.pytest_deselected(items=left)
+    _left_out[0] = len(left)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    """In the controller, one line saying how many timing tests were left out and how to run them."""
+    if not _worker(config) and _left_out[0]:
+        terminalreporter.write_line(f"{_left_out[0]} timing tests were left out of this run with workers; run them in one process "
+                                    f"with: {TIMING_COMMAND} (tools/test.py runs both)")
+
 FROM_WORKERS: list[str] = []  # in the controller: what the workers found after their last test, as lines to print
 
 
@@ -366,6 +408,7 @@ def pytest_testnodedown(node, error):
     fails even when no test was running in it."""
     found = getattr(node, "workeroutput", None) or {}
     FROM_WORKERS.extend(found.get("leafpeek_guard", []))
+    _left_out[0] = max(_left_out[0], found.get("leafpeek_timing_left_out", 0))  # every worker collects, and leaves out, the same
     if error is not None:
         FROM_WORKERS.append(f"the worker {getattr(node, 'gateway', node).id} ended without finishing: {error}")
 
@@ -388,6 +431,7 @@ def pytest_sessionfinish(session, exitstatus):
         found.append("the guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
     if _worker(session.config):
         session.config.workeroutput["leafpeek_guard"] = found
+        session.config.workeroutput["leafpeek_timing_left_out"] = _left_out[0]
         return
     found = FROM_WORKERS + found
     for line in found:

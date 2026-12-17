@@ -58,4 +58,5 @@ addopts = ["-p", "pytester"]  # the `pytester` fixture, for the guard's own test
 markers = [
     "live: needs the game running and LEAFPEEK_LIVE=1",
     "owner_data: reads the owner's data folder; the guard refuses any write to it",
+    "timing: its result depends on how fast the computer is; left out of a run with workers, run in one process (tools/test.py)",
 ]

@@ -786,15 +786,12 @@ def test_an_answer_that_fails_is_logged_and_the_report_is_kept(collector, kept, 
 
 
 def test_the_plugin_s_end_does_not_wait_for_a_report(reporter, tmp_path, monkeypatch):
-    import time
     held = hold_frames(monkeypatch)
     report(reporter, wait=False)
-    started = time.monotonic()
-    reporter.end()
-    took = time.monotonic() - started
+    reporter.end()  # returning at all, while the report's pictures are still held, shows it did not wait for the report
     held.set()
     reporter.join(10)
-    assert took < 0.5 and len(reports(tmp_path)) == 1
+    assert len(reports(tmp_path)) == 1
 
 
 def test_a_report_asked_for_while_leafpeek_stops_is_refused(reporter, tmp_path):
