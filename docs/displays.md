@@ -33,9 +33,27 @@ host.stop()                                      # plugins have 2 seconds to sav
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), and `plugins`. Each of these has `name`, `title`,
-`short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`, its `started` and `shown`
-settings, and what the plugin sent: `shapes`, `panel` and `data` (docs/plugins.md).
+`settings` (the core's settings and their values, such as `text_size`), `reading`, `declarations`, and `plugins`. Each of
+these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
+its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
+(docs/plugins.md).
+
+- `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
+  (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
+  `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
+  second were read over the last 5 seconds, as a whole number, or `null` until pictures have arrived for 5 seconds in a
+  row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
+  arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
+  picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
+- `declarations` holds every setting this host takes in a `setting` message, so that a display can build a form with no
+  other request: `{"core": [...], <each plugin's name>: [...]}`, in the order of `plugins`. Each setting is `{"name",
+  "type", "default", "description", "minimum", "maximum", "restart"}`, in the order its file lists them; `type` is
+  `boolean`, `integer`, `number` or `text`, and `minimum` and `maximum` are `null` when it has none. The core's `font_set`
+  alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes; `send()` refuses any other. A plugin's list begins with
+  `started` and `shown`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
+  it. Whole-number limits may be beyond what JavaScript holds exactly (2^53); read them leniently.
+- A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
+  page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin.
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
@@ -123,6 +141,11 @@ The page for any plugin, `panel.html`, takes its colours from LeafPeek's shared 
 Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. Otherwise a plugin's page that somebody opens by itself, outside the iframe, runs as a page of your site, with the player's login.
 
 `examples/web_page.py` is a small but complete one: it runs LeafPeek with the overlay, and shows the plugins at http://127.0.0.1:8770 too. `leafpeek run --overlay` does the same.
+
+LeafPeek's own page posts each message to `/send` as JSON. It answers `204` when the host takes it, and otherwise `400`
+with plain text (`text/plain; charset=utf-8`): the host's own reason when `send()` refused it ("core's capture_delay must
+be a whole number from 0 to 30, not 99"), or "Not a message LeafPeek understands." when the body is not JSON, not UTF-8,
+or has no `Content-Length` of plain digits, or one above 10,000; such a body is not read at all.
 
 ## A host in a process of its own
 

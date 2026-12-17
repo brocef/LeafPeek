@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import json
 import os
 import re
 import stat
@@ -188,7 +189,16 @@ def test_the_core_s_file_warns_about_windows_paths_and_says_what_applies_later()
     every = list(core().values())
     text = settings.render("LeafPeek", every, {s.name: s.default for s in every}, {})
     comment = text.splitlines()[text.splitlines().index("data_folder: ''") - 1]
-    assert "double quotes" in comment and "applies when LeafPeek next starts" in comment and "default: empty" in comment
+    assert "On Windows, write it with / between folders." in comment and "double quotes" not in comment
+    assert "applies when LeafPeek next starts" in comment and "default: empty" in comment
+
+
+def test_the_data_folder_s_advice_holds_in_a_file_and_on_a_page():
+    """The view's additions, criterion 17: the advice is about folders, not about YAML's quotes."""
+    description = settings.core_setting("data_folder").description
+    assert description == ("Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves. "
+                           "On Windows, write it with / between folders.")
+    assert "double quotes" not in description and "single quotes" not in description
 
 
 @pytest.mark.parametrize("data", ["﻿shown_rows: 3\r\nenabled: false\r\n".encode(), b"shown_rows: 3\nenabled: false\n", b"shown_rows: 3\renabled: false\r"])
@@ -801,3 +811,15 @@ def test_names_that_share_a_list_are_written_so_the_file_reads_back(tmp_path):
     found, why = settings.parse(file.path.read_bytes())
     assert why == ""
     assert {k: found[k] for k in "abc"} == {"a": [1], "b": [[1], [1]], "c": [[1], [1]]}
+
+
+def test_a_setting_s_declaration_as_a_display_reads_it():
+    """The view's additions, step 2: exactly seven keys, written as JSON; `local` is not sent."""
+    for setting in settings.core_declarations()[0]:
+        declaration = settings.declaration(setting)
+        assert list(declaration) == ["name", "type", "default", "description", "minimum", "maximum", "restart"]
+        json.dumps(declaration, allow_nan=False)
+    delay = settings.core_setting("capture_delay")
+    assert settings.declaration(delay) == {"name": "capture_delay", "type": "integer", "default": 0, "description": delay.description,
+                                           "minimum": 0, "maximum": 30, "restart": False}
+    assert settings.declaration(settings.core_setting("data_folder"))["minimum"] is None

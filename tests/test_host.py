@@ -20,14 +20,15 @@ import pytest
 import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
-from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.desktop import Target
 from leafpeek.host.plugins import Drawing
 from leafpeek.plugin import shape_message
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import ISSUES, Targets
 from leafpeek.overlay import Box, Button, Dialog, RoundedBox, Text
-from leafpeek.platform.base import CaptureReason, Size
+from leafpeek.engine.reading_status import WAITING
+from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 from leafpeek.tools.overlay import Connected
 from test_overlay import Remembering
 from test_status_bar import frame_with
@@ -794,6 +795,7 @@ class _State:
 
     def __init__(self, areas, values=None, picture=(1366, 768)):
         self._areas, self._values, self.picture = areas, values or {}, picture
+        self.reading = WAITING
 
     def areas(self):
         return self._areas
@@ -833,3 +835,40 @@ def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tm
     assert "the game's window is covered" in view["notice"] and "a problem" in view["notice"] and "next starts" in view["notice"]
     assert {p["name"]: p["short_title"] for p in view["plugins"]} == {"progression_tracker": "Tracker", "market_analyzer": "Market",
                                                                         "debugger": "Debugger"}
+
+
+# The view's additions for the web app: how reading goes, and which plugins have a page of their own.
+
+OLD_KEYS = {"picture", "scale", "status_bar", "areas", "minimap_right", "notices", "notice", "settings", "plugins"}
+OLD_PLUGIN_KEYS = {"name", "title", "short_title", "on", "problem", "started", "shown", "shapes", "panel", "data"}
+
+
+def test_the_view_says_how_reading_goes(tmp_path):
+    """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
+    host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
+    view = host.view()
+    assert set(view) == OLD_KEYS | {"reading", "declarations"}
+    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page"}
+    assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
+    assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
+    blank, window = np.zeros((48, 64, 3), np.uint8), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))
+    for i in range(26):  # pictures at 4 a second, from 0 to 6.25
+        host.engine.process(Observation(i / 4, window, blank, None))
+        if i / 4 == 6.0:
+            at_six = json.dumps(host.view()["reading"])
+    assert json.dumps(host.view()["reading"]) == at_six and host.view()["reading"] == {"state": "reading", "reason": None, "per_second": 4}
+    host.engine.process(Observation(7.0, None, None, CaptureReason.WINDOW_GONE))
+    assert host.view()["reading"] == {"state": "no_picture", "reason": "window_gone", "per_second": None}
+    json.dumps(host.view(), allow_nan=False)
+
+
+def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):
+    """Criterion 12: the same test `Host.page` uses, so the two never disagree."""
+    for name, own in (("charts", True), ("plain", False)):
+        (tmp_path / f"more/{name}/web").mkdir(parents=True)
+        (tmp_path / f"more/{name}/plugin.yaml").write_text(f"title: {name}\ncommand: [python, main.py]", encoding="utf-8")
+        if own:
+            (tmp_path / f"more/{name}/web/index.html").write_text("hello", encoding="utf-8")
+    host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"])
+    pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
+    assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": True, "plain": False}

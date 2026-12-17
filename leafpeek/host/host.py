@@ -48,11 +48,14 @@ def _sendable(value: Any, longest: int) -> bool:
     return True
 
 
+FONT_SET_CHOICES = f"{', '.join(CHOICES[:-1])} or {CHOICES[-1]}"  # "auto, crossover or windows", for both refusals of a font_set
+
+
 def font_set_of(value: Any) -> tuple[str, list[str]]:
     """The core's `font_set` setting as the engine takes it, and why it is not used, if so."""
     if value in CHOICES:
         return value, []
-    return "auto", [f"settings/core.yaml: font_set must be {', '.join(CHOICES[:-1])} or {CHOICES[-1]}, not {value!r}; auto is used"]
+    return "auto", [f"settings/core.yaml: font_set must be {FONT_SET_CHOICES}, not {value!r}; auto is used"]
 
 
 class Host:
@@ -215,12 +218,35 @@ class Host:
         told = [(text, level) for text, level, until in self._told if now < until]
         notices = [{"text": self._notice, "tone": "warning"}] if self._notice else []
         notices += [{"text": text, "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
+        reading = self.engine.state.reading  # read once: the engine replaces the whole record
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
                 "minimap_right": self._minimap_right(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
-                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "short_title": p.manifest.short_title, "on": p.on, "problem": p.shown_problem, "started": self._values[p.manifest.name]["started"],
-                             "shown": self._values[p.manifest.name]["shown"], **p.drawing.to_json()} for p in self._plugins.all]}
+                "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
+                            "per_second": reading.per_second},
+                "declarations": self._declarations(),
+                "plugins": [self._plugin_view(p) for p in self._plugins.all]}
+
+    def _plugin_view(self, plugin: Any) -> dict[str, Any]:
+        """One plugin's entry in the view. `started`, `shown` and `settings` come from the same values, so they always agree."""
+        name = plugin.manifest.name
+        values = self._values[name]
+        return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
+                "problem": plugin.shown_problem, "started": values["started"], "shown": values["shown"], "settings": dict(values),
+                "own_page": self.page(name) != PANEL, **plugin.drawing.to_json()}
+
+    def _declarations(self) -> dict[str, list[dict[str, Any]]]:
+        """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
+        display can build a form. A `local` setting is here only on a local host, as `_open_settings` left it out otherwise. Made
+        fresh for each view, so that a caller changing one cannot change the next."""
+        found = {}
+        for owner in (CORE, *(p.manifest.name for p in self._plugins.all)):
+            found[owner] = [declared.declaration(s) for s in self._files[owner].settings]
+        for entry in found[CORE]:
+            if entry["name"] == "font_set":
+                entry["choices"] = list(CHOICES)  # the only values the engine takes; made here, so it cannot drift
+        return found
 
     def _minimap_right(self, areas: Mapping[str, Any]) -> float | None:
         """Where the minimap ends, in pixels of the picture: its area's x plus the minimap reader's edge times the area's scale.
@@ -260,6 +286,8 @@ class Host:
             raise ValueError(f"{owner} has no setting {name!r} here")
         if "value" not in message or not setting.fit(message["value"])[0]:
             raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
+        if (owner, name) == (CORE, "font_set") and message["value"] not in CHOICES:  # the choices the view offers (`_declarations`)
+            raise ValueError(f"{owner}'s {name} must be {FONT_SET_CHOICES}, not {message['value']!r}")
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""

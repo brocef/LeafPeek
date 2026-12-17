@@ -18,6 +18,7 @@ from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
 from leafpeek.engine.learning import Learner
+from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
@@ -30,6 +31,9 @@ log = logging.getLogger("leafpeek")
 BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, player_shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION,
                        minimap.EXTENSION)
 FAILING = 3.0  # seconds without pictures, for no visible reason, before saying so
+# The reasons for no picture that may pass by themselves. The engine's notice waits `FAILING` on them before saying so, and
+# `state.reading` waits just as long before saying "no picture", so that the two change on the same observation.
+BRIEF = frozenset({CaptureReason.TIMED_OUT, CaptureReason.FAILED})
 KEPT_FOR = 2.0  # seconds a kept picture lasts, counted from when it was taken on the clock of the frame input
 GONE = {CaptureReason.WINDOW_GONE, CaptureReason.MINIMIZED, CaptureReason.OFF_SCREEN, CaptureReason.STREAM_LOST}
 
@@ -57,6 +61,7 @@ class StateView:
         self._values: Mapping[str, Accepted] = MappingProxyType({})
         self._areas: Mapping[str, ReadArea] = MappingProxyType({})
         self.picture: tuple[int, int] | None = None  # the width and height of the last picture
+        self.reading: ReadingStatus = WAITING  # how reading goes; replaced whole, never changed in place
 
     def snapshot(self) -> Mapping[str, Accepted]:
         return self._values
@@ -96,6 +101,7 @@ class Engine:
         self._error = ""
         self._failing: float | None = None  # since when
         self._explained = False
+        self._rate = PictureRate()
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
         self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
@@ -183,6 +189,7 @@ class Engine:
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         self.state._values, self.state._areas = self._game.snapshot(), MappingProxyType(areas)
+        self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
             self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
         if self._keep:
@@ -237,9 +244,19 @@ class Engine:
             self._learning_failed = True
             return None
 
+    def _reading_after(self, seen: Observation) -> ReadingStatus:
+        """How reading goes after this observation. A brief failure changes nothing until the engine's notice is due: it reads
+        `_failing` after `_explain` has run for this observation, so both use the same clock and `FAILING`."""
+        if seen.pixels is not None:
+            return ReadingStatus("reading", None, self._rate.picture(seen.time))
+        if seen.reason in BRIEF and self._failing is not None and seen.time - self._failing < FAILING:
+            return self.state.reading
+        self._rate.end()
+        return ReadingStatus("no_picture", seen.reason, None)
+
     def _explain(self, seen: Observation) -> list[Event]:
         """Says once why there are no pictures of a window that could be seen. On Mac, only one program at a time can take them."""
-        if seen.reason not in (CaptureReason.TIMED_OUT, CaptureReason.FAILED):
+        if seen.reason not in BRIEF:
             self._failing, self._explained = None, False
             return []
         self._failing = seen.time if self._failing is None else self._failing

@@ -335,6 +335,11 @@ finally:
 `engine.on()` calls its function on a thread of its own; a program with a window can use `engine.subscribe([...])` and its
 `poll()` instead.
 
+`engine.state.reading` says how reading goes: its `state` is `waiting`, `reading` or `no_picture`, its `reason` says why
+there is no picture (a `CaptureReason`, or `None`), and its `per_second` is how many pictures a second were read over the
+last 5 seconds (`None` until pictures have arrived for that long). One picture that times out or fails changes nothing until
+the engine says, 3 seconds later, that no pictures are arriving.
+
 ### Values
 
 `engine.state.snapshot()` maps each value's name to its newest reading, with `.value`, `.read_at` and `.visible`:
