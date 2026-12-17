@@ -5,6 +5,13 @@
   too. The red line "EXP not counted: level not read" is gone. "EXP waits: level not read" can still show for a moment, for example
   just after a level-up while the bar is below 0.5%, and the EXP is then counted in one go.
 
+## Changed
+
+- A level-up that happened while LeafPeek was not watching (for example with the game minimised), after which your EXP is
+  higher than before, is no longer counted as an estimate when your level is not read after it. Its EXP is left out of the
+  total instead, and counting goes on from there. An estimate there could be wrong by a whole level's EXP, because nobody
+  saw the level-up happen.
+
 ## For plugin authors
 
 - `level_up` events can carry `None` for the old or new level, or both, when the level-up was told from the EXP without
