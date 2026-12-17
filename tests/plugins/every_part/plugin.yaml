@@ -1,0 +1,7 @@
+# A test plugin that draws all ten kinds of part, for the web app's tests and for QA: copy this folder into
+# ~/LeafPeekData/plugins/ to see every part on the page.
+title: Every Part
+command: [python, main.py]
+on: true
+settings:
+  many_rows: {type: boolean, default: false, description: "Fills the drawing to just under every limit at once, for timing a view at the limits."}

@@ -177,3 +177,187 @@ def test_a_reason_holding_half_a_letter_is_still_answered(page):
     """Plan decision 8: a lone surrogate from `\\ud800` in the JSON is written as `\\ud800`, not left to fail."""
     status, _, text = post(page[1], b'{"type": "setting", "owner": "\\ud800", "name": "x", "value": 1}')
     assert status == 400 and text == "there are no settings of '\\ud800'".encode()
+
+
+# The local web app (its spec's criteria 13, 18, 19, 28 and 30): what the app sends reaches the files, what the server gives in
+# each connection state, the test plugin with every part, and the web tests' hand copies held to their sources.
+
+import runpy
+import shutil
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+from leafpeek.host import plugins as host_plugins
+from leafpeek.host import ui_parts as host_ui_parts
+
+TESTS = Path(__file__).parent
+WEB_TESTS = TESTS.parent / "web" / "library" / "test" / "pages"
+EVERY_PART = TESTS / "plugins" / "every_part"
+
+
+def _until(true, seconds=15.0):
+    """Waits for `true()`; the time limit is only a safety net."""
+    end = time.monotonic() + seconds
+    while not (found := true()):
+        assert time.monotonic() < end, "it did not happen"
+        time.sleep(0.05)
+    return found
+
+
+def _fake_host(tmp_path, monkeypatch, *names, settings=None):
+    """A local host with these test plugins, its settings files written first from `settings` ({owner: {name: value}})."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    for name in names:
+        shutil.copytree(TESTS / "plugins" / name, tmp_path / "more" / name)
+    for owner, values in (settings or {}).items():
+        file = tmp_path / "player" / "settings" / ("core.yaml" if owner == "core" else f"plugins/{owner}.yaml")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(yaml.safe_dump(values), encoding="utf-8")
+    return leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"], local=True)
+
+
+def _entry(host, name):
+    return next(p for p in host.view()["plugins"] if p["name"] == name)
+
+
+def _file(host, owner):
+    path = host.settings_file(owner)
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+@pytest.fixture
+def served(tmp_path, monkeypatch):
+    """A started fake host with the settings plugin, served; gives the host and the port."""
+    host = _fake_host(tmp_path, monkeypatch, "settings", "kill_counter_rows")
+    host.start()
+    server = web_page.serve(host, 0)
+    yield host, server.server_port
+    server.shutdown()
+    server.server_close()
+    host.stop()
+
+
+def _types(parts):
+    for part in parts:
+        yield part["type"]
+        yield from _types(part.get("parts", []))
+        for row in part.get("rows", []):
+            yield from _types(row.get("detail", []))
+
+
+def test_the_every_part_plugin_draws_all_ten_types(tmp_path, monkeypatch):
+    host = _fake_host(tmp_path, monkeypatch, "every_part")
+    host.start()
+    try:
+        panel = _until(lambda: _entry(host, "every_part")["panel"])
+    finally:
+        host.stop()
+    read = host_ui_parts.read({"panel": panel})["panel"]
+    assert set(_types(read)) == {"row", "pairs", "stat", "progress", "notice", "table", "section", "chart", "chips", "input"}
+    paged = next(p for p in read if p["type"] == "table" and p["id"] == "listings")
+    assert (paged["total"], paged["offset"], len(paged["rows"])) == (1240, 50, 50)
+    assert any(row["detail"] and row["id"] for p in read if p["type"] == "table" for row in p["rows"])
+    chart = next(p for p in read if p["type"] == "chart")
+    assert chart["ranges"] and chart["clip"] is not None
+    chips = next(p for p in read if p["type"] == "chips")
+    assert chips["chosen"] == "all" and next(p for p in read if p["type"] == "input")["id"] == "search"
+
+
+def test_many_rows_fills_the_drawing_to_just_under_every_limit():
+    """Criterion 28: the numbers fixed in main.py, counted against the real limits."""
+    parts = runpy.run_path(str(EVERY_PART / "main.py"), run_name="every_part")["parts"]
+    message = {"type": "draw", "shapes": [], "panel": [part.message() for part in parts(True)], "data": None}
+    host_plugins.Drawing.of(message)  # raises when over a limit
+    count = host_ui_parts.Count()
+    host_ui_parts.check_panel(message["panel"], count)
+    assert 1470 <= count.entries <= host_plugins.MOST_PANEL == 1500
+    assert 19_600 <= count.letters <= host_plugins.MOST_LETTERS == 20_000
+    assert 3920 <= count.points <= host_plugins.MOST_POINTS == 4000
+    assert 196 <= count.ids <= host_plugins.MOST_IDS == 200
+
+
+def test_many_rows_is_drawn_with_no_problem(tmp_path, monkeypatch):
+    host = _fake_host(tmp_path, monkeypatch, "every_part", settings={"every_part": {"many_rows": True}})
+    host.start()
+    try:
+        entry = _until(lambda: (found := _entry(host, "every_part"))["panel"] and found)
+    finally:
+        host.stop()
+    assert entry["problem"] == "" and entry["settings"]["many_rows"] is True
+    assert any(part["type"] == "table" and part.get("title") == "Many rows" for part in entry["panel"])
+
+
+def test_the_web_tests_copy_of_the_core_s_declarations_is_the_host_s(tmp_path, monkeypatch):
+    """Criterion 30."""
+    copy = json.loads((WEB_TESTS / "core-declarations.json").read_text(encoding="utf-8"))
+    assert copy == json.loads(json.dumps(_fake_host(tmp_path, monkeypatch).view()["declarations"]["core"]))
+
+
+def test_the_web_tests_copy_of_the_kill_counter_s_panel_is_what_it_draws(served):
+    """Criterion 30."""
+    host, _ = served
+    panel = _until(lambda: _entry(host, "kill_counter_rows")["panel"])
+    assert json.loads((WEB_TESTS / "kill-counter.json").read_text(encoding="utf-8")) == json.loads(json.dumps(panel))
+
+
+def test_run_and_show_on_game_reach_the_plugin_s_file(served):
+    """Criterion 13, the Python half: what the page's two switches send."""
+    host, port = served
+    for message in ({"type": "turn", "plugin": "settings", "on": False},
+                    {"type": "setting", "owner": "settings", "name": "shown", "value": False}):
+        assert post(port, json.dumps(message).encode())[0] == 204
+    _until(lambda: _file(host, "settings").get("started") is False and _file(host, "settings").get("shown") is False)
+    assert host.settings_file("settings") == host.settings_folder / "plugins" / "settings.yaml"
+
+
+def test_each_kind_of_setting_the_form_sends_reaches_its_file(served):
+    """Criterion 18, the Python half."""
+    host, port = served
+    sent = [("settings", "rows_shown", 12), ("settings", "scale", 2.5), ("settings", "enabled", False),
+            ("settings", "greeting", "hi there"), ("core", "font_set", "windows")]
+    for owner, name, value in sent:
+        message = {"type": "setting", "owner": owner, "name": name, "value": value}
+        assert post(port, json.dumps(message).encode())[0] == 204
+    _until(lambda: all(_file(host, owner).get(name) == value for owner, name, value in sent))
+    refused = post(port, json.dumps({"type": "setting", "owner": "core", "name": "capture_delay", "value": 99}).encode())
+    assert refused[0] == 400 and refused[2] == b"core's capture_delay must be a whole number from 0 to 30, not 99"
+
+
+def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
+    """Criterion 19, the Python half (spec Decision 9): reading waits with no pictures; a stopped server refuses the
+    connection; a view held 3 seconds is not answered within the connection's 2 seconds."""
+    host = _fake_host(tmp_path, monkeypatch)
+    host.start()
+    server = web_page.serve(host, 0)
+    address = f"http://127.0.0.1:{server.server_port}/view"
+    try:
+        with urllib.request.urlopen(address, timeout=10) as answer:
+            assert json.loads(answer.read())["reading"]["state"] == "waiting"
+    finally:
+        server.shutdown()
+        server.server_close()
+        host.stop()
+    with pytest.raises(urllib.error.URLError) as refused:
+        urllib.request.urlopen(address, timeout=10)
+    assert isinstance(refused.value.reason, ConnectionRefusedError)
+
+    released = threading.Event()
+
+    class Slow:
+        def view(self):
+            released.wait(3)
+            return {}
+
+    slow = web_page.serve(Slow(), 0)
+    try:
+        started = time.monotonic()
+        with pytest.raises((TimeoutError, urllib.error.URLError)):
+            urllib.request.urlopen(f"http://127.0.0.1:{slow.server_port}/view", timeout=2)
+        assert time.monotonic() - started < 2.9
+    finally:
+        released.set()
+        slow.shutdown()
+        slow.server_close()
