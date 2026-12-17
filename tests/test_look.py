@@ -307,7 +307,6 @@ ALLOWED = {
     **{("host/ui_parts.py", value): "a value of the protocol's colour map: plugins send it, and it is mapped to the look, never drawn"
        for value in ("#ff5050", "#ffe060", "#ffffff", "#00ff00", "#40ff80", "#60d060", "#60c0ff", "#e080ff", "#c0c0c0")},
     ("host/settings_window.py", ANY): "until part 5 replaces the window",
-    ("host/web_page.py", ANY): "until the web app replaces it",
 }
 
 

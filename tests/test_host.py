@@ -22,6 +22,7 @@ from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.desktop import Target
+from leafpeek.host import web_page
 from leafpeek.host.plugins import Drawing
 from leafpeek.plugin import shape_message
 from leafpeek.host.screen import Screen, old_values
@@ -496,7 +497,8 @@ def test_the_example_web_page(tmp_path):
     click = json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}).encode()
     try:
         until(lambda: buttons(tracker(host)))
-        assert b"iframe" in ask("/")[1] and b"postMessage" in ask("/plugins/progression_tracker")[1] and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
+        assert ask("/")[1] == (Path(web_page.__file__).with_name("web") / "app" / "index.html").read_bytes()
+        assert ask("/plugins/progression_tracker")[0] == 404 and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
         assert [ask(p)[0] for p in ("/plugins/nobody", "/plugins/../../plugin.yaml", "/x")] == [404] * 3
         assert ask("/send", click)[0] == ask("/send", click, Origin="http://elsewhere.example")[0] == ask("/view", Host="elsewhere.example")[0] == 403
         assert ask("/send", b"[1", Origin=own)[0] == 400 and buttons(tracker(host)) == ["Start session"]

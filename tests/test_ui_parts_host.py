@@ -576,3 +576,19 @@ def test_docs_show_the_kill_counter_both_ways_as_the_tests_run_it():
         assert f"`{word}`" in docs, word
     for most in (bridge.MOST_DRAWN, bridge.MOST_PANEL, bridge.MOST_POINTS, bridge.MOST_LETTERS, bridge.MOST_IDS, bridge.MOST_BUTTONS):
         assert f"| {most:,}" in docs, most
+
+
+def test_the_local_web_app_serves_the_look_s_three_files(tmp_path, monkeypatch):
+    """The local web app's spec, criterion 5: each with its type, as `leafpeek.look.text(name)` gives it, in UTF-8."""
+    host = _host(tmp_path, monkeypatch)
+    server = serve(host, 0)
+    try:
+        port = server.server_port
+        for name, kind in (("look.css", "text/css"), ("look.json", "application/json"), ("mark.svg", "image/svg+xml")):
+            asked = urllib.request.Request(f"http://127.0.0.1:{port}/{name}", headers={"Host": f"127.0.0.1:{port}"})
+            with urllib.request.urlopen(asked, timeout=10) as answer:
+                assert answer.status == 200 and answer.read() == look.text(name).encode("utf-8")
+                assert answer.headers["Content-Type"] == f"{kind}; charset=utf-8"
+    finally:
+        server.shutdown()
+        server.server_close()

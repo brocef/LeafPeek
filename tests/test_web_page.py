@@ -4,6 +4,7 @@ port another program already uses, on Windows too (the overlay opt-in item's pla
 from __future__ import annotations
 
 import json
+import os
 import socket
 import urllib.error
 import urllib.request
@@ -170,7 +171,7 @@ def test_a_message_the_host_takes_and_the_page_itself_are_unchanged(page):
     port = page[1]
     assert post(port, json.dumps({"type": "turn", "plugin": "debugger", "on": False}).encode())[0] == 204
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as answer:
-        assert answer.read() == web_page.PAGE.encode()
+        assert answer.read() == (Path(web_page.__file__).with_name("web") / "app" / "index.html").read_bytes()
 
 
 def test_a_reason_holding_half_a_letter_is_still_answered(page):
@@ -361,3 +362,158 @@ def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
         released.set()
         slow.shutdown()
         slow.server_close()
+
+
+# Serving the app (the local web app's spec, criteria 1, 2, 3, 6 and 7).
+
+import re
+import stat
+import sys
+from html.parser import HTMLParser
+
+from leafpeek.host.host import PANEL
+
+BUILT = Path(web_page.__file__).with_name("web") / "app"
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; "
+       "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
+
+
+def ask(port: int, path: str, **headers: str) -> tuple[int, bytes, dict]:
+    """A GET with this server's own Host header unless one is given; the status, body and headers, for an error answer too."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Host": f"127.0.0.1:{port}", **headers})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return answer.status, answer.read(), dict(answer.headers)
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), dict(error.headers)
+
+
+def _raw(port: int, path: str) -> int:
+    """The status of a GET sent with `path` exactly as written (urllib would leave `..` alone, but this says so plainly)."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
+        connection.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+        answer = b""
+        while chunk := connection.recv(65536):
+            answer += chunk
+    return int(answer.split(b" ", 2)[1])
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links, self.inline_scripts, self.styles = [], 0, 0
+
+    def handle_starttag(self, tag, attributes):
+        found = dict(attributes)
+        self.links += [found[name] for name in ("src", "href") if found.get(name)]
+        self.inline_scripts += tag == "script" and not found.get("src")
+        self.styles += tag == "style" or "style" in found
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    """A served fake host, with two plugins of its own: `plain` (no page of its own) and `own page` (one, in a folder with a
+    space); gives the host and the port."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    for name, own in (("plain", False), ("own page", True)):
+        folder = tmp_path / "more" / name
+        folder.mkdir(parents=True)
+        (folder / "plugin.yaml").write_text(f"title: {name.title()}\ncommand: [python, main.py]\non: false\n", encoding="utf-8")
+        if own:
+            (folder / "web").mkdir()
+            (folder / "web" / "index.html").write_text("<p>its own page</p>", encoding="utf-8")
+    host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"], local=True)
+    server = web_page.serve(host, 0)
+    yield host, server.server_port
+    server.shutdown()
+    server.server_close()
+
+
+def test_the_app_is_served_with_no_node(tmp_path, monkeypatch):
+    """Criterion 1: a `node` and an `npm` on PATH that each write a file when run are never run."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("node", "npm"):
+        tool = tools / name
+        tool.write_text(f"#!/bin/sh\necho ran > '{tmp_path / name}.ran'\n", encoding="utf-8")
+        tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+        (tools / f"{name}.cmd").write_text(f"@echo ran > \"{tmp_path / name}.ran\"\r\n", encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    host = leafpeek.Host(PushInput(), tmp_path / "player", local=True)
+    server = web_page.serve(host, 0)
+    try:
+        status, body, _ = ask(server.server_port, "/")
+        assert status == 200 and body == (BUILT / "index.html").read_bytes()
+        links = _Links()
+        links.feed(body.decode("utf-8"))
+        assert links.links and [(link, ask(server.server_port, link)[0]) for link in links.links] == [(link, 200) for link in links.links]
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert not list(tmp_path.glob("*.ran"))
+
+
+def test_only_a_plugin_s_own_page_is_served(app):
+    """Criterion 2."""
+    host, port = app
+    assert not hasattr(web_page, "PAGE")
+    own = ask(port, "/plugins/own%20page")
+    assert own[:2] == (200, b"<p>its own page</p>") and own[2]["Content-Security-Policy"] == "sandbox allow-scripts"
+    assert [ask(port, path)[0] for path in ("/plugins/plain", "/plugins/nobody", "/plugins/own page".replace(" ", "%2"),
+                                            "/plugins/%ff", "/plugins/")] == [404] * 5
+    assert host.page("plain") == PANEL
+
+
+def test_nothing_else_names_a_file(app):
+    """Criterion 3."""
+    _, port = app
+    paths = ("/x", "/built-from.json", "/assets/../index.html", "/%2e%2e/web_page.py", "/plugins/../plugin.yaml")
+    assert [_raw(port, path) for path in paths] == [404] * 5
+    assert ask(port, "/", Host="elsewhere.example")[0] == ask(port, "/view", Host="localhost")[0] == 403
+    no_origin = urllib.request.Request(f"http://127.0.0.1:{port}/send", b'{"type": "turn", "plugin": "plain", "on": true}')
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(no_origin, timeout=10)
+    assert refused.value.code == 403
+
+
+def test_every_app_file_has_the_policy_and_the_page_nothing_inline(app):
+    """Criterion 6."""
+    _, port = app
+    outputs = json.loads((BUILT / "built-from.json").read_text(encoding="utf-8"))["outputs"]
+    for path in ["/", *(f"/{name}" for name in outputs)]:
+        status, _, headers = ask(port, path)
+        assert (path, status, headers["Content-Security-Policy"]) == (path, 200, CSP)
+    kinds = {name.rsplit(".", 1)[1]: ask(port, f"/{name}")[2]["Content-Type"] for name in outputs}
+    assert kinds == {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+                     "png": "image/png"}
+    page = _Links()
+    page.feed((BUILT / "index.html").read_text(encoding="utf-8"))
+    assert page.inline_scripts == page.styles == 0 and "style=" not in (BUILT / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_list_of_the_build_is_read_on_every_request(app, tmp_path, monkeypatch):
+    """Criterion 7, in order on one running server."""
+    _, port = app
+    copy = tmp_path / "app"
+    shutil.copytree(BUILT, copy)
+    monkeypatch.setattr(web_page, "APP", copy)
+    record = copy / "built-from.json"
+    kept = record.read_bytes()
+    missing = (500, web_page.MISSING.encode())
+    assert ask(port, "/")[0] == 200
+    record.unlink()
+    assert ask(port, "/")[:2] == missing and ask(port, "/view")[0] == 200
+    record.write_bytes(kept)
+    assert ask(port, "/")[0] == 200
+    for wrong in (b"not json", b"null", b'{"outputs": null}', b'{"outputs": {"index.html": 1}}', b"[" * 100_000):
+        record.write_bytes(wrong)
+        assert ask(port, "/")[:2] == missing, wrong[:20]
+    record.write_bytes(b'{"outputs": {}}')  # a list naming no index.html
+    assert ask(port, "/")[:2] == missing
+    (tmp_path / "outside.js").write_text("// not the app's", encoding="utf-8")  # a listed path that climbs out is never served
+    record.write_text(json.dumps({"outputs": {"index.html": "", "../outside.js": ""}}), encoding="utf-8")
+    assert _raw(port, "/../outside.js") == 404 and ask(port, "/")[0] == 200
+    record.write_bytes(kept)
+    script = next(name for name in json.loads(kept)["outputs"] if name.endswith(".js"))
+    (copy / script).unlink()
+    assert ask(port, f"/{script}")[:2] == missing and ask(port, "/view")[0] == 200 and ask(port, "/")[0] == 200
