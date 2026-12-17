@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 import conftest
+import waiting
 from leafpeek.frames import data, keeping
 
 
@@ -149,7 +150,8 @@ def test_a_debug_picture_saved_on_a_thread_into_a_protected_folder_is_refused(pr
     monkeypatch.setenv("LEAFPEEK_DATA", str(protected))
     frame = make_frame()
     refusals = len(conftest.REFUSED)
-    diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}).join(5)
+    waiting.held(diagnostics.save_picture(Observation(frame.time, frame.window, frame.pixels, None), {"exp_text": "covered"}), 5,
+                 "the picture's thread ended")
     assert not (protected / "debug").exists()
     assert any(str(protected) in refusal for refusal in conftest.REFUSED[refusals:])
 
@@ -183,9 +185,10 @@ import os, threading, time
 from pathlib import Path
 from leafpeek.frames import keeping
 
-def delete_later(wait):
+def delete_later():
+    # A thread that asks the guard to delete the target's folder, and ends. Its refusal is noted while the test, or the
+    # session, is still being checked: the checks join every thread first.
     def run():
-        time.sleep(wait)
         recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
         try:
             keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
@@ -200,10 +203,10 @@ def delete_later(wait):
 def test_a_thread_s_refusal_fails_its_own_test(pytester, monkeypatch, target):
     result = _inner(pytester, monkeypatch, DELETE_LATER + """
 def test_one():
-    delete_later(0.3)
+    delete_later()
 
 def test_two():
-    time.sleep(1)
+    pass
 """)
     assert result.ret != 0
     errors = [line for line in result.outlines if line.startswith("ERROR")]
@@ -215,11 +218,12 @@ def test_two():
 
 def test_a_thread_still_running_after_its_test_fails_that_test(pytester, monkeypatch):
     result = _inner(pytester, monkeypatch, """
-import threading, time
+import threading
+from conftest import RELEASE
 
 def test_slow():
-    threading.Thread(target=time.sleep, args=(2,), name="slow helper").start()
-""", settings="\nTEST_THREAD_WAIT = 0.2\n")
+    threading.Thread(target=RELEASE.wait, name="slow helper").start()  # runs until every check is done
+""", settings=WITH_RELEASE + "\nTEST_THREAD_WAIT = 0.2\nSESSION_THREAD_WAIT = 0.2\n")
     assert result.ret != 0
     assert "slow helper" in result.stdout.str() and "was still running" in result.stdout.str()
 
@@ -255,7 +259,6 @@ def test_a_late_thread_fails_the_run(pytester, monkeypatch, target, write_target
 import conftest, os
 conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this inner run
 """ + _late("""
-        time.sleep(0.3)
         recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
         try:
             keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
@@ -275,13 +278,14 @@ conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this in
 
 
 def test_a_thread_still_running_at_the_end_fails_the_run(pytester, monkeypatch):
-    result = _inner(pytester, monkeypatch, _late("        time.sleep(3)\n"), settings="\nSESSION_THREAD_WAIT = 0.3\n")
+    result = _inner(pytester, monkeypatch, "from conftest import RELEASE\n" + _late("        RELEASE.wait()  # runs until every check is done\n"),
+                    settings=WITH_RELEASE + "\nSESSION_THREAD_WAIT = 0.3\n")
     assert result.ret == 1
     assert "late helper" in result.stdout.str()
 
 
 def test_a_clean_inner_run_exits_0(pytester, monkeypatch):
-    result = _inner(pytester, monkeypatch, _late("        time.sleep(0.1)\n") + """
+    result = _inner(pytester, monkeypatch, _late("        pass\n") + """
 def test_with_a_quick_thread():
     threading.Thread(target=lambda: None).start()
 """)
@@ -504,7 +508,7 @@ def test_misses():
         raise conftest.WaitMissed("the stand-in's call never came")
     thread = threading.Thread(target=wait)
     thread.start()
-    thread.join(10)
+    assert thread.join(10) is None and not thread.is_alive()
 
 def test_after():
     pass
@@ -536,17 +540,18 @@ def test_a_thread_started_outside_threading_does_not_break_the_checks(pytester, 
     # system's screen capture could be one) gets a stand-in Thread object, a "dummy thread", when it asks for
     # threading.current_thread(). A dummy thread cannot be joined, so the checks must pass over it, after a test and at the end.
     result = _inner(pytester, monkeypatch, """
-import _thread, threading, time
+import _thread, threading
 import pytest
+from conftest import RELEASE
 
 def outside_thread():
     asked = threading.Event()
     def run():
         threading.current_thread()  # makes the dummy thread
         asked.set()
-        time.sleep(0.5)  # still running when the test, or the session, ends
+        RELEASE.wait()  # still running when the test, or the session, ends
     _thread.start_new_thread(run, ())
-    asked.wait(5)
+    assert asked.wait(5)
 
 @pytest.fixture(scope="session")
 def at_the_end():
@@ -555,7 +560,7 @@ def at_the_end():
 
 def test_it(at_the_end):
     outside_thread()
-""")
+""", settings=WITH_RELEASE)
     assert result.ret == 0, result.stdout.str()
     assert result.parseoutcomes() == {"passed": 1}, result.stdout.str()
 
