@@ -1,4 +1,4 @@
 tcw-version: 4.4.1
 title: browser-check's refused-origin test sometimes fails on Windows with ConnectionAbortedError
-stage: implement
+stage: qa
 priority: medium
