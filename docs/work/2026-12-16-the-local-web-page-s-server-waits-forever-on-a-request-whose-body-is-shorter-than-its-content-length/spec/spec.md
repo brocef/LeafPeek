@@ -149,8 +149,9 @@ read the answer through a socket with its own 5-second limit, so that the test f
 
 - **An answer that takes more than 10 seconds to write is cut off part-way, after its headers** (D1: a write's limit is
   on the whole write). Every reader of these servers is on this computer. The largest answer is one picture from
-  `browser-share`'s `/latest`, and its reader, `latest`, gives up after 4 seconds itself (`browser_share.py:148-151`). The
-  page's answers are a few kilobytes. So it does not happen to LeafPeek's own readers. Accepted **(decided at spec review,
+  `browser-share`'s `/latest`, and its reader, `latest`, gives up itself when one read waits more than 4 seconds
+  (`browser_share.py:148-151`; `http.client`'s timeout is on each socket operation, not on the whole answer). The page's
+  answers are a few kilobytes. So it does not happen to LeafPeek's own readers. Accepted **(decided at spec review,
   2026-12-17)**.
 - **A slow computer pauses longer than 10 seconds inside one request.** Only between two pieces of one request over this
   computer's own connection, which carries a whole body at once (Problem, "What a limit must leave alone"). A browser that

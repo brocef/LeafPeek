@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2
 import pytest
 from test_status_bar import EXPECTED, frame_with
-from test_web_page import refused_before_the_body
+from test_web_page import closed_without_answer, refused_before_the_body, short_post
 
 from leafpeek import look
 from leafpeek.tools import browser_check
@@ -215,3 +215,18 @@ def test_a_shared_check_ignores_the_port(capsys):
     assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1", "--port", "70000"]) == 1
     printed = capsys.readouterr()
     assert "leafpeek browser-share" in printed.out and "65535" not in printed.err and "Traceback" not in printed.err
+
+
+def test_a_picture_shorter_than_its_length_is_closed_without_an_answer(check):
+    """Criterion 3 of the short-body item: closed with nothing sent back, nothing kept, and the page still answers."""
+    check.server.idle = 0.5  # read at each connection the server accepts
+    port = check.server.server_port
+    assert closed_without_answer(port, short_post(port, "/picture", b"\x89PNG\r\n\x1a\n")) == b""
+    check.server.idle = 10
+    connection = http.client.HTTPConnection(check.address, timeout=10)
+    try:
+        connection.request("GET", "/", headers={"Host": check.address})
+        assert connection.getresponse().status == 200
+    finally:
+        connection.close()
+    assert check.results == []

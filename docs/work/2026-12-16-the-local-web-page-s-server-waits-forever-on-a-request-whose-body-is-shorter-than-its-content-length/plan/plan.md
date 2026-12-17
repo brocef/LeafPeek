@@ -23,7 +23,7 @@ from the worktree (`..\..\..\.venv\Scripts\pytest` on Windows, `../../../.venv/b
 | File | Change |
 |---|---|
 | `leafpeek/host/quiet_server.py` | `idle = 10`, `get_request` sets it, `handle_error` quiet about `TimeoutError`, docstring |
-| `tests/test_web_page.py` | the helper `closed_without_answer`, and five tests (criteria 1, 2, 5, 6) |
+| `tests/test_web_page.py` | the helpers `closed_without_answer` and `short_post`, and four tests (criteria 1, 2, 5, 6) |
 | `tests/test_browser_check.py` | one test (criterion 3) |
 | `tests/test_browser_share.py` | one test (criterion 4) |
 | `docs/displays.md` | one sentence in "On a web page" (criterion 8) |
