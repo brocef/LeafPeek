@@ -493,6 +493,34 @@ def test_a_run_whose_count_is_0_runs_in_one_process_with_its_timing_tests(pytest
     assert "left out" not in result.stdout.str()
 
 
+MISSES = """
+import threading
+import conftest
+
+def test_misses():
+    # what tests/waiting.py's held does when its limit is reached, on a thread of the test's own
+    def wait():
+        conftest.MISSED.append("the stand-in's call never came")
+        raise conftest.WaitMissed("the stand-in's call never came")
+    thread = threading.Thread(target=wait)
+    thread.start()
+    thread.join(10)
+
+def test_after():
+    pass
+"""
+
+
+@pytest.mark.parametrize("workers", ["-n 0", "-n 2"])
+def test_a_test_during_which_a_wait_is_missed_fails(pytester, monkeypatch, workers):
+    """Acceptance criterion 4: a missed `held` wait, even on another thread, fails the test it happened in, and only that one."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", workers)
+    result = _inner(pytester, monkeypatch, MISSES)
+    assert result.ret == 1, result.stdout.str()
+    assert result.parseoutcomes().get("passed") == 2 and result.parseoutcomes().get("errors") == 1, result.stdout.str()
+    result.stdout.fnmatch_lines(["*ERROR at teardown of test_misses*", "*a wait reached its limit: the stand-in's call never came*"])
+
+
 @pytest.mark.skipif(os.name == "nt", reason="on Windows conftest chooses a folder outside the home folder instead")
 def test_a_temporary_folder_inside_the_home_folder_ends_the_run(pytester, monkeypatch):
     inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder

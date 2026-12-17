@@ -100,6 +100,15 @@ REFUSED: list[str] = []  # every change the guard refused in this session, for t
 _reported = [0]  # how many of them a test has already failed for
 
 
+class WaitMissed(BaseException):
+    """A wait through `tests/waiting.py`'s `held` that reached its limit. Not an Exception, so that product code's own
+    `except Exception` cannot swallow it on the thread it ran on."""
+
+
+MISSED: list[str] = []  # every wait through `held` that reached its limit, for the same checks as REFUSED
+_missed = [0]  # how many of them a test has already failed for
+
+
 def _inside(path: str, base: str, paths=os.path) -> bool:
     r"""Whether `path` is `base` or inside it. Letter case is compared as the system does (on Windows `C:\Users` and
     `c:\users` are one folder). On Windows a path may be written `\\?\C:\...` (or `\\?\UNC\server\...` for `\\server\...`):
@@ -330,7 +339,8 @@ TEST_THREAD_WAIT = 5  # seconds the threads a test started, together, may take t
 def _nothing_refused(_guard):
     """After each test (and its own fixtures), joins every thread it started, daemon or not, for TEST_THREAD_WAIT seconds in all,
     so that what they do is counted against this test and not a later one. Then fails the test, once, naming everything wrong:
-    a thread still running, a change the guard refused (a thread of its own included), or `_change` left replaced."""
+    a thread still running, a change the guard refused (a thread of its own included), a wait through `held` that reached its
+    limit (on any thread), or `_change` left replaced."""
     before = set(threading.enumerate())
     yield
     deadline = time.monotonic() + TEST_THREAD_WAIT
@@ -341,6 +351,9 @@ def _nothing_refused(_guard):
     new, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
     if new:
         problems.append("the guard refused changes outside the tests' temporary folders: " + "; ".join(new))
+    missed, _missed[0] = MISSED[_missed[0]:], len(MISSED)
+    if missed:
+        problems.append("a wait reached its limit: " + "; ".join(missed))
     if keeping._change is not _guard:
         problems.append("keeping._change was replaced and not put back")
     if problems:
@@ -450,20 +463,23 @@ def pytest_testnodedown(node, error):
 
 def pytest_sessionfinish(session, exitstatus):
     """After the last test, joins every thread still running, daemon or not, for SESSION_THREAD_WAIT seconds in all. A thread
-    still running then, or a refusal no test has failed for yet (a thread's, after its test ended), fails the whole run. In a
-    worker, what it finds goes to the controller (`pytest_testnodedown`), which prints it and fails the run: a worker's own
-    output and exit status reach nobody."""
+    still running then, or a refusal or missed wait no test has failed for yet (a thread's, after its test ended), fails the
+    whole run. In a worker, what it finds goes to the controller (`pytest_testnodedown`), which prints it and fails the run: a
+    worker's own output and exit status reach nobody."""
     deadline = time.monotonic() + SESSION_THREAD_WAIT
     running = [t for t in threading.enumerate() if t is not threading.current_thread() and not _dummy(t)]
     for thread in running:
         thread.join(max(0.0, deadline - time.monotonic()))
     still = [t.name for t in running if t.is_alive()]
     late, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
+    missed, _missed[0] = MISSED[_missed[0]:], len(MISSED)
     found = []
     if still:
         found.append(f"the threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
     if late:
         found.append("the guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
+    if missed:
+        found.append("a wait reached its limit after its test ended: " + "; ".join(missed))
     if _worker(session.config):
         session.config.workeroutput["leafpeek_guard"] = found
         session.config.workeroutput["leafpeek_timing_left_out"] = _left_out[0]
