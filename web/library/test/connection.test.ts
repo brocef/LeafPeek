@@ -192,12 +192,17 @@ describe("PollingConnection.send", () => {
     return { found, asked: asked[1] };
   }
 
-  it("posts the message as JSON to the send address, and 200 is taken", async () => {
-    const { found, asked } = await sent((a) => a.answer(200));
-    expect(found).toEqual({ taken: true });
+  it("posts the message as JSON to the send address", async () => {
+    const { asked } = await sent((a) => a.answer(204));
     expect(asked.address).toBe("/s");
     expect(asked.init?.method).toBe("POST");
     expect(JSON.parse(String(asked.init?.body))).toEqual({ type: "click", plugin: "p", id: "go" });
+  });
+
+  it("200 and 204 are taken, and 300 is not", async () => {
+    expect((await sent((a) => a.answer(200))).found).toEqual({ taken: true });
+    expect((await sent((a) => a.answer(204))).found).toEqual({ taken: true });
+    expect((await sent((a) => a.answer(300))).found).toEqual({ taken: false, reason: "LeafPeek did not answer." });
   });
 
   it("gives a 400's body as the reason", async () => {

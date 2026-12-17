@@ -71,7 +71,7 @@ export class PollingConnection implements Connection {
       const response = await this.within(NO_ANSWER, (signal) => this.fetcher(this.sendAddress, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message), signal,
       }).then(async (answer) => ({ status: answer.status, text: answer.status === 400 ? await answer.text() : "" })));
-      if (response.status === 200) return { taken: true };
+      if (response.status >= 200 && response.status <= 299) return { taken: true }; // the host answers 204 (docs/displays.md)
       if (response.status === 400) return { taken: false, reason: response.text || REFUSED };
     } catch {
       // no answer in time, or a network error
