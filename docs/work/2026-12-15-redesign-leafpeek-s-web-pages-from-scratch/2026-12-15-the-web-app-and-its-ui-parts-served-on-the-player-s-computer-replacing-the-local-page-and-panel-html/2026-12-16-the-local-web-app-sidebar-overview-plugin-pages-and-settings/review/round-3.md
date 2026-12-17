@@ -1,6 +1,6 @@
 ---
 verdict: accepted
-judges: 1
+judges: 3
 ---
 
 # Review round 3

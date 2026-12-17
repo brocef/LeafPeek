@@ -1,6 +1,6 @@
 ---
 verdict: rejected
-judges: 1
+judges: 2
 ---
 
 # Review round 2
