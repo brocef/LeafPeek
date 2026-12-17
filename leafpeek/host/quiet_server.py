@@ -21,8 +21,9 @@ class QuietServer(ThreadingHTTPServer):
       and a port is reused only as the system allows (`platform.reuse_closing_ports`).
     - A connection that stops sending for `idle` seconds (a body shorter than its `Content-Length`, or nothing sent at all), or
       one answer that takes longer than that to write, is closed without an answer. The standard library's handler catches the
-      `TimeoutError` and logs it through `log_message`, which LeafPeek's handlers silence. A server that holds a connection
-      open with no data for longer than 10 seconds (a long poll, a WebSocket) must set a larger `idle`."""
+      `TimeoutError` and logs it through `log_message`, which LeafPeek's handlers silence. A server that waits more than
+      `idle` seconds for the other side to send (a WebSocket), or whose one write of an answer can take longer, must set a
+      larger `idle`. A handler waiting before it answers (a long poll) is not limited: no read or write is pending then."""
 
     allow_reuse_address = platform.reuse_closing_ports()
     # Seconds. Each read of a request waits at most this long for data, and each write of an answer has this long in all (a

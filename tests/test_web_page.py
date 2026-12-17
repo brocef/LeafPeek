@@ -666,7 +666,8 @@ def test_every_leafpeek_server_limits_each_connection_to_ten_seconds(tmp_path):
     from leafpeek.tools.browser_share import Share
 
     assert QuietServer.idle == 10
-    for server in [web_page.listen(0), browser_check.Check(tmp_path, 0).server, Share(port=0).server]:
+    for make in (lambda: web_page.listen(0), lambda: browser_check.Check(tmp_path, 0).server, lambda: Share(port=0).server):
+        server = make()  # one at a time, so that a server that cannot be made leaves none of the others open
         try:
             with socket.create_connection(server.server_address, timeout=5):
                 server.socket.settimeout(5)
