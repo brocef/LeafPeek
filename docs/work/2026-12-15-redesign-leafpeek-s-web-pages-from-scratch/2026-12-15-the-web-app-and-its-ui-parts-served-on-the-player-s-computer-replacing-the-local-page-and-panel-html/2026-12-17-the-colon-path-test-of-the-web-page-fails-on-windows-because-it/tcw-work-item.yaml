@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: The colon-path test of the web page fails on Windows because it writes a file
   named a:b.js
-stage: implement
+stage: completed
 priority: medium
 effort: low
 complexity: low
