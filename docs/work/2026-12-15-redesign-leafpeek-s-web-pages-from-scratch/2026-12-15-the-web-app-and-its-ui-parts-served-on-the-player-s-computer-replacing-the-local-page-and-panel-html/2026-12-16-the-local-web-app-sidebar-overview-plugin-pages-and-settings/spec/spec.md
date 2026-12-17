@@ -40,8 +40,8 @@ What the code does today:
    click would show "LeafPeek did not answer." Its test checks 200 (`web/library/test/connection.test.ts:195-196`).
 5. **The library has no pages.** `web/library/src/index.ts` exports parts, the reader, the look and the connection, but no
    sidebar, Overview, plugin page or Settings; `web/local-app/` does not exist, though the root `package.json` names it.
-6. **Tests pin the old page.** `tests/test_host.py:498` looks for `iframe` in `/` and `postMessage` in
-   `/plugins/progression_tracker`; `tests/test_web_page.py:169-173` checks `/` against `web_page.PAGE`;
+6. **Tests pin the old page.** `tests/test_host.py:499` looks for `iframe` in `/` and `postMessage` in
+   `/plugins/progression_tracker`, and `:500` asks three paths that must stay 404; `tests/test_web_page.py:169-173` checks `/` against `web_page.PAGE`;
    `tests/test_look.py:310` allows any hex colour in `host/web_page.py`.
 
 The sweep for defects of the same kind (a page or a server that disagrees with what the host answers) was repository-wide
@@ -97,20 +97,23 @@ tooltip, so the state never rests on colour alone. The entry for the page shown 
 
 ### Connection line and banners
 
-The parent's table "Connection states" is followed word for word. Which row applies is decided in this order:
+The parent's table "Connection states" is followed word for word. Which row applies is decided in this order, the
+connection's own state first, so a page opened while LeafPeek is stopped says so rather than "Connecting…" for ever:
 
-1. No look yet, or the connection is `connecting`: "Connecting to LeafPeek…".
-2. The connection is `lost`: "LeafPeek is not running. Start it with leafpeek run."
-3. The connection is `reconnecting`: "Reconnecting (N)…", N being the failed tries in a row.
+1. The connection is `lost`: "LeafPeek is not running. Start it with leafpeek run."
+2. The connection is `reconnecting`: "Reconnecting (N)…", N being the failed tries in a row.
+3. The connection is `connecting`, or there is no look yet: "Connecting to LeafPeek…".
 4. Otherwise the view's `reading`: Reading, Waiting, or the `no_picture` row for its `reason`. A reason not in the table
    shows "No pictures of the game are arriving."
 
-Every page shows the sentence as a banner at its top when it is not a Reading one, with the tone `warning` for rows 1, 3
-and 4 and `bad` for row 2. While reconnecting or lost, the last view stays, dimmed, and every control that sends is
+Every page shows the sentence as a banner at its top when it is not a Reading one, with the tone `bad` for row 1 and
+`warning` for rows 2, 3 and 4. While reconnecting or lost, the last view stays, dimmed, and every control that sends is
 disabled (`Parts` without `send`, the switches and the settings fields).
 
 The look and the first view: the local app fetches `/look.json` before it gives the shell a look, asking again each second
-until it is answered, so the page recovers when LeafPeek starts after it. A `look.json` that cannot be read gives no marks
+until it is answered, so the page recovers when LeafPeek starts after it. After 3 fetches in a row that fail (no answer, a
+status other than 200, or text that is not JSON), it gives the shell `readLook({})` (no marks, the words still shown) and keeps
+asking each second; the first good answer replaces it. A `look.json` that is JSON but cannot be read gives no marks
 (`readLook`), never an error.
 
 ### Overview
@@ -132,11 +135,13 @@ parts on the 12-column grid as the parent's "Laying out a plugin's parts" says; 
 "Plugin's own page".
 
 - **Grid groups.** Top-level parts are grouped in order: each `notice` alone (a banner), each run of `stat`s (tiles, 3
-  columns each), each `section` alone (a card titled with its title, 12 columns when it holds a `table` or `chart` at any
-  depth, otherwise 6), and each run of the other types (one untitled card, 12 columns).
+  columns each), each `section` alone (a card, 12 columns when it holds a `table` or `chart` at any depth, otherwise 6; the
+  card has no title of its own, as the `Section` part's heading, its fold button, is its title), and each run of the other types (one untitled card, 12 columns).
 - **A part keeps what it holds across views** (open rows, a sort, a chosen range, unfolded sections, typed text) by the same
   key `Parts` uses today, its place among the plugin's top-level parts, its type and its id (`web/library/src/parts/Parts.tsx`,
-  `partKey`). Grouping must not renumber places, so a group is keyed by its first part's key.
+  `partKey`). Grouping must not renumber places, so a group is keyed by its first part's key, and `PartList`
+  (`Parts.tsx:40-47`, which numbers its parts from 0 today) gains a starting place, so a group's parts keep their top-level
+  places.
 - **The own page's frame** loads `/plugins/<name>` with `sandbox="allow-scripts"` exactly, and talks the messages of
   `docs/displays.md` ("On a web page"): on `ready` it posts `{"type": "view", "plugin": <the plugin's entry>}`, and again on each
   new view; a `click` from that frame (told by `event.source`) is sent as `{"type": "click", "plugin", "id"}`.
@@ -158,9 +163,17 @@ page" says, with these details settled:
   JavaScript reads as finite; either must lie within the limits. When it does not fit, nothing is sent and the field says
   "Must be " and the words of `Setting.allowed` (`leafpeek/host/settings.py:201-211`), such as "Must be a whole number from 0
   to 30". A limit that is not a safe integer (beyond ±(2^53 − 1), child 2's Risks) is not checked by the page; the host still
-  checks it and its reason is shown.
+  checks it and its reason is shown. An integer field whose text is beyond ±(2^53 − 1) is not sent, whatever the limits, since
+  JavaScript cannot hold it exactly; the field says "Too large for this page; change it in the settings file."
 - **After sending.** "Saving…" until the view holds the sent value, then "Saved"; a refusal shows the host's reason instead.
-  "Saved" stays until the field is changed again.
+  If no view holds the sent value within 5 seconds of the host taking it, the field says "Not saved; see the notices.". That
+  is a message taken but never applied: the host logs it (`host.py:346-347`), and any problem it reported shows as a notice
+  for 10 seconds (`host.py:34`, `:377`). "Saved" and "Not saved" stay until the field is changed again.
+- **"Saved" means the view holds the value, not that the file does.** When writing the file fails, the host keeps the value
+  until it ends and says so in a notice ("… could not be saved (…); its values hold until LeafPeek ends",
+  `settings.py:477-483`, `:575`), so the field says "Saved" and the notice beside it says the file was not written. Telling
+  those apart needs the view to say which values are unsaved, a view change this child does not make (see "For the
+  orchestrator").
 - A value changed elsewhere appears in the field unless the field has focus or holds unsent text.
 
 ### Serving
@@ -168,7 +181,7 @@ page" says, with these details settled:
 `leafpeek/host/web_page.py` keeps `listen`, `start` and `serve` and their checks (`Host` header on every request, `Origin`
 on `POST`), so `leafpeek run` (`leafpeek/tools/run.py:155-162`), `leafpeek browser-app` (`leafpeek/tools/browser_app.py:41-54`)
 and `examples/web_page.py` do not change. What a `GET` answers, with the path matched exactly as sent (no decoding, no query
-taken off):
+taken off), except the name part of `/plugins/<name>`:
 
 | Path | Answer |
 |---|---|
@@ -176,12 +189,14 @@ taken off):
 | one of `built-from.json`'s `outputs`, with a leading `/` | that file, its type from its extension (`.html`, `.js`, `.css`, `.svg`, `.png`, `.json`, else `application/octet-stream`) |
 | `/view` | the view, as today |
 | `/look.css`, `/look.json`, `/mark.svg` | `leafpeek.look.text(name)` as UTF-8, as `text/css`, `application/json`, `image/svg+xml` |
-| `/plugins/<name>` | that plugin's own `web/index.html` with `Content-Security-Policy: sandbox allow-scripts`, only when `Host.page(name)` is not `PANEL`; otherwise 404 |
+| `/plugins/<name>` | `<name>` percent-decoded (`urllib.parse.unquote`, strict UTF-8; one that does not decode is 404) and looked up among the host's plugins by name, never joined to a path; that plugin's own `web/index.html` with `Content-Security-Policy: sandbox allow-scripts`, only when `Host.page(name)` is not `PANEL`; otherwise 404 |
 | anything else | 404 |
 
-- The output list is read from `leafpeek/host/web/app/built-from.json` once, when the module first needs it. If it is missing
-  or cannot be read, `/` and the app's files answer 500 with one sentence ("The web app is missing from this copy of
-  LeafPeek; reinstall it, or rebuild it with npm run build:app."), and `/view`, `/send` and the look still answer.
+- The output list is read from `leafpeek/host/web/app/built-from.json` **on every request** for `/` or for an app file, and
+  nothing of it is kept. If it is missing or cannot be read, that request answers 500 with one sentence ("The web app is
+  missing from this copy of LeafPeek; reinstall it, or rebuild it with npm run build:app."), and the next request reads it
+  again; `/view`, `/send` and the look still answer. A file the list names that is missing or unreadable on disk answers 500
+  with the same sentence, never an unhandled exception (Decision 12).
 - The app's files are sent with the parent's Content-Security-Policy (parent plan, Decision 10), word for word:
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self';
   frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'`. `index.html` has no inline script, no
@@ -192,23 +207,45 @@ taken off):
 
 As the parent's "Building, and keeping the build current" and plan Decision 4 say. Settled here:
 
-- **One command builds the app**: `npm run build:app` at the root (it builds the library, then the local app). The build
+- **One command builds the app**: `npm run build:app` at the root, which runs the local app's own `build`. That script builds
+  the library (`@leafpeek/web`) first, so no way of building the app bundles an old `web/library/dist/`. The build
   empties `leafpeek/host/web/app/`, writes Vite's output there (`index.html`, `assets/…`, the app icon copied from
   `docs/brand/leafpeek-icon-256.png`), and last writes `built-from.json` from `web/local-app/built-from-rules.json`.
 - **`built-from.json`** is `{"rules": <the rules file's hash>, "inputs": {path: sha256}, "outputs": {path: sha256}}`, paths with
   `/`, inputs from the repository's root, outputs from `leafpeek/host/web/app/`, both sorted. Text files are hashed with `\r\n`
   made `\n`, as the parent says.
+- **Inputs are files Git tracks.** Both the build's recording (`record-build.mjs`) and the freshness test take the inputs from
+  `git ls-files` (the files in Git's index, so a new file counts once it is added) under the parent's input folders and files,
+  less the parent's exclusions. An untracked file, such as an editor's scratch file, is never an input (Decision 13).
+- **Every input's kind is known.** The rules list the text extensions (the parent's eleven, and `.snap`, `.mts`, `.cts`,
+  `.yml`) and the binary ones (`.png`). An input whose extension is in neither list fails the freshness test and the build,
+  naming the file, so a new kind of file is never hashed the wrong way silently.
 - **The freshness test** (`tests/test_built_app.py`, no Node) recomputes both lists in the repository, and fails, naming
   `npm run build:app`, on any of the six differences the parent lists. Its failing cases run in a copy made in `tmp_path`.
-- The committed build stays at most 600 KB (parent plan, "Measured"); over that, implement reports to the orchestrator before
+- The committed build stays at most 600 KB (parent plan, "Measured"). The test of criterion 11 enforces it, so a larger
+  build fails `.venv/bin/pytest`; raising the limit is the orchestrator's decision, and implement reports to it before
   committing.
 
 ### The test plugin with every part
 
 `tests/plugins/every_part/` (parent plan, Decision 5): a plugin that draws all ten part types, including a paged table with
-`total` and `offset`, a row with `detail`, a chart with `ranges` and `clip`, chips with one `chosen`, and an input. A boolean
-setting `many_rows` (off by default) adds an unpaged table of 1,500 rows, for timing a view at the limits. For QA the owner
-copies the folder into `~/LeafPeekData/plugins/`.
+`total` and `offset`, a row with `detail`, a chart with `ranges` and `clip`, chips with one `chosen`, and an input. For QA the
+owner copies the folder into `~/LeafPeekData/plugins/`.
+
+**`many_rows`**, a boolean setting (off by default), fills the drawing to just under every limit of a drawing at once, for
+timing a view at the limits. A table of 1,500 rows would be refused: `MOST_PANEL` (1,500, `leafpeek/host/plugins.py:57`)
+counts table rows and their cells together, with every other part, piece and range. With it on, the whole drawing (the
+every-part parts included) holds:
+
+- **panel entries** between 1,470 and 1,500 (`MOST_PANEL`): an unpaged table of two columns adds 3 entries a row (the row and
+  its two cells), about 480 rows;
+- **letters** between 19,600 and 20,000 (`MOST_LETTERS`), mostly Hangul, which takes three bytes each in UTF-8, as players'
+  names do, so the view's size approaches the worst case the parts item measured (992,352 bytes, `plugins.py:52-55`);
+- **chart points** between 3,920 and 4,000 (`MOST_POINTS`), in one more chart;
+- **ids** between 196 and 200 (`MOST_IDS`), on the table's first rows.
+
+The numbers are fixed in its `main.py`; a Python test checks each count against the real limits (criterion 28), so a change of
+a limit that the plugin does not follow fails a test.
 
 ### Documents changed in the same work
 
@@ -216,19 +253,21 @@ copies the folder into `~/LeafPeekData/plugins/`.
 `docs/plugins.md` ("On a web page, and for other programs"), `docs/design.md` (`:1714` and `:1872`, the lines the parent named
 as `:1714` and `:1858`), `docs/compatibility.md` (the browsers the app is checked in; Windows untested until its QA),
 `CONTRIBUTING.md` (building the app, the freshness test, a conflicted build is cured by rebuilding, the look needs only
-Python), `AGENTS.md` (never edit `leafpeek/host/web/app/` by hand), `README.md` (`:207`, what the page shows), and a release
+Python, and a change under `web/library/` changes an input, so a change only to its tests, in `web/library/test/`, still needs
+`npm run build:app`), `AGENTS.md` (never edit `leafpeek/host/web/app/` by hand), `README.md` (`:207`, what the page shows), and a release
 note in `docs/release-notes/upcoming/` named after this item's folder.
 
 ### Tests that change
 
 | Test | What happens |
 |---|---|
-| `tests/test_host.py:498` | `/` is the built app (its `index.html`); `/plugins/progression_tracker` is 404; `/view` as today |
+| `tests/test_host.py:499-500` | `/` is the built app (its `index.html`); `/plugins/progression_tracker` is 404; `/view` as today; `:500`'s three 404s stay |
 | `tests/test_web_page.py:169-173` | `/` is compared with the built `index.html`, not `web_page.PAGE` |
 | `tests/test_look.py:310` | `("host/web_page.py", ANY)` removed from `ALLOWED` |
 | `web/library/test/connection.test.ts:195-196` | 204 is taken, as 200 is; 300 is not |
 | `web/next-check/app/page.tsx` | also draws the app shell (criterion 28) |
-| `tests/test_host.py:224`, `:442`; `tests/test_ui_parts_host.py:450-471`; `tests/test_host_process.py:90-91` | unchanged and passing |
+| `tests/test_ui_parts_host.py:450-464` | gains criterion 5's `/look.json` and `/mark.svg` beside its `/look.css` (the one file for criterion 5's test) |
+| `tests/test_host.py:224`, `:442`; `tests/test_ui_parts_host.py:465-471`; `tests/test_host_process.py:90-91` | unchanged and passing |
 
 ## Decisions
 
@@ -241,10 +280,12 @@ note in `docs/release-notes/upcoming/` named after this item's folder.
    library accepting any 2xx is the smaller change and matches what other displays were told.
 5. **A view reader in the library, beside `read`.** The pages and the server need the same lenient reading of the view's
    other keys; putting it with `read` keeps one place to change.
-6. **Paths matched as sent.** Nothing is decoded or joined, so `%2e%2e` and `..` cannot name a file (parent Decision 9).
-   `/plugins/<name>` looks the name up in the host's plugins only.
+6. **Paths matched as sent.** Nothing is decoded or joined, so `%2e%2e` and `..` cannot name a file (parent Decision 9). The
+   one exception is `/plugins/<name>`'s name, which is percent-decoded because the page percent-encodes it in the frame's
+   address (a plugin's name is its folder's name, `plugins.py:112`, and may hold a space); the decoded name is only looked up
+   among the host's plugins, so it never names a file either.
 7. **`look.json` is retried each second by the local app**, so a page opened before LeafPeek starts recovers by itself, as the
-   view does.
+   view does. After 3 failures the page is drawn with no marks rather than waiting, since words carry every state.
 8. **"Saving…" between taken and held.** The host writes a value on its next step (`host.py:342-343`), so "Saved" from the
    `/send` answer alone could show before the file holds it.
 9. **Criterion 29's "Python-served run" is checked in two halves, with no browser in the tests.** A Python test checks what the
@@ -254,8 +295,17 @@ note in `docs/release-notes/upcoming/` named after this item's folder.
    large dependency for one criterion.
 10. **The build is run with `npm run build:app`**, a root script, so CONTRIBUTING.md and the freshness test's message name
     one command.
-11. **`many_rows` on the every-part plugin** gives the 1 MB view the parent plan's "Verification" times, without a second
-    plugin.
+11. **`many_rows` on the every-part plugin** gives the view at the limits that the parent plan's "Verification" times, without
+    a second plugin. It fills every limit at once, not only rows, since the limits are counted together; the view's real size
+    is measured, not assumed to be 1 MB.
+12. **`built-from.json` is read on every request for the app, not once.** A developer who runs `npm run build:app` while
+    `leafpeek run` is running gets the new build on the next reload, without restarting; a page already open keeps working,
+    as its script and styles are already loaded. The list is a few kilobytes and is read only when the page loads, never for
+    `/view`. Holding one copy of every file from the first read was the other choice; it was not taken because a rebuild would
+    then show nothing until a restart, and a missing list at the first request would need its own retry rule anyway. During a
+    rebuild the list is missing (it is written last), and those requests answer 500 until it is back.
+13. **Inputs come from Git.** A build made in a working folder with an untracked file in `web/local-app/` would otherwise
+    record a file that no other checkout has, and the freshness test would fail everywhere else.
 
 ## Acceptance criteria
 
@@ -266,7 +316,8 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 1. [1] With the fake host served and a `node` and an `npm` on `PATH` that each write a file when run: `/` answers 200 with the
    built `index.html`, every `src` and `href` in it is answered 200, and neither file was written.
 2. [2] `web_page.PAGE` does not exist. `/plugins/<name>` is 404 for a plugin without `web/index.html` and for an unknown name,
-   and for a plugin with one answers that file with `Content-Security-Policy: sandbox allow-scripts`. `Host.page()` still gives
+   and for a plugin with one answers that file with `Content-Security-Policy: sandbox allow-scripts`; a plugin with its own
+   page in a folder named `own page` (with a space) is answered at `/plugins/own%20page`. `Host.page()` still gives
    `panel.html` for a plugin without its own page.
 3. [3] `/x`, `/built-from.json`, `/assets/../index.html`, `/%2e%2e/web_page.py` and `/plugins/../plugin.yaml` are 404; a wrong
    `Host` header is 403 on `GET`; a `POST /send` without the page's `Origin` is 403.
@@ -275,8 +326,10 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
    "Serving".
 6. Every app file is answered with the Content-Security-Policy in "Serving", word for word, and the built `index.html` has no
    `<script>` without `src`, no `<style>` and no `style=`.
-7. With `built-from.json` removed (in a copy of the package folder), `/` answers 500 with the sentence in "Serving", and `/view`
-   still answers 200.
+7. With the module's app folder pointed at a copy: with `built-from.json` removed, `/` answers 500 with the sentence in
+   "Serving" and `/view` still answers 200; with it put back, the next `/` answers 200 (nothing was kept); with it holding text
+   that is not JSON, `/` answers 500; with a listed asset deleted, that asset answers 500 with the same sentence and the server
+   still answers `/view`.
 
 **The build**
 
@@ -286,11 +339,15 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
    copy first on `PYTHONPATH`) answers `/look.css` with the new colour.
 9. [19] The freshness test passes on the committed build, and, in a copy, fails naming `npm run build:app` when: a file in
    `web/library/src` changed; a file added under `web/local-app/`; the root `package-lock.json` changed; a file in
-   `leafpeek/host/web/app/` changed; a file added there; a listed input or output removed. It passes when a text input's line
-   endings are changed to `\r\n`.
+   `leafpeek/host/web/app/` changed; a file added there; a listed input or output removed; a file with the extension `.xyz`
+   added and staged under `web/local-app/` (failing as an unknown kind, naming the file). It passes when a text input's line
+   endings are changed to `\r\n`; when an untracked file is added under `web/local-app/`; and when
+   `web/library/look/look.css` differs (the look is not an input). The copies are Git repositories made in `tmp_path`, and
+   "added" means added and staged there.
 10. [17] `("host/web_page.py", ANY)` is not in `tests/test_look.py`'s `ALLOWED`, and that test passes; `tests/test_web_library.py`'s
     hex search covers `web/local-app/` and passes.
-11. `leafpeek/host/web/app/` holds at most 600 KB, and `pyproject.toml`'s package data takes every file in it.
+11. `leafpeek/host/web/app/` holds at most 600 KB (a test fails over it), and `pyproject.toml`'s package data takes every
+    file in it.
 
 **The app** (web tests with a fake `Connection` and the real `leafpeek/look/look.json`, unless said)
 
@@ -310,13 +367,18 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 18. [27] Settings for the core and for `tests/plugins/settings` (integer, number, boolean, text) shows every declared setting
     but a plugin's `started` and `shown`, which are its Run and Show on game. Each change sends a `setting` message whose
     `value` is a JSON number, `true`/`false` or text as declared; `capture_delay` 99 is not sent and the field says "Must be
-    a whole number from 0 to 30"; a refused message shows the host's reason; "Saved" shows once the view holds the value.
+    a whole number from 0 to 30"; an integer field holding `9007199254740992` is not sent and says "Too large for this page;
+    change it in the settings file."; a refused message shows the host's reason; "Saved" shows once the view holds the value,
+    and "Not saved; see the notices." shows when the host took it and no view holds it 5 seconds later (on a fake clock).
     `font_set` is a list of exactly `auto`, `crossover`, `windows`, and choosing one sends it. A Python test posts one change
     of each kind to the fake host's `/send` and finds it in the settings file.
 19. [29] Each row of the connection table shows its sentence, by a fake `Connection` for each; `per_second` `null`, 0 and 7
     show "Reading", "Reading · less than 1 a second" and "Reading · 7 a second"; each recovers to Reading when the next
     snapshot is connected and reading. Decision 9's two halves pass: the Python test of what the server gives, and the web
-    test of `PollingConnection` with a fake `fetch` that refuses, holds an answer for 3 seconds, and answers `waiting`.
+    test of `PollingConnection` with a fake `fetch` that refuses, holds an answer for 3 seconds, and answers `waiting`. A
+    snapshot that is `lost` or `reconnecting` with no look shows its own sentence, not "Connecting to LeafPeek…"; after 3
+    failed `/look.json` fetches the local app draws the shell with `readLook({})`, and with the real look once one is answered.
+    And the shared case file `tests/web_cases/answers.json` (below) passes on both sides.
 20. [30] Overview shows a card per plugin as in "Overview", and "What is read" with the seven panels in `panels.json`'s order:
     with `areas` holding only `hp_text` and `nonsense`, the status bar is ✓ "in the picture", the other six ? "not in the
     picture", and there is no line for `nonsense`.
@@ -334,6 +396,23 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 26. [28] `npm run check:next` passes with `web/next-check/app/page.tsx` drawing the app shell over a connection holding one
     fixed view.
 
+**Added after the spec review**
+
+28. With `many_rows` on, the every-part plugin's drawing passes `Drawing.of` with no problem, and its counts lie in the ranges of
+    "The test plugin with every part" (entries 1,470 to 1,500, letters 19,600 to 20,000, points 3,920 to 4,000, ids 196 to
+    200), checked against `plugins.py`'s constants; served by the fake host, its view entry has an empty `problem`.
+29. **The server's answers, shared.** `tests/web_cases/answers.json` states, for each case, the request (method, path, body,
+    and whether the page's `Origin` is sent) and the answer (status and exact body): `/view` 200 with a JSON object; `/send`
+    with a message the host takes, 204 with an empty body; with `capture_delay` 99, 400 with the host's exact reason; with the
+    body `[1`, 400 with "Not a message LeafPeek understands."; without the page's `Origin`, 403. Each case also states what
+    `PollingConnection` makes of that answer (`{taken: true}`, the reason, or "LeafPeek did not answer."; a view). A Python
+    test posts each case to the real server over the fake host and checks status and body; a web test answers each case's
+    status and body to `PollingConnection` through a fake `fetch` and checks what it makes of it. Both read the one file from
+    where it is, as `tests/ui_parts/` is read; there is no copy.
+30. **The hand copies match their sources.** A Python test compares the web tests' copy of the core's declarations (a JSON
+    file beside `views.ts`, which imports it) with `host.view()`'s, and `web/library/test/pages/kill-counter.json` with the
+    panel `tests/plugins/kill_counter_rows` draws in the fake host.
+
 **Checks**
 
 27. [34] `.venv/bin/pytest`, `npm test` at the root, `npm run check:next`, `.venv/bin/leafpeek check-rules leafpeek/` and
@@ -341,8 +420,8 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 
 ## Risks
 
-- **A view at the limits (about 1 MB) read 5 times a second.** Implement times reading and drawing it in Chrome with
-  `many_rows` on, and writes the time in its review round. Over 100 ms, `PollingConnection` asks less often while the view is
+- **A view at the limits read 5 times a second.** Implement measures the view's real size in bytes with `many_rows` on, and
+  times reading and drawing it in Chrome, and writes both in its review round. Over 100 ms, `PollingConnection` asks less often while the view is
   that large (parent's "Risks"); under it, nothing changes.
 - **A stale or conflicted build.** The freshness test catches it; CONTRIBUTING.md says to rebuild rather than merge the files.
 - **Hydration in Next.js.** The shell must render the same on the server and in the browser; it takes the route and the look
@@ -356,9 +435,40 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 
 ## For the orchestrator
 
-No product decision of the parent is changed. Two narrowings were decided here and can be overruled:
+No product decision of the parent is changed. Every place where this spec checks less than, or other than, the parent's
+criterion says is named here, and each can be overruled.
 
-- **Criterion 29's "Python-served run"** is checked as two halves with no browser in the tests (Decision 9); a real browser
-  sees it only in QA step 9.
-- **Problem 4 (`/send`'s 204)** is fixed in the library, which child 1 delivered and is completed; its connection test
-  changes with it (Decision 4).
+### Narrowings of the parent's criteria
+
+- **Parent criterion 1** (here 1). The parent says `leafpeek run` and `leafpeek browser-app` serve the app and never run Node.
+  This child checks `serve()` over the fake host, which both commands call unchanged (`run.py:155-162`,
+  `browser_app.py:41-54`), not the two commands themselves. Its `node` and `npm` write a file when run rather than fail, so a
+  call whose failure is swallowed is still caught.
+- **Parent criterion 6** (here 5). The parent says the look's files are served "byte for byte". This child compares the answer
+  with `leafpeek.look.text(name)` as UTF-8, which is what the server sends. `text()` reads with Python's newline handling, so
+  on a checkout whose files have `\r\n` endings the answer has `\n` and differs from the file's bytes; on the repository's
+  checkouts (`\n`) they are the same.
+- **Parent criterion 13** (here 8 and 9). The parent says `.venv/bin/pytest` passes after a look change with no Node. This child
+  runs the freshness check and the server in a copy instead of the whole test run in the repository, and adds the case that
+  the freshness check passes when `web/library/look/look.css` differs, which is what a look change does to the inputs' folders.
+- **Parent criterion 29** (here 19 and 29). The parent asks for a Python-served run. This child checks it in two halves with
+  no browser in the tests (Decision 9), held together by the shared case file of criterion 29, whose two sides would have
+  caught `/send`'s 204 (Problem 4). A real browser sees it only in QA step 9.
+- **Parent criterion 31** (here 21). The parent asks that Tab follow reading order and that each control "shows" a 2-pixel
+  ring. jsdom draws nothing, so this child checks document order, and checks the ring by reading the rule in `styles.css` and
+  the two sizes in `look.css`; the ring as drawn is QA step 12's.
+
+Also decided here: **Problem 4 (`/send`'s 204)** is fixed in the library, which child 1 delivered and is completed; its
+connection test changes with it (Decision 4).
+
+### The review's questions
+
+1. *Does "Saving…" ever end when no view holds the value?* Yes. After 5 seconds of the host having taken it, the field says
+   "Not saved; see the notices." ("Settings", "After sending"). One case it does not cover: when the file cannot be written,
+   the host still holds the value, so the view has it and the field says "Saved", with the host's notice that it could not be
+   saved beside it. Showing "Not saved" there needs the view to name unsaved values; that is a change to the view (child 2's
+   area) and is left for the orchestrator to file or decline.
+2. *Does criterion 11 enforce 600 KB itself?* Yes: its test fails over 600 KB, so a larger build cannot pass
+   `.venv/bin/pytest`; raising the limit is the orchestrator's decision.
+3. *Does a section's card add a second title over `Section`'s fold button?* No. The card is a frame with no title of its own;
+   the `Section` part draws the only title, its heading with the fold button (`web/library/src/parts/Section.tsx:13-17`).
