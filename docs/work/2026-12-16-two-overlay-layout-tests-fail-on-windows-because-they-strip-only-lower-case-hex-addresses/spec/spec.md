@@ -33,6 +33,8 @@ Repository-wide, for patterns that match hexadecimal in lower case only, and for
   helper and `leafpeek/tables/seen.py:20` (`FINGERPRINT = re.compile("[0-9a-f]+")`). That one reads names made by
   `leafpeek.builtin.slots.fingerprint`, which is `hashlib.sha256(...).hexdigest()[:16]` (`slots.py:137-139`), lower case
   on every system. It is not a defect.
+- `tests/test_task_folders.py:183` (`[0-9a-f]{7,}`) matches a git commit id in the header of
+  `leafpeek recording task-folders`. Git writes commit ids in lower case on every system. It is not a defect either.
 - No other test compares the text of a `repr` (`rg -n "repr\(" tests` with an `assert` or `==` on the same line finds
   none), and none matches an object's or a function's address (`object at`, `function ... at`).
 
