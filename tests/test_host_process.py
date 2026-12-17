@@ -200,6 +200,9 @@ def test_a_request_to_stop_while_a_picture_is_being_handled_still_saves(tmp_path
 
 
 def test_a_request_to_stop_while_stopping_does_not_cut_it_short(tmp_path):
+    """The delays place the request at different moments of a stop already under way (the input closed). Nothing outside the
+    program signals each stage of its stopping, so the sweep of real delays stays (a named exception in
+    tests/test_no_fixed_sleeps.py): 0.77 s in all."""
     for delay in (0, 0.02, 0.05, 0.1, 0.2, 0.4):
         running = Running(tmp_path / str(delay))
         try:
@@ -284,26 +287,31 @@ def _pipe_with(*messages):
 
 
 class _Collected:
-    def __init__(self):
-        self.data = bytearray()
+    """An output that keeps what is written. With `views`, `enough` is set once that many views have been written."""
+
+    def __init__(self, views=None):
+        self.data, self.views, self.enough = bytearray(), views, threading.Event()
 
     def write(self, data):
         self.data += bytes(data)
+        if self.views is not None and self.data.count(b"V{") >= self.views:
+            self.enough.set()
         return len(data)
 
     def flush(self):
         pass
 
 
-def test_the_view_is_written_again_when_it_has_not_changed():
-    out, (source, writing) = _Collected(), _pipe_with()
+def test_the_view_is_written_again_when_it_has_not_changed(monkeypatch):
+    """The view never changes, so the second view written is the keep-alive; KEEP_ALIVE is lowered so it comes soon."""
+    monkeypatch.setattr(host_process, "KEEP_ALIVE", 0.2)
+    out, (source, writing) = _Collected(views=2), _pipe_with()
     process = host_process.Process(_StillHost(), PushInput(), out)
     result = []
     thread = threading.Thread(target=lambda: result.append(process.run(source)))
     thread.start()
     try:
-        time.sleep(host_process.KEEP_ALIVE + 1)
-        assert out.data.count(b"V{") >= 2  # the first view, and the same again within KEEP_ALIVE + 1 seconds
+        assert out.enough.wait(10), "the same view was not written a second time"
     finally:
         process.stop_asked()
         thread.join(10)
