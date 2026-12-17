@@ -328,6 +328,18 @@ These are criterion 15.
 | 14 | 6 |
 | 15 | 7 |
 
+## Risks
+
+*(Added in implement round 3, after review round 2.)*
+
+- **A read level with a percentage below 0.5%.** `LevelAndExp.complete` compares the needs with `compare_needs`'s wide
+  allowance there (step 5's exception, kept so that a level just after a level-up stays covered), not with `relation`'s
+  0.5% rule. A value accepted without a level always has at least 0.5%, so it never reaches that rule. From level 50 at 50
+  EXP (0.01%), a reading of 1,000 at 10.00% with the level and name unread is taken as the same level and 950 EXP counted.
+  Main does the same. This item does not change it; it is filed as
+  `2026-12-17-narrow-the-exp-need-check-s-allowance-just-after-a-level-up-so-a-tiny-old-percentage-cannot-pass-any-need`
+  (spec, Risks).
+
 ## Verification the tests cannot do
 
 - **In the game.** The item's QA plan (comment of 2026-12-16): a session with the level unread counts EXP from the start,

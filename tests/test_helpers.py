@@ -242,7 +242,7 @@ def test_a_first_level_read_with_its_exp_misread_once_is_not_counted_from_the_st
     p.see(level=49, exp=100_100, exp_percent=20.02)  # a first level read again: it waits to be read once more
     p.see(level=49, exp=100_200, exp_percent=20.04)
     assert (p.state.snapshot()["level"].value, p.state.snapshot()["exp"].value) == (49, 100_200)
-    assert sum(amounts(p)) == 200 and all(amount > 0 for amount in amounts(p))
+    assert amounts(p) == [100, 100]  # never the misread's +90,100
 
 
 def test_totals_start_again_with_a_new_stint():

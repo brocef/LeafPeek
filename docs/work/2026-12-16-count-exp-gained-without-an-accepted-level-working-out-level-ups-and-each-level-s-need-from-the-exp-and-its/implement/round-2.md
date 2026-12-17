@@ -17,7 +17,7 @@ Each new test was run and seen to fail before its fix, and to fail again when th
    only when the new EXP is below the old: a level-up takes the EXP back towards 0. Tests:
    `test_exp_need.py::test_a_percentage_that_falls_with_the_same_exp_is_no_level_up`, and
    `test_helpers.py::test_a_percentage_misread_twice_is_no_level_up` (with the level unread and at level 49).
-2. **A tiny old percentage.** `relation` answers "not told" when either percentage is below 0.5%. To keep today's
+2. **A tiny old percentage.** *(Corrected in implement round 3: this did not fix review round 1's finding 2. See the note below.)* `relation` answers "not told" when either percentage is below 0.5%. To keep today's
    behaviour just after a read level-up, `LevelAndExp.complete` compares the needs with `compare_needs` directly when A has
    a read level and a percentage below 0.5%; without that, the existing
    `test_a_level_that_is_covered_just_after_a_level_up` fails. Tests:
@@ -90,3 +90,12 @@ The orchestrator decided these three; they are recorded here as decided.
 - The item has not been moved; that is left to the orchestrator.
 - Round 1's notes still hold: the message item's qa scenario 1, the digit 9 item's release note, and reviewing the combined
   change of this item and the digit 9 item, which both change what happens at level 49.
+
+## Correction (implement round 3, 2026-12-17)
+
+Point 2 under "What was done" said review round 1's finding 2 was fixed. It was not. The exception in
+`LevelAndExp.complete`, for a read level with a percentage below 0.5%, is the very case that finding described. A value
+accepted without a level always has at least 0.5%, so `complete` never reaches `relation`'s new 0.5% rule. Review round 2,
+finding 2, shows it: from level 50 at 50 EXP (0.01%), a reading of 1,000 at 10.00% is accepted and 950 EXP counted, as on
+main. No code changed for this. The spec's and the plan's Risks say so, and it is filed as an item of its own
+(`implement/round-3.md`).
