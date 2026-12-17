@@ -320,7 +320,11 @@ why).
 
 ## On a web page, and for other programs
 
-A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md).
+A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). On
+`leafpeek run`'s page, each plugin has a page of its own: its UI parts laid out in a grid (stats as tiles, sections and
+tables as cards), and its `row` parts in one card, in a font whose letters are all one width, so columns lined up with
+spaces stay lined up. Run turns it on and off, Show on game shows or hides it on the overlay, and Settings changes its
+settings, text included.
 
 **Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `web/index.html` and
 `host.page()` will be removed, and a plugin's panel will be described with UI parts that the web app and the overlay draw.
@@ -334,7 +338,7 @@ def data():
     return {"kills": len(kills)}
 ```
 
-`web/index.html` in the plugin's folder replaces the page that shows its panel. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
+`web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
 scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
