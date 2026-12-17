@@ -21,6 +21,7 @@ from leafpeek.overlay import Text
 from leafpeek.plugin import same_name, set_aside
 from leafpeek.platform import posix
 from system_help import alive
+import waiting
 
 FOLDER = Path(__file__).parent / "plugins"
 STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible": True}}, "areas": {}, "scale": 1, "text_size": 1.0}
@@ -44,12 +45,27 @@ def start(tmp_path):
         plugins.close()
 
 
-def until(plugins, true, seconds=10.0):
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, "it did not happen"
-        plugins.step(time.monotonic(), STATE)
-        time.sleep(0.02)
+def until(plugins, true, seconds=10.0, now=time.monotonic, state=STATE):
+    """Steps the plugins, as the host does, until `true()`. The bridge signals no event for what a test waits on, so it is
+    polled; `now` gives the clock of each step."""
+    def stepped():
+        if true():
+            return True
+        plugins.step(now(), state)
+        return False
+
+    waiting.until(stepped, seconds, "the plugins, stepped as the host steps them, reached the state waited for")
+
+
+def later(start=1000.0, step=0.5):
+    """A test's clock that moves `step` seconds at each look, for `until`'s `now`."""
+    clock = [start]
+
+    def now():
+        clock[0] += step
+        return clock[0]
+
+    return now
 
 
 def log_of(tmp_path, name):
@@ -58,10 +74,8 @@ def log_of(tmp_path, name):
 
 
 def wait_for(true, seconds=10.0):
-    end = time.monotonic() + seconds
-    while not true():
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.02)
+    waiting.until(true, seconds, "a plugin's log or files reached the state waited for (written on threads or by programs that"
+                  " signal nothing)")
 
 
 POSIX_GROUP = pytest.mark.skipif(os.name == "nt", reason="tests the POSIX process group; the job object has its own tests in "
@@ -73,6 +87,28 @@ def pids_of(tmp_path, name):
     path = tmp_path / name / "pids"
     wait_for(path.exists, 5)
     return [int(number) for number in path.read_text(encoding="utf-8").split()]
+
+
+def written(tmp_path):
+    """How many lines the `escapes` plugin's outside program has written so far, as it counts them in a file."""
+    try:
+        return int((tmp_path / "escapes" / "written").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # not there yet, or being replaced
+        return 0
+
+
+def wrote_more(tmp_path, lines=3):
+    """Waits until the `escapes` plugin's outside program has written `lines` more lines: it is still running and writing, and
+    those lines have gone into the pipe after everything before. It signals nothing else, so its count is polled."""
+    first = written(tmp_path)
+    waiting.until(lambda: written(tmp_path) >= first + lines, 10, f"the outside program wrote {lines} more lines")
+
+
+def stop_outside(tmp_path, run):
+    """Asks the `escapes` plugin's outside program to end, and waits until `run` has read all of its output: from then on nothing
+    of that run can reach its log."""
+    (tmp_path / "escapes" / "stop").write_text("", encoding="utf-8")
+    assert run.output_ended.wait(10), "the outside program's output did not end"
 
 
 def threads_of(name):
@@ -137,13 +173,8 @@ def test_misbehaving_plugins_do_not_disturb_the_others(start):
 
 def test_a_plugin_that_keeps_crashing_is_turned_off_and_can_be_turned_on_again(start):
     plugins, _ = start("crashes")
-    crashing, now = plugins.all[0], 1000.0
-    for _ in range(400):
-        plugins.step(now, STATE)
-        now += 0.5
-        time.sleep(0.01)
-        if not crashing.on:
-            break
+    crashing = plugins.all[0]
+    until(plugins, lambda: not crashing.on, now=later())
     assert not crashing.on and "turned off" in crashing.problem
     crashing.turn(True)
     assert crashing.on and not crashing.problem
@@ -172,11 +203,7 @@ def test_a_plugin_that_hangs_is_started_again_and_its_drawing_goes_away(start, m
     plugins, _ = start("deaf")
     plugins.all[0].step(time.monotonic(), b"")
     big = {**STATE, "values": {"filler": {"value": "x" * 200_000, "read_at": 0.0, "visible": True}}}  # more than fits on the way
-    end = time.monotonic() + 10
-    while "hangs" not in plugins.all[0].problem:
-        assert time.monotonic() < end
-        plugins.step(time.monotonic(), big)
-        time.sleep(0.02)
+    until(plugins, lambda: "hangs" in plugins.all[0].problem, state=big)
     assert plugins.all[0].drawing == host.Drawing()
 
 
@@ -654,11 +681,8 @@ def test_a_crash_is_in_the_plugin_s_log_after_its_last_lines_and_in_the_core_s(s
 def test_a_plugin_turned_off_after_crashes_says_so_in_both_logs(start, tmp_path, caplog):
     """Criterion 6: after 5 crashes in the test's clock."""
     plugins, _ = start("crashes")
-    crashing, now = plugins.all[0], 1000.0
-    while crashing.on:
-        plugins.step(now, STATE)
-        now += 0.5
-        time.sleep(0.01)
+    crashing = plugins.all[0]
+    until(plugins, lambda: not crashing.on, now=later())
     wait_for(lambda: "turned off after" in log_of(tmp_path, "crashes"))
     assert log_of(tmp_path, "crashes").splitlines()[-1].endswith("LeafPeek: turned off after 5 crashes in 10 minutes")
     assert log_of(tmp_path, "crashes").count("LeafPeek: crashed: stopped with exit code 1") == 5
@@ -694,11 +718,7 @@ def test_a_plugin_that_reads_nothing_and_one_that_does_not_end_say_so(start, tmp
     monkeypatch.setattr(host, "PATIENCE", 0.5)
     plugins, _ = start("deaf", "stubborn")
     big = {**STATE, "values": {"filler": {"value": "x" * 200_000, "read_at": 0.0, "visible": True}}}  # more than fits on the way
-    end = time.monotonic() + 10
-    while "hangs" not in plugins.all[0].problem:
-        assert time.monotonic() < end
-        plugins.step(time.monotonic(), big)
-        time.sleep(0.02)
+    until(plugins, lambda: "hangs" in plugins.all[0].problem, state=big)
     wait_for(lambda: "crashed" in log_of(tmp_path, "deaf"))
     assert "LeafPeek: crashed: read nothing for 0.3 seconds, so it was ended" in log_of(tmp_path, "deaf")
     plugins.close()
@@ -774,12 +794,14 @@ def test_nothing_of_a_running_plugin_s_drawing_with_a_dialog_is_drawn(tmp_path, 
 # these tests only ask whether a process is alive, and never signal one.
 
 
-def crash(plugins, tmp_path, name):
+def crash(plugins, tmp_path, name, runs=None):
     """Starts the only plugin, waits for its programs' ids, makes it crash, and steps only until the crash is noticed, so that it
-    is not started again. The ids."""
+    is not started again. The ids. The run that crashed is added to `runs`, when given."""
     plugin = plugins.all[0]
     until(plugins, lambda: (tmp_path / name / "pids").exists())
     pids = pids_of(tmp_path, name)
+    if runs is not None:
+        runs.append(plugin._process)
     plugin.click("crash")
     until(plugins, lambda: plugin.problem)
     return pids
@@ -854,23 +876,25 @@ def test_a_program_collected_behind_the_host_s_back_is_not_signalled(start, monk
 
 def test_nothing_follows_leafpeek_s_line_about_a_crash(start, tmp_path):
     """Criterion 3. This proves the group is ended (step 3) more than the silencing (step 4); the `escapes` tests below prove that."""
-    plugins, _ = start("orphans")
-    crash(plugins, tmp_path, "orphans")
+    plugins, runs = start("orphans")[0], []
+    crash(plugins, tmp_path, "orphans", runs)
     wait_for(lambda: "LeafPeek: starting it again in 1 seconds" in log_of(tmp_path, "orphans"), 3)
+    assert runs[0].output_ended.wait(10), "the crashed run's output did not end"  # from here on nothing of it can be added
     text = log_of(tmp_path, "orphans")
-    time.sleep(0.5)
-    assert log_of(tmp_path, "orphans") == text
+    assert text.splitlines()[-1].endswith("LeafPeek: starting it again in 1 seconds")
     assert not [line for line in after_line(text, "LeafPeek: crashed: stopped with exit code 4") if "| child still here" in line]
 
 
-def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path):
-    """Criterion 6: its program is in a session of its own, so it is not the plugin's to end; it ends by itself after 5 seconds."""
-    plugins, _ = start("escapes")
-    [pid] = crash(plugins, tmp_path, "escapes")
+def test_a_program_outside_the_group_is_left_alone_and_silent(start, tmp_path, monkeypatch):
+    """Criterion 6: its program is in a session of its own, so it is not the plugin's to end; it ends by itself after 5 seconds,
+    or when the test asks. OUTPUT_WAIT, for which the line about the crash waits for output that does not end here, is lowered."""
+    monkeypatch.setattr(host, "OUTPUT_WAIT", 0.2)
+    plugins, runs = start("escapes")[0], []
+    [pid] = crash(plugins, tmp_path, "escapes", runs)
     wait_for(lambda: "LeafPeek: crashed:" in log_of(tmp_path, "escapes"), 3)
-    time.sleep(0.5)
+    wrote_more(tmp_path)
     assert alive(pid)
-    time.sleep(1.5)
+    stop_outside(tmp_path, runs[0])
     assert not [line for line in after_line(log_of(tmp_path, "escapes"), "LeafPeek: crashed:") if "| child still here" in line]
 
 
@@ -933,32 +957,39 @@ def test_a_plugin_the_host_could_not_finish_starting_is_ended_with_its_programs(
             program.wait(5)
 
 
-def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path):
-    """Criterion 7: the program outside the group goes on writing for 5 seconds after the plugin was shut down."""
+def test_a_closed_plugin_log_is_not_opened_again(start, tmp_path, monkeypatch):
+    """Criterion 7: the program outside the group goes on writing after the plugin was shut down. OUTPUT_WAIT, for which the line
+    about the end waits for output that does not end here, is lowered."""
+    monkeypatch.setattr(host, "OUTPUT_WAIT", 0.2)
     plugins, _ = start("escapes")
     until(plugins, lambda: (tmp_path / "escapes" / "pids").exists())
     [pid] = pids_of(tmp_path, "escapes")
+    run = plugins.all[0]._process
     plugins.close()
-    time.sleep(1)
-    assert plugins.all[0]._log.stream is None
+    waiting.until(lambda: plugins.all[0]._log.stream is None, 10, "the plugin's log was closed (nothing signals it)")
     assert log_of(tmp_path, "escapes").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
     path = tmp_path / "logs" / "plugins" / "escapes.log"
     path.unlink()
-    time.sleep(0.5)
+    wrote_more(tmp_path)
     assert alive(pid)  # it was still writing all the while
+    stop_outside(tmp_path, run)
     assert not path.exists()
 
 
-def test_a_run_turned_off_is_silenced_once_its_output_had_its_time(start, tmp_path):
-    """Goal 3 for a run turned off, where LeafPeek writes no line about its end: after OUTPUT_WAIT, nothing of that run is added."""
+def test_a_run_turned_off_is_silenced_once_its_output_had_its_time(start, tmp_path, monkeypatch):
+    """Goal 3 for a run turned off, where LeafPeek writes no line about its end: after OUTPUT_WAIT, nothing of that run is added.
+    OUTPUT_WAIT is lowered; the run is silenced when it has passed, and the outside program's lines written after are not added."""
+    monkeypatch.setattr(host, "OUTPUT_WAIT", 0.2)
     plugins, _ = start("escapes")
     until(plugins, lambda: (tmp_path / "escapes" / "pids").exists())
     [pid] = pids_of(tmp_path, "escapes")
+    run = plugins.all[0]._process
     plugins.all[0].turn(False)
-    time.sleep(host.OUTPUT_WAIT + 0.5)
-    text = log_of(tmp_path, "escapes")
-    time.sleep(0.5)
+    waiting.until(lambda: run._quiet, 10, "the run turned off was silenced (nothing signals it)")
+    text = log_of(tmp_path, "escapes")  # a line is written, or not, under the same lock that silences
+    wrote_more(tmp_path)
     assert alive(pid)  # still writing all the while
+    stop_outside(tmp_path, run)
     assert log_of(tmp_path, "escapes") == text
 
 
@@ -1122,11 +1153,10 @@ def test_only_the_development_plugin_may_ask_to_collect(start, tmp_path, caplog)
     collector = FakeCollector(tmp_path / "tasks")
     plugins, _ = start("collector", collector=collector)
     until(plugins, lambda: (tmp_path / "collector" / "hello.json").exists())
-    for _ in range(20):  # time for both requests to be read
-        plugins.step(time.monotonic(), STATE)
-        time.sleep(0.02)
-    wait_for(lambda: any("may do" in r.getMessage() for r in caplog.records))
-    time.sleep(0.3)
+    run = plugins.all[0]._process
+    # Ordering markers: the plugin's third line comes after both requests, and the bridge counts a line once it has handled it;
+    # the plugin writes `after_asking` on the first state it gets after its requests, and an answer would have reached it first.
+    until(plugins, lambda: run.lines_read >= 3 and (tmp_path / "collector" / "after_asking").exists())
     assert collector.asked == [] and not (tmp_path / "collector" / "collected.jsonl").exists()
     said = [r.getMessage() for r in caplog.records if "asked to collect" in r.getMessage()]
     assert said == ["the plugin collector asked to collect pictures, which only the Development plugin may do"]
@@ -1224,6 +1254,7 @@ def test_a_plugin_that_cannot_be_ended_is_left_with_one_warning_and_the_host_goe
 
     monkeypatch.setattr(host.platform, "processes", Processes)
     monkeypatch.setattr(host, "ENDED_WAIT", 0.5)
+    monkeypatch.setattr(host, "PATIENCE", 0.3)  # it never ends when asked; the time it is given first is not what is tested
     plugins, _ = start("stubborn")
     until(plugins, lambda: plugins.all[0]._process is not None and plugins.all[0]._process.running)
     process = plugins.all[0]._process
