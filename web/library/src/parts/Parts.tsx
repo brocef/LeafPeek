@@ -36,12 +36,13 @@ export function partKey(part: ReadPart, place: number): string {
   return `${place}:${part.type}:${id}`;
 }
 
-/** Parts in order, inside a plugin's PartsContext (a section's parts, a table row's detail). */
-export function PartList({ parts }: { parts: ReadPart[] }) {
+/** Parts in order, inside a plugin's PartsContext (a section's parts, a table row's detail). `start` is the first part's place
+ * among the plugin's top-level parts, for a page that draws them in groups: each part keeps its own place, so its key. */
+export function PartList({ parts, start = 0 }: { parts: ReadPart[]; start?: number }) {
   return (
     <>
       {parts.map((part, place) => {
-        return <div key={partKey(part, place)} className={`lp-part lp-part-${part.type}`}>{DRAWN[part.type](part)}</div>;
+        return <div key={partKey(part, start + place)} className={`lp-part lp-part-${part.type}`}>{DRAWN[part.type](part)}</div>;
       })}
     </>
   );

@@ -1,6 +1,8 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { draw, recorder } from "../helpers.js";
+import { PartList } from "../../src/parts/Parts.js";
+import { read } from "../../src/read/read.js";
+import { draw, recorder, within } from "../helpers.js";
 
 describe("Parts", () => {
   it("shows a part of an unknown type as Needs a newer LeafPeek, in the unknown tone", () => {
@@ -29,5 +31,17 @@ describe("Parts", () => {
     expect([...container.querySelectorAll(".lp-part")].map((e) => e.className)).toEqual([
       "lp-part lp-part-notice", "lp-part lp-part-row", "lp-part lp-part-stat",
     ]);
+  });
+
+  it("keys a part of a PartList given a start by its place among the plugin's parts, so a table keeps its sort", () => {
+    const table = (first: string) => read({ panel: [{ type: "table", columns: ["Item"], rows: [{ cells: [first] }, { cells: ["b"] }] }] }).panel;
+    const list = (start: number, first: string) => within(<PartList parts={table(first)} start={start} />);
+    const drawn = render(list(3, "c"));
+    fireEvent.click(screen.getByRole("button", { name: "Item" }));
+    expect([...drawn.container.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["b", "c"]);
+    drawn.rerender(list(3, "d"));
+    expect([...drawn.container.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["b", "d"]);
+    drawn.rerender(list(4, "d"));
+    expect([...drawn.container.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["d", "b"]);
   });
 });

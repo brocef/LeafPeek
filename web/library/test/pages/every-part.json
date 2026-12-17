@@ -1,0 +1,601 @@
+[
+ {
+  "type": "stat",
+  "label": "Kills",
+  "value": {
+   "number": 1240
+  },
+  "tone": "good"
+ },
+ {
+  "type": "stat",
+  "label": "EXP per hour",
+  "value": {
+   "number": 52000,
+   "unit": "EXP"
+  }
+ },
+ {
+  "type": "notice",
+  "text": "Prices are a week old.",
+  "tone": "warning"
+ },
+ {
+  "type": "pairs",
+  "pairs": [
+   {
+    "label": "Map",
+    "value": "Henesys"
+   },
+   {
+    "label": "Channel",
+    "value": {
+     "number": 4
+    }
+   }
+  ]
+ },
+ {
+  "type": "progress",
+  "label": "Level 63",
+  "fraction": 0.412,
+  "text": "41.2%"
+ },
+ {
+  "type": "table",
+  "title": "Listings",
+  "columns": [
+   "Item",
+   "Price"
+  ],
+  "id": "listings",
+  "total": 1240,
+  "offset": 50,
+  "rows": [
+   {
+    "cells": [
+     "Item 51",
+     {
+      "price": 51000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 52",
+     {
+      "price": 52000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 53",
+     {
+      "price": 53000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 54",
+     {
+      "price": 54000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 55",
+     {
+      "price": 55000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 56",
+     {
+      "price": 56000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 57",
+     {
+      "price": 57000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 58",
+     {
+      "price": 58000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 59",
+     {
+      "price": 59000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 60",
+     {
+      "price": 60000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 61",
+     {
+      "price": 61000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 62",
+     {
+      "price": 62000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 63",
+     {
+      "price": 63000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 64",
+     {
+      "price": 64000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 65",
+     {
+      "price": 65000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 66",
+     {
+      "price": 66000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 67",
+     {
+      "price": 67000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 68",
+     {
+      "price": 68000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 69",
+     {
+      "price": 69000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 70",
+     {
+      "price": 70000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 71",
+     {
+      "price": 71000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 72",
+     {
+      "price": 72000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 73",
+     {
+      "price": 73000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 74",
+     {
+      "price": 74000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 75",
+     {
+      "price": 75000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 76",
+     {
+      "price": 76000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 77",
+     {
+      "price": 77000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 78",
+     {
+      "price": 78000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 79",
+     {
+      "price": 79000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 80",
+     {
+      "price": 80000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 81",
+     {
+      "price": 81000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 82",
+     {
+      "price": 82000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 83",
+     {
+      "price": 83000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 84",
+     {
+      "price": 84000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 85",
+     {
+      "price": 85000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 86",
+     {
+      "price": 86000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 87",
+     {
+      "price": 87000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 88",
+     {
+      "price": 88000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 89",
+     {
+      "price": 89000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 90",
+     {
+      "price": 90000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 91",
+     {
+      "price": 91000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 92",
+     {
+      "price": 92000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 93",
+     {
+      "price": 93000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 94",
+     {
+      "price": 94000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 95",
+     {
+      "price": 95000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 96",
+     {
+      "price": 96000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 97",
+     {
+      "price": 97000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 98",
+     {
+      "price": 98000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 99",
+     {
+      "price": 99000
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Item 100",
+     {
+      "price": 100000
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "type": "table",
+  "title": "Monsters",
+  "columns": [
+   "Name",
+   "Kills"
+  ],
+  "rows": [
+   {
+    "cells": [
+     "Snail",
+     {
+      "number": 3
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Slime",
+     {
+      "number": 10
+     }
+    ]
+   },
+   {
+    "cells": [
+     "Mushroom",
+     {
+      "number": 5
+     }
+    ],
+    "id": "mushroom",
+    "tone": "good",
+    "detail": [
+     {
+      "type": "row",
+      "pieces": [
+       {
+        "text": "Seen in Henesys"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "type": "chart",
+  "title": "Prices",
+  "kind": "price",
+  "series": [
+   {
+    "name": "Sold",
+    "tone": "good",
+    "points": [
+     [
+      1765807392,
+      100000
+     ],
+     [
+      1765810992,
+      200000
+     ],
+     [
+      1765814592,
+      9000000
+     ]
+    ]
+   }
+  ],
+  "ranges": [
+   {
+    "text": "1 hour",
+    "seconds": 3600
+   },
+   {
+    "text": "All",
+    "seconds": null
+   }
+  ],
+  "range": 1,
+  "end": 1765814592,
+  "clip": {
+   "low": null,
+   "high": 1000000
+  }
+ },
+ {
+  "type": "chips",
+  "choices": [
+   {
+    "id": "all",
+    "text": "All",
+    "count": 3
+   },
+   {
+    "id": "hats",
+    "text": "Hats",
+    "count": 1
+   }
+  ],
+  "chosen": "all",
+  "tone": "neutral"
+ },
+ {
+  "type": "input",
+  "id": "search",
+  "button": "Search",
+  "placeholder": "Item name"
+ },
+ {
+  "type": "section",
+  "title": "More",
+  "folded": true,
+  "parts": [
+   {
+    "type": "table",
+    "columns": [
+     "Note"
+    ],
+    "rows": [
+     {
+      "cells": [
+       "inside"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "type": "row",
+  "pieces": [
+   {
+    "text": "Kills  12   "
+   },
+   {
+    "button": "Reset",
+    "id": "reset"
+   }
+  ],
+  "mono": true,
+  "mark": "none"
+ }
+]

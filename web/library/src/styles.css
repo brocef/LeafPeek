@@ -191,3 +191,7 @@
   height: calc(var(--s5) + var(--s1)); border-radius: 50%; background: var(--lichen); }
 .lp-switch[aria-checked="true"] .lp-switch-track { background: var(--lantern); }
 .lp-switch[aria-checked="true"] .lp-switch-track::after { left: calc(var(--s6) + var(--s1)); background: var(--canopy); }
+.lp-grid > .lp-w3 > .lp-parts, .lp-grid > .lp-w12 > .lp-parts { height: 100%; }
+.lp-grid > .lp-w3 .lp-stat { height: 100%; box-sizing: border-box; background: var(--canopy); border: var(--border) solid var(--bark); }
+.lp-own-page { width: 100%; height: calc(var(--s8) * 20); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
+  background: var(--canopy); }

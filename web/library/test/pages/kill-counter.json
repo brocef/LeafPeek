@@ -1,0 +1,1 @@
+[{"type": "row", "pieces": [{"text": "0 kills, 0 EXP from the last ones"}], "mono": true, "mark": "none", "tone": "neutral"}, {"type": "row", "pieces": [{"button": "Reset", "id": "Reset"}], "mono": true, "mark": "none", "tone": "neutral"}]

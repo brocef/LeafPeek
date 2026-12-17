@@ -1,0 +1,139 @@
+// A plugin's page: Run and Show on game (C13), old rows (C14), a paged and an unpaged table (C15), a row's detail (C16), an
+// input and chips (C17).
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { App } from "../../src/pages/App.js";
+import { realLook, withStyles } from "../helpers.js";
+import everyPart from "./every-part.json" with { type: "json" };
+import killCounter from "./kill-counter.json" with { type: "json" };
+import { FakeConnection } from "./fake-connection.js";
+import { pluginEntry, view } from "./views.js";
+
+const NAME = "every_part";
+
+function page(panel: unknown[], name = NAME, fields: Record<string, unknown> = {}) {
+  const connection = new FakeConnection(view({ plugins: [pluginEntry(name, { title: "Every Part", panel, ...fields })] }));
+  const drawn = render(<App connection={connection} look={realLook()} route={{ page: "plugin", name }} go={() => undefined} />);
+  const again = () => connection.set(view({ plugins: [pluginEntry(name, { title: "Every Part", panel, ...fields })] }));
+  return { connection, drawn, again };
+}
+
+function table(title: string): HTMLElement {
+  return screen.getByText(title).closest(".lp-table") as HTMLElement;
+}
+
+function cells(element: HTMLElement, column = 0): string[] {
+  return [...element.querySelectorAll("tbody tr.lp-table-row")].map((row) => row.querySelectorAll("td")[column].textContent ?? "");
+}
+
+describe("Run and Show on game", () => {
+  it("send turn and the shown setting", () => {
+    const { connection } = page([]);
+    expect(screen.getByRole("heading", { name: "Every Part", level: 1 })).toBeTruthy();
+    const run = screen.getByRole("switch", { name: "Run" });
+    const show = screen.getByRole("switch", { name: "Show on game" });
+    expect([run.getAttribute("aria-checked"), show.getAttribute("aria-checked")]).toEqual(["true", "true"]);
+    run.click();
+    show.click();
+    expect(connection.sent).toEqual([
+      { type: "turn", plugin: NAME, on: false }, { type: "setting", owner: NAME, name: "shown", value: false },
+    ]);
+  });
+
+  it("shows on, not started, for Run", () => {
+    page([], NAME, { on: false, started: true });
+    expect(screen.getByRole("switch", { name: "Run" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("shows the plugin's problem as a bad banner", () => {
+    page([], NAME, { problem: "Its drawing was refused." });
+    const banner = screen.getByText("Its drawing was refused.").closest(".lp-banner") as HTMLElement;
+    expect(banner.classList.contains("lp-tone-bad")).toBe(true);
+  });
+});
+
+describe("old rows", () => {
+  it("are one untitled card of monospaced rows in order, with their spaces kept, whose button sends click", () => {
+    withStyles();
+    const { connection } = page(killCounter, "kill_counter_rows");
+    const cards = document.querySelectorAll(".lp-main .lp-card");
+    expect(cards).toHaveLength(1);
+    expect(cards[0].querySelector("h1, h2, h3")).toBeNull();
+    const rows = [...cards[0].querySelectorAll(".lp-row")] as HTMLElement[];
+    expect(rows.map((row) => row.textContent)).toEqual(["0 kills, 0 EXP from the last ones", "Reset"]);
+    expect(rows.every((row) => row.classList.contains("lp-mono") && getComputedStyle(row).whiteSpace === "pre")).toBe(true);
+    within(cards[0] as HTMLElement).getByRole("button", { name: "Reset" }).click();
+    expect(connection.sent).toEqual([{ type: "click", plugin: "kill_counter_rows", id: "Reset" }]);
+  });
+
+  it("keep the spaces a row was sent with", () => {
+    page(everyPart);
+    expect(document.querySelector(".lp-mono")?.textContent).toBe("Kills  12   Reset");
+  });
+});
+
+describe("tables", () => {
+  it("a paged one shows its place, sends page for Later, and is not re-sorted by its header", () => {
+    const { connection } = page(everyPart);
+    const listings = table("Listings");
+    expect(within(listings).getByText("51–100 of 1,240")).toBeTruthy();
+    within(listings).getByRole("button", { name: "Later" }).click();
+    expect(connection.sent).toEqual([{ type: "page", plugin: NAME, id: "listings", offset: 100 }]);
+    const before = cells(listings);
+    fireEvent.click(within(listings).getByRole("columnheader", { name: "Price" }));
+    expect(within(listings).queryAllByRole("button", { name: /Item|Price/ })).toEqual([]);
+    expect(cells(listings)).toEqual(before);
+  });
+
+  it("an unpaged one sorts by a header's click and keeps the sort when the next view arrives", () => {
+    const { again } = page(everyPart);
+    const monsters = () => table("Monsters");
+    fireEvent.click(within(monsters()).getByRole("button", { name: "Kills" }));
+    const sorted = cells(monsters());
+    expect(sorted).not.toEqual(["Snail", "Slime", "Mushroom"]);
+    again();
+    expect(cells(monsters())).toEqual(sorted);
+  });
+
+  it("a row with detail opens on a click and stays open when a new view with the same row id arrives", () => {
+    const { again, connection } = page(everyPart);
+    const row = screen.getByText("Mushroom").closest("tr") as HTMLElement;
+    fireEvent.click(row);
+    expect(screen.getByText("Seen in Henesys")).toBeTruthy();
+    expect(connection.sent).toEqual([{ type: "click", plugin: NAME, id: "mushroom" }]);
+    again();
+    expect(screen.getByText("Seen in Henesys")).toBeTruthy();
+    expect((screen.getByText("Mushroom").closest("tr") as HTMLElement).getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("an input and chips", () => {
+  it("the input sends on Enter and on its button; a chip sends its id", async () => {
+    const user = userEvent.setup();
+    const { connection } = page(everyPart);
+    const field = screen.getByRole("textbox", { name: "Item name" });
+    await user.type(field, "Hat{Enter}");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.click(screen.getByRole("button", { name: /Hats/ }));
+    expect(connection.sent).toEqual([
+      { type: "input", plugin: NAME, id: "search", text: "Hat" }, { type: "input", plugin: NAME, id: "search", text: "Hat" },
+      { type: "click", plugin: NAME, id: "hats" },
+    ]);
+  });
+});
+
+describe("the grid", () => {
+  it("places stats as tiles, a notice as a banner, a section with a table at 12 columns, and the rest in one card each", () => {
+    page(everyPart);
+    const grid = document.querySelector(".lp-main .lp-grid") as HTMLElement;
+    expect([...grid.children].map((child) => child.className)).toEqual([
+      "lp-w3", "lp-w3", "lp-w12", "lp-card lp-w12", "lp-card lp-w12", "lp-card lp-w12",
+    ]);
+  });
+
+  it("says Nothing to show here for an empty panel and no own page", () => {
+    page([]);
+    expect(screen.getByText("Nothing to show here.")).toBeTruthy();
+  });
+});

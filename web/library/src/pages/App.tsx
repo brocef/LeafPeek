@@ -9,6 +9,7 @@ import { readView } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Link, NavigationContext } from "./navigation.js";
 import { Overview } from "./Overview.js";
+import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
 import { senderOf } from "./send.js";
 import { connectionSentence } from "./sentence.js";
@@ -55,7 +56,8 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
   const send = usable ? sender : null;
   let page: ReactNode;
   if (route.page === "plugin") {
-    page = <Missing name={route.name} />;
+    const plugin = view.plugins.find((p) => p.name === route.name);
+    page = plugin ? <PluginPage plugin={plugin} send={send} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
     page = <Missing name={route.owner ?? ""} />;
   } else {
