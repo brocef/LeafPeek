@@ -23,10 +23,21 @@ export const AFTER_FAILURE = 1000;
 export const NO_ANSWER = 2000;
 export const LOST_AFTER = 10_000;
 export const LOST_AT_START = 3000;
+/** Bytes of UTF-8: while the last view's text is longer, the wait after an answer is AFTER_LARGE. A view near the limits of a
+ * drawing (about 1 MB) was read and drawn again in about 20 ms in Chromium on a fast computer; the longer wait keeps a slow
+ * one from spending most of its time on it. A usual view is a few kilobytes. */
+export const LARGE_VIEW = 300_000;
+export const AFTER_LARGE = 1000;
 export const REFUSED = "LeafPeek refused this.";
 export const NO_REPLY = "LeafPeek did not answer.";
 
 class Failed extends Error {}
+
+/** Whether the text is more than `most` bytes in UTF-8, encoding it only when its length cannot tell (1 to 3 bytes a unit). */
+function longer(text: string, most: number): boolean {
+  if (text.length > most) return true;
+  return text.length * 3 > most && new TextEncoder().encode(text).length > most;
+}
 
 export class PollingConnection implements Connection {
   private readonly viewAddress: string;
@@ -36,6 +47,7 @@ export class PollingConnection implements Connection {
   private readonly listeners = new Set<() => void>();
   private snapshot: Snapshot = { view: null, state: "connecting", failures: 0 };
   private lastText: string | null = null;
+  private large = false; // whether lastText is over LARGE_VIEW
   private hadAnswer = false;
   private closed = false;
   private next: unknown = null;
@@ -130,6 +142,7 @@ export class PollingConnection implements Connection {
       if (!ok) view = this.snapshot.view;
     }
     if (ok) {
+      if (text !== this.lastText) this.large = longer(text as string, LARGE_VIEW);
       this.lastText = text;
       this.hadAnswer = true;
       this.loseAfter(LOST_AFTER);
@@ -138,7 +151,7 @@ export class PollingConnection implements Connection {
       const state: ConnectionState = this.snapshot.state === "lost" ? "lost" : this.hadAnswer ? "reconnecting" : "connecting";
       this.change({ view: this.snapshot.view, state, failures: this.snapshot.failures + 1 });
     }
-    this.next = this.clock.setTimeout(() => void this.ask(), ok ? AFTER_SUCCESS : AFTER_FAILURE);
+    this.next = this.clock.setTimeout(() => void this.ask(), !ok ? AFTER_FAILURE : this.large ? AFTER_LARGE : AFTER_SUCCESS);
   }
 
   /** The state becomes lost `ms` from now, unless an answer comes first. */

@@ -98,14 +98,21 @@ function Field({ owner, setting, value, send }: { owner: string; setting: Declar
   const message = (next: Json) => ({ type: "setting", owner, name: setting.name, value: next });
   const [text, setText] = useState(() => shownText(value));
   const changed = useRef(false); // holds text not yet sent
+  const missed = useRef(false); // the value changed while the field had focus and nothing was typed
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const focused = input.current !== null && input.current.ownerDocument.activeElement === input.current;
-    if (!focused && !changed.current) setText(shownText(value));
+    if (changed.current) return;
+    if (focused) missed.current = true;
+    else setText(shownText(value));
   }, [value]);
 
   const submit = () => {
-    if (!changed.current) return;
+    if (!changed.current) {
+      if (missed.current) setText(shownText(value)); // left with nothing typed: show the value it missed
+      missed.current = false;
+      return;
+    }
     if (text === shownText(value)) {
       changed.current = false;
       return;
@@ -139,7 +146,7 @@ function Field({ owner, setting, value, send }: { owner: string; setting: Declar
       <input ref={input} id={id} className={`lp-field${numeric ? " lp-field-number" : ""}`} type="text"
         inputMode={numeric ? (setting.type === "integer" ? "numeric" : "decimal") : undefined} value={text} disabled={!send}
         aria-describedby={described} title={numeric ? allowed(setting) : undefined}
-        onChange={(event) => { changed.current = true; clear(); setText(event.target.value); }} onKeyDown={keys} onBlur={submit} />
+        onChange={(event) => { changed.current = true; missed.current = false; clear(); setText(event.target.value); }} onKeyDown={keys} onBlur={submit} />
     );
   }
   return (
@@ -184,7 +191,7 @@ export function Settings({ owner = CORE, view, send }: { owner?: string; view: R
           ))}
         </nav>
         {owner !== CORE && plugin === null ? <Missing name={owner} /> : (
-          <Form key={owner} owner={owner} declarations={view.declarations[owner] ?? []}
+          <Form key={owner} owner={owner} declarations={Object.hasOwn(view.declarations, owner) ? view.declarations[owner] : []}
             values={plugin ? plugin.settings : view.settings} plugin={plugin} send={send} />
         )}
       </div>

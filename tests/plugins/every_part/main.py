@@ -1,11 +1,14 @@
 """Every kind of part, for the web app's tests and for QA (tests/plugins/every_part/plugin.yaml). The paged table answers
 Earlier and Later, the chips choose which monsters are listed, and the search box filters the paged table.
 
-With the setting `many_rows` on, a table and a chart are added that bring the whole drawing to just under every limit of a
-drawing at once (leafpeek/host/plugins.py, MOST_PANEL, MOST_LETTERS, MOST_POINTS and MOST_IDS), for timing a view at the
-limits. tests/test_web_page.py counts the drawing against the real limits."""
+With the setting `many_rows` on, a table, a chart and data are added that bring the whole drawing to just under every limit
+of a drawing at once (leafpeek/host/plugins.py, MOST_PANEL, MOST_LETTERS, MOST_POINTS, MOST_IDS and MOST_DATA), with ids at
+their longest and numbers at their widest, for timing a view near its worst case. tests/test_web_page.py counts the drawing
+against the real limits."""
 
 from __future__ import annotations
+
+from functools import cache
 
 from leafpeek.plugin import (Band, Button, Cell, Chart, Chips, Choice, Input, Notice, Pairs, Plugin, Progress, Reference, Row,
                              Section, Series, Stat, Table, TableRow, TimeRange)
@@ -16,13 +19,19 @@ ITEMS = [f"Item {n}" for n in range(1, 1241)]
 MONSTERS = {"all": "All", "small": "Small", "large": "Large"}
 KILLS = [("Snail", 3, "small"), ("Slime", 10, "small"), ("Mushroom", 5, "small"), ("Stump", 7, "large")]
 
-# With many_rows on. Counted with check_panel and a Count, with the every-part parts above, on 2026-12-17: 1,499 panel entries
-# (at most 1,500), 19,664 letters (20,000), 3,963 chart points (4,000) and 198 ids (200).
-MANY_ROWS = 434  # rows of the two-column table: 3 entries each (the row and its two cells)
-WITH_IDS = 187  # of them, the first ones have an id
-HANGUL = "가나다라마바사아자차카타파하"  # letters of the kind players' names use: three bytes each in UTF-8
-LETTERS_PER_CELL = 21
-POINTS = 3950  # of the second chart's one series
+# With many_rows on: the view near its worst case, for timing it. The parts item measured 992,352 bytes at every limit, 2,000
+# shapes included; here the plugin's data stands in for the shapes, which would cover the game. Counted with check_panel and a
+# Count, with the every-part parts above, on 2026-12-17: 1,494 panel entries (at most 1,500), 19,889 letters (20,000), 3,990
+# chart points (4,000), 198 ids (200), 193,920 bytes of data (200,000); the line written is 946,438 bytes (1,000,000).
+# tests/test_web_page.py checks each count, and that the view is at least 900,000 bytes.
+COLUMNS = ["이름", "가격", "범위", "값", "끝"]  # of the table of many rows; each row is 6 entries (the row and its five cells)
+MANY_ROWS = 216  # rows of that table
+WITH_IDS = 187  # of them, the first ones have an id, at ID_LETTERS letters
+ID_LETTERS = 102
+HANGUL = "가나다라마바사아자차카타파하"  # letters of the kind players' names use: six bytes each in the view's JSON (\uac00)
+TRIPLES = 3975  # of the band of the chart of many points: three numbers each
+DATA_LETTERS = 65000  # of Hangul in the plugin's data, which the view holds too
+TINY = 1e-300  # numbers at their widest as JSON writes them: 17 digits and an exponent, as in 1.0001002707309735e-300
 
 plugin = Plugin()
 shown = {"offset": 50, "chosen": "all", "search": ""}
@@ -44,17 +53,33 @@ def reset() -> None:
     shown.update(offset=50, chosen="all", search="")
 
 
-def hangul(number: int) -> str:
-    """Text of `LETTERS_PER_CELL` letters, mostly Hangul, different for each number."""
+def hangul(number: int, letters: int) -> str:
+    """Text of `letters` letters, mostly Hangul, different for each number."""
     start = str(number)
-    return (start + HANGUL * 2)[:LETTERS_PER_CELL]
+    return (start + HANGUL * (letters // len(HANGUL) + 1))[:letters]
 
 
+def wide(number: int, sign: int = 1) -> float:
+    """A number at its widest as JSON writes it, different for each number."""
+    return sign * (1 + number / 9973) * TINY
+
+
+@cache
 def many() -> list:
-    rows = [TableRow([hangul(n), hangul(n + 100000)], id=f"r{n}" if n < WITH_IDS else None, action=(lambda: None) if n < WITH_IDS else None)
+    """The table of many rows and the chart of many points, made once: the plugin draws on every step."""
+    rows = [TableRow([Cell(price_range=(wide(n), wide(n) * 2), approx=True, tone="good", strength=3, mark="auto", chip=True)
+                      for _ in COLUMNS],
+                     id=hangul(n, ID_LETTERS) if n < WITH_IDS else None, action=(lambda: None) if n < WITH_IDS else None)
             for n in range(MANY_ROWS)]
-    points = [(START + 60 * n, float(n % 97)) for n in range(POINTS)]
-    return [Table(["이름", "값"], rows, title="Many rows"), Chart([Series("Many points", points)], title="Many points")]
+    band = Band("Many triples", [(START + 60 * n + n / 7, wide(n, -1), wide(n)) for n in range(TRIPLES)])
+    points = [(START + 60 * n + n / 7, wide(n, -1)) for n in range(2)]
+    return [Table(COLUMNS, rows, title="Many rows"), Chart([Series("Many points", points)], title="Many points", band=band)]
+
+
+@cache
+def many_data() -> list:
+    """The plugin's data with many_rows on: Hangul, which the view's JSON writes at six bytes a letter."""
+    return [hangul(n, 100) for n in range(DATA_LETTERS // 100)]
 
 
 def parts(many_rows: bool) -> list:
@@ -95,6 +120,11 @@ def parts(many_rows: bool) -> list:
 @plugin.draw
 def draw(state):
     return parts(bool(plugin.settings.get("many_rows")))
+
+
+@plugin.data
+def data():
+    return many_data() if plugin.settings.get("many_rows") else None
 
 
 if __name__ == "__main__":

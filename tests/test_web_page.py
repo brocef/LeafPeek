@@ -268,10 +268,12 @@ def test_the_every_part_plugin_draws_all_ten_types(tmp_path, monkeypatch):
 
 
 def test_many_rows_fills_the_drawing_to_just_under_every_limit():
-    """Criterion 28: the numbers fixed in main.py, counted against the real limits."""
-    parts = runpy.run_path(str(EVERY_PART / "main.py"), run_name="every_part")["parts"]
-    message = {"type": "draw", "shapes": [], "panel": [part.message() for part in parts(True)], "data": None}
-    host_plugins.Drawing.of(message)  # raises when over a limit
+    """Criterion 28: the numbers fixed in main.py, counted against the real limits. The line the plugin writes stays within
+    what the host reads of one message."""
+    plugin = runpy.run_path(str(EVERY_PART / "main.py"), run_name="every_part")
+    message = {"type": "draw", "shapes": [], "panel": [part.message() for part in plugin["parts"](True)], "data": plugin["many_data"]()}
+    host_plugins.Drawing.of(message)  # raises when over a limit, its data's included
+    assert len(json.dumps(message)) <= 0.97 * host_plugins.LONGEST
     count = host_ui_parts.Count()
     host_ui_parts.check_panel(message["panel"], count)
     assert 1470 <= count.entries <= host_plugins.MOST_PANEL == 1500
@@ -282,13 +284,20 @@ def test_many_rows_fills_the_drawing_to_just_under_every_limit():
 
 def test_many_rows_is_drawn_with_no_problem(tmp_path, monkeypatch):
     host = _fake_host(tmp_path, monkeypatch, "every_part", settings={"every_part": {"many_rows": True}})
+    def drawn():
+        found = host.view()
+        return found if next(p for p in found["plugins"] if p["name"] == "every_part")["panel"] else None
+
     host.start()
     try:
-        entry = _until(lambda: (found := _entry(host, "every_part"))["panel"] and found)
+        view = _until(drawn)
     finally:
         host.stop()
+    entry = next(p for p in view["plugins"] if p["name"] == "every_part")
     assert entry["problem"] == "" and entry["settings"]["many_rows"] is True
     assert any(part["type"] == "table" and part.get("title") == "Many rows" for part in entry["panel"])
+    # review round 1, finding 2: the view as /view answers it is near the worst case the parts item measured (992,352 bytes)
+    assert len(json.dumps(view).encode()) >= 900_000
 
 
 def test_the_web_tests_copy_of_the_core_s_declarations_is_the_host_s(tmp_path, monkeypatch):
@@ -517,3 +526,33 @@ def test_the_list_of_the_build_is_read_on_every_request(app, tmp_path, monkeypat
     script = next(name for name in json.loads(kept)["outputs"] if name.endswith(".js"))
     (copy / script).unlink()
     assert ask(port, f"/{script}")[:2] == missing and ask(port, "/view")[0] == 200 and ask(port, "/")[0] == 200
+
+
+def test_a_listed_path_with_a_colon_or_leading_out_through_a_link_is_never_served(app, tmp_path, monkeypatch):
+    """Review round 1, finding 6: on Windows `C:` names a drive and `name:stream` a file's hidden stream, so a listed path with a
+    colon is refused; and a listed path whose real place is outside the app's folder (here through a link) is refused too."""
+    _, port = app
+    copy = tmp_path / "app"
+    shutil.copytree(BUILT, copy)
+    monkeypatch.setattr(web_page, "APP", copy)
+    outputs = json.loads((copy / "built-from.json").read_text(encoding="utf-8"))["outputs"]
+    (copy / "a:b.js").write_text("// a colon", encoding="utf-8")
+    (tmp_path / "outside.js").write_text("// not the app's", encoding="utf-8")
+    listed = {**outputs, "a:b.js": ""}
+    try:
+        (copy / "link.js").symlink_to(tmp_path / "outside.js")
+        listed["link.js"] = ""
+    except OSError:  # Windows without the right to make links: the colon case is still checked
+        pass
+    (copy / "built-from.json").write_text(json.dumps({"outputs": listed}), encoding="utf-8")
+    assert [_raw(port, f"/{path}") for path in listed if path not in outputs] == [404] * (len(listed) - len(outputs))
+    assert ask(port, "/")[0] == 200
+
+
+def test_an_own_page_that_cannot_be_read_is_404(app, tmp_path, monkeypatch):
+    """Review round 1, finding 8: the page removed, or made unreadable, between the host's check and the read."""
+    host, port = app
+    monkeypatch.setattr(host, "page", lambda name: tmp_path / "gone" / "index.html")
+    assert ask(port, "/plugins/own%20page")[0] == 404
+    monkeypatch.setattr(host, "page", lambda name: tmp_path)  # a folder, which cannot be read as a file
+    assert ask(port, "/plugins/own%20page")[0] == 404

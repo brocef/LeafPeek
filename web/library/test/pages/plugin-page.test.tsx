@@ -1,8 +1,8 @@
 // A plugin's page: Run and Show on game (C13), old rows (C14), a paged and an unpaged table (C15), a row's detail (C16), an
-// input and chips (C17).
-import { fireEvent, render, screen, within } from "@testing-library/react";
+// input and chips (C17), and nothing kept from one plugin to the next.
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
 import { realLook, withStyles } from "../helpers.js";
 import everyPart from "./every-part.json" with { type: "json" };
@@ -120,6 +120,37 @@ describe("an input and chips", () => {
       { type: "input", plugin: NAME, id: "search", text: "Hat" }, { type: "input", plugin: NAME, id: "search", text: "Hat" },
       { type: "click", plugin: NAME, id: "hats" },
     ]);
+  });
+});
+
+describe("moving to another plugin", () => {
+  it("keeps nothing of the last one: typed text, a section unfolded, or its own page's frame", async () => {
+    const user = userEvent.setup();
+    const panel = [
+      { type: "input", id: "search", button: "Search", placeholder: "Item name" },
+      { type: "section", title: "More", folded: true, parts: [{ type: "notice", text: "Inside." }] },
+    ];
+    const both = view({ plugins: ["first", "second"].map((name) => pluginEntry(name, { title: name, panel, own_page: true })) });
+    const connection = new FakeConnection(both);
+    const shown = (name: string) => <App connection={connection} look={realLook()} route={{ page: "plugin", name }} go={() => undefined} />;
+    const { rerender } = render(shown("first"));
+    await user.type(screen.getByRole("textbox", { name: "Item name" }), "Hat");
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const frame = document.querySelector("iframe") as HTMLIFrameElement;
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data: { type: "ready" }, source: frame.contentWindow }));
+    });
+
+    rerender(shown("second"));
+    expect((screen.getByRole("textbox", { name: "Item name" }) as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("button", { name: "More" }).getAttribute("aria-expanded")).toBe("false");
+    const second = document.querySelector("iframe") as HTMLIFrameElement;
+    expect(second).not.toBe(frame);
+    const post = vi.spyOn(second.contentWindow as Window, "postMessage");
+    connection.set(view({ plugins: ["first", "second"].map((name) => pluginEntry(name, { title: name, panel: [...panel], own_page: true })) }));
+    expect(post).not.toHaveBeenCalled(); // not before the second plugin's own page says it is ready
+    await user.type(screen.getByRole("textbox", { name: "Item name" }), "Cap{Enter}");
+    expect(connection.sent).toEqual([{ type: "input", plugin: "second", id: "search", text: "Cap" }]);
   });
 });
 

@@ -1722,7 +1722,8 @@ application can later sit beside `web/` as a sibling. Its library, `@leafpeek/we
 local web app and the server show: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
 newest view, its state (connecting, connected, reconnecting or lost) and a way to send. `PollingConnection` asks the Python
-host's `/view` and posts to `/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
+host's `/view` (200 ms after each answer, or a second while the last view's text is over 300,000 bytes) and posts to
+`/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
@@ -2524,3 +2525,10 @@ own spec review:
   plugin's card at 1366 x 768 and 150% text size, where the Debugger's title bar reaches 4.5 pixels past the end. And a
   title bar with no place before any column's end goes past a chat-box column's end, over the chat box, as its last resort:
   drawn dimmed instead, in its first slot, it usually lay over the band, which is read.
+
+**The local web app, review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial code review:
+
+- `PollingConnection` waits a second, not 200 ms, after a view whose text is over 300,000 bytes (12.5). A view near a
+  drawing's limits, 955,207 bytes, took a median of 11 to 19 ms to read and draw again in headless Chromium on an Apple M5 Max
+  (28 to 62 ms in jsdom), so the longer wait is a margin for slower computers, not a measured need. A usual view is a few
+  kilobytes, so players see no change.

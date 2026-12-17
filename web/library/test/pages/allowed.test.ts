@@ -28,6 +28,13 @@ describe("check", () => {
     expect(check(declared("integer", 0, 30), " 12 ")).toEqual({ value: 12 });
   });
 
+  it("gives 0 for -0, which JSON sends as 0, so the view's 0 is the value sent", () => {
+    for (const [type, text] of [["integer", "-0"], ["number", "-0"], ["number", "-0.0"], ["number", "-0e5"]] as const) {
+      const found = check(declared(type, 0, 30), text);
+      expect("value" in found && Object.is(found.value, 0)).toBe(true);
+    }
+  });
+
   it("refuses a whole number outside the limits, or text that is not one, in the words of allowed", () => {
     for (const text of ["99", "-1", "1.5", "1e3", "", "x", "+3"]) {
       expect(check(declared("integer", 0, 30), text)).toEqual({ problem: "Must be a whole number from 0 to 30" });

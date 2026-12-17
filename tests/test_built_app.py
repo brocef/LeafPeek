@@ -27,6 +27,7 @@ APP = "leafpeek/host/web/app"
 RECORD = "built-from.json"
 REBUILD = "npm run build:app"
 MOST_BYTES = 600 * 1024  # the committed build's limit (the parent plan, "Measured"); raising it is the orchestrator's decision
+IGNORED = {".DS_Store", "Thumbs.db"}  # what Finder and Windows Explorer leave in a folder they show: never part of the build
 
 
 def _rules(root: Path) -> dict:
@@ -61,10 +62,14 @@ def inputs(root: Path, rules: dict) -> list[str]:
     return found
 
 
+def built(root: Path) -> list[Path]:
+    """Every file of the build, its record included, less what a file browser leaves there."""
+    return sorted(path for path in (root / APP).rglob("*") if path.is_file() and path.name not in IGNORED)
+
+
 def outputs(root: Path) -> list[str]:
     folder = root / APP
-    return sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file() and path.name != RECORD
-                  and path.parent.name != "__pycache__")
+    return sorted(path.relative_to(folder).as_posix() for path in built(root) if path.name != RECORD and path.parent.name != "__pycache__")
 
 
 def differences(root: Path) -> list[str]:
@@ -239,8 +244,16 @@ def test_a_look_change_needs_no_node_and_no_rebuild(tmp_path):
 # Criterion 11: the build's size, and the package taking all of it.
 
 def test_the_build_is_at_most_600_kb():
-    total = sum(path.stat().st_size for path in (REPOSITORY / APP).rglob("*") if path.is_file())
+    total = sum(path.stat().st_size for path in built(REPOSITORY))
     assert 0 < total <= MOST_BYTES, f"the built web app is {total:,} bytes; the limit is {MOST_BYTES:,}"
+
+
+def test_files_a_file_browser_leaves_in_the_build_are_not_part_of_it(copy):
+    """Review round 1, finding 7: Finder's .DS_Store and Windows Explorer's Thumbs.db are not outputs and are not counted."""
+    for name in (".DS_Store", "assets/.DS_Store", "Thumbs.db"):
+        (copy / APP / name).write_bytes(b"\0" * 1000)
+    assert check(copy) == ""
+    assert not [path for path in built(copy) if path.name in IGNORED] and [path.name for path in built(copy)]
 
 
 def test_the_package_takes_every_file_of_the_build():
@@ -248,5 +261,5 @@ def test_the_package_takes_every_file_of_the_build():
     package = REPOSITORY / "leafpeek"
     patterns = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["leafpeek"]
     taken = {path for pattern in patterns for path in package.glob(pattern) if path.is_file()}
-    files = {path for path in (REPOSITORY / APP).rglob("*") if path.is_file()}
+    files = set(built(REPOSITORY))
     assert files and sorted(path.relative_to(package).as_posix() for path in files - taken) == []

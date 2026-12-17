@@ -40,8 +40,15 @@ def _outputs() -> dict[str, str] | None:
 
 
 def _plain(path: str) -> bool:
-    """Whether a listed path names a file inside `APP`: relative, with no `..`, `.` or empty part and no backslash."""
-    return bool(path) and "\\" not in path and not path.startswith("/") and all(part not in ("", ".", "..") for part in path.split("/"))
+    """Whether a listed path names a file inside `APP`: relative, with no `..`, `.` or empty part, no backslash and no colon (on
+    Windows `C:` names a drive and `name:stream` a file's hidden stream), and whose real place, links followed, is in `APP`."""
+    if not path or "\\" in path or ":" in path or path.startswith("/") or any(part in ("", ".", "..") for part in path.split("/")):
+        return False
+    try:
+        folder = APP.resolve()
+        return (APP / path).resolve().is_relative_to(folder)
+    except (OSError, RuntimeError):  # a link that cannot be followed, or loops
+        return False
 
 
 UNDERSTOOD = "Not a message LeafPeek understands."  # `/send`'s answer to a body it cannot read; never Python's own error text
@@ -100,8 +107,8 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(200, body, TYPES.get(PurePosixPath(path).suffix.lower(), OTHER), Content_Security_Policy=CSP)
 
     def _own_page(self, host: Host, sent: str) -> None:
-        """A plugin's own `web/index.html`, sandboxed; 404 for a name that does not decode, an unknown plugin, or one with no
-        page of its own (its panel is drawn by the app)."""
+        """A plugin's own `web/index.html`, sandboxed; 404 for a name that does not decode, an unknown plugin, one with no page
+        of its own (its panel is drawn by the app), or a page that cannot be read."""
         try:
             page = host.page(unquote(sent, errors="strict"))
         except (KeyError, UnicodeDecodeError):
@@ -109,7 +116,12 @@ class Handler(BaseHTTPRequestHandler):
         if page == PANEL:
             self._answer(404)
             return
-        self._answer(200, page.read_bytes(), "text/html; charset=utf-8", Content_Security_Policy="sandbox allow-scripts")
+        try:
+            body = page.read_bytes()
+        except OSError:  # removed, or made unreadable, since the host looked
+            self._answer(404)
+            return
+        self._answer(200, body, "text/html; charset=utf-8", Content_Security_Policy="sandbox allow-scripts")
 
     def do_POST(self) -> None:
         if not self._own() or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}":

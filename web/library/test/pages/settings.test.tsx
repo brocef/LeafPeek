@@ -8,7 +8,7 @@ import type { Route } from "../../src/pages/routes.js";
 import { realLook } from "../helpers.js";
 import coreDeclarations from "./core-declarations.json" with { type: "json" };
 import { FakeConnection } from "./fake-connection.js";
-import { settingsView } from "./views.js";
+import { pluginEntry, settingsView, view } from "./views.js";
 
 function settings(owner?: string) {
   const connection = new FakeConnection(settingsView());
@@ -129,6 +129,44 @@ describe("the core's form", () => {
     field.blur();
     connection.set(settingsView({ screenshots_kept: 70 }));
     expect(field.value).toBe("70");
+  });
+});
+
+describe("review round 1's cases", () => {
+  it("sends -0 as 0, and says Saved once a view holds 0", async () => {
+    const connection = settings();
+    await enter("Log files kept", "-0");
+    expect(connection.sent.map((m) => Object.is(m.value, 0))).toEqual([true]);
+    connection.set(settingsView({ log_files_kept: 0 }));
+    expect(status("Log files kept")).toBe("Saved");
+  });
+
+  it("shows a value changed elsewhere while the field had focus, once it is left with nothing typed", () => {
+    const connection = settings();
+    const field = within(form()).getByLabelText("Screenshots kept") as HTMLInputElement;
+    act(() => field.focus());
+    connection.set(settingsView({ screenshots_kept: 60 }));
+    expect(field.value).toBe("1000");
+    act(() => field.blur());
+    expect(field.value).toBe("60");
+    expect(connection.sent).toEqual([]);
+  });
+
+  it("keeps a sent value in its field when left before a view holds it, even after a change elsewhere it missed", async () => {
+    const connection = settings();
+    const field = within(form()).getByLabelText("Screenshots kept") as HTMLInputElement;
+    act(() => field.focus());
+    connection.set(settingsView({ screenshots_kept: 60 }));
+    await enter("Screenshots kept", "5");
+    act(() => field.blur());
+    expect(field.value).toBe("5");
+    expect(connection.sent).toEqual([{ type: "setting", owner: "core", name: "screenshots_kept", value: 5 }]);
+  });
+
+  it("draws the form of a plugin named like a built-in name of JavaScript's objects, with no declarations in the view", () => {
+    const connection = new FakeConnection(view({ plugins: [pluginEntry("constructor", { title: "Odd" })], declarations: { core: [] } }));
+    render(<App connection={connection} look={realLook()} route={{ page: "settings", owner: "constructor" }} go={() => undefined} />);
+    expect(within(form()).getAllByRole("switch").map((s) => s.textContent)).toEqual(["Run", "Show on game"]);
   });
 });
 

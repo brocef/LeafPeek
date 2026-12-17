@@ -55,7 +55,8 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
   let page: ReactNode;
   if (route.page === "plugin") {
     const plugin = view.plugins.find((p) => p.name === route.name);
-    page = plugin ? <PluginPage plugin={plugin} send={send} /> : <Missing name={route.name} />;
+    // Keyed by name: another plugin's page keeps nothing of this one's (typed text, folded sections, its own page's frame).
+    page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else {

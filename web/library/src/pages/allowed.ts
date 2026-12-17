@@ -43,5 +43,6 @@ export function check(setting: Declaration, text: string): { value: string | num
   }
   if (checked(setting.minimum) && value < setting.minimum) return problem;
   if (checked(setting.maximum) && value > setting.maximum) return problem;
-  return { value };
+  // JSON writes -0 as 0, so the view would hold 0 and never the -0 sent: "Saved" would never show.
+  return { value: Object.is(value, -0) ? 0 : value };
 }

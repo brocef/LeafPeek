@@ -333,9 +333,9 @@ and `/mark.svg` with their types and `leafpeek.look.text(name)` as UTF-8.
 data folder), with `tests/plugins/every_part/` copied into `<scratch>/plugins/` and `many_rows: true` written in
 `<scratch>/settings/plugins/every_part.yaml`; the app open in the Claude Chrome profile (CLAUDE.md, "Chrome"). Written into the
 implement round: the view's real size in bytes (`curl -s -H "Host: 127.0.0.1:<port>" http://127.0.0.1:<port>/view | wc -c`),
-and the time to read and draw one view, from Chrome's performance panel. Over 100 ms, `PollingConnection` asks
-every 1,000 ms instead of 200 while the last view's text is over 500 KB, with a web test for it, and the app is rebuilt with `npm run build:app` so the freshness test passes; under it, nothing
-changes.
+and the time to read and draw one view, from Chrome's performance panel. `PollingConnection` asks every 1,000 ms instead of
+200 while the last view's text is over 300,000 bytes, whatever the timing, with a web test for it, and the app is rebuilt with
+`npm run build:app` so the freshness test passes (review round 1's decision, replacing "over 100 ms, … over 500 KB").
 
 **Done when:** every check of C27 passes; `examples/web_page.py` runs and shows the app.
 
