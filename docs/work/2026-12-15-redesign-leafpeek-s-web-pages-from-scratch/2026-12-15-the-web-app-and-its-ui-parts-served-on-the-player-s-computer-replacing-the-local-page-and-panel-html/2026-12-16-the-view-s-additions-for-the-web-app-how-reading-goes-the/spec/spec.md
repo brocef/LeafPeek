@@ -149,6 +149,9 @@ lists them (`File.settings`), and each setting is:
   in the form.
 - **`choices`**: the core's `font_set` alone has an eighth key, `"choices": ["auto", "crossover", "windows"]`, made from
   `glyphs.CHOICES` when the view is built, so it cannot drift. No other setting, and no plugin's, has `choices`.
+- **`send` keeps `font_set` to its `choices`**: a `setting` message for the core's `font_set` with any other value is refused
+  with "core's font_set must be auto, crossover or windows, not 'bogus'" (added in implement round 2, from review round 1:
+  `type: text` alone let any text through, which the engine then could not use).
 - `settings.py` gains one function that gives a `Setting`'s declaration as this JSON, so `host.py` does not build it by hand
   (parent's plan, Step 2).
 - The declarations do not change while the host runs, so they never make two views differ.
@@ -168,13 +171,15 @@ stay first.
 |---|---|
 | a message the host takes | 204, as today |
 | a message the host refuses (`Host.send` raises `ValueError`) | 400, `text/plain; charset=utf-8`, the body is the error's text, exactly |
-| no `Content-Length`, one that is not a whole number, or one below 0 | 400, "Not a message LeafPeek understands.", with the body not read |
+| no `Content-Length`, one that is not a whole number, one below 0, or one above 10,000 | 400, "Not a message LeafPeek understands.", with the body not read |
 | a body that is not JSON (or not UTF-8) | 400, "Not a message LeafPeek understands." |
 
 - Reading the body and calling the host are two separate steps, so a decoding error is never reported as the host's reason,
   and the host's reason is never replaced by the general sentence.
 - A `Content-Length` above 10,000 is refused without reading anything, like the lengths above (changed in implement round 2,
-  from review round 1: reading only the first 10,000 bytes, as before, carried out a message padded past the limit).
+  from review round 1: reading only the first 10,000 bytes, as before, carried out a message padded past the limit). A length
+  written with more digits than 10,000 has (five) is refused the same way whatever its value, so that no length is too long
+  to compare (implement round 3, from review round 2: `int()` refuses text of more than 4300 digits).
 - Python's own error text (`JSONDecodeError`'s "Expecting value: line 1 column 1") is never sent.
 - `Host.send` raises only `ValueError` for a refusal (checked: every path in `host.py:233-262` guards its types before
   using them), so the reason is always the host's own sentence, such as "core's capture_delay must be a whole number from 0
@@ -269,8 +274,10 @@ Each names the parent's criterion it makes exact. "Pictures at N a second" means
     `text/plain; charset=utf-8`, with the body equal to the text of the `ValueError` that `host.send` raises for the same
     message.
 15. A body `[1` answers 400 with the body "Not a message LeafPeek understands.". So does a request with no `Content-Length`,
-    with `Content-Length: abc`, and with `Content-Length: -1`; each of those answers within 2 seconds while the client keeps
-    its connection open and sends no body.
+    with `Content-Length: abc`, with `Content-Length: -1`, and with a `Content-Length` above 10,000 (`10001`, twenty 9s,
+    5000 9s, and 5000 zeros then a 1); each of those answers within 2 seconds while the client keeps its connection open and
+    sends no body. A `setting` message giving the core's `font_set` a value outside its `choices` answers 400 with
+    "core's font_set must be auto, crossover or windows, not 'bogus'".
 16. A message the host takes still answers 204; the 403 answers for a wrong `Host` or `Origin` are unchanged
     (`tests/test_host.py:500` passes as it is). `GET /` serves the same bytes as before this change.
 

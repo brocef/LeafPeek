@@ -48,11 +48,14 @@ def _sendable(value: Any, longest: int) -> bool:
     return True
 
 
+FONT_SET_CHOICES = f"{', '.join(CHOICES[:-1])} or {CHOICES[-1]}"  # "auto, crossover or windows", for both refusals of a font_set
+
+
 def font_set_of(value: Any) -> tuple[str, list[str]]:
     """The core's `font_set` setting as the engine takes it, and why it is not used, if so."""
     if value in CHOICES:
         return value, []
-    return "auto", [f"settings/core.yaml: font_set must be {', '.join(CHOICES[:-1])} or {CHOICES[-1]}, not {value!r}; auto is used"]
+    return "auto", [f"settings/core.yaml: font_set must be {FONT_SET_CHOICES}, not {value!r}; auto is used"]
 
 
 class Host:
@@ -284,7 +287,7 @@ class Host:
         if "value" not in message or not setting.fit(message["value"])[0]:
             raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
         if (owner, name) == (CORE, "font_set") and message["value"] not in CHOICES:  # the choices the view offers (`_declarations`)
-            raise ValueError(f"{owner}'s {name} must be {', '.join(CHOICES[:-1])} or {CHOICES[-1]}, not {message['value']!r}")
+            raise ValueError(f"{owner}'s {name} must be {FONT_SET_CHOICES}, not {message['value']!r}")
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""

@@ -125,9 +125,11 @@ class Handler(BaseHTTPRequestHandler):
     def _message(self) -> object:
         """The body as JSON, or `_UNREADABLE`. A length that is not plain digits (missing, below 0, or a form only `int()` takes,
         such as "+5") is refused without reading anything, so that no read waits for a body that will not come. So is a length
-        above `LONGEST_BODY`: reading only its start would carry out a message padded past the limit."""
+        above `LONGEST_BODY`: reading only its start would carry out a message padded past the limit. A length written with more
+        digits than `LONGEST_BODY` has is refused before `int()` sees it, since `int()` raises on more than 4300 digits."""
         length = self.headers.get("Content-Length")
-        if length is None or not (length.isascii() and length.isdigit()) or int(length) > LONGEST_BODY:
+        if (length is None or not (length.isascii() and length.isdigit()) or len(length) > len(str(LONGEST_BODY))
+                or int(length) > LONGEST_BODY):
             return _UNREADABLE
         try:
             return json.loads(self.rfile.read(int(length)))

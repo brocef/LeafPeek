@@ -134,10 +134,12 @@ def test_a_length_that_is_not_plain_digits_is_answered_at_once_without_reading(p
     assert answer.startswith(b"HTTP/1.0 400") or answer.startswith(b"HTTP/1.1 400")
 
 
-@pytest.mark.parametrize("length", ["10001", "99999999999999999999"])
+@pytest.mark.parametrize("length", ["10001", "99999999999999999999", "9" * 5000, "0" * 5000 + "1"])
 def test_a_length_above_ten_thousand_is_refused_without_reading(page, length):
     """Review round 1, finding 1: such a body was read only to 10,000 bytes, so a message padded with spaces past the limit was
-    carried out. Nothing is read, so the answer comes with no body sent."""
+    carried out. Nothing is read, so the answer comes with no body sent. Review round 2, finding 1: a length of more than 4300
+    digits is more than `int()` will convert, and once got no answer at all. A length written with more digits than 10,000 has
+    is refused whatever its value, so "0" * 5000 + "1" is refused too: no real client pads a length with zeros."""
     answer = answer_without_a_body(page[1], length)
     assert answer.startswith(b"HTTP/1.0 400") or answer.startswith(b"HTTP/1.1 400")
 

@@ -154,6 +154,10 @@ before with `BRIEF`.
     `"own_page": self.page(name) != PANEL`, placed after `shown` and before `**p.drawing.to_json()`. `started` and
     `shown` are taken from the same `values`, so the three always agree.
   - Every key the view has today keeps its expression.
+- `leafpeek/host/host.py`, `_check_setting` (implement round 2, from review round 1): after `setting.fit`, a value for the
+  core's `font_set` outside `CHOICES` raises `ValueError` "core's font_set must be auto, crossover or windows, not ...". The
+  words "auto, crossover or windows" are built once, as `FONT_SET_CHOICES` beside `font_set_of`, which uses them too
+  (implement round 3, from review round 2).
 - `tests/test_host.py`: criteria 5, 6's first half, 12 and 13:
   - `reading` in the view, with a host on a `PushInput` whose engine is given observations by `host.engine.process(...)`
     directly, so no thread and no real time is involved.
@@ -177,7 +181,9 @@ with the bundled plugins.
   - `UNDERSTOOD = "Not a message LeafPeek understands."` at module level.
   - A method `_message()` that answers the parsed body, or a sentinel `_UNREADABLE` (not `None`, since `null` is valid
     JSON). It refuses, without reading, a missing `Content-Length` or one that is not `str.isascii()` and `str.isdigit()`
-    (so below 0 is refused), or one above 10,000 (implement round 2); otherwise reads `int(length)` bytes and `json.loads` them, catching
+    (so below 0 is refused), or one above 10,000 (implement round 2), or one written with more than five digits, checked
+    before `int()` sees it, since `int()` raises on more than 4300 digits (implement round 3); otherwise reads `int(length)`
+    bytes and `json.loads` them, catching
     `ValueError` (which covers `JSONDecodeError` and `UnicodeDecodeError`) and `RecursionError`.
   - `do_POST`: the `Host` and `Origin` checks stay first and unchanged. Then `_message()`; `_UNREADABLE` answers 400 with
     `UNDERSTOOD`. Then `host.send(message)`: a `ValueError` answers 400 with `str(error)` (Decision 8); a `TypeError`
