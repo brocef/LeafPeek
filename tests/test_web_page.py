@@ -571,15 +571,22 @@ def test_the_list_of_the_build_is_read_on_every_request(app, tmp_path, monkeypat
 
 def test_a_listed_path_with_a_colon_or_leading_out_through_a_link_is_never_served(app, tmp_path, monkeypatch):
     """Review round 1, finding 6: on Windows `C:` names a drive and `name:stream` a file's hidden stream, so a listed path with a
-    colon is refused; and a listed path whose real place is outside the app's folder (here through a link) is refused too."""
+    colon is refused; and a listed path whose real place is outside the app's folder (here through a link) is refused too.
+
+    On Windows `a:b.js` is on drive A, outside the app's folder, so it would be refused even without the colon check;
+    `colon.js:stream` is a stream of a file inside it, which only the colon check refuses. On the Mac both are plain files."""
     _, port = app
     copy = tmp_path / "app"
     shutil.copytree(BUILT, copy)
     monkeypatch.setattr(web_page, "APP", copy)
     outputs = json.loads((copy / "built-from.json").read_text(encoding="utf-8"))["outputs"]
-    (copy / "a:b.js").write_text("// a colon", encoding="utf-8")
+    try:
+        (copy / "a:b.js").write_text("// a colon", encoding="utf-8")
+    except OSError:  # Windows, where `a:` names a drive: only listed, since the server refuses it before reading
+        pass
+    (copy / "colon.js:stream").write_text("// a stream", encoding="utf-8")  # on Windows a hidden stream of colon.js
     (tmp_path / "outside.js").write_text("// not the app's", encoding="utf-8")
-    listed = {**outputs, "a:b.js": ""}
+    listed = {**outputs, "a:b.js": "", "colon.js:stream": ""}
     try:
         (copy / "link.js").symlink_to(tmp_path / "outside.js")
         listed["link.js"] = ""
