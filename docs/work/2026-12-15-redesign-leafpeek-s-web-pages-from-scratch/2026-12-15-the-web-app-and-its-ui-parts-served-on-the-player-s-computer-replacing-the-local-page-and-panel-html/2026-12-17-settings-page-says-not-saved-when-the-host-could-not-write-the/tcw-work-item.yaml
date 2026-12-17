@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+title: Settings page says Not saved when the host could not write the settings file
+stage: request
+priority: low
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html
+blocked-by:
+- leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html/2026-12-16-the-local-web-app-sidebar-overview-plugin-pages-and-settings
