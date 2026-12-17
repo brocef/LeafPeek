@@ -1711,7 +1711,7 @@ run in each:
 | Local overlay only | the overlay | core, plugins, web app | yes, for drawings on the game |
 | All local (`leafpeek run`; `--overlay` for drawings on the game) | everything | nothing | for players who share nothing, and developers |
 
-All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). In "local overlay only"
+All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). The app is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output; a Python test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3). In "local overlay only"
 the player signs in on a LeafPeek server, shares the game's window there, and runs the overlay on the same computer. The
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
@@ -1722,7 +1722,8 @@ application can later sit beside `web/` as a sibling. Its library, `@leafpeek/we
 local web app and the server show: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
 newest view, its state (connecting, connected, reconnecting or lost) and a way to send. `PollingConnection` asks the Python
-host's `/view` and posts to `/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
+host's `/view` (200 ms after each answer, or a second while the last view's text is over 300,000 bytes) and posts to
+`/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
@@ -1869,7 +1870,8 @@ out of date or when text falls below its contrast floor. Sizes are interface pix
 scale and text size, the canvas its own scale, and only the canvas rounds (`docs/look.md`, "Units"). The overlay's
 dock, cards and notices are drawn with it (`leafpeek/host/overlay_layout.py`), the canvases take their faces, weights and their
 own default colours from it (a backing and a framed window on glass, a plain button on Understory with a Bark border and Vellum
-text), and the local page serves `/look.css`; the web redesign's parts draw the web pages with it.
+text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
+`python -m leafpeek.look.build`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
 
 **The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
 
@@ -2523,3 +2525,10 @@ own spec review:
   plugin's card at 1366 x 768 and 150% text size, where the Debugger's title bar reaches 4.5 pixels past the end. And a
   title bar with no place before any column's end goes past a chat-box column's end, over the chat box, as its last resort:
   drawn dimmed instead, in its first slot, it usually lay over the band, which is read.
+
+**The local web app, review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial code review:
+
+- `PollingConnection` waits a second, not 200 ms, after a view whose text is over 300,000 bytes (12.5). A view near a
+  drawing's limits, 955,207 bytes, took a median of 11 to 19 ms to read and draw again in headless Chromium on an Apple M5 Max
+  (28 to 62 ms in jsdom), so the longer wait is a margin for slower computers, not a measured need. A usual view is a few
+  kilobytes, so players see no change.

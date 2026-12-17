@@ -138,6 +138,12 @@ The page for any plugin, `panel.html`, takes its colours from LeafPeek's shared 
 `leafpeek run` serves (the file is `leafpeek/look/look.css`); serve it beside the page. A host in a process of its own
 (below) puts `look.css` inside `panel.html` instead, since a program elsewhere cannot fetch it.
 
+LeafPeek's own page is a web app built from the web library (`@leafpeek/web`, in `web/library/`) and served from
+`leafpeek/host/web/app/`. It draws every plugin's UI parts itself, so `leafpeek run` answers `/plugins/<name>` (the name
+percent-encoded) only for a plugin with its own `web/index.html`, and 404 for the others; `host.page()` still gives
+`panel.html` for those, for displays of your own. Beside `/look.css` it serves `/look.json`, the look's data, from which the
+app takes its marks, and `/mark.svg`, LeafPeek's mark.
+
 Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. Otherwise a plugin's page that somebody opens by itself, outside the iframe, runs as a page of your site, with the player's login.
 
 `examples/web_page.py` is a small but complete one: it runs LeafPeek with the overlay, and shows the plugins at http://127.0.0.1:8770 too. `leafpeek run --overlay` does the same.

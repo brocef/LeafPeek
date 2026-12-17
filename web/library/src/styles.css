@@ -121,3 +121,96 @@
 .lp-legend-name { color: var(--vellum); }
 .lp-legend-band .lp-legend-name::before { content: ""; display: inline-block; width: var(--s5); height: var(--s3); margin-right: var(--s2);
   background: var(--band); }
+
+/* The app: the sidebar and the page (the parent spec's mockups overview.html and settings.html). */
+.lp-app { display: grid; grid-template-columns: calc(var(--s8) * 7 + var(--s5)) minmax(0, 1fr); min-height: 100vh; background: var(--loam);
+  color: var(--vellum); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); font-variant-numeric: tabular-nums; }
+:where(.lp-app) :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-app a { color: var(--lantern); text-underline-offset: var(--s1); }
+.lp-side { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s7) var(--s5); background: var(--canopy);
+  border-right: var(--border) solid var(--bark); }
+.lp-brand { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4) var(--s5); font-size: var(--type-title-size);
+  font-weight: var(--type-display-weight); }
+.lp-brand-mark { width: var(--s6); height: var(--s6); border-radius: var(--leaf-mark); background: var(--good); flex: none; }
+.lp-connection { display: flex; align-items: baseline; gap: var(--s4); margin: 0 var(--s2) var(--s6); padding: var(--s4) var(--s5);
+  border-radius: var(--leaf-btn); background: var(--understory); font-size: var(--type-small-size); }
+.lp-connection-text { color: var(--lichen); }
+.lp-tone-good .lp-connection-text { color: var(--vellum); }
+.lp-app .lp-nav { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s5); border-radius: var(--leaf-btn);
+  color: var(--lichen); text-decoration: none; font-weight: var(--type-label-weight); }
+.lp-app .lp-nav:hover { background: var(--understory); color: var(--vellum); }
+.lp-app .lp-nav-current { background: var(--understory); color: var(--vellum); box-shadow: inset var(--s1) 0 0 var(--lantern); }
+.lp-nav-item { display: contents; }
+.lp-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-nav-head { color: var(--moss); font-size: var(--type-caption-size); padding: var(--s6) var(--s5) var(--s2); }
+.lp-foot { margin-top: auto; padding: var(--s5) var(--s5) 0; border-top: var(--border) solid var(--bark); color: var(--lichen);
+  font-size: var(--type-small-size); }
+.lp-state { display: inline-block; flex: none; }
+.lp-state-on, .lp-state-off { width: var(--s4); height: var(--s4); border-radius: 50%; }
+.lp-state-on { background: var(--good); }
+.lp-state-off { box-shadow: inset 0 0 0 var(--outline-2) var(--moss); }
+.lp-state-problem { font-weight: 700; }
+.lp-main { display: grid; align-content: start; gap: var(--s6); padding: var(--s8) calc(var(--s8) + var(--s2)) var(--s8);
+  max-width: calc(var(--s8) * 37); min-width: 0; }
+.lp-dimmed { opacity: var(--dimmed); }
+.lp-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s6); }
+.lp-page-head h1 { margin: 0; font-size: var(--type-display-size); line-height: var(--type-display-line);
+  font-weight: var(--type-display-weight); letter-spacing: var(--type-display-tracking); }
+.lp-page-actions { display: flex; gap: var(--s6); margin-left: auto; }
+.lp-banner { display: flex; gap: var(--s5); align-items: baseline; padding: var(--s5) var(--s6); background: var(--canopy);
+  border: var(--border) solid var(--bark); border-left: var(--s2) solid currentColor; border-radius: var(--leaf-btn); }
+.lp-banner .lp-mark { min-width: var(--s5); text-align: center; }
+.lp-banner-text { color: var(--vellum); }
+.lp-missing { margin: 0; color: var(--lichen); }
+
+/* The 12-column grid, its cards and tiles. */
+.lp-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s5); }
+.lp-grid > * { grid-column: span 12; min-width: 0; }
+.lp-grid > .lp-w3 { grid-column: span 3; }
+.lp-grid > .lp-w6 { grid-column: span 6; }
+.lp-card { display: grid; align-content: start; gap: var(--s5); padding: var(--s6) var(--s6); background: var(--canopy);
+  border: var(--border) solid var(--bark); border-radius: var(--leaf); }
+.lp-card-title { margin: 0; font-size: var(--type-label-size); font-weight: var(--type-title-weight); }
+.lp-card-title a { color: var(--vellum); text-decoration: none; }
+.lp-card-title a:hover { text-decoration: underline; }
+.lp-card-off { display: flex; align-items: center; gap: var(--s6); }
+.lp-off { color: var(--lichen); }
+.lp-read { display: grid; margin: 0; padding: 0; list-style: none; }
+.lp-read-line { display: grid; grid-template-columns: var(--s6) 1fr auto; gap: var(--s4); align-items: baseline; padding: var(--s3) 0;
+  border-bottom: var(--border) solid var(--line-soft); }
+.lp-read-line:last-child { border-bottom: 0; }
+.lp-read-state { color: var(--lichen); font-size: var(--type-small-size); }
+
+/* A switch. */
+.lp-switch { display: inline-flex; align-items: center; gap: var(--s4); padding: 0; border: 0; background: none; color: var(--lichen);
+  font: inherit; cursor: pointer; }
+.lp-switch:disabled { opacity: var(--dimmed); cursor: default; }
+.lp-switch-track { position: relative; width: calc(var(--s8) + var(--s1)); height: calc(var(--s6) + var(--s1)); border-radius: var(--s4);
+  background: var(--bark); flex: none; }
+.lp-switch-track::after { content: ""; position: absolute; top: var(--s1); left: var(--s1); width: calc(var(--s5) + var(--s1));
+  height: calc(var(--s5) + var(--s1)); border-radius: 50%; background: var(--lichen); }
+.lp-switch[aria-checked="true"] .lp-switch-track { background: var(--lantern); }
+.lp-switch[aria-checked="true"] .lp-switch-track::after { left: calc(var(--s6) + var(--s1)); background: var(--canopy); }
+.lp-grid > .lp-w3 > .lp-parts, .lp-grid > .lp-w12 > .lp-parts { height: 100%; }
+.lp-grid > .lp-w3 .lp-stat { height: 100%; box-sizing: border-box; background: var(--canopy); border: var(--border) solid var(--bark); }
+.lp-own-page { width: 100%; height: calc(var(--s8) * 20); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
+  background: var(--canopy); }
+
+/* Settings: the owners and the form (the parent spec's mockup settings.html). */
+.lp-settings { display: grid; grid-template-columns: calc(var(--s8) * 6 + var(--s4)) minmax(0, 1fr); gap: var(--s7); align-items: start; }
+.lp-owners { display: grid; gap: var(--s1); }
+.lp-form { display: grid; max-width: calc(var(--s8) * 21 + var(--s4)); }
+.lp-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s7); align-items: center;
+  padding: var(--s6) 0; border-bottom: var(--border) solid var(--bark); }
+.lp-setting-switches { display: flex; gap: var(--s7); }
+.lp-setting-label { font-weight: var(--type-label-weight); }
+.lp-setting-about { grid-column: 1; color: var(--lichen); font-size: var(--type-small-size); }
+.lp-restart { color: var(--moss); }
+.lp-setting-control { grid-row: 1 / span 2; grid-column: 2; justify-self: end; display: flex; align-items: center; gap: var(--s4); }
+.lp-setting-status { grid-column: 1 / -1; color: var(--lichen); font-size: var(--type-small-size); }
+.lp-setting-status:empty { display: none; }
+.lp-field, .lp-select { height: calc(var(--s8) + var(--s2)); padding: 0 var(--s5); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-btn); background: var(--loam); color: var(--vellum); font: inherit; width: calc(var(--s8) * 7); }
+.lp-field-number { width: calc(var(--s8) * 4); text-align: right; }
+.lp-field:disabled, .lp-select:disabled { opacity: var(--dimmed); }
+.lp-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

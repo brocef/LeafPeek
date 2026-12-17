@@ -23,6 +23,7 @@ from fakes import FakeClock, FakeGame, fake_platform
 from test_web_page import refused_before_the_body
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.desktop import Target
+from leafpeek.host import web_page
 from leafpeek.host.plugins import Drawing
 from leafpeek.plugin import shape_message
 from leafpeek.host.screen import Screen, old_values
@@ -497,7 +498,8 @@ def test_the_example_web_page(tmp_path):
     click = json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}).encode()
     try:
         until(lambda: buttons(tracker(host)))
-        assert b"iframe" in ask("/")[1] and b"postMessage" in ask("/plugins/progression_tracker")[1] and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
+        assert ask("/")[1] == (Path(web_page.__file__).with_name("web") / "app" / "index.html").read_bytes()
+        assert ask("/plugins/progression_tracker")[0] == 404 and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
         assert [ask(p)[0] for p in ("/plugins/nobody", "/plugins/../../plugin.yaml", "/x")] == [404] * 3
         page = f"127.0.0.1:{server.server_port}"  # the refused posts send no body: it would race the server's close
         assert refused_before_the_body(page, "/send", page, None, len(click)) \

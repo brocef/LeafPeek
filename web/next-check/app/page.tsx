@@ -1,7 +1,9 @@
 // A server page that draws the library's parts as the server's application will. It passes no send: a function cannot pass from
-// a server page to a client component, and drawing with no send is supported (controls that send are disabled).
+// a server page to a client component, and drawing with no send is supported (controls that send are disabled). It also draws
+// the app's shell, from a client component of its own (shell.tsx), since the shell takes a connection.
 import { LookProvider, Parts, read, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
+import { Shell } from "./shell";
 
 const panel = [
   { type: "notice", tone: "good", text: "The library builds under Next.js." },
@@ -16,6 +18,7 @@ export default function Page() {
       <LookProvider look={readLook(look)}>
         <Parts plugin="next_check" parts={read({ panel }).panel} />
       </LookProvider>
+      <Shell />
     </main>
   );
 }

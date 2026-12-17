@@ -50,6 +50,16 @@ Only changing the web code (`web/`) needs Node; playing and the Python tests nev
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
 
+LeafPeek's own page, the local web app in `web/local-app/`, is built into `leafpeek/host/web/app/` and committed, so players
+need no Node. After changing anything under `web/library/` or `web/local-app/` (tests included: they are inputs too), or the
+root's `package.json` or `package-lock.json`, run `npm run build:app` and commit what it writes. `tests/test_built_app.py`
+fails, naming that command, when the build is older than its sources.
+
+- The inputs are the files Git tracks, so a new file counts once it is added (`git add`). The build fails, naming the file,
+  when it used one that Git does not track.
+- When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
+- Changing the look needs only `python -m leafpeek.look.build`: the app reads the look each time it loads.
+
 ### On Windows
 
 The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
