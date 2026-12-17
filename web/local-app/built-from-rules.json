@@ -1,0 +1,10 @@
+{
+  "about": "What the local app's build is made from (the parent spec's \"Building, and keeping the build current\"). scripts/record-build.mjs writes leafpeek/host/web/app/built-from.json by these rules, and tests/test_built_app.py checks it by the same rules, with no Node. Inputs are the files Git tracks under these folders and files, less what is left out.",
+  "input_folders": ["web/library", "web/local-app"],
+  "input_files": ["package.json", "package-lock.json", "docs/brand/leafpeek-icon-256.png"],
+  "left_out_folder_names": ["node_modules"],
+  "left_out_folders": ["web/library/dist", "web/library/look"],
+  "left_out_file_names": [".DS_Store", "Thumbs.db"],
+  "text_extensions": [".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".css", ".html", ".svg", ".md", ".txt", ".snap", ".mts", ".cts", ".yml"],
+  "binary_extensions": [".png"]
+}

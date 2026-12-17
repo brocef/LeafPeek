@@ -1,0 +1,25 @@
+{
+  "name": "@leafpeek/local-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The local web app: the library's pages over the Python host's /view and /send, built into leafpeek/host/web/app/ and committed, so playing needs no Node.",
+  "type": "module",
+  "scripts": {
+    "build": "npm run build -w @leafpeek/web && vite build && node scripts/record-build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@leafpeek/web": "*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
