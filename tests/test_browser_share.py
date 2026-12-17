@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 from test_status_bar import frame_with
 
+import waiting
 from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
 from leafpeek.tools import browser_app, browser_share
@@ -68,6 +69,9 @@ def latest(share, after=0, **headers):
 
 
 def free_port():
+    """A port free a moment ago. Only `test_a_reader_follows_the_share_through_stops_and_restarts` uses it: its reader opens the
+    share's address before the share runs, and the share is started again on the same port, so the system cannot choose the
+    port at start. Everywhere else the program binds port 0 and says where (spec D8 of the test speed-up item)."""
     with socket.socket() as one:
         one.bind(("127.0.0.1", 0))
         return one.getsockname()[1]
@@ -85,12 +89,44 @@ def within(frames, seconds=10.0):
 
 
 def until(condition, seconds=10.0):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if condition():
-            return True
-        time.sleep(0.05)
-    raise AssertionError("not in time")
+    waiting.until(condition, seconds, "the program answered as waited for (it signals nothing a test could wait on)")
+    return True
+
+
+def readers(share, give=None, times=None):
+    """Wraps `share.after`, where each reader's question waits for a newer picture, so that a test knows a reader is waiting:
+    the threads answering the questions that came in, and an Event set at each. With `give` (a PNG), a picture is put first,
+    as the page would send one, for the first `times` questions (all of them when None)."""
+    entered, came, real = [], threading.Event(), share.after
+
+    def after(number, wait):
+        entered.append(threading.current_thread())
+        if give is not None and (times is None or len(entered) <= times):
+            share.put(give, {})
+        came.set()
+        return real(number, wait)
+
+    share.after = after
+    return entered, came
+
+
+def output_of(child):
+    """Reads a program's output to its end on a thread of the test's own, so that it never waits on a full pipe: the lines so far."""
+    lines = []
+
+    def read():
+        for line in child.stdout:
+            lines.append(line.decode("utf-8", "replace"))
+
+    threading.Thread(target=read, daemon=True).start()
+    return lines
+
+
+def address_in(lines, before):
+    """The address `host:port` after `before` in the first line holding it, once the program has written it."""
+    waiting.until(lambda: any(before in line for line in lines), 30, f"the program wrote its address after {before!r}")
+    line = next(line for line in lines if before in line)
+    return re.search(re.escape(before) + r"([\d.]+:\d+)", line).group(1)
 
 
 def test_a_picture_from_the_page_is_given_to_readers(share):
@@ -105,18 +141,27 @@ def test_a_picture_from_the_page_is_given_to_readers(share):
     assert json.loads(latest(share, 2)[1]["X-About"]) == {"again": False}
 
 
-def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(share):
+def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(share, monkeypatch):
+    """WAIT is lowered to 0.5 s; the second picture is sent once the reader's question is waiting, as it would arrive then."""
+    monkeypatch.setattr(browser_share, "WAIT", 0.5)
     post(share, picture(1))
     started = time.monotonic()
     status, headers, _ = latest(share, after=1)
-    assert status == 204 and 1.8 < time.monotonic() - started < 3 and headers["X-Share"] == share.id
-    threading.Timer(0.3, post, (share, picture(2))).start()
-    started = time.monotonic()
-    status, headers, body = latest(share, after=1)
-    assert status == 200 and headers["X-Number"] == "2" and body == picture(2) and time.monotonic() - started < 1.5
+    assert status == 204 and 0.45 < time.monotonic() - started < 0.5 + 1 and headers["X-Share"] == share.id
+    _, came = readers(share)
+    asked = []
+    question = threading.Thread(target=lambda: asked.append((latest(share, after=1), time.monotonic())))
+    question.start()
+    assert came.wait(10), "the reader's question did not reach the share"
+    sent = time.monotonic()
+    post(share, picture(2))
+    question.join(10)
+    (status, headers, body), answered = asked[0]
+    assert status == 200 and headers["X-Number"] == "2" and body == picture(2) and answered - sent < 0.5 - 0.05  # not at WAIT
 
 
-def test_an_old_picture_is_never_given():
+def test_an_old_picture_is_never_given(monkeypatch):
+    monkeypatch.setattr(browser_share, "WAIT", 0.2)  # how long the question waits for a newer one is not what is tested
     clock = Clock()
     share = Share(port=0, clock=clock)
     share.start()
@@ -224,18 +269,20 @@ def test_a_reader_follows_the_share_through_stops_and_restarts():
         assert time.monotonic() - started < (browser_share.WAIT + 2) / 2  # it did not wait out its reader's question
 
 
-def test_a_reader_stopped_or_killed_does_not_trouble_the_share(share):
+def test_a_reader_stopped_or_killed_does_not_trouble_the_share(share, monkeypatch):
+    monkeypatch.setattr(browser_share, "WAIT", 0.2)  # the killed reader's question is answered, into nothing, after WAIT
     post(share, picture(1))
     first = SharedInput(share.address)
     first.open()
     assert int(within(first).pixels[0, 0, 0]) == 1
     first.close()
+    _, came = readers(share)
     killed = subprocess.Popen([sys.executable, "-c", f"""
 import http.client
 c = http.client.HTTPConnection("{share.address}")
 c.request("GET", "/latest?after=1", headers={{"X-LeafPeek": "reader"}})
 c.getresponse()"""])
-    time.sleep(0.5)  # waiting for a newer picture
+    assert came.wait(10), "the reader's question did not reach the share"  # waiting for a newer picture
     killed.kill()
     killed.wait(10)
     post(share, picture(2))
@@ -251,38 +298,31 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
     (tmp_path / "plugins").mkdir()
     (tmp_path / "mine.txt").write_text("the owner's", encoding="utf-8")
     before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
-    port = free_port()
-    app = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-app", "--port", str(port), "--share", share.address],
-                                     env={**os.environ, "LEAFPEEK_DATA": str(tmp_path)}, stdout=subprocess.DEVNULL,
+    readers(share, PNG)  # as the page does: a picture for each question
+    app = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-app", "--port", "0", "--share", share.address],
+                                     env={**os.environ, "LEAFPEEK_DATA": str(tmp_path)}, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, stoppable=True)
-    keep = threading.Event()
-
-    def page():  # as the page does: a picture each second, while the app starts
-        while not keep.wait(0.5):
-            share.put(PNG, {})
-
-    threading.Thread(target=page, daemon=True).start()
     try:
+        own = address_in(output_of(app), "The plugins are at http://")  # the system chose the port
+
         def view():
             try:
-                connection = http.client.HTTPConnection(f"127.0.0.1:{port}", timeout=2)
+                connection = http.client.HTTPConnection(own, timeout=2)
                 connection.request("GET", "/view")
                 answer = connection.getresponse()
-                return answer.status == 200 and json.loads(answer.read())["picture"]
+                return answer.status == 200 and json.loads(answer.read())
             except OSError:
                 return False
 
-        until(view, 20)
-        own = f"127.0.0.1:{port}"
+        until(lambda: (view() or {}).get("picture"), 20)
         connection = http.client.HTTPConnection(own, timeout=5)
         connection.request("POST", "/send", json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}),
                            {"Origin": f"http://{own}"})
         assert connection.getresponse().status == 204
-        time.sleep(1)
+        until(lambda: "Pause" in json.dumps(view() or {}), 20)  # the plugin took the click: its session has started
         app.ask_to_stop()
         assert app.wait(10) == 0
     finally:
-        keep.set()
         app.end_all()
         app.wait(10)
     after = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
@@ -294,35 +334,30 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
 def test_a_reader_that_drops_its_connection_mid_answer_prints_nothing(share, capsys):
     """Windows reports it as a reset connection (WinError 10054), POSIX as a broken pipe or a reset: both are ordinary."""
     post(share, picture(1))
+    entered, came = readers(share)
     host, port = share.address.split(":")
     reader = socket.create_connection((host, int(port)), timeout=5)
     reader.sendall(f"GET /latest?after=1 HTTP/1.1\r\nHost: {share.address}\r\nX-LeafPeek: reader\r\n\r\n".encode())
-    time.sleep(0.5)  # waiting for a newer picture
+    assert came.wait(10), "the reader's question did not reach the share"  # waiting for a newer picture
     reader.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if os.name == "nt" else "ii", 1, 0))  # gone at once, with a reset
     reader.close()
     post(share, picture(2))  # the share now answers the reader that went
-    time.sleep(1)
+    entered[0].join(10)  # the thread that answered it has ended: whatever it printed, it has printed
+    assert not entered[0].is_alive()
     assert "Traceback" not in capsys.readouterr().err
 
 
 def test_the_share_stops_cleanly_when_asked_to_stop(tmp_path):
     """Review round 1, fix 3: browser-share's own stop, through StopRequests. BROWSER names a program that opens nothing."""
-    port = free_port()
     browser = "cmd /c rem %s" if os.name == "nt" else "true %s"
-    share = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-share", "--port", str(port)],
-                                       env={**os.environ, "BROWSER": browser, "LEAFPEEK_DATA": str(tmp_path)},
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stoppable=True)
+    share = platform.processes().start([sys.executable, "-m", "leafpeek", "browser-share", "--port", "0"],
+                                       env={**os.environ, "BROWSER": browser, "LEAFPEEK_DATA": str(tmp_path), "PYTHONUNBUFFERED": "1"},
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stoppable=True)
     try:
-        def answers():
-            try:
-                connection = http.client.HTTPConnection(f"127.0.0.1:{port}", timeout=2)
-                connection.request("GET", "/")
-                connection.getresponse().read()
-                return True
-            except OSError:
-                return False
-
-        assert until(answers, 20)  # it answers only once its stop handler is in place
+        address = address_in(output_of(share), "Open http://")  # written once its stop handler is in place and it answers
+        connection = http.client.HTTPConnection(address, timeout=10)
+        connection.request("GET", "/")
+        assert connection.getresponse().status == 200
         share.ask_to_stop()
         assert share.wait(10) == 0
     finally:
