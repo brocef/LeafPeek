@@ -11,6 +11,24 @@ from http.server import ThreadingHTTPServer
 
 from leafpeek import platform
 
+OWN_NAMES = ("127.0.0.1", "localhost")  # this computer's names a page may be opened at, in any case (the localhost item, D1)
+
+
+def own_host(host: str | None, port: int) -> bool:
+    """Whether a request's `Host` is one of this computer's own names with the server's own port: what keeps other web sites
+    from reaching the server through a name of theirs that points at this computer. The name is compared in any case; the
+    port exactly."""
+    name, colon, sent_port = (host or "").rpartition(":")
+    return bool(colon) and name.lower() in OWN_NAMES and sent_port == str(port)
+
+
+def own_post(host: str | None, origin: str | None, port: int) -> bool:
+    """Whether a POST comes from one of the server's own pages: its `Host` is the server's own (`own_host`), and its `Origin`
+    is the page that same `Host` names. Both are checked here together: an `Origin` that only matches its `Host` would let a
+    rebinding pair through (`evil.example:8770` with `http://evil.example:8770`)."""
+    return (own_host(host, port) and origin is not None and origin.startswith("http://")
+            and origin.removeprefix("http://").lower() == host.lower())
+
 
 class QuietServer(ThreadingHTTPServer):
     """Three things the standard library's server does not do:

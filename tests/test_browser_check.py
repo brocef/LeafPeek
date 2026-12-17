@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2
 import pytest
 from test_status_bar import EXPECTED, frame_with
-from test_web_page import closed_without_answer, refused_before_the_body, short_post
+from test_web_page import MIXED, REFUSED_NAMES, closed_without_answer, named, refused_before_the_body, short_post
 
 from leafpeek import look
 from leafpeek.tools import browser_check
@@ -64,6 +64,34 @@ def get(check, path, host=None):
     connection.request("GET", path, headers={"Host": host or check.address})
     answer = connection.getresponse()
     return answer.status, answer.getheader("Content-Type"), answer.read()
+
+
+def test_the_page_and_a_picture_are_taken_as_localhost(check):
+    """The localhost item, criteria 1 and 2."""
+    port = check.server.server_port
+    for host in (f"localhost:{port}", f"LocalHost:{port}"):
+        assert get(check, "/?seconds=5", host=host)[0] == 200
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    status, _ = post(check, "/picture", png, host=f"localhost:{port}", origin=f"http://localhost:{port}",
+                     X_About=json.dumps({"format": "NV12", "browser": "Test 1"}))
+    assert status == 200 and len(check.results) == 1
+
+
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused(check, name):
+    """The localhost item, criterion 3: a GET, and a POST whose Origin is the same name (a rebinding pair)."""
+    name = named(name, check.server.server_port)
+    assert get(check, "/", host=name)[0] == 403
+    assert refused_before_the_body(check.address, "/picture", name, f"http://{name}", 100) == 403
+    assert not check.folder.exists() and not check.results
+
+
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused(check, host, origin):
+    """The localhost item, criterion 3."""
+    port = check.server.server_port
+    assert refused_before_the_body(check.address, "/picture", named(host, port), named(origin, port), 100) == 403
+    assert not check.folder.exists() and not check.results
 
 
 def test_the_look_is_served_to_its_own_address(check):

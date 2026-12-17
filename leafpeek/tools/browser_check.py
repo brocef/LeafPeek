@@ -24,7 +24,7 @@ from leafpeek import look
 from leafpeek.engine import inputs
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
-from leafpeek.host.quiet_server import QuietServer
+from leafpeek.host.quiet_server import QuietServer, own_host, own_post
 from leafpeek.tools import ports
 from leafpeek.frames import data
 
@@ -140,7 +140,7 @@ class Check(Results):
                 self.wfile.write(body)
 
             def _own(self) -> bool:
-                return self.headers.get("Host") == check.address
+                return own_host(self.headers.get("Host"), self.server.server_port)
 
             def do_GET(self) -> None:
                 if not self._own():
@@ -154,7 +154,7 @@ class Check(Results):
                     self._answer(404)
 
             def do_POST(self) -> None:
-                if not self._own() or self.headers.get("Origin") != f"http://{check.address}":
+                if not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port):
                     self._answer(403)
                     return
                 try:

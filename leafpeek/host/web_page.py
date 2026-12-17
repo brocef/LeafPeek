@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from leafpeek import look
 from leafpeek.host.host import PANEL, Host
-from leafpeek.host.quiet_server import QuietServer
+from leafpeek.host.quiet_server import QuietServer, own_host, own_post
 
 APP = Path(__file__).with_name("web") / "app"  # the built app; a module name, so a test can point it at a copy
 RECORD = "built-from.json"  # the build's list of its files, written last by the build
@@ -57,8 +57,8 @@ _UNREADABLE = object()  # what `_message` answers for such a body (not None, sin
 
 
 class Handler(BaseHTTPRequestHandler):
-    """Only this computer can connect, and no other web site can use it through your browser. The host is the server's
-    (`start`)."""
+    """Only this computer can connect, and no other web site can use it through your browser: the page answers to
+    `127.0.0.1` and `localhost` only (`own_host`). The host is the server's (`start`)."""
 
     def log_message(self, *_) -> None:
         pass
@@ -71,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _own(self) -> bool:
-        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        return own_host(self.headers.get("Host"), self.server.server_port)
 
     def do_GET(self) -> None:
         """Answers by the path exactly as sent: nothing is decoded or joined, so `..` and `%2e%2e` cannot name a file. The one
@@ -124,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(200, body, "text/html; charset=utf-8", Content_Security_Policy="sandbox allow-scripts")
 
     def do_POST(self) -> None:
-        if not self._own() or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}":
+        if not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port):
             self._answer(403)
             return
         message = self._message()

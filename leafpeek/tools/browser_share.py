@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
-from leafpeek.host.quiet_server import QuietServer
+from leafpeek.host.quiet_server import QuietServer, own_host, own_post
 from leafpeek.tools import ports
 
 PAGE = Path(__file__).with_name("browser_share.html")
@@ -59,7 +59,7 @@ class Share:
                 self.wfile.write(body)
 
             def _own(self) -> bool:
-                return self.headers.get("Host") == share.address
+                return own_host(self.headers.get("Host"), self.server.server_port)
 
             def do_GET(self) -> None:
                 where = urlsplit(self.path)
@@ -89,7 +89,7 @@ class Share:
                         self._answer(200, png, "image/png", X_Number=str(number), X_About=about)
 
             def do_POST(self) -> None:
-                if not self._own() or self.headers.get("Origin") != f"http://{share.address}":
+                if not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port):
                     self._answer(403)
                     return
                 try:

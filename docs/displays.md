@@ -156,6 +156,10 @@ or has no `Content-Length` of plain digits, or one above 10,000; such a body is 
 A request that stops sending for 10 seconds, such as one whose body is shorter than its `Content-Length`, is closed
 without an answer, and so is an answer that takes longer than 10 seconds to write; LeafPeek's own page never does either.
 
+The page answers at http://127.0.0.1:8770 and at http://localhost:8770, the two names that always mean this computer. Any
+other name, even one that points at this computer, is refused (403), so that no other web site can reach the page through a
+name of its own; a message to `/send` is taken only from a page opened at the same name.
+
 ## A host in a process of its own
 
 A program that is not written in Python, such as the LeafPeek server, can run each player's host as a process of its own:
@@ -209,7 +213,7 @@ read. Pictures older than 5 seconds are never given out.
 `browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
 writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. Its page is
 `leafpeek/host/web_page.py`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
-computer: only it can connect, and no other web site can use the share through the browser. A program of your own can read the
+computer: only it can connect, and no other web site can use the share through the browser; their pages open at `localhost` too. A program of your own can read the
 share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again.
 
 ## Checking a browser's pictures
