@@ -226,15 +226,15 @@ def readings(name, text, browser, given=True):
     return found
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
-@pytest.mark.parametrize("name", FORMS)
-def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser):
-    many, few = COUNTS[browser]
-    for text in many if name in THREE else few:
-        found = readings(name, text, browser)
-        wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]
-        assert not wrong, (text, wrong[:10])
-        assert any(got == int(text) for *_, got in found), text
+# One case for each form, way of arriving and count, so that a run with workers spreads them out.
+@pytest.mark.parametrize("name, browser, text", [(name, browser, text) for name in FORMS for browser in (False, True)
+                                                 for text in COUNTS[browser][0 if name in THREE else 1]],
+                         ids=lambda v: v if isinstance(v, str) else ("browser" if v else "mac"))
+def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser, text):
+    found = readings(name, text, browser)
+    wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]
+    assert not wrong, (text, wrong[:10])
+    assert any(got == int(text) for *_, got in found), text
 
 
 def test_the_open_hand_was_read_short_without_its_shape():

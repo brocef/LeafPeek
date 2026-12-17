@@ -53,21 +53,24 @@ def test_a_name_the_table_has_both_ways_stays_unread(font_set, monkeypatch):
     assert reading(font_set, lambda: player_shop._row_line(drawn("Blue Inky Hat"), *player_shop.FOR_SALE, False)) is None
 
 
+PARTS = 3  # the names are split into parts, each taking every third name, so that a run with workers spreads them out
+
+
+@pytest.mark.parametrize("part", range(PARTS))
 @pytest.mark.parametrize("font_set", FONT_SETS)
-def test_no_drawn_name_with_an_l_or_an_i_reads_as_another_item(font_set):
+def test_no_drawn_name_with_an_l_or_an_i_reads_as_another_item(font_set, part):
     """Criterion 3: every table name holding an l or an I that the names font can draw, shown as the game shows it in a row
     (whole when it fits, else shortened with "..."), reads either as nothing or as the item the drawn text names; every one
     the capital-I rule alone read is still read, and the names of `MISREAD` are read too. Names with neither letter are not
-    touched by the decision. About 10 seconds a font set."""
+    touched by the decision. About 10 seconds a font set, in three parts."""
     token = extend._FONT_SET.set(font_set)
     try:
         full = glyphs.Font.load("names")
         names = sorted(n for n in items._index().by_name if ("l" in n or "I" in n) and full.can_draw(n))
+        every = [shown for name in names if (shown := shortened(name, SHORTENED_WITHIN[font_set])) is not None]
+        assert {shown for shown, _, _ in MISREAD} <= set(every)  # each is swept, in one part or another
         wrong, lost, read = [], [], set()
-        for name in names:
-            shown = shortened(name, SHORTENED_WITHIN[font_set])
-            if shown is None:
-                continue
+        for shown in every[part::PARTS]:
             line = drawn(shown)
             text = player_shop._row_line(line, *player_shop.FOR_SALE, False)
             found = items.shown_anywhere(text) if text else None
@@ -82,6 +85,6 @@ def test_no_drawn_name_with_an_l_or_an_i_reads_as_another_item(font_set):
                 wrong.append((shown, text))
         assert not wrong, wrong[:10]
         assert not lost, lost[:10]
-        assert {shown for shown, _, _ in MISREAD} <= read
+        assert {shown for shown, _, _ in MISREAD} & set(every[part::PARTS]) <= read
     finally:
         extend._FONT_SET.reset(token)

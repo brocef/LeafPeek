@@ -233,7 +233,9 @@ def test_a_count_whose_next_digit_the_hand_hides_is_never_read_short(browser):
 
 # Counts whose last digit is a 1, 2, 4 or 7: with the hand over that digit's lower stroke, little or none of its fill shows
 # (a review's sweep over one slot found them read short, 17 as 1, 44 as 4, 554 as 55)
-@pytest.mark.parametrize("browser, texts", [(False, ("11", "14", "17", "41", "42")), (True, ("11", "17", "44", "554"))], ids=["mac", "browser"])
+# One case for each count, so that a run with workers spreads them out.
+@pytest.mark.parametrize("browser, texts", [(b, (t,)) for b, ts in ((False, ("11", "14", "17", "41", "42")), (True, ("11", "17", "44", "554")))
+                                            for t in ts], ids=lambda v: v[0] if isinstance(v, tuple) else ("browser" if v else "mac"))
 def test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot(browser, texts):
     """The open hand at every place, 1 pixel apart, where it overlaps one slot, its shape over the slot given as the reader
     gives it (widened by a pixel in a browser's pictures)."""
