@@ -246,17 +246,26 @@ These post to today's `/send`, which this child does not change, so they come be
   asking, replacing it with the first good answer; keeps the route in the `#` part (`hashchange`, `routeFromHash`,
   `hashFromRoute`). The look's fetching is a small function of its own (`web/local-app/src/look.ts`, taking `fetch` and a
   clock) so it can be tested.
+- `web/local-app/test/inputs.test.ts`: the bundled-module check, as a function over a list of module ids and the input list,
+  refuses an untracked file a tracked one imports (naming it), and takes a file in `node_modules`, one in `web/library/dist/`
+  and a virtual id.
 - `web/local-app/test/look.test.ts`: with a fake `fetch` that fails three times, the third failure gives `readLook({})`; a
   later good answer gives the real look; a first good answer gives it at once.
 - `web/local-app/vite.config.ts`: `build.outDir` `../../leafpeek/host/web/app`, `emptyOutDir: true`, `assetsInlineLimit: 0`,
-  no `publicDir`, `esbuild.jsx: "automatic"`. `/look.css` and `/mark.svg` are left for the server (Vite keeps a root path
+  no `publicDir`, `esbuild.jsx: "automatic"`, and a small plugin that checks what was bundled: in `generateBundle` it takes
+  `this.getModuleIds()`, drops virtual ids (starting with `\0`) and anything after `?`, keeps the files inside the
+  repository, and fails the build (`this.error`), naming each file, when one is not a recorded input. Files under
+  `node_modules` are covered by `package-lock.json`, and files under `web/library/dist/` by `web/library`'s inputs; every
+  other one must be in the input list.
+- `web/local-app/scripts/inputs.mjs`: the one function that lists the inputs (below), used by the plugin and by
+  `record-build.mjs`, so both see the same list. `/look.css` and `/mark.svg` are left for the server (Vite keeps a root path
   it cannot find as it is).
 - `web/local-app/tsconfig.json`.
 - `web/local-app/built-from-rules.json`: input folders `web/library`, `web/local-app`; input files `package.json`,
   `package-lock.json`, `docs/brand/leafpeek-icon-256.png`; folder names left out anywhere `node_modules`; folders left out
   `web/library/dist`, `web/library/look`; file names left out `.DS_Store`, `Thumbs.db`; the text extensions of the parent's
   "Line endings" and `.snap`, `.mts`, `.cts`, `.yml`; the binary extension `.png`.
-- `web/local-app/scripts/record-build.mjs`: lists the inputs with `git ls-files -z` over the rules' input folders and files
+- `web/local-app/scripts/record-build.mjs`: lists the inputs through `inputs.mjs`, with `git ls-files -z` over the rules' input folders and files
   (run from the repository's root), drops what the rules leave out, stops with the file's name when an input's extension is
   in neither list, and writes `leafpeek/host/web/app/built-from.json` as the spec says.
 - `tests/test_built_app.py`: the freshness check as a function over a root folder, which lists the inputs the same way (`git
@@ -295,8 +304,10 @@ Last, because it is what players see. Everything it serves exists and is tested 
   and a type by extension (binary types without `charset`); `/look.json` and `/mark.svg` beside `/look.css`; `/plugins/<name>`
   decodes the name with `urllib.parse.unquote(name, errors="strict")` (a `UnicodeDecodeError` is 404), looks it up in the
   host's plugins (`KeyError` is 404), and answers only when `Host.page(name) != PANEL`; the 500 sentence when
-  `built-from.json` is missing, unreadable or not JSON, and when a listed file cannot be read (`OSError` caught around the
-  read), never an exception out of `do_GET`.
+  `built-from.json` is missing, unreadable, not JSON, or JSON of the wrong shape (anything but an object whose `outputs` is an
+  object of path to text, such as `null` or `{"outputs": null}`, is treated as missing), and when a listed file cannot be read (`OSError` caught around the
+  read), never an exception out of `do_GET`. A rebuild between a browser loading `/` and fetching its hashed files can make
+  that one load fail; a reload fixes it, and nothing is done about it (spec Decision 12).
 - `tests/test_host.py:499-500`: `/` is the built `index.html`; `/plugins/progression_tracker` is 404; `:500`'s three 404s
   stay.
 - `tests/test_web_page.py:169-173`: `/` compared with `leafpeek/host/web/app/index.html`.
@@ -311,8 +322,9 @@ Last, because it is what players see. Everything it serves exists and is tested 
   unknown name; `Host.page()` still gives `PANEL`.
 - C3: the five paths of C3 are 404; a wrong `Host` is 403; a `POST` without `Origin` is 403.
 - C6: the Content-Security-Policy on `/` and an asset, word for word; `index.html` has no inline script, `<style>` or `style=`.
-- C7: with the module's app folder pointed at a copy, the four cases of C7 in order on one running server: `built-from.json`
-  removed (500, `/view` 200), put back (200), not JSON (500), a listed asset deleted (500 for it, `/view` 200).
+- C7: with the module's app folder pointed at a copy, the cases of C7 in order on one running server: `built-from.json`
+  removed (500, `/view` 200), put back (200), not JSON (500), `null` (500, the same sentence), `{"outputs": null}` (500, the
+  same sentence), a listed asset deleted (500 for it, `/view` 200).
 
 **Creates** in `tests/test_ui_parts_host.py` (the one file for C5, beside its `/look.css` test at `:450-464`): C5, `/look.json`
 and `/mark.svg` with their types and `leafpeek.look.text(name)` as UTF-8.

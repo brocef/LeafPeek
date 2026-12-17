@@ -56,7 +56,7 @@ over `web/` and `leafpeek/host/`, `leafpeek/tools/`: Problem 4 is the only one f
    Python freshness test that needs no Node.
 3. `web_page.py` serves the built app, `/look.json` and `/mark.svg`, and a plugin's own page only; `PAGE` goes.
 4. The library's connection takes any 2xx answer from `/send` as "taken" (Problem 4).
-5. Every check of criterion 34 passes for the whole item.
+5. Every check of criterion 27 (the parent's 34) passes for the whole item.
 
 ## Non-goals
 
@@ -78,7 +78,7 @@ New in `web/library/src/pages/`, exported from the entry:
 
 - **`App`**, the shell. It takes a `Connection`, the look (`Look | null`), the route to show, a function to go to another route,
   and an optional `foot` (the sidebar's foot; "On this computer" when none is given). It reads `window` and `document` nowhere,
-  so Next.js can render it (criterion 28) and the server can route its own way.
+  so Next.js can render it (criterion 26) and the server can route its own way.
 - **A view reader** (`src/read/view.ts`) reads the parts of the view the pages need, leniently, as `read` does for a plugin's
   panel: `plugins` (name, title, `on`, `problem`, `own_page`, `shown`, `settings`, and the panel through `read`), `reading`,
   `declarations`, the core's `settings`, `notices` and `areas`. A missing or wrong key gives its empty value; it never throws.
@@ -195,7 +195,9 @@ taken off), except the name part of `/plugins/<name>`:
 - The output list is read from `leafpeek/host/web/app/built-from.json` **on every request** for `/` or for an app file, and
   nothing of it is kept. If it is missing or cannot be read, that request answers 500 with one sentence ("The web app is
   missing from this copy of LeafPeek; reinstall it, or rebuild it with npm run build:app."), and the next request reads it
-  again; `/view`, `/send` and the look still answer. A file the list names that is missing or unreadable on disk answers 500
+  again; `/view`, `/send` and the look still answer. A list that is JSON of the wrong shape (such as `null`, or
+  `{"outputs": null}`; anything but an object whose `outputs` maps paths to text) is treated as missing, with the same 500
+  and sentence, never an unhandled exception. A file the list names that is missing or unreadable on disk answers 500
   with the same sentence, never an unhandled exception (Decision 12).
 - The app's files are sent with the parent's Content-Security-Policy (parent plan, Decision 10), word for word:
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self';
@@ -217,6 +219,11 @@ As the parent's "Building, and keeping the build current" and plan Decision 4 sa
 - **Inputs are files Git tracks.** Both the build's recording (`record-build.mjs`) and the freshness test take the inputs from
   `git ls-files` (the files in Git's index, so a new file counts once it is added) under the parent's input folders and files,
   less the parent's exclusions. An untracked file, such as an editor's scratch file, is never an input (Decision 13).
+- **Every file Vite bundled from the repository is an input.** A tracked file can import an untracked one, which Vite would
+  bundle and the record would leave out. So the build fails, naming the file, if any module Vite bundled from the repository's
+  own files is not among the recorded inputs. Modules under `node_modules` are covered by `package-lock.json`, and modules
+  under `web/library/dist/` by `web/library`'s inputs, from which the build has just made them; every other bundled file
+  must be a recorded input itself.
 - **Every input's kind is known.** The rules list the text extensions (the parent's eleven, and `.snap`, `.mts`, `.cts`,
   `.yml`) and the binary ones (`.png`). An input whose extension is in neither list fails the freshness test and the build,
   naming the file, so a new kind of file is never hashed the wrong way silently.
@@ -238,7 +245,9 @@ counts table rows and their cells together, with every other part, piece and ran
 every-part parts included) holds:
 
 - **panel entries** between 1,470 and 1,500 (`MOST_PANEL`): an unpaged table of two columns adds 3 entries a row (the row and
-  its two cells), about 480 rows;
+  its two cells). The every-part parts already use part of the limit (the paged table's rows and their cells among them), so
+  the table's number of rows is not estimated here: implement counts the whole drawing with `check_panel` and a `Count` and
+  gives the table as many rows as bring the total into the range;
 - **letters** between 19,600 and 20,000 (`MOST_LETTERS`), mostly Hangul, which takes three bytes each in UTF-8, as players'
   names do, so the view's size approaches the worst case the parts item measured (992,352 bytes, `plugins.py:52-55`);
 - **chart points** between 3,920 and 4,000 (`MOST_POINTS`), in one more chart;
@@ -265,7 +274,7 @@ note in `docs/release-notes/upcoming/` named after this item's folder.
 | `tests/test_web_page.py:169-173` | `/` is compared with the built `index.html`, not `web_page.PAGE` |
 | `tests/test_look.py:310` | `("host/web_page.py", ANY)` removed from `ALLOWED` |
 | `web/library/test/connection.test.ts:195-196` | 204 is taken, as 200 is; 300 is not |
-| `web/next-check/app/page.tsx` | also draws the app shell (criterion 28) |
+| `web/next-check/app/page.tsx` | also draws the app shell (criterion 26) |
 | `tests/test_ui_parts_host.py:450-464` | gains criterion 5's `/look.json` and `/mark.svg` beside its `/look.css` (the one file for criterion 5's test) |
 | `tests/test_host.py:224`, `:442`; `tests/test_ui_parts_host.py:465-471`; `tests/test_host_process.py:90-91` | unchanged and passing |
 
@@ -303,7 +312,10 @@ note in `docs/release-notes/upcoming/` named after this item's folder.
     as its script and styles are already loaded. The list is a few kilobytes and is read only when the page loads, never for
     `/view`. Holding one copy of every file from the first read was the other choice; it was not taken because a rebuild would
     then show nothing until a restart, and a missing list at the first request would need its own retry rule anyway. During a
-    rebuild the list is missing (it is written last), and those requests answer 500 until it is back.
+    rebuild the list is missing (it is written last), and those requests answer 500 until it is back. A rebuild between a
+    browser loading `/` and fetching the hashed files that `index.html` names can make that one load fail, since the old
+    files are gone; a reload fixes it. This is accepted: rebuilding while playing is a developer's action, not a player's.
+    JSON of the wrong shape is treated as a missing list, as "Serving" says.
 13. **Inputs come from Git.** A build made in a working folder with an untracked file in `web/local-app/` would otherwise
     record a file that no other checkout has, and the freshness test would fail everywhere else.
 
@@ -328,7 +340,8 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
    `<script>` without `src`, no `<style>` and no `style=`.
 7. With the module's app folder pointed at a copy: with `built-from.json` removed, `/` answers 500 with the sentence in
    "Serving" and `/view` still answers 200; with it put back, the next `/` answers 200 (nothing was kept); with it holding text
-   that is not JSON, `/` answers 500; with a listed asset deleted, that asset answers 500 with the same sentence and the server
+   that is not JSON, `/` answers 500; with it holding `null`, and then `{"outputs": null}`, `/` answers 500 with the same
+   sentence each time; with a listed asset deleted, that asset answers 500 with the same sentence and the server
    still answers `/view`.
 
 **The build**
