@@ -20,6 +20,7 @@ import pytest
 import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
+from test_web_page import refused_before_the_body
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.desktop import Target
 from leafpeek.host.plugins import Drawing
@@ -498,7 +499,10 @@ def test_the_example_web_page(tmp_path):
         until(lambda: buttons(tracker(host)))
         assert b"iframe" in ask("/")[1] and b"postMessage" in ask("/plugins/progression_tracker")[1] and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
         assert [ask(p)[0] for p in ("/plugins/nobody", "/plugins/../../plugin.yaml", "/x")] == [404] * 3
-        assert ask("/send", click)[0] == ask("/send", click, Origin="http://elsewhere.example")[0] == ask("/view", Host="elsewhere.example")[0] == 403
+        page = f"127.0.0.1:{server.server_port}"  # the refused posts send no body: it would race the server's close
+        assert refused_before_the_body(page, "/send", page, None, len(click)) \
+            == refused_before_the_body(page, "/send", page, "http://elsewhere.example", len(click)) \
+            == ask("/view", Host="elsewhere.example")[0] == 403
         assert ask("/send", b"[1", Origin=own)[0] == 400 and buttons(tracker(host)) == ["Start session"]
         assert ask("/send", click, Origin=own)[0] == 204
         until(lambda: buttons(tracker(host)) == ["Pause", "End"])

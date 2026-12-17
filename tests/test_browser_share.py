@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 import pytest
 from test_status_bar import frame_with
+from test_web_page import refused_before_the_body
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
@@ -167,12 +168,10 @@ def test_the_page_has_no_colour_of_its_own():
 
 @pytest.mark.parametrize("change", ["host", "origin", "no_origin", "not_png", "reader_without_header", "options"])
 def test_what_is_not_its_own_is_refused(share, change):
-    if change == "host":
-        status = ask(share, "POST", "/picture", PNG, host="evil.example", Origin=f"http://{share.address}")[0]
-    elif change == "origin":
-        status = ask(share, "POST", "/picture", PNG, Origin="http://evil.example")[0]
-    elif change == "no_origin":
-        status = ask(share, "POST", "/picture", PNG)[0]
+    if change in ("host", "origin", "no_origin"):  # refused before the body is read, so none is sent (it would race the close)
+        status = refused_before_the_body(share.address, "/picture", "evil.example" if change == "host" else share.address,
+                                         {"host": f"http://{share.address}", "origin": "http://evil.example", "no_origin": None}[change],
+                                         len(PNG))
     elif change == "not_png":
         status = post(share, b"GIF89a" + PNG)
     elif change == "reader_without_header":
