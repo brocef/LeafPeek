@@ -77,7 +77,8 @@ and copy the failure into the implement round.
 
 **Changes** `tests/test_host.py`:
 
-- Add `from test_web_page import refused_before_the_body` among the imports from other test modules.
+- Add `from test_web_page import refused_before_the_body` after `from fakes import FakeClock, FakeGame, fake_platform`,
+  the file's import from another test module.
 - In `test_the_example_web_page`, line 501's assertion becomes:
 
   ```python
