@@ -288,6 +288,133 @@ def test_with_a_quick_thread():
     assert result.ret == 0, result.stdout.str()
 
 
+# The same checks with workers (the test speed-up item, spec D2 and acceptance criterion 5). Each inner run below gets `-n 2`
+# through PYTEST_ADDOPTS, so `_inner` stays as it is. Its threads wait on RELEASE, which `pytest_unconfigure` sets after every
+# check has run, instead of a number of seconds.
+
+WITH_RELEASE = """
+import threading
+RELEASE = threading.Event()  # set once every check has run: a thread waiting on it outlives them all
+
+def pytest_unconfigure(config):
+    RELEASE.set()
+"""
+
+
+@pytest.fixture
+def two_workers(monkeypatch):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-n 2")
+
+
+REFUSE_WHEN = """
+import os, threading
+from pathlib import Path
+from leafpeek.frames import keeping
+
+def refuse(when=None):
+    \"\"\"A thread that asks the guard to delete the target's folder once `when` is set (at once with none), and ends.\"\"\"
+    def run():
+        if when is not None:
+            assert when.wait(10), "the test never let the thread go on"
+        recordings = Path(os.environ["GUARD_TARGET"]) / "recordings"
+        try:
+            keeping._change("delete folder", recordings, next(recordings.iterdir()).name)
+        except BaseException:
+            pass  # the thread ends quietly; the guard has noted the refusal
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
+"""
+
+
+def test_in_a_worker_a_thread_s_refusal_fails_its_own_test(pytester, monkeypatch, target, two_workers):
+    result = _inner(pytester, monkeypatch, REFUSE_WHEN + """
+import pytest
+
+@pytest.fixture
+def ended():
+    done = threading.Event()
+    yield done
+    done.set()  # the test's body has ended; the check after it has not run yet
+
+def test_one(ended):
+    refuse(ended)
+
+def test_two():
+    pass
+""")
+    assert result.ret != 0
+    errors = [line for line in result.outlines if line.startswith("ERROR")]
+    assert any("test_inner.py::test_one" in line for line in errors), result.outlines
+    assert not any("test_two" in line for line in errors), result.outlines
+    assert result.parseoutcomes()["passed"] == 2
+    assert target.is_dir()
+
+
+def test_in_a_worker_a_thread_still_running_after_its_test_fails_that_test(pytester, monkeypatch, two_workers):
+    result = _inner(pytester, monkeypatch, """
+import threading, conftest
+
+def test_slow():
+    threading.Thread(target=conftest.RELEASE.wait, name="slow helper").start()
+""", settings=WITH_RELEASE + "\nTEST_THREAD_WAIT = 0.2\nSESSION_THREAD_WAIT = 0.2\n")
+    assert result.ret != 0
+    assert "slow helper" in result.stdout.str() and "was still running" in result.stdout.str()
+
+
+def test_in_a_worker_a_late_refusal_fails_the_run(pytester, monkeypatch, target, two_workers):
+    result = _inner(pytester, monkeypatch, REFUSE_WHEN + """
+import pytest
+
+@pytest.fixture(scope="session")
+def late():
+    yield
+    refuse()
+
+def test_uses_it(late):
+    pass
+""")
+    assert result.ret == 1, result.stdout.str()
+    assert result.parseoutcomes()["passed"] == 1
+    assert "after their tests ended" in result.stdout.str() and str(target) in result.stdout.str()
+    assert target.is_dir()
+
+
+def test_in_a_worker_a_thread_still_running_at_the_end_fails_the_run(pytester, monkeypatch, two_workers):
+    result = _inner(pytester, monkeypatch, """
+import threading, conftest, pytest
+
+@pytest.fixture(scope="session")
+def late():
+    yield
+    threading.Thread(target=conftest.RELEASE.wait, name="late helper").start()
+
+def test_uses_it(late):
+    pass
+""", settings=WITH_RELEASE + "\nSESSION_THREAD_WAIT = 0.2\n")
+    assert result.ret == 1, result.stdout.str()
+    assert "late helper" in result.stdout.str()
+
+
+def test_a_worker_that_crashes_after_its_last_test_fails_the_run(pytester, monkeypatch, two_workers):
+    """Spec D2, detail 2. xdist counts a worker's crash after its last test against that test; the controller also names the
+    worker and the error xdist gives it, and fails the run itself, so that a crash fails the run even where xdist names no
+    test."""
+    result = _inner(pytester, monkeypatch, """
+import os, pytest
+
+@pytest.fixture(scope="session")
+def crash_at_the_end():
+    yield
+    os._exit(3)
+
+def test_uses_it(crash_at_the_end):
+    pass
+""")
+    assert result.ret == 1, result.stdout.str()
+    assert "ended without finishing" in result.stdout.str()
+
+
 @pytest.mark.skipif(os.name == "nt", reason="on Windows conftest chooses a folder outside the home folder instead")
 def test_a_temporary_folder_inside_the_home_folder_ends_the_run(pytester, monkeypatch):
     inside = pytester.path / "tmp"  # pytester's own folder is the inner run's home folder

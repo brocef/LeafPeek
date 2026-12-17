@@ -38,7 +38,9 @@ windows = [
     "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
     "typing-extensions==4.16.0; sys_platform == 'win32'",
 ]
-dev = ["pytest"]
+# pytest-xdist runs the tests in several processes at once, and execnet is the one package it brings in besides pytest. Both
+# are pinned, as the windows extra is, for the review of design section 2; both are used only by the tests.
+dev = ["pytest", "pytest-xdist==3.9.0", "execnet==2.1.2"]
 
 [project.scripts]
 leafpeek = "leafpeek.cli:main"

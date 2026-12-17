@@ -350,18 +350,47 @@ def _nothing_refused(_guard):
 SESSION_THREAD_WAIT = 10  # seconds the threads still running after the last test, together, may take to end
 
 
+def _worker(config) -> bool:
+    """Whether this process is a pytest-xdist worker. Decided by what xdist gives the worker's configuration, never by the
+    PYTEST_XDIST_WORKER variable, which also reaches every program a test starts, inner pytest runs included."""
+    return hasattr(config, "workerinput")
+
+
+FROM_WORKERS: list[str] = []  # in the controller: what the workers found after their last test, as lines to print
+
+
+@pytest.hookimpl(optionalhook=True)  # a hook of pytest-xdist's: unknown, and never called, without it
+def pytest_testnodedown(node, error):
+    """In the controller, as each worker ends: takes what the worker found after its last test (`pytest_sessionfinish` puts it
+    in `workeroutput`, which xdist sends after that hook). A worker that crashed may send nothing; it is noted, so that the run
+    fails even when no test was running in it."""
+    found = getattr(node, "workeroutput", None) or {}
+    FROM_WORKERS.extend(found.get("leafpeek_guard", []))
+    if error is not None:
+        FROM_WORKERS.append(f"the worker {getattr(node, 'gateway', node).id} ended without finishing: {error}")
+
+
 def pytest_sessionfinish(session, exitstatus):
     """After the last test, joins every thread still running, daemon or not, for SESSION_THREAD_WAIT seconds in all. A thread
-    still running then, or a refusal no test has failed for yet (a thread's, after its test ended), fails the whole run."""
+    still running then, or a refusal no test has failed for yet (a thread's, after its test ended), fails the whole run. In a
+    worker, what it finds goes to the controller (`pytest_testnodedown`), which prints it and fails the run: a worker's own
+    output and exit status reach nobody."""
     deadline = time.monotonic() + SESSION_THREAD_WAIT
     running = [t for t in threading.enumerate() if t is not threading.current_thread() and not _dummy(t)]
     for thread in running:
         thread.join(max(0.0, deadline - time.monotonic()))
     still = [t.name for t in running if t.is_alive()]
     late, _reported[0] = REFUSED[_reported[0]:], len(REFUSED)
+    found = []
     if still:
-        print(f"\nthe threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
+        found.append(f"the threads {', '.join(still)} were still running {SESSION_THREAD_WAIT} seconds after the last test")
     if late:
-        print("\nthe guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
-    if (still or late) and session.exitstatus == 0:  # any other status already says the run failed, or why it stopped
+        found.append("the guard refused changes outside the tests' temporary folders after their tests ended: " + "; ".join(late))
+    if _worker(session.config):
+        session.config.workeroutput["leafpeek_guard"] = found
+        return
+    found = FROM_WORKERS + found
+    for line in found:
+        print("\n" + line)
+    if found and session.exitstatus == 0:  # any other status already says the run failed, or why it stopped
         session.exitstatus = 1
