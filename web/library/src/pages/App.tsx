@@ -7,11 +7,13 @@ import type { Look } from "../look/look.js";
 import { LookProvider } from "../look/LookContext.js";
 import { readView } from "../read/view.js";
 import { Banner } from "./Banner.js";
-import { Link, NavigationContext } from "./navigation.js";
+import { Missing } from "./Missing.js";
+import { NavigationContext } from "./navigation.js";
 import { Overview } from "./Overview.js";
 import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
 import { senderOf } from "./send.js";
+import { Settings } from "./Settings.js";
 import { connectionSentence } from "./sentence.js";
 import { Brand, ConnectionLine, Sidebar } from "./Sidebar.js";
 import { useSnapshot } from "./useSnapshot.js";
@@ -27,10 +29,6 @@ export interface AppProps {
   href?: (route: Route) => string;
   /** The sidebar's foot; "On this computer" when none is given. */
   foot?: ReactNode;
-}
-
-export function Missing({ name }: { name: string }) {
-  return <p className="lp-missing">There is no plugin {name}. <Link to={{ page: "overview" }}>Go to the Overview</Link></p>;
 }
 
 export function App({ connection, look, route, go, href = hashFromRoute, foot }: AppProps) {
@@ -59,7 +57,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
     const plugin = view.plugins.find((p) => p.name === route.name);
     page = plugin ? <PluginPage plugin={plugin} send={send} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
-    page = <Missing name={route.owner ?? ""} />;
+    page = <Settings owner={route.owner} view={view} send={send} />;
   } else {
     page = <Overview plugins={view.plugins} areas={view.areas} send={send} />;
   }

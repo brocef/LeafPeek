@@ -1,0 +1,193 @@
+"use client";
+// Settings: the owners (LeafPeek, then each plugin by title) and the form for the one chosen, built from its declarations and
+// its values (the parent spec's "Settings on the page"). A switch and a list send when changed; a field sends on Enter or when
+// it is left, only when its text differs from the value shown and the page's own check takes it. The field then says
+// "Saving…" until the view holds the sent value, "Saved" once it does, the host's reason when it refuses, or "Not saved; see
+// the notices." when the host took it and no view holds it 5 seconds later.
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import type { Json } from "../read/basics.js";
+import type { Declaration, ReadView, ViewPlugin } from "../read/view.js";
+import { allowed, check } from "./allowed.js";
+import { Missing } from "./Missing.js";
+import { Link } from "./navigation.js";
+import { PluginSwitches } from "./PluginPage.js";
+import type { Sender } from "./send.js";
+import { Switch } from "./Switch.js";
+
+export const CORE = "core";
+export const SAVING = "Saving…";
+export const SAVED = "Saved";
+export const NOT_SAVED = "Not saved; see the notices.";
+export const RESTART = "Applies when LeafPeek next starts.";
+/** Milliseconds after the host took a value within which a view should hold it. */
+export const HELD_WITHIN = 5000;
+/** A plugin's settings drawn as its Run and Show on game switches, not a second time. */
+const SWITCHES = ["started", "shown"];
+
+/** "capture_delay" as "Capture delay". */
+export function labelOf(name: string): string {
+  const spaced = name.replaceAll("_", " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function shownText(value: Json): string {
+  if (typeof value === "string") return value;
+  return typeof value === "number" ? String(value) : "";
+}
+
+/** Sending one value and following it until the view holds it. */
+function useSending(current: Json, send: Sender | null) {
+  const [status, setStatus] = useState<string | null>(null);
+  const pending = useRef<{ value: Json; taken: boolean } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(current);
+  latest.current = current;
+  const stop = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  useEffect(() => {
+    const sent = pending.current;
+    if (sent && sent.taken && Object.is(sent.value, current)) {
+      pending.current = null;
+      stop();
+      setStatus(SAVED);
+    }
+  }, [current]);
+
+  const sendValue = async (message: Record<string, unknown>, value: Json) => {
+    if (!send) return;
+    stop();
+    pending.current = { value, taken: false };
+    setStatus(SAVING);
+    const answer = await send(message);
+    if (pending.current?.value !== value) return; // changed again meanwhile
+    if (!answer.taken) {
+      pending.current = null;
+      setStatus(answer.reason);
+      return;
+    }
+    pending.current = { value, taken: true };
+    if (Object.is(value, latest.current)) {
+      pending.current = null;
+      setStatus(SAVED);
+      return;
+    }
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      if (pending.current?.value === value) {
+        pending.current = null;
+        setStatus(NOT_SAVED);
+      }
+    }, HELD_WITHIN);
+  };
+  const clear = () => {
+    stop();
+    pending.current = null;
+    setStatus(null);
+  };
+  return { status, setStatus, sendValue, clear };
+}
+
+function Field({ owner, setting, value, send }: { owner: string; setting: Declaration; value: Json; send: Sender | null }) {
+  const label = labelOf(setting.name);
+  const id = useId();
+  const described = `${id}-about`;
+  const { status, setStatus, sendValue, clear } = useSending(value, send);
+  const message = (next: Json) => ({ type: "setting", owner, name: setting.name, value: next });
+  const [text, setText] = useState(() => shownText(value));
+  const changed = useRef(false); // holds text not yet sent
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focused = input.current !== null && input.current.ownerDocument.activeElement === input.current;
+    if (!focused && !changed.current) setText(shownText(value));
+  }, [value]);
+
+  const submit = () => {
+    if (!changed.current) return;
+    if (text === shownText(value)) {
+      changed.current = false;
+      return;
+    }
+    const found = check(setting, text);
+    if ("problem" in found) {
+      setStatus(found.problem);
+      return;
+    }
+    changed.current = false;
+    void sendValue(message(found.value), found.value);
+  };
+  const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") submit();
+  };
+
+  let control;
+  if (setting.type === "boolean") {
+    control = <Switch label={label} quiet on={value === true} change={send ? (on) => { clear(); void sendValue(message(on), on); } : null} />;
+  } else if (setting.choices !== null) {
+    const choices = setting.choices.includes(shownText(value)) ? setting.choices : [shownText(value), ...setting.choices];
+    control = (
+      <select id={id} className="lp-select" value={shownText(value)} disabled={!send} aria-describedby={described}
+        onChange={(event) => { clear(); void sendValue(message(event.target.value), event.target.value); }}>
+        {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+      </select>
+    );
+  } else {
+    const numeric = setting.type === "integer" || setting.type === "number";
+    control = (
+      <input ref={input} id={id} className={`lp-field${numeric ? " lp-field-number" : ""}`} type="text"
+        inputMode={numeric ? (setting.type === "integer" ? "numeric" : "decimal") : undefined} value={text} disabled={!send}
+        aria-describedby={described} title={numeric ? allowed(setting) : undefined}
+        onChange={(event) => { changed.current = true; clear(); setText(event.target.value); }} onKeyDown={keys} onBlur={submit} />
+    );
+  }
+  return (
+    <div className="lp-setting">
+      {setting.type === "boolean" ? <span className="lp-setting-label" aria-hidden="true">{label}</span>
+        : <label className="lp-setting-label" htmlFor={id}>{label}</label>}
+      <span id={described} className="lp-setting-about">
+        {setting.description}{setting.restart && <> <span className="lp-restart">{RESTART}</span></>}
+      </span>
+      <span className="lp-setting-control">{control}</span>
+      <span className="lp-setting-status" role="status">{status}</span>
+    </div>
+  );
+}
+
+function Form({ owner, declarations, values, plugin, send }: {
+  owner: string; declarations: Declaration[]; values: Record<string, Json>; plugin: ViewPlugin | null; send: Sender | null;
+}) {
+  const shown = plugin ? declarations.filter((d) => !SWITCHES.includes(d.name)) : declarations;
+  return (
+    <div className="lp-form">
+      {plugin && <div className="lp-setting lp-setting-switches"><PluginSwitches plugin={plugin} send={send} /></div>}
+      {shown.map((setting) => (
+        <Field key={setting.name} owner={owner} setting={setting} value={values[setting.name] ?? null} send={send} />
+      ))}
+      {shown.length === 0 && !plugin && <p className="lp-empty">Nothing to change here.</p>}
+    </div>
+  );
+}
+
+export function Settings({ owner = CORE, view, send }: { owner?: string; view: ReadView; send: Sender | null }) {
+  const plugin = owner === CORE ? null : view.plugins.find((p) => p.name === owner) ?? null;
+  const owners = [{ name: CORE, title: "LeafPeek" }, ...view.plugins.map((p) => ({ name: p.name, title: p.title }))];
+  return (
+    <>
+      <header className="lp-page-head"><h1>Settings</h1></header>
+      <div className="lp-settings">
+        <nav className="lp-owners" aria-label="Whose settings">
+          {owners.map((o) => (
+            <Link key={o.name} to={{ page: "settings", owner: o.name }} className={`lp-nav${o.name === owner ? " lp-nav-current" : ""}`}
+              current={o.name === owner}>{o.title}</Link>
+          ))}
+        </nav>
+        {owner !== CORE && plugin === null ? <Missing name={owner} /> : (
+          <Form key={owner} owner={owner} declarations={view.declarations[owner] ?? []}
+            values={plugin ? plugin.settings : view.settings} plugin={plugin} send={send} />
+        )}
+      </div>
+    </>
+  );
+}
