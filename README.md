@@ -43,8 +43,8 @@ evidence for each.
 
 ### Not read yet
 
-- Levels 1 to 9 and levels of 100 or more.
-- The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there either.
+- Levels 1 to 9 and levels of 100 or more. EXP is counted without the level, wherever the game shows the EXP as a number.
+- The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there.
 - Names with a capital I or a lowercase l, which the game draws the same.
 - Equipment stats in most item descriptions on Windows: only a few are read so far.
 

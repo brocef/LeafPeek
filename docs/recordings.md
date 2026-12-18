@@ -294,7 +294,7 @@ Of many similar minutes, keep the best 10 to 30 seconds.
 
 ## A new level digit
 
-When the level shows a digit LeafPeek has no picture of yet, the level cannot be read, and neither can the EXP gained.
+When the level shows a digit LeafPeek has no picture of yet, the level cannot be read. The EXP gained is still counted.
 `leafpeek run` records that moment by itself (a recording named `auto-new-level-digit-…`). To add the digit:
 
 1. Pick a frame of it after the level-up, and label its level (`leafpeek label NAME`), or have it labelled and check the

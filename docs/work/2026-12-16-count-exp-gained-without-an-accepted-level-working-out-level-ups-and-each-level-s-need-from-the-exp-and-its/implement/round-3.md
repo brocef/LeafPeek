@@ -69,3 +69,51 @@ never in a release.
 ## Not done here
 
 - `tcw work advance` and `tcw work comment`, which the orchestrator runs.
+
+## Brought up to main
+
+On 2026-12-18, on the Mac, on branch `exp-round-3-mac`: main at 641ea9cf merged in. No rule of the item changed.
+
+### What conflicted
+
+- `docs/design.md`, the review history: both sides had added entries at the end. All are kept, this item's first.
+- `docs/capabilities/plugins/progression-tracker/tcw-capability.yaml`, the Gaps: this item's sentences replace the one saying that
+  unread levels count no EXP. Main's sentences about the browser's pictures are kept.
+
+### Newer code checked
+
+- **The view's `values`** (`Host._status_bar_values`): it goes by the snapshot, so an unknown level is left out and the EXP is
+  shown as current.
+- **The web page's status bar** (`web/library/src/pages/StatusBar.tsx`): a value left out shows "Not read", and the EXP line does
+  not need the level. Nothing to change.
+- **`engine.state.picture_time`**: compared with each value's `read_at`, which moves with or without a level.
+- **The Debugger and the Development plugin**: main changed nothing there that reads the level or EXP values.
+- **The release**: 0.1.0 is cut, and this item's note is in `docs/release-notes/upcoming/`, where it belongs.
+
+### The same picture sent again
+
+The browser share sends its last picture again while the game stands still, and the engine judges it as a new reading.
+
+- EXP is not counted twice, and a level-up waiting below 0.5% is counted once. Checked with a script.
+- **A picture sent again can confirm a misread.** A held change is confirmed by "a later reading", and the same picture again is
+  one. Main does this too: an EXP, or a level, misread once and sent again is accepted there as well.
+- With the level never read and the name read, it can stop the count. An EXP misread as 300,000 at 20.00% and sent again is
+  accepted without an amount, and the true 100,100 and up are then thrown away. This is the spec's accepted risk of two agreeing
+  misreads, but one misread is enough. On main nothing was counted there at all.
+- Not changed here: the rule covers every held value, not only this item's. It needs an item of its own.
+
+### What changed
+
+- `tests/test_host.py`, two tests: the EXP is shown without a level until the level is read twice; a level that no longer goes with
+  the EXP is not shown. Both fail on main's code, and with the snapshot's rule for unknown values taken out.
+- `docs/displays.md` and the docstring of `_status_bar_values`: `level` can be missing while the EXP is there.
+- `README.md` and `docs/recordings.md`: they still said that EXP is not counted while the level is not read.
+- The release note: it promised EXP at levels 100 and up. The game is expected to show only a percentage from about level 57, which
+  is not read, so the note now says that. It also tells plugin authors about the view's `values`.
+
+No file under `web/` and no npm file changed, so `npm test` and `npm run build:app` were not needed.
+
+### Checks
+
+On the Mac, on the merged code with these changes: the full suite 4946 passed, 115 skipped, 0 failed, in 958 s. `leafpeek
+check-rules leafpeek/` exit 0. `tcw validate`: 0 errors, 0 warnings, 0 unresolved.
