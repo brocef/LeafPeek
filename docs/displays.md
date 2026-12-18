@@ -213,9 +213,69 @@ read. Pictures older than 5 seconds are never given out.
 `browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
 writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. Its page is
 `leafpeek/host/web_page.py`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
-computer: only it can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
+computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
 `browser-app` also open at http://localhost:<port>; readers keep 127.0.0.1. A program of your own can read the
-share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again.
+share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again; given a
+`tell` function, it also says why it cannot read the share, as `browser-app` does.
+
+When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and
+prints it again only when the reason changes; once it reads again, it says "it answers again." The reasons:
+
+- **nothing answers on that port**: the share is not running there (or, on another computer, its `--network` does not name
+  this one);
+- **the share closed the connection without answering**: the share was stopped, or it does not let this computer in;
+- **it refused this reader (403)**: `--share` gave a name, where the number address the share printed is needed;
+- **no answer in 4 seconds**: a wrong address, or a firewall on the share's computer;
+- **this computer finds no way to that address**: a wrong address, another network, or on a Mac the Local Network permission;
+- **the name could not be found**: `--share` named a computer by a name the network does not know.
+
+### From another computer on the home network
+
+The game and the browser can be on one computer while LeafPeek and its plugins run on another, on the same home network. For
+example, the game and Chrome on a Windows PC at 192.168.1.10, and LeafPeek on a Mac at 192.168.1.20:
+
+```bash
+leafpeek browser-share --network 192.168.1.20                # on Windows: the Mac's address
+leafpeek browser-app --share 192.168.1.10:8772 --network     # on the Mac: Windows' address, as the share printed it
+```
+
+Then Chrome on Windows can open the plugins' page at http://192.168.1.20:8770, the address `browser-app` prints. Both options
+last for that run only; without them, nothing listens beyond this computer.
+
+**Who can connect.** Only the computers named. `browser-share --network` takes the number address of each computer that
+will read the share (one or more, after one `--network` or each after its own). `browser-app --network` lets in the
+computer its `--share` names, and any address given after `--network`. Any other computer's connection is closed at once,
+with no answer. An address must be an IPv4 number address on a home network: 10.x.x.x, 172.16.x.x to 172.31.x.x,
+192.168.x.x, or 169.254.x.x (two computers joined by one cable). Anything else (a name such as `pc.local`, this computer's
+own 127.0.0.1, or an address on the internet) stops the command with one line saying why. `--share` takes the number
+address too: the share refuses a reader that names it by a name (403).
+
+**What they can do.** A computer named to the share can only read its pictures, as a reader does: the share's page stays
+at http://127.0.0.1:8772/ on the game's computer, and only that computer can open it or send it pictures. A computer named
+to `browser-app` gets the whole plugins' page: it can turn plugins on or off and change their settings. There is **no
+password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
+network. Each command prints who it lets in.
+
+**Finding a computer's address.** On a Mac: System Settings, Wi-Fi (or Network), Details beside the connected network,
+TCP/IP, "IP address"; or `ipconfig getifaddr en0` in Terminal for Wi-Fi on most Macs. On Windows: Settings, Network &
+internet, the Wi-Fi or Ethernet connection's properties, "IPv4 address"; or `ipconfig` in a terminal. `browser-app
+--network` can also be started first on the reading computer: it prints that computer's address, and says it cannot read
+the share yet until the share starts. If the router later gives the reading computer another address, the share no longer
+lets it in (`browser-app` says so) and must be started again with the new address; most routers can be told to keep one
+address for a computer.
+
+**Firewalls and permissions.** The first time a command runs with `--network`, the system may ask:
+
+- On Windows, Windows Defender Firewall asks whether Python may communicate on private networks: choose "Allow", with
+  private networks ticked. A refusal is undone under "Allow an app through Windows Firewall". A network Windows calls
+  "Public" stays closed whatever is allowed: see and change it in Settings, Network & internet, the Wi-Fi or Ethernet
+  connection's properties, "Network profile type", which should be "Private network" at home.
+- On a Mac with its firewall on (System Settings, Network, Firewall), macOS asks whether Python may accept incoming
+  connections: allow it.
+- On a Mac, reaching another computer on the local network may need the Local Network permission for the app the command
+  runs in (Terminal or another), under System Settings, Privacy & Security, Local Network.
+
+What each dialog shows has not been checked on these systems yet (`docs/compatibility.md`).
 
 ## Checking a browser's pictures
 

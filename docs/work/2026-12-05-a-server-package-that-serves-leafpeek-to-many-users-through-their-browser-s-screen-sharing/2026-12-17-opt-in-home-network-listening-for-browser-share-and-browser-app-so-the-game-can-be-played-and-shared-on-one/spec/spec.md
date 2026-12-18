@@ -1,7 +1,8 @@
 # Spec: `--network` on browser-share and browser-app, for a game shared on one computer and read on another
 
 Revised after plan review round 1 (comment 20261218T012956Z). The biggest change: who may connect is a list of addresses
-the user types (D3), not every private address. That narrows the request's "any device on the network": only the
+the user types (D3), not every private address. Corrected during implement round 1, as plan review round 2 asked (comment
+20261218T014258Z, instructions 2 and 4): D3's repeated option, and D9's lines. That narrows the request's "any device on the network": only the
 computers the user names can connect, which is what `docs/design.md`'s rule on where pictures may go asks for.
 
 ## Capability changes
@@ -96,17 +97,18 @@ need a second socket for 127.0.0.1, and that address can change while a share ru
     each computer to let in, such as 192.168.1.30 (10.x.x.x, 172.16.x.x to 172.31.x.x, 192.168.x.x or 169.254.x.x)."
   - "browser-app cannot start: --network lets in the computer that --share names, but pc.local is not a number address
     on a home network. Give --share the number address that browser-share printed, or name the computers to let in:
-    --network 192.168.1.10." For the default share the middle says "but 127.0.0.1 is this computer".
+    --network 192.168.1.10." For the default share the middle says "but 127.0.0.1 is this computer", and for any other
+    loopback address or `localhost` likewise.
 - **Why a list.** It keeps design.md's rule as written; it keeps out every other device on the network, and the peers of
   a work VPN (which may hand out `10.x` addresses) or of Docker, Parallels or VMware networks (`172.x`, `192.168.x`),
   all of which `0.0.0.0` also listens on. The cost: one address typed on the share's computer, and a restart of the share
   if the router gives the reader another address (Risks).
-- **Why `nargs` and not a repeated option.** `--network 192.168.1.30 192.168.1.31` is one option with its addresses
-  after it, and `argparse`'s `nargs="+"` itself refuses `browser-share --network` with no address. Neither command has a
-  positional argument, so the list cannot swallow one, and the next option (`--port`) ends it. A repeated option
-  (`--network A --network B`) is longer to type, and `browser-app`'s form, where the address is optional, would need
-  `nargs="?"` with `action="append"`, which reads oddly in `--help`. So: `nargs="+"` on browser-share, and `nargs="*"`
-  with default `None` on browser-app (`--network` alone gives `[]`, its absence `None`).
+- **Both forms of the option.** `--network 192.168.1.30 192.168.1.31` is one option with its addresses after it, and
+  `argparse`'s `nargs="+"` itself refuses `browser-share --network` with no address. Neither command has a positional
+  argument, so the list cannot swallow one, and the next option (`--port`) ends it. With `action="extend"` a repeated
+  option (`--network A --network B`) adds to the same list rather than silently keeping only the last address (plan review
+  round 2, instruction 4). So: `nargs="+"` with `action="extend"` on browser-share, and `nargs="*"` with `action="extend"`
+  and default `None` on browser-app (`--network` alone gives `[]`, its absence `None`).
 
 **D4. Which `Host` is accepted: unchanged from the first version of this spec.** A request is the server's own when its
 `Host` is `<name>:<port>` with the server's own port, and the name is `127.0.0.1` or `localhost` (as today), or, only
@@ -151,6 +153,10 @@ plain-HTTP network address.
 With several addresses, they are joined with ", " and "that computer" becomes "those computers". The list is printed in
 the order given, the share host first for browser-app, each address once.
 
+When no address is found (below), browser-share says "There, run: leafpeek browser-app --share ADDRESS:8772 --network,
+with this computer's network address (not found: see docs/displays.md) as ADDRESS.", and browser-app says "at this
+computer's network address (not found: see docs/displays.md) on port 8770,".
+
 `192.168.1.20` above is this computer's private IPv4 address, found as well as can be done without asking anything
 outside the computer: a UDP socket "connected" to a reserved documentation address (`192.0.2.1`) gets the address the
 system would send from; no packet is sent. It is printed only if D3 would accept it as an address. When none is found,
@@ -190,15 +196,18 @@ share at <address>: ":
 |---|---|
 | The share answered 403 | "it refused this reader (403). Give --share the number address that browser-share printed, not a name." |
 | It answered another status | "it answered <status>." |
-| Connection refused | "nothing answers on that port. Is leafpeek browser-share running there, with --network naming this computer?" |
-| Closed or reset with no answer | "the share closed the connection without answering: it does not let this computer in. Start it with --network and this computer's address." |
-| No answer in time | "no answer in <seconds> seconds. The address may be wrong, or that computer's firewall keeps the connection out (on Windows the network must be Private and Python allowed; docs/displays.md)." |
+| Connection refused | "nothing answers on that port. Is leafpeek browser-share running there, with --network naming this computer?"; when the share's host is this computer (a loopback address or `localhost`), "nothing answers on that port. Is leafpeek browser-share running?" |
+| Closed or reset with no answer | "the share closed the connection without answering: it was stopped, or it does not let this computer in (start it with --network and this computer's address)."; when the share's host is this computer, "the share closed the connection without answering: it was stopped." |
+| No answer in time | "no answer in <seconds> seconds. The address may be wrong, or that computer's firewall keeps the connection out (on Windows the network must be Private and Python allowed; docs/displays.md)." The seconds are whole ("4 seconds"). |
 | No route (host or network unreachable) | "this computer finds no way to that address. It may be wrong or on another network; on a Mac, allow Local Network for the terminal (docs/displays.md)." |
 | A name not found | "the name could not be found. Give the number address that browser-share printed." |
 | Anything else | "<the error's own text>." |
 
 This is not tied to `--network`: `browser-app` started before `browser-share` on one computer now says "nothing answers
-on that port" once, which is a change players see (release note). Whether macOS's Local Network refusal shows as "no
+on that port" once, which is a change players see (release note). A share that is stopped cuts off the question waiting
+for a picture, so stopping and starting it again usually shows three lines in turn: "closed …", "nothing answers …" while
+it is down, then "it answers again" (or "closed …" again, if the new share does not let this computer in). The "closed"
+line names both causes because a reader cannot tell them apart (plan review round 2, instruction 2). Whether macOS's Local Network refusal shows as "no
 route" is an assumption until the owner's test.
 
 ## Goals

@@ -120,7 +120,12 @@ service on its own. The LeafPeek server is a separate program that an operator r
 provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
 game above apply to it unchanged, and its code that takes pictures in the browser is reviewed like the platform
 layer. By default everything listens only on the same computer
-(`127.0.0.1`). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
+(`127.0.0.1`). `leafpeek browser-share --network ADDRESS ...` and `leafpeek browser-app --network [ADDRESS ...]` also
+listen on the home network, for that run only, and let in only the home-network addresses the user typed (for
+`browser-app`, also the computer its `--share` names, which the user typed too); every other computer's connection is
+closed before anything of it is read, and the share's page, and the pictures sent to it, are still taken from the same
+computer only. That is how "addresses that the user … has configured" holds for them (decided 2026-12-17, the home-network
+item). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
 
 **Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
 (start, stop, which areas to send, how often); it has no command that could send input to the game or read
@@ -2532,3 +2537,9 @@ own spec review:
   drawing's limits, 955,207 bytes, took a median of 11 to 19 ms to read and draw again in headless Chromium on an Apple M5 Max
   (28 to 62 ms in jsdom), so the longer wait is a margin for slower computers, not a measured need. A usual view is a few
   kilobytes, so players see no change.
+
+**The home-network item, plan review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial spec review:
+
+- Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
+  where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
+  gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.

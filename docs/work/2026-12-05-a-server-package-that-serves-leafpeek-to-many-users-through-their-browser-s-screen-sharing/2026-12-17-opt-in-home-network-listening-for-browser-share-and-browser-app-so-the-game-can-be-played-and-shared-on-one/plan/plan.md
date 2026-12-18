@@ -1,10 +1,13 @@
 # Plan: `--network` on browser-share and browser-app
 
 Follows the spec's decisions D1 to D9, as revised after plan review round 1. Each step leaves `.venv/bin/pytest` passing.
+Corrected during implement round 1 for plan review round 2's build instructions (comment 20261218T014258Z): `addresses`
+became two methods, `peer` and `arrived_at` (instruction 1); both options use `action="extend"` (instruction 4); the
+commands' tests use a stop stand-in that stops at once (instruction 7); browser-app's `tell` is one write (instruction 8).
 
-"Network peer" in a test means: a server bound to 127.0.0.1 whose `addresses` (step 1) is replaced, for that one server,
-by `lambda connection, client: ("192.168.1.30", "192.168.1.20")`. "Listed" means the server's `peers` holds
-`192.168.1.30`.
+"Network peer" in a test means: a server bound to 127.0.0.1 whose `peer` and `arrived_at` (step 1) are replaced, for that
+one server, by `lambda client_address: "192.168.1.30"` and `lambda connection: "192.168.1.20"` (`as_peer` in
+`tests/test_web_page.py`). "Listed" means the server's `peers` holds `192.168.1.30`.
 
 ## How the tests avoid the network
 
@@ -21,9 +24,11 @@ by `lambda connection, client: ("192.168.1.30", "192.168.1.20")`. "Listed" means
   which reads until the server closes and returns what came: `b""`. Both an orderly close and a reset count, so it holds
   on Windows too.
 - **No fixed sleeps.** Every request is answered before the call returns, as in today's tests. A test that runs `_run`
-  stops it through a stand-in for `platform.stop_requests()` whose `handle` calls the stop function at once, so the
-  command's waiting loop never runs. D9's test waits on a `threading.Event` set by its stand-in, with a time limit only as
-  a failing safety net, and sets `SharedInput.retry` (step 3) to 0.
+  to the end stops it through a stand-in for `platform.stop_requests()` whose `handle` calls the stop function at once
+  (`_StopsAtOnce`; the older `_Stops` does not), so the command's waiting loop never runs. D9's test waits on a
+  `threading.Event` that its stand-in for `latest` sets on the call after its list is used up, and that call then blocks
+  until the input is closed, so the reader neither spins nor is read too early; a time limit is only a failing safety net,
+  and `SharedInput.retry` (step 3) is set to 0.
 
 ## Step 1. The rules, in `leafpeek/host/quiet_server.py`
 
@@ -53,18 +58,20 @@ Changes `leafpeek/host/quiet_server.py` and `tests/test_quiet_server.py`.
   is sent.
 - **`QuietServer`.**
   - A class attribute `peers: tuple[str, ...] = ()`.
-  - `addresses(self, connection, client_address) -> tuple[str, str]`, returning `(client_address[0],
-    connection.getsockname()[0])`: the peer and the address the connection arrived at. Tests replace it.
+  - `peer(self, client_address) -> str`, returning `client_address[0]`, and `arrived_at(self, connection) -> str`,
+    returning `connection.getsockname()[0]`: the peer and the address the connection arrived at. Tests replace them.
   - `verify_request(self, request, client_address) -> bool`: `this_computer(peer) or peer in self.peers`, with the
-    peer from `self.addresses(request, client_address)`. A comment cites spec D3: the standard library closes the
-    connection when this returns False, before reading anything.
-  - `names(self, handler) -> tuple[bool, tuple[str, ...]]`: `(this_computer(peer), (arrived_at,) if self.peers else ())`,
-    from `self.addresses(handler.connection, handler.client_address)`. Every handler that uses the network rules calls it
-    first.
+    peer from `self.peer(client_address)`, and nothing else asked of the system. Any exception gives False: the standard
+    library calls it outside its own error handling, where an exception would stop the server (review round 2,
+    instruction 1). A comment cites spec D3: the standard library closes the connection when this returns False, before
+    reading anything.
+  - `names(self, handler) -> tuple[bool, tuple[str, ...]]`: `(this_computer(peer), (arrived_at,) if self.peers else ())`.
+    `arrived_at` is asked only when `peers` is not empty, and an `OSError` from it gives no extra name. Every handler that
+    uses the network rules calls it first.
   - The class docstring gains a fourth point: who may connect (spec D3).
 - **`bound(port: int, handler, peers: tuple[str, ...] = ()) -> QuietServer`.** Binds `(EVERYWHERE if peers else HERE,
-  port)`, reading the module's `EVERYWHERE` at the call, and sets `server.peers = peers` before returning. Raises
-  `OSError` as the constructor does.
+  port)`, reading the module's `EVERYWHERE` and `HERE` at the call, and sets `server.peers = peers` before returning.
+  Raises `OSError` as the constructor does.
 
 Tests (given strings, and small servers):
 
@@ -75,6 +82,8 @@ Tests (given strings, and small servers):
 - `network_address` returning None when `socket.socket` is replaced by one whose `connect` raises `OSError`, and None
   when `getsockname` gives `8.8.8.8` or `100.64.0.1`.
 - `who` with one and two addresses.
+- The bind (instruction 5): with `HERE` patched to `192.0.2.1`, which no computer has, and `EVERYWHERE` to `127.0.0.1`,
+  `bound` with a list binds and without one raises `OSError`; criterion 1's tests do not patch `EVERYWHERE`.
 - Criterion 4 on a bare `QuietServer` from `bound` (with `EVERYWHERE` patched) and a handler that answers 200 and
   counts its calls: with `192.168.1.30` listed, a network peer gets 200; with `addresses` giving `192.168.1.31`,
   `203.0.113.5` or `100.64.0.1` as the peer, GET, POST, HEAD and OPTIONS each give `closed_without_answer(...) == b""`,
@@ -144,14 +153,14 @@ Done when: `tests/test_browser_share.py` passes.
 
 Changes `leafpeek/tools/browser_app.py` and `tests/test_browser_share.py`.
 
-- **`_arguments`**: `--network`, `nargs="*"`, `default=None`, `metavar="ADDRESS"`, help "also let these computers on the
-  home network open the plugins' page, with no password; the computer --share names is let in without being named
-  (docs/displays.md)".
+- **`_arguments`**: `--network`, `nargs="*"`, `action="extend"`, `default=None`, `metavar="ADDRESS"`, help "also let these
+  computers on the home network open the plugins' page, with no password; the computer --share names is let in without
+  being named (docs/displays.md)".
 - **`host_for(data_folder, leafpeek_folder, share, tell=None)`** passes `tell` to `SharedInput`.
 - **`_run`**: after the port range check, when `args.network is not None`, `peers = quiet_server.network_list(
   args.network, "browser-app cannot start", share=args.share)`; a `ValueError` prints its text on standard error and
-  returns 1. Else `peers = ()`. Then `web_page.listen(args.port, peers)`, and `host_for(..., tell=lambda line:
-  print(line, flush=True))`.
+  returns 1. Else `peers = ()`. Then `web_page.listen(args.port, peers)`, and `host_for(..., tell)`, where the module's
+  `tell(line)` writes the line and its line ending in one `sys.stdout.write`, then flushes (instruction 8).
 - The two existing tests that build `argparse.Namespace(port=..., share=...)` for `browser_app._run`
   (`tests/test_browser_share.py:431`, `:448`) add `network=None`.
 
@@ -177,8 +186,8 @@ network feed or open the share, so it comes after the rules and their tests exis
   `GET /latest` is 403, and so is every POST, before the body is read. `/latest` keeps its reader-header check after the
   `Host` check. The module docstring ("Everything stays on this computer", `browser_share.py:6`) and the `Share`
   docstring say what changes with `--network`.
-- **`_arguments`**: `--network`, `nargs="+"`, `default=None`, `metavar="ADDRESS"`, help "also let these computers on the
-  home network read the game's pictures, with no password (docs/displays.md)".
+- **`_arguments`**: `--network`, `nargs="+"`, `action="extend"`, `default=None`, `metavar="ADDRESS"`, help "also let these
+  computers on the home network read the game's pictures, with no password (docs/displays.md)".
 - **`_run`**: after the port range check, when `args.network is not None`, `peers = quiet_server.network_list(
   args.network, "browser-share cannot start")`, a `ValueError` printed on standard error with return 1; then
   `Share(args.port, peers=peers)`; after today's two lines, spec D7's browser-share line when `peers` is not empty.

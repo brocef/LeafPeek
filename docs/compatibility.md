@@ -170,7 +170,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 
 ## A browser's screen sharing (a way pictures arrive, not a system)
 
-The game runs on a Mac or a Windows PC, and a browser on that computer shares the game's window with LeafPeek.
+The game runs on a Mac or a Windows PC, and a browser on that computer shares the game's window with LeafPeek. LeafPeek's
+readers run on the same computer, or with `--network` on another computer on the home network
+([displays.md][displays], "From another computer on the home network").
 
 ### Browsers
 
@@ -178,6 +180,7 @@ The game runs on a Mac or a Windows PC, and a browser on that computer shares th
 |---|---|---|---|---|
 | Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
 | Chrome | Windows | Untested | Read with the Mac's letters unless the `font_set` setting says `windows`. | [double-size request][b-double], [pushed frames][cap-push] |
+| Chrome | Windows, read from a Mac on the home network (`--network`) | Untested | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. Waits for the owner's two-computer test. | [home network][cap-home] |
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
 | Firefox | Windows | Untested | Not tried. | |
@@ -258,6 +261,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-web-page]: ../tests/test_web_page.py
 [cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
 [cap-share]: capabilities/tools/browser-share/tcw-capability.yaml
+[cap-home]: capabilities/tools/browser-share/home-network/tcw-capability.yaml
 [cap-bar]: capabilities/reading/status-bar/tcw-capability.yaml
 [cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml
 [cap-shops]: capabilities/reading/shops/tcw-capability.yaml
