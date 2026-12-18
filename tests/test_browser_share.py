@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 import pytest
 from test_status_bar import frame_with
-from test_web_page import MIXED, REFUSED_NAMES, closed_without_answer, named, refused_before_the_body, short_post
+from test_web_page import MIXED, REFUSED_NAMES, as_peer, closed_without_answer, named, refused_before_the_body, short_post
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
@@ -395,7 +395,7 @@ def test_a_port_out_of_range_is_one_line_and_starts_nothing(started, capsys, por
     """The port-checks item, criteria 1 and 3."""
     import argparse
 
-    assert browser_share._run(argparse.Namespace(port=port)) == 1
+    assert browser_share._run(argparse.Namespace(port=port, network=None)) == 1
     printed = capsys.readouterr()
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
@@ -410,7 +410,7 @@ def test_a_port_in_use_is_one_line_and_starts_nothing(started, capsys):
         other.bind(("127.0.0.1", 0))
         other.listen()
         port = other.getsockname()[1]
-        assert browser_share._run(argparse.Namespace(port=port)) == 1
+        assert browser_share._run(argparse.Namespace(port=port, network=None)) == 1
     printed = capsys.readouterr()
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
@@ -713,3 +713,154 @@ def test_the_app_tells_a_reason_in_one_write(monkeypatch):
     monkeypatch.setattr(browser_app.sys, "stdout", Out())
     browser_app.tell("Reading the share at 192.168.1.10:8772: it answers again.")
     assert calls == [("write", "Reading the share at 192.168.1.10:8772: it answers again.\n"), "flush"]
+
+
+# The home-network item: `browser-share --network` (its spec, D3, D5 and D7; criteria 1 to 6 and 9). No test binds 0.0.0.0: the share
+# with a list is bound to 127.0.0.1 and told that each connection comes from another computer.
+
+LISTED, ARRIVED_AT = "192.168.1.30", "192.168.1.20"
+
+
+@pytest.fixture
+def listed_share(monkeypatch):
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setattr(browser_share, "WAIT", 0.1)  # how long `latest` waits for a picture before its 204 is not what is tested
+    one = Share(port=0, peers=(LISTED,))
+    one.start()
+    yield one
+    one.stop()
+
+
+def test_without_a_list_the_share_is_on_this_computer_only_and_closes_a_network_peer(share):
+    """Criterion 1. EVERYWHERE is not changed here: the address is the one the share really binds."""
+    assert share.server.server_address[0] == "127.0.0.1" and share.server.peers == ()
+    post(share, PNG)
+    port = share.server.server_port
+    as_peer(share.server, LISTED)
+    for request in (f"GET /latest?after=0 HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nX-LeafPeek: reader\r\n\r\n",
+                    f"GET / HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\n\r\n",
+                    f"POST /picture HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\nContent-Length: 8\r\n\r\n"
+                    "\x89PNG\r\n\x1a\n"):
+        assert closed_without_answer(port, request.encode("latin-1")) == b""
+
+
+def test_a_listed_computer_reads_the_latest_picture(listed_share):
+    """Criterion 5."""
+    assert post(listed_share, PNG) == 204
+    port = listed_share.server.server_port
+    as_peer(listed_share.server, LISTED)
+    status, headers, body = latest(listed_share, host=f"{ARRIVED_AT}:{port}")
+    assert status == 200 and headers["X-Number"] == "1" and body == PNG
+    assert ask(listed_share, "GET", "/latest?after=0", host=f"{ARRIVED_AT}:{port}")[0] == 403  # without the reader header
+    for host in (f"192.168.1.99:{port}", f"evil.example:{port}", f"0.0.0.0:{port}"):
+        assert latest(listed_share, host=host)[0] == 403
+
+
+def test_a_listed_computer_cannot_open_the_page_or_send_a_picture(listed_share):
+    """Criterion 6: the page, the look, any other path and every POST stay with this computer, whatever Host and Origin say."""
+    port = listed_share.server.server_port
+    as_peer(listed_share.server, LISTED)
+    for host in (f"{ARRIVED_AT}:{port}", f"127.0.0.1:{port}"):
+        for path in ("/", "/look.css", "/elsewhere"):
+            assert ask(listed_share, "GET", path, host=host)[0] == 403
+        assert refused_before_the_body(listed_share.address, "/picture", host, f"http://{host}", len(PNG)) == 403
+    as_peer(listed_share.server, "127.0.0.1")
+    assert latest(listed_share)[0] == 204  # nothing was taken
+    assert ask(listed_share, "GET", "/")[0] == 200 and ask(listed_share, "GET", "/look.css")[0] == 200
+    assert post(listed_share, PNG) == 204 and latest(listed_share)[0] == 200  # this computer still shares as before
+
+
+@pytest.mark.parametrize("peer", ["203.0.113.5", "192.168.1.31"])
+@pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
+def test_a_computer_not_listed_is_closed_without_an_answer(listed_share, peer, method):
+    """Criterion 4 for the share."""
+    post(listed_share, PNG)
+    port = listed_share.server.server_port
+    as_peer(listed_share.server, peer)
+    path = "/picture" if method == "POST" else "/latest?after=0"
+    request = (f"{method} {path} HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\nX-LeafPeek: reader\r\n"
+               "Content-Length: 8\r\n\r\n\x89PNG\r\n\x1a\n")
+    assert closed_without_answer(port, request.encode("latin-1")) == b""
+    assert listed_share.arrived == 1
+
+
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused_with_a_list(listed_share, name):
+    """The localhost item's names, on a share with a list, from this computer."""
+    name = named(name, listed_share.server.server_port)
+    assert ask(listed_share, "GET", "/", host=name)[0] == 403
+    assert refused_before_the_body(listed_share.address, "/picture", name, f"http://{name}", len(PNG)) == 403
+    assert latest(listed_share)[0] == 204
+
+
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused_with_a_list(listed_share, host, origin):
+    port = listed_share.server.server_port
+    assert refused_before_the_body(listed_share.address, "/picture", named(host, port), named(origin, port), len(PNG)) == 403
+    assert latest(listed_share)[0] == 204
+
+
+def test_the_share_s_network_option():
+    """Criterion 2, and build instruction 4."""
+    assert parsed([], browser_share).network is None
+    with pytest.raises(SystemExit) as refused:
+        parsed(["--network"], browser_share)
+    assert refused.value.code == 2
+    assert parsed(["--network", "192.168.1.30", "192.168.1.31"], browser_share).network == ["192.168.1.30", "192.168.1.31"]
+    assert parsed(["--network", "192.168.1.30", "--network", "192.168.1.31"], browser_share).network == ["192.168.1.30", "192.168.1.31"]
+    assert parsed(["--network", "192.168.1.30", "--port", "9000"], browser_share).network == ["192.168.1.30"]
+
+
+@pytest.fixture
+def share_made(monkeypatch, started):
+    """`Share` replaced by a stand-in that records what it was asked and then fails as a port in use does."""
+    asked = []
+
+    def made(port, peers=()):
+        asked.append((port, peers))
+        raise OSError(48, "Address already in use")
+
+    monkeypatch.setattr(browser_share, "Share", made)
+    return asked
+
+
+@pytest.mark.parametrize("network, peers", [(None, ()), (["192.168.1.30", "192.168.1.31"], ("192.168.1.30", "192.168.1.31"))])
+def test_the_share_asks_for_its_list(share_made, network, peers):
+    """Criterion 2: the list the share's server is asked for (which binds 0.0.0.0 when it is not empty, test_quiet_server)."""
+    assert browser_share._run(argparse.Namespace(port=8772, network=network)) == 1
+    assert share_made == [(8772, peers)]
+
+
+@pytest.mark.parametrize("given", [["8.8.8.8"], ["192.168.1.30", "127.0.0.1"], ["pc.local"], [""]])
+def test_the_share_with_an_address_it_cannot_let_in_is_one_line_and_starts_nothing(share_made, started, capsys, given):
+    """Criterion 3."""
+    assert browser_share._run(argparse.Namespace(port=8772, network=given)) == 1
+    printed = capsys.readouterr()
+    wrong = next(text for text in given if quiet_server.home_address(text) is None)
+    assert printed.err == f"browser-share cannot start: --network {wrong or repr('')} {quiet_server.NOT_AN_ADDRESS}\n"
+    assert printed.out == "" and share_made == [] and not started
+
+
+@pytest.mark.parametrize("network, found, line", [
+    (["192.168.1.30"], "192.168.1.20", "Also on the home network, with no password, for 192.168.1.30 only: any program on that computer "
+     "can read the game's pictures. There, run: leafpeek browser-app --share 192.168.1.20:{port} --network. The share page still opens "
+     "only at http://127.0.0.1:{port}/ on this computer."),
+    (["192.168.1.30", "192.168.1.31"], "192.168.1.20", "Also on the home network, with no password, for 192.168.1.30, 192.168.1.31 "
+     "only: any program on those computers can read the game's pictures. There, run: leafpeek browser-app --share "
+     "192.168.1.20:{port} --network. The share page still opens only at http://127.0.0.1:{port}/ on this computer."),
+    (["192.168.1.30"], None, "Also on the home network, with no password, for 192.168.1.30 only: any program on that computer can "
+     "read the game's pictures. There, run: leafpeek browser-app --share ADDRESS:{port} --network, with this computer's network "
+     "address (not found: see docs/displays.md) as ADDRESS. The share page still opens only at http://127.0.0.1:{port}/ on this computer."),
+    (None, "192.168.1.20", None),
+])
+def test_the_share_says_who_else_it_is_for(monkeypatch, started, capsys, network, found, line):
+    """Criterion 9 through `_run`."""
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setattr(quiet_server, "network_address", lambda: found)
+    monkeypatch.setattr(browser_share.platform, "stop_requests", _StopsAtOnce)
+    assert browser_share._run(argparse.Namespace(port=0, network=network)) == 0
+    lines = capsys.readouterr().out.splitlines()
+    port = lines[0].split("http://127.0.0.1:", 1)[1].split("/", 1)[0]
+    assert lines[1] == "Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing."
+    assert lines[2:] == ([] if line is None else [line.format(port=port)])
+    assert "home network" not in "".join(lines[:2])

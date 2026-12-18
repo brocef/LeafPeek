@@ -3,7 +3,9 @@
 Chrome keeps a shared window only while the page that asked for it stays open. This program serves that page and holds the latest
 picture it sent, and nothing else: it reads nothing, so changing LeafPeek never needs it restarted. Readers (`leafpeek browser-check
 --shared`, `leafpeek browser-app`, or `SharedInput` in a program of your own) ask it for pictures and can be stopped and started
-as often as needed, while the game stays shared. Everything stays on this computer, and the pictures only in memory.
+as often as needed, while the game stays shared. Everything stays on this computer, and the pictures only in memory, unless
+`--network` names other computers of the home network: those may then read the pictures too, and nothing else (docs/displays.md,
+"From another computer on the home network"). The page and the pictures it sends are still taken from this computer only.
 """
 
 from __future__ import annotations
@@ -39,9 +41,11 @@ READER = "reader"  # the X-LeafPeek header that readers send; a web page of anot
 
 
 class Share:
-    """The page and the latest picture, served to this computer only."""
+    """The page and the latest picture, served to this computer only. With `peers` (home-network addresses,
+    `quiet_server.network_list`) those computers may also read the latest picture, at `/latest` only (the home-network item, D5):
+    the page, the look and every POST stay with this computer, and every other computer's connection is closed unanswered."""
 
-    def __init__(self, port: int = PORT, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, port: int = PORT, clock: Callable[[], float] = time.monotonic, peers: tuple[str, ...] = ()) -> None:
         self.id = f"{time.time():.6f}"  # tells readers that the share was started again and counts from 1
         self.arrived = 0  # the number of the latest picture
         self._clock = clock
@@ -61,12 +65,12 @@ class Share:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def _own(self) -> bool:
-                return own_host(self.headers.get("Host"), self.server.server_port)
-
             def do_GET(self) -> None:
                 where = urlsplit(self.path)
-                if not self._own():
+                here, also = self.server.names(self)
+                if not own_host(self.headers.get("Host"), self.server.server_port, also):
+                    self._answer(403)
+                elif not here and where.path != "/latest":  # another computer may only read the pictures
                     self._answer(403)
                 elif where.path == "/":
                     self._answer(200, PAGE.read_bytes(), "text/html; charset=utf-8")
@@ -92,7 +96,8 @@ class Share:
                         self._answer(200, png, "image/png", X_Number=str(number), X_About=about)
 
             def do_POST(self) -> None:
-                if not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port):
+                here, also = self.server.names(self)  # only this computer may send a picture, whatever Host and Origin say
+                if not here or not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port, also):
                     self._answer(403)
                     return
                 try:
@@ -114,7 +119,7 @@ class Share:
                 share.put(body, told if isinstance(told, dict) else {})
                 self._answer(204)
 
-        self.server = quiet_server.QuietServer(("127.0.0.1", port), Handler)
+        self.server = quiet_server.bound(port, Handler, peers)
         self.server.daemon_threads = True  # a reader killed while it waits must not hold the share up
         self.address = f"127.0.0.1:{self.server.server_port}"
 
@@ -286,6 +291,18 @@ class SharedInput(FrameInput):
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--port", type=int, default=PORT, help=f"the port of the page on this computer (default {PORT})")
+    parser.add_argument("--network", nargs="+", action="extend", default=None, metavar="ADDRESS",
+                        help="also let these computers on the home network read the game's pictures, with no password (docs/displays.md)")
+
+
+def _network_line(peers: tuple[str, ...], port: int) -> str:
+    """What `--network` adds to the printout (the home-network item, D7)."""
+    listed, them = quiet_server.who(peers)
+    found = quiet_server.network_address()
+    run = (f"leafpeek browser-app --share {found}:{port} --network." if found else
+           f"leafpeek browser-app --share ADDRESS:{port} --network, with {quiet_server.NOT_FOUND} as ADDRESS.")
+    return (f"Also on the home network, with no password, for {listed} only: any program on {them} can read the game's pictures. "
+            f"There, run: {run} The share page still opens only at http://127.0.0.1:{port}/ on this computer.")
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -294,8 +311,15 @@ def _run(args: argparse.Namespace) -> int:
     if refused:  # binding such a port raises OverflowError, not OSError
         print(refused, file=sys.stderr)
         return 1
+    peers: tuple[str, ...] = ()
+    if args.network is not None:
+        try:
+            peers = quiet_server.network_list(args.network, "browser-share cannot start")
+        except ValueError as wrong:
+            print(wrong, file=sys.stderr)
+            return 1
     try:
-        share = Share(args.port)  # bound first, answering nobody until `start`: nothing has started when the port cannot be used
+        share = Share(args.port, peers=peers)  # bound first, answering nobody until `start`: nothing has started when the port cannot be used
     except OSError as error:
         print(ports.in_use(args.port, what, error), file=sys.stderr)
         return 1
@@ -306,6 +330,8 @@ def _run(args: argparse.Namespace) -> int:
     url = f"http://{share.address}/"
     print(f"Open {url} in the browser, if it did not open by itself, press the button there and choose the game's window.")
     print("Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing.")
+    if peers:
+        print(_network_line(peers, share.server.server_port))
     webbrowser.open(url)
     told, arriving, counted = 0, False, time.monotonic()
     try:
