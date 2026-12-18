@@ -57,7 +57,9 @@ class Gains(Helper):
     def _tell(self, place: int, line, emit) -> None:
         if line.kind == "item":
             name = (line.item, line.amount, line.category)
-            if line.strength < SURE and self._item[place] != name:  # something bright behind a faded name can turn one letter into another
+            # Something bright behind a faded name can turn one letter into another, so such a name is believed when read twice. A name
+            # found by drawing (from a browser's pictures) is a whole known name or nothing, and is often in one picture only.
+            if line.strength < SURE and not line.drawn and self._item[place] != name:
                 self._item[place] = name
                 return
             if not known(line.item, line.category):  # a misreading, such as the end of a name whose beginning was not found

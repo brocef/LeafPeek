@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 import leafpeek
@@ -31,7 +33,7 @@ class Screen:
         self.time += seconds
         self.lines = [[line, s - self.fade] for line, s in self.lines if s - self.fade > 0]
         self.lines = ([[line, 0.98] for line in reversed(new)] + self.lines)[:6]
-        seen = [GainLine(line.kind, line.amount, line.item, line.category, s) if s >= 0.45 and i not in unread else None
+        seen = [replace(line, strength=s) if s >= 0.45 and i not in unread else None
                 for i, (line, s) in enumerate(self.lines)]
         seen = tuple(seen + [None] * (6 - len(seen)))
         values = {n: Reading.of(v) for n, v in START.items()}
@@ -96,6 +98,36 @@ def test_a_faded_item_needs_two_equal_readings():
     s.lines[0][0] = POTION
     assert s.frame() == []
     assert s.frame() == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+
+
+DRAWN = GainLine("item", 1, "Orange Potion", "Use", drawn=True)  # found by drawing a whole known name, from a browser's pictures
+
+
+def browser_screen():
+    """About one picture a second, as a browser's share sends them: a line loses about 0.4 of its strength between two."""
+    s = Screen(fade=0.4)
+    s.frame(seconds=1.1)
+    return s
+
+
+def test_a_drawn_item_seen_once_below_sure_is_told():
+    s = browser_screen()
+    s.lines = [[DRAWN, 1.1]]  # first seen at 0.7, after the fade below
+    assert s.frame(seconds=1.1) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+    assert s.frame(seconds=1.1) == []
+
+
+def test_an_item_that_was_not_drawn_still_needs_two_readings_below_sure():
+    s = browser_screen()
+    s.lines = [[POTION, 1.1]]
+    assert s.frame(seconds=1.1) == []
+
+
+def test_a_drawn_item_seen_in_two_pictures_as_one_line_is_told_once():
+    s = browser_screen()
+    s.lines = [[DRAWN, 1.3]]  # 0.9, then 0.5
+    told = s.frame(seconds=1.1) + s.frame(seconds=1.1) + s.frame(seconds=1.1)
+    assert told == [("Orange Potion", 1, "Use", 2000001, [2000001])]
 
 
 def test_messages_under_a_window_are_not_told_twice():

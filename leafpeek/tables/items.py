@@ -96,6 +96,11 @@ def named(name: str, among: Collection[str] | None = None) -> Item | None:
     return found[0] if len(found) == 1 else None
 
 
+def names(category: str) -> tuple[str, ...]:
+    """Every name of the category, sorted."""
+    return _index().names.get(category, ())
+
+
 def _beginning(prefix: str, category: str, most: int) -> list[str]:
     """Up to `most` names of the category that begin with `prefix`."""
     names = _index().names.get(category, ())

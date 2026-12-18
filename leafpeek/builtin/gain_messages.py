@@ -13,9 +13,9 @@ from itertools import product
 
 import numpy as np
 
-from leafpeek.builtin.status_bar import MATCH, NEAR, _find, expected_place, find_above_black_bar
+from leafpeek.builtin.status_bar import MATCH, NEAR, _find, brightness, expected_place, find_above_black_bar
 from leafpeek.engine.glyphs import SPACE, Font, Glyph, per_set
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import items
 
 LINES, PITCH, ROWS, WIDTH = 6, 14, 11, 300
@@ -26,6 +26,13 @@ FAINTEST = 0.45  # weaker lines are not read
 FRESH = 0.85  # a line this strong, ending in a bracket, should have been read: it is told as unread
 SLACK = 8  # how far ink may be from the range
 
+# In a browser's pictures (`from_browser`) colour is kept only once per 2 x 2 block and spread into the pixels around it, while
+# brightness is kept for every pixel. Measured on Chrome's pictures on Windows of a doubled interface, halved (2026-12-18, 240
+# pictures): yellow ink at strength 0.88, about (28, 224, 224) in the game, came as blue 65 to 111, green 227 to 253 and red 195 to
+# 243; white ink at 0.95 as blue 230 to 243. So ink is taken by brightness (BT.709), and yellow told from white by blue alone.
+BROWSER_SLACK = 12  # how far ink's brightness may be from the range
+BLUE_GAP = 60  # yellow ink's blue is at least this far below its brightness; white ink's is nearer
+
 
 @dataclass(frozen=True)
 class GainLine:
@@ -34,6 +41,7 @@ class GainLine:
     item: str = ""  # the game shortens long names
     category: str = ""
     strength: float = 1.0  # 1 when new, falling to 0
+    drawn: bool = False  # an item found by drawing a whole known name (`_item_drawn`): it cannot have a letter misread
 
 
 class GainMessages(PanelDefinition):
@@ -147,8 +155,19 @@ def _digits() -> dict[str, np.ndarray]:
 
 def _in_range(pixels: np.ndarray, colour: np.ndarray, strength: float) -> np.ndarray:
     """Which pixels can be ink of this colour at this strength, whatever is behind it."""
+    if from_browser():
+        return _in_range_browser(pixels, colour, strength)
     low = strength * colour
     return ((pixels >= low - SLACK) & (pixels <= low + (1 - strength) * 255 + SLACK)).all(axis=-1)
+
+
+def _in_range_browser(pixels: np.ndarray, colour: np.ndarray, strength: float) -> np.ndarray:
+    """`_in_range` for a browser's pictures: brightness near the colour's at this strength, and blue far below it for yellow."""
+    light = brightness(pixels)
+    low = strength * float(brightness(colour))
+    ink = (light >= low - BROWSER_SLACK) & (light <= low + (1 - strength) * 255 + BROWSER_SLACK)
+    blue = pixels[..., 0]
+    return ink & (blue <= light - BLUE_GAP if colour[0] < colour[1] / 2 else blue > light - BLUE_GAP)
 
 
 def _phrase(line: np.ndarray) -> GainLine | None:
@@ -197,6 +216,167 @@ def _item(line: np.ndarray) -> GainLine | None:
     return None
 
 
+# Item lines in a browser's pictures are read by drawing what could be there and asking whether it fits, not letter by letter: pale
+# ground behind a name passes any white rule loose enough for a browser's ink, so the text cannot be taken apart (2026-12-18).
+CATEGORIES = ("Equip", "Use", "Setup", "Etc", "Cash")
+MOST_ITEMS = 100  # the largest count tried
+EXTRA = 14  # letter-like pixels in a drawing's columns that may not be its ink: on 240 pictures 10 read 38 item lines, 14 and 20 read 45, none wrongly
+SHORT = (70, 105)  # how wide a shortened name with its "..." may be; the two seen were 85 and 86 columns before the "..."
+CLEARLY_ABSENT = 0.5  # a longer name's hidden beginning is taken as absent only when less of its ink than this is bright
+
+
+PAD = 4  # columns drawn on each side of a text: a letter's ink can reach past its advance
+
+
+@dataclass(frozen=True)
+class _Drawing:
+    """A text drawn with its pen starting at column PAD. Placed with its pen at column `pen` of a line, its column c is the line's
+    column pen - PAD + c."""
+
+    text: str  # as the game shows it, with "..." when shortened
+    advance: int
+    ink: np.ndarray
+    edge: np.ndarray  # its ink whose down-right neighbour is not ink
+    first: int  # its first and last columns with ink
+    last: int
+
+
+def _drawing(text: str) -> _Drawing | None:
+    """The text drawn as the letters can, a capital I as an l; None when they cannot draw it."""
+    letters = text.replace("I", "l")
+    if not font().can_draw(letters):
+        return None
+    advance = font().advance(letters)
+    ink = font().draw(letters, width=advance + 2 * PAD, start=PAD)
+    below = np.zeros_like(ink)
+    below[:-1, :-1] = ink[1:, 1:]
+    filled = np.flatnonzero(ink.any(axis=0))
+    return _Drawing(text, advance, ink, ink & ~below, int(filled[0]), int(filled[-1]))
+
+
+@per_set
+def _endings() -> dict[str, tuple[_Drawing, tuple[_Drawing | None, ...]]]:
+    """Each category's " earned. (Category)", with " x1" to " x100" (index 0 is " x1")."""
+    found = {}
+    for category in CATEGORIES:
+        end = _drawing(f" earned. ({category})")
+        if end is not None:
+            found[category] = (end, tuple(_drawing(f" x{n}") for n in range(1, MOST_ITEMS + 1)))
+    return found
+
+
+@dataclass(frozen=True)
+class _Names:
+    shown: tuple[_Drawing, ...]  # every way the category's names can be shown, whole and shortened
+    reach: np.ndarray  # for each, how far left of its pen's end its first ink is
+    longer: dict[str, tuple[_Drawing, ...]]  # for each shown text, the others that end with a space and it ("Blue Axe" for "Axe")
+
+
+@per_set
+def _names(category: str) -> _Names:
+    """The category's names as drawings. Made the first time a line of the category is seen: about 1.4 s for Equip's 16,000 shown
+    forms on a 2024 Windows computer, 0.3 s or less for each other category (2026-12-18). A beginning hidden behind something would
+    leave a longer name that ends with a space and a shorter one looking like the shorter one, so those are kept too."""
+    shown: dict[str, _Drawing] = {}
+    for name in items.names(category):
+        forms = [name] + [name[:cut].rstrip() + "..." for cut in range(3, len(name))]
+        for text in forms:
+            if text not in shown and (drawing := _drawing(text)) is not None and (text == name or SHORT[0] <= drawing.advance <= SHORT[1]):
+                shown[text] = drawing
+    longer: dict[str, list[_Drawing]] = {}
+    for text, drawing in shown.items():
+        for space in (i for i, c in enumerate(text) if c == " "):
+            if text[space + 1:] in shown:
+                longer.setdefault(text[space + 1:], []).append(drawing)
+    drawings = tuple(shown.values())
+    return _Names(drawings, np.array([d.advance + PAD - d.first for d in drawings], int), {text: tuple(found) for text, found in longer.items()})
+
+
+@dataclass(frozen=True)
+class _Lit:
+    """What a line looks like to the drawings: which pixels are bright, which have their shadow, and which are both (letter-like)."""
+
+    bright: np.ndarray
+    shaded: np.ndarray
+    letter: np.ndarray
+
+
+def _lit(line: np.ndarray, low: float) -> _Lit:
+    light = brightness(line)
+    drop = np.zeros_like(light)
+    drop[:-1, :-1] = light[:-1, :-1] - light[1:, 1:]
+    bright, shaded = light >= low - 20, drop >= 0.3 * low
+    return _Lit(bright, shaded, bright & shaded)
+
+
+def _fits(lit: _Lit, drawing: _Drawing, pen: int) -> bool:
+    """Whether the drawing with its pen at `pen` explains the columns its ink covers: 90 % of its ink bright, 85 % of its lower
+    right edge with the shadow, and at most EXTRA letter-like pixels there that are not its ink."""
+    left, right = pen - PAD + drawing.first, pen - PAD + drawing.last + 1
+    if left < 0 or right > WIDTH:
+        return False
+    ink, edge = drawing.ink[:, drawing.first:drawing.last + 1], drawing.edge[:, drawing.first:drawing.last + 1].copy()
+    edge[ROWS - 1] = False  # the bottom row's shadow is outside the line
+    if right == WIDTH:
+        edge[:, -1] = False
+    columns = slice(left, right)
+    return (lit.bright[:, columns][ink].mean() >= 0.90 and edge.any() and lit.shaded[:, columns][edge].mean() >= 0.85
+            and int((lit.letter[:, columns] & ~ink).sum()) <= EXTRA)
+
+
+def _clearly_absent(lit: _Lit, other: _Drawing, drawing: _Drawing, count_pen: int) -> bool:
+    """Whether a longer name that ends with a space and `drawing`'s text ("Blue Axe" for "Axe") is clearly not there: the part of it
+    left of where `drawing` begins is inside the line and less than CLEARLY_ABSENT of its ink is bright. Something covering that
+    beginning would leave the shorter name looking whole."""
+    pen = count_pen - other.advance
+    split = other.advance - drawing.advance + drawing.first  # the column of `other` where `drawing`'s first ink is
+    beginning = other.ink[:, :max(0, split)]
+    if not beginning.any() or pen - PAD + other.first < 0:
+        return False
+    return bool(lit.bright[:, pen - PAD:pen - PAD + beginning.shape[1]][beginning].mean() < CLEARLY_ABSENT)
+
+
+def _item_drawn(line: np.ndarray) -> GainLine | None:
+    """An item line in a browser's picture, found by drawing: the ending " earned. (Category)", then exactly one count " xN", then
+    exactly one of the category's names, whole or shortened, with nothing letter-like in the 8 columns left of it. Unread when any
+    step finds none or several, and when a longer name that ends with this one could be there with its beginning hidden."""
+    if not font().can_draw(")"):
+        return None
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
+    if line[bracket][:, 1:].min() / 255 < FAINTEST:
+        return None
+    low = float(np.percentile(brightness(line)[bracket], 10))  # the line's own brightness, from its last bracket
+    lit = _lit(line, low)
+    for category, (end, counts) in _endings().items():
+        end_pen = WIDTH - end.advance
+        if not _fits(lit, end, end_pen):
+            continue
+        fitting = [(n, end_pen - c.advance) for n, c in enumerate(counts, 1) if c is not None and _fits(lit, c, end_pen - c.advance)]
+        if len(fitting) != 1:
+            return None
+        amount, count_pen = fitting[0]
+        names = _names(category)
+        free = np.zeros(WIDTH + 1, bool)  # columns with 8 columns free of anything letter-like left of them, where a name can begin
+        letters = np.flatnonzero(lit.letter.any(axis=0))
+        for column in range(8, WIDTH + 1):
+            free[column] = not ((letters >= column - 8) & (letters < column)).any()
+        lefts = count_pen - names.reach
+        candidates = np.flatnonzero((lefts >= 8) & free[np.clip(lefts, 0, WIDTH)])
+        named = [names.shown[i] for i in candidates if _fits(lit, names.shown[i], count_pen - names.shown[i].advance)]
+        if len(named) != 1:
+            return None
+        drawing = named[0]
+        if any(not _clearly_absent(lit, other, drawing, count_pen) for other in names.longer.get(drawing.text, ())):
+            return None
+        ink = np.zeros((ROWS, WIDTH + 2 * PAD), bool)  # with PAD columns on each side
+        for d, pen in ((drawing, count_pen - drawing.advance), (counts[amount - 1], count_pen), (end, end_pen)):
+            ink[:, pen:pen + d.ink.shape[1]] |= d.ink
+        ink = ink[:, PAD:PAD + WIDTH]
+        strength = min(1.0, np.percentile(line[ink][:, 1:].min(axis=-1), 5) / 255)
+        return GainLine("item", amount, drawing.text, category, float(strength), drawn=True)
+    return None
+
+
 def _unread(line: np.ndarray) -> bool:
     """Whether a line that was not read ends in a fresh bracket, as every message LeafPeek reads does: a message of another kind, or one
     it could not read."""
@@ -225,7 +405,8 @@ class GainLines(Reader):
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         pixels = area.astype(float)
         lines = [pixels[top:top + ROWS] for top in range(PITCH * (LINES - 1), -1, -PITCH)]
-        read = tuple(_phrase(line) or _item(line) for line in lines)
+        items_from = _item_drawn if from_browser() else _item
+        read = tuple(_phrase(line) or items_from(line) for line in lines)
         unread = tuple(place for place, (line, found) in enumerate(zip(lines, read)) if found is None and _unread(line))
         return {"gain_lines": Reading.of(read), "gain_unread": Reading.of(unread)}
 

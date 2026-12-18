@@ -1197,6 +1197,14 @@ anything being announced, and returns to alive without `revived`.
 `gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
 out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`. At most `debug_pictures_kept` debug pictures (100 unless changed) are kept: after each picture, and when `leafpeek run` starts, the oldest by the time in its name is deleted (its `.png` and its `.json`), at most 10 at a time; a picture moved into a folder inside `debug`, a renamed one, and a `.png` or `.json` without its partner are never deleted (`leafpeek/frames/keeping.py`). An item line is read only when 8 empty columns lie before its first ink inside the message area: a longer line could go on left of the area, and if the area's edge fell inside a word space, its last words would be read as the whole name. In every item line seen, the first ink is at column 93 or later of the area.
 
+From a browser's pictures (`from_browser()`) the reader takes ink by brightness, not by exact colour, and tells yellow from white by blue
+alone: the browser keeps colour only once per 2 × 2 block and spreads it. Item lines there are not taken apart letter by letter, as pale
+ground behind a name passes any rule loose enough for the browser's ink. They are found by drawing: the ending " earned. (Category)",
+then exactly one count up to 100, then exactly one of the category's names, whole or shortened, must fit (its ink bright and its shadow
+there), with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
+there with its beginning hidden. Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
+nothing and the share sends about one picture a second (work item 2026-12-18 on gain messages from a browser's pictures).
+
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.

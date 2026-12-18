@@ -12,6 +12,13 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   first words could be cut off there at a word space; in every one seen the first
   ink is at column 93 or later. On Windows (the windows font set) EXP, meso and item
   messages are read, from one recording of 719 pictures; there too, fresh lines over
-  bright ground often go unread (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).'
+  bright ground often go unread (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).
+  From a browser''s pictures (Chrome on Windows, interface at 2x; measured on 240 pictures, 2026-12-18), ink is told by
+  brightness: 642 of 1023 lines ending in a bracket read as EXP or mesos, most of the rest faded. An item line there is read
+  only when exactly one count up to 100 and exactly one name of its category, whole or shortened, fit the line, and no
+  longer name ending with it could be hidden there: 45 read, none wrongly, 40 of the 44 a person reads at line brightness
+  160 or more. A name not in the table is not read there, so it is not told as item_not_in_table. The share sends about
+  one picture a second, so a message can come and go between two pictures; how many do is not known. Not measured at 1x
+  from a browser.'
 Subject:
 - leafpeek.taxonomy/helper-library

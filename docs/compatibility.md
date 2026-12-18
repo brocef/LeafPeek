@@ -202,6 +202,13 @@ more). **1× interface**: the interface at its normal size.
 | EXP, meso and item messages | Untested | Untested | | [gain messages][cap-gains] |
 | Map name from the minimap | Not supported | Not supported | | [minimap][cap-minimap], [map name from a browser][b-map] |
 
+Read from Chrome on Windows, with the windows letters. Only what has been measured there is listed; every other reader is
+Untested from Chrome on Windows.
+
+| Reader | 1× interface | 2× interface | Note | Evidence |
+|---|---|---|---|---|
+| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when exactly one known name fits it, and none was read wrongly. A message can come and go between two pictures, as the share sends about one picture a second ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
+
 ### Learning items, the overlay and plugins
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
@@ -279,4 +286,6 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
 [b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size
+[b-gains]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-gain-messages-from-a-browser-s-pictures-most-exp-and-meso-lines-and-every-item-line-go-unread-so-the
+[b-rate]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-the-browser-share-sends-pictures-often-enough-that-a-gain-message-is-not-missed-between-two-of-them
 [b-map]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing
