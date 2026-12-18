@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: Design section 14.1 lets tests use the game's JPEG screenshots, which AGENTS.md
   forbids
-stage: request
+stage: completed
 priority: low
 effort: low
 complexity: low

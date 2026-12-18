@@ -1456,7 +1456,7 @@ look wider.
   `unsupported_display_mode`, which the doctor tool reports.
 - **Built from lossless frames** by a tool (`leafpeek build-templates`) from labelled frames. The game's own
   screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
-  they are **never** used to build templates.
+  they are **never** used to build templates or in tests (section 14.1).
 - **Extensions ship their own templates** inside their own package, in the same format, and refer to built-in
   templates (digits, letters) by name rather than copying them. Gap: an extension's own templates for text the operating
   system draws are not kept per font set (section 9); only the built-in ones are.
@@ -2071,8 +2071,8 @@ Milestone 0 may add combinations it finds (for example a Default whole step).
   - **at least 95% of the values labelled visible must be read** (not `None`), counted separately for each
     reader in each display mode. 95% is a floor: milestone 1 may raise it from real results, never lower it, and
     it can only be raised after that.
-- The game's own JPEG screenshots are used only as an extra check: every reading on them must be correct or
-  `None`.
+- The game's own JPEG screenshots are never used in tests, not even as an extra check: they lose the detail of
+  one- and two-pixel letters (section 10), so a test on them could pass or fail for that alone.
 
 ### 14.2 Recordings and replay
 
@@ -2692,3 +2692,8 @@ result (7.2, 6.6):
 - Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
   where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
   gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.
+
+**The JPEG item (2026-12-18)**: section 14.1 allowed the game's own JPEG screenshots as an extra check in tests, while
+section 10, AGENTS.md and CONTRIBUTING.md forbade them. No test used one (the only `.jpg` in the tests is a blank picture
+made in `tests/test_host.py` to check that the host refuses a JPEG), so section 14.1 now forbids them too, and section 10
+names tests as well as templates.
