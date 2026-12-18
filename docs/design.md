@@ -500,7 +500,8 @@ An engine does not care where its frames come from. Its **frame input** is one o
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
 says this computer, a frame stream will say what its capture agent reports, replay says the computer its recording was made on
-(its header's `platform`), and pushed frames say it is not known.
+(its header's `platform`), a browser's sharing says the system the browser runs on, as the share page tells it with each
+picture (`browser_share.system_of`: the end of "Google Chrome 159 on Win32"), and pushed frames say it is not known.
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 
 **The frame stream** uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
@@ -1239,7 +1240,8 @@ artwork, so it never depends on the font set.
 - **Which set reads a picture** follows the computer the pictures come from (`pictures_from`, section 5.5): a Mac's or an
   unknown computer's are read with `crossover`, Windows' with `windows`. The core's `font_set` setting (`auto`, `crossover`
   or `windows`) can force one, and `leafpeek read`, `events`, `run` and `doctor` take `--font-set`. Nothing is detected from
-  the pictures yet, so pushed pictures and a browser's sharing are read with `crossover`. Detecting the set from text known
+  the pictures yet, so pushed pictures, and a browser's sharing from a system the share page does not name as a Mac or Windows, are
+  read with `crossover`. Detecting the set from text known
   in advance is a later item (2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew).
 - **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
   (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a

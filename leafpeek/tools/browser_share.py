@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from leafpeek import look, platform
-from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
+from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped, decode_png
 from leafpeek.host import quiet_server
 from leafpeek.host.quiet_server import own_host, own_post
 from leafpeek.tools import ports
@@ -37,6 +37,16 @@ LARGEST = 40_000_000  # bytes of one picture, as for the browser check
 WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
 ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page may tell about a picture; "again": sent again unchanged
+SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
+
+
+def system_of(browser: Any) -> str | None:
+    """The system the sharing browser runs on, "mac" or "windows", from what the page tells (`browser`: "Google Chrome 159 on Win32",
+    ending with " on " and the browser's `navigator.platform`); None for any other system, or a text that is missing or cut."""
+    if not isinstance(browser, str) or " on " not in browser:
+        return None
+    named = browser.rsplit(" on ", 1)[1]
+    return "windows" if named.startswith("Win") else "mac" if named.startswith("Mac") else None
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
 
 
@@ -221,7 +231,9 @@ def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | N
 class SharedInput(FrameInput):
     """Pictures from `leafpeek browser-share`, as a browser sends them. It follows the share when the share is stopped and started
     again, and tells a lost share as any program that hands pictures over does (`PushInput`). With `tell`, it also says why it cannot
-    read the share: the first time, again when the reason changes, and once when it reads again (`why`)."""
+    read the share: the first time, again when the reason changes, and once when it reads again (`why`); and which system the
+    browser runs on, at the first picture and whenever it changes. `pictures_from` is that system for the newest picture handed on
+    (`system_of`), so that `font_set: auto` reads it with that system's letters."""
 
     retry = 1.0  # seconds to wait after a question that failed
 
@@ -231,6 +243,12 @@ class SharedInput(FrameInput):
         self._tell = tell
         self._frames = PushInput(clock)
         self._closed = threading.Event()
+        self._from: str | None = None
+        self._told_from: tuple[str | None] | None = None  # the system last told, once one has been
+
+    @property
+    def pictures_from(self) -> str | None:
+        return self._from
 
     def open(self) -> None:
         self._closed.clear()
@@ -277,7 +295,7 @@ class SharedInput(FrameInput):
             if told is not None:
                 self._say(lambda: f"Reading the share at {self.address}: it answers again.")
                 told = None
-            run, arrived, png, _ = found
+            run, arrived, png, about = found
             if run != share or (arrived and arrived < number):  # a share started again counts from 1
                 share, number = run, 0
                 if not arrived:
@@ -286,9 +304,19 @@ class SharedInput(FrameInput):
                 continue
             number = arrived
             try:
-                self._frames.submit(png)
+                pixels = decode_png(png)  # first, so that a picture that cannot be read changes nothing
+                if pixels is None:
+                    raise ValueError("this is not a picture that can be read")
+                system = system_of(about.get("browser"))
+                self._from = system  # before the picture is handed on: it is read with its own system's letters
+                self._frames.submit(pixels)
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
                 self._closed.wait(self.retry)
+                continue
+            if self._told_from != (system,):
+                browser = str(about.get("browser") or "not told")
+                if self._say(lambda: f"The shared pictures come from a browser on {SYSTEMS[system]} ({browser})."):
+                    self._told_from = (system,)
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:

@@ -179,7 +179,7 @@ readers run on the same computer, or with `--network` on another computer on the
 | Browser | Host system | Mark | Note | Evidence |
 |---|---|---|---|---|
 | Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
-| Chrome | Windows | Untested | Read with the Mac's letters unless the `font_set` setting says `windows`. | [double-size request][b-double], [pushed frames][cap-push] |
+| Chrome | Windows | Untested | With `font_set: auto`, read with Windows letters, as the share page says the browser runs on Windows. | [double-size request][b-double], [letters from the share][b-letters] |
 | Chrome | Windows, read from a Mac on the home network (`--network`) | Untested | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. Waits for the owner's two-computer test. | [home network][cap-home] |
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
@@ -279,4 +279,5 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
 [b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size
+[b-letters]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-with-font-set-auto-pictures-shared-from-a-browser-on-windows-are-read-with-windows-letters-as-the-share
 [b-map]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing
