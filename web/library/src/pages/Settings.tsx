@@ -2,8 +2,9 @@
 // Settings: the owners (LeafPeek, then each plugin by title) and the form for the one chosen, built from its declarations and
 // its values (the parent spec's "Settings on the page"). A switch and a list send when changed; a field sends on Enter or when
 // it is left, only when its text differs from the value shown and the page's own check takes it. The field then says
-// "Saving…" until the view holds the sent value, "Saved" once it does, the host's reason when it refuses, or "Not saved; see
-// the notices." when the host took it and no view holds it 5 seconds later.
+// "Saving…" until the view holds the sent value, then "Saved", or "Not saved; see the notices." when the view also says that the
+// host could not write it (the view's `unsaved`). It says the host's reason when the host refuses, and "Not saved…" too when the
+// host took it and no view holds it 5 seconds later.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Json } from "../read/basics.js";
 import type { Declaration, ReadView, ViewPlugin } from "../read/view.js";
@@ -35,13 +36,13 @@ function shownText(value: Json): string {
   return typeof value === "number" ? String(value) : "";
 }
 
-/** Sending one value and following it until the view holds it. */
-function useSending(current: Json, send: Sender | null) {
+/** Sending one value and following it until the view holds it. `unsaved`: the host could not write the value the view holds. */
+function useSending(current: Json, unsaved: boolean, send: Sender | null) {
   const [status, setStatus] = useState<string | null>(null);
   const pending = useRef<{ value: Json; taken: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef(current);
-  latest.current = current;
+  const latest = useRef({ current, unsaved });
+  latest.current = { current, unsaved };
   const stop = () => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -52,9 +53,9 @@ function useSending(current: Json, send: Sender | null) {
     if (sent && sent.taken && Object.is(sent.value, current)) {
       pending.current = null;
       stop();
-      setStatus(SAVED);
+      setStatus(unsaved ? NOT_SAVED : SAVED);
     }
-  }, [current]);
+  }, [current, unsaved]);
 
   const sendValue = async (message: Record<string, unknown>, value: Json) => {
     if (!send) return;
@@ -69,9 +70,9 @@ function useSending(current: Json, send: Sender | null) {
       return;
     }
     pending.current = { value, taken: true };
-    if (Object.is(value, latest.current)) {
+    if (Object.is(value, latest.current.current)) {
       pending.current = null;
-      setStatus(SAVED);
+      setStatus(latest.current.unsaved ? NOT_SAVED : SAVED);
       return;
     }
     timer.current = setTimeout(() => {
@@ -90,11 +91,13 @@ function useSending(current: Json, send: Sender | null) {
   return { status, setStatus, sendValue, clear };
 }
 
-function Field({ owner, setting, value, send }: { owner: string; setting: Declaration; value: Json; send: Sender | null }) {
+function Field({ owner, setting, value, unsaved, send }: {
+  owner: string; setting: Declaration; value: Json; unsaved: boolean; send: Sender | null;
+}) {
   const label = labelOf(setting.name);
   const id = useId();
   const described = `${id}-about`;
-  const { status, setStatus, sendValue, clear } = useSending(value, send);
+  const { status, setStatus, sendValue, clear } = useSending(value, unsaved, send);
   const message = (next: Json) => ({ type: "setting", owner, name: setting.name, value: next });
   const [text, setText] = useState(() => shownText(value));
   const changed = useRef(false); // holds text not yet sent
@@ -162,15 +165,17 @@ function Field({ owner, setting, value, send }: { owner: string; setting: Declar
   );
 }
 
-function Form({ owner, declarations, values, plugin, send }: {
-  owner: string; declarations: Declaration[]; values: Record<string, Json>; plugin: ViewPlugin | null; send: Sender | null;
+function Form({ owner, declarations, values, unsaved, plugin, send }: {
+  owner: string; declarations: Declaration[]; values: Record<string, Json>; unsaved: string[]; plugin: ViewPlugin | null;
+  send: Sender | null;
 }) {
   const shown = plugin ? declarations.filter((d) => !SWITCHES.includes(d.name)) : declarations;
   return (
     <div className="lp-form">
       {plugin && <div className="lp-setting lp-setting-switches"><PluginSwitches plugin={plugin} send={send} /></div>}
       {shown.map((setting) => (
-        <Field key={setting.name} owner={owner} setting={setting} value={values[setting.name] ?? null} send={send} />
+        <Field key={setting.name} owner={owner} setting={setting} value={values[setting.name] ?? null}
+          unsaved={unsaved.includes(setting.name)} send={send} />
       ))}
       {shown.length === 0 && !plugin && <p className="lp-empty">Nothing to change here.</p>}
     </div>
@@ -192,7 +197,8 @@ export function Settings({ owner = CORE, view, send }: { owner?: string; view: R
         </nav>
         {owner !== CORE && plugin === null ? <Missing name={owner} /> : (
           <Form key={owner} owner={owner} declarations={Object.hasOwn(view.declarations, owner) ? view.declarations[owner] : []}
-            values={plugin ? plugin.settings : view.settings} plugin={plugin} send={send} />
+            values={plugin ? plugin.settings : view.settings}
+            unsaved={Object.hasOwn(view.unsaved, owner) ? view.unsaved[owner] : []} plugin={plugin} send={send} />
         )}
       </div>
     </>

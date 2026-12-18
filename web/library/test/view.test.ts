@@ -7,6 +7,7 @@ const EMPTY: ReadView = {
   reading: { state: "waiting", reason: null, per_second: null },
   declarations: {},
   settings: {},
+  unsaved: {},
   notices: [],
   areas: [],
   values: null,
@@ -22,6 +23,11 @@ describe("readView", () => {
     expect(readView({
       plugins: {}, reading: "reading", declarations: [], settings: [1], notices: "x", areas: ["hp_text"],
     })).toEqual(EMPTY);
+  });
+
+  it("reads the values the host could not write, by owner, leaving out what is not a list of names", () => {
+    expect(readView({ unsaved: { core: ["text_size", 3, null], kills: [], market: "rows" } }).unsaved).toEqual({ core: ["text_size"], kills: [] });
+    expect(readView({ unsaved: ["core"] }).unsaved).toEqual({});
   });
 
   it("reads a well-formed view", () => {

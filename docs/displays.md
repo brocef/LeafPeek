@@ -33,7 +33,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, and `plugins`. Each of
+`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, and `plugins`. Each of
 these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
 (docs/plugins.md).
@@ -62,6 +62,10 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes; `send()` refuses any other. A plugin's list begins with
   `started` and `shown`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
   it. Whole-number limits may be beyond what JavaScript holds exactly (2^53); read them leniently.
+- `unsaved` names the settings whose values LeafPeek holds and uses but could not write to the settings file, by owner:
+  `{"core": ["text_size"], "kill_counter": ["rows_shown"]}`. They are lost when LeafPeek ends. An owner without any is left out, so it is
+  `{}` when every value is in its file. A name goes once a later write of that file works, or the player's own change to the file
+  is taken in. `notices` says why the write failed.
 - A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
   page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin.
 

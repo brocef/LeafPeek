@@ -170,6 +170,38 @@ describe("review round 1's cases", () => {
   });
 });
 
+describe("a value the host took but could not write", () => {
+  const unsaved = (view: Record<string, unknown>, names: Record<string, string[]>) => ({ ...view, unsaved: names });
+
+  it("says Not saved once a view holds it and names it as unsaved", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+  });
+
+  it("says Not saved when that view came before the answer to the message", async () => {
+    const connection = settings();
+    let answer: (given: { taken: true }) => void = () => undefined;
+    connection.answer = () => new Promise((resolve) => { answer = resolve; });
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Saving…");
+    await act(async () => answer({ taken: true }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+  });
+
+  it("goes by the field's own name and owner, and says Saved for the rest", async () => {
+    const connection = settings("settings");
+    await enter("Rows shown", "12");
+    connection.set(unsaved(settingsView({}, { rows_shown: 12 }), { core: ["rows_shown"], settings: ["scale"] }));
+    expect(status("Rows shown")).toBe("Saved");
+    await enter("Rows shown", "13");
+    connection.set(unsaved(settingsView({}, { rows_shown: 13 }), { settings: ["scale", "rows_shown"] }));
+    expect(status("Rows shown")).toBe("Not saved; see the notices.");
+  });
+});
+
 describe("a plugin's form", () => {
   it("begins with Run and Show on game, then every setting but started and shown", () => {
     settings("settings");
