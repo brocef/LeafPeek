@@ -270,6 +270,33 @@ from start to end, exit 0.
 - Timing pass: 18 passed, 5 skipped, 19.9 s.
 - `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings. The full run above came before the 8 s change; the web page tests and the fixed-sleeps check passed again after it (118 passed).
 
+## The second merge of main, on the Mac (2026-12-18)
+
+Branch `test-speed-mac`, made from `test-speed` (b09e388a), with main at 9999dcbd merged into it. pytest-xdist 3.9.0 and
+execnet 2.1.2 were installed by name in the main tree's `.venv`; pip changed no other package.
+
+- One conflict, in the text at the top of `tests/plugins/escapes/main.py`. Both sides are kept: main's flags and streams, as
+  `docs/plugins.md` tells, and this branch's `written` and `stop` files. The program's code below it had merged rightly.
+- `tests/test_no_fixed_sleeps.py` found three fixed waits in main's new tests, all in `tests/test_processes.py`. No
+  exception was added.
+  - The Windows test of a program that outlives its group now starts it through `released()`, which can also write a file
+    once released: the sign that the program was still running then. It may live 60 seconds instead of 30.
+  - That test's stand-in plugin runs until its group is ended, instead of sleeping for 60 seconds.
+  - The stand-in that waits for its own program now checks that the program ended with 0.
+- The text of `test_a_program_that_leaves_the_group_on_purpose_is_not_ended` now gives the cause main found for step 6f's
+  finding: with the breakaway flag alone, the program shares its starter's hidden console.
+- The other files changed on both sides were read as merged, and needed no change. Main's new tests use no fixed port, write
+  nothing in the repository, and measure no speed.
+
+Run on the Mac (18 logical processors, 7 workers) at 01228705. Other programs were running, so these are not timings:
+
+- The files changed on both sides, with `test_no_fixed_sleeps.py`, `test_conftest.py`, `test_plugins.py`, `test_own_tree.py`
+  and `test_look.py`, with `-n 0`: 888 passed, 8 skipped.
+- `tools/test.py`, exit 0. Parallel pass: 5261 passed, 115 skipped, 0 failed. Timing pass: 20 passed, 2 skipped.
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
+- **Not run:** the changed Windows test, which is skipped on the Mac. The program `released()` makes was run by hand on the
+  Mac, and wrote its number, then its file once released. The test itself needs a run on the Windows PC.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).
