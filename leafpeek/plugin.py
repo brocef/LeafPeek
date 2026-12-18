@@ -104,6 +104,9 @@ class State:
     areas: Mapping[str, Area]
     scale: int = 1  # how many pixels of the picture one pixel of the game's interface takes
     text_size: float = 1.0  # the player's choice, for text placed on the game; the host applies it to rows itself
+    # When the newest picture was taken, on the clock of `Value.read_at`: a value is current when its `read_at` is at or after it, as it
+    # was then accepted from that picture (`visible` says only that it was read). None when no picture arrives, or from an older host.
+    picture_time: float | None = None
 
 
 def same_name(name: str | None, folded: str | None) -> bool | None:
@@ -265,7 +268,7 @@ class Plugin:
                 _safely(function, self.settings)
         elif kind == "state":
             self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},
-                                message["scale"], message["text_size"])
+                                message["scale"], message["text_size"], message.get("picture_time"))
             self._send_drawing()
 
     def _send_drawing(self) -> None:
