@@ -666,20 +666,25 @@ def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapp
 def shown_forms(name: str) -> list[str]:
     """How a description's name line shows an item of this name: with "(M)" or "(F)" after it for equipment only one gender
     can wear (its ID says which, `items.gender`; docs/game-data.md), plainly for every other item, and both ways when items of
-    the name differ. A Cash Shop item whose own name ends in "(M)" or "(F)" shows only its name."""
+    the name differ. A Cash Shop item whose own name ends in "(M)" or "(F)" shows only its name. The forms have straight
+    apostrophes, as the letters do: `description-font` learns from them, and from a curly one it would learn a second letter with
+    the straight one's ink, after which no name with an apostrophe would have only one reading."""
+    name = straight(name)
     if _own_name(name):
         return [name]
-    genders = {items.gender(i) for item in items._index().by_name.get(straight(name), ()) for i in item.ids}
+    genders = {items.gender(i) for item in items._index().by_name.get(name, ()) for i in item.ids}
     return [name] * (not genders or None in genders) + [f"{name} ({g})" for g in ("M", "F") if g in genders]
 
 
 def candidates(text: str) -> list[str]:
-    """The table's names a row's text can be: a whole name gives itself, a name shortened with "..." every name that begins with
-    its text before the "...", in the table's order (sorted). A text the table does not know gives none."""
+    """The table's names a row's text can be, as the table writes them: a whole name gives itself, a name shortened with "..."
+    every name that begins with its text before the "...", in the table's order (sorted). A curly apostrophe and a straight one
+    count as the same. A text the table does not know gives none."""
+    text = straight(text)
     if not text.endswith("..."):
-        return [text] if items.known(text) else []
+        return sorted({item.name for item in items._index().by_name.get(text, ())})
     prefix = text[:-3]
-    return sorted({item.name for item in items.table() if item.name.startswith(prefix)})
+    return sorted({item.name for item in items.table() if straight(item.name).startswith(prefix)})
 
 
 def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any]) -> tuple[np.ndarray, str] | str:

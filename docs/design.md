@@ -1356,6 +1356,8 @@ artwork, so it never depends on the font set.
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
 - **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`, `leafpeek description-font`) take
   `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
+  The last two learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
+  its own, the curly one would have the same ink, and every name with an apostrophe would have two readings.
   `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
   works for any set). `build_letters.py` refuses `windows`
   (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only

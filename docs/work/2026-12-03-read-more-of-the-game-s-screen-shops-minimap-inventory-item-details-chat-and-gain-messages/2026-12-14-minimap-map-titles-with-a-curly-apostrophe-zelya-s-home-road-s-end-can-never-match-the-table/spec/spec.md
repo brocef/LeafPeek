@@ -31,6 +31,8 @@ The collection task `tasks/minimap-curly-apostrophe.yaml` asks for a picture of 
 
 1. A title or item name read with a straight apostrophe finds the table's record.
 2. What is given then is the table's own spelling, so that the same item has one name in every list.
+3. The tools that learn letters work with the straight apostrophe only, as the letters do (round 2).
+4. A name typed by a person is found with either apostrophe (round 2).
 
 ## Non-goals
 
@@ -50,6 +52,48 @@ many. A test checks this, so a later table that breaks it is noticed.
 
 The items are done too, not only checked, because the fault and the fix are the same and lie in the same tables.
 
+## Learning letters (round 2)
+
+A read shop row now gives the table's spelling, and that name is what `leafpeek description-font` learns letters from.
+
+Measured before the fix, with the description lines of Zelya's three statues drawn over read rows: the tool learned a curly
+apostrophe. Its ink was the same as the straight one's. With two such letters in a set, every name with an apostrophe has two
+readings ("Fire Boar's Tooth" too), and a name with two readings can be left unread.
+
+- `descriptions.shown_forms`, which says what a name line shows, now gives straight apostrophes. Every name the tool learns from goes
+  through it: from pictures, kept samples and committed lines, also samples kept earlier. So this one place is enough.
+- It also keeps the rule that a letter needs two different names: one name in two spellings had counted as two.
+- `descriptions.candidates` gives the table's spelling for either apostrophe, whole or shortened. A sample of one line is then kept
+  once, whichever way its row gave the name. Samples over an unread row of these items were refused before, and are now kept.
+- `leafpeek minimap-font` accepts a title typed with either apostrophe, and would have learned a curly one from the curly title. It now
+  learns from the straight form.
+- `tools/learn_pictures.py` learns no letters. It compared a shop row's name with the name a picture has in `pictures.json`, partly
+  typed by hand. The two spellings counted as two items, and the picture lost its name. It now takes them as one.
+
+If the game turns out to draw the curly apostrophe differently, these places must change together with the letters.
+
+## Where else names are compared (round 2)
+
+Every comparison of a read or typed name in `leafpeek/`, its plugins and `tools/` was looked at.
+
+Changed:
+
+- `leafpeek items --find` (`leafpeek/tools/items.py`): items, maps and streets.
+- The Market Analyzer's search (`prices.search`): a typed name against the scanned ones, which have the table's spelling.
+- `SeenItems.picture` (`leafpeek/tables/seen.py`): a picture's name kept from before the table had the item has the straight
+  apostrophe. The table's name counted as a second item, and the picture lost its name. The kept spelling stays as it is.
+
+Needed nothing:
+
+- `verdict._matches` (the Market Analyzer's check of which row a description is under) and `equipment.of` and `equipment.named`, which
+  `leafpeek price` uses too. They concern only equipment and its scrolls, and none has a curly apostrophe. A test fails if a table
+  refresh brings one; these places then need `straight`.
+- `SeenItems.add` and `waiting`, `helpers/gains.py`, `engine/learning.py`, `player_shop.py`, `inventory.py`: they look names up through
+  `items.known`, `identify`, `named` or `shown_anywhere`, or compare two names from one source.
+- The Market Analyzer's visits and store: both names come from rows, which have the table's spelling.
+- The Progression Tracker counts gained items by the name in the event, which is the table's.
+- The Debugger, the Development plugin and the other scripts in `tools/` compare no item or map names.
+
 ## Acceptance criteria
 
 1. Both titles, drawn on the minimized bar with a straight apostrophe, give their map. So does "Road's End" on the full minimap.
@@ -57,6 +101,8 @@ The items are done too, not only checked, because the fault and the fix are the 
 2. The five items are found by either spelling, whole and shortened, and every list gives the table's spelling.
 3. No two names of a table become the same.
 4. On every recorded frame, no reading changes.
+5. Learning from rows or titles with these names gives no curly letter, whether or not the straight one is known already (round 2).
+6. `leafpeek items --find` and the Market Analyzer's search find these names typed with either apostrophe (round 2).
 
 ## Risks
 
