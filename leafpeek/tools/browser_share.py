@@ -9,8 +9,10 @@ as often as needed, while the game stays shared. Everything stays on this comput
 from __future__ import annotations
 
 import argparse
+import errno
 import http.client
 import json
+import socket
 import sys
 import threading
 import time
@@ -23,7 +25,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
-from leafpeek.host.quiet_server import QuietServer, own_host, own_post
+from leafpeek.host import quiet_server
+from leafpeek.host.quiet_server import own_host, own_post
 from leafpeek.tools import ports
 
 PAGE = Path(__file__).with_name("browser_share.html")
@@ -111,7 +114,7 @@ class Share:
                 share.put(body, told if isinstance(told, dict) else {})
                 self._answer(204)
 
-        self.server = QuietServer(("127.0.0.1", port), Handler)
+        self.server = quiet_server.QuietServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True  # a reader killed while it waits must not hold the share up
         self.address = f"127.0.0.1:{self.server.server_port}"
 
@@ -145,6 +148,51 @@ class Share:
         self.server.server_close()
 
 
+class Answered(OSError):
+    """The share answered with a status other than 200 and 204: an `OSError`, as before, that keeps the status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"the share answered {status}")
+        self.status = status
+
+
+def _reason(error: BaseException, there: bool, seconds: float) -> str | None:
+    """D9's reason for one error, or None when it is not one of the kinds it names. `there`: the share is on another computer."""
+    if isinstance(error, Answered):
+        if error.status == 403:
+            return "it refused this reader (403). Give --share the number address that browser-share printed, not a name."
+        return f"it answered {error.status}."
+    if isinstance(error, ConnectionRefusedError):
+        if there:
+            return "nothing answers on that port. Is leafpeek browser-share running there, with --network naming this computer?"
+        return "nothing answers on that port. Is leafpeek browser-share running?"
+    if isinstance(error, ConnectionError):  # reset, aborted, or closed with no answer (http.client.RemoteDisconnected)
+        if there:
+            return ("the share closed the connection without answering: it was stopped, or it does not let this computer in (start it "
+                    "with --network and this computer's address).")
+        return "the share closed the connection without answering: it was stopped."
+    if isinstance(error, TimeoutError):
+        return (f"no answer in {seconds:.0f} seconds. The address may be wrong, or that computer's firewall keeps the connection out "
+                "(on Windows the network must be Private and Python allowed; docs/displays.md).")
+    if isinstance(error, socket.gaierror):
+        return "the name could not be found. Give the number address that browser-share printed."
+    if isinstance(error, OSError) and error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
+        return ("this computer finds no way to that address. It may be wrong or on another network; on a Mac, allow Local Network "
+                "for the terminal (docs/displays.md).")
+    return None
+
+
+def why(error: BaseException, address: str, seconds: float) -> str:
+    """The line that says why reading the share at `address` failed with `error` (the home-network item, D9). An error `latest`
+    wrapped is looked at through its cause. `seconds`: how long a question waits for its answer."""
+    host = address.rpartition(":")[0] if ":" in address else address
+    there = not (quiet_server.this_computer(host) or host.lower() == "localhost")
+    reason = _reason(error, there, seconds)
+    if reason is None and error.__cause__ is not None:
+        reason = _reason(error.__cause__, there, seconds)
+    return f"Reading the share at {address}: {reason or f'{error}.'}"
+
+
 def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | None, int, bytes, dict[str, Any]] | None:
     """Asks the share at `address` for a picture newer than `after`: (the share's id, the picture's number, the PNG, what the page
     told about it), or (the share's id, 0, b"", {}) when none came. Raises OSError when the share is not running."""
@@ -156,7 +204,7 @@ def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | N
         if answer.status == 204:
             return answer.getheader("X-Share"), 0, b"", {}
         if answer.status != 200:
-            raise OSError(f"the share answered {answer.status}")
+            raise Answered(answer.status)
         about = json.loads(answer.getheader("X-About") or "{}")
         return answer.getheader("X-Share"), int(answer.getheader("X-Number") or 0), body, about if isinstance(about, dict) else {}
     except (ValueError, http.client.HTTPException) as error:
@@ -167,10 +215,15 @@ def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | N
 
 class SharedInput(FrameInput):
     """Pictures from `leafpeek browser-share`, as a browser sends them. It follows the share when the share is stopped and started
-    again, and tells a lost share as any program that hands pictures over does (`PushInput`)."""
+    again, and tells a lost share as any program that hands pictures over does (`PushInput`). With `tell`, it also says why it cannot
+    read the share: the first time, again when the reason changes, and once when it reads again (`why`)."""
 
-    def __init__(self, address: str = f"127.0.0.1:{PORT}", clock: Callable[[], float] = time.monotonic) -> None:
+    retry = 1.0  # seconds to wait after a question that failed
+
+    def __init__(self, address: str = f"127.0.0.1:{PORT}", clock: Callable[[], float] = time.monotonic,
+                 tell: Callable[[str], object] | None = None) -> None:
         self.address = address
+        self._tell = tell
         self._frames = PushInput(clock)
         self._closed = threading.Event()
 
@@ -187,16 +240,36 @@ class SharedInput(FrameInput):
     def close(self) -> None:
         self._closed.set()  # the thread ends after its question; nobody waits for it
 
+    def _say(self, line: Callable[[], str]) -> bool:
+        """Tells the line `line` makes; whether it was told. Nothing in it may end the thread."""
+        if self._tell is None:
+            return False
+        try:
+            self._tell(line())
+        except Exception:
+            pass
+        return True
+
     def _follow(self) -> None:
         share, number = None, 0
+        told = None  # the reason last told, until the share answers again
         while not self._closed.is_set():
             try:
                 found = latest(self.address, number)
-            except Exception:  # the share is not running (yet, or any more), or answered something unexpected
-                self._closed.wait(1.0)
+            except Exception as error:  # the share is not running (yet, or any more), or answered something unexpected
+                try:
+                    line = why(error, self.address, WAIT + 2)
+                except Exception:
+                    line = None
+                if line is not None and line != told and self._say(lambda: line):
+                    told = line
+                self._closed.wait(self.retry)
                 continue
             if found is None or self._closed.is_set():
                 continue
+            if told is not None:
+                self._say(lambda: f"Reading the share at {self.address}: it answers again.")
+                told = None
             run, arrived, png, _ = found
             if run != share or (arrived and arrived < number):  # a share started again counts from 1
                 share, number = run, 0
@@ -208,7 +281,7 @@ class SharedInput(FrameInput):
             try:
                 self._frames.submit(png)
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
-                self._closed.wait(1.0)
+                self._closed.wait(self.retry)
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:

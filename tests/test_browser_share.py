@@ -460,3 +460,137 @@ def test_a_picture_shorter_than_its_length_is_closed_without_an_answer(share):
     share.server.idle = 10
     assert ask(share, "GET", "/")[0] == 200
     assert share.arrived == 0
+
+
+# The home-network item, D9: browser-app says why it cannot read the share.
+
+import errno
+
+ELSEWHERE = "192.168.1.10:8772"
+REFUSED_THERE = (f"Reading the share at {ELSEWHERE}: nothing answers on that port. Is leafpeek browser-share running there, with "
+                 "--network naming this computer?")
+TIMED_OUT = (f"Reading the share at {ELSEWHERE}: no answer in 4 seconds. The address may be wrong, or that computer's firewall keeps "
+             "the connection out (on Windows the network must be Private and Python allowed; docs/displays.md).")
+AGAIN = f"Reading the share at {ELSEWHERE}: it answers again."
+CLOSED_THERE = (f"Reading the share at {ELSEWHERE}: the share closed the connection without answering: it was stopped, or it does not "
+                "let this computer in (start it with --network and this computer's address).")
+
+
+def _remote_disconnected():
+    """What the real `latest` raises when the share reads the question and closes the connection without answering."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+
+        def close_unanswered():
+            connection, _ = listener.accept()
+            with connection:
+                connection.settimeout(5)
+                came = b""
+                while b"\r\n\r\n" not in came and (part := connection.recv(4096)):
+                    came += part
+
+        closer = threading.Thread(target=close_unanswered)
+        closer.start()
+        try:
+            browser_share.latest(f"127.0.0.1:{listener.getsockname()[1]}", 0, timeout=5)
+        except OSError as error:
+            return error
+        finally:
+            closer.join(10)
+    raise AssertionError("the share's question was answered")
+
+
+def test_a_closed_connection_is_wrapped_as_the_standard_library_has_it():
+    error = _remote_disconnected()
+    assert type(error) is OSError and isinstance(error.__cause__, http.client.RemoteDisconnected)
+
+
+@pytest.mark.parametrize("make, reason", [
+    (lambda: browser_share.Answered(403), "it refused this reader (403). Give --share the number address that browser-share printed, not a name."),
+    (lambda: browser_share.Answered(500), "it answered 500."),
+    (lambda: ConnectionRefusedError(errno.ECONNREFUSED, "refused"), REFUSED_THERE.split(": ", 1)[1]),
+    (_remote_disconnected, CLOSED_THERE.split(": ", 1)[1]),
+    (lambda: ConnectionResetError(errno.ECONNRESET, "reset"), CLOSED_THERE.split(": ", 1)[1]),
+    (lambda: TimeoutError("timed out"), TIMED_OUT.split(": ", 1)[1]),
+    (lambda: OSError(errno.EHOSTUNREACH, "No route to host"), "this computer finds no way to that address. It may be wrong or on "
+     "another network; on a Mac, allow Local Network for the terminal (docs/displays.md)."),
+    (lambda: OSError(errno.ENETUNREACH, "Network is unreachable"), "this computer finds no way to that address. It may be wrong or on "
+     "another network; on a Mac, allow Local Network for the terminal (docs/displays.md)."),
+    (lambda: socket.gaierror(socket.EAI_NONAME, "nodename nor servname provided"), "the name could not be found. Give the number "
+     "address that browser-share printed."),
+    (lambda: ValueError("odd"), "odd."),
+])
+def test_each_reason_reading_fails_has_its_line(make, reason):
+    assert browser_share.why(make(), ELSEWHERE, browser_share.WAIT + 2) == f"Reading the share at {ELSEWHERE}: {reason}"
+
+
+def test_on_this_computer_the_lines_do_not_ask_for_network():
+    """Build instruction 2 of plan review round 2: --network is named only when the share is on another computer."""
+    for here in ("127.0.0.1:8772", "localhost:8772"):
+        assert (browser_share.why(ConnectionRefusedError(), here, 4.0) ==
+                f"Reading the share at {here}: nothing answers on that port. Is leafpeek browser-share running?")
+        assert (browser_share.why(ConnectionResetError(), here, 4.0) ==
+                f"Reading the share at {here}: the share closed the connection without answering: it was stopped.")
+
+
+def test_the_share_s_refusal_is_an_os_error_as_before():
+    refused = browser_share.Answered(403)
+    assert isinstance(refused, OSError) and refused.status == 403 and str(refused) == "the share answered 403"
+
+
+class _Answers:
+    """A stand-in for `latest`: raises or answers from `steps` in turn; on the call after the last, it sets `done` and waits until
+    the input is closed (so the reader neither spins nor is read before it has dealt with the last step)."""
+
+    def __init__(self, steps):
+        self.steps, self.done, self.frames = list(steps), threading.Event(), None
+
+    def __call__(self, address, after, timeout=None):
+        if self.steps:
+            step = self.steps.pop(0)
+            if isinstance(step, BaseException):
+                raise step
+            return step
+        self.done.set()
+        self.frames._closed.wait(10)
+        raise ConnectionRefusedError("closed")
+
+
+SEQUENCE = [ConnectionRefusedError(), ConnectionRefusedError(), TimeoutError(), ("share", 0, b"", {}), ConnectionRefusedError()]
+
+
+def _follow(monkeypatch, tell):
+    answers = _Answers(SEQUENCE)
+    monkeypatch.setattr(browser_share, "latest", answers)
+    monkeypatch.setattr(SharedInput, "retry", 0)
+    frames = SharedInput(ELSEWHERE, tell=tell)
+    answers.frames = frames
+    frames.open()
+    try:
+        assert answers.done.wait(10)
+    finally:
+        frames.close()
+
+
+def test_the_reader_tells_each_new_reason_once_and_when_it_reads_again(monkeypatch):
+    """Criterion 10."""
+    told = []
+    _follow(monkeypatch, told.append)
+    assert told == [REFUSED_THERE, TIMED_OUT, AGAIN, REFUSED_THERE]
+
+
+def test_without_tell_the_reader_says_nothing(monkeypatch, capfd):
+    _follow(monkeypatch, None)
+    assert capfd.readouterr() == ("", "")
+
+
+def test_an_error_in_tell_does_not_end_the_reader(monkeypatch):
+    calls = []
+
+    def broken(line):
+        calls.append(line)
+        raise RuntimeError("broken")
+
+    _follow(monkeypatch, broken)
+    assert calls == [REFUSED_THERE, TIMED_OUT, AGAIN, REFUSED_THERE]
