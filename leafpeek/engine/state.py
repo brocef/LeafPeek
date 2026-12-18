@@ -70,10 +70,10 @@ class _Unit:
         found = {n: read[n] for n in self.names if n in read}
         if len(found) == len(self.names):
             return found
-        if not found or self.accepted is None or not isinstance(self.rules, GroupCheck):
+        if not found or not isinstance(self.rules, GroupCheck):
             return None
-        try:
-            answer = self.rules.complete(dict(self.accepted), found)
+        try:  # old is None when nothing of the group is accepted yet; a value of None in the answer is not known
+            answer = self.rules.complete(None if self.accepted is None else dict(self.accepted), found)
             return dict(answer) if answer is not None and set(answer) == set(self.names) else None
         except Exception:  # an extension's mistake must not stop the others
             return None
@@ -129,8 +129,9 @@ class GameState:
     # What programs read
 
     def snapshot(self) -> Mapping[str, Accepted]:
+        """The accepted values. A value accepted as None, which its group could not tell, is left out, as if never accepted."""
         return MappingProxyType({n: Accepted(u.accepted[n], u.read_at, n in self._visible)
-                                 for u in self._units if u.accepted is not None for n in u.names})
+                                 for u in self._units if u.accepted is not None for n in u.names if u.accepted[n] is not None})
 
     # What the engine feeds
 
@@ -224,7 +225,7 @@ class GameState:
             check.visible += 0.0 if check.seen_at is None else time - check.seen_at
             check.seen_at = time
         waited = check.visible >= NAME_WAIT
-        answers = [u.ask("continuity", None, u.accepted, {n: read[n] for n in u.names}) for u in self._groups(read)]
+        answers = [u.ask("continuity", None, u.accepted, {n: read.get(n) for n in u.names}) for u in self._groups(read)]
         now = False not in answers if True in answers or False in answers else None
         check.same = check.same if now is None else now
         another = known is not None and name is not None
@@ -245,10 +246,12 @@ class GameState:
         return True
 
     def _groups(self, read: dict[str, Any]) -> list[_Unit]:
-        return [u for u in self._units if isinstance(u.rules, GroupCheck) and u.accepted is not None and all(n in read for n in u.names)]
+        """The groups the identity rules are asked about: those with accepted values and at least one value read. A value not
+        read is given to the rules as None."""
+        return [u for u in self._units if isinstance(u.rules, GroupCheck) and u.accepted is not None and any(n in read for n in u.names)]
 
     def _signals(self, read: dict[str, Any]) -> list[bool]:
-        return [u.ask("identity_signal", False, u.accepted, {n: read[n] for n in u.names}) for u in self._groups(read)]
+        return [u.ask("identity_signal", False, u.accepted, {n: read.get(n) for n in u.names}) for u in self._groups(read)]
 
     def _finish(self, out: _Events, time: float, outcome: str) -> None:
         out.other.append(self._event("identity_check_ended", time, outcome=outcome))

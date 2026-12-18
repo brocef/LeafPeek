@@ -51,7 +51,8 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
   ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
   before this one. A value not read since this character's play began is left out, and before any picture `values` is
-  `{}`. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
+  `{}`. `level` is also left out while LeafPeek counts the EXP without knowing the level, so `exp` and `exp_percent` can be
+  there without it. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
   about 4 when taking them on this computer keeps failing. (In Python, compare a value's `read_at` with
   `engine.state.picture_time`.)
 - `declarations` holds every setting this host takes in a `setting` message, so that a display can build a form with no

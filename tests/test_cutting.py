@@ -12,6 +12,7 @@ from conftest import make_frame
 from leafpeek import cli
 from leafpeek.frames import cutting, data, labels, recording
 from leafpeek.frames.recording import RecordingWriter
+from leafpeek.tools.moments import level_up_text
 from leafpeek.platform.base import CaptureReason, Frame
 from test_status_bar import frame_with
 
@@ -84,6 +85,11 @@ def test_the_moments_of_a_recording(tmp_path, capsys):
     lines = capsys.readouterr().out.splitlines()
     assert [line.split("s  ")[1] for line in lines[:-1]] == ["map change, or another black picture", "level-up, 41 to 42", "no pictures: minimized"]
     assert cv2.imread(lines[-1].removeprefix("overview: ")).shape == (4 * 270, 4 * 480, 3)
+
+
+def test_a_level_up_with_a_level_not_known_shows_a_question_mark():
+    assert level_up_text(41, 42) == "level-up, 41 to 42"
+    assert level_up_text(None, None) == "level-up, ? to ?"
 
 
 def test_a_recording_can_be_described_while_it_is_being_written(source):

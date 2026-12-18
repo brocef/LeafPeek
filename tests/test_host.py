@@ -1008,6 +1008,25 @@ def test_a_level_worked_out_from_the_exp_does_not_turn_old_between_pictures(pict
         assert ages(values) == dict.fromkeys(SHOWN)  # also those read in every picture
 
 
+def test_the_exp_is_shown_without_a_level_until_the_level_is_read_twice(pictures):
+    for i in range(3):
+        values = pictures.picture(i * APART, without=["level"], exp=244913 + i)
+        assert ages(values) == dict.fromkeys(SHOWN - {"level"}) and values["exp"]["value"] == 244913 + i
+    assert "level" not in pictures.picture(3 * APART, exp=244916)  # the first level read waits to be read again
+    values = pictures.picture(4 * APART, exp=244917)
+    assert values["level"] == {"value": 41, "age": None} and values["exp"] == {"value": 244917, "age": None}
+
+
+def test_an_exp_that_does_not_go_with_the_known_level_is_not_shown(pictures):
+    """With the level read before and covered now, an EXP that needs neither level 41 nor 42 is never accepted, so the old
+    values stay, with their age."""
+    pictures.picture(0.0)
+    for i in range(1, 5):
+        values = pictures.picture(i * APART, without=["level"], exp=3_000_000)
+        assert values["level"]["value"] == 41 and values["exp"]["value"] == 244913
+        assert values["level"]["age"] == values["exp"]["age"] == int((i + 1) * APART - 0.01)
+
+
 def test_a_level_held_until_the_next_picture_shows_the_old_one_with_an_age(pictures):
     pictures.picture(0.0)
     new = {"level": 42, "exp": 100, "exp_percent": 0.03}

@@ -261,6 +261,78 @@ def test_without_a_name_the_level_and_exp_decide_after_thirty_seconds(back, same
     assert ("stint_ended" in kinds(events)) is not same
 
 
+def test_a_falling_need_starts_an_identity_check():
+    """Criterion 6 of 2026-12-16-count-exp-gained-without-an-accepted-level-…: a level that needs less EXP is a lower level."""
+    p = Player(level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    assert kinds(p.see(character_name=None, exp=50_000, exp_percent=20.0)) == ["identity_check_started"]
+    assert p.state.snapshot()["exp"].value == 100_000
+    p = Player(level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    for _ in range(5):
+        assert p.see(exp=50_000, exp_percent=20.0) == []  # with the name read and the same, no check, and nothing accepted
+    assert p.state.snapshot()["exp"].value == 100_000
+
+
+@pytest.mark.parametrize("back, same", [(dict(exp=100_000, exp_percent=20.0), True), (dict(exp=100_000, exp_percent=10.0), False)])
+def test_without_a_name_or_level_the_need_decides_after_thirty_seconds(back, same):
+    """Criterion 7 of the same item."""
+    p = Player(level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    away_by_panel(p)
+    p.see(character_name=None, **back)
+    for _ in range(118):
+        assert p.see() == []
+    events = []
+    while not events:
+        events = p.see()
+    assert "problem" in kinds(events)
+    ended = [e.data["reason"] for e in events if e.kind == "stint_ended"]
+    if same:
+        assert events[-1].stint == 1 and ended == []
+        assert [e.data["outcome"] for e in events if e.kind == "identity_check_ended"] == ["same_character"]
+    else:
+        assert ended == ["character_unknown"]
+
+
+def test_just_after_a_level_up_the_need_cannot_tell_the_same_character():
+    """Review round 1, finding 2: at 0.01% the old need is not exact, so a much lower level's character is not taken for
+    the same one. With neither name nor level read, the check ends with a new stint, as before the item."""
+    p = Player(level=50, exp=50, exp_percent=0.01)
+    p.see()
+    away_by_panel(p)
+    p.see(character_name=None, level=None, exp=1_000, exp_percent=10.0)  # a level that needs 10,000, not about 500,000
+    events = []
+    for _ in range(200):
+        events += p.see()
+    assert [e.data["reason"] for e in events if e.kind == "stint_ended"] == ["character_unknown"]
+
+
+def test_readings_without_a_level_do_not_throw_away_a_read_level_up():
+    """Review round 1, finding 3: at levels 1 to 9 a level can need twice the one before, so with the badge covered the
+    need cannot tell the next level. Those readings are not judged, as before the item, and the read level-up stays held."""
+    p = Player(level=8, exp=990, exp_percent=99.0)  # level 8 needs 1,000
+    p.see()
+    p.see(level=9, exp=20, exp_percent=1.0)  # level 9 needs 2,000
+    for exp in (40, 42, 44):
+        p.see(level=None, exp=exp, exp_percent=exp / 20)
+    p.see(level=9, exp=60, exp_percent=3.0)
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (9, 60)
+
+
+def test_readings_whose_need_fell_do_not_throw_away_a_read_level_up():
+    """The same for readings without a level that need less than the accepted level does: they are not judged either."""
+    p = Player(level=49, exp=499_000, exp_percent=99.8)  # level 49 needs 500,000
+    p.see()
+    p.see(level=50, exp=5_500, exp_percent=1.0)  # level 50 needs 550,000
+    for _ in range(3):
+        p.see(level=None, exp=600, exp_percent=1.1)  # a misread: 6,050 cut short
+    p.see(level=50, exp=6_600, exp_percent=1.2)
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (50, 6_600)
+
+
 def test_the_first_name_of_a_stint_needs_no_check():
     p = Player(character_name=None)
     p.see()
@@ -385,6 +457,49 @@ def test_built_in_values_are_announced_before_those_of_other_extensions():
     p = Player()
     p.state = GameState([EXTENSION, replace(patch_extension(), checks=[Pair()])])
     assert list(changes(p.see(**{"x.patch": 1}))[-1][1]) == ["x.patch"]
+
+
+def pair_extension(asked):
+    """A group of two values, x.a and x.b, whose completion rule leaves x.b unknown. Its identity rule records what it is given."""
+    class Pair(Reader):
+        name, panel, area, produces = "x.pair", "status_bar", "level", ("x.a", "x.b")
+
+        def read(self, area):
+            return {}
+
+    class Unknown(GroupCheck):
+        values = ("x.a", "x.b")
+
+        def agrees(self, values):
+            return True
+
+        def complete(self, old, read):
+            return {**read, "x.b": None}
+
+        def identity_signal(self, old, new):
+            asked.append(dict(new))
+            return False
+
+    return Extension("x", readers=[Pair()], checks=[Unknown()])
+
+
+def test_a_group_can_be_accepted_with_a_value_not_known():
+    p = Player()
+    p.state = GameState([EXTENSION, pair_extension([])])
+    p.values["x.a"] = 1
+    event, = [e for e in p.see() if e.kind == "value_changed" and "x.a" in e.data["new"]]
+    assert event.data["first"] and dict(event.data["new"]) == {"x.a": 1, "x.b": None}
+    assert "x.a" in p.state.snapshot() and "x.b" not in p.state.snapshot()
+
+
+def test_identity_rules_get_none_for_a_value_not_read():
+    asked = []
+    p = Player()
+    p.state = GameState([EXTENSION, pair_extension(asked)])
+    p.values["x.a"] = 1
+    p.see()
+    p.see(character_name=None, **{"x.a": 2})  # with the name read and the same, no identity rule is asked
+    assert asked[-1] == {"x.a": 2, "x.b": None}
 
 
 def test_a_value_that_two_extensions_read_is_announced_once():
