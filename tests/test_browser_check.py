@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2
 import pytest
 from test_status_bar import EXPECTED, frame_with
-from test_web_page import MIXED, REFUSED_NAMES, closed_without_answer, named, refused_before_the_body, short_post
+from test_web_page import MIXED, REFUSED_NAMES, as_peer, closed_without_answer, named, refused_before_the_body, short_post
 
 from leafpeek import look
 from leafpeek.tools import browser_check
@@ -258,3 +258,13 @@ def test_a_picture_shorter_than_its_length_is_closed_without_an_answer(check):
     finally:
         connection.close()
     assert check.results == []
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
+def test_a_network_peer_is_closed_without_an_answer(check, method):
+    """The home-network item, criterion 1: browser-check has no list, so another computer's connection is closed unanswered."""
+    port = check.server.server_port
+    assert check.server.server_address[0] == "127.0.0.1" and check.server.peers == ()
+    as_peer(check.server, "192.168.1.30")
+    request = f"{method} / HTTP/1.1\r\nHost: 192.168.1.20:{port}\r\nOrigin: http://192.168.1.20:{port}\r\nContent-Length: 0\r\n\r\n"
+    assert closed_without_answer(port, request.encode()) == b""

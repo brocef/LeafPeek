@@ -657,15 +657,17 @@ def test_an_own_page_that_cannot_be_read_is_404(app, tmp_path, monkeypatch):
 
 def closed_without_answer(port: int, data: bytes) -> bytes:
     """Sends `data` (nothing, when empty) and reads until the server closes the connection; returns what came. A close in order
-    and a reset both count as closed. A `TimeoutError` after 5 seconds, from a server that never closed it, fails the test."""
+    and a reset both count as closed, also when they come before `data` is sent (a server that closes a connection as soon as
+    it accepts it, as for a computer not let in). A `TimeoutError` after 5 seconds, from a server that never closed it, fails
+    the test."""
     came = b""
     with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
-        if data:
-            connection.sendall(data)
         try:
+            if data:
+                connection.sendall(data)
             while part := connection.recv(4096):
                 came += part
-        except (ConnectionResetError, ConnectionAbortedError):
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass
     return came
 
@@ -744,4 +746,155 @@ def test_a_time_out_is_ordinary_and_prints_nothing(capsys):
             server.handle_error(None, ("127.0.0.1", 0))
         assert capsys.readouterr().err == ""
     finally:
+        server.server_close()
+
+
+# The home-network item: the plugins' page with a list of computers let in (its spec, D3, D4, D6 and D7). No test binds
+# 0.0.0.0: a server with a list is bound to 127.0.0.1, and told that each connection comes from another computer.
+
+from leafpeek.host import quiet_server
+
+LISTED, ARRIVED_AT = "192.168.1.30", "192.168.1.20"
+
+
+def as_peer(server, peer, arrived_at=ARRIVED_AT):
+    """Makes the server see each connection as coming from `peer` and arriving at `arrived_at` (the tests use no network)."""
+    server.peer = lambda client_address: peer
+    server.arrived_at = lambda connection: arrived_at
+
+
+def sent_post(port, path, host, origin, body):
+    """The status of a POST of `body` to `path` with these `Host` and `Origin` (none for None)."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.putrequest("POST", path, skip_host=True)
+        connection.putheader("Host", host)
+        if origin is not None:
+            connection.putheader("Origin", origin)
+        connection.putheader("Content-Length", str(len(body)))
+        connection.endheaders()
+        connection.send(body)
+        return connection.getresponse().status
+    finally:
+        connection.close()
+
+
+@pytest.fixture
+def listed(tmp_path, monkeypatch):
+    """The plugins' page with 192.168.1.30 let in, bound to 127.0.0.1; gives the host, the server and the messages it took."""
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host = leafpeek.Host(PushInput(), tmp_path / "player", local=True)
+    sent = []
+    monkeypatch.setattr(host, "send", sent.append)
+    server = web_page.listen(0, (LISTED,))
+    web_page.start(server, host)
+    yield host, server, sent
+    server.shutdown()
+    server.server_close()
+
+
+def test_without_a_list_the_page_is_on_this_computer_only_and_closes_a_network_peer(tmp_path):
+    """Criterion 1. EVERYWHERE is not changed here: the address is the one the page really binds."""
+    host = leafpeek.Host(PushInput(), tmp_path, local=True)
+    server = web_page.listen(0)
+    try:
+        web_page.start(server, host)
+        assert server.server_address[0] == "127.0.0.1" and server.peers == ()
+        port = server.server_port
+        as_peer(server, LISTED)
+        assert closed_without_answer(port, f"GET / HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\n\r\n".encode()) == b""
+        assert closed_without_answer(port, f"POST /send HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\n"
+                                           f"Content-Length: 2\r\n\r\n{{}}".encode()) == b""
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_listed_computer_gets_the_whole_page_at_this_computer_s_address(listed):
+    """Criterion 7, what is taken."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, LISTED)
+    own = f"{ARRIVED_AT}:{port}"
+    assert ask(port, "/", Host=own)[0] == 200 and ask(port, "/view", Host=own)[0] == 200
+    message = {"type": "turn", "plugin": "debugger", "on": False}
+    assert sent_post(port, "/send", own, f"http://{own}", json.dumps(message).encode()) == 204
+    assert sent == [message]
+
+
+def test_a_listed_computer_is_still_held_to_the_page_s_own_names(listed):
+    """Criterion 7, what is refused: a POST whose Origin is not the page its Host names, or a rebinding pair, and a GET at a
+    name or address that is not this server's."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, LISTED)
+    own = f"{ARRIVED_AT}:{port}"
+    for origin in (f"http://127.0.0.1:{port}", None):
+        assert refused_before_the_body(f"127.0.0.1:{port}", "/send", own, origin, 2) == 403
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", f"evil.example:{port}", f"http://evil.example:{port}", 2) == 403
+    for host in (f"evil.example:{port}", f"0.0.0.0:{port}", f"192.168.1.99:{port}", ARRIVED_AT):
+        assert ask(port, "/view", Host=host)[0] == 403
+    assert sent == []
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", LISTED])
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused_with_a_list(listed, peer, name):
+    """Criterion 7: the localhost item's names, from this computer and from the listed one."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, peer)
+    name = named(name, port)
+    assert ask(port, "/", Host=name)[0] == 403
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", name, f"http://{name}", 2) == 403
+    assert sent == []
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", LISTED])
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused_with_a_list(listed, peer, host, origin):
+    """Criterion 7."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, peer)
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", named(host, port), named(origin, port), 2) == 403
+    assert sent == []
+
+
+@pytest.mark.parametrize("peer", ["203.0.113.5", "192.168.1.31"])
+@pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
+def test_a_computer_not_listed_is_closed_without_an_answer(listed, peer, method):
+    """Criterion 4 for the plugins' page."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, peer)
+    path = "/send" if method == "POST" else "/"
+    request = (f"{method} {path} HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\n"
+               f"Content-Length: 2\r\n\r\n{{}}").encode()
+    assert closed_without_answer(port, request) == b""
+    assert sent == []
+
+
+@pytest.mark.parametrize("peers, found, line", [
+    (("192.168.1.10",), "192.168.1.20", "Also on the home network, with no password, at http://192.168.1.20:{port} for 192.168.1.10 only: "
+     "anyone using that computer can open the plugins' pages and use them, including turning plugins on or off and changing settings."),
+    (("192.168.1.10", "192.168.1.11"), "192.168.1.20", "Also on the home network, with no password, at http://192.168.1.20:{port} for "
+     "192.168.1.10, 192.168.1.11 only: anyone using those computers can open the plugins' pages and use them, including turning "
+     "plugins on or off and changing settings."),
+    (("192.168.1.10",), None, "Also on the home network, with no password, at this computer's network address (not found: see "
+     "docs/displays.md) on port {port}, for 192.168.1.10 only: anyone using that computer can open the plugins' pages and use "
+     "them, including turning plugins on or off and changing settings."),
+])
+def test_start_says_who_else_the_page_is_for(tmp_path, capsys, monkeypatch, peers, found, line):
+    """Criterion 9, the plugins' page."""
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setattr(quiet_server, "network_address", lambda: found)
+    server = web_page.listen(0, peers)
+    try:
+        web_page.start(server, leafpeek.Host(PushInput(), tmp_path, local=True))
+        port = server.server_port
+        assert capsys.readouterr().out == f"The plugins are at http://127.0.0.1:{port}\n{line.format(port=port)}\n"
+    finally:
+        server.shutdown()
         server.server_close()

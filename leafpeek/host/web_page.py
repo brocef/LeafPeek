@@ -12,7 +12,8 @@ from urllib.parse import unquote
 
 from leafpeek import look
 from leafpeek.host.host import PANEL, Host
-from leafpeek.host.quiet_server import QuietServer, own_host, own_post
+from leafpeek.host import quiet_server
+from leafpeek.host.quiet_server import own_host, own_post
 
 APP = Path(__file__).with_name("web") / "app"  # the built app; a module name, so a test can point it at a copy
 RECORD = "built-from.json"  # the build's list of its files, written last by the build
@@ -58,7 +59,9 @@ _UNREADABLE = object()  # what `_message` answers for such a body (not None, sin
 
 class Handler(BaseHTTPRequestHandler):
     """Only this computer can connect, and no other web site can use it through your browser: the page answers to
-    `127.0.0.1` and `localhost` only (`own_host`). The host is the server's (`start`)."""
+    `127.0.0.1` and `localhost` only (`own_host`). With a list of home-network computers (`browser-app --network`), those
+    computers can connect too and get the whole page, at this computer's address that their connection arrived at as well;
+    every other computer's connection is closed unanswered (`QuietServer.verify_request`). The host is the server's (`start`)."""
 
     def log_message(self, *_) -> None:
         pass
@@ -70,14 +73,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _own(self) -> bool:
-        return own_host(self.headers.get("Host"), self.server.server_port)
+    def _allowed(self, post: bool) -> bool:
+        """Whether the request's `Host` (and for a POST its `Origin`) is the server's own: one of this computer's names, or with
+        a list the address the connection arrived at (the home-network item, D4)."""
+        _, also = self.server.names(self)
+        if post:
+            return own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port, also)
+        return own_host(self.headers.get("Host"), self.server.server_port, also)
 
     def do_GET(self) -> None:
         """Answers by the path exactly as sent: nothing is decoded or joined, so `..` and `%2e%2e` cannot name a file. The one
         exception is a plugin's name in `/plugins/<name>`, decoded and only looked up among the host's plugins."""
         host: Host = self.server.host
-        if not self._own():
+        if not self._allowed(post=False):
             self._answer(403)
         elif self.path == "/view":
             self._answer(200, json.dumps(host.view()).encode(), "application/json; charset=utf-8")
@@ -124,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(200, body, "text/html; charset=utf-8", Content_Security_Policy="sandbox allow-scripts")
 
     def do_POST(self) -> None:
-        if not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port):
+        if not self._allowed(post=True):
             self._answer(403)
             return
         message = self._message()
@@ -155,17 +163,26 @@ class Handler(BaseHTTPRequestHandler):
             return _UNREADABLE
 
 
-def listen(port: int) -> ThreadingHTTPServer:
-    """A server bound to `port` on this computer, which answers nothing until `start`. Raises `OSError` when the port cannot be
-    used, so that a command can say so before anything else starts."""
-    return QuietServer(("127.0.0.1", port), Handler)
+def listen(port: int, peers: tuple[str, ...] = ()) -> ThreadingHTTPServer:
+    """A server bound to `port`, which answers nothing until `start`: on this computer only, or with `peers` (home-network
+    addresses, `quiet_server.network_list`) on every address, for those computers as well. Raises `OSError` when the port
+    cannot be used, so that a command can say so before anything else starts."""
+    return quiet_server.bound(port, Handler, peers)
 
 
 def start(server: ThreadingHTTPServer, host: Host) -> None:
-    """Starts answering for `host`, on a thread of its own, and says where the app is."""
+    """Starts answering for `host`, on a thread of its own, and says where the app is, and who else it is for."""
     server.host = host
     Thread(target=server.serve_forever, daemon=True).start()
-    print(f"The plugins are at http://127.0.0.1:{server.server_port}")
+    port = server.server_port
+    print(f"The plugins are at http://127.0.0.1:{port}")
+    peers = getattr(server, "peers", ())
+    if peers:
+        found = quiet_server.network_address()
+        where = f"http://{found}:{port}" if found else f"{quiet_server.NOT_FOUND} on port {port},"
+        listed, them = quiet_server.who(peers)
+        print(f"Also on the home network, with no password, at {where} for {listed} only: anyone using {them} can open the plugins' "
+              "pages and use them, including turning plugins on or off and changing settings.")
 
 
 def serve(host: Host, port: int = 8770) -> ThreadingHTTPServer:
