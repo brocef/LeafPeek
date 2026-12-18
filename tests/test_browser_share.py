@@ -428,7 +428,7 @@ def test_the_app_s_port_out_of_range_is_one_line_and_starts_nothing(data_folder,
 
     starts = []
     monkeypatch.setattr(browser_app.Host, "start", lambda self: starts.append(self))
-    assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1")) == 1
+    assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1", network=None)) == 1
     printed = capsys.readouterr()
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
@@ -445,7 +445,7 @@ def test_the_app_s_port_in_use_is_one_line_and_starts_nothing(data_folder, monke
         other.bind(("127.0.0.1", 0))
         other.listen()
         port = other.getsockname()[1]
-        assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1")) == 1
+        assert browser_app._run(argparse.Namespace(port=port, share="127.0.0.1:1", network=None)) == 1
     printed = capsys.readouterr()
     lines = printed.err.strip().splitlines()
     assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
@@ -594,3 +594,122 @@ def test_an_error_in_tell_does_not_end_the_reader(monkeypatch):
 
     _follow(monkeypatch, broken)
     assert calls == [REFUSED_THERE, TIMED_OUT, AGAIN, REFUSED_THERE]
+
+
+# The home-network item: `browser-app --network` (its spec, D3 and D7; criteria 2, 3 and 9).
+
+import argparse
+
+from leafpeek.host import quiet_server, web_page
+
+APP_REFUSED_DEFAULT = ("browser-app cannot start: --network lets in the computer that --share names, but 127.0.0.1 is this computer. "
+                       "Give --share the number address that browser-share printed, or name the computers to let in: --network 192.168.1.10.")
+APP_REFUSED_NAME = ("browser-app cannot start: --network lets in the computer that --share names, but pc.local is not a number address "
+                    "on a home network. Give --share the number address that browser-share printed, or name the computers to let in: "
+                    "--network 192.168.1.10.")
+
+
+class _StopsAtOnce:
+    """A stand-in for platform.stop_requests() that asks to stop as soon as a handler is set, so a command's waiting loop never runs
+    (build instruction 7 of plan review round 2)."""
+
+    def handle(self, on_stop):
+        on_stop()
+
+    def ignore(self):
+        pass
+
+
+def parsed(arguments, command):
+    parser = argparse.ArgumentParser()
+    command._arguments(parser)
+    return parser.parse_args(arguments)
+
+
+def test_the_app_s_network_option():
+    """Criterion 2, and build instruction 4: a repeated option adds to the list."""
+    assert parsed([], browser_app).network is None
+    assert parsed(["--network"], browser_app).network == []
+    assert parsed(["--network", "192.168.1.11", "--port", "8770"], browser_app).network == ["192.168.1.11"]
+    assert parsed(["--network", "192.168.1.11", "--network", "192.168.1.12"], browser_app).network == ["192.168.1.11", "192.168.1.12"]
+
+
+@pytest.fixture
+def app_listens(monkeypatch, data_folder):
+    """`web_page.listen` replaced by a stand-in that records what it was asked and then fails as a port in use does."""
+    asked = []
+
+    def listen(port, peers=()):
+        asked.append((port, peers))
+        raise OSError(48, "Address already in use")
+
+    monkeypatch.setattr(browser_app.web_page, "listen", listen)
+    return asked
+
+
+@pytest.mark.parametrize("share, network, peers", [
+    ("192.168.1.10:8772", None, ()),
+    ("192.168.1.10:8772", [], ("192.168.1.10",)),
+    ("192.168.1.10:8772", ["192.168.1.11"], ("192.168.1.10", "192.168.1.11")),
+    ("pc.local:8772", ["192.168.1.11"], ("192.168.1.11",)),
+])
+def test_the_app_asks_for_its_list(app_listens, capsys, share, network, peers):
+    """Criteria 2 and 3: the list the page's server is asked for (which binds 0.0.0.0 when it is not empty, test_quiet_server)."""
+    assert browser_app._run(argparse.Namespace(port=8770, share=share, network=network)) == 1
+    assert app_listens == [(8770, peers)]
+
+
+@pytest.mark.parametrize("share, network, line", [
+    ("127.0.0.1:8772", [], APP_REFUSED_DEFAULT),
+    ("pc.local:8772", [], APP_REFUSED_NAME),
+    ("192.168.1.10:8772", ["8.8.8.8"], "browser-app cannot start: --network 8.8.8.8 " + quiet_server.NOT_AN_ADDRESS),
+])
+def test_the_app_with_an_address_it_cannot_let_in_is_one_line_and_starts_nothing(app_listens, data_folder, capsys, share, network, line):
+    """Criterion 3."""
+    assert browser_app._run(argparse.Namespace(port=8770, share=share, network=network)) == 1
+    printed = capsys.readouterr()
+    assert printed.err == line + "\n" and printed.out == "" and app_listens == [] and _app_untouched(data_folder)
+
+
+def test_the_app_says_who_else_its_page_is_for_and_tells_why_reading_fails(monkeypatch, data_folder, capsys):
+    """Criterion 9 through `_run`, and D9: the reader is given a `tell` that prints."""
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setattr(quiet_server, "network_address", lambda: "192.168.1.20")
+    monkeypatch.setattr(browser_app.platform, "stop_requests", _StopsAtOnce)
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: None)
+    monkeypatch.setattr(browser_app.Host, "stop", lambda self: None)
+    tells = []
+    monkeypatch.setattr(browser_app, "SharedInput", lambda address, tell=None: tells.append(tell) or SharedInput(address, tell=tell))
+    assert browser_app._run(argparse.Namespace(port=0, share="192.168.1.10:8772", network=["192.168.1.11"])) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("The plugins are at http://127.0.0.1:")
+    port = lines[0].rsplit(":", 1)[1]
+    assert lines[1:] == [
+        f"Also on the home network, with no password, at http://192.168.1.20:{port} for 192.168.1.10, 192.168.1.11 only: anyone using "
+        "those computers can open the plugins' pages and use them, including turning plugins on or off and changing settings.",
+        "Reading the game from leafpeek browser-share at 192.168.1.10:8772. Ctrl+C stops; start it again at any time."]
+    assert tells == [browser_app.tell]
+
+
+def test_without_the_option_the_app_says_nothing_more(monkeypatch, data_folder, capsys):
+    monkeypatch.setattr(browser_app.platform, "stop_requests", _StopsAtOnce)
+    monkeypatch.setattr(browser_app.Host, "start", lambda self: None)
+    monkeypatch.setattr(browser_app.Host, "stop", lambda self: None)
+    assert browser_app._run(argparse.Namespace(port=0, share="127.0.0.1:8772", network=None)) == 0
+    assert "home network" not in capsys.readouterr().out
+
+
+def test_the_app_tells_a_reason_in_one_write(monkeypatch):
+    """Build instruction 8: one write and a flush, so that another thread's output cannot land inside the line."""
+    calls = []
+
+    class Out:
+        def write(self, text):
+            calls.append(("write", text))
+
+        def flush(self):
+            calls.append("flush")
+
+    monkeypatch.setattr(browser_app.sys, "stdout", Out())
+    browser_app.tell("Reading the share at 192.168.1.10:8772: it answers again.")
+    assert calls == [("write", "Reading the share at 192.168.1.10:8772: it answers again.\n"), "flush"]
