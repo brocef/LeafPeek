@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: A test that sorts every reading's value names into the player's own or withheld,
   so a new reader must choose
-stage: request
+stage: completed
 priority: low
