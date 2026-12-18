@@ -286,6 +286,87 @@ def test_a_missing_step_is_refused(tmp_path):
         look.load(path)
 
 
+REMOVED = object()  # in BROKEN: the key is taken out
+CHIP = {"fill": "good", "text": "canopy"}
+
+# A broken look.json each: its name, what is set where (a dotted path from the top), and what the message must name.
+BROKEN = [
+    # Values of the wrong type, and keys that are missing
+    ("tone-loop", {"themes.dark.tones.warning.colour": "unknown", "themes.dark.tones.unknown.colour": "warning"},
+     ["themes.dark.tones.", "warning", "unknown"]),
+    ("tone-of-itself", {"themes.dark.tones.good.colour": "good"}, ["themes.dark.tones.good.colour", "good → good"]),
+    ("opacity-text", {"themes.dark.with_opacity.glass.opacity": "0.9"},
+     ['themes.dark.with_opacity.glass.opacity is "0.9", not a number']),
+    ("opacity-above-1", {"themes.dark.with_opacity.glass.opacity": 1.5}, ["themes.dark.with_opacity.glass.opacity"]),
+    ("opacity-no-use", {"themes.dark.with_opacity.glass.use": REMOVED}, ["themes.dark.with_opacity.glass.use"]),
+    ("border-no-value", {"sizes.border.value": REMOVED}, ["sizes.border.value"]),
+    ("border-no-css", {"sizes.border.css": REMOVED}, ["sizes.border.css"]),
+    ("border-below-0", {"sizes.border.value": -1}, ["sizes.border.value"]),
+    ("dimmed-no-value", {"opacities.dimmed.value": REMOVED}, ["opacities.dimmed.value"]),
+    ("dimmed-above-1", {"opacities.dimmed.value": 40}, ["opacities.dimmed.value"]),
+    ("size-px", {"steps.body.web.size": "12px"}, ["steps.body.web.size"]),
+    ("tracking-em", {"steps.body.web.tracking": "0.1em"}, ["steps.body.web.tracking"]),
+    ("size-as-text", {"steps.body.web.size": "12"}, ["steps.body.web.size"]),
+    ("size-nan", {"steps.body.web.size": float("nan")}, ["steps.body.web.size"]),
+    ("size-past-any-float", {"steps.body.web.size": 10 ** 400}, ["steps.body.web.size"]),
+    ("size-0", {"steps.body.overlay.size": 0}, ["steps.body.overlay.size"]),
+    ("overlay-a-list", {"steps.body.overlay": []}, ["steps.body.overlay"]),
+    ("weight-bold", {"steps.body.weight": "bold"}, ["steps.body.weight"]),
+    ("weight-0", {"steps.body.weight": 0}, ["steps.body.weight"]),
+    ("weight-true", {"steps.body.weight": True}, ["steps.body.weight"]),
+    ("step-face-a-list", {"steps.body.face": ["system"]}, ["steps.body.face"]),
+    ("corner-text", {"corners.chip.large": "5"}, ["corners.chip.large"]),
+    ("strength-3", {"themes.dark.strengths.good.3": CHIP}, ["themes.dark.strengths.good.3"]),
+    ("strength-x", {"themes.dark.strengths.good.x": CHIP}, ["themes.dark.strengths.good.x"]),
+    ("strength-of-warning", {"themes.dark.strengths.warning": {"1": CHIP, "2": CHIP}}, ["themes.dark.strengths.warning"]),
+    ("colour-no-use", {"themes.dark.colours.bark.use": REMOVED}, ["themes.dark.colours.bark.use"]),
+    ("colour-use-bar", {"themes.dark.colours.bark.use": "borders | dividers"}, ["themes.dark.colours.bark.use"]),
+    ("colour-use-two-lines", {"themes.dark.colours.bark.use": "borders\ndividers"}, ["themes.dark.colours.bark.use"]),
+    ("step-no-use", {"steps.body.use": REMOVED}, ["steps.body.use"]),
+    ("mark-number", {"themes.dark.tones.good.mark": 1}, ["themes.dark.tones.good.mark"]),
+    ("shows-age-text", {"themes.dark.tones.remembered.shows_age": "no"}, ["themes.dark.tones.remembered.shows_age"]),
+    ("with-opacity-a-list", {"themes.dark.with_opacity": []}, ["themes.dark.with_opacity"]),
+    ("spacing-true", {"spacing.2": True}, ["spacing.2"]),
+    ("spacing-0", {"spacing.2": 0}, ["spacing.2"]),
+    ("face-web-number", {"faces.mono.web": 1}, ["faces.mono.web"]),
+    # CSS names that are given twice, or are not names
+    ("opacity-named-canopy", {"themes.dark.with_opacity.canopy": {"colour": "vellum", "opacity": 0.5, "use": "x"}},
+     ["--canopy", "themes.dark.colours.canopy", "themes.dark.with_opacity.canopy"]),
+    ("corner-css-canopy", {"corners.chip.css": "canopy"}, ["--canopy", "themes.dark.colours.canopy", "corners.chip.css"]),
+    ("corner-css-space", {"corners.chip.css": "leaf chip"}, ["corners.chip.css"]),
+    ("size-css-empty", {"sizes.border.css": ""}, ["sizes.border.css"]),
+    ("colour-good-chip", {"themes.dark.colours.good-chip": {"hex": "#7FD68A", "use": "x"}},
+     ["--good-chip", "themes.dark.colours.good-chip", "themes.dark.tones.good"]),
+]
+
+
+def _set(data, where: str, value) -> None:
+    *above, last = [int(key) if key.isdigit() and where.startswith("spacing.") else key for key in where.split(".")]
+    for key in above:
+        data = data[key]
+    if value is REMOVED:
+        del data[last]
+    else:
+        data[last] = value
+
+
+@pytest.mark.parametrize("changes, named", [case[1:] for case in BROKEN], ids=[case[0] for case in BROKEN])
+def test_a_broken_file_is_refused_by_key(changes, named, tmp_path):
+    """Refused by `check`, through `load`, and only with ValueError: anything else is an error that names no key."""
+    path = _broken(tmp_path, lambda data: [_set(data, where, value) for where, value in changes.items()])
+    with pytest.raises(ValueError) as refused:
+        look.load(path)
+    message = str(refused.value)
+    assert message.startswith("look.json: ")
+    for text in named:
+        assert text in message, message
+
+
+def test_a_key_the_look_does_not_know_is_allowed(tmp_path):
+    path = _broken(tmp_path, lambda data: [_set(data, where, 1) for where in ("later", "steps.body.later", "themes.dark.tones.good.later")])
+    assert look.load(path)["later"] == 1
+
+
 def _canopy_twice() -> str:
     """look.json's text with a second canopy after the first."""
     whole = (FOLDER / "look.json").read_text(encoding="utf-8")
