@@ -2,6 +2,6 @@ tcw-version: 4.3.0
 title: 'The shared look''s checks: hand-written docs table rows, malformed look.json
   reported by key, unique CSS names, mark colours by place, and build run from an
   installed copy'
-stage: implement
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
