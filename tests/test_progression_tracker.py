@@ -657,3 +657,25 @@ def test_a_level_up_with_no_level_ever_read_waits_then_counts_the_lump(player):
 def test_the_area_names_are_the_readers_names():
     """Criterion 7a."""
     assert (main.LEVEL_AREA, main.EXP_AREA) == (status_bar.Level.name, status_bar.Exp.name)
+
+
+@pytest.mark.parametrize("level", [49, None], ids=["the level read", "the level never read"])
+def test_a_false_level_up_given_up_leaves_only_the_true_gain(player, level):
+    """2026-12-18-a-level-worked-out-from-the-exp-is-given-up-…: the request's case, through the real game state and helper.
+    The EXP and percentage misread twice look like the next level; the true readings after them take the gain back."""
+    game, window = GameState([status_bar.EXTENSION]), make_window(1366, 768)
+    helpers = Running(game, ["exp_progress"])
+    player.press("Start session")
+    readings = [(level, 500_000, 50.0)] * 3 + [(None, 400_000, 32.0)] * 2
+    readings += [(level, 500_000 + 100 * n, round(50 + 0.01 * n, 2)) for n in range(1, 7)]
+    for n, (read, exp, percent) in enumerate(readings):
+        t = player.time + 1
+        seen = {"level": Reading.none("unreadable") if read is None else Reading.of(read), "exp": Reading.of(exp),
+                "exp_percent": Reading.of(percent), "exp_format": Reading.of("number_and_percent"), "character_name": Reading.of("Snow")}
+        for e in helpers.run(t, game.observe(t, window, seen)):
+            if e.kind == "exp_progress":
+                player.tracker.add(Event(e.kind, e.stint, e.time, e.sequence, e.data))
+        player.time = t
+        if n == 4:
+            assert player.tracker.session.exp == 900_000  # the false level-up, counted as on main
+    assert player.tracker.session.exp == 600 and player.tracker.session.lost == 0

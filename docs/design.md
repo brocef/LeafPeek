@@ -1034,6 +1034,26 @@ A level-up while the game was hidden, after which the EXP is higher than before,
 the EXP waits until the new level is read, and the level-up is then counted as an estimate. If the level is not read again, the
 EXP waits until the next level-up.
 
+**A value only worked out gives way.** A level-up told from the need, with the level not read, may be two misreads of the
+EXP and percentage that agree (the need rising by 3% to 35% while the EXP falls). Every true reading after it would then be
+thrown away, a lower level or a need that fell, and the count would stop for the rest of the stint. So when a held change is
+confirmed with some of its values worked out by `complete` rather than read, the state keeps the values before it. Each later
+reading is first put to the group's `resolve` rule as if that change were still held, with those earlier values as the old
+ones. A reading it would take the change back with waits; a second one, from a new picture, that confirms the change from
+the earlier values to the first replaces the accepted values (`value_changed`, which can show the level falling). Anything
+else lets the readings be judged as usual, and a reading with every value read that is not against the change ends the
+doubt: the change holds as if it had been read. With the level read on both sides nothing changes, so a level that was read
+keeps the rule that levels never go down (open question 12 is about such a level, and is not changed by this).
+
+The EXP progress helper (8.2) then takes back what it counted since the level-up: the amount of that `value_changed` is the
+EXP from the earlier values to the new reading less what was counted since, which is negative. The Progression Tracker adds
+it to its total as it adds any corrected misread, and the deaths helper takes the fall for a misread while HP was seen. The
+`level_up` already sent stays: no event takes it back.
+
+When the level is never read in the stint, the same rule corrects it by the needs alone: the true readings have the old
+level's need, two of them agree, and they replace the worked-out level-up. When the name is not read either, a need that fell
+starts an identity check (7.4) before the readings are judged, so the check decides instead.
+
 After a level-up below 0.5% the EXP waits, and is then counted in one lump. Two level-ups in that time can count as one until
 the level is read again. While the EXP waits with the level unread, the Progression Tracker says so. The percentage-only bar
 (from about level 57) is never read, so its EXP is not counted.
@@ -1252,6 +1272,9 @@ Produces `exp_progress` for each accepted change of the level-and-EXP group:
 - With the level unread on either side, the relation of section 7.2 decides: the same level counts the EXP's rise
   exactly, the next level counts the rest of the old level as an estimate, as above. A change it cannot explain has
   `amount = None` with the reason **`level_unknown`**; `table_missing` stays for two or more read levels at once.
+- When a level-up told from the EXP gives way (7.2, "A value only worked out gives way"), the change back to the old level
+  takes back what was counted since the level-up: its amount is the EXP from the values before the level-up to the new
+  reading, less what was counted since, as an estimate. It is negative, and counts among **lost**.
 
 The helper also keeps running totals for the stint: **net progress**, **gained** (the sum of the positive
 steps) and **lost** (the sum of the negative steps). A program chooses which to show. The EXP tracker example
@@ -2697,6 +2720,14 @@ result (7.2, 6.6):
 - Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
   where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
   gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.
+
+**The worked-out level item (2026-12-18)**: a level-up told from the EXP, with the level unread, could not be corrected, as
+every true reading after it was lower. The state now remembers the values before a held change it confirmed with values
+worked out rather than read, and lets two agreeing readings that the group's own `resolve` rule would take the change back
+with replace it (7.2, "A value only worked out gives way"). The rule is in the state, not in `LevelAndExp`, because only the
+state knows which values were read; it asks the group's existing rules, so no extension changes. The EXP helper takes the gain
+back with a negative amount, which plugins already receive for corrected misreads; the `level_up` sent cannot be taken back
+without a new event, which is left to its own item.
 
 **The repeated-picture item (2026-12-18)**: a picture the browser share sends again confirmed a held value, so one misread
 was accepted as two readings. It is now known by the page's own `again` mark, carried from `SharedInput` through

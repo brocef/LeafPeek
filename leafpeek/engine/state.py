@@ -42,6 +42,7 @@ class _Held:
     values: dict[str, Any]
     time: float
     undecided: int = 0
+    worked_out: bool = False  # some of its values were not read but worked out by the group's `complete` rule
 
 
 @dataclass
@@ -55,6 +56,11 @@ class _Unit:
     seen_at: float | None = None  # when the values were last read at all
     gap: bool = False  # they were not seen for a while, and nothing has been accepted since
     held: _Held | None = None
+    # A change whose values were partly worked out, not read, was accepted (design 7.2, "A value only worked out gives way"):
+    # the values before it, while no reading has read them all since, and a reading that takes the change back, waiting for
+    # a second one that agrees.
+    before: dict[str, Any] | None = None
+    undoing: _Held | None = None
 
     def ask(self, rule: str, default: Any, *values: dict[str, Any]) -> Any:
         """A rule's answer, or a default that accepts nothing new when the rule fails (design section 12.6)."""
@@ -79,7 +85,7 @@ class _Unit:
             return None
 
     def forget(self) -> None:
-        self.accepted = self.seen_at = self.held = None
+        self.accepted = self.seen_at = self.held = self.before = self.undoing = None
         self.gap = False
 
 
@@ -161,7 +167,7 @@ class GameState:
         else:
             for unit in self._units:
                 if (new := unit.complete(read)) is not None:
-                    self._judge(out, time, unit, new)
+                    self._judge(out, time, unit, new, worked_out=any(n not in read for n in unit.names))
         if self._panel & read.keys():
             self._panel_seen = time
         return self._number(out)
@@ -269,14 +275,16 @@ class GameState:
 
     # Values
 
-    def _judge(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any]) -> None:
+    def _judge(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any], worked_out: bool = False) -> None:
         unit.gap = unit.gap or (unit.seen_at is not None and time - unit.seen_at > GAP)
         unit.seen_at = time
         if unit.accepted is None:
             self._accept(out, time, unit, new, time)
             return
-        if unit.held is not None and self._again:
+        if (unit.held is not None or unit.undoing is not None) and self._again:
             return  # the same picture as the one that made it held: neither a second reading nor one against it
+        if unit.before is not None and self._undo(out, time, unit, new, worked_out):
+            return
         if unit.held is not None:
             held, answer = unit.held, unit.ask("resolve", "undecided", unit.accepted, unit.held.values, new)
             if answer == "undecided":
@@ -286,13 +294,32 @@ class GameState:
                 return
             unit.held = None
             if answer == "confirm":
+                before = unit.accepted
                 self._accept(out, time, unit, held.values, held.time)
+                if held.worked_out:  # the rules confirmed values that were never read: a later reading may still undo them
+                    unit.before = before
         if new == unit.accepted:
             unit.read_at, unit.gap = time, False
         elif unit.ask("is_unusual", True, unit.accepted, new):
-            unit.held = _Held(new, time)
+            unit.held = _Held(new, time, worked_out=worked_out)
         else:
             self._accept(out, time, unit, new, time)
+
+    def _undo(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any], worked_out: bool) -> bool:
+        """Whether `new` was taken as a reading against a change whose values were partly worked out (design 7.2). The rules
+        are asked as if that change were still held: a reading they would take it back with waits, and a second that agrees
+        with it (the change from the values before to the first, confirmed by the second) replaces the accepted values."""
+        if unit.ask("resolve", "undecided", unit.before, unit.accepted, new) != "back":
+            unit.undoing = None
+            if not worked_out:  # every value read, and not against the change: it holds as a read one does
+                unit.before = None
+            return False
+        if unit.undoing is not None and unit.ask("resolve", "undecided", unit.before, unit.undoing.values, new) == "confirm":
+            unit.before = unit.undoing = unit.held = None
+            self._accept(out, time, unit, new, time)
+        else:
+            unit.undoing = _Held(new, time)
+        return True
 
     def _accept(self, out: _Events, time: float, unit: _Unit, new: dict[str, Any], read_at: float) -> None:
         old, across_gap = unit.accepted, unit.gap

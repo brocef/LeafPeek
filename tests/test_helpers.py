@@ -659,3 +659,70 @@ def test_the_exp_tracker_rate_is_right_after_a_gap(minutes_away):
                 tracker.handle(e)
             exp += minutes_away * 600
     assert tracker.rate.per_hour(p.time) == pytest.approx(36_000, rel=0.02)
+
+
+# A level worked out from the EXP gives way (2026-12-18-a-level-worked-out-from-the-exp-is-given-up-…). The request's case:
+# level 49 at 500,000 and 50.00% (it needs 1,000,000), then the EXP and percentage both misread twice as 400,000 and 32.00%
+# (a need of 1,250,000: the next level, by the need), then the true readings.
+
+def worked_out_level_up(level, misreads=2):
+    p = Played("exp_progress", "level_ups", level=level, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(misreads):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    return p
+
+
+def true_after(p, level, count, start=1):
+    for n in range(start, start + count):
+        p.see(level=level, exp=500_000 + 100 * n, exp_percent=round(50 + 0.01 * n, 2))
+
+
+@pytest.mark.parametrize("level", [49, None], ids=["the level read", "the level never read"])
+def test_a_level_worked_out_from_the_exp_gives_way_to_readings_that_agree_twice(level):
+    p = worked_out_level_up(level)
+    assert amounts(p) == [900_000]  # the false level-up, as on main
+    true_after(p, level, 1)
+    assert sum(amounts(p)) == 900_000  # one reading is not enough
+    true_after(p, level, 5, start=2)
+    now = p.state.snapshot()
+    assert (now.get("level") and now["level"].value, now["exp"].value) == (level, 500_600)
+    assert sum(amounts(p)) == 600  # the false gain is taken back; what was truly gained since is counted
+    assert of(p.events, "exp_progress")[-1].data["net"] == 600
+
+
+def test_the_false_gain_taken_back_is_no_death():
+    p = Played("exp_progress", "deaths", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(2):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    true_after(p, 49, 4)
+    assert of(p.events, "died") == []
+
+
+def test_a_worked_out_level_read_afterwards_keeps_today_s_rule():
+    """A level-up told from the EXP, then the new level read: it is a level that was read, and a lower one never replaces it."""
+    p = worked_out_level_up(49)
+    for n in range(2):
+        p.see(level=50, exp=400_100 + 100 * n, exp_percent=32.01 + 0.01 * n)
+    true_after(p, 49, 6)
+    assert p.state.snapshot()["level"].value == 50
+
+
+def test_a_level_read_once_does_not_unmake_a_worked_out_level():
+    """The true reading must agree twice, as any held change: once, between readings of the worked-out level, changes nothing."""
+    p = worked_out_level_up(49)
+    true_after(p, 49, 1)
+    for n in range(3):
+        p.see(level=None, exp=400_100 + 100 * n, exp_percent=round(32.01 + 0.01 * n, 2))
+    assert p.state.snapshot()["level"].value == 50 and sum(amounts(p)) == 900_300
+
+
+def test_one_misread_sent_again_is_no_level_up():
+    """The request's case with one misread whose picture is sent again (the repeated-picture item): nothing is counted."""
+    p = worked_out_level_up(49, misreads=1)
+    p.events += p.running.run(p.time, p.again())
+    true_after(p, 49, 3)
+    assert of(p.events, "level_up") == [] and sum(amounts(p)) == 300
