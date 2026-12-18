@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: The web pages show the level, EXP, HP, MP, name and job that LeafPeek reads,
   not only that the status bar is in the picture
-stage: plan
+stage: implement
 priority: high
 parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch
