@@ -59,8 +59,9 @@ keeps it (D3).
 ## Design
 
 **D1. One option, `--network`, on `browser-share` and `browser-app` only, each run.** Without it nothing changes: the
-same bind, the same checks, the same printout (apart from D9, which is not tied to the option). It is not remembered
-between runs and has no setting or environment variable. `leafpeek run` and `browser-check` get no option (Non-goals).
+same bind, the same checks, the same printout (apart from D9, which is not tied to the option, and the one case D3
+names). It is not remembered between runs and has no setting or environment variable. `leafpeek run` and
+`browser-check` get no option (Non-goals).
 
 **D2. With `--network` the server listens on all of this computer's IPv4 addresses (`0.0.0.0`).** One socket answers
 both 127.0.0.1, where the share page must stay, and the home network. Binding only the computer's private address would
@@ -75,7 +76,10 @@ need a second socket for 127.0.0.1, and that address can change while a share ru
   from (the peer) is taken from the system, never from a header.
 - **The rule.** A peer in `127.0.0.0/8` (loopback: this computer) always passes. Any other peer passes only if it is on
   the server's list of network peers. The list is empty unless `--network` fills it, so without the option every
-  server behaves exactly as today: bound to 127.0.0.1, only loopback peers can arrive.
+  server behaves as today: bound to 127.0.0.1, where browsers and LeafPeek's readers arrive as loopback peers.
+- **The one change without the option.** A program on this computer that connects to 127.0.0.1 from a socket bound to
+  the computer's network address arrives with that address as its peer, which is not loopback: it was served before and
+  is now closed. No browser and no LeafPeek reader connects that way (implement round 2).
 - **What it covers.** Every method, HEAD and OPTIONS included (today they get the standard library's 501 page before any
   LeafPeek code runs), and every `QuietServer`, `browser_check`'s and `run`'s page included. A peer not on the list gets
   a closed connection, not a 403.
@@ -213,7 +217,7 @@ route" is an assumption until the owner's test.
 ## Goals
 
 1. The owner's two-computer test passes (request, Acceptance).
-2. Without `--network`, both commands behave exactly as today, apart from D9's lines.
+2. Without `--network`, both commands behave exactly as today, apart from D9's lines and D3's one change.
 3. With `--network`, only the computers listed can connect; none of them can open the share page, send it a picture, or
    read the pictures without the reader header; and no web site can reach either server through a browser, on this
    computer or a listed one.

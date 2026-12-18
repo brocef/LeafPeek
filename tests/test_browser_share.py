@@ -596,6 +596,29 @@ def test_an_error_in_tell_does_not_end_the_reader(monkeypatch):
     assert calls == [REFUSED_THERE, TIMED_OUT, AGAIN, REFUSED_THERE]
 
 
+def test_a_failure_after_closing_tells_nothing(monkeypatch):
+    """Implement round 2: a question that fails once the input is closed (closing cut it off, or the share went away just then)
+    is not a reason to tell. The stand-in waits until the input is closed, then fails with a reason not told before."""
+    asked, threads, told = threading.Event(), [], []
+    frames = None
+
+    def answers(address, after, timeout=None):
+        threads.append(threading.current_thread())
+        asked.set()
+        frames._closed.wait(10)
+        raise TimeoutError()
+
+    monkeypatch.setattr(browser_share, "latest", answers)
+    monkeypatch.setattr(SharedInput, "retry", 0)
+    frames = SharedInput(ELSEWHERE, tell=told.append)
+    frames.open()
+    assert asked.wait(10)
+    frames.close()
+    threads[0].join(10)
+    assert not threads[0].is_alive()
+    assert told == [] and len(threads) == 1
+
+
 # The home-network item: `browser-app --network` (its spec, D3 and D7; criteria 2, 3 and 9).
 
 import argparse
@@ -773,13 +796,15 @@ def test_a_listed_computer_cannot_open_the_page_or_send_a_picture(listed_share):
 @pytest.mark.parametrize("peer", ["203.0.113.5", "192.168.1.31"])
 @pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
 def test_a_computer_not_listed_is_closed_without_an_answer(listed_share, peer, method):
-    """Criterion 4 for the share."""
+    """Criterion 4 for the share. Only the POST carries a body: on Windows, closing a connection with data still unread
+    resets it, and a reset can throw away an answer already sent, so a body with the other methods could hide one."""
     post(listed_share, PNG)
     port = listed_share.server.server_port
     as_peer(listed_share.server, peer)
     path = "/picture" if method == "POST" else "/latest?after=0"
+    body = "Content-Length: 8\r\n\r\n\x89PNG\r\n\x1a\n" if method == "POST" else "\r\n"
     request = (f"{method} {path} HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\nX-LeafPeek: reader\r\n"
-               "Content-Length: 8\r\n\r\n\x89PNG\r\n\x1a\n")
+               f"{body}")
     assert closed_without_answer(port, request.encode("latin-1")) == b""
     assert listed_share.arrived == 1
 

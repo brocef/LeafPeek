@@ -221,9 +221,10 @@ share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the 
 When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and
 prints it again only when the reason changes; once it reads again, it says "it answers again." The reasons:
 
-- **nothing answers on that port**: the share is not running there (or, on another computer, its `--network` does not name
-  this one);
-- **the share closed the connection without answering**: the share was stopped, or it does not let this computer in;
+- **nothing answers on that port**: the share is not running there (or, on another computer, it was started without
+  `--network`);
+- **the share closed the connection without answering**: the share was stopped, or it does not let this computer in (on
+  another computer, it was started with `--network` but without this computer's address);
 - **it refused this reader (403)**: `--share` gave a name, where the number address the share printed is needed;
 - **no answer in 4 seconds**: a wrong address, or a firewall on the share's computer;
 - **this computer finds no way to that address**: a wrong address, another network, or on a Mac the Local Network permission;
@@ -258,11 +259,12 @@ network. Each command prints who it lets in.
 
 **Finding a computer's address.** On a Mac: System Settings, Wi-Fi (or Network), Details beside the connected network,
 TCP/IP, "IP address"; or `ipconfig getifaddr en0` in Terminal for Wi-Fi on most Macs. On Windows: Settings, Network &
-internet, the Wi-Fi or Ethernet connection's properties, "IPv4 address"; or `ipconfig` in a terminal. `browser-app
---network` can also be started first on the reading computer: it prints that computer's address, and says it cannot read
-the share yet until the share starts. If the router later gives the reading computer another address, the share no longer
-lets it in (`browser-app` says so) and must be started again with the new address; most routers can be told to keep one
-address for a computer.
+internet, the Wi-Fi or Ethernet connection's properties, "IPv4 address"; or `ipconfig` in a terminal. When a VPN
+carries all of a computer's traffic, the address a command prints can be the VPN's: then find the home address in the
+system's network settings, as above. `browser-app --network` can also be started first on the reading computer: it
+prints that computer's address, and says it cannot read the share yet until the share starts. If the router later gives
+the reading computer another address, the share no longer lets it in (`browser-app` says so) and must be started again
+with the new address; most routers can be told to keep one address for a computer.
 
 **Firewalls and permissions.** The first time a command runs with `--network`, the system may ask:
 

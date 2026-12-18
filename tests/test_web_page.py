@@ -865,13 +865,14 @@ def test_an_origin_that_is_not_the_page_its_host_names_is_refused_with_a_list(li
 @pytest.mark.parametrize("peer", ["203.0.113.5", "192.168.1.31"])
 @pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
 def test_a_computer_not_listed_is_closed_without_an_answer(listed, peer, method):
-    """Criterion 4 for the plugins' page."""
+    """Criterion 4 for the plugins' page. Only the POST carries a body: on Windows, closing a connection with data still
+    unread resets it, and a reset can throw away an answer already sent, so a body with the other methods could hide one."""
     _, server, sent = listed
     port = server.server_port
     as_peer(server, peer)
     path = "/send" if method == "POST" else "/"
-    request = (f"{method} {path} HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\n"
-               f"Content-Length: 2\r\n\r\n{{}}").encode()
+    body = "Content-Length: 2\r\n\r\n{}" if method == "POST" else "\r\n"
+    request = f"{method} {path} HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\n{body}".encode()
     assert closed_without_answer(port, request) == b""
     assert sent == []
 

@@ -266,6 +266,8 @@ class SharedInput(FrameInput):
                     line = why(error, self.address, WAIT + 2)
                 except Exception:
                     line = None
+                if self._closed.is_set():  # closing cut the question off, or it failed after closing: nothing to tell
+                    break
                 if line is not None and line != told and self._say(lambda: line):
                     told = line
                 self._closed.wait(self.retry)
