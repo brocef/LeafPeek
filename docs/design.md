@@ -953,6 +953,12 @@ would not stop a template defect that gives the same wrong value every time.)
   the held change, then judge the later reading normally), **back** (throw the held change away, with nothing
   announced) or **undecided**. After 3 undecided observations the held change is thrown away. The default rule
   confirms when the later reading equals the held value and goes back when it equals the old one.
+- **Only a new picture is a later reading.** The browser share sends its last picture again, about once a second, while the
+  game's window does not change, and marks it `again`. Such a picture still keeps the values it shows current, as any picture
+  does, but it neither confirms a held change (or a different name, 7.4) nor counts among the undecided: it is the misread
+  itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
+  last, so a picture the reader skipped never makes the next look like a repeat. Two real pictures that happen to be alike,
+  pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
   whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
 - The real protection against wrong values is the readers' strictness and the group checks. The holding rule
@@ -1015,7 +1021,8 @@ most 0.5% of the level, is not counted. With a level read on both sides, the tab
 
 A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
 second reading agrees keeps a one-frame misread out. A wrong value can still be accepted while no level is: from two readings
-that agree on a misread, from one misread whose picture is sent again, or from one misread that is the stint's first reading.
+that agree on a misread, or from one misread that is the stint's first reading (a misread whose picture is sent again is no
+longer read twice: see above).
 True readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
 fell is confirmed by a later reading of the same level whose need agrees with the held one's too, with no amount, and
 counting goes on. The level alone is not enough: a first level read with its EXP misread once also has a need that fell, and
@@ -2690,6 +2697,13 @@ result (7.2, 6.6):
 - Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
   where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
   gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.
+
+**The repeated-picture item (2026-12-18)**: a picture the browser share sends again confirmed a held value, so one misread
+was accepted as two readings. It is now known by the page's own `again` mark, carried from `SharedInput` through
+`PushInput.submit(..., again=True)` to `Observation.again` and `GameState.observe`, and only when it is the same PNG the reader
+handed on last. "Read exactly alike", the gain messages' answer (8.4), was not taken: two real pictures of a character
+standing still read alike and must confirm. Pixel for pixel alike was not taken either: a still game can draw the same
+picture twice (the engine's own tests do), and a picture the reader skipped would make the next look new or old by chance.
 
 **The JPEG item (2026-12-18)**: section 14.1 allowed the game's own JPEG screenshots as an extra check in tests, while
 section 10, AGENTS.md and CONTRIBUTING.md forbade them. No test used one (the only `.jpg` in the tests is a blank picture

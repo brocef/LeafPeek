@@ -125,6 +125,7 @@ class GameState:
         self._panel_seen: float | None = None
         self._check: _Check | None = None
         self._visible: frozenset[str] = frozenset()
+        self._again = False  # the picture being judged is the last one once more (`observe`)
 
     # What programs read
 
@@ -135,7 +136,11 @@ class GameState:
 
     # What the engine feeds
 
-    def observe(self, time: float, window: GameWindow, readings: Mapping[str, Reading]) -> list[Event]:
+    def observe(self, time: float, window: GameWindow, readings: Mapping[str, Reading], again: bool = False) -> list[Event]:
+        """`again`: the picture is the last one once more, pixel for pixel (the browser share sends its last picture again while
+        the game stands still). Its readings are the last ones, so they keep the values current but are no second reading: they
+        neither confirm a held change or a different name, nor count against it (design 7.2)."""
+        self._again = again
         out = _Events()
         if self._window is not None and self._window.id != window.id:
             self._lose_window(out, time, "another_window")
@@ -230,7 +235,7 @@ class GameState:
         check.same = check.same if now is None else now
         another = known is not None and name is not None
         if another:
-            if name == check.name:
+            if name == check.name and not self._again:
                 self._replace(out, time, "character_changed")
                 return True
             check.name = name
@@ -270,6 +275,8 @@ class GameState:
         if unit.accepted is None:
             self._accept(out, time, unit, new, time)
             return
+        if unit.held is not None and self._again:
+            return  # the same picture as the one that made it held: neither a second reading nor one against it
         if unit.held is not None:
             held, answer = unit.held, unit.ask("resolve", "undecided", unit.accepted, unit.held.values, new)
             if answer == "undecided":

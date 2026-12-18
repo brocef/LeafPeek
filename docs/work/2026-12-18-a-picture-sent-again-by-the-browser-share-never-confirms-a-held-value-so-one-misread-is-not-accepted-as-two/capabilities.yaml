@@ -1,0 +1,7 @@
+new: []
+changed:
+  - leafpeek.capabilities/state/values
+  - leafpeek.capabilities/frames/push
+removed: []
+taxonomy:
+  new: []

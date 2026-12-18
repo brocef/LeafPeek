@@ -192,7 +192,7 @@ class Engine:
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
-            events = self._game.observe(seen.time, seen.window, readings)
+            events = self._game.observe(seen.time, seen.window, readings, again=seen.again)
         events += self._explain(seen)
         events += self._helpers.run(seen.time, events)
         new += self._learn(lambda learner: learner.gained(events)) or []

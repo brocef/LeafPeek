@@ -43,6 +43,7 @@ class Observation:
     window: GameWindow | None
     pixels: np.ndarray | None
     reason: CaptureReason | None
+    again: bool = False  # the same picture as the last one, sent again by its sender: no new look at the game (design 7.2)
 
 
 class Stopped(Protocol):
@@ -165,7 +166,7 @@ class PushInput(FrameInput):
         """`most_waiting`: how many pictures may wait for the engine; with 1, a newer picture replaces the one that waits, so an
         engine slower than the pictures always reads the newest."""
         self._clock = clock
-        self._waiting: queue.Queue[tuple[float, np.ndarray]] = queue.Queue(most_waiting)
+        self._waiting: queue.Queue[tuple[float, np.ndarray, bool]] = queue.Queue(most_waiting)
         self._lock = threading.Lock()
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
         self._last: float | None = None  # when the last one arrived, or its absence was told
@@ -174,8 +175,10 @@ class PushInput(FrameInput):
     def now(self) -> float:
         return self._clock()
 
-    def submit(self, picture: bytes | np.ndarray) -> None:
-        """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped."""
+    def submit(self, picture: bytes | np.ndarray, again: bool = False) -> None:
+        """A PNG, or an array of blue-green-red pixels. From any thread. When the engine is too slow, the oldest are dropped.
+        `again`: it is the picture handed over last, sent again because the game's window did not change. It keeps the values
+        current but is no second reading of them (`Observation.again`)."""
         with self._lock:
             self._arrived += 1
             number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
@@ -192,12 +195,12 @@ class PushInput(FrameInput):
                     self._waiting.get_nowait()
                 except queue.Empty:  # the engine took it just now
                     pass
-            self._waiting.put_nowait((now, pixels))  # nobody else adds any
+            self._waiting.put_nowait((now, pixels, again))  # nobody else adds any
 
     def next(self, stopped: Stopped) -> Observation | None:
         while not stopped.wait(0.0):
             try:
-                at, pixels = self._waiting.get(timeout=0.1)
+                at, pixels, again = self._waiting.get(timeout=0.1)
             except queue.Empty:
                 now = self._clock()
                 self._last = now if self._last is None else self._last
@@ -209,7 +212,7 @@ class PushInput(FrameInput):
             height, width = pixels.shape[:2]
             if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
                 self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
-            return Observation(at, self._window, pixels, None)
+            return Observation(at, self._window, pixels, None, again)
         return None
 
 
