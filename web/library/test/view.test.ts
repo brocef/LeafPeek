@@ -9,6 +9,7 @@ const EMPTY: ReadView = {
   settings: {},
   notices: [],
   areas: [],
+  values: null,
 };
 
 describe("readView", () => {
@@ -62,6 +63,24 @@ describe("readView", () => {
     expect(view.plugins.map((p) => [p.name, p.title, p.on, p.problem, p.own_page, p.shown])).toEqual([["a", "a", false, "", false, false]]);
     expect(view.plugins[0].settings).toEqual({});
     expect(view.plugins[0].panel).toEqual([]);
+  });
+
+  it("reads the status bar's values, and gives null when the key is missing or is not an object", () => {
+    const values = { level: { value: 41, age: null }, job: { value: "Bandit", age: 0 }, hp: { value: 0, age: 12 } };
+    expect(readView({ values }).values).toEqual(values);
+    expect(readView({ values: {} }).values).toEqual({});
+    for (const other of [undefined, null, [], "x", 3, true]) expect(readView({ values: other }).values).toBeNull();
+  });
+
+  it("leaves out a value it cannot read, or whose age does not say whether it is current", () => {
+    const good = { value: 5, age: null };
+    for (const bad of [
+      { age: null }, { value: [5], age: null }, { value: true, age: null }, { value: null, age: null },
+      { value: JSON.parse("1e400"), age: null }, { value: 5 }, { value: 5, age: -1 }, { value: 5, age: 1.5 }, { value: 5, age: "3" },
+      { value: 5, age: JSON.parse("1e400") }, { value: 5, age: true }, 5, null, [5, null],
+    ]) {
+      expect(readView({ values: { hp: good, mp: bad } }).values).toEqual({ hp: good });
+    }
   });
 
   it("reads a reading it cannot read as waiting", () => {

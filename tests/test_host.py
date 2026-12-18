@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -22,6 +23,9 @@ from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from test_web_page import refused_before_the_body
 from leafpeek.engine.inputs import Observation, PushInput
+from leafpeek.engine.loop import FAILING
+from leafpeek.engine.state import Accepted
+from leafpeek.extend import Reading
 from leafpeek.desktop import Target
 from leafpeek.host import web_page
 from leafpeek.host.plugins import Drawing
@@ -797,10 +801,10 @@ def test_stopping_leafpeek_waits_for_a_report_being_saved_before_closing_the_plu
 
 
 class _State:
-    """An engine's state with the areas and values a test gives."""
+    """An engine's state with the areas, the values and the newest picture's time a test gives."""
 
-    def __init__(self, areas, values=None, picture=(1366, 768)):
-        self._areas, self._values, self.picture = areas, values or {}, picture
+    def __init__(self, areas, values=None, picture=(1366, 768), picture_time=None):
+        self._areas, self._values, self.picture, self.picture_time = areas, values or {}, picture, picture_time
         self.reading = WAITING
 
     def areas(self):
@@ -853,7 +857,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
@@ -878,3 +882,165 @@ def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):
     host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"])
     pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
     assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": True, "charts": True, "plain": False}
+
+
+# The status bar's values in the view (`values`): each with its age, or None when it was accepted from the newest picture.
+
+WINDOW = GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))
+SEEN = {"level": 41, "exp": 244913, "exp_percent": 75.53, "exp_format": "western", "hp": 1381, "hp_max": 1381, "mp": 985, "mp_max": 1140,
+        "character_name": "Fernmoss", "character_name_folded": "Fernmoss", "job": "Bandit"}  # an invented character
+SHOWN = set(SEEN) - {"exp_format"}
+APART = 1.1  # seconds between pictures, as from a browser
+
+
+class _Pictures:
+    """A host whose engine is given made-up readings at fixed times. `now` is the time its view is made at; nothing waits."""
+
+    def __init__(self, tmp_path, monkeypatch):
+        self.now, self.readings = 0.0, {}
+        monkeypatch.setattr("leafpeek.engine.loop.analyse", lambda *_: {name: Reading.of(value) for name, value in self.readings.items()})
+        monkeypatch.setattr("leafpeek.host.host.time", SimpleNamespace(monotonic=lambda: self.now))
+        self.host = leafpeek.Host(PushInput(), tmp_path / "player")
+
+    def picture(self, at, without=(), **changed):
+        """The view's values just before the next picture is due, when an age is greatest."""
+        self.readings = {n: v for n, v in {**SEEN, **changed}.items() if n not in without}
+        self.host.engine.process(Observation(at, WINDOW, np.zeros((48, 64, 3), np.uint8), None))
+        return self.view(at + APART - 0.01)
+
+    def none(self, at, reason):
+        self.host.engine.process(Observation(at, WINDOW, None, reason))
+        return self.view(at)
+
+    def view(self, now):
+        self.now = now
+        return self.host.view()["values"]
+
+
+@pytest.fixture
+def pictures(tmp_path, monkeypatch):
+    return _Pictures(tmp_path, monkeypatch)
+
+
+def ages(values):
+    return {name: entry["age"] for name, entry in values.items()}
+
+
+def test_the_view_holds_the_status_bar_s_values(tmp_path):
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    assert host.view()["values"] == {}  # before any picture
+    frame = frame_with("level-41", at=time.monotonic())
+    host.engine.process(Observation(frame.time, frame.window, frame.pixels, None))
+    view = host.view()
+    assert view["values"] == {name: {"value": value, "age": None} for name, value in SEEN.items()
+                              if name not in ("exp_format", "character_name", "character_name_folded")}  # its name is not read
+    json.dumps(view, allow_nan=False)
+
+
+@pytest.mark.parametrize("visible", [True, False])
+def test_a_value_s_age_goes_by_when_it_was_accepted_not_by_whether_it_was_visible(tmp_path, monkeypatch, visible):
+    monkeypatch.setattr("leafpeek.host.host.time", SimpleNamespace(monotonic=lambda: 100.0))
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    values = {"level": Accepted(41, 99.0, visible), "hp": Accepted(5, 99.5, visible), "mp": Accepted(6, 87.3, visible),
+              "job": Accepted("Bandit", 98.9, visible), "character_name": Accepted("Fernmoss", 102.5, visible),
+              "inventory": Accepted(("Potion",), 99.0, visible), "exp_format": Accepted("western", 99.0, visible)}
+    host.engine.state = _State({}, values, picture_time=99.0)
+    assert ages(host.view()["values"]) == {"level": None, "hp": None, "mp": 12, "job": 1, "character_name": None}
+    host.engine.state = _State({}, values)  # no picture arrives
+    assert ages(host.view()["values"]) == {"level": 1, "hp": 0, "mp": 12, "job": 1, "character_name": 0}
+
+
+@pytest.mark.parametrize("read_at", [10.0, 11.1])
+def test_a_picture_handled_while_the_view_is_made_makes_no_new_value_old(tmp_path, monkeypatch, read_at):
+    """The engine moves from the picture at 10 to the one at 11.1 between the view's two looks at its state. A value of either
+    picture is current for this one view."""
+    monkeypatch.setattr("leafpeek.host.host.time", SimpleNamespace(monotonic=lambda: 11.2))
+
+    class Moving(_State):
+        def snapshot(self):
+            self.picture_time = 11.1
+            return super().snapshot()
+
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    host.engine.state = Moving({}, {"hp": Accepted(5, read_at, True)}, picture_time=10.0)
+    assert host._status_bar_values(11.2) == {"hp": {"value": 5, "age": None}}
+
+
+def test_an_exp_that_is_read_but_not_accepted_gets_an_age(pictures):
+    """A lower level is misread in every picture, beside the same name: neither it nor the EXP read with it is accepted."""
+    assert ages(pictures.picture(0.0)) == dict.fromkeys(SHOWN)
+    before = 0
+    for i in range(1, 31):
+        values = pictures.picture(i * APART, level=31, exp=244913 + i)
+        assert (values["level"]["value"], values["exp"]["value"], values["exp_percent"]["value"]) == (41, 244913, 75.53)
+        found = {values[name]["age"] for name in ("level", "exp", "exp_percent")}
+        assert found == {int(i * APART + APART - 0.01)} and min(found) > before
+        before = min(found)
+        assert all(values[name]["age"] is None for name in SHOWN - {"level", "exp", "exp_percent"})
+    assert before >= 33
+
+
+def test_a_level_worked_out_from_the_exp_does_not_turn_old_between_pictures(pictures):
+    pictures.picture(0.0)
+    for i in range(1, 31):
+        values = pictures.picture(i * APART, without=["level"], exp=244913 + i)
+        assert not pictures.host.engine.state.snapshot()["level"].visible  # it was worked out, not read
+        assert values["level"] == {"value": 41, "age": None} and values["exp"] == {"value": 244913 + i, "age": None}
+        assert ages(values) == dict.fromkeys(SHOWN)  # also those read in every picture
+
+
+def test_a_level_held_until_the_next_picture_shows_the_old_one_with_an_age(pictures):
+    pictures.picture(0.0)
+    new = {"level": 42, "exp": 100, "exp_percent": 0.03}
+    values = pictures.picture(APART, **new)
+    assert values["level"] == {"value": 41, "age": 2} and values["exp"] == {"value": 244913, "age": 2}
+    values = pictures.picture(2 * APART, **new)
+    assert values["level"] == {"value": 42, "age": None} and values["exp"] == {"value": 100, "age": None}
+
+
+FOLDED = ["character_name"]  # what is not read when the name has an I or an l
+
+
+def test_a_character_with_a_lower_level_leaves_no_old_value_looking_current(pictures):
+    """Neither name can be read but for its folded form, so the engine checks for 30 seconds before it forgets the old values."""
+    pictures.picture(0.0, without=FOLDED, character_name_folded="lvy")
+    new = {"level": 12, "exp": 300, "exp_percent": 9.5, "hp": 210, "hp_max": 300, "mp": 80, "mp_max": 90, "job": "Magician",
+           "character_name_folded": "Willow"}
+    for i in range(1, 25):
+        values = pictures.picture(i * APART, without=FOLDED, **new)
+        assert {n: e["value"] for n, e in values.items()} == {n: {**SEEN, "character_name_folded": "lvy"}[n] for n in SHOWN - {"character_name"}}
+        assert set(ages(values).values()) == {int(i * APART + APART - 0.01)}
+    assert i * APART > 25
+    for i in range(i + 1, 31):
+        values = pictures.picture(i * APART, without=FOLDED, **new)
+    assert values == {n: {"value": new[n], "age": None} for n in SHOWN - {"character_name"}}
+
+
+def test_a_character_with_a_higher_level_replaces_the_old_values_without_an_old_one_looking_current(pictures):
+    """No check starts. The old character's name could be read and the new one's only folded, so the old name stays, with an age."""
+    pictures.picture(0.0)
+    new = {"level": 60, "exp": 5000, "exp_percent": 1.25, "hp": 2000, "hp_max": 2100, "character_name_folded": "Willow"}
+    values = pictures.picture(APART, without=[*FOLDED, "job"], **new)
+    assert values["level"] == {"value": 41, "age": 2} and values["exp"] == {"value": 244913, "age": 2}
+    values = pictures.picture(2 * APART, without=[*FOLDED, "job"], **new)
+    assert values["level"] == {"value": 60, "age": None} and values["exp"] == {"value": 5000, "age": None}
+    assert values["hp"] == {"value": 2000, "age": None}
+    assert values["job"] == {"value": "Bandit", "age": 3}  # covered, so still the old character's
+    assert values["character_name"] == {"value": "Fernmoss", "age": 3}
+    assert values["character_name_folded"] == {"value": "Willow", "age": None}
+
+
+def test_a_short_failure_makes_no_value_old_but_a_longer_one_does(pictures):
+    """Local capture: the next capture starts 0.25 seconds after the picture, and takes a whole second to time out."""
+    pictures.picture(0.0)
+    assert ages(pictures.none(1.25, CaptureReason.TIMED_OUT)) == dict.fromkeys(SHOWN)
+    assert ages(pictures.none(1.25 + FAILING - 0.5, CaptureReason.TIMED_OUT)) == dict.fromkeys(SHOWN)
+    assert ages(pictures.none(1.25 + FAILING, CaptureReason.TIMED_OUT)) == dict.fromkeys(SHOWN, 4)
+    assert ages(pictures.picture(5.0)) == dict.fromkeys(SHOWN)
+
+
+@pytest.mark.parametrize("reason", [CaptureReason.MINIMIZED, CaptureReason.STREAM_LOST])
+def test_every_value_has_an_age_at_once_when_no_picture_can_arrive(pictures, reason):
+    pictures.picture(0.0)
+    assert ages(pictures.none(3.2, reason)) == dict.fromkeys(SHOWN, 3)
+    assert ages(pictures.picture(4.0)) == dict.fromkeys(SHOWN)

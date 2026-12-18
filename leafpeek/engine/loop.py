@@ -62,6 +62,10 @@ class StateView:
         self._areas: Mapping[str, ReadArea] = MappingProxyType({})
         self.picture: tuple[int, int] | None = None  # the width and height of the last picture
         self.reading: ReadingStatus = WAITING  # how reading goes; replaced whole, never changed in place
+        # When the newest picture was taken, on the clock of the values' `read_at`: a value whose `read_at` is at or after it was
+        # accepted from that picture. None before the first picture and once `reading` says that no picture arrives. Read it before
+        # `snapshot()`: in the other order, a picture handled in between makes a new value look old.
+        self.picture_time: float | None = None
 
     def snapshot(self) -> Mapping[str, Accepted]:
         return self._values
@@ -192,6 +196,9 @@ class Engine:
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
             self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
+            self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time
+        elif self.state.reading.state == "no_picture":  # not at a brief failure, which leaves `reading` as it was too
+            self.state.picture_time = None
         if self._keep:
             self._keep_picture(seen, used, readings_seen, readings)
         self._subscriptions.publish(events)

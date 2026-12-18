@@ -1,6 +1,6 @@
 // The view's keys the pages need, read leniently as `read` reads a plugin's panel (docs/displays.md, "The view and the
 // messages"): a key that is missing or of the wrong type gives its empty value, and nothing makes it throw.
-import { b, BIGGEST, dicts, isDict, s, within, type Dict, type Json } from "./basics.js";
+import { b, BIGGEST, dicts, isDict, n, s, whole, within, type Dict, type Json } from "./basics.js";
 import { read } from "./read.js";
 import { TONES, type ReadPart, type Tone } from "./types.js";
 
@@ -49,6 +49,13 @@ export interface ViewNotice {
   tone: Tone;
 }
 
+/** One of the status bar's values: `age` is null when it was accepted from the newest picture, else how many whole seconds ago
+ * it was last accepted. */
+export interface ViewValue {
+  value: number | string;
+  age: number | null;
+}
+
 export interface ReadView {
   plugins: ViewPlugin[];
   reading: Reading;
@@ -59,6 +66,9 @@ export interface ReadView {
   notices: ViewNotice[];
   /** The readers whose panel was found in the picture (the keys of the view's `areas`). */
   areas: string[];
+  /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
+   * host. */
+  values: Record<string, ViewValue> | null;
 }
 
 const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
@@ -86,6 +96,19 @@ function reading(value: Json): Reading {
     reason: s(value.reason),
     per_second: within(perSecond, BIGGEST) && Number.isInteger(perSecond) && perSecond >= 0 ? perSecond : null,
   };
+}
+
+/** The values that can be read. One whose age is missing or makes no sense is left out: it must not look current. */
+function values(value: Json): Record<string, ViewValue> | null {
+  if (!isDict(value)) return null;
+  const found: Record<string, ViewValue> = {};
+  for (const [name, entry] of Object.entries(value)) {
+    if (!isDict(entry)) continue;
+    const given = n(entry.value) ?? s(entry.value);
+    const age = entry.age;
+    if (given !== null && (age === null || (whole(age) && age >= 0))) found[name] = { value: given, age };
+  }
+  return found;
 }
 
 function limit(value: Json): number | null {
@@ -123,5 +146,6 @@ export function readView(view: Json): ReadView {
       return [{ text, tone }];
     }),
     areas: Object.keys(dict(found.areas)),
+    values: values(found.values),
   };
 }

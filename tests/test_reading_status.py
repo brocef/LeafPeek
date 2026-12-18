@@ -129,3 +129,29 @@ def test_an_observation_whose_handling_raises_changes_nothing(monkeypatch):
     seen = pictures(reader, 4, 5.25, start=0.25)
     assert seen[5.0].per_second is None  # it would be 4 had the picture at 0 started the run
     assert seen[5.25].per_second == 4
+
+
+def test_the_newest_picture_s_time_is_known_until_reading_says_there_is_no_picture():
+    reader = engine()
+    assert reader.state.picture_time is None
+    picture(reader, 10.0)
+    assert reader.state.picture_time == 10.0
+    picture(reader, 10.25)
+    assert reader.state.picture_time == 10.25
+    for time, reason in ((11.5, CaptureReason.TIMED_OUT), (11.75, CaptureReason.FAILED), (11.5 + FAILING - 0.25, CaptureReason.FAILED)):
+        assert none(reader, time, reason)[0].state == "reading"
+        assert reader.state.picture_time == 10.25, time  # a brief failure leaves it, as it leaves `reading`
+    assert none(reader, 11.5 + FAILING, CaptureReason.FAILED)[0].state == "no_picture"
+    assert reader.state.picture_time is None
+    picture(reader, 20.0)
+    assert reader.state.picture_time == 20.0
+
+
+@pytest.mark.parametrize("reason", NOT_BRIEF)
+def test_the_newest_picture_s_time_is_gone_at_once_for_a_reason_that_is_not_brief(reason):
+    reader = engine()
+    picture(reader, 10.0)
+    none(reader, 10.25, reason)
+    assert reader.state.picture_time is None
+    picture(reader, 10.5)
+    assert reader.state.picture_time == 10.5
