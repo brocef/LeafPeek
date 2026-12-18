@@ -3,7 +3,8 @@ name: Share the game from a browser once, and read it with LeafPeek's readers st
   and stopped as often as needed
 Status: Supported
 Gaps: This computer, or with --network the computers the user names on the home network;
-  tried with Chrome on Mac. No overlay is drawn from a browser's pictures. A browser's
+  tried with Chrome on Mac, and with Chrome on Windows for the EXP, meso and item messages
+  (240 pictures, 2026-12-18). No overlay is drawn from a browser's pictures. A browser's
   pictures are read with the letters of the system the share page says the browser
   runs on (with font_set auto); a system other than a Mac or Windows is read with
   the Mac's letters.

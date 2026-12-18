@@ -179,7 +179,7 @@ readers run on the same computer, or with `--network` on another computer on the
 | Browser | Host system | Mark | Note | Evidence |
 |---|---|---|---|---|
 | Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
-| Chrome | Windows | Untested | With `font_set: auto`, read with Windows letters, as the share page says the browser runs on Windows. | [double-size request][b-double], [letters from the share][b-letters] |
+| Chrome | Windows | Supported | Chrome 159, sharing the game's window. Read with Windows letters with `font_set: auto`, as the share page says the browser runs on Windows. What is read there is in "Read from Chrome on Windows" below. | [double-size request][b-double], [letters from the share][b-letters], [from a browser][b-gains] |
 | Chrome | Windows, read from a Mac on the home network (`--network`) | Untested | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. Waits for the owner's two-computer test. | [home network][cap-home] |
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
@@ -207,7 +207,7 @@ Untested from Chrome on Windows.
 
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when exactly one known name fits it, and none was read wrongly. A message can come and go between two pictures, as the share sends about one picture a second ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
+| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when its count up to 999 is clear and exactly one known name fits it, and none was read wrongly. A message can come and go between two pictures, as the share sends about one picture a second ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 
 ### Learning items, the overlay and plugins
 

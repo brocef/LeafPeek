@@ -1210,10 +1210,12 @@ out how far the stack of lines moved since the last observation. Messages under 
 From a browser's pictures (`from_browser()`) the reader takes ink by brightness, not by exact colour, and tells yellow from white by blue
 alone: the browser keeps colour only once per 2 × 2 block and spreads it. Item lines there are not taken apart letter by letter, as pale
 ground behind a name passes any rule loose enough for the browser's ink. They are found by drawing: the ending " earned. (Category)",
-then exactly one count up to 100, then exactly one of the category's names, whole or shortened, must fit (its ink bright and its shadow
-there), with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
+then the count from 1 to 999 whose drawing differs from the line in the fewest pixels, at least 3 fewer than any other count and
+fitting itself (a drawn 3 also fits an 8, so fitting alone cannot choose), then exactly one of the category's names, whole or shortened,
+must fit (its ink bright and its shadow there), beginning where letters begin with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
 there with its beginning hidden. Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
-nothing and the share sends about one picture a second (work item 2026-12-18 on gain messages from a browser's pictures).
+nothing and the share sends about one picture a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
+Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
 
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring

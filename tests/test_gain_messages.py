@@ -9,9 +9,10 @@ import pytest
 
 from leafpeek import extend
 from leafpeek.builtin import gain_messages
-from leafpeek.builtin.gain_messages import EXTENSION, GainLine, GainLines, GainMessages, font
+from leafpeek.builtin.gain_messages import CATEGORIES, EXTENSION, LINES, GainLine, GainLines, GainMessages, font
 from leafpeek.engine.analysis import _halved, analyse
 from leafpeek.extend import PanelPlace
+from leafpeek.tables import items
 from browser_like import browser_like
 from test_status_bar import frame_with
 
@@ -310,8 +311,50 @@ def test_an_item_s_count_hidden_by_something_bright_is_not_read():
     assert lines_browser(picture)[0] is None
 
 
-def test_a_count_over_100_is_not_read():
-    assert lines_browser(write(background("dark"), 0, "Orange Potion x101 earned. (Use)", WHITE, 0.95))[0] is None
+def item_lines(texts, behind="dark", seed=1, browser=True):
+    """Each text as an item line, six to a picture, read from a browser's picture (or, without `browser`, from the made picture
+    itself as a browser's): the lines read, in the order of the texts."""
+    found = []
+    for start in range(0, len(texts), LINES):
+        picture = background("dark" if behind == "sky" else behind, seed + start)
+        if behind == "sky":
+            picture[:, :AREA.width - font().advance(" x1 earned. (Etc)") - 30] = SKY
+        for slot, text in enumerate(texts[start:start + LINES]):
+            picture = write(picture, slot, text.replace("I", "l"), WHITE, 0.95)  # the letters draw a capital I as an l
+        if browser:
+            found += lines_browser(picture)[:len(texts) - start]
+        else:
+            with from_a_browser():
+                found += GainLines().read(picture)["gain_lines"].value[:len(texts) - start]
+    return found
+
+
+def test_every_count_from_1_to_999_is_read_on_dark_ground():
+    """Code review of round 1, A and B: a drawn 3 also fits an 8, and a 0 a 3, so the count is the one that differs least."""
+    lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in range(1, 1000)])
+    assert [line and (line.item, line.amount) for line in lines] == [("Orange Potion", n) for n in range(1, 1000)]
+
+
+@pytest.mark.parametrize("behind", ["grey", "noisy", "sky"])
+def test_counts_on_other_ground_are_read_and_never_wrongly(behind):
+    numbers = [*range(1, 1000, 7), 100, 103, 108, 130, 150, 199, 500]
+    lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in numbers], behind)
+    assert all(line is None or (line.item, line.amount) == ("Orange Potion", n) for n, line in zip(numbers, lines))
+    assert sum(line is not None for line in lines) >= 0.9 * len(numbers)
+
+
+def test_a_count_over_999_is_not_read():
+    assert item_lines(["Orange Potion x1000 earned. (Use)", "Orange Potion x1234 earned. (Use)"]) == [None, None]
+
+
+@pytest.mark.parametrize("hidden", [1, 2, 3])
+def test_a_count_between_two_counts_is_not_read(hidden):
+    """An 8 with some of the pixels that a 3 lacks lost in the dark: as near a 3 as an 8, it is not read as a 3."""
+    eight, three = (write(background("dark"), 0, f"Orange Potion x{n} earned. (Use)", WHITE, 0.95) for n in (8, 3))
+    for y, x in np.argwhere((eight[..., 1] > 200) & (three[..., 1] < 200))[:hidden]:
+        eight[y, x] = 8
+    line = lines_browser(eight)[0]
+    assert line is None or line.amount == 8
 
 
 def test_a_name_the_table_lacks_is_not_read_in_a_browser_s_picture():
@@ -358,6 +401,50 @@ def test_without_the_longer_name_the_same_picture_reads_the_shorter_one(table):
     """The picture above shows "Axe" plainly: it is the longer name that keeps it from being read."""
     table(["Axe"])
     assert lines_browser(blue_axe_with_its_beginning_under_sky())[0].item == "Axe"
+
+
+def test_letters_on_pale_sky_do_not_fit_a_name_with_more_ink_where_they_cast_no_shadow(table):
+    """Pale sky is bright under any drawing: a B's ink over a P is bright there too, and only its missing shadow tells it is not."""
+    table(["BBBBBB"])
+    shown = "PPPPPP x1 earned. (Equip)"
+    picture = sky_behind(background("dark"), 0, slice(0, AREA.width - font().advance(" x1 earned. (Equip)") + 3))
+    assert lines_browser(write(picture, 0, shown, WHITE, 0.95))[0] is None
+
+
+@pytest.mark.parametrize("behind", ["dark", "grey"])
+def test_a_name_with_less_ink_does_not_fit_letters_with_more(table, behind):
+    """A P's ink is all bright in a B, so only the B's other letter-like pixels (EXTRA) tell it is not a P."""
+    table(["PPPPPP"])
+    assert lines_browser(write(background(behind), 0, "BBBBBB x1 earned. (Equip)", WHITE, 0.95))[0] is None
+
+
+@pytest.mark.parametrize("behind", ["dark", "grey", "noisy"])
+@pytest.mark.parametrize("amount", [18, 33, 80])
+def test_a_yellow_amount_over_pale_sky_is_read(behind, amount):
+    """Pale sky is as bright as yellow ink: its blue tells it from the ink."""
+    picture = background(behind)
+    picture[AREA.height - 14:AREA.height + 1] = SKY
+    line = lines_browser(write(picture, 0, f"You received EXP (+{amount})", YELLOW, 0.95))[0]
+    assert line and (line.kind, line.amount) == ("exp", amount)
+
+
+PART = 600  # names to a test, so that the Equip names' tests can run side by side
+
+
+@pytest.mark.parametrize("category, part", [(c, p) for c in CATEGORIES for p in range(0, len(items.names(c)), PART)])
+def test_every_name_in_the_table_is_read_as_itself_or_not_at_all(category, part):
+    """Code review of round 1, C: each name the letters can draw, whole at x1, raises no error and is never read as another name.
+    About 1 in 10 is not read: names wider than the area, and names that end a longer one."""
+    names = [name for name in items.names(category)[part:part + PART]
+             if font().can_draw(f"{name} x1 earned. ({category})".replace("I", "l"))]
+    lines = item_lines([f"{name} x1 earned. ({category})" for name in names], browser=False)
+    wrong = [(name, line.item) for name, line in zip(names, lines) if line is not None and (line.item, line.amount) != (name, 1)]
+    assert wrong == [] and sum(line is not None for line in lines) >= 0.75 * len(names)
+
+
+def test_star_word_bubble_ring_raises_no_error():
+    """Its longer names' beginnings would lie left of the line."""
+    item_lines(["Star Word Bubble Ring x1 earned. (Equip)"])
 
 
 def test_two_names_that_are_drawn_alike_are_not_read(table):

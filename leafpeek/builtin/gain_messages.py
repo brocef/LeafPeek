@@ -219,9 +219,11 @@ def _item(line: np.ndarray) -> GainLine | None:
 # Item lines in a browser's pictures are read by drawing what could be there and asking whether it fits, not letter by letter: pale
 # ground behind a name passes any white rule loose enough for a browser's ink, so the text cannot be taken apart (2026-12-18).
 CATEGORIES = ("Equip", "Use", "Setup", "Etc", "Cash")
-MOST_ITEMS = 100  # the largest count tried
+MOST_ITEMS = 999  # the largest count tried
+LEAD = 3  # how many fewer pixels the count read must differ by than any other count
 EXTRA = 14  # letter-like pixels in a drawing's columns that may not be its ink: on 240 pictures 10 read 38 item lines, 14 and 20 read 45, none wrongly
 SHORT = (70, 105)  # how wide a shortened name with its "..." may be; the two seen were 85 and 86 columns before the "..."
+BEGINS = 3  # a name's first ink is letter-like within this many columns of where it begins
 CLEARLY_ABSENT = 0.5  # a longer name's hidden beginning is taken as absent only when less of its ink than this is bright
 
 
@@ -254,15 +256,56 @@ def _drawing(text: str) -> _Drawing | None:
     return _Drawing(text, advance, ink, ink & ~below, int(filled[0]), int(filled[-1]))
 
 
+@dataclass(frozen=True)
+class _Counts:
+    """" x1" to " x999" (index 0 is " x1"), each drawn ending at the same column of one window, so that all can be compared with
+    the line at once. The window's column `widest + PAD` is where every count ends (the pen of the ending)."""
+
+    drawings: tuple[_Drawing, ...]
+    amounts: np.ndarray
+    ink: np.ndarray  # (count, ROWS, widest + 2 * PAD)
+    own: np.ndarray  # (count, widest + 2 * PAD): the columns from the count's pen on, its space included
+    widest: int
+
+
 @per_set
-def _endings() -> dict[str, tuple[_Drawing, tuple[_Drawing | None, ...]]]:
-    """Each category's " earned. (Category)", with " x1" to " x100" (index 0 is " x1")."""
-    found = {}
-    for category in CATEGORIES:
-        end = _drawing(f" earned. ({category})")
-        if end is not None:
-            found[category] = (end, tuple(_drawing(f" x{n}") for n in range(1, MOST_ITEMS + 1)))
-    return found
+def _counts() -> _Counts | None:
+    drawn = [(n, d) for n in range(1, MOST_ITEMS + 1) if (d := _drawing(f" x{n}")) is not None]
+    if not drawn:
+        return None
+    widest = max(d.advance for _, d in drawn)
+    ink = np.zeros((len(drawn), ROWS, widest + 2 * PAD), bool)
+    own = np.zeros((len(drawn), widest + 2 * PAD), bool)
+    for i, (_, d) in enumerate(drawn):
+        start = widest - d.advance  # where its drawing's column 0 goes
+        ink[i, :, start:start + d.ink.shape[1]] = d.ink
+        own[i, start + PAD:] = True
+    return _Counts(tuple(d for _, d in drawn), np.array([n for n, _ in drawn]), ink, own, widest)
+
+
+def _count(lit: _Lit, end_pen: int) -> tuple[int, _Drawing] | None:
+    """The count ending at `end_pen`: the one whose drawing differs from the line in the fewest pixels (its ink that is not bright,
+    and letter-like pixels from its pen on that are not its ink), LEAD fewer than any other, and that fits. A 3 also fits an 8, and
+    a 0 a 3, so fitting alone cannot choose."""
+    counts = _counts()
+    if counts is None or end_pen - counts.widest - PAD < 0 or end_pen + PAD > WIDTH:
+        return None
+    left = end_pen - counts.widest - PAD
+    columns = slice(left, end_pen + PAD)
+    bright, letter = lit.bright[:, columns], lit.letter[:, columns]
+    differ = ((counts.ink & ~bright).sum(axis=(1, 2))
+              + (letter[None] & ~counts.ink & counts.own[:, None, :]).sum(axis=(1, 2)))
+    best, second = np.argsort(differ, kind="stable")[:2]
+    drawing = counts.drawings[best]
+    if differ[second] - differ[best] < LEAD or not _fits(lit, drawing, end_pen - drawing.advance):
+        return None
+    return int(counts.amounts[best]), drawing
+
+
+@per_set
+def _endings() -> dict[str, _Drawing]:
+    """Each category's " earned. (Category)"."""
+    return {category: end for category in CATEGORIES if (end := _drawing(f" earned. ({category})")) is not None}
 
 
 @dataclass(frozen=True)
@@ -328,17 +371,17 @@ def _clearly_absent(lit: _Lit, other: _Drawing, drawing: _Drawing, count_pen: in
     """Whether a longer name that ends with a space and `drawing`'s text ("Blue Axe" for "Axe") is clearly not there: the part of it
     left of where `drawing` begins is inside the line and less than CLEARLY_ABSENT of its ink is bright. Something covering that
     beginning would leave the shorter name looking whole."""
-    pen = count_pen - other.advance
+    start = count_pen - other.advance - PAD + other.first  # the line's column of the longer name's first ink
     split = other.advance - drawing.advance + drawing.first  # the column of `other` where `drawing`'s first ink is
-    beginning = other.ink[:, :max(0, split)]
-    if not beginning.any() or pen - PAD + other.first < 0:
+    beginning = other.ink[:, other.first:max(other.first, split)]
+    if not beginning.any() or start < 0:  # a beginning left of the line could be anything
         return False
-    return bool(lit.bright[:, pen - PAD:pen - PAD + beginning.shape[1]][beginning].mean() < CLEARLY_ABSENT)
+    return bool(lit.bright[:, start:start + beginning.shape[1]][beginning].mean() < CLEARLY_ABSENT)
 
 
 def _item_drawn(line: np.ndarray) -> GainLine | None:
-    """An item line in a browser's picture, found by drawing: the ending " earned. (Category)", then exactly one count " xN", then
-    exactly one of the category's names, whole or shortened, with nothing letter-like in the 8 columns left of it. Unread when any
+    """An item line in a browser's picture, found by drawing: the ending " earned. (Category)", then the count " xN" that differs
+    least (`_count`), then exactly one of the category's names, whole or shortened, with nothing letter-like in the 8 columns left of it. Unread when any
     step finds none or several, and when a longer name that ends with this one could be there with its beginning hidden."""
     if not font().can_draw(")"):
         return None
@@ -347,21 +390,25 @@ def _item_drawn(line: np.ndarray) -> GainLine | None:
         return None
     low = float(np.percentile(brightness(line)[bracket], 10))  # the line's own brightness, from its last bracket
     lit = _lit(line, low)
-    for category, (end, counts) in _endings().items():
+    for category, end in _endings().items():
         end_pen = WIDTH - end.advance
         if not _fits(lit, end, end_pen):
             continue
-        fitting = [(n, end_pen - c.advance) for n, c in enumerate(counts, 1) if c is not None and _fits(lit, c, end_pen - c.advance)]
-        if len(fitting) != 1:
+        found = _count(lit, end_pen)
+        if found is None:
             return None
-        amount, count_pen = fitting[0]
+        amount, count = found
+        count_pen = end_pen - count.advance
         names = _names(category)
         free = np.zeros(WIDTH + 1, bool)  # columns with 8 columns free of anything letter-like left of them, where a name can begin
         letters = np.flatnonzero(lit.letter.any(axis=0))
         for column in range(8, WIDTH + 1):
             free[column] = not ((letters >= column - 8) & (letters < column)).any()
+        letters_near = np.lib.stride_tricks.sliding_window_view(np.pad(lit.letter.any(axis=0), (0, BEGINS - 1)), BEGINS).any(axis=1)
+        begins = np.zeros(WIDTH + 1, bool)  # where a name can begin: letter-like there or in the next BEGINS - 1 columns, none in the 8 before
+        begins[:WIDTH] = free[:WIDTH] & letters_near
         lefts = count_pen - names.reach
-        candidates = np.flatnonzero((lefts >= 8) & free[np.clip(lefts, 0, WIDTH)])
+        candidates = np.flatnonzero((lefts >= 8) & begins[np.clip(lefts, 0, WIDTH)])
         named = [names.shown[i] for i in candidates if _fits(lit, names.shown[i], count_pen - names.shown[i].advance)]
         if len(named) != 1:
             return None
@@ -369,7 +416,7 @@ def _item_drawn(line: np.ndarray) -> GainLine | None:
         if any(not _clearly_absent(lit, other, drawing, count_pen) for other in names.longer.get(drawing.text, ())):
             return None
         ink = np.zeros((ROWS, WIDTH + 2 * PAD), bool)  # with PAD columns on each side
-        for d, pen in ((drawing, count_pen - drawing.advance), (counts[amount - 1], count_pen), (end, end_pen)):
+        for d, pen in ((drawing, count_pen - drawing.advance), (count, count_pen), (end, end_pen)):
             ink[:, pen:pen + d.ink.shape[1]] |= d.ink
         ink = ink[:, PAD:PAD + WIDTH]
         strength = min(1.0, np.percentile(line[ink][:, 1:].min(axis=-1), 5) / 255)
