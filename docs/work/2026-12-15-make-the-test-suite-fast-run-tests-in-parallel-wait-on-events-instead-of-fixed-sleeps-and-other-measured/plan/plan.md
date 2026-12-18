@@ -89,8 +89,9 @@ files it changes, says how it is checked, and, where it is meant to save time, w
      tests out in a run with workers unless named on the command line, with the summary line (its count from the workers,
      step 2.4). In a run without workers they run with the others.
   5. `tools/test.py`, with the rules of spec D13: `sys.executable -m pytest` from its own tree, path arguments made absolute
-     first; the person's arguments to the parallel pass; `-m timing -n 0` plus the path arguments only to the timing pass,
-     which is skipped when the person gave `-n 0`; exit 5 counted as passing only when the other pass ran something.
+     first; the person's arguments to the parallel pass; `-m timing -n 0` plus the arguments that choose tests (paths, `-k`,
+     `-m`, `--ignore`, `--ignore-glob`, `--deselect`) to the timing pass, which is skipped when the person gave `-n 0`; exit 5
+     counted as passing only when the other pass ran something.
   6. `tests/test_tools_test.py`: the argument handling as plain functions given argument lists (which arguments are paths,
      what each pass gets, `-n 0` skipping the timing pass, the exit code from each pair of pass results, including 5 with 0,
      0 with 5, and 5 with 5), and one run of the script on a small folder of tests in a temporary tree.
@@ -139,7 +140,7 @@ Each sub-step changes the named files only, and is checked by: that file's tests
 (a shell loop); the full parallel pass; and, for every kind B or C wait replaced, breaking the behaviour the test protects
 once by hand (for example, making the settings file taken on the first look) and recording that the test then fails.
 
-No sub-step changes product code except 6e (the browser app's `--port 0` and ready line).
+No sub-step changes product code.
 
 **Must beat, per sub-step:** the files' summed test time from step 1, less at least half of the fixed waits removed.
 
@@ -184,11 +185,10 @@ No sub-step changes product code except 6e (the browser app's `--port 0` and rea
 
 ### 6e. Browser tools and ports (spec D8)
 
-- **Files:** `leafpeek/tools/browser_app.py` (the ready line gains the page's address; `--port 0` works),
-  `tests/test_browser_share.py` (lines 69-72, 91, 112, 170, 206, 223-229, 249, 268, 272, 280), `tests/test_browser_check.py`
+- **Files:** `tests/test_browser_share.py` (lines 69-72, 91, 112, 170, 206, 223-229, 249, 268, 272, 280), `tests/test_browser_check.py`
   (lines 102, 117-120).
 - **Do:** start the app with `--port 0`, its output on a pipe read to its end by a thread of the test's own, and take the
-  address from its ready line; wait for the share's count of waiting readers instead of 0.5 s, and post the next picture
+  address from its line "The plugins are at http://..." (`browser-app` already takes `--port 0` and prints it); wait for the share's count of waiting readers instead of 0.5 s, and post the next picture
   when a reader is waiting instead of on a `Timer` or a paced loop; keep `browser_check`'s socket bound without listening
   during its check. Read `browser_check.py:209,245` and confirm no test waits on them for long. The polls in
   `browser_app.py:43` and `browser_share.py:225` stay, named as kept product waits (a stop handler may take no lock).
@@ -234,8 +234,8 @@ No sub-step changes product code except 6e (the browser app's `--port 0` and rea
 ## Step 7. The check that keeps sleeps out
 
 - **Files:** new `tests/test_no_fixed_sleeps.py`.
-- **Do:** as spec D4 says: a syntax-tree check of every `.py` file under `tests/` for the four forms, strings parsed too, its
-  own file passed over, an exception list with a reason per entry; cases that run the check on temporary files holding each
+- **Do:** as spec D4 says: a syntax-tree check of every `.py` file under `tests/` for the five forms, strings parsed too, its
+  own file passed over, an exception list with a number and a reason per entry; cases that run the check on temporary files holding each
   form (including `from time import sleep as pause` and a sleep inside a string) and expect a failure.
 - **Done when:** criterion 4 holds.
 
@@ -285,8 +285,8 @@ Done as one block after step 10, with the `documentation-sync` skill.
 | `.tcw/tcw-config.yaml` implement rule | Yes (named in the request) | The test command becomes `tools/test.py`, by the main tree's `.venv` path from a worktree. |
 | `docs/game-data.md` | Yes | Line 113: run `.venv/bin/python tools/test.py`, which includes the timing check of the tables' lookups. |
 | `docs/design.md` [Design-Decision] | Yes | Section 14.4: the suite runs in parallel, timing tests in a pass of their own, the bound on workers per run, no fixed sleeps in tests; section 2's list of reviewed dependencies, if it keeps one; a dated line in the review history. |
-| `docs/release-notes/upcoming/<item folder>.md` [User-Visible] | Yes, a little | `leafpeek browser-app` prints its page's address when ready, and `--port 0` lets the system choose the port. |
-| `docs/displays.md` [Public-Display-API] | Check | Line 157's comment names the default address; update only if the printed line or `--port 0` should be mentioned there. |
+| `docs/release-notes/upcoming/<item folder>.md` [User-Visible] | No | LeafPeek itself does not change. |
+| `docs/displays.md` [Public-Display-API] | No | `browser-app` does not change, so its example still holds. |
 | `README.md` [Public-CLI-API] | No | No command or option is added or removed; `--port 0` was already a valid number. |
 | The live-test lines: `AGENTS.md:54` and `CONTRIBUTING.md:72` (`LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract`) | Check | Still right: a live run gets no workers (spec D1). Add "(it runs in one process)" only if the surrounding text would otherwise suggest workers. |
 | `docs/compatibility.md` [Compatibility] | No | Nothing about systems, window sizes or readers changes. |

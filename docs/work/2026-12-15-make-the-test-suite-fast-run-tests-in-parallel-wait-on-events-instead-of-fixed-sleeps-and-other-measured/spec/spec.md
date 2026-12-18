@@ -19,9 +19,9 @@ Words used below:
 
 None. No player or plugin author can do anything new or different. `capabilities.yaml` declares no change.
 
-The only change to LeafPeek itself is small (decision D8): `leafpeek browser-app --port 0` lets the system choose the port,
-and the line it prints when ready gains the page's address. It changes no capability; it is listed under the release notes
-in the plan. Every other change is in `tests/`, `tools/`, `pyproject.toml` and the documents.
+LeafPeek itself does not change, so there is no release note. Every change is in `tests/`, `tools/`, the root `conftest.py`,
+`pyproject.toml`, `.tcw/tcw-config.yaml` and the documents. (An earlier form of this spec had `leafpeek browser-app` changed
+for D8; it already did what D8 needs.)
 
 ## Review before merge
 
@@ -445,7 +445,9 @@ they stay in the parallel pass, under this rule:
    dropped.
 2. **Otherwise compare with the limit, not with a guess.** An upper bound says "it did not wait for the limit L": it is
    written as under L / 2, and the test raises L with `monkeypatch` where L is too small to leave room under load. A lower
-   bound ("it waited at least L") is safe under load and stays.
+   bound ("it waited at least L") is safe under load and stays. Where the code also has shorter limits of its own, L / 2 can
+   be too loose to notice one that grows: the bound is then set nearer their sum, with the reason beside it
+   (`test_engine.py` and `test_host.py`, stopping: 8 s, where L is 30 s and their own limits come to about 3 s).
 3. **Only performance budgets** (the code's own speed, as in the table above) get the `timing` marker.
 
 Plan step 3.1 sorts each of the 29 by this rule and lists the result in the implement round.
@@ -489,17 +491,27 @@ these forms.
    either a pause or a safety net that fails nothing. One form is allowed without a list entry, the cleanup reap: the
    statement just before it, in the same block, is `<same receiver>.end_all()`, `.kill()` or `.terminate()`.
 4. **`while not <anything>.wait(<number>)`**: a loop that paces itself.
+5. **`assert not <anything>.wait(<number>)`**, with or without `timeout=`: the usual way to write "nothing happens". An
+   ordering marker (kind B) replaces it. A program that must end with 0 is written `assert child.wait(10) == 0`.
 
-A limit written as an expression (`wait(min(left, 0.01))`) is not caught; the one such poll found today is changed (the
-table of thrown-away waits), and review catches new ones.
+**Forms the check does not see.** Review catches these:
+
+- a limit written as an expression (`wait(min(left, 0.01))`; the one such poll found today is changed, see the table of
+  thrown-away waits) or held in a name (`wait(PAUSE)`);
+- `if x.wait(0.5):`, where reaching the limit fails nothing;
+- `_ = x.wait(0.5)`, a result kept and never looked at;
+- `threading.Timer(interval=0.5, ...)`, the number given by name;
+- `queue.get(timeout=0.5)` with `queue.Empty` passed over.
 
 Code held in strings (kinds E and F, and the stand-in programs written by tests) is checked too. Each string constant that
 parses as Python is checked the same way. An f-string is not one constant: its literal pieces are joined, with each `{...}`
 part replaced by a plain name, and parsed. A string that does not parse is scanned as text for `sleep(`, `Timer(` and
 `.wait(` followed by a number. The check passes over its own file.
 
-An exception names the file, the line's text and a reason, and the list must not grow without a reason written beside the
-entry. It starts with `tests/waiting.py`, the live tests, the named ones from kinds D and F, and the named entries of the
+An exception names the file, the line's text, how many waits it covers and a reason, and the list must not grow without a
+reason written beside the entry. The check fails when the number differs: one more is a new wait that nobody gave a reason
+for, and one fewer means the entry is too wide or no longer needed. Entries for a whole file or folder have a number too. The
+check reads source, so the numbers are the same on the Mac and on Windows. The list starts with `tests/waiting.py`, the live tests, the named ones from kinds D and F, and the named entries of the
 tables of other fixed waits and thrown-away waits.
 
 **Time limits as safety nets.** Every wait has a limit, and reaching it fails the test with a message saying what did not
@@ -557,8 +569,8 @@ keeps the socket bound, without listening, until the check is done, so connectio
 take it.
 
 For the programs, the program is started with `--port 0` (the system chooses) and prints the address it listens on; the
-test reads it. `leafpeek browser-app` already accepts `--port` (`leafpeek/tools/browser_app.py:22`) and prints a line when
-ready (`browser_app.py:41`); that line gains the address. The test at `test_browser_share.py:223` starts the app with
+test reads it. `leafpeek browser-app` needs no change for this: it already takes `--port 0`, and prints "The plugins are at
+http://127.0.0.1:<port>" before its ready line, whose flush sends both out. The test at `test_browser_share.py:223` starts the app with
 `stdout=subprocess.DEVNULL` today; it changes to a pipe, and the test keeps reading that pipe to its end on a thread of its
 own, so the app never blocks on a full pipe. Plan step 6e checks whether `browser-check` needs the same.
 
@@ -641,16 +653,23 @@ People run single files and the plain command; there is no CI here to catch what
 - **Which pytest.** It starts `sys.executable -m pytest`: the Python that started it, which is the `.venv` one in every
   documented command (from a worktree, the main tree's `.venv`, by its full path, as the implement rule already says). The
   current folder for both passes is the tree that holds this `tools/test.py`, so a worktree's copy tests the worktree (the
-  root `conftest.py` then makes sure its code is the one imported). Before changing folder, every argument whose part
-  before any `::` names an existing file or folder from the caller's folder is made absolute, so relative paths keep their
-  meaning.
-- **The parallel pass** gets every argument as given. A `-n` or `-m` the person gives applies to this pass only.
-- **The timing pass** always gets `-m timing -n 0`, followed by the path arguments only (those found above); every other
-  option is left out of it. With no path arguments it runs every timing test. When the person gave `-n 0`, the parallel pass
-  already ran the timing tests it selected, so the timing pass is skipped. (When D1's count is 0 for another reason, such as
+  root `conftest.py` then makes sure its code is the one imported).
+- **What is a path of tests.** The script splits the command line as pytest does, so an option's value is never taken for a
+  path, even when a file or folder has that name (`tests -k web`). It holds a list of the options that take a value; a test
+  fails when the installed pytest or a plugin has one that is not in it.
+- **Paths keep their meaning.** Before changing folder, paths of tests that exist, and options' values that are paths
+  (`--ignore`, `--junitxml`, `-c` and the like), are made absolute from the caller's folder. `--deselect` takes the start of a
+  test's name, which pytest writes from the tree's folder, so a path inside the tree is written from there instead.
+- **The parallel pass** gets every argument. A `-n` the person gives applies to this pass only.
+- **The timing pass** gets `-m timing -n 0` and what chooses tests: the paths, `-k`, `--ignore`, `--ignore-glob`,
+  `--deselect`, and the person's `-m` joined to its own as `timing and (<theirs>)`. Every form pytest takes counts (`-k web`,
+  `-kweb`, `-xk web`, `--ignore=web`). Every other option is left out of it: `--basetemp` or `--junitxml` in both would
+  overwrite the first pass's files. When nothing chooses tests it runs every timing test. When the person gave `-n 0`, the
+  parallel pass already ran the timing tests it selected, so the timing pass is skipped. (When D1's count is 0 for another reason, such as
   one named test, a selected timing test runs in both passes; that costs a few seconds and keeps the script simple.)
 - **Exit code.** Both passes always run. Exit 5 ("no tests collected") counts as passing for a pass only when the other pass
-  ran something; if both exit 5, the script exits 5. Otherwise it exits with the first failing pass's code, or 0.
+  ran something; if both exit 5, the script exits 5. Since both choose by the same arguments, a mistyped `-k` or `-m` matches
+  nothing in either and gives 5, while `-m timing`, or a `-k` matching only timing tests, gives 0. Otherwise it exits with the first failing pass's code, or 0.
 - Every document that tells people to run the tests names this command (plan, Documentation Sync), including
   `docs/game-data.md:113`, whose table update is exactly what `test_game_tables.py::test_lookups_are_quick` checks.
 - **The plain `.venv/bin/pytest` stays documented and keeps working.** It is the parallel pass alone: it runs everything
@@ -701,10 +720,11 @@ Found in review; nothing is filed for them now. If one shows up as a failure dur
 3. **Repeated passes.** On the Mac, the parallel pass passes 5 times in a row with no change between runs, each while a
    second parallel pass of the suite runs beside it (each with D1's bound). Both passes pass once on the
    Windows PC with `.venv\Scripts\python tools\test.py`.
-4. **No fixed sleeps.** `tests/test_no_fixed_sleeps.py` passes, and fails on each of the four forms in D4 (shown by cases
+4. **No fixed sleeps.** `tests/test_no_fixed_sleeps.py` passes, and fails on each of the five forms in D4 (shown by cases
    that run its check on temporary files, including `sleep` imported under another name, a sleep inside a string and inside
    an f-string, `wait(timeout=<number>)` and a thrown-away `join(<number>)`). It passes on a fake clock's `clock.sleep` and
-   on a cleanup reap after `end_all()`. Its exception list names each entry's reason. Every wait in the table of thrown-away
+   on a cleanup reap after `end_all()`. Its exception list gives each entry's reason and number, and the check fails when the
+   number differs. Every wait in the table of thrown-away
    waits has the decision written there. A missed `held` wait fails its test: `tests/test_waiting.py` shows that one
    reached on another thread passes through `except Exception` and adds to `MISSED` (the case then takes its own entry out
    again), and an inner run in `tests/test_conftest.py`, with `-n 0` and with `-n 2`, shows that a test during which

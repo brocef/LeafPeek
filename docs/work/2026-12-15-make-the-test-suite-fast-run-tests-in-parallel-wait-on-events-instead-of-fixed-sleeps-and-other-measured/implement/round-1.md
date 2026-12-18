@@ -297,6 +297,76 @@ Run on the Mac (18 logical processors, 7 workers) at 01228705. Other programs we
 - **Not run:** the changed Windows test, which is skipped on the Mac. The program `released()` makes was run by hand on the
   Mac, and wrote its number, then its file once released. The test itself needs a run on the Windows PC.
 
+## Fixes after the review, on the Mac (2026-12-18)
+
+No product code changed. Where this section differs from a step above, this section holds.
+
+### `tools/test.py` could exit 0 with nothing run
+
+- **The defect.** The timing pass got the paths only. With a mistyped `-k` or `-m` the parallel pass found no test (5), the
+  timing pass ran every timing test (0), and the script gave 0. An option's value with the name of a file or folder
+  (`tests -k web`) was also taken for a path of tests.
+- **The fix.** The script splits the command line as pytest does. The timing pass now gets everything that chooses tests:
+  paths, `-k`, `-m` (as `timing and (<theirs>)`), `--ignore`, `--ignore-glob` and `--deselect`, in every form pytest takes.
+  Every other option still goes to the parallel pass only.
+- **Options with a value** are a list in the script. A test compares it with the installed pytest's own, and found one missing
+  when first run (`--runpytest`).
+- **Paths from another folder.** Options' values that are paths are made absolute, also in the `=` form. `--deselect` takes the
+  start of a test's name, not a path, so it is written from the tree's folder: an absolute path there matches no test.
+- The rule for the exit code did not change: `-m timing` needs 5 and 0 to give 0.
+- Against the old script, 38 of the 72 tests in `tests/test_tools_test.py` fail.
+
+The real script, tried on this repository:
+
+| Arguments | Exit code |
+| --- | ---: |
+| `tests/test_settings.py -k slto` | 5 |
+| `tests/test_settings.py -m timming` | 5 |
+| `tests/test_game_tables.py -m "not timing" -k lookups` | 5 |
+| from `tests/`: `test_game_tables.py -k lookups --deselect test_game_tables.py::test_lookups_are_quick` | 5 |
+| `test_settings.py --ignore tests/platform_contract` (no such file) | 4 |
+| `tests/test_game_tables.py -k lookups`, and the same with `-n 0` | 0 |
+| `tests/test_game_tables.py -m timing` | 0 |
+
+### The guard and a run that collected no test
+
+A late refusal, a thread still running or a missed wait found at the end of a run now makes exit code 5 into 1 too. It stayed
+5 before, which `tools/test.py` can take as passing. Shown by inner runs with `-n 0` and `-n 2`; both fail without the fix.
+
+### The collector's `join` and a report
+
+`finished` waits for the collector's threads itself, so no test noticed if `join`, which `Host.stop` relies on, stopped waiting
+for a report. `test_join_waits_for_a_report_being_saved` lets the report be written only once `join` waits for it. With `join`
+changed to skip `_saving`, it is the one test of the file that fails.
+
+### The check that keeps sleeps out
+
+- Each exception has the number of waits it covers, whole files and folders too, and the check fails when the number differs.
+  A `time.sleep(0.1)` added to `tests/test_processes.py` is now refused; it passed before.
+- The entry with `{release}` matched nothing and is gone. The wait it was for was covered by the entry for `time.sleep(0.05)`,
+  whose reason now says so. The two entries for `time.sleep(0.1)` in the same file are one, with both reasons.
+- `assert not x.wait(<number>)` is refused as a fifth form. No test used it. Spec D4 lists the forms the check does not see.
+
+### Limits
+
+- `test_engine.py` and `test_host.py`, stopping: under 8 s, not 15 s. The code's own limits come to about 3 s, so 15 s would
+  not have noticed one that grew. Spec D3's rule says when to do this.
+- `test_browser_share.py`, the second picture: `WAIT` is 6 s for that question, and the answer must come within 3 s (it was
+  0.45 s). With the share's wake-up removed, so that the answer comes only at `WAIT`, the test fails.
+
+### Spec and plan
+
+Both still described a change to `browser-app` and a release note for it (step 6e found neither was needed). Corrected, with
+D13, D4, D3's rule 2, criterion 4 and CONTRIBUTING.md brought up to date with the fixes above.
+
+### Checks
+
+Run on the Mac while another full run was going, so nothing was timed and the full suite was **not** run:
+
+- The eight test files that changed or test what changed (`test_tools_test`, `test_no_fixed_sleeps`, `test_conftest`,
+  `test_collecting`, `test_engine`, `test_host`, `test_browser_share`, `test_waiting`), with `-n 0`: 533 passed, 3 skipped.
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).
