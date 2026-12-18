@@ -981,6 +981,13 @@ is uncovered.
 
 `state.snapshot()` returns an unchangeable copy of everything, safe to use from any thread.
 
+**Whether a value is current** (decided 2026-12-18). A value is current when its `read_at` is at or after `state.picture_time`,
+the time of the newest picture: it was then accepted from that picture. `visible` does not say this. It says that the value was
+read in the last picture, so an EXP that is read but refused is visible while the value kept is an old one, and a level worked
+out from the EXP is accepted without being visible. `picture_time` is `None` before the first picture and from the moment
+`state.reading` says that no picture arrives; one capture that fails or times out changes neither. A program reads
+`picture_time` before `snapshot()`: in the other order, a picture handled in between makes a new value look old.
+
 ### 7.4 Characters and stints
 
 A **stint** is one continuous stretch of one character in one game window.
@@ -1563,6 +1570,12 @@ tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or b
 2026-12-08 of the Market Analyzer's own page: plugin pages (`web/index.html`, `Host.page()`) are removed by part B of that
 item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
+
+**The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
+`docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
+own, first. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
+`--network` sees them too, the character's name included, since it can already do everything else on the page.
 
 **UI parts in the protocol** (decided 2026-12-15, the overlay redesign's part 3). The `draw` message's `panel` holds UI
 parts and its shapes are `outline`, `label` and `line`, each naming a tone, not a colour (`docs/plugins.md`, "UI parts",

@@ -48,6 +48,7 @@
 .lp-pair { display: contents; }
 .lp-pair dt { color: var(--lichen); }
 .lp-pair dd { margin: 0; text-align: right; }
+.lp-pair .lp-value { align-items: flex-end; }
 .lp-stat { display: grid; gap: var(--s1); padding: var(--s5); background: var(--understory); border-radius: var(--leaf); }
 .lp-stat-label { color: var(--lichen); font-size: var(--type-label-size); font-weight: var(--type-label-weight); }
 .lp-stat-figure { font-size: var(--type-figure-size); line-height: var(--type-figure-line); font-weight: var(--type-figure-weight); }

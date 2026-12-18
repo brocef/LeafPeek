@@ -205,8 +205,8 @@ leafpeek run        # reads the game and starts the plugins, shown at http://127
 ```
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
-page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with a card for each plugin and
-what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
+page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
+level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
@@ -344,7 +344,9 @@ the engine says, 3 seconds later, that no pictures are arriving.
 
 ### Values
 
-`engine.state.snapshot()` maps each value's name to its newest reading, with `.value`, `.read_at` and `.visible`:
+`engine.state.snapshot()` maps each value's name to its newest reading, with `.value`, `.read_at` and `.visible`. A value is
+current, accepted from the newest picture, when its `.read_at` is at or after `engine.state.picture_time` (`None` when no
+picture arrives). Read `picture_time` first and `snapshot()` after it; in the other order, a new value can look old.
 
 | Value | |
 |---|---|

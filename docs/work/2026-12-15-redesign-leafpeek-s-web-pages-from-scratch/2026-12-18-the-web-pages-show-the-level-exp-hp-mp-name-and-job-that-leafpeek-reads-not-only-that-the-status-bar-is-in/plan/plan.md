@@ -18,6 +18,8 @@ Files: `tests/test_reading_status.py`, `leafpeek/engine/loop.py`.
 3. In `Engine.process`, after `_values` and `reading` are set: for an observation with a picture, set it to `seen.time`; for one
    without, set it to `None` when the new `reading.state` is `no_picture`, and otherwise leave it.
 
+`tests/test_engine.py` lists the state's public names, so `picture_time` is added there (found at implement).
+
 Do not use the engine's own `_picture_time`: it is kept only in development mode, for reports, and is cleared by other rules.
 
 Done when: `.venv/bin/pytest tests/test_reading_status.py tests/test_engine.py` passes.
@@ -72,6 +74,7 @@ Files: `web/library/test/pages/overview.test.tsx`, `web/library/src/pages/Status
    `note`. Numbers go through `numberText` and ages through `ageText`. When a line has two notes (an older folded name), they
    are joined with "; ". The Name line takes the newer of the two names, and `character_name` when they are equally new; a `null`
    age is newer than 0.
+   `web/library/src/styles.css` gains one line, which puts the value of a pair at the right edge above its note (found at implement).
 3. `Overview` takes `values` and draws the card first when it is not `null`. `App` passes `view.values`.
 
 Done when: `npm test` passes, and `npm run check:next` passes (the library's exports changed in step 3).
