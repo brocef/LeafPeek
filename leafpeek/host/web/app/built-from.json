@@ -103,16 +103,17 @@
   "web/local-app/scripts/inputs.mjs": "863c1933a378228c519d94bb0bbba4f46c0c5549e4d32f684340eee72bb2b057",
   "web/local-app/scripts/record-build.mjs": "fafd1c8e9cc498678863cdb9c33b5152d599f7eabe8018ff6e8345282eb7862b",
   "web/local-app/src/look.ts": "1f5fcfc80ee1acf50b1924995467a9a92005924261ad28f82591516e540fe49a",
-  "web/local-app/src/main.tsx": "ad1f823c7fde1320bf7e630c9de7371b50c45442b9f213a4170baa6a60bcee97",
+  "web/local-app/src/main.tsx": "359734105c015ed806d21c46bde780e864e512957c341b946cd926658057cfa9",
+  "web/local-app/src/page.css": "e235f1966d3195531f0ca2361ccba0be40c15bdcb050d1f655bb12eea14638ed",
   "web/local-app/test/inputs.test.ts": "5293d06aff12b6e7bb588daf4ba2c42f1df087182f5caeabff36c91c34633d92",
   "web/local-app/test/look.test.ts": "b7981d79c78db15ec285b56ea399827fa89562d177f67d2c86a79e971a39e93e",
   "web/local-app/tsconfig.json": "31fd1a7fb499de8a0df3d93e8e48d84eff96cfe7d687309686547382654e472d",
   "web/local-app/vite.config.ts": "d815904651ea36889dc8f94241dd10065bf78a640d8697d6707db43f19e6958d"
  },
  "outputs": {
-  "assets/index-Bkwnvok5.css": "a60d9bcb930b7efa0aa79429e8f2d23c1896a4431c7d2c3c8741b6b2b811a2ab",
-  "assets/index-YyCNK6z0.js": "b84880848bb9ecbc1494942487577080316bbd8f0178cab7cfd471cd894bf66e",
+  "assets/index-BPVJF96p.js": "b84880848bb9ecbc1494942487577080316bbd8f0178cab7cfd471cd894bf66e",
+  "assets/index-Cm8zWO6W.css": "b686bc51642d593463e85f9ea17532aac59dda0167871f43aeb9dfcf5fef6c9c",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "8f487022d5dae08cefe877d8d54601b45b298ecd5d87fd03aa6f5f41ee2a5d4a"
+  "index.html": "f3b0d54dc6b0441f3765a7c9056a21cbc35e85d081b7de956b6463466cc67b4c"
  }
 }

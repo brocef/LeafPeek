@@ -12,6 +12,7 @@ import filecmp
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -101,6 +102,17 @@ def check(root: Path) -> str:
 
 def test_the_committed_build_is_current():
     assert check(REPOSITORY) == ""
+
+
+def test_the_page_has_no_margin_around_the_app():
+    """The app is at least the window's height, so the browser's own margin around `body` would make every page scroll. The rule is
+    the local app's: the library is also used inside other sites' pages, where a rule for `body` would change the whole site."""
+    body = re.compile(r"(?:^|[},/\s])body\s*(?:,[^{}]*)?\{([^}]*)\}")
+    page = (REPOSITORY / APP / "index.html").read_text(encoding="utf-8")
+    linked = re.findall(r'href="/(assets/[^"]+\.css)"', page)
+    rules = [rule for path in linked for rule in body.findall((REPOSITORY / APP / path).read_text(encoding="utf-8"))]
+    assert any(re.search(r"(?:^|;)\s*margin:\s*0\s*(?:;|$)", rule) for rule in rules), f"no `body` rule without a margin in {linked}"
+    assert not body.findall((REPOSITORY / "web/library/src/styles.css").read_text(encoding="utf-8"))
 
 
 # Criterion 9: the failing and passing cases, in copies.

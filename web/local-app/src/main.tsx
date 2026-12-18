@@ -5,6 +5,7 @@ import "@leafpeek/web/styles.css";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { fetchLook } from "./look.js";
+import "./page.css";
 
 const connection = new PollingConnection();
 const clock = {

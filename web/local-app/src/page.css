@@ -1,0 +1,3 @@
+/* The app is at least as tall as the window, so the browser's own margin around the page would make it always scroll. The rule is
+   here and not in the library, which is also used inside other sites' pages. */
+body { margin: 0; }
