@@ -125,8 +125,9 @@ the last was sent, the pace falls on its own rather than queueing.
 **A slow reader.**
 - The share keeps only the newest picture, and `GET /latest?after=N` gives the newest one after N, so a reader that falls
   behind skips pictures.
-- `PushInput` keeps at most 2 pictures waiting (`MOST_WAITING`) and drops the oldest. So a Mac that needed more than 0.5 s a picture would
-  read fewer pictures, never older ones.
+- But `SharedInput` hands pictures to a `PushInput`, which keeps up to 4 waiting (`MOST_WAITING`), first in first out,
+  and drops the oldest only when full. An engine slower than the pace would therefore read pictures up to 4 behind, 2 s
+  at two a second. It would not fall further, but it would be late. D5 changes that for the share.
 
 **Against area pictures.**
 - Area pictures would cost the PC about 0.01 s a second and the reader about 0.016 s, against 0.25 s and 0.19–0.3 s here.
@@ -173,8 +174,10 @@ at once (round 1, D6) stays. More pictures only add readings of the same line, w
 
   The share keeps these names (`ABOUT`), each cut to 200 characters as now. `tools/measure_picture_rate.py` reads them
   as any reader does.
-- **D5. Nothing else changes.** The share's server, `SharedInput`, the engine, the helpers and the readers stay as they
-  are. They already take pictures as they come, and a slow reader takes the newest.
+- **D5. A slow reader reads the newest picture.** `PushInput` takes `most_waiting` (default `MOST_WAITING`, 4, as now
+  for every other program), and `SharedInput` gives 1. A picture that arrives while one waits replaces it. So an engine
+  slower than the pace reads fewer pictures, each the newest at the time, never more than one picture behind.
+- **D6. Nothing else changes.** The share's server, the engine, the helpers and the readers stay as they are.
 
 ## Acceptance criteria
 
@@ -189,7 +192,8 @@ at once (round 1, D6) stays. More pictures only add readings of the same line, w
 5. A slow reader (tests in `tests/test_browser_share.py`, through the real `Share` and `SharedInput`):
    - a reader that asks after picture 1 while pictures 2 to 5 have come gets picture 5;
    - an engine that takes longer than the share's pace reads fewer pictures, each newer than the last, and none older
-     than 2 paces when it reads it.
+     than one pace plus its own reading time when it reads it;
+   - with the default, every other `PushInput` still keeps 4 (`tests/test_inputs.py`).
 6. The share keeps the new `X-About` names, and drops unknown ones as now.
 7. QA: on the owner's share behind the game, pictures arrive 1.8 or more times a second (median over a minute), with
    `worker` true. The Progression Tracker's mesos and items count the pickups the owner sees.

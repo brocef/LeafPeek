@@ -19,10 +19,12 @@ and seen to fail. Only `tests/test_browser_share.py` and `tests/test_inputs.py` 
 2. **The share** (`leafpeek/tools/browser_share.py`): `ABOUT` gains `worker`, `visible`, `frame_gap_ms`, `draw_ms` and
    `send_ms`. Tests: the new names are kept, and unknown ones are still dropped (criterion 6).
 
-3. **A slow reader** (criterion 5), tests only, with no change expected:
+3. **A slow reader** (criterion 5, D5). `PushInput.__init__` gains `most_waiting: int = MOST_WAITING`, and
+   `SharedInput` passes 1. Tests:
    - Through the real `Share`: pictures 2 to 5 put, then `latest(after=1)` gives 5.
    - Through `SharedInput`: pictures put every 50 ms while the test's engine takes 200 ms a picture. Each picture read is
-     newer than the one before, and none is more than 2 paces old when it is read.
+     newer than the one before, and none is older than 50 ms plus the 200 ms when it is read. Seen to fail with 4.
+   - `PushInput()` still keeps 4.
 
 4. **The check** (criteria 1 to 4): `tools/check_share_page.py`, started by hand.
    - It serves the real `browser_share.html`. One of the test helpers' made game pictures (`frame_with("level-41")`,
