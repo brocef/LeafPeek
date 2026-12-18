@@ -38,9 +38,14 @@ def moments(path: Path) -> Iterator[tuple[float, str]]:
             continue
         for event in engine.process(seen):
             if event.kind == "level_up":
-                yield event.time, f"level-up, {event.data['old']} to {event.data['new']}"
+                yield event.time, level_up_text(event.data["old"], event.data["new"])
             elif event.kind == "died":
                 yield event.time, "death"
+
+
+def level_up_text(old: int | None, new: int | None) -> str:
+    """How a level-up is named, with ? for a level LeafPeek counted the level-up without reading."""
+    return f"level-up, {'?' if old is None else old} to {'?' if new is None else new}"
 
 
 def overview(path: Path, target: Path, count: int = 16) -> None:

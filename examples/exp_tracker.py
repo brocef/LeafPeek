@@ -44,7 +44,8 @@ class Tracker:
         if "exp" not in state:
             return self.problem or "Waiting for the status bar"
         exp, percent = state["exp"].value, state["exp_percent"].value
-        lines = [f"Level {state['level'].value}   {exp:,} EXP ({percent}%)"]
+        level = state["level"].value if "level" in state else "?"  # the EXP is counted even while the level cannot be read
+        lines = [f"Level {level}   {exp:,} EXP ({percent}%)"]
         per_hour = self.rate.per_hour(state["exp"].read_at)
         if per_hour:
             line = f"{per_hour:,.0f} EXP per hour"
