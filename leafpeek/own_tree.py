@@ -7,14 +7,12 @@ files. What these commands write is made by their own code, so writing one copy'
 files out of step with its code. They refuse instead, and say how to run the other copy's own code (CONTRIBUTING.md, "Commands
 that rewrite LeafPeek's own files").
 
-Only the standard library and `leafpeek` itself are imported here, so that the look's build needs nothing more.
+Loading this imports only the standard library and `leafpeek` itself: `leafpeek/cli.py` loads it before NumPy may be imported.
 """
 
 from __future__ import annotations
 
 import os
-import shlex
-import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -36,6 +34,7 @@ def refusal(words: Sequence[str]) -> str | None:
     tree = working_tree(Path.cwd())
     if tree is None or os.path.samefile(tree / "leafpeek", package):
         return None
-    joined = subprocess.list2cmdline if sys.platform == "win32" else shlex.join
+    from leafpeek.platform import command_line  # here, as it imports NumPy, which must wait for cli.limit_threads
+
     return (f"nothing was changed: this program's files are in {package}, but the working folder is in the LeafPeek copy {tree}. "
-            f"To run that copy's own code, run:\n  cd {joined([str(tree)])}\n  {joined([sys.executable, *words])}")
+            f"To run that copy's own code, run:\n  cd {command_line([str(tree)])}\n  {command_line([sys.executable, *words])}")

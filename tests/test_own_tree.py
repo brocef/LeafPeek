@@ -4,7 +4,6 @@ LeafPeek the working folder is in, and say what to run instead. No test here wri
 from __future__ import annotations
 
 import os
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +13,7 @@ import pytest
 import leafpeek
 from leafpeek import cli, own_tree
 from leafpeek.look import build
+from leafpeek.platform import command_line
 from leafpeek.tools import tables
 
 PACKAGE = Path(leafpeek.__file__).parent
@@ -41,14 +41,10 @@ def _contents(*places: Path) -> dict[Path, bytes]:
     return {path: path.read_bytes() for path in files if path.is_file() and "__pycache__" not in path.parts}
 
 
-def _joined(words: list[str]) -> str:
-    return subprocess.list2cmdline(words) if sys.platform == "win32" else shlex.join(words)
-
-
 def _check_message(message: str, copy: Path, words: list[str]) -> None:
     """The message names both copies, and ends with the two lines to run."""
     assert str(PACKAGE) in message and "nothing was changed" in message
-    assert message.splitlines()[-2:] == [f"  cd {_joined([str(copy)])}", f"  {_joined([sys.executable, *words])}"]
+    assert message.splitlines()[-2:] == [f"  cd {command_line([str(copy)])}", f"  {command_line([sys.executable, *words])}"]
 
 
 def test_the_nearest_copy_is_the_working_tree(tmp_path):
@@ -81,6 +77,12 @@ def test_the_same_tree_through_a_link_is_allowed(tmp_path, monkeypatch):
     monkeypatch.setattr(own_tree.Path, "cwd", lambda: link)  # the system's own answer may already have followed the link
     assert own_tree.working_tree(link) == link
     assert own_tree.refusal(["-m", "leafpeek"]) is None
+
+
+def test_a_command_line_is_quoted_as_each_system_reads_it():
+    words = ["python", "a folder", "it's"]
+    assert command_line(words, "Darwin") == command_line(words, "Linux") == """python 'a folder' 'it'"'"'s'"""
+    assert command_line(words, "Windows") == """python "a folder" it's"""
 
 
 def test_the_command_it_suggests_runs_the_other_copys_code(other, monkeypatch):

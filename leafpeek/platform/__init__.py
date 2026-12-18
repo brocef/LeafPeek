@@ -5,7 +5,9 @@ from __future__ import annotations
 import functools
 import os
 import platform as _platform
-from collections.abc import Callable
+import shlex
+import subprocess
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from leafpeek.platform.base import Canvas, FrameSource, Opener, Permissions, Processes, StopRequests, WindowFinder
@@ -130,6 +132,12 @@ def system_details(system: str | None = None) -> str:
     if (system or _platform.system()) == "Darwin":
         return f"macOS {_platform.mac_ver()[0]} ({_platform.machine()})"
     return f"{_platform.platform(terse=True)} ({_platform.machine()})"
+
+
+def command_line(words: Sequence[str], system: str | None = None) -> str:
+    """These words as one line a person can copy into this system's terminal, quoted as it reads them. `system` is what
+    `platform.system()` says; a test gives it."""
+    return subprocess.list2cmdline(words) if (system or _platform.system()) == "Windows" else shlex.join(words)
 
 
 def reuse_closing_ports(system: str | None = None) -> bool:
