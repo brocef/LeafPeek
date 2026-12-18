@@ -10,8 +10,10 @@ from browser_like import browser_like
 from conftest import owner_data_folder
 
 from leafpeek.engine.analysis import analyse
+from leafpeek.engine.learning import name_learned
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.frames import data
+from leafpeek.tables.seen import LearnedPictures
 
 pytestmark = pytest.mark.owner_data  # these tests read the owner's recordings
 
@@ -35,6 +37,18 @@ def test_chrome_s_pictures_of_an_inventory_and_a_shop_are_read(path):
     assert ["empty" if s.empty else (s.name, s.count) for s in inventory.slots] == INVENTORY
     assert [(row.name, row.price) for row in shop.stock] == STOCK and [(row.name, row.price) for row in shop.own] == OWN
     assert (shop.own_tab, shop.buy_back, shop.mesos) == ("equip", False, 1419869)
+
+
+@pytest.mark.skipif(not CHROME_PICTURES, reason="needs the owner's Chrome pictures of 2026-12-05 21:11")
+@pytest.mark.parametrize("path", CHROME_PICTURES, ids=lambda path: path.name)
+def test_the_owner_s_learned_items_change_nothing_that_chrome_s_pictures_already_gave(path):
+    learned = LearnedPictures(owner_data_folder(data.leafpeek_folder()) / "items")
+    learned.refresh()
+    if not learned.fingerprints:
+        pytest.skip("needs the items learned on the owner's Mac")
+    pixels, areas = cv2.imread(str(path)), {}
+    readings = analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True)
+    assert name_learned(pixels, readings, areas, learned) == readings
 
 
 def as_browser(pixels, down, across, seed):

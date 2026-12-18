@@ -7,11 +7,14 @@ import sys
 import leafpeek
 
 
+UNNAMED = {True: "covered", False: "unknown", None: "unknown or covered"}  # a slot without a name, by its `covered`
+
+
 def describe(inventory):
     lines = [f"{inventory.tab or '?'}, {'?' if inventory.mesos is None else f'{inventory.mesos:,}'} mesos"]
     for slot in inventory.slots:
         if not slot.empty:
-            lines.append(f"  {'?' if slot.count is None else slot.count} × {slot.name}" if slot.name else "  (unknown or covered)")
+            lines.append(f"  {'?' if slot.count is None else slot.count} × {slot.name}" if slot.name else f"  ({UNNAMED[slot.covered]})")
     return "\n".join(lines)
 
 

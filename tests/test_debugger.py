@@ -529,6 +529,13 @@ def _inventory(slots, time, tab="use"):
     return State(time, {"inventory": Value(value, time, True)}, {"inventory": INVENTORY_AREA}, 2)
 
 
+@pytest.mark.parametrize("covered, said", [(True, "covered"), (False, "unknown"), (None, "unknown or covered")])
+def test_a_slot_without_a_name_says_whether_it_is_covered(covered, said):
+    value = plain(Inventory("use", (Slot(place=(0, 44, 32, 32), covered=covered),), 1234))
+    drawn = list(items(State(1.0, {"inventory": Value(value, 1.0, True)}, {"inventory": INVENTORY_AREA}, 2)))
+    assert [(r.parts[0], r.colour) for r in drawn if isinstance(r, Row)][1:] == [(f"  1. {said}", main.RED)]
+
+
 SLOTS = [_slot(0, "Red Potion", 44), _slot(1, "Blue Potion", 3), _slot(2, empty=True), _slot(3, "Leaf", 2), _slot(4, "Opal", 7),
          *[_slot(n, empty=True) for n in range(5, 30)]]
 

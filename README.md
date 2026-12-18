@@ -356,7 +356,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
-| `inventory` | The open inventory's tab, mesos and visible slots. |
+| `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |
 | `descriptions` | The description under the mouse, then the worn item's if shown beside it. |
 
 ### Events

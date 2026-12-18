@@ -194,7 +194,7 @@ more). **1× interface**: the interface at its normal size.
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Status bar | Supported | Supported | At 1×, name and job are reported covered. | [status bar][cap-bar], [name and job][b-namejob] |
-| Inventory | Not supported | Supported | | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [normal size][b-normal-shops] |
+| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [normal size][b-normal-shops] |
 | NPC shops | Not supported | Supported | | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
@@ -206,7 +206,7 @@ more). **1× interface**: the interface at its normal size.
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| Learning items' pictures | Not supported | Not supported | | [learned items][cap-learned] |
+| Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
 | Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Not supported | It needs player shops. | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
@@ -244,6 +244,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [platform]: ../leafpeek/platform/__init__.py
 [contract]: ../tests/platform_contract/test_contract.py
 [t-browser]: ../tests/test_browser_recordings.py
+[t-inventory]: ../tests/test_inventory.py
 [t-replay]: ../tests/test_replay.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
