@@ -301,6 +301,8 @@ def test_an_item_in_a_browser_s_picture_is_read_by_drawing_its_name(text, name, 
     if sky:
         picture = sky_behind(picture, 0, slice(0, AREA.width - font().advance(" x1 earned. (Etc)")))
     line = lines_browser(write(picture, 0, text, WHITE, 0.95))[0]
+    if sky and line is None and count == 12:  # over sky, 12 leads by fewer than LEAD pixels (code review of round 2): unread, never wrong
+        return
     assert line and (line.kind, line.item, line.amount, line.category, line.drawn) == ("item", name, count, category, True)
 
 
@@ -329,10 +331,34 @@ def item_lines(texts, behind="dark", seed=1, browser=True):
     return found
 
 
-def test_every_count_from_1_to_999_is_read_on_dark_ground():
+@contextlib.contextmanager
+def letters(font_set):
+    token = extend._FONT_SET.set(font_set)
+    try:
+        yield
+    finally:
+        extend._FONT_SET.reset(token)
+
+
+@pytest.mark.parametrize("font_set", ["crossover", "windows"])
+def test_every_count_from_1_to_999_is_read_on_dark_ground(font_set):
     """Code review of round 1, A and B: a drawn 3 also fits an 8, and a 0 a 3, so the count is the one that differs least."""
-    lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in range(1, 1000)])
+    with letters(font_set):
+        lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in range(1, 1000)])
     assert [line and (line.item, line.amount) for line in lines] == [("Orange Potion", n) for n in range(1, 1000)]
+
+
+@pytest.mark.parametrize("behind", ["dark", "grey"])
+@pytest.mark.parametrize("shown, other", [(32, 82), (380, 880)])
+def test_a_count_that_bright_ground_takes_most_of_the_way_to_another_is_not_read_as_it(behind, shown, other):
+    """Code review of round 2: ground that brings 4 of the 5 pixels an 8 has and a 3 lacks, with their shadow, leaves the other count
+    only 3 pixels ahead (LEAD)."""
+    picture, theirs = (write(background(behind), 0, f"Orange Potion x{n} earned. (Use)", WHITE, 0.95) for n in (shown, other))
+    places = np.argwhere((theirs[..., 1] > 200) & (picture[..., 1] < 200))
+    for y, x in places[np.random.default_rng(0).permutation(len(places))[:4]]:
+        picture[y, x], picture[y + 1, x + 1] = theirs[y, x], theirs[y + 1, x + 1]  # the pixel and its shadow
+    line = lines_browser(picture)[0]
+    assert line is None or line.amount == shown
 
 
 @pytest.mark.parametrize("behind", ["grey", "noisy", "sky"])
@@ -434,7 +460,9 @@ PART = 600  # names to a test, so that the Equip names' tests can run side by si
 @pytest.mark.parametrize("category, part", [(c, p) for c in CATEGORIES for p in range(0, len(items.names(c)), PART)])
 def test_every_name_in_the_table_is_read_as_itself_or_not_at_all(category, part):
     """Code review of round 1, C: each name the letters can draw, whole at x1, raises no error and is never read as another name.
-    About 1 in 10 is not read: names wider than the area, and names that end a longer one."""
+    About 1 in 25 is not read (178 with the Mac's letters, 205 with the Windows letters): 81 and 111 because another name fits
+    the line as well (AP and SP Reset Scroll, 2x and 3x EXP Coupon (15 min), Mushroom and Mushmom Spore), and the rest because
+    they are wider than the area or end a longer name (implement round 3)."""
     names = [name for name in items.names(category)[part:part + PART]
              if font().can_draw(f"{name} x1 earned. ({category})".replace("I", "l"))]
     lines = item_lines([f"{name} x1 earned. ({category})" for name in names], browser=False)

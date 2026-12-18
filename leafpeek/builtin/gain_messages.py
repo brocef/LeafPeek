@@ -220,7 +220,7 @@ def _item(line: np.ndarray) -> GainLine | None:
 # ground behind a name passes any white rule loose enough for a browser's ink, so the text cannot be taken apart (2026-12-18).
 CATEGORIES = ("Equip", "Use", "Setup", "Etc", "Cash")
 MOST_ITEMS = 999  # the largest count tried
-LEAD = 3  # how many fewer pixels the count read must differ by than any other count
+LEAD = 4  # how many fewer pixels the count read must differ by than any other count
 EXTRA = 14  # letter-like pixels in a drawing's columns that may not be its ink: on 240 pictures 10 read 38 item lines, 14 and 20 read 45, none wrongly
 SHORT = (70, 105)  # how wide a shortened name with its "..." may be; the two seen were 85 and 86 columns before the "..."
 BEGINS = 3  # a name's first ink is letter-like within this many columns of where it begins
