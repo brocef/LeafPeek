@@ -131,24 +131,27 @@ def identify(shown: str, category: str) -> Item | None:
     return None
 
 
-def shown_anywhere(shown: str, icon: str | None = None) -> tuple[str, Item | None] | None:
-    """For a name as a list shows it, whole or shortened ("Spear Attack Scroll: Great..."), with no category: the full name, and its
-    item when only one item has that name; None when no item has it, or a shortened one could be several names. `icon`, the
-    fingerprint of the row's picture (`leafpeek.builtin.slots.fingerprint`), settles a shortened name that could be several
-    equipment scrolls of one kind: the one whose tier the icon shows (`tier_icons`), when exactly one has it."""
+def shown_anywhere(shown: str, icon: str | None = None, among: Collection[str] | None = None) -> tuple[str, Item | None] | None:
+    """For a name as a list shows it, whole or shortened ("Spear Attack Scroll: Great..."), in one of the categories `among` (any,
+    when None): the full name, and its item when only one item has that name; None when no item has it, or a shortened one could
+    be several names. `icon`, the fingerprint of the row's picture (`leafpeek.builtin.slots.fingerprint`), settles a shortened
+    name that could be several equipment scrolls of one kind: the one whose tier the icon shows (`tier_icons`), when exactly one
+    has it. Only names in `among` are looked at, so one of another category that begins the same way changes nothing."""
     shown = straight(shown)
-    if found := _index().by_name.get(shown):
-        return found[0].name, found[0] if len(found) == 1 else None
+    categories = _index().names if among is None else among
+
+    def full(name: str) -> tuple[str, Item | None] | None:
+        found = [item for item in _index().by_name.get(name, ()) if item.category in categories]
+        return (found[0].name, found[0] if len(found) == 1 else None) if found else None
+
+    if whole := full(shown):
+        return whole
     if not shown.endswith("..."):
         return None
-    names = {name for category in _index().names for name in _beginning(shown[:-3], category, 2)}
-    if len(names) != 1:
-        name = _by_tier(shown[:-3], icon) if len(names) > 1 and icon is not None else None
-        if name is None:
-            return None
-        names = {name}
-    found = _index().by_name[names.pop()]
-    return found[0].name, found[0] if len(found) == 1 else None
+    names = {name for category in categories for name in _beginning(shown[:-3], category, 2)}
+    if len(names) > 1:
+        return full(name) if icon is not None and (name := _by_tier(shown[:-3], icon, categories)) is not None else None
+    return full(names.pop()) if names else None
 
 
 TIERS = ("Lesser", "Intermediate", "Greater", "Chaos")  # the four tiers of every equipment scroll ("<kind> Scroll: <tier>")
@@ -160,13 +163,13 @@ def _tiered(name: str) -> tuple[str, str] | None:
     return (kind, tier) if colon and kind and tier in TIERS else None
 
 
-def _by_tier(prefix: str, icon: str) -> str | None:
-    """The one name beginning with `prefix` whose tier the icon shows, when every such name is one kind's scroll of one of the
-    four tiers; else None. Any other name among them (another kind, another family's ending, no tier) leaves it unnamed."""
+def _by_tier(prefix: str, icon: str, categories: Collection[str]) -> str | None:
+    """The one name of these categories beginning with `prefix` whose tier the icon shows, when every such name is one kind's scroll
+    of one of the four tiers; else None. Any other name among them (another kind, another family's ending, no tier) leaves it unnamed."""
     tier = tier_icons().get(icon)
     if tier is None:
         return None
-    names = {name for category in _index().names for name in _beginning(prefix, category, len(_index().names[category]))}
+    names = {name for category in categories for name in _beginning(prefix, category, len(_index().names.get(category, ())))}
     tiered = [_tiered(name) for name in names]
     if any(t is None for t in tiered) or len({kind for kind, _ in tiered}) != 1:  # type: ignore[misc]
         return None
@@ -231,6 +234,20 @@ def tier_icons() -> dict[str, str]:
                 raise ValueError(f"{path}: its fingerprint is not {stated}, as tier-icons.json states")
             found[stated] = tier
     return found
+
+
+def icon_above(rows: np.ndarray) -> str | None:
+    """The fingerprint of the tier's icon for sale whose upper rows are exactly these, for a picture whose lower rows a count covers;
+    None when none is. The four differ from each other in at least 207 of the 252 pixels of their upper 14 rows."""
+    found = [stated for stated, pixels in _icons_for_sale().items() if np.array_equal(pixels[:len(rows)], rows)]
+    return found[0] if len(found) == 1 else None
+
+
+@cache
+def _icons_for_sale() -> dict[str, np.ndarray]:
+    tier_icons()  # it checks that each picture is the one its fingerprint is of
+    table = json.loads(TIER_ICONS.with_suffix(".json").read_text(encoding="utf-8"))["icons"]
+    return {entry["fingerprint"]: pictures.read(TIER_ICONS / f"{stem}.png") for stem, entry in table.items()}
 
 
 @cache

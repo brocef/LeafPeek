@@ -48,6 +48,10 @@ CHOSEN, NOT_CHOSEN = (129, 101, 234), (175, 172, 172)
 # 12-29 of `slot`, 2 pixels lower and 2 to the left of where that cut's fingerprint part is. Exact for Greater (an NPC shop row, auto-session-20261204-105026)
 # and Intermediate (inventory slots, capture-20261208-122122); Lesser and Chaos not seen, and a picture elsewhere names nothing.
 TIER_CUT = (slice(4, 36), slice(0, 32))
+# How many rows at the bottom of a scroll's fingerprint part a count can cover: it is drawn from row 20 of `slot` (`slots.DIGITS_TOP`
+# less its outline), and reaches the part's first column, 12, only with two digits or more. In the recordings the rows above never
+# change with the count (27 items seen with counts of two digits or more, on 3,923 rows; one row differed, under the pointer).
+COUNT_ROWS = 2
 
 
 @dataclass(frozen=True)
@@ -165,19 +169,21 @@ def slot(window: np.ndarray, side: int, row: int) -> np.ndarray:
     return window[y + row * PITCH:y + row * PITCH + 36, x:x + 36]
 
 
-def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray) -> tuple[str, items.Item | None]:
+def _tier_icon(picture: np.ndarray, count: int | None) -> str | None:
+    """The fingerprint of the tier's icon a row's `slot` shows. Under a count of two digits or more, which covers the part's last rows,
+    the icon whose other rows are exactly the same, or None. Otherwise the part's own fingerprint."""
+    cut = picture[TIER_CUT]
+    return slots.fingerprint(cut) if count is None or count < 10 else items.icon_above(cut[items.FINGERPRINT][:-COUNT_ROWS])
+
+
+def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray, count: int | None = None) -> tuple[str, items.Item | None]:
     """The row's name and item. A name the game shortened ("Return Scroll - Nearest To...") is given in full when the tables leave
-    one name it can be: of the chosen tab's category on the player's side, else of any category, an equipment scroll's tier then
-    told by its picture (`picture`, the row's `slot`). Otherwise the shown text and None, as for a name not in the tables."""
+    one name it can be, of the chosen tab's category on the player's side, else of any: an equipment scroll's tier is told by its
+    picture (`picture`, the row's `slot`, with its `count`). Otherwise the shown text and None, as for a name not in the tables."""
     if not shown.endswith("..."):
         item = items.named(shown, among)
         return item.name if item else shown, item  # the table's spelling, which can have a curly apostrophe
-    if among is not None and len(among) == 1 and (item := items.identify(shown, next(iter(among)))) is not None:
-        return item.name, item
-    found = items.shown_anywhere(shown, slots.fingerprint(picture[TIER_CUT]))
-    if found is None or (among is not None and not any(items.known(found[0], category) for category in among)):
-        return shown, None
-    return found[0], items.named(found[0], among)
+    return items.shown_anywhere(shown, _tier_icon(picture, count), among) or (shown, None)
 
 
 def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over: np.ndarray | None = None) -> tuple[ShopItem | None, ...]:
@@ -194,10 +200,11 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         if not name or not price:
             found.append(None)
             continue
-        name, item = _named(name, among, slot(window, x, row))
+        count = slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row))
+        name, item = _named(name, among, slot(window, x, row), count)
         left, first = PICTURE[x]
         place = (left, first + row * PITCH, x + WIDTH - left, 36)
-        found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row)), item.id if item else None, place))
+        found.append(ShopItem(name, int(price[1].replace(",", "")), count, item.id if item else None, place))
     return tuple(found)
 
 
