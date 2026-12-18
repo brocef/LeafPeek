@@ -286,6 +286,51 @@ def test_a_missing_step_is_refused(tmp_path):
         look.load(path)
 
 
+def _canopy_twice() -> str:
+    """look.json's text with a second canopy after the first."""
+    whole = (FOLDER / "look.json").read_text(encoding="utf-8")
+    first = '"canopy": {"hex": "#17211E", "use": "the surface"},'
+    assert whole.count(first) == 1
+    return whole.replace(first, first + ' "canopy": {"hex": "#FFFFFF", "use": "the surface"},')
+
+
+def test_a_key_written_twice_is_refused_by_load(tmp_path):
+    path = tmp_path / "look.json"
+    path.write_text(_canopy_twice(), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"^look\.json: themes\.dark\.colours\.canopy is written twice$"):
+        look.load(path)
+
+
+def test_a_key_written_twice_is_refused_by_the_command(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
+    source, out = tmp_path / "source", tmp_path / "out"
+    source.mkdir()
+    out.mkdir()
+    (source / "look.json").write_text(_canopy_twice(), encoding="utf-8")
+    monkeypatch.setattr(build, "FOLDER", source)
+    with pytest.raises(ValueError, match=r"^look\.json: themes\.dark\.colours\.canopy is written twice$"):
+        build.main(["--css", str(out / "look.css"), "--mark", str(out / "mark.svg"), "--docs", str(out / "look.md"),
+                    "--library", str(out / "library" / "look")])
+    assert not list(out.iterdir())
+
+
+@pytest.mark.parametrize("content, path", [
+    ('{"a": 1, "a": 1}', "a"),
+    ('{"a": [0, {"b": 1, "b": 2}]}', "a.1.b"),
+    ('{"a": {"b": 1, "b": 2}, "a": {}}', "a"),  # the object with the inner one is itself dropped
+], ids=["at the top", "in a list", "in a value that is replaced"])
+def test_a_key_written_twice_is_named_by_its_path(content, path):
+    with pytest.raises(ValueError, match=rf"^look\.json: {re.escape(path)} is written twice$"):
+        look.parse(content)
+
+
+def test_the_css_names_are_those_look_css_declares():
+    declared = re.findall(r"^  --([^:]+): ", (FOLDER / "look.css").read_text(encoding="utf-8"), re.MULTILINE)
+    found = [name for _, declarations in look.css_declarations(DATA) for name, _, _ in declarations]
+    assert found == declared
+    assert len(set(found)) == len(found) > 100
+
+
 # Spec test 4: contrast on canopy
 
 def test_text_colours_are_readable_on_canopy():

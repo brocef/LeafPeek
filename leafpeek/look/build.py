@@ -8,13 +8,12 @@ tables in docs/look.md, and the web library's copies of look.css, look.json and 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from leafpeek import own_tree
-from leafpeek.look import THEME, check, resolve
+from leafpeek.look import THEME, check, css_declarations, number, parse, resolve, tracking
 
 FOLDER = Path(__file__).resolve().parent
 DOCUMENT = FOLDER.parents[1] / "docs" / "look.md"  # only in the source tree; an installed copy has none
@@ -37,21 +36,8 @@ MARK = """<!-- {notice} -->
 """
 
 
-def number(value: float) -> str:
-    """1 as "1", 1.45 as "1.45": a whole number without its ".0"."""
-    return str(int(value)) if float(value).is_integer() else repr(float(value))
-
-
 def _hex(theme: dict, value: str, where: str) -> str:
     return resolve(theme, value, where)
-
-
-def _rgba(hex_text: str, opacity: float) -> str:
-    return f"rgba({int(hex_text[1:3], 16)}, {int(hex_text[3:5], 16)}, {int(hex_text[5:7], 16)}, {number(opacity)})"
-
-
-def _tracking(value: float) -> str:
-    return "0" if value == 0 else f"{number(value)}em"
 
 
 def _strengths(theme: dict, name: str) -> list[tuple[int, str, str]]:
@@ -65,36 +51,10 @@ def _strengths(theme: dict, name: str) -> list[tuple[int, str, str]]:
 def css_text(data: dict) -> str:
     """The CSS variables, one `:root` block in a fixed order (spec Decision 5)."""
     check(data)
-    theme = data["themes"][THEME]
-    lines = [f"/* {NOTICE}. */", ":root {", "  /* colours */"]
-    lines += [f"  --{name}: {colour['hex']};" for name, colour in theme["colours"].items()]
-    lines.append("  /* tones: the colour, a chip's fill and the chip's text */")
-    for name, tone in theme["tones"].items():
-        lines += [f"  --{name}: {_hex(theme, tone['colour'], name)};",
-                  f"  --{name}-chip: {_hex(theme, tone.get('chip_fill', tone['colour']), name)};",
-                  f"  --{name}-chip-text: {_hex(theme, tone['chip_text'], name)};"]
-    lines.append("  /* strengths: deal scales, 3 is the tone's own colour */")
-    for name in theme["strengths"]:
-        for level, fill, text in _strengths(theme, name):
-            lines += [f"  --{name}-{level}: {fill};", f"  --{name}-{level}-text: {text};"]
-    lines.append("  /* colours with opacity, and opacities */")
-    lines += [f"  --{name}: {_rgba(_hex(theme, entry['colour'], name), entry['opacity'])};" for name, entry in theme["with_opacity"].items()]
-    lines += [f"  --{name}: {number(entry['value'])};" for name, entry in data["opacities"].items()]
-    lines.append("  /* corners: top-left, top-right, bottom-right, bottom-left */")
-    lines += [f"  --{c['css']}: {number(c['large'])}px {number(c['small'])}px {number(c['large'])}px {number(c['small'])}px;"
-              for c in data["corners"].values()]
-    lines.append("  /* spacing */")
-    lines += [f"  --s{n}: {number(value)}px;" for n, value in enumerate(data["spacing"], 1)]
-    lines.append("  /* sizes */")
-    lines += [f"  --{s['css']}: {number(s['value'])}px;" for s in data["sizes"].values() if s["css"]]
-    lines.append("  /* type */")
-    lines += [f"  --face: {data['faces']['system']['web']};", f"  --mono: {data['faces']['mono']['web']};"]
-    for name, step in data["steps"].items():
-        web = step["web"]
-        lines += [f"  --type-{name}-size: {number(web['size'])}px;", f"  --type-{name}-weight: {step['weight']};",
-                  f"  --type-{name}-line: {number(web['line'])};", f"  --type-{name}-tracking: {_tracking(web['tracking'])};"]
-    lines.append("}")
-    return "\n".join(lines) + "\n"
+    lines = [f"/* {NOTICE}. */", ":root {"]
+    for comment, declarations in css_declarations(data):
+        lines += [f"  /* {comment} */", *(f"  --{name}: {value};" for name, _, value in declarations)]
+    return "\n".join([*lines, "}"]) + "\n"
 
 
 def mark_text(data: dict) -> str:
@@ -138,8 +98,8 @@ def tables_text(data: dict) -> str:
     rows = []
     for name, s in data["steps"].items():
         overlay = f"{number(s['overlay']['size'])} / {number(s['overlay']['line'])}" if s["overlay"] else "none (web only)"
-        tracking = _tracking(s["web"]["tracking"]).replace("-", "−")
-        rows.append((name, overlay, f"{number(s['web']['size'])} / {number(s['web']['line'])}", str(s["weight"]), tracking, s["face"], s["use"]))
+        spaced = tracking(s["web"]["tracking"]).replace("-", "−")
+        rows.append((name, overlay, f"{number(s['web']['size'])} / {number(s['web']['line'])}", str(s["weight"]), spaced, s["face"], s["use"]))
     out += _table(("Step", "Overlay size / line", "Web size / line", "Weight", "Tracking (web)", "Face", "Use"), rows)
     out += ["### Spacing, corners and sizes", "", "Spacing steps: " + ", ".join(number(n) for n in data["spacing"]) + ".", ""]
     out += _table(("Corners", "Large / small", "CSS", "Use"),
@@ -175,7 +135,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--docs", type=Path, default=DOCUMENT)
     parser.add_argument("--library", type=Path, default=LIBRARY, help="the folder of the web library's copies (web/library/look)")
     places = parser.parse_args(argv)
-    data = check(json.loads((FOLDER / "look.json").read_text(encoding="utf-8")))
+    data = check(parse((FOLDER / "look.json").read_text(encoding="utf-8")))
     css, mark = css_text(data), mark_text(data)
     _write(places.css, css)
     _write(places.mark, mark)

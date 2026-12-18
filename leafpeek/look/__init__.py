@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -144,10 +145,102 @@ def check(data: Any) -> dict:
     return data
 
 
+def number(value: float) -> str:
+    """1 as "1", 1.45 as "1.45": a whole number without its ".0"."""
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def tracking(value: float) -> str:
+    return "0" if value == 0 else f"{number(value)}em"
+
+
+def _rgba(hex_text: str, opacity: float) -> str:
+    return f"rgba({int(hex_text[1:3], 16)}, {int(hex_text[3:5], 16)}, {int(hex_text[5:7], 16)}, {number(opacity)})"
+
+
+def css_declarations(data: dict, theme_name: str = THEME) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """What look.css declares, in its order: each section's comment, and its declarations as (the CSS name without its `--`, the
+    key in look.json it comes from, the value). `leafpeek.look.build` writes the file from this, and `check` looks for names
+    given twice in it, so the names checked are the names written. The data's types must have been checked."""
+    theme, where = data["themes"][theme_name], f"themes.{theme_name}"
+
+    def tones() -> Iterator[tuple[str, str, str]]:
+        for name, tone in theme["tones"].items():
+            key = f"{where}.tones.{name}"
+            yield name, key, resolve(theme, tone["colour"], key)
+            yield f"{name}-chip", key, resolve(theme, tone.get("chip_fill", tone["colour"]), key)
+            yield f"{name}-chip-text", key, resolve(theme, tone["chip_text"], key)
+
+    def strengths() -> Iterator[tuple[str, str, str]]:
+        for name, levels in theme["strengths"].items():
+            tone = theme["tones"][name]
+            chips = [(level, chip["fill"], chip["text"], f"{where}.strengths.{name}.{level}") for level, chip in sorted(levels.items())]
+            for level, fill, text_colour, key in [*chips, ("3", tone.get("chip_fill", tone["colour"]), tone["chip_text"], f"{where}.tones.{name}")]:
+                yield f"{name}-{level}", key, resolve(theme, fill, key)
+                yield f"{name}-{level}-text", key, resolve(theme, text_colour, key)
+
+    def opacities() -> Iterator[tuple[str, str, str]]:
+        for name, entry in theme["with_opacity"].items():
+            key = f"{where}.with_opacity.{name}"
+            yield name, key, _rgba(resolve(theme, entry["colour"], key), entry["opacity"])
+        for name, entry in data["opacities"].items():
+            yield name, f"opacities.{name}", number(entry["value"])
+
+    def type_steps() -> Iterator[tuple[str, str, str]]:
+        yield "face", "faces.system.web", data["faces"]["system"]["web"]
+        yield "mono", "faces.mono.web", data["faces"]["mono"]["web"]
+        for name, entry in data["steps"].items():
+            key, web = f"steps.{name}", entry["web"]
+            yield f"type-{name}-size", key, f"{number(web['size'])}px"
+            yield f"type-{name}-weight", key, str(entry["weight"])
+            yield f"type-{name}-line", key, number(web["line"])
+            yield f"type-{name}-tracking", key, tracking(web["tracking"])
+
+    return [
+        ("colours", [(name, f"{where}.colours.{name}", entry["hex"]) for name, entry in theme["colours"].items()]),
+        ("tones: the colour, a chip's fill and the chip's text", list(tones())),
+        ("strengths: deal scales, 3 is the tone's own colour", list(strengths())),
+        ("colours with opacity, and opacities", list(opacities())),
+        ("corners: top-left, top-right, bottom-right, bottom-left",
+         [(c["css"], f"corners.{name}.css", " ".join(f"{number(c[size])}px" for size in ("large", "small", "large", "small")))
+          for name, c in data["corners"].items()]),
+        ("spacing", [(f"s{n}", f"spacing.{n - 1}", f"{number(value)}px") for n, value in enumerate(data["spacing"], 1)]),
+        ("sizes", [(size["css"], f"sizes.{name}.css", f"{number(size['value'])}px") for name, size in data["sizes"].items()
+                   if size["css"] is not None]),
+        ("type", list(type_steps())),
+    ]
+
+
+def parse(content: str) -> Any:
+    """look.json's text as data. A key written twice in one object raises ValueError naming it: JSON would keep the second and
+    drop the first without a word."""
+    twice: list[tuple[dict, str]] = []  # an object, and a key it was given twice
+
+    def built(pairs: list[tuple[str, Any]]) -> dict:
+        found: dict = {}
+        for key, value in pairs:
+            if key in found:
+                twice.append((found, key))
+            found[key] = value
+        return found
+
+    def first(value: Any, path: tuple[str, ...]) -> tuple[str, ...] | None:
+        """The path of the first key written twice, from the top down."""
+        key = next((key for holder, key in twice if holder is value), None)
+        if key is not None:
+            return (*path, key)
+        inside = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+        return next((found for key, entry in inside if (found := first(entry, (*path, str(key))))), None)
+
+    data = json.loads(content, object_pairs_hook=built)
+    if twice:
+        raise ValueError(f"look.json: {'.'.join(first(data, ()))} is written twice")
+    return data
+
+
 def load(path: Path | None = None) -> dict:
     """The look's data, checked: the packaged file, or `path` (for tests)."""
-    content = path.read_text(encoding="utf-8") if path is not None else text("look.json")
-    return check(json.loads(content))
+    return check(parse(path.read_text(encoding="utf-8") if path is not None else text("look.json")))
 
 
 def text(name: str) -> str:
