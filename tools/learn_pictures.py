@@ -24,6 +24,7 @@ from leafpeek import own_tree
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
+from leafpeek.tables import straight
 
 TABLE = Path(__file__).parent.parent / "leafpeek/tables/pictures.json"
 PICTURES = TABLE.with_name("item-pictures")
@@ -35,6 +36,13 @@ def frames(name: str):
         pixels = cv2.imread(str(path))
         if pixels is not None:
             yield path.name, np.ascontiguousarray(pixels[::2, ::2]) if pixels.shape[0] >= 1440 else pixels
+
+
+def one_item(shown: str, known: str) -> bool:
+    """Whether a shop row's name, whole or shortened, is this known one. One of them can have a curly apostrophe and the other a
+    straight one: the known names are partly typed by hand."""
+    shown, known = straight(shown), straight(known)
+    return shown == known or shown.endswith("...") and known.startswith(shown[:-3])
 
 
 def main(names: list[str]) -> None:
@@ -72,7 +80,7 @@ def main(names: list[str]) -> None:
         elif fingerprint not in table["pictures"]:
             table["pictures"][fingerprint] = name
             print("added:", name)
-        elif (known := table["pictures"][fingerprint]) not in (None, name) and not (name.endswith("...") and known.startswith(name[:-3])):
+        elif (known := table["pictures"][fingerprint]) is not None and not one_item(name, known):
             print("SAME PICTURE, so neither is named:", name, "and", table["pictures"][fingerprint])
             table["pictures"][fingerprint] = None
     TABLE.write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

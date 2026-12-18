@@ -24,7 +24,7 @@ from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
-from leafpeek.tables import maps
+from leafpeek.tables import maps, straight
 
 REACH = 520  # columns left of the "WORLD" button that the area takes in: the longest title, "Street: Name", needs about 420
 AREA = AreaSpec(0, 0, REACH + 40, 66, cut=True)
@@ -280,8 +280,8 @@ def _full(area: np.ndarray, x: int, y: int) -> Reading:
     read = letters.readings(lines[0]), letters.readings(lines[1])
     if not read[0] or not read[1]:  # none, or too many to be sure the true one is among them
         return Reading.none("unreadable")
-    streets = letters.fitting(read[0], {m.street for m in maps.table()})
-    names = letters.fitting(read[1], {m.name for m in maps.table()})
+    streets = letters.fitting(read[0], {straight(m.street) for m in maps.table()})  # the letters have only the straight apostrophe
+    names = letters.fitting(read[1], {straight(m.name) for m in maps.table()})
     return _titled(streets, names) if streets and names else Reading.none("not_in_table")
 
 

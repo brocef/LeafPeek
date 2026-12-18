@@ -72,9 +72,10 @@ row's 36 × 36 `shop.slot` from 2, 2), that cut's fingerprint part would be rows
 18 × 16 part is instead at rows 6-21, columns 12-29, 2 pixels lower and 2 to the left of it. So the NPC shop cuts the slot 2
 pixels lower and 2 to the left of the inventory's cut (`shop.TIER_CUT`) before looking the picture up. Exact for Greater (an
 NPC-shop row) and Intermediate (inventory slots) in the owner's recordings; Lesser and Chaos were not seen there, and a
-picture found elsewhere names nothing. A count of 20 or more is drawn from row 20 of `shop.slot`, over the bottom rows of
-that part, so a stack of 20 or more such scrolls is not named by its tier and keeps its shortened text (never a wrong tier;
-the scroll seen had a count of 1). Other families shortened the same way ("Black Sack: …") are not named by their picture.
+picture found elsewhere names nothing. A count is drawn from row 20 of `shop.slot`, and one of 20 or more covers some of
+the last 2 of that part's 16 rows. So under a count of 10 or more the tier is told from the 14 rows above, which must be
+exactly one tier's; any two tiers differ in at least 207 of those 252 pixels (measured 2026-12-18; the scroll seen had a
+count of 1). Other families shortened the same way ("Black Sack: …") are not named by their picture.
 
 ## Other sites
 

@@ -15,6 +15,7 @@ from statistics import mean, median
 from typing import Any
 
 from leafpeek.plugins.market_analyzer.store import Store
+from leafpeek.tables import straight
 
 DAY = 86_400.0
 WEEK = 7 * DAY
@@ -123,13 +124,13 @@ def item(store: Store, name: str, now: float) -> dict[str, Any]:
 
 
 def search(store: Store, asked: str, now: float) -> dict[str, Any]:
-    """The item with this name (any case), or the scanned names that contain it."""
+    """The item with this name (any case, and either apostrophe), or the scanned names that contain it."""
     asked = asked.strip()
-    names = store.names()
-    exact = next((n for n in names if n.lower() == asked.lower()), None)
+    wanted, names = straight(asked).lower(), store.names()
+    exact = next((n for n in names if straight(n).lower() == wanted), None)
     if exact is not None:
         return {"asked": asked, "item": item(store, exact, now), "matches": []}
-    return {"asked": asked, "item": None, "matches": [n for n in names if asked.lower() in n.lower()][:MOST_MATCHES] if asked else []}
+    return {"asked": asked, "item": None, "matches": [n for n in names if wanted in straight(n).lower()][:MOST_MATCHES] if asked else []}
 
 
 def stream(store: Store, newest: int = 30) -> list[dict[str, Any]]:

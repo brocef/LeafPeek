@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/minimap-curly-apostrophe/ in the data folder, named minimap-curly-apostrophe-1, ...
+# Wanted: how the game draws the curly apostrophe that the tables have in these two maps' names, in both of the minimap's forms.
+title: Minimap in Zelya's Home or Road's End
+work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-14-minimap-map-titles-with-a-curly-apostrophe-zelya-s-home-road-s-end-can-never-match-the-table
+kind: capture          # recording or capture
+platform: any          # mac, windows or any
+amount: 2              # how many results finish the task
+instructions: |
+  Only if you happen to be in one of these maps, both on Hidden Street: Zelya's Home or Road's End. No need to go looking.
+  1. Open the minimap fully, so that the street and the map's name show above the map. Keep windows and the pointer off it.
+  2. Press Capture.
+  3. Make the minimap small with its minus button, so that it is one grey bar with the street and the name.
+  4. Press Capture again.

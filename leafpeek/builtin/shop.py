@@ -16,7 +16,7 @@ import numpy as np
 
 from leafpeek.frames import pictures
 from leafpeek.builtin import pointer, slots
-from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.builtin.gain_messages import font, item_name
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns, per_set
@@ -48,6 +48,10 @@ CHOSEN, NOT_CHOSEN = (129, 101, 234), (175, 172, 172)
 # 12-29 of `slot`, 2 pixels lower and 2 to the left of where that cut's fingerprint part is. Exact for Greater (an NPC shop row, auto-session-20261204-105026)
 # and Intermediate (inventory slots, capture-20261208-122122); Lesser and Chaos not seen, and a picture elsewhere names nothing.
 TIER_CUT = (slice(4, 36), slice(0, 32))
+# How many rows at the bottom of a scroll's fingerprint part a count can cover: it is drawn from row 20 of `slot` (`slots.DIGITS_TOP`
+# less its outline), and reaches the part's first column, 12, only with two digits or more. In the recordings the rows above never
+# change with the count (27 items seen with counts of two digits or more, on 3,923 rows; one row differed, under the pointer).
+COUNT_ROWS = 2
 
 
 @dataclass(frozen=True)
@@ -93,10 +97,11 @@ class ShopWindow(PanelDefinition):
 
 @per_set(maxsize=256)
 def _text(ink: bytes, width: int) -> str | None:
-    """The only text with this ink, or None. The rows rarely change, so the last texts are kept."""
+    """The only text with this ink, every capital I as l (the font has no I), or None. The rows rarely change, so the last texts
+    are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)
     texts = font().texts(pixels[:, int(np.argmax(pixels.any(axis=0))):], limit=2)
-    return with_capital_i(texts[0]) if len(texts) == 1 else None
+    return texts[0] if len(texts) == 1 else None
 
 
 def _ink(area: np.ndarray) -> np.ndarray:
@@ -118,11 +123,20 @@ def _uncovered(area: np.ndarray, ink: np.ndarray) -> bool:
 
 
 def _line(area: np.ndarray) -> str | None:
-    """The text, "" when there is none, or None when something covers it or it cannot be read."""
+    """The text as the font reads it, every capital I as l; "" when there is none, or None when something covers it or it cannot
+    be read."""
     ink = _ink(area)
     if not _uncovered(area, ink) or ink[:, -2:].any():  # a text that reaches the end may go on
         return None
     return _text(ink.tobytes(), ink.shape[1]) if ink.any() else ""
+
+
+def _name_line(area: np.ndarray, among: frozenset[str] | None) -> str | None:
+    """A row's name, as `_line`, with its capital I's decided by the table of items: each l is tried both ways
+    (`gain_messages.item_name`) in the one category of `among` (the chosen tab's on the player's side; any, when None). None when
+    the table has several of the readings; a name it has in none is kept with the word-start rule's guess."""
+    text = _line(area)
+    return item_name(text, next(iter(among)) if among is not None and len(among) == 1 else None) if text else text
 
 
 def _rechargeable(line: np.ndarray) -> bool:
@@ -155,18 +169,21 @@ def slot(window: np.ndarray, side: int, row: int) -> np.ndarray:
     return window[y + row * PITCH:y + row * PITCH + 36, x:x + 36]
 
 
-def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray) -> tuple[str, items.Item | None]:
+def _tier_icon(picture: np.ndarray, count: int | None) -> str | None:
+    """The fingerprint of the tier's icon a row's `slot` shows. Under a count of two digits or more, which covers the part's last rows,
+    the icon whose other rows are exactly the same, or None. Otherwise the part's own fingerprint."""
+    cut = picture[TIER_CUT]
+    return slots.fingerprint(cut) if count is None or count < 10 else items.icon_above(cut[items.FINGERPRINT][:-COUNT_ROWS])
+
+
+def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray, count: int | None = None) -> tuple[str, items.Item | None]:
     """The row's name and item. A name the game shortened ("Return Scroll - Nearest To...") is given in full when the tables leave
-    one name it can be: of the chosen tab's category on the player's side, else of any category, an equipment scroll's tier then
-    told by its picture (`picture`, the row's `slot`). Otherwise the shown text and None, as for a name not in the tables."""
+    one name it can be, of the chosen tab's category on the player's side, else of any: an equipment scroll's tier is told by its
+    picture (`picture`, the row's `slot`, with its `count`). Otherwise the shown text and None, as for a name not in the tables."""
     if not shown.endswith("..."):
-        return shown, items.named(shown, among)
-    if among is not None and len(among) == 1 and (item := items.identify(shown, next(iter(among)))) is not None:
-        return item.name, item
-    found = items.shown_anywhere(shown, slots.fingerprint(picture[TIER_CUT]))
-    if found is None or (among is not None and not any(items.known(found[0], category) for category in among)):
-        return shown, None
-    return found[0], items.named(found[0], among)
+        item = items.named(shown, among)
+        return item.name if item else shown, item  # the table's spelling, which can have a curly apostrophe
+    return items.shown_anywhere(shown, _tier_icon(picture, count), among) or (shown, None)
 
 
 def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over: np.ndarray | None = None) -> tuple[ShopItem | None, ...]:
@@ -176,17 +193,18 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         top = FIRST + row * PITCH
         line, below = window[top:top + 11, x:x + WIDTH], window[top + 18:top + 29, x + 15:x + WIDTH]
         recharge = _rechargeable(line)
-        name = _line(line[:, :BUTTON - 1] if recharge else line)
+        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among)
         if name == "":
             break
         price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _line(below)) or "")
         if not name or not price:
             found.append(None)
             continue
-        name, item = _named(name, among, slot(window, x, row))
+        count = slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row))
+        name, item = _named(name, among, slot(window, x, row), count)
         left, first = PICTURE[x]
         place = (left, first + row * PITCH, x + WIDTH - left, 36)
-        found.append(ShopItem(name, int(price[1].replace(",", "")), slots.count(slot(window, x, row), hand=None if over is None else slot(over, x, row)), item.id if item else None, place))
+        found.append(ShopItem(name, int(price[1].replace(",", "")), count, item.id if item else None, place))
     return tuple(found)
 
 

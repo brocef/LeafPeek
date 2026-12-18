@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from leafpeek.tables import check_generation
+from leafpeek.tables import check_generation, straight
 
 MEOWDB_MAPS = "https://meowdb.com/msclassic/maps/{:09d}"  # meowdb numbers its map pages by the game's map ID
 
@@ -36,7 +36,8 @@ def _by_id() -> dict[int, Map]:
 def _by_title() -> dict[tuple[str, str], tuple[Map, ...]]:
     found: dict[tuple[str, str], tuple[Map, ...]] = {}
     for m in table():
-        found[(m.street, m.name)] = (*found.get((m.street, m.name), ()), m)
+        title = straight(m.street), straight(m.name)
+        found[title] = (*found.get(title, ()), m)
     return found
 
 
@@ -45,8 +46,9 @@ def by_id(map_id: int) -> Map | None:
 
 
 def titled(street: str, name: str) -> tuple[Map, ...]:
-    """Every map with this street and name, as the minimap shows them. Some titles are shared, such as Hidden Street's."""
-    return _by_title().get((street, name), ())
+    """Every map with this street and name, as the minimap shows them. Some titles are shared, such as Hidden Street's.
+    A curly apostrophe and a straight one count as the same (`leafpeek.tables.straight`)."""
+    return _by_title().get((straight(street), straight(name)), ())
 
 
 def meowdb_url(map_id: int) -> str:
