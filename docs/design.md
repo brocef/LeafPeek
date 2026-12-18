@@ -1851,7 +1851,8 @@ host's `/view` (200 ms after each answer, or a second while the last view's text
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
-(`npm run check:next`). Playing and the Python tests need no Node.
+(`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
+(decided 2026-12-18): at that width no page scrolls sideways.
 
 ### 12.6 Writing an extension
 

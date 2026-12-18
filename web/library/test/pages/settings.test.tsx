@@ -2,10 +2,12 @@
 // and what a field says after sending.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
-import { realLook } from "../helpers.js";
+import { realLook, REPOSITORY } from "../helpers.js";
 import coreDeclarations from "./core-declarations.json" with { type: "json" };
 import { FakeConnection } from "./fake-connection.js";
 import { pluginEntry, settingsView, view } from "./views.js";
@@ -238,5 +240,16 @@ describe("a plugin's form", () => {
     await user.type(field, "bye");
     await user.tab();
     expect(connection.sent).toEqual([{ type: "setting", owner: "settings", name: "greeting", value: "bye" }]);
+  });
+});
+
+describe("in a narrow window", () => {
+  it("has the owners above the form, and no field wider than a number's", () => {
+    // jsdom does not lay a page out, so this reads the rules; the item's implement round holds the widths measured in a browser.
+    const styles = readFileSync(join(REPOSITORY, "web", "library", "src", "styles.css"), "utf-8");
+    const narrow = /@media \(max-width: 999px\) \{\n([\s\S]*?)\n\}/.exec(styles)?.[1] ?? "";
+    expect(narrow).toContain(".lp-settings { grid-template-columns: minmax(0, 1fr); }");
+    const width = /\.lp-field-number \{ width: ([^;]+);/.exec(styles)?.[1];
+    expect(narrow).toContain(`.lp-field, .lp-select { width: ${width}; }`);
   });
 });

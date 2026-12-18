@@ -214,4 +214,11 @@
   border-radius: var(--leaf-btn); background: var(--loam); color: var(--vellum); font: inherit; width: calc(var(--s8) * 7); }
 .lp-field-number { width: calc(var(--s8) * 4); text-align: right; }
 .lp-field:disabled, .lp-select:disabled { opacity: var(--dimmed); }
+/* In a window under 1000px wide, the owners are a row above the form instead of beside it, and a text field or list is as narrow as a
+   number's, so that a setting's description keeps room beside it down to 700px, the narrowest window the pages are meant for. */
+@media (max-width: 999px) {
+  .lp-settings { grid-template-columns: minmax(0, 1fr); }
+  .lp-owners { display: flex; flex-wrap: wrap; }
+  .lp-field, .lp-select { width: calc(var(--s8) * 4); }
+}
 .lp-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
