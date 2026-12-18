@@ -835,7 +835,7 @@ class GroupCheck(ABC):
     def check(self, readings: dict[str, Reading]) -> dict[str, Reading]: ...  # may set readings to None
     # Acceptance rules for the group as a whole (7.2); each sees every value in the group.
     def is_unusual(self, old: dict, new: dict) -> bool: ...
-    def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided", "ignore"]: ...
+    def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided"]: ...
     def complete(self, old: dict | None, read: dict) -> dict | None: ...  # all the values when some were not read (7.2)
     def identity_signal(self, old: dict, new: dict) -> bool: ...     # True: may be a different character (7.4)
     def continuity(self, old: dict, new: dict) -> bool | None: ...   # True: looks like the same character (7.4)
@@ -845,8 +845,6 @@ class GroupCheck(ABC):
 (`old` is then `None`). Its answer may hold `None` for a value it cannot tell: the group is then accepted with that value
 unknown, and `state.snapshot()` leaves it out, as if it had never been accepted. The identity rules are asked whenever the
 group has accepted values and at least one of its values is read; a value not read in that frame is `None` in `new`.
-A group's `resolve` may also answer **ignore**: the later reading tells nothing about the held change, so it is not judged
-and does not count among the 3 undecided observations (7.2).
 
 Built-in group checks:
 
@@ -987,14 +985,18 @@ progress helper (8.2) ask it, so the two never disagree:
 | either unread | unexplained | anything else |
 
 The group's `complete` rule gives a reading without a level the accepted level when it is the same level, and the
-accepted level + 1 when it is the next. Otherwise its level is `None`. Right after a level-up that was read (the accepted
-EXP or percentage is 0), a reading without a level keeps the accepted level. While the accepted level was read and its
-percentage is still below 0.5%, the needs are compared as before, with the wide allowance of that percentage's last digit:
-the same level keeps it, the next level adds 1, and anything else waits. A reading without a level that comes while a
-change between two read levels is held, and that `complete` gave no level, is **ignored** (6.6): it is neither judged nor
-counted among the 3 undecided, so a read level-up is not thrown away by readings that cannot tell it. The group is accepted without a level from the
-first reading whose percentage is at least 0.5%; the EXP gained before that, at most 0.5% of the level, is not counted.
-With a level read on both sides, the table above is unchanged. Otherwise:
+accepted level + 1 when it is the next. Anything else depends on whether a level is accepted:
+
+- **A level is accepted:** the reading waits. It is neither judged nor counted among the 3 undecided, so it cannot replace the
+  accepted values or throw away a held level-up. Either it is a misread, or the level has to be read to tell what happened.
+- **No level is accepted:** the reading is judged with its level as `None`.
+
+Right after a level-up that was read (the accepted EXP or percentage is 0), a reading without a level keeps the accepted
+level. While the accepted level was read and its percentage is still below 0.5%, the needs are compared as before, with the
+wide allowance of that percentage's last digit: the same level keeps it, the next level adds 1, and anything else waits.
+
+The group is accepted without a level from the first reading whose percentage is at least 0.5%; the EXP gained before that, at
+most 0.5% of the level, is not counted. With a level read on both sides, the table above is unchanged. Otherwise:
 
 | Change | Unusual? | Confirm | Back |
 |---|---|---|---|
@@ -1004,17 +1006,26 @@ With a level read on both sides, the table above is unchanged. Otherwise:
 | next level | yes | a later reading of the held level (by the need), with EXP at or above the held EXP | a later reading of the old level |
 | first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there; when the need fell, a later reading of the same level whose need also agrees with the held one's, with EXP at or above it | a later reading of another level |
 | need fell | thrown away at once, and an identity signal (7.4); except a first level read, as above | — | — |
-| unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above it | a later reading whose need agrees with the old one's |
+| unexplained, a level accepted | not judged: the reading waits | — | — |
+| unexplained, no level accepted | yes | a later reading whose need agrees with the held one's, with EXP at or above it | a later reading whose need agrees with the old one's |
 
 A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
-second reading agrees keeps a one-frame misread out. Two misreads in a row can still agree on a wrong value with no level,
-and true readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
+second reading agrees keeps a one-frame misread out. A wrong value can still be accepted while no level is: from two readings
+that agree on a misread, from one misread whose picture is sent again, or from one misread that is the stint's first reading.
+True readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
 fell is confirmed by a later reading of the same level whose need agrees with the held one's too, with no amount, and
 counting goes on. The level alone is not enough: a first level read with its EXP misread once also has a need that fell, and
 the true reading after it, of the same level, would then be counted against the misread. While the level stays unread and the
-name is read, nothing replaces it (an accepted limit: before this, nothing was counted at all with the level unread). After a level-up below 0.5% the EXP waits, and is then counted in one
-lump. Two level-ups in that time can count as one until the level is read again. While the EXP waits with the level unread,
-the Progression Tracker says so. The percentage-only bar (from about level 57) is never read, so its EXP is not counted.
+name is read, nothing replaces it. That is an accepted limit: it needs a stint whose level was never accepted, and before this
+nothing was counted in such a stint.
+
+A level-up while the game was hidden, after which the EXP is higher than before, is "unexplained". With the old level accepted,
+the EXP waits until the new level is read, and the level-up is then counted as an estimate. If the level is not read again, the
+EXP waits until the next level-up.
+
+After a level-up below 0.5% the EXP waits, and is then counted in one lump. Two level-ups in that time can count as one until
+the level is read again. While the EXP waits with the level unread, the Progression Tracker says so. The percentage-only bar
+(from about level 57) is never read, so its EXP is not counted.
 
 These rules belong to the status bar's group check and value definitions, not to the core. The core only applies
 whatever rules each value or group supplies.
@@ -2651,6 +2662,16 @@ result (7.2): a level read twice replaces a value accepted without a level only 
 a first level read with its EXP misread once is not confirmed by the true reading after it and counted against it. A read
 level with a percentage below 0.5% still compares the needs with the wide allowance, as before this item; that is a
 separate item.
+
+**Counting EXP without a level, review round 3 (2026-12-18)**: an adversarial review of the whole item. Changes made as a
+result (7.2, 6.6):
+
+- While a level is accepted, a reading without one that is neither of that level nor of the next waits, as before this item.
+  Accepted without a level, as round 1 left it, a misread confirmed once stopped the count in a stint whose level was read.
+- A group's `resolve` no longer has the answer **ignore** that round 1 added: those readings no longer reach it.
+- A level-up while the game was hidden is counted as an estimate again once the new level is read. Round 1 had left it without
+  an amount.
+- The reason given for accepting a wrong value held only for a stint whose level was never accepted; the text says so now.
 
 **The local web app, review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial code review:
 

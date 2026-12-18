@@ -117,3 +117,9 @@ No file under `web/` and no npm file changed, so `npm test` and `npm run build:a
 
 On the Mac, on the merged code with these changes: the full suite 4946 passed, 115 skipped, 0 failed, in 958 s. `leafpeek
 check-rules leafpeek/` exit 0. `tcw validate`: 0 errors, 0 warnings, 0 unresolved.
+
+## Correction (implement round 4, 2026-12-18)
+
+"The same picture sent again" calls the count stopping an accepted risk, because nothing was counted on main with the level never
+read. That reason holds only for a stint whose level was never accepted. In a stint whose level was read, main went on counting
+and this branch stopped. Review round 3, finding 1, shows it, and implement round 4 fixes it.

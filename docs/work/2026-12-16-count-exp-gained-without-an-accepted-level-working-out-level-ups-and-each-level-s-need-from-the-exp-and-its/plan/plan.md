@@ -238,6 +238,8 @@ keeps today's code unchanged. Otherwise:
 - *(Implement round 3, after review round 2: in that rule, `relation(held, later)` compares only the levels when both are
   read, so it also needs the two needs to agree, compared with the levels left out (`_needs_agree`). Without it, a first
   level read with its EXP misread once was confirmed by the true reading after it.)*
+- *(Implement round 4, after review round 3: in `complete`, `need_fell` and `unexplained` give `level: None` only when A has no
+  level. When A has one they give `None`, so the reading waits. `ignore` is then never needed, and is removed.)*
 - **`identity_signal(old, new)`**: as step 2 when values are missing; with both levels read, a lower level (today);
   otherwise `relation` is `need_fell`.
 - **`continuity(old, new)`**: as step 2 when values are missing; with both levels read, today's rule; otherwise `None` for

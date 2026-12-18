@@ -84,8 +84,8 @@ Repository-wide, for code that needs an accepted level to count or show EXP:
    lacks one, the need decides. The first level read in a stint that had none is held until read again.
 4. **No double counting, no misread counted.** A fall, a big rise, a level-up and the first level read are held and
    confirmed, as design 7.2 holds them today. A change the need cannot explain is never counted as a gain.
-5. **No permanent stall.** A change the need cannot explain is, once confirmed, accepted with no amount. Counting then goes
-   on from it.
+5. **No permanent stall while no level is accepted.** A change the need cannot explain is, once confirmed, accepted with no
+   amount. Counting then goes on from it. With a level accepted, such a reading waits, as before this item *(review round 3)*.
 6. **Changing characters is still noticed.** With the level unread, a need that falls is an identity signal. The
    `continuity` rule answers from the need.
 7. **The tracker's message tells the truth.** "EXP not counted: level not read" is removed. "EXP waits: level not read"
@@ -135,15 +135,17 @@ Two conditions were added in review round 1 **(decided there)**:
   it did before this item, with that wide tolerance: same level keeps A's level, next level adds 1, anything else waits.
   The identity rules then get "not told yet", so they give no answer, as before this item.
 - **The next level needs R's EXP below A's.** A level-up takes the EXP back towards 0. The same EXP read at 50.00% and then
-  twice at 40.00% is a misread, now "unexplained" (accepted with no amount) instead of a level-up of about 100,000 EXP. A
-  level-up across a gap after which the EXP is above A's is "unexplained" too (Risks).
+  twice at 40.00% is a misread, now "unexplained" instead of a level-up of about 100,000 EXP. A level-up across a gap after
+  which the EXP is above A's is "unexplained" too (Risks).
 
 ### The group's values when the level is not known
 
 - The group can be accepted with `level` set to `None`. The first such acceptance is the stint's first value
   (`first = True`), as today.
 - A reading whose level is unread keeps the accepted level when the relation is "same level". It gets A's level + 1 when
-  it is "next level" and A had a level, as `complete` does today. Otherwise its level is `None`.
+  it is "next level" and A had a level, as `complete` does today.
+- For any other relation **(decided in review round 3)**: when A has a level, `complete` gives nothing, as before this item, so
+  the reading is not judged. When A has none, the reading's level is `None`.
 - **The snapshot leaves out a value whose accepted value is `None`.** So while the level is unknown, the snapshot has no
   `level`, as for a value never accepted. **(decided: programs already treat a missing level as unknown, as the Debugger
   does. A `None` in the snapshot would be printed as "None" by its label, `debugger/main.py:27`.)**
@@ -159,16 +161,16 @@ Two conditions were added in review round 1 **(decided there)**:
 | next level | yes | a later reading at the held level (by level when both are read, else by need), with EXP at or above the held EXP | a later reading at the old level |
 | first level read (A has none, R has one) | yes | a later reading of the same level, then the change's own row; when the need fell, a later reading of the same level whose need also agrees with the held one's, with EXP at or above the held EXP | a later reading of another level |
 | need fell | identity signal (below); never accepted within a stint, except as a first level read | — | — |
-| unexplained | yes | a later reading whose need agrees with the held one's, with EXP at or above the held EXP | a later reading whose need agrees with A's |
+| unexplained, A has a level | not judged: the reading waits, as before this item | — | — |
+| unexplained, A has no level | yes | a later reading whose need agrees with the held one's, with EXP at or above the held EXP | a later reading whose need agrees with A's |
 | a lower read level | as today | — | — |
 
-The 3 undecided readings before a held change is thrown away (`state.py:20`) are unchanged. **(decided in review round
-1)** While a change between two read levels is held, a reading whose level is not read and that `complete` gives no level
-(its need is neither A's level's nor the next one's) is **ignored**: a new `resolve` answer, `ignore`, by which the engine
-neither judges it nor counts it among the 3. Before this item, `complete` gave such a reading nothing, so it was never
-judged. Without this, three of them would throw away a read level-up.
+The 3 undecided readings before a held change is thrown away (`state.py:20`) are unchanged. While a change between two read
+levels is held, a reading whose level is not read, and whose need is neither A's level's nor the next one's, is not among the
+3: `complete` gives nothing for it, so a read level-up is not thrown away by such readings. (Review round 1 had added a
+`resolve` answer, `ignore`, for them. Review round 3 made it unneeded, and it is gone.)
 
-**A value accepted without a level, replaced (decided in review round 1).** Two misreads in a row with the level unread
+**A value accepted without a level, replaced (decided in review round 1).** While no level is accepted, two misreads in a row
 can agree on a need that is too high, and be confirmed as unexplained. Every true reading is then "need fell" against it.
 A first level read whose need fell is therefore confirmed by a later reading of the same level whose need, worked out
 with the levels left out, agrees with the held one's, with EXP at or above the held EXP, and with no amount **(decided in
@@ -177,12 +179,14 @@ the true reading after it would otherwise confirm the misread and be counted aga
 on. With the name unread, a need that fell starts an identity check, which ends the stint after 30 seconds; with the name
 read and the level never read, the wrong value stays until the level is read (Risks).
 
-A confirmed **unexplained** change is accepted. Its level is R's if read, else `None`. `ExpProgress` gives it no amount
-(below). **(decided: without this, a stint with the level never read would wait forever after any change the need cannot
-explain, such as a level-up at levels 1 to 9 if their steps are larger than 35% (Risks). Holding it until a second
-reading agrees keeps a one-frame misread out. Giving it no amount keeps it out of the gains.)** The same rule applies when A
-had a level, which today waits until the level is read again **(decided: one rule for both; when the level reads again,
-the "first level read" row brings it back)**.
+A confirmed **unexplained** change, which needs A to have no level, is accepted. Its level is R's if read, else `None`.
+`ExpProgress` gives it no amount (below). **(decided: without this, a stint with the level never read would wait forever
+after any change the need cannot explain, such as a level-up at levels 1 to 9 if their steps are larger than 35% (Risks).
+Holding it until a second reading agrees keeps a one-frame misread out. Giving it no amount keeps it out of the gains.)**
+
+When A has a level, an unexplained reading without one waits until the level is read again, as before this item **(decided in
+review round 3; the spec first used one rule for both)**. One rule for both stopped the count in a stint whose level was read:
+a misread confirmed once was accepted without a level, and every true reading after it was "need fell".
 
 ### Below 0.5%
 
@@ -221,9 +225,10 @@ the "first level read" row brings it back)**.
 - The `NOT_COUNTED` wording is removed. The line `EXP waits: level not read` shows when today's stretch rule holds
   (`main.py:305-326`): the EXP reads, the level does not, and the accepted EXP is not refreshed for 5 seconds. Whether a
   level was ever accepted no longer matters. The accepted EXP's `read_at` is used whenever `exp` is in the snapshot.
-- The cases left are: the start of a stint below 0.5%, a level-up below 0.5%, a held change, and an identity check. In each
-  the EXP does wait, and it waits because the level is not read **(decided: the request asks that a message that stays
-  says what is missing; the level is what is missing, since with it read nothing would wait)**.
+- The cases left are: the start of a stint below 0.5%, a level-up below 0.5%, a held change, a reading the need cannot explain
+  while a level is accepted, and an identity check. In each the EXP does wait, and it waits because the level is not read
+  **(decided: the request asks that a message that stays says what is missing; the level is what is missing, since with it
+  read nothing would wait)**.
 - The "EXP gained", rate and "time to level" rows need no change: they use only EXP and percentage
   (`main.py:338-343`).
 
@@ -313,6 +318,16 @@ Amounts are exact integers.
     says. design.md no longer says "It needs an accepted level".
 15. **Checks.** `.venv/bin/pytest` passes. `.venv/bin/leafpeek check-rules leafpeek/` exits 0. `tcw validate` reports 0
     errors.
+16. **A misread does not stop the count once the level was read** *(added in review round 3)*. Level 49 read three times from
+    100,000 at 20.00%, then unread; a misread of 300,000 at 20.00%; then true readings up to 120,200. The gained EXP ends at
+    20,200 and the level at 49, for each of:
+    - two agreeing misreads;
+    - one misread, its picture sent again;
+    - the same, with the level read again from reading 100;
+    - the same, with the name never read.
+17. **A level-up while the game was hidden** *(added in review round 3)*. Level 49 at 100,000 at 20.00%, the game hidden, then
+    120,000 and up at a need of 550,000 with the level unread, then level 50 read twice: one `level_up` from 49 to 50, and an
+    `exp_progress` with the amount as an estimate.
 
 ## Risks
 
@@ -327,12 +342,23 @@ Amounts are exact integers.
 - **Deaths at very low percentages.** A death that takes the EXP below 0.5% is seen only when it is back above. The death
   helper then announces `died` from HP 0 with `exp_lost = None`. The fall is told by `death_updated` only if the net
   change is still a loss (design 8.3). Accepted: rare, and the EXP total stays right.
-- **A wrong value with no level, while the level is never read and the name is read** (review round 1). Two agreeing
-  misreads accepted as unexplained stop the count until the level is read twice. Before this item nothing was counted in
-  such a stint at all. Accepted.
-- **A level-up across a gap with more EXP than before** is "unexplained" when the level is not read on both sides: accepted
-  with no amount, where before this item, with a read level, it was counted as an estimate. The price of not taking a
-  percentage misread for a level-up. Accepted.
+- **A wrong value with no level, while the level is never read and the name is read** (review rounds 1 and 3). It stops the
+  count until the level is read twice.
+  - Two agreeing misreads are enough, or one whose picture the browser share sends again.
+  - One misread is enough as the stint's first reading; the count then stays at 0.
+  - Accepted: only a stint whose level was never accepted is affected, and before this item nothing was counted there.
+- **A level-up across a gap with more EXP than before** is "unexplained" when the level is not read on both sides.
+  - With no level accepted, it is accepted with no amount, and counting goes on.
+  - With the old level accepted, the EXP waits until the new level is read. The level-up is then counted as an estimate.
+  - **Worse than before this item:** if the new level is never read, the EXP waits until the next level-up, and the hidden one is
+    not counted. Before, the needs alone told it at the second reading. This is the price of not taking a percentage misread
+    for a level-up (review round 1, finding 1), which before this item counted EXP that was never gained. Found in implement
+    round 4; whether to accept it is for the review to decide.
+- **One EXP misread too low, with the name never read and the level unread** (review round 3). It starts an identity check, and
+  the status bar's values stand still for 30 seconds, where before this item it was 0.25 seconds. No EXP is lost. Accepted.
+- **A level that reads in exactly every fourth picture, in a stint that starts with it unread** (review round 3). The first
+  level read waits for a second one, and the three readings between throw it away each time, so no EXP after the first reading is
+  accepted. With the level readable at random, the longest wait measured was 2.5 seconds (9.75 before this item). Accepted.
 - **A read level with a percentage below 0.5%** (review round 2). `complete` compares the needs with
   `compare_needs`'s wide allowance there, as on main, not with `relation`'s 0.5% rule. A reading with the level and name
   unread can then be taken as the same level: from level 50 at 50 EXP (0.01%), a reading of 1,000 at 10.00% is accepted
