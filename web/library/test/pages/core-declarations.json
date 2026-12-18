@@ -1,0 +1,97 @@
+[
+ {
+  "name": "data_folder",
+  "type": "text",
+  "default": "",
+  "description": "Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves. On Windows, write it with / between folders.",
+  "minimum": null,
+  "maximum": null,
+  "restart": true
+ },
+ {
+  "name": "text_size",
+  "type": "number",
+  "default": 1.0,
+  "description": "Size of the overlay's text, compared with the usual size.",
+  "minimum": 0.6,
+  "maximum": 2.5,
+  "restart": false
+ },
+ {
+  "name": "capture_delay",
+  "type": "integer",
+  "default": 0,
+  "description": "Seconds the overlay's Capture button waits, so that the mouse can be put on something first.",
+  "minimum": 0,
+  "maximum": 30,
+  "restart": false
+ },
+ {
+  "name": "font_set",
+  "type": "text",
+  "default": "auto",
+  "description": "Letters for names, prices and gain messages: auto (those of the computer the pictures come from, a Mac's when not known), crossover (a Mac's) or windows.",
+  "minimum": null,
+  "maximum": null,
+  "restart": true,
+  "choices": [
+   "auto",
+   "crossover",
+   "windows"
+  ]
+ },
+ {
+  "name": "record_moments",
+  "type": "boolean",
+  "default": true,
+  "description": "Whether level-ups, deaths and unreadable levels are recorded by themselves. They show other players' names and chat.",
+  "minimum": null,
+  "maximum": null,
+  "restart": false
+ },
+ {
+  "name": "debug_pictures",
+  "type": "boolean",
+  "default": true,
+  "description": "Whether pictures are saved when reading fails, and of the message area. They show other players' names and chat.",
+  "minimum": null,
+  "maximum": null,
+  "restart": false
+ },
+ {
+  "name": "log_file_kb",
+  "type": "integer",
+  "default": 1024,
+  "description": "When a log would grow past this many kilobytes, its lines so far become its .1 file and a new one is begun.",
+  "minimum": 10,
+  "maximum": 102400,
+  "restart": true
+ },
+ {
+  "name": "log_files_kept",
+  "type": "integer",
+  "default": 3,
+  "description": "Older parts kept for each log; the oldest beyond this is deleted.",
+  "minimum": 0,
+  "maximum": 20,
+  "restart": true
+ },
+ {
+  "name": "screenshots_kept",
+  "type": "integer",
+  "default": 1000,
+  "description": "Capture-button pictures without a category to keep; past that, the oldest are deleted, at most 10 at a time. Give one a category to keep it. In a synced data folder, deletions reach every copy.",
+  "minimum": 1,
+  "maximum": 100000,
+  "restart": false
+ },
+ {
+  "name": "debug_pictures_kept",
+  "type": "integer",
+  "default": 100,
+  "description": "Debug pictures to keep; past that, the oldest are deleted, at most 10 at a time. Move one into a folder inside debug to keep it. In a synced data folder, deletions reach every copy.",
+  "minimum": 1,
+  "maximum": 10000,
+  "restart": false
+ }
+]

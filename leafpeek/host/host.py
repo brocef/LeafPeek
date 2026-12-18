@@ -34,6 +34,8 @@ CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
+# What the view's `values` can hold, by the game state's own names.
+STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
 
 
 def _sendable(value: Any, longest: int) -> bool:
@@ -64,7 +66,7 @@ class Host:
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
-                 font_set: str | None = None) -> None:
+                 font_set: str | None = None, learned: str | Path | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -72,7 +74,9 @@ class Host:
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
         are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
-        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting."""
+        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting.
+        `learned` is a folder of items that the same player's `leafpeek run` learned, which name items in a browser's pictures too; it is
+        only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -94,7 +98,7 @@ class Host:
         # the bold letters (`leafpeek description-font`).
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
                              font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None,
-                             keep_samples=self.folder / "samples" if collector is not None else None)
+                             keep_samples=self.folder / "samples" if collector is not None else None, learned=learned)
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)
@@ -223,10 +227,29 @@ class Host:
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
                 "minimap_right": self._minimap_right(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
+                "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p) for p in self._plugins.all]}
+
+    def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
+        """The status bar's values, each with how many whole seconds ago it was last accepted, or None when it was accepted from the
+        newest picture. One not read since this character's play began is left out. It does not go by `visible`, which says that a
+        value was read, not that it was accepted: an EXP can be read and refused, and a level can be accepted without being read.
+
+        The ages are right only for an input that uses the monotonic clock, as every host's does today. A recording (`Replay`)
+        has a clock of its own, so a host given one would show wrong ages."""
+        # The time first, then the values: if a picture is handled in between, its values are compared with an older time and are
+        # current. In the other order, a value just read would be compared with a newer time and look old.
+        newest = self.engine.state.picture_time
+        values = self.engine.state.snapshot()
+        found = {}
+        for name in STATUS_BAR_VALUES:
+            if (accepted := values.get(name)) is not None:
+                current = newest is not None and accepted.read_at >= newest
+                found[name] = {"value": accepted.value, "age": None if current else max(0, int(now - accepted.read_at))}
+        return found
 
     def _plugin_view(self, plugin: Any) -> dict[str, Any]:
         """One plugin's entry in the view. `started`, `shown` and `settings` come from the same values, so they always agree."""

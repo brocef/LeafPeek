@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+title: Opt-in home-network listening for browser-share and browser-app, so the game
+  can be played and shared on one computer and read on another
+stage: completed
+priority: high
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing

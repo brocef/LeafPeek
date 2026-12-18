@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leafpeek"
-version = "0.0.1"
+dynamic = ["version"]  # from leafpeek/__init__.py, below
 description = "Read-only analysis of MapleStory Classic World from pictures of the screen."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -45,12 +45,15 @@ dev = ["pytest", "pytest-xdist==3.9.0", "execnet==2.1.2"]
 [project.scripts]
 leafpeek = "leafpeek.cli:main"
 
+[tool.setuptools.dynamic]
+version = {attr = "leafpeek.__version__"}  # read from the source without importing it, as it is a plain string there
+
 [tool.setuptools.packages.find]
 include = ["leafpeek*"]
 exclude = ["leafpeek.devtools*"]  # the Development plugin and its tasks are for LeafPeek's developers only (design section 12.5)
 
 [tool.setuptools.package-data]
-leafpeek = ["builtin/templates/*", "builtin/templates/*/*.json", "builtin/templates/pointer-hand/*.png", "tables/*.json", "tables/item-pictures/*.png", "tables/tier-icons/*.png", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "host/settings.yaml", "tools/*.html", "look/look.json", "look/look.css", "look/mark.svg"]
+leafpeek = ["builtin/templates/*", "builtin/templates/*/*.json", "builtin/templates/pointer-hand/*.png", "tables/*.json", "tables/item-pictures/*.png", "tables/tier-icons/*.png", "plugins/*/plugin.yaml", "plugins/*/web/*", "host/web/*", "host/web/app/*", "host/web/app/assets/*", "host/settings.yaml", "tools/*.html", "look/look.json", "look/look.css", "look/mark.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+title: The colon-path test of the web page fails on Windows because it writes a file
+  named a:b.js
+stage: completed
+priority: medium
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-15-redesign-leafpeek-s-web-pages-from-scratch/2026-12-15-the-web-app-and-its-ui-parts-served-on-the-player-s-computer-replacing-the-local-page-and-panel-html

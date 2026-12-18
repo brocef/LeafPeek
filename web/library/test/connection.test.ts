@@ -142,6 +142,32 @@ describe("PollingConnection", () => {
     connection.close();
   });
 
+  it("asks every second instead of every 200 ms while the last view's text is over 300,000 bytes", async () => {
+    const { fetch, asked } = fakeFetch();
+    const connection = new PollingConnection({ fetch });
+    const bytes = (text: string) => new TextEncoder().encode(text).length;
+    /** A view whose text is exactly `size` bytes of UTF-8, mostly `letter`. */
+    const sized = (size: number, letter = "a") => {
+      let text = letter.repeat(Math.floor((size - bytes(JSON.stringify({ text: "" }))) / bytes(letter)));
+      text += "a".repeat(size - bytes(JSON.stringify({ text })));
+      return JSON.stringify({ text });
+    };
+    const bodies = [sized(300_000), sized(300_001), sized(300_001), sized(300_000, "가"), sized(300_001, "가"), VIEW];
+    expect(bodies.map(bytes)).toEqual([300_000, 300_001, 300_001, 300_000, 300_001, VIEW.length]);
+    expect(bodies[4].length).toBeLessThan(110_000); // in bytes of UTF-8, not letters
+    const waits: number[] = [];
+    for (const body of bodies) {
+      const before = asked.length;
+      const at = Date.now();
+      asked[before - 1].answer(200, body);
+      while (asked.length === before) await tick(100);
+      waits.push(asked[asked.length - 1].at - at);
+    }
+    // over 300,000 bytes: 1 second, also for the same text again; back to 200 ms after a smaller view
+    expect(waits).toEqual([200, 1000, 1000, 200, 1000, 200]);
+    connection.close();
+  });
+
   it("stops calling a listener once it unsubscribes", async () => {
     const { fetch, asked } = fakeFetch();
     const connection = new PollingConnection({ fetch });
@@ -192,12 +218,17 @@ describe("PollingConnection.send", () => {
     return { found, asked: asked[1] };
   }
 
-  it("posts the message as JSON to the send address, and 200 is taken", async () => {
-    const { found, asked } = await sent((a) => a.answer(200));
-    expect(found).toEqual({ taken: true });
+  it("posts the message as JSON to the send address", async () => {
+    const { asked } = await sent((a) => a.answer(204));
     expect(asked.address).toBe("/s");
     expect(asked.init?.method).toBe("POST");
     expect(JSON.parse(String(asked.init?.body))).toEqual({ type: "click", plugin: "p", id: "go" });
+  });
+
+  it("200 and 204 are taken, and 300 is not", async () => {
+    expect((await sent((a) => a.answer(200))).found).toEqual({ taken: true });
+    expect((await sent((a) => a.answer(204))).found).toEqual({ taken: true });
+    expect((await sent((a) => a.answer(300))).found).toEqual({ taken: false, reason: "LeafPeek did not answer." });
   });
 
   it("gives a 400's body as the reason", async () => {

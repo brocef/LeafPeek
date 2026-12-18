@@ -5,6 +5,9 @@ Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a
   its label is checked), EXP, job, and meso and item gains each read. Ended sessions are kept in a file, which nothing shows yet. EXP of
   a level-up that cannot be worked out is left out. Items in sessions saved before
   the game's IDs were used keep their counts but lose their IDs. Levels 1 to 9 and 100
-  and above are never read, so a stretch of play that begins at such a level counts no EXP.
+  and above are never read, so a stretch of play that begins at such a level counts no EXP. Its EXP comes from the status
+  bar; its mesos and items come from the gain messages, so from a browser's pictures they count only the messages read
+  there (gain messages' gaps). The share sends about two pictures a second; on 11 recordings with about 20 messages that told as much as four a second, and 2.00 a second were
+  measured on the owner's share. The share's picture sent again while the game stands still counts nothing.
 Subject:
 - leafpeek.taxonomy/helper-library

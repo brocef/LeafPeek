@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/apps/displays
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

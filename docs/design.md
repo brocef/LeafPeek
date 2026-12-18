@@ -120,7 +120,12 @@ service on its own. The LeafPeek server is a separate program that an operator r
 provider and to players' browsers, and receives only the pictures each player chooses to share. The rules about the
 game above apply to it unchanged, and its code that takes pictures in the browser is reviewed like the platform
 layer. By default everything listens only on the same computer
-(`127.0.0.1`). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
+(`127.0.0.1`). `leafpeek browser-share --network ADDRESS ...` and `leafpeek browser-app --network [ADDRESS ...]` also
+listen on the home network, for that run only, and let in only the home-network addresses the user typed (for
+`browser-app`, also the computer its `--share` names, which the user typed too); every other computer's connection is
+closed before anything of it is read, and the share's page, and the pictures sent to it, are still taken from the same
+computer only. That is how "addresses that the user … has configured" holds for them (decided 2026-12-17, the home-network
+item). None of this touches the game: what LeafPeek sends is its own copies of pictures it took.
 
 **Nothing in LeafPeek can reach back to the game.** The capture agent accepts only instructions about capture
 (start, stop, which areas to send, how often); it has no command that could send input to the game or read
@@ -495,7 +500,8 @@ An engine does not care where its frames come from. Its **frame input** is one o
 
 Each input says, when it can, which computer its pictures come from (`pictures_from`, `mac` or `windows`): local capture
 says this computer, a frame stream will say what its capture agent reports, replay says the computer its recording was made on
-(its header's `platform`), and pushed frames say it is not known.
+(its header's `platform`), a browser's sharing says the system the browser runs on, as the share page tells it with each
+picture (`browser_share.system_of`: the end of "Google Chrome 159 on Win32"), and pushed frames say it is not known.
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
 
 **The frame stream** uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
@@ -507,6 +513,15 @@ window's frames to one engine.
 **The capture agent** (`leafpeek capture-agent --to <address>`) is the platform layer plus a sender. It needs the
 operating system's capture permission, finds the game window and sends a frame stream. It obeys section 2: it
 accepts only instructions about capture.
+
+**A browser's pace.** The browser share's page sends a whole picture about twice a second, encoded as PNG in a worker. On the
+page's own thread Chrome can wait about a second before it encodes a picture once the page has been behind another window, which
+held the share at about one picture a second; in a worker it does not (work item 2026-12-18 on the browser share's picture rate,
+measured in a separate Chrome on made video). A message in the game stays readable from a browser's pictures for about a second,
+so two pictures a second should see most; on 11 recordings with about 20 messages, two a second told as much as four, and one a
+second missed some. Sending only the message area more often is kept for later, and
+for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
+engine, so a slow engine reads the newest.
 
 **Frames must stay lossless.** The game's lettering is one or two pixels wide, so frames are sent as PNG or
 another lossless format. Each frame entry says its format, and an engine refuses lossy formats (JPEG, video
@@ -669,7 +684,7 @@ white came through exactly in Chrome); pixels within 12 of the shop's and the in
 is told by brightness (ink 51, backgrounds at least 149), and a row is still read only when every other pixel is near a background
 colour or beside the text; empty slots within 8 of their grey; counts by brightness, with each row's fill colour deciding whether
 part of a further digit shows; and items are named by their nearest kept picture (`leafpeek/tables/item-pictures`, docs/items.md).
-Learning is left out for such pictures. With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
+Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
 
@@ -794,11 +809,13 @@ These ship with the framework and are added through the same extension interface
   In a browser's pictures no fingerprint matches, so an item is named by the kept picture it is clearly nearest to (`leafpeek/tables/item-pictures`, one per known item, kept since 2026-12-06 by the owner's choice). Two items
   whose pictures differ less than the browser's colours do are both left unnamed; an item that has no kept picture and is that near to one that has would be named as it (an accepted limit, docs/items.md).
   A slot the mouse covers only a little may be named there, where the Mac's capture leaves it unnamed.
+  A slot that is neither empty nor named says whether it is covered (`covered`): true when the pointer's hand is found over it; false when it is surely in plain view, but LeafPeek could not name its item; none when neither is certain. An item in plain view has no name when LeafPeek does not know it and, in a browser's pictures, also when it is under a cooldown's dark band or looks too much like another item. A slot is in plain view only when every visible pixel of its one-pixel frame is the frame's colour, black or a shadow, at least half of each visible side is the frame's own colour, the empty slot's colour shows around the item, and the slot does not hold many pixels of the hand's colours. An item that shares those colours, or whose own colours reach over its frame, is therefore "not certain" (work item 2026-12-18-the-inventory-read-from-a-browser-s-pictures-names-the-items-the-player-has-already-taught-leafpeek-not-only).
 - **Item descriptions** (when the mouse is on an item): name, +N, gender and game ID (of the version the gender names, when a male and a female one share the name; section 11), and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. The background is see-through, so only pixels with exactly a text's colour count. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and the whole reading is `covered`, even when another description's dot shows; nothing is read from it. The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `covered` too, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
   On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) are not learned for Windows yet.
 - Each item in `inventory`, `shop` and `descriptions` has a `place`, relative to the reader's area and in pixels of the interface, so that plugins can draw on it. The Debugger shows every value, each kind under one of its settings; a test fails when a new reader is not added to it, under one of them. A shop row or inventory slot the mouse or a description covers now, and a count the pointer hides, is drawn from the Debugger's own memory of earlier pictures while everything read shows its list has not moved (`leafpeek.helpers.covered`, the rule it shares with the Market Analyzer, section 8.4), in violet with how many seconds ago it was read; a status-bar or minimap label whose area is not read now, or not read in the last picture, is the game state's last accepted value, drawn the same way. Work item 2026-12-13-debugger-overlay-keep-drawing-what-was-read-before-when-the-mouse-covers-it-from-the-game-state.
 - **Learning** (`leafpeek/engine/learning.py`, only with `Engine(learn=FOLDER)`, as the host does): readers remember nothing, so a step after them records each new item once and adds the names it learned to `inventory` (`docs/items.md`). A picture is learned only while nothing covers it, judged by its slot's frame; an item's outline, shadow or own colours reaching over that frame are not a cover (`docs/items.md`). It leaves pictures from a browser alone (`ReadArea.browser`).
+  For a browser's pictures, `Engine(learned=FOLDER)` names a folder that another program learned in, and `name_learned` names the open inventory's items by the shipped and the learned pictures compared together (`docs/items.md`). The folder is only read (`LearnedPictures`), since `leafpeek run` holds its whole list in memory and writes all of it: two writers would undo each other's entries, and a browser's near copy could be saved as an exact picture. Only the program that starts the host can name it: `leafpeek browser-app` names `<data folder>/items`, and `leafpeek host-process` names none and has no option for it, so a server's players never share learned items. It happens after the readers, as learning does, so a report still shows apart what was read and what was added.
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
   background colour, so a covered row is None and never a shorter text. A name the game shortened is given in full when the tables leave one name it can be (of the chosen tab's category on the player's side), an equipment scroll's tier told by its picture as in the player shop; otherwise the row keeps the shortened text and no ID. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
@@ -975,6 +992,13 @@ or a death. If the status bar is covered when a stint starts, nothing about it i
 is uncovered.
 
 `state.snapshot()` returns an unchangeable copy of everything, safe to use from any thread.
+
+**Whether a value is current** (decided 2026-12-18). A value is current when its `read_at` is at or after `state.picture_time`,
+the time of the newest picture: it was then accepted from that picture. `visible` does not say this. It says that the value was
+read in the last picture, so an EXP that is read but refused is visible while the value kept is an old one, and a level worked
+out from the EXP is accepted without being visible. `picture_time` is `None` before the first picture and from the moment
+`state.reading` says that no picture arrives; one capture that fails or times out changes neither. A program reads
+`picture_time` before `snapshot()`: in the other order, a picture handled in between makes a new value look old.
 
 ### 7.4 Characters and stints
 
@@ -1192,6 +1216,22 @@ anything being announced, and returns to alive without `revived`.
 `gain_lines`. It changes in nearly every frame, so it is marked as not announced (`ValueDefinition.announced`): helpers and snapshots see it, and no `value_changed` is sent. The helper works
 out how far the stack of lines moved since the last observation. Messages under another window are missed. An item's name is never guessed, so about one item message in ten is missed on busy backgrounds. A name that the item table does not have, whole or shortened, is a misreading (for example the end of a name whose beginning was not found): it is told as `item_not_in_table`, never as `item_gained`. The reader also gives `gain_unread`, the places of fresh lines that end in a bracket, as every message it reads does, but could not be read; `leafpeek run` saves a picture of the message area alone for each `item_not_in_table`, and for unread lines at most once a minute, in `~/LeafPeekData/debug`. At most `debug_pictures_kept` debug pictures (100 unless changed) are kept: after each picture, and when `leafpeek run` starts, the oldest by the time in its name is deleted (its `.png` and its `.json`), at most 10 at a time; a picture moved into a folder inside `debug`, a renamed one, and a `.png` or `.json` without its partner are never deleted (`leafpeek/frames/keeping.py`). An item line is read only when 8 empty columns lie before its first ink inside the message area: a longer line could go on left of the area, and if the area's edge fell inside a word space, its last words would be read as the whole name. In every item line seen, the first ink is at column 93 or later of the area.
 
+From a browser's pictures (`from_browser()`) the reader takes ink by brightness, not by exact colour, and tells yellow from white by blue
+alone: the browser keeps colour only once per 2 × 2 block and spreads it. Item lines there are not taken apart letter by letter, as pale
+ground behind a name passes any rule loose enough for the browser's ink. They are found by drawing: the ending " earned. (Category)",
+then the count from 1 to 999 whose drawing differs from the line in the fewest pixels, at least 4 fewer than any other count and
+fitting itself (a drawn 3 also fits an 8, so fitting alone cannot choose), then exactly one of the category's names, whole or shortened,
+must fit (its ink bright and its shadow there), beginning where letters begin with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
+there with its beginning hidden. Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
+nothing and the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
+Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
+
+Lines read exactly as in the last picture, with one read at least, are taken as the same moment of the game: `Gains` tells nothing
+for them, and moves the time it keeps for each line on with the clock. The browser share sends its last picture again while the
+game's window does not change, and such a picture must neither count its lines again nor make the next real picture look many
+seconds later (work item 2026-12-18, the same picture sent again). Different pictures in a row did not read as exactly equal lines
+in the kept browser pictures or the recordings.
+
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
@@ -1227,7 +1267,8 @@ artwork, so it never depends on the font set.
 - **Which set reads a picture** follows the computer the pictures come from (`pictures_from`, section 5.5): a Mac's or an
   unknown computer's are read with `crossover`, Windows' with `windows`. The core's `font_set` setting (`auto`, `crossover`
   or `windows`) can force one, and `leafpeek read`, `events`, `run` and `doctor` take `--font-set`. Nothing is detected from
-  the pictures yet, so pushed pictures and a browser's sharing are read with `crossover`. Detecting the set from text known
+  the pictures yet, so pushed pictures, and a browser's sharing from a system the share page does not name as a Mac or Windows, are
+  read with `crossover`. Detecting the set from text known
   in advance is a later item (2026-12-12-choose-the-font-set-at-run-time-from-text-known-in-advance-for-frames-that-cannot-say-which-computer-drew).
 - **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
   (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a
@@ -1559,6 +1600,12 @@ tone), and the web app and the overlay draw them. No plugin ships HTML, CSS or b
 item, once the Market Analyzer draws with UI parts. Displays ignore keys they do not know, and draw a part of an unknown
 type as one line saying a newer LeafPeek is needed, since a display may be older or newer than its host.
 
+**The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
+`docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
+own, first. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
+`--network` sees them too, the character's name included, since it can already do everything else on the page.
+
 **UI parts in the protocol** (decided 2026-12-15, the overlay redesign's part 3). The `draw` message's `panel` holds UI
 parts and its shapes are `outline`, `label` and `line`, each naming a tone, not a colour (`docs/plugins.md`, "UI parts",
 has every field). The host converts the forms from before (rows without a type, `box`, `text`, coloured `line`) so the view
@@ -1711,7 +1758,7 @@ run in each:
 | Local overlay only | the overlay | core, plugins, web app | yes, for drawings on the game |
 | All local (`leafpeek run`; `--overlay` for drawings on the game) | everything | nothing | for players who share nothing, and developers |
 
-All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). In "local overlay only"
+All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). The app is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output; a Python test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3). In "local overlay only"
 the player signs in on a LeafPeek server, shares the game's window there, and runs the overlay on the same computer. The
 overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
@@ -1722,7 +1769,8 @@ application can later sit beside `web/` as a sibling. Its library, `@leafpeek/we
 local web app and the server show: one React component for each UI part, the lenient reader and the value formats in
 TypeScript (giving exactly the shared cases in `tests/ui_parts/`), and the `Connection` seam, through which a page gets the
 newest view, its state (connecting, connected, reconnecting or lost) and a way to send. `PollingConnection` asks the Python
-host's `/view` and posts to `/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
+host's `/view` (200 ms after each answer, or a second while the last view's text is over 300,000 bytes) and posts to
+`/send`; the server will write its own over a WebSocket. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
@@ -1869,7 +1917,8 @@ out of date or when text falls below its contrast floor. Sizes are interface pix
 scale and text size, the canvas its own scale, and only the canvas rounds (`docs/look.md`, "Units"). The overlay's
 dock, cards and notices are drawn with it (`leafpeek/host/overlay_layout.py`), the canvases take their faces, weights and their
 own default colours from it (a backing and a framed window on glass, a plain button on Understory with a Bark border and Vellum
-text), and the local page serves `/look.css`; the web redesign's parts draw the web pages with it.
+text), and the local web app reads `/look.css` and `/look.json` each time it loads, so a look change needs only
+`python -m leafpeek.look.build`, never a rebuild of the app; the web redesign's parts draw the web pages with it.
 
 **The dock, the cards and the notices** (decided 2026-12-15, the new overlay layout). At the top of the game, 10 interface pixels right of the minimap's real edge (the view's `minimap_right`; 182 when it is not found), the host draws the **dock**: LeafPeek's mark, which drags it; a chip for each plugin with a card, a problem or off, with a dot for its state, which folds its card or opens the settings window at it; a quiet "Capture in N" during a delayed capture; and Settings and Hide (hidden, the dock is the mark and Show alone). Each plugin's UI parts are a **card**: one glass surface with a title bar that folds and drags it, the parts drawn with their tones' colours and marks, at most 14 lines and then "N more"; the cards stand in columns from the left under the minimap, and together draw at most 30 of the plugins' buttons (the Mac pays a window for each), shared in card order. Problems and reports are **notices**, one line each with a coloured stripe and mark, the worst first, three at most and "N more in Settings". Everything is measured by the canvas, never guessed.
 
@@ -2523,3 +2572,16 @@ own spec review:
   plugin's card at 1366 x 768 and 150% text size, where the Debugger's title bar reaches 4.5 pixels past the end. And a
   title bar with no place before any column's end goes past a chat-box column's end, over the chat box, as its last resort:
   drawn dimmed instead, in its first slot, it usually lay over the band, which is read.
+
+**The local web app, review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial code review:
+
+- `PollingConnection` waits a second, not 200 ms, after a view whose text is over 300,000 bytes (12.5). A view near a
+  drawing's limits, 955,207 bytes, took a median of 11 to 19 ms to read and draw again in headless Chromium on an Apple M5 Max
+  (28 to 62 ms in jsdom), so the longer wait is a margin for slower computers, not a measured need. A usual view is a few
+  kilobytes, so players see no change.
+
+**The home-network item, plan review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial spec review:
+
+- Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
+  where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
+  gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.

@@ -1,4 +1,5 @@
-"""The items that were seen and that the tables do not have: each one once, in a folder of the player's own (docs/items.md)."""
+"""The items that were seen and that the tables do not have: each one once, in a folder of the player's own (docs/items.md).
+`SeenItems` writes that folder; `LearnedPictures` reads the one another program writes, and changes nothing there."""
 
 from __future__ import annotations
 
@@ -6,12 +7,14 @@ import json
 import logging
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
+from leafpeek import extend
+from leafpeek.builtin import slots
 from leafpeek.frames import pictures
 from leafpeek.plugin import set_aside
 from leafpeek.tables import items
@@ -156,3 +159,71 @@ class SeenItems:
         new.write_text(json.dumps({"names": self._names, "pictures": self._pictures}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         os.replace(new, self._folder / "seen.json")
         self._changed = False
+
+
+class LearnedPictures:
+    """The item pictures learned in a folder that another program writes (`SeenItems`, in `leafpeek run`), to compare a browser's
+    pictures with (`leafpeek.tables.items.nearest`). It only reads: it has no way to write, move or rename anything there, also when
+    the list is damaged.
+
+    Left out are the pictures that come with LeafPeek, those that cannot be read or are not the picture their name says, and those
+    kept under a cooldown's dark band, which show an item in a passing state: one without a name could otherwise take the name of the
+    item itself away."""
+
+    def __init__(self, folder: Path) -> None:
+        self._folder = folder
+        self._read: tuple[int, int, int] | None = None  # the list as it was when all of it was read: its time, size and file number
+        self._art: dict[str, np.ndarray | None] = {}  # each picture read; None for one that is left out for good
+        self._names: dict[str, str | None] = {}
+        self._told = False  # whether the log says that the list cannot be read, until it can be again
+        self._hold({})
+
+    def named(self, fingerprint: str) -> str | None:
+        """The name of a picture held, or None when it has none (nobody named it yet, or two items share it)."""
+        return self._names.get(fingerprint)
+
+    def refresh(self) -> None:
+        """Reads what is new since the last time; nothing but the list's status when it has not changed. A list that cannot be read is
+        left as it is, and the pictures read before stay in use; it is tried again the next time, and so is a picture that cannot be
+        read, since another program may just be writing it."""
+        path = self._folder / "seen.json"
+        try:
+            status = path.stat()  # before reading: a change made meanwhile is then seen the next time
+            now = (status.st_mtime_ns, status.st_size, status.st_ino)
+            if now == self._read:
+                return
+            kept = json.loads(path.read_text(encoding="utf-8"))
+            _check(kept)
+        except (FileNotFoundError, NotADirectoryError):  # nothing was learned on this computer
+            self._read, self._told = None, False
+            self._hold({})
+            return
+        except (OSError, ValueError, RecursionError) as error:  # ValueError: damaged, or not UTF-8; RecursionError: nested too deep
+            if not self._told:
+                log.warning("the items learned in %s cannot be read (%s: %s); the file is left as it is, and those read before are used",
+                            path, type(error).__name__, error)
+            self._told = True
+            return
+        self._told = False
+        for fingerprint in kept["pictures"]:
+            if fingerprint not in self._art:
+                self._look(fingerprint)
+        self._hold(kept["pictures"])
+        self._read = now if all(fingerprint in self._art for fingerprint in kept["pictures"]) else None
+
+    def _look(self, fingerprint: str) -> None:
+        """Reads one picture. Nothing is noted for one that cannot be read whole, so that it is tried again."""
+        if items.shipped(fingerprint):
+            self._art[fingerprint] = None
+            return
+        art = pictures.read(self._folder / f"{fingerprint}.png")
+        if art is None or art.shape != (slots.SIZE, slots.SIZE, 3) or slots.fingerprint(art) != fingerprint:
+            return
+        with extend._reading_as(browser=False):  # the pictures have the game's exact colours; in a browser's no band is looked for
+            self._art[fingerprint] = art if slots.cooldown_top(art) is None else None
+
+    def _hold(self, entries: Mapping[str, dict]) -> None:
+        held = {f: art for f in entries if (art := self._art.get(f)) is not None}
+        self.fingerprints = tuple(held)
+        self.pictures = np.array(list(held.values()), np.uint8).reshape(len(held), slots.SIZE, slots.SIZE, 3)
+        self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] else entries[f]["name"] for f in held}

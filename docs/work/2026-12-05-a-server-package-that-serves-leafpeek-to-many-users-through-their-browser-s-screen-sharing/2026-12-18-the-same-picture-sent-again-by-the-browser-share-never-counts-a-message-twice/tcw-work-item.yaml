@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: The same picture sent again by the browser share never counts a message twice
+stage: completed
+priority: high
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing

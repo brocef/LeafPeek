@@ -7,8 +7,9 @@ The built-in status bar is written with exactly these classes. Every position is
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from contextvars import ContextVar
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,6 +35,18 @@ def font_set() -> str:
     (design section 9). The program that supplies the pictures says so (`analyse(..., font_set=...)`); outside a call of
     `analyse` it is "crossover". A cached function must not depend on it unless it is part of the cache's key."""
     return _FONT_SET.get()
+
+
+@contextmanager
+def _reading_as(browser: bool, font_set: str = "crossover") -> Iterator[None]:
+    """What `from_browser()` and `font_set()` answer inside the `with`. Not part of the extension interface: `analyse` uses it, and so
+    does the step after it that reads the counts of the items it names (`leafpeek.engine.learning.name_learned`)."""
+    token, letters = _BROWSER.set(browser), _FONT_SET.set(font_set)
+    try:
+        yield
+    finally:
+        _FONT_SET.reset(letters)
+        _BROWSER.reset(token)
 
 
 @dataclass(frozen=True, eq=False)

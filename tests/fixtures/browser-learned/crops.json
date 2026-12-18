@@ -1,0 +1,90 @@
+{
+ "about": "Nine slots of the inventory's Etc tab, as Chrome on Windows sent them on 2026-12-18 with the interface at double size, and (in items/) the seven pictures learned on the owner's Mac by `leafpeek run` that they match, with their entries of seen.json. The slots are cut from ~/LeafPeekData/debug/2026-12-18-browser-gain-lines/inventory.png, whose inventory window starts at (20, 20): each is the 64 x 64 slot and its frame, 2 pixels on every side. They show items and counts; no player's name. Slots 18, 19, 20, 21 and 30 hold items learned with a name; 7 and 17 items whose picture was kept without one; 22 and 23 an item never kept.",
+ "window": [
+  20,
+  20
+ ],
+ "crops": [
+  {
+   "file": "slot-07.png",
+   "slot": 7,
+   "x": 90,
+   "y": 174,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "60f3d49d6d3a8a0b"
+  },
+  {
+   "file": "slot-17.png",
+   "slot": 17,
+   "x": 90,
+   "y": 310,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "38914bbde0b1ad20"
+  },
+  {
+   "file": "slot-18.png",
+   "slot": 18,
+   "x": 162,
+   "y": 310,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "396c229a06434d39"
+  },
+  {
+   "file": "slot-19.png",
+   "slot": 19,
+   "x": 234,
+   "y": 310,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "7ade513a23a53a45"
+  },
+  {
+   "file": "slot-20.png",
+   "slot": 20,
+   "x": 306,
+   "y": 310,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "de3c7bd54cb83dc8"
+  },
+  {
+   "file": "slot-21.png",
+   "slot": 21,
+   "x": 18,
+   "y": 378,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "e7c816fb19145171"
+  },
+  {
+   "file": "slot-22.png",
+   "slot": 22,
+   "x": 90,
+   "y": 378,
+   "width": 68,
+   "height": 68,
+   "learned_picture": null
+  },
+  {
+   "file": "slot-23.png",
+   "slot": 23,
+   "x": 162,
+   "y": 378,
+   "width": 68,
+   "height": 68,
+   "learned_picture": null
+  },
+  {
+   "file": "slot-30.png",
+   "slot": 30,
+   "x": 306,
+   "y": 446,
+   "width": 68,
+   "height": 68,
+   "learned_picture": "81b3c6424cfdc293"
+  }
+ ]
+}

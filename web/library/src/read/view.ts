@@ -1,0 +1,151 @@
+// The view's keys the pages need, read leniently as `read` reads a plugin's panel (docs/displays.md, "The view and the
+// messages"): a key that is missing or of the wrong type gives its empty value, and nothing makes it throw.
+import { b, BIGGEST, dicts, isDict, n, s, whole, within, type Dict, type Json } from "./basics.js";
+import { read } from "./read.js";
+import { TONES, type ReadPart, type Tone } from "./types.js";
+
+export const READING_STATES = ["reading", "waiting", "no_picture"] as const;
+export type ReadingState = (typeof READING_STATES)[number];
+
+/** How reading goes: `per_second` is a whole number of 0 or more, or null. */
+export interface Reading {
+  state: ReadingState;
+  reason: string | null;
+  per_second: number | null;
+}
+
+export const SETTING_TYPES = ["boolean", "integer", "number", "text"] as const;
+export type SettingType = (typeof SETTING_TYPES)[number];
+
+/** One setting an owner takes from a display. A limit is a finite number, or null; `choices` a list of text, or null. */
+export interface Declaration {
+  name: string;
+  type: SettingType;
+  default: Json;
+  description: string;
+  minimum: number | null;
+  maximum: number | null;
+  restart: boolean;
+  choices: string[] | null;
+}
+
+export interface ViewPlugin {
+  name: string;
+  title: string;
+  on: boolean;
+  /** The problem it has, or "" when none. */
+  problem: string;
+  own_page: boolean;
+  shown: boolean;
+  /** Its settings' values, `started` and `shown` included. */
+  settings: Dict;
+  /** Its entry in the view as it came, for a plugin's own page, which reads it itself. */
+  entry: Dict;
+  panel: ReadPart[];
+}
+
+export interface ViewNotice {
+  text: string;
+  tone: Tone;
+}
+
+/** One of the status bar's values: `age` is null when it was accepted from the newest picture, else how many whole seconds ago
+ * it was last accepted. */
+export interface ViewValue {
+  value: number | string;
+  age: number | null;
+}
+
+export interface ReadView {
+  plugins: ViewPlugin[];
+  reading: Reading;
+  /** Each owner's settings: "core", then each plugin by name. */
+  declarations: Record<string, Declaration[]>;
+  /** The core's settings' values. */
+  settings: Dict;
+  notices: ViewNotice[];
+  /** The readers whose panel was found in the picture (the keys of the view's `areas`). */
+  areas: string[];
+  /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
+   * host. */
+  values: Record<string, ViewValue> | null;
+}
+
+const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
+
+function dict(value: Json): Dict {
+  return isDict(value) ? value : {};
+}
+
+function plugin(entry: Dict): ViewPlugin | null {
+  const name = s(entry.name);
+  if (name === null) return null;
+  return {
+    name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
+    shown: b(entry.shown), settings: dict(entry.settings), entry, panel: read(entry).panel,
+  };
+}
+
+function reading(value: Json): Reading {
+  if (!isDict(value)) return WAITING;
+  const state = value.state;
+  if (typeof state !== "string" || !(READING_STATES as readonly string[]).includes(state)) return WAITING;
+  const perSecond = value.per_second;
+  return {
+    state: state as ReadingState,
+    reason: s(value.reason),
+    per_second: within(perSecond, BIGGEST) && Number.isInteger(perSecond) && perSecond >= 0 ? perSecond : null,
+  };
+}
+
+/** The values that can be read. One whose age is missing or makes no sense is left out: it must not look current. */
+function values(value: Json): Record<string, ViewValue> | null {
+  if (!isDict(value)) return null;
+  const found: Record<string, ViewValue> = {};
+  for (const [name, entry] of Object.entries(value)) {
+    if (!isDict(entry)) continue;
+    const given = n(entry.value) ?? s(entry.value);
+    const age = entry.age;
+    if (given !== null && (age === null || (whole(age) && age >= 0))) found[name] = { value: given, age };
+  }
+  return found;
+}
+
+function limit(value: Json): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function declaration(entry: Dict): Declaration | null {
+  const name = s(entry.name);
+  const type = entry.type;
+  if (name === null || typeof type !== "string" || !(SETTING_TYPES as readonly string[]).includes(type)) return null;
+  const choices = entry.choices;
+  return {
+    name, type: type as SettingType, default: entry.default ?? null, description: s(entry.description) ?? "",
+    minimum: limit(entry.minimum), maximum: limit(entry.maximum), restart: b(entry.restart),
+    choices: Array.isArray(choices) && choices.every((c) => typeof c === "string") ? (choices as string[]) : null,
+  };
+}
+
+/** The view as the pages draw it. Never throws, whatever JSON it is given. */
+export function readView(view: Json): ReadView {
+  const found = dict(view);
+  const declarations: Record<string, Declaration[]> = {};
+  for (const [owner, list] of Object.entries(dict(found.declarations))) {
+    declarations[owner] = dicts(list).map(declaration).filter((d): d is Declaration => d !== null);
+  }
+  return {
+    plugins: dicts(found.plugins).map(plugin).filter((p): p is ViewPlugin => p !== null),
+    reading: reading(found.reading),
+    declarations,
+    settings: dict(found.settings),
+    notices: dicts(found.notices).flatMap((n) => {
+      const text = s(n.text);
+      if (text === null) return [];
+      const tone = typeof n.tone === "string" && (TONES as readonly string[]).includes(n.tone) ? (n.tone as Tone) : "info";
+      return [{ text, tone }];
+    }),
+    areas: Object.keys(dict(found.areas)),
+    values: values(found.values),
+  };
+}

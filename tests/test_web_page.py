@@ -3,7 +3,9 @@ port another program already uses, on Windows too (the overlay opt-in item's pla
 
 from __future__ import annotations
 
+import http.client
 import json
+import os
 import socket
 import urllib.error
 import urllib.request
@@ -143,6 +145,35 @@ def answer_without_a_body(port, length):
     return answer
 
 
+def refused_before_the_body(address, path, host, origin, length):
+    """The status of a POST whose headers promise `length` bytes that are never sent. A server that refuses before reading
+    answers at once; one that waited for the body would give no answer within 10 seconds, which fails the test. The body is
+    not sent because a server that has answered and closed makes Windows abort the connection when it then arrives, and
+    throw the answer away."""
+    connection = http.client.HTTPConnection(address, timeout=10)
+    try:
+        connection.putrequest("POST", path, skip_host=True)
+        connection.putheader("Host", host)
+        if origin is not None:
+            connection.putheader("Origin", origin)
+        connection.putheader("Content-Length", str(length))
+        connection.endheaders()
+        return connection.getresponse().status
+    finally:
+        connection.close()
+
+
+# Names a server must refuse, and pairs of Host and Origin a POST is refused with (the localhost item, criterion 3).
+REFUSED_NAMES = ("localhost", "localhost.:{port}", "app.localhost:{port}", "[::1]:{port}", "localhost:{other}",
+                 "elsewhere.example:{port}")
+MIXED = (("localhost:{port}", "http://127.0.0.1:{port}"), ("127.0.0.1:{port}", "http://localhost:{port}"), ("localhost:{port}", None))
+
+
+def named(text, port):
+    """One of REFUSED_NAMES or MIXED's texts for a server on `port`."""
+    return None if text is None else text.format(port=port, other=port + 1)
+
+
 @pytest.mark.parametrize("length", [None, "abc", "-1", "+5", "5 "])
 def test_a_length_that_is_not_plain_digits_is_answered_at_once_without_reading(page, length):
     """The client keeps its connection open and sends no body: the answer must not wait for one. `int()` would take "+5" and
@@ -170,10 +201,701 @@ def test_a_message_the_host_takes_and_the_page_itself_are_unchanged(page):
     port = page[1]
     assert post(port, json.dumps({"type": "turn", "plugin": "debugger", "on": False}).encode())[0] == 204
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as answer:
-        assert answer.read() == web_page.PAGE.encode()
+        assert answer.read() == (Path(web_page.__file__).with_name("web") / "app" / "index.html").read_bytes()
 
 
 def test_a_reason_holding_half_a_letter_is_still_answered(page):
     """Plan decision 8: a lone surrogate from `\\ud800` in the JSON is written as `\\ud800`, not left to fail."""
     status, _, text = post(page[1], b'{"type": "setting", "owner": "\\ud800", "name": "x", "value": 1}')
     assert status == 400 and text == "there are no settings of '\\ud800'".encode()
+
+
+# The local web app (its spec's criteria 13, 18, 19, 28 and 30): what the app sends reaches the files, what the server gives in
+# each connection state, the test plugin with every part, and the web tests' hand copies held to their sources.
+
+import runpy
+import shutil
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+import waiting
+from leafpeek.host import plugins as host_plugins
+from leafpeek.host import ui_parts as host_ui_parts
+
+TESTS = Path(__file__).parent
+WEB_TESTS = TESTS.parent / "web" / "library" / "test" / "pages"
+EVERY_PART = TESTS / "plugins" / "every_part"
+
+
+def _until(true, seconds=15.0):
+    """Waits for `true()` and returns what it gave; the time limit is only a safety net. The host's threads signal nothing a
+    test could wait on, so this looks again through tests/waiting.py."""
+    found = []
+    waiting.until(lambda: found.append(true()) or found[-1], seconds, "it did not happen")
+    return found[-1]
+
+
+def _fake_host(tmp_path, monkeypatch, *names, settings=None):
+    """A local host with these test plugins, its settings files written first from `settings` ({owner: {name: value}})."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    for name in names:
+        shutil.copytree(TESTS / "plugins" / name, tmp_path / "more" / name)
+    for owner, values in (settings or {}).items():
+        file = tmp_path / "player" / "settings" / ("core.yaml" if owner == "core" else f"plugins/{owner}.yaml")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(yaml.safe_dump(values), encoding="utf-8")
+    return leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"], local=True)
+
+
+def _entry(host, name):
+    return next(p for p in host.view()["plugins"] if p["name"] == name)
+
+
+def _file(host, owner):
+    path = host.settings_file(owner)
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+@pytest.fixture
+def served(tmp_path, monkeypatch):
+    """A started fake host with the settings plugin, served; gives the host and the port."""
+    host = _fake_host(tmp_path, monkeypatch, "settings", "kill_counter_rows")
+    host.start()
+    server = web_page.serve(host, 0)
+    yield host, server.server_port
+    server.shutdown()
+    server.server_close()
+    host.stop()
+
+
+def _types(parts):
+    for part in parts:
+        yield part["type"]
+        yield from _types(part.get("parts", []))
+        for row in part.get("rows", []):
+            yield from _types(row.get("detail", []))
+
+
+def test_the_every_part_plugin_draws_all_ten_types(tmp_path, monkeypatch):
+    host = _fake_host(tmp_path, monkeypatch, "every_part")
+    host.start()
+    try:
+        panel = _until(lambda: _entry(host, "every_part")["panel"])
+    finally:
+        host.stop()
+    read = host_ui_parts.read({"panel": panel})["panel"]
+    assert set(_types(read)) == {"row", "pairs", "stat", "progress", "notice", "table", "section", "chart", "chips", "input"}
+    paged = next(p for p in read if p["type"] == "table" and p["id"] == "listings")
+    assert (paged["total"], paged["offset"], len(paged["rows"])) == (1240, 50, 50)
+    assert any(row["detail"] and row["id"] for p in read if p["type"] == "table" for row in p["rows"])
+    chart = next(p for p in read if p["type"] == "chart")
+    assert chart["ranges"] and chart["clip"] is not None
+    chips = next(p for p in read if p["type"] == "chips")
+    assert chips["chosen"] == "all" and next(p for p in read if p["type"] == "input")["id"] == "search"
+
+
+def test_many_rows_fills_the_drawing_to_just_under_every_limit():
+    """Criterion 28: the numbers fixed in main.py, counted against the real limits. The line the plugin writes stays within
+    what the host reads of one message."""
+    plugin = runpy.run_path(str(EVERY_PART / "main.py"), run_name="every_part")
+    message = {"type": "draw", "shapes": [], "panel": [part.message() for part in plugin["parts"](True)], "data": plugin["many_data"]()}
+    host_plugins.Drawing.of(message)  # raises when over a limit, its data's included
+    assert len(json.dumps(message)) <= 0.97 * host_plugins.LONGEST
+    count = host_ui_parts.Count()
+    host_ui_parts.check_panel(message["panel"], count)
+    assert 1470 <= count.entries <= host_plugins.MOST_PANEL == 1500
+    # review round 2, finding 1: at least 200 letters of room, for a search and later pages
+    assert 19_600 <= count.letters <= host_plugins.MOST_LETTERS - 200 == 19_800
+    assert 3920 <= count.points <= host_plugins.MOST_POINTS == 4000
+    assert 196 <= count.ids <= host_plugins.MOST_IDS == 200
+
+
+@pytest.mark.parametrize("search, offset", [("Item 11", 50), ("Item 1", 300), ("", 1150), ("Item 12", 0)])
+def test_many_rows_stays_under_every_limit_after_a_search_and_paging(search, offset):
+    """Review round 2, finding 1: a search adds its notice and the input's value, and later pages have longer names. "Item 11"
+    and "Item 1" at these pages, and the last full page with no search, show 50 names of 9 letters ("Item 1xxx"); "Item 12"
+    is the search the review counted over the limit."""
+    plugin = runpy.run_path(str(EVERY_PART / "main.py"), run_name="every_part")
+    if search:
+        plugin["searched"](search)
+    plugin["page"](offset)
+    message = {"type": "draw", "shapes": [], "panel": [part.message() for part in plugin["parts"](True)], "data": plugin["many_data"]()}
+    listings = next(part for part in message["panel"] if part.get("id") == "listings")
+    assert listings["offset"] == offset
+    if search != "Item 12":
+        assert len(listings["rows"]) == 50 and all(len(row["cells"][0]) == 9 for row in listings["rows"])
+    host_plugins.Drawing.of(message)  # raises when over a limit
+    count = host_ui_parts.Count()
+    host_ui_parts.check_panel(message["panel"], count)
+    assert count.letters <= host_plugins.MOST_LETTERS and count.entries <= host_plugins.MOST_PANEL
+    assert count.points <= host_plugins.MOST_POINTS and count.ids <= host_plugins.MOST_IDS
+
+
+def test_many_rows_is_drawn_with_no_problem(tmp_path, monkeypatch):
+    host = _fake_host(tmp_path, monkeypatch, "every_part", settings={"every_part": {"many_rows": True}})
+    def drawn():
+        found = host.view()
+        return found if next(p for p in found["plugins"] if p["name"] == "every_part")["panel"] else None
+
+    host.start()
+    try:
+        view = _until(drawn)
+    finally:
+        host.stop()
+    entry = next(p for p in view["plugins"] if p["name"] == "every_part")
+    assert entry["problem"] == "" and entry["settings"]["many_rows"] is True
+    assert any(part["type"] == "table" and part.get("title") == "Many rows" for part in entry["panel"])
+    # review round 1, finding 2: the view as /view answers it is near the worst case the parts item measured (992,352 bytes)
+    assert len(json.dumps(view).encode()) >= 900_000
+
+
+def test_the_web_tests_copy_of_the_core_s_declarations_is_the_host_s(tmp_path, monkeypatch):
+    """Criterion 30."""
+    copy = json.loads((WEB_TESTS / "core-declarations.json").read_text(encoding="utf-8"))
+    assert copy == json.loads(json.dumps(_fake_host(tmp_path, monkeypatch).view()["declarations"]["core"]))
+
+
+def test_the_web_tests_copy_of_the_kill_counter_s_panel_is_what_it_draws(served):
+    """Criterion 30."""
+    host, _ = served
+    panel = _until(lambda: _entry(host, "kill_counter_rows")["panel"])
+    assert json.loads((WEB_TESTS / "kill-counter.json").read_text(encoding="utf-8")) == json.loads(json.dumps(panel))
+
+
+def test_run_and_show_on_game_reach_the_plugin_s_file(served):
+    """Criterion 13, the Python half: what the page's two switches send."""
+    host, port = served
+    for message in ({"type": "turn", "plugin": "settings", "on": False},
+                    {"type": "setting", "owner": "settings", "name": "shown", "value": False}):
+        assert post(port, json.dumps(message).encode())[0] == 204
+    _until(lambda: _file(host, "settings").get("started") is False and _file(host, "settings").get("shown") is False)
+    assert host.settings_file("settings") == host.settings_folder / "plugins" / "settings.yaml"
+
+
+def test_each_kind_of_setting_the_form_sends_reaches_its_file(served):
+    """Criterion 18, the Python half."""
+    host, port = served
+    sent = [("settings", "rows_shown", 12), ("settings", "scale", 2.5), ("settings", "enabled", False),
+            ("settings", "greeting", "hi there"), ("core", "font_set", "windows")]
+    for owner, name, value in sent:
+        message = {"type": "setting", "owner": owner, "name": name, "value": value}
+        assert post(port, json.dumps(message).encode())[0] == 204
+    _until(lambda: all(_file(host, owner).get(name) == value for owner, name, value in sent))
+    refused = post(port, json.dumps({"type": "setting", "owner": "core", "name": "capture_delay", "value": 99}).encode())
+    assert refused[0] == 400 and refused[2] == b"core's capture_delay must be a whole number from 0 to 30, not 99"
+
+
+def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
+    """Criterion 19, the Python half (spec Decision 9): reading waits with no pictures; a stopped server refuses the
+    connection; a view held 3 seconds is not answered within the connection's 2 seconds."""
+    host = _fake_host(tmp_path, monkeypatch)
+    host.start()
+    server = web_page.serve(host, 0)
+    address = f"http://127.0.0.1:{server.server_port}/view"
+    try:
+        with urllib.request.urlopen(address, timeout=10) as answer:
+            assert json.loads(answer.read())["reading"]["state"] == "waiting"
+    finally:
+        server.shutdown()
+        server.server_close()
+        host.stop()
+    with pytest.raises(urllib.error.URLError) as refused:
+        urllib.request.urlopen(address, timeout=10)
+    assert isinstance(refused.value.reason, ConnectionRefusedError)
+
+    released = threading.Event()
+
+    class Slow:
+        def view(self):
+            waiting.held(released, 10, "the test let the slow page answer")
+            return {}
+
+    slow = web_page.serve(Slow(), 0)
+    try:
+        started = time.monotonic()
+        with pytest.raises((TimeoutError, urllib.error.URLError)):
+            urllib.request.urlopen(f"http://127.0.0.1:{slow.server_port}/view", timeout=2)
+        assert time.monotonic() - started < 8  # the client's own 2 s, not the view's answer, which waits until it is released
+    finally:
+        released.set()
+        slow.shutdown()
+        slow.server_close()
+
+
+# Serving the app (the local web app's spec, criteria 1, 2, 3, 6 and 7).
+
+import re
+import stat
+import sys
+from html.parser import HTMLParser
+
+from leafpeek.host.host import PANEL
+
+BUILT = Path(web_page.__file__).with_name("web") / "app"
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; "
+       "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'")
+
+
+def ask(port: int, path: str, **headers: str) -> tuple[int, bytes, dict]:
+    """A GET with this server's own Host header unless one is given; the status, body and headers, for an error answer too."""
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Host": f"127.0.0.1:{port}", **headers})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return answer.status, answer.read(), dict(answer.headers)
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), dict(error.headers)
+
+
+def _raw(port: int, path: str) -> int:
+    """The status of a GET sent with `path` exactly as written (urllib would leave `..` alone, but this says so plainly)."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
+        connection.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+        answer = b""
+        while chunk := connection.recv(65536):
+            answer += chunk
+    return int(answer.split(b" ", 2)[1])
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links, self.inline_scripts, self.styles = [], 0, 0
+
+    def handle_starttag(self, tag, attributes):
+        found = dict(attributes)
+        self.links += [found[name] for name in ("src", "href") if found.get(name)]
+        self.inline_scripts += tag == "script" and not found.get("src")
+        self.styles += tag == "style" or "style" in found
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    """A served fake host, with two plugins of its own: `plain` (no page of its own) and `own page` (one, in a folder with a
+    space); gives the host and the port."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    for name, own in (("plain", False), ("own page", True)):
+        folder = tmp_path / "more" / name
+        folder.mkdir(parents=True)
+        (folder / "plugin.yaml").write_text(f"title: {name.title()}\ncommand: [python, main.py]\non: false\n", encoding="utf-8")
+        if own:
+            (folder / "web").mkdir()
+            (folder / "web" / "index.html").write_text("<p>its own page</p>", encoding="utf-8")
+    host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"], local=True)
+    server = web_page.serve(host, 0)
+    yield host, server.server_port
+    server.shutdown()
+    server.server_close()
+
+
+def test_the_app_is_served_with_no_node(tmp_path, monkeypatch):
+    """Criterion 1: a `node` and an `npm` on PATH that each write a file when run are never run."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("node", "npm"):
+        tool = tools / name
+        tool.write_text(f"#!/bin/sh\necho ran > '{tmp_path / name}.ran'\n", encoding="utf-8")
+        tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+        (tools / f"{name}.cmd").write_text(f"@echo ran > \"{tmp_path / name}.ran\"\r\n", encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    host = leafpeek.Host(PushInput(), tmp_path / "player", local=True)
+    server = web_page.serve(host, 0)
+    try:
+        status, body, _ = ask(server.server_port, "/")
+        assert status == 200 and body == (BUILT / "index.html").read_bytes()
+        links = _Links()
+        links.feed(body.decode("utf-8"))
+        assert links.links and [(link, ask(server.server_port, link)[0]) for link in links.links] == [(link, 200) for link in links.links]
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert not list(tmp_path.glob("*.ran"))
+
+
+def test_only_a_plugin_s_own_page_is_served(app):
+    """Criterion 2."""
+    host, port = app
+    assert not hasattr(web_page, "PAGE")
+    own = ask(port, "/plugins/own%20page")
+    assert own[:2] == (200, b"<p>its own page</p>") and own[2]["Content-Security-Policy"] == "sandbox allow-scripts"
+    assert [ask(port, path)[0] for path in ("/plugins/plain", "/plugins/nobody", "/plugins/own page".replace(" ", "%2"),
+                                            "/plugins/%ff", "/plugins/")] == [404] * 5
+    assert host.page("plain") == PANEL
+
+
+def test_nothing_else_names_a_file(app):
+    """Criterion 3."""
+    _, port = app
+    paths = ("/x", "/built-from.json", "/assets/../index.html", "/%2e%2e/web_page.py", "/plugins/../plugin.yaml")
+    assert [_raw(port, path) for path in paths] == [404] * 5
+    assert ask(port, "/", Host="elsewhere.example")[0] == ask(port, "/view", Host="localhost")[0] == 403
+    no_origin = urllib.request.Request(f"http://127.0.0.1:{port}/send", b'{"type": "turn", "plugin": "plain", "on": true}')
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(no_origin, timeout=10)
+    assert refused.value.code == 403
+
+
+def test_the_page_opens_as_localhost_too(app, monkeypatch):
+    """The localhost item, criteria 1 and 2: the page, its view and the look answer to localhost in any case, and a message
+    posted from a page opened as localhost is taken."""
+    host, port = app
+    for path in ("/", "/view", "/look.css"):
+        assert ask(port, path, Host=f"localhost:{port}")[0] == 200
+    assert ask(port, "/", Host=f"LocalHost:{port}")[0] == 200
+    sent = []
+    monkeypatch.setattr(host, "send", sent.append)
+    message = {"type": "turn", "plugin": "plain", "on": True}
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("POST", "/send", json.dumps(message).encode(),
+                           headers={"Host": f"localhost:{port}", "Origin": f"http://localhost:{port}"})
+        assert connection.getresponse().status == 204
+    finally:
+        connection.close()
+    assert sent == [message]
+
+
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused(app, name):
+    """The localhost item, criterion 3: a GET, and a POST whose Origin is the same name (a rebinding pair)."""
+    _, port = app
+    name = named(name, port)
+    assert ask(port, "/", Host=name)[0] == 403
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", name, f"http://{name}", 2) == 403
+
+
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused(app, host, origin):
+    """The localhost item, criterion 3."""
+    _, port = app
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", named(host, port), named(origin, port), 2) == 403
+
+
+def test_every_app_file_has_the_policy_and_the_page_nothing_inline(app):
+    """Criterion 6."""
+    _, port = app
+    outputs = json.loads((BUILT / "built-from.json").read_text(encoding="utf-8"))["outputs"]
+    for path in ["/", *(f"/{name}" for name in outputs)]:
+        status, _, headers = ask(port, path)
+        assert (path, status, headers["Content-Security-Policy"]) == (path, 200, CSP)
+    kinds = {name.rsplit(".", 1)[1]: ask(port, f"/{name}")[2]["Content-Type"] for name in outputs}
+    assert kinds == {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
+                     "png": "image/png"}
+    page = _Links()
+    page.feed((BUILT / "index.html").read_text(encoding="utf-8"))
+    assert page.inline_scripts == page.styles == 0 and "style=" not in (BUILT / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_list_of_the_build_is_read_on_every_request(app, tmp_path, monkeypatch):
+    """Criterion 7, in order on one running server."""
+    _, port = app
+    copy = tmp_path / "app"
+    shutil.copytree(BUILT, copy)
+    monkeypatch.setattr(web_page, "APP", copy)
+    record = copy / "built-from.json"
+    kept = record.read_bytes()
+    missing = (500, web_page.MISSING.encode())
+    assert ask(port, "/")[0] == 200
+    record.unlink()
+    assert ask(port, "/")[:2] == missing and ask(port, "/view")[0] == 200
+    record.write_bytes(kept)
+    assert ask(port, "/")[0] == 200
+    for wrong in (b"not json", b"null", b'{"outputs": null}', b'{"outputs": {"index.html": 1}}', b"[" * 100_000):
+        record.write_bytes(wrong)
+        assert ask(port, "/")[:2] == missing, wrong[:20]
+    record.write_bytes(b'{"outputs": {}}')  # a list naming no index.html
+    assert ask(port, "/")[:2] == missing
+    (tmp_path / "outside.js").write_text("// not the app's", encoding="utf-8")  # a listed path that climbs out is never served
+    record.write_text(json.dumps({"outputs": {"index.html": "", "../outside.js": ""}}), encoding="utf-8")
+    assert _raw(port, "/../outside.js") == 404 and ask(port, "/")[0] == 200
+    record.write_bytes(kept)
+    script = next(name for name in json.loads(kept)["outputs"] if name.endswith(".js"))
+    (copy / script).unlink()
+    assert ask(port, f"/{script}")[:2] == missing and ask(port, "/view")[0] == 200 and ask(port, "/")[0] == 200
+
+
+def test_a_listed_path_with_a_colon_or_leading_out_through_a_link_is_never_served(app, tmp_path, monkeypatch):
+    """Review round 1, finding 6: on Windows `C:` names a drive and `name:stream` a file's hidden stream, so a listed path with a
+    colon is refused; and a listed path whose real place is outside the app's folder (here through a link) is refused too.
+
+    On Windows `a:b.js` is on drive A, outside the app's folder, so it would be refused even without the colon check;
+    `colon.js:stream` is a stream of a file inside it, which only the colon check refuses. On the Mac both are plain files."""
+    _, port = app
+    copy = tmp_path / "app"
+    shutil.copytree(BUILT, copy)
+    monkeypatch.setattr(web_page, "APP", copy)
+    outputs = json.loads((copy / "built-from.json").read_text(encoding="utf-8"))["outputs"]
+    try:
+        (copy / "a:b.js").write_text("// a colon", encoding="utf-8")
+    except OSError:  # Windows, where `a:` names a drive: only listed, since the server refuses it before reading
+        pass
+    (copy / "colon.js:stream").write_text("// a stream", encoding="utf-8")  # on Windows a hidden stream of colon.js
+    (tmp_path / "outside.js").write_text("// not the app's", encoding="utf-8")
+    listed = {**outputs, "a:b.js": "", "colon.js:stream": ""}
+    try:
+        (copy / "link.js").symlink_to(tmp_path / "outside.js")
+        listed["link.js"] = ""
+    except OSError:  # Windows without the right to make links: the colon case is still checked
+        pass
+    (copy / "built-from.json").write_text(json.dumps({"outputs": listed}), encoding="utf-8")
+    assert [_raw(port, f"/{path}") for path in listed if path not in outputs] == [404] * (len(listed) - len(outputs))
+    assert ask(port, "/")[0] == 200
+
+
+def test_an_own_page_that_cannot_be_read_is_404(app, tmp_path, monkeypatch):
+    """Review round 1, finding 8: the page removed, or made unreadable, between the host's check and the read."""
+    host, port = app
+    monkeypatch.setattr(host, "page", lambda name: tmp_path / "gone" / "index.html")
+    assert ask(port, "/plugins/own%20page")[0] == 404
+    monkeypatch.setattr(host, "page", lambda name: tmp_path)  # a folder, which cannot be read as a file
+    assert ask(port, "/plugins/own%20page")[0] == 404
+
+
+# A request that stops sending is closed without an answer (the short-body item).
+
+def closed_without_answer(port: int, data: bytes) -> bytes:
+    """Sends `data` (nothing, when empty) and reads until the server closes the connection; returns what came. A close in order
+    and a reset both count as closed, also when they come before `data` is sent (a server that closes a connection as soon as
+    it accepts it, as for a computer not let in). A `TimeoutError` after 5 seconds, from a server that never closed it, fails
+    the test."""
+    came = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+        try:
+            if data:
+                connection.sendall(data)
+            while part := connection.recv(4096):
+                came += part
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            pass
+    return came
+
+
+def short_post(port: int, path: str, body: bytes) -> bytes:
+    """A `POST` to `path` that says its body is 100 bytes long, and sends `body`, which is shorter."""
+    assert len(body) < 100
+    head = [f"POST {path} HTTP/1.1", f"Host: 127.0.0.1:{port}", f"Origin: http://127.0.0.1:{port}", "Content-Length: 100"]
+    return ("\r\n".join(head) + "\r\n\r\n").encode("utf-8") + body
+
+
+def test_a_body_shorter_than_its_length_is_closed_without_an_answer(tmp_path, capfd, monkeypatch):
+    """Criterion 1: the request is closed with nothing sent back and no message carried out, nothing is printed, and the page
+    still answers afterwards."""
+    host = leafpeek.Host(PushInput(), tmp_path, local=True)
+    sent = []
+    monkeypatch.setattr(host, "send", sent.append)
+    server = web_page.listen(0)
+    server.idle = 0.5
+    try:
+        web_page.start(server, host)
+        port = server.server_port
+        assert closed_without_answer(port, short_post(port, "/send", b"{}")) == b""
+        server.idle = 10
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/view", timeout=10) as answer:
+            assert answer.status == 200
+        assert sent == []
+        out, err = capfd.readouterr()
+        assert err == "" and out == f"The plugins are at http://127.0.0.1:{port}\n"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_connection_that_sends_nothing_is_closed(tmp_path):
+    """Criterion 2."""
+    server = web_page.listen(0)
+    server.idle = 0.5
+    try:
+        web_page.start(server, leafpeek.Host(PushInput(), tmp_path, local=True))
+        assert closed_without_answer(server.server_port, b"") == b""
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_every_leafpeek_server_limits_each_connection_to_ten_seconds(tmp_path):
+    """Criterion 5: the page's server, the browser check's and the share's give each connection they accept a 10-second limit.
+    No server thread runs: the test accepts the connection itself and reads the limit of the socket a handler would get."""
+    from leafpeek.host.quiet_server import QuietServer
+    from leafpeek.tools import browser_check
+    from leafpeek.tools.browser_share import Share
+
+    assert QuietServer.idle == 10
+    for make in (lambda: web_page.listen(0), lambda: browser_check.Check(tmp_path, 0).server, lambda: Share(port=0).server):
+        server = make()  # one at a time, so that a server that cannot be made leaves none of the others open
+        try:
+            with socket.create_connection(server.server_address, timeout=5):
+                server.socket.settimeout(5)
+                connection, _ = server.get_request()
+                try:
+                    assert connection.gettimeout() == 10
+                finally:
+                    connection.close()
+        finally:
+            server.server_close()
+
+
+def test_a_time_out_is_ordinary_and_prints_nothing(capsys):
+    """Criterion 6."""
+    server = web_page.listen(0)
+    try:
+        try:
+            raise TimeoutError("timed out")
+        except TimeoutError:
+            server.handle_error(None, ("127.0.0.1", 0))
+        assert capsys.readouterr().err == ""
+    finally:
+        server.server_close()
+
+
+# The home-network item: the plugins' page with a list of computers let in (its spec, D3, D4, D6 and D7). No test binds
+# 0.0.0.0: a server with a list is bound to 127.0.0.1, and told that each connection comes from another computer.
+
+from leafpeek.host import quiet_server
+
+LISTED, ARRIVED_AT = "192.168.1.30", "192.168.1.20"
+
+
+def as_peer(server, peer, arrived_at=ARRIVED_AT):
+    """Makes the server see each connection as coming from `peer` and arriving at `arrived_at` (the tests use no network)."""
+    server.peer = lambda client_address: peer
+    server.arrived_at = lambda connection: arrived_at
+
+
+def sent_post(port, path, host, origin, body):
+    """The status of a POST of `body` to `path` with these `Host` and `Origin` (none for None)."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.putrequest("POST", path, skip_host=True)
+        connection.putheader("Host", host)
+        if origin is not None:
+            connection.putheader("Origin", origin)
+        connection.putheader("Content-Length", str(len(body)))
+        connection.endheaders()
+        connection.send(body)
+        return connection.getresponse().status
+    finally:
+        connection.close()
+
+
+@pytest.fixture
+def listed(tmp_path, monkeypatch):
+    """The plugins' page with 192.168.1.30 let in, bound to 127.0.0.1; gives the host, the server and the messages it took."""
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host = leafpeek.Host(PushInput(), tmp_path / "player", local=True)
+    sent = []
+    monkeypatch.setattr(host, "send", sent.append)
+    server = web_page.listen(0, (LISTED,))
+    web_page.start(server, host)
+    yield host, server, sent
+    server.shutdown()
+    server.server_close()
+
+
+def test_without_a_list_the_page_is_on_this_computer_only_and_closes_a_network_peer(tmp_path):
+    """Criterion 1. EVERYWHERE is not changed here: the address is the one the page really binds."""
+    host = leafpeek.Host(PushInput(), tmp_path, local=True)
+    server = web_page.listen(0)
+    try:
+        web_page.start(server, host)
+        assert server.server_address[0] == "127.0.0.1" and server.peers == ()
+        port = server.server_port
+        as_peer(server, LISTED)
+        assert closed_without_answer(port, f"GET / HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\n\r\n".encode()) == b""
+        assert closed_without_answer(port, f"POST /send HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\n"
+                                           f"Content-Length: 2\r\n\r\n{{}}".encode()) == b""
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_listed_computer_gets_the_whole_page_at_this_computer_s_address(listed):
+    """Criterion 7, what is taken."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, LISTED)
+    own = f"{ARRIVED_AT}:{port}"
+    assert ask(port, "/", Host=own)[0] == 200 and ask(port, "/view", Host=own)[0] == 200
+    message = {"type": "turn", "plugin": "debugger", "on": False}
+    assert sent_post(port, "/send", own, f"http://{own}", json.dumps(message).encode()) == 204
+    assert sent == [message]
+
+
+def test_a_listed_computer_is_still_held_to_the_page_s_own_names(listed):
+    """Criterion 7, what is refused: a POST whose Origin is not the page its Host names, or a rebinding pair, and a GET at a
+    name or address that is not this server's."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, LISTED)
+    own = f"{ARRIVED_AT}:{port}"
+    for origin in (f"http://127.0.0.1:{port}", None):
+        assert refused_before_the_body(f"127.0.0.1:{port}", "/send", own, origin, 2) == 403
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", f"evil.example:{port}", f"http://evil.example:{port}", 2) == 403
+    for host in (f"evil.example:{port}", f"0.0.0.0:{port}", f"192.168.1.99:{port}", ARRIVED_AT):
+        assert ask(port, "/view", Host=host)[0] == 403
+    assert sent == []
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", LISTED])
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused_with_a_list(listed, peer, name):
+    """Criterion 7: the localhost item's names, from this computer and from the listed one."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, peer)
+    name = named(name, port)
+    assert ask(port, "/", Host=name)[0] == 403
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", name, f"http://{name}", 2) == 403
+    assert sent == []
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", LISTED])
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused_with_a_list(listed, peer, host, origin):
+    """Criterion 7."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, peer)
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", named(host, port), named(origin, port), 2) == 403
+    assert sent == []
+
+
+@pytest.mark.parametrize("peer", ["203.0.113.5", "192.168.1.31"])
+@pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
+def test_a_computer_not_listed_is_closed_without_an_answer(listed, peer, method):
+    """Criterion 4 for the plugins' page. Only the POST carries a body: on Windows, closing a connection with data still
+    unread resets it, and a reset can throw away an answer already sent, so a body with the other methods could hide one."""
+    _, server, sent = listed
+    port = server.server_port
+    as_peer(server, peer)
+    path = "/send" if method == "POST" else "/"
+    body = "Content-Length: 2\r\n\r\n{}" if method == "POST" else "\r\n"
+    request = f"{method} {path} HTTP/1.1\r\nHost: {ARRIVED_AT}:{port}\r\nOrigin: http://{ARRIVED_AT}:{port}\r\n{body}".encode()
+    assert closed_without_answer(port, request) == b""
+    assert sent == []
+
+
+@pytest.mark.parametrize("peers, found, line", [
+    (("192.168.1.10",), "192.168.1.20", "Also on the home network, with no password, at http://192.168.1.20:{port} for 192.168.1.10 only: "
+     "anyone using that computer can open the plugins' pages and use them, including turning plugins on or off and changing settings."),
+    (("192.168.1.10", "192.168.1.11"), "192.168.1.20", "Also on the home network, with no password, at http://192.168.1.20:{port} for "
+     "192.168.1.10, 192.168.1.11 only: anyone using those computers can open the plugins' pages and use them, including turning "
+     "plugins on or off and changing settings."),
+    (("192.168.1.10",), None, "Also on the home network, with no password, at this computer's network address (not found: see "
+     "docs/displays.md) on port {port}, for 192.168.1.10 only: anyone using that computer can open the plugins' pages and use "
+     "them, including turning plugins on or off and changing settings."),
+])
+def test_start_says_who_else_the_page_is_for(tmp_path, capsys, monkeypatch, peers, found, line):
+    """Criterion 9, the plugins' page."""
+    monkeypatch.setattr(quiet_server, "EVERYWHERE", "127.0.0.1")
+    monkeypatch.setattr(quiet_server, "network_address", lambda: found)
+    server = web_page.listen(0, peers)
+    try:
+        web_page.start(server, leafpeek.Host(PushInput(), tmp_path, local=True))
+        port = server.server_port
+        assert capsys.readouterr().out == f"The plugins are at http://127.0.0.1:{port}\n{line.format(port=port)}\n"
+    finally:
+        server.shutdown()
+        server.server_close()

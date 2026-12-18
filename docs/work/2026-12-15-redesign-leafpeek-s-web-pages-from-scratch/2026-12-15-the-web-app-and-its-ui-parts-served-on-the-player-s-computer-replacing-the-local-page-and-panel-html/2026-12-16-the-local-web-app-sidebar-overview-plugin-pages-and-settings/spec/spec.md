@@ -244,14 +244,21 @@ timing a view at the limits. A table of 1,500 rows would be refused: `MOST_PANEL
 counts table rows and their cells together, with every other part, piece and range. With it on, the whole drawing (the
 every-part parts included) holds:
 
-- **panel entries** between 1,470 and 1,500 (`MOST_PANEL`): an unpaged table of two columns adds 3 entries a row (the row and
-  its two cells). The every-part parts already use part of the limit (the paged table's rows and their cells among them), so
+- **panel entries** between 1,470 and 1,500 (`MOST_PANEL`): an unpaged table of five columns adds 6 entries a row (the row and
+  its five cells, each a number cell with every field that holds no text). The every-part parts already use part of the limit (the paged table's rows and their cells among them), so
   the table's number of rows is not estimated here: implement counts the whole drawing with `check_panel` and a `Count` and
   gives the table as many rows as bring the total into the range;
-- **letters** between 19,600 and 20,000 (`MOST_LETTERS`), mostly Hangul, which takes three bytes each in UTF-8, as players'
-  names do, so the view's size approaches the worst case the parts item measured (992,352 bytes, `plugins.py:52-55`);
-- **chart points** between 3,920 and 4,000 (`MOST_POINTS`), in one more chart;
-- **ids** between 196 and 200 (`MOST_IDS`), on the table's first rows.
+- **letters** between 19,600 and 19,800, 200 under `MOST_LETTERS` (20,000), mostly Hangul, as players' names are, almost all in
+  the ids, so the view's size approaches the worst case the parts item measured (992,352 bytes, `plugins.py:52-55`). The 200
+  left over are for a search's notice, the input's value and later pages' longer names (implement round 3);
+- **chart points** between 3,920 and 4,000 (`MOST_POINTS`), in one more chart, almost all in its band (three numbers a point);
+- **ids** between 196 and 200 (`MOST_IDS`), on the table's first rows;
+- **data** under 200,000 bytes (`MOST_DATA`), of Hangul.
+
+With ids as long as the letters allow and numbers at their widest, the view is at least 900,000 bytes, and the line the plugin
+writes stays under the 1,000,000 bytes the host reads of one message (review round 1). The view's JSON writes every letter
+outside ASCII as `\uXXXX`, six bytes for Hangul, not three; the worst case above had 2,000 shapes, for which the data stands in
+here, as shapes would cover the game.
 
 The numbers are fixed in its `main.py`; a Python test checks each count against the real limits (criterion 28), so a change of
 a limit that the plugin does not follow fails a test.
@@ -412,8 +419,9 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 **Added after the spec review**
 
 28. With `many_rows` on, the every-part plugin's drawing passes `Drawing.of` with no problem, and its counts lie in the ranges of
-    "The test plugin with every part" (entries 1,470 to 1,500, letters 19,600 to 20,000, points 3,920 to 4,000, ids 196 to
-    200), checked against `plugins.py`'s constants; served by the fake host, its view entry has an empty `problem`.
+    "The test plugin with every part" (entries 1,470 to 1,500, letters 19,600 to 19,800, points 3,920 to 4,000, ids 196 to
+    200), checked against `plugins.py`'s constants; after a search and on the last full page, with and without a search, it
+    still passes every limit; served by the fake host, its view entry has an empty `problem`.
 29. **The server's answers, shared.** `tests/web_cases/answers.json` states, for each case, the request (method, path, body,
     and whether the page's `Origin` is sent) and the answer (status and exact body): `/view` 200 with a JSON object; `/send`
     with a message the host takes, 204 with an empty body; with `capture_delay` 99, 400 with the host's exact reason; with the
@@ -434,8 +442,9 @@ Numbers in brackets are the parent's. "The fake host" is a `Host` with `PushInpu
 ## Risks
 
 - **A view at the limits read 5 times a second.** Implement measures the view's real size in bytes with `many_rows` on, and
-  times reading and drawing it in Chrome, and writes both in its review round. Over 100 ms, `PollingConnection` asks less often while the view is
-  that large (parent's "Risks"); under it, nothing changes.
+  times reading and drawing it, and writes both in its round. `PollingConnection` asks every 1,000 ms instead of 200 while the
+  last view's text is over 300,000 bytes of UTF-8, whatever the timing (review round 1's decision, replacing "over 100 ms, while
+  the view is over 500 KB"); a usual view is a few kilobytes, so players see no change.
 - **A stale or conflicted build.** The freshness test catches it; CONTRIBUTING.md says to rebuild rather than merge the files.
 - **Hydration in Next.js.** The shell must render the same on the server and in the browser; it takes the route and the look
   as arguments and reads no browser global, and criterion 26 builds it.

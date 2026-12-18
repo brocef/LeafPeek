@@ -17,7 +17,7 @@ from leafpeek.engine.analysis import ReadArea, analyse, panels_by_name
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
-from leafpeek.engine.learning import Learner
+from leafpeek.engine.learning import Learner, name_learned
 from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
@@ -25,7 +25,7 @@ from leafpeek.engine.subscriptions import Subscription, Subscriptions
 from leafpeek.extend import Extension, Reading
 from leafpeek.helpers import Helper
 from leafpeek.platform.base import CaptureReason, GameWindow
-from leafpeek.tables.seen import SeenItems
+from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 log = logging.getLogger("leafpeek")
 BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, player_shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION,
@@ -62,6 +62,10 @@ class StateView:
         self._areas: Mapping[str, ReadArea] = MappingProxyType({})
         self.picture: tuple[int, int] | None = None  # the width and height of the last picture
         self.reading: ReadingStatus = WAITING  # how reading goes; replaced whole, never changed in place
+        # When the newest picture was taken, on the clock of the values' `read_at`: a value whose `read_at` is at or after it was
+        # accepted from that picture. None before the first picture and once `reading` says that no picture arrives. Read it before
+        # `snapshot()`: in the other order, a picture handled in between makes a new value look old.
+        self.picture_time: float | None = None
 
     def snapshot(self) -> Mapping[str, Accepted]:
         return self._values
@@ -74,13 +78,16 @@ class StateView:
 class Engine:
     def __init__(self, frames: FrameInput | None = None, extensions: Iterable[Extension] = (),
                  helpers: Iterable[str | type[Helper]] = (), learn: str | Path | None = None, browser: bool = False,
-                 font_set: str = "auto", keep_last_picture: bool = False, keep_samples: str | Path | None = None) -> None:
+                 font_set: str = "auto", keep_last_picture: bool = False, keep_samples: str | Path | None = None,
+                 learned: str | Path | None = None) -> None:
         """`learn` is a folder for the new items that are seen, which are then recognised. Without it, nothing is learned or written.
         `browser` says that the pictures come through a browser's screen sharing (`leafpeek.extend.from_browser`). `font_set` is the
         core's setting: `auto` reads with the letters of the computer the pictures come from, or forces `crossover` or `windows`.
         `keep_last_picture` keeps the newest picture with what was read from it, for development mode's reports; off for every other
         program. `keep_samples` is a folder for samples of the windows set's bold letters of names and stat values
-        (`leafpeek.engine.samples`), kept in development mode only; without it, none are kept."""
+        (`leafpeek.engine.samples`), kept in development mode only; without it, none are kept. `learned` is a folder of items that
+        another program learned (its `learn`), used for a browser's pictures and only ever read; without it, only the pictures that
+        come with LeafPeek name items there. Never name one player's folder for another player."""
         self._browser, self._font_set = browser, font_set
         self.state = StateView()
         self._frames = frames or LocalCapture()
@@ -95,6 +102,8 @@ class Engine:
                 self._learner = Learner(SeenItems(Path(learn)))
             except OSError:  # the file is left as it is
                 log.exception("new items cannot be learned, since those learned before cannot be read")
+        self._learned = LearnedPictures(Path(learned)) if learned is not None and browser else None
+        self._naming_failed = False
         self._subscriptions = Subscriptions()
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek engine", daemon=True)
@@ -181,6 +190,7 @@ class Engine:
         else:
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
+            readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
             events = self._game.observe(seen.time, seen.window, readings)
         events += self._explain(seen)
@@ -192,6 +202,9 @@ class Engine:
         self.state.reading = self._reading_after(seen)
         if seen.pixels is not None:
             self.state.picture = (seen.pixels.shape[1], seen.pixels.shape[0])
+            self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time
+        elif self.state.reading.state == "no_picture":  # not at a brief failure, which leaves `reading` as it was too
+            self.state.picture_time = None
         if self._keep:
             self._keep_picture(seen, used, readings_seen, readings)
         self._subscriptions.publish(events)
@@ -243,6 +256,20 @@ class Engine:
                 log.exception("new items could not be learned")
             self._learning_failed = True
             return None
+
+    def _name(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea], used: str) -> Mapping[str, Reading]:
+        """The readings with the open inventory's items named by the pictures another program learned (`learned`). An error must not stop
+        the reading: the readings then stay as they are."""
+        if self._learned is None or "inventory" not in areas or readings["inventory"].value is None:
+            return readings
+        try:
+            self._learned.refresh()
+            return name_learned(pixels, readings, areas, self._learned, used)
+        except Exception:
+            if not self._naming_failed:
+                log.exception("the learned items could not be used")
+            self._naming_failed = True
+            return readings
 
     def _reading_after(self, seen: Observation) -> ReadingStatus:
         """How reading goes after this observation. A brief failure changes nothing until the engine's notice is due: it reads

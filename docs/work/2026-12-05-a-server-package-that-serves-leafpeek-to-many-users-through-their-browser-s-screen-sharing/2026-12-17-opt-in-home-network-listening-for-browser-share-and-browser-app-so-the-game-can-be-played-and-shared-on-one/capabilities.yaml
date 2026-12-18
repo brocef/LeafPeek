@@ -1,0 +1,9 @@
+new:
+  - leafpeek.capabilities/tools/browser-share/home-network
+changed:
+  - leafpeek.capabilities/tools/browser-share
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

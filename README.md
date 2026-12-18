@@ -19,8 +19,9 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 
 ## Status and limitations
 
-LeafPeek is early (version 0.0.1), and its interfaces may still change. Each feature's known gaps are listed under
-[docs/capabilities/](docs/capabilities/).
+LeafPeek is early: this is version 0.1.0 ([release notes](docs/release-notes/v0.1.0.md)). While the number starts with 0,
+the interfaces for plugins, displays and Python programs may change between versions. `leafpeek --version` prints the version
+you have. Each feature's known gaps are listed under [docs/capabilities/](docs/capabilities/).
 
 ### Systems and screen size
 
@@ -34,8 +35,8 @@ LeafPeek is early (version 0.0.1), and its interfaces may still change. Each fea
   than 10 version 2004, and the overlay over exclusive full screen.
 - **On a Mac only one program at a time can take pictures of the game.** A second one (`leafpeek record` included) gets
   none, and the first may get none until the second ends. Several engines inside one program work.
-- A browser's screen sharing is supported only from Chrome on a Mac, and fewer readers work from it. Other browsers, and
-  any browser on Windows, are untested.
+- A browser's screen sharing is supported only from Chrome, on a Mac or Windows, and fewer readers work from it. Other
+  browsers are untested.
 
 [docs/compatibility.md](docs/compatibility.md) lists every setup tested so far and what is still untested, with the
 evidence for each.
@@ -43,9 +44,9 @@ evidence for each.
 ### Not read yet
 
 - Levels 1 to 9 and levels of 100 or more.
-- The EXP bar from about level 57, where the game shows only a percentage.
+- The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there either.
 - Names with a capital I or a lowercase l, which the game draws the same.
-- Equipment stats in item descriptions on Windows.
+- Equipment stats in most item descriptions on Windows: only a few are read so far.
 
 Inventory items are named by their picture, so LeafPeek must first see each one with its name, in a shop or a description
 ([docs/items.md](docs/items.md)). A map whose title letters were never recorded gives no map, never a wrong one.
@@ -137,7 +138,8 @@ There are two ways to use LeafPeek:
 
 You need [git](https://git-scm.com/) and Python 3.13 or newer. The steps use [uv](https://docs.astral.sh/uv/), which installs
 a Python for this project alone. The `mac` or `windows` in square brackets in the `pip install` line is an **extra**, an
-optional set of packages, here for capture on that system.
+optional set of packages, here for capture on that system. The steps get the newest code, which may already hold changes made
+since the version named above.
 
 ### Mac
 
@@ -190,7 +192,16 @@ If PowerShell refuses to run `Activate.ps1`, give each command its full path ins
 
 ### Without uv
 
-Any Python 3.13 or newer works: `python3 -m venv .venv`, then the `pip install` line.
+Any Python 3.13 or newer works: `python3 -m venv .venv` (on Windows `py -m venv .venv`), then the `pip install` line. On Windows,
+`py` finds only a Python installed from [python.org](https://www.python.org/downloads/) or registered in the same way, not one
+that uv installed.
+
+### Updating
+
+Stop LeafPeek. In the `LeafPeek` folder run `git pull`, then the `pip install` line for your system again. Your settings and
+saved sessions are kept in another folder and stay as they are.
+
+### Tk, for two extras
 
 The label window (`leafpeek label`, a developer tool) and [`examples/exp_tracker.py`](examples/exp_tracker.py) also need Tk,
 Python's window toolkit. Pythons from python.org and uv include it; Homebrew's needs `brew install python-tk@<version>`.
@@ -204,8 +215,10 @@ leafpeek doctor     # checks permission, finds the game's window, checks its int
 leafpeek run        # reads the game and starts the plugins, shown at http://127.0.0.1:8770; Ctrl+C stops it
 ```
 
-`leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. Each
-plugin can be turned on and off there, and its buttons work. `--port` picks another port.
+`leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
+page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
+level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
+Each plugin can be turned on and off there, and its buttons work. `--port` picks another port.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down
@@ -233,12 +246,13 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 
 ### Market Analyzer
 
-Records what player shops sell and for how much. Beside each row of another player's shop it shows how far the price is from
-the market's, green for a good deal and red for a bad one. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
+Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
+the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
+Equipment gets no mark, as its price depends on its stats. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
 
 ### Your own
 
-Put them in `plugins/` in the LeafPeek folder (below); [docs/plugins.md](docs/plugins.md) shows how to write one, in any
+Put them in `plugins/` in the LeafPeek folder, which is `~/LeafPeekData` and not the folder you cloned (below); [docs/plugins.md](docs/plugins.md) shows how to write one, in any
 language. LeafPeek cannot stop a plugin from breaking the rules, so use only plugins you trust; `leafpeek check-rules
 <folder>` scans one's Python files.
 
@@ -255,11 +269,13 @@ When something goes wrong, look in the logs first ([docs/plugins.md](docs/plugin
 
 Unless turned off in `settings/core.yaml`, `leafpeek run` saves:
 
-- a recording of each level-up, death and unreadable level, from 10 seconds before (`record_moments`);
-- a picture when something cannot be read for 5 seconds (`debug_pictures`; the newest 100 are kept, or
-  `debug_pictures_kept`).
+- a recording of each level-up, death and unreadable level, from 10 seconds before to 15 seconds after (`record_moments`).
+  **Each can take more than 100 MB, and none is ever deleted by itself:** delete those you do not want from `recordings/`;
+- a picture when something cannot be read for 5 seconds or a new item's name is shown shortened, and one of the message area
+  alone when a message cannot be read (`debug_pictures`; the newest 100 are kept, or `debug_pictures_kept`).
 
-Both show other players' names and chat, so do not share them ([docs/recordings.md](docs/recordings.md)).
+Both show other players' names and chat, so do not share them ([docs/recordings.md](docs/recordings.md)). The Market Analyzer
+keeps the names and shop titles of the players whose shops you open, with no limit, in `plugin-data/`.
 
 ## Commands
 
@@ -342,7 +358,9 @@ the engine says, 3 seconds later, that no pictures are arriving.
 
 ### Values
 
-`engine.state.snapshot()` maps each value's name to its newest reading, with `.value`, `.read_at` and `.visible`:
+`engine.state.snapshot()` maps each value's name to its newest reading, with `.value`, `.read_at` and `.visible`. A value is
+current, accepted from the newest picture, when its `.read_at` is at or after `engine.state.picture_time` (`None` when no
+picture arrives). Read `picture_time` first and `snapshot()` after it; in the other order, a new value can look old.
 
 | Value | |
 |---|---|
@@ -352,7 +370,7 @@ the engine says, 3 seconds later, that no pictures are arriving.
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
-| `inventory` | The open inventory's tab, mesos and visible slots. |
+| `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |
 | `descriptions` | The description under the mouse, then the worn item's if shown beside it. |
 
 ### Events

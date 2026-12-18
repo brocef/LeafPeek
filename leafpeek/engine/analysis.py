@@ -158,12 +158,8 @@ def analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str
     is the letters of the text the operating system draws there (design section 9); extensions ask `leafpeek.extend.font_set()`."""
     if font_set not in FONT_SETS:
         raise ValueError(f"unknown font set {font_set!r}; known: {', '.join(FONT_SETS)}")
-    token, letters = extend._BROWSER.set(browser), extend._FONT_SET.set(font_set)
-    try:
+    with extend._reading_as(browser, font_set):
         return _analyse(pixels, extensions, areas, browser)
-    finally:
-        extend._FONT_SET.reset(letters)
-        extend._BROWSER.reset(token)
 
 
 def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[str, ReadArea] | None, browser: bool) -> dict[str, Reading]:

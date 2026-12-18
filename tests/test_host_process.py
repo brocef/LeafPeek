@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -104,6 +105,34 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
     finally:
         end(running.program)
     assert (tmp_path / "player/plugin-data/progression_tracker/current.json").exists()
+
+
+def test_a_player_s_host_never_uses_the_items_learned_on_the_computer_it_runs_on(tmp_path):
+    """Nor another player's: a server starts one such process for each. The computer's own are in `data/items`."""
+    from test_inventory import through_browser
+    from test_learning import inventory_with, made
+    from leafpeek.builtin import slots
+    from leafpeek.tables.seen import SeenItems
+
+    for folder in (tmp_path / "data/items", tmp_path / "other-player/items", tmp_path / "items"):
+        seen = SeenItems(folder)
+        seen.picture(slots.fingerprint(made(1)), made(1), "Odd Leaf")
+        seen.save()
+    png = cv2.imencode(".png", through_browser(inventory_with(made(1))))[1].tobytes()
+    running = Running(tmp_path, more=["--browser"])
+    try:
+        rows = []
+
+        def shown(view):
+            running.send(b"P", png)
+            rows[:] = [text for text in re.findall(r'"text": "([^"]*)"', json.dumps(view, ensure_ascii=False)) if text.startswith(" 13. ")]
+            return bool(rows)
+
+        running.send(b"P", png)
+        running.wait_for(b"V", shown)
+        assert rows == [" 13. unknown"]
+    finally:
+        end(running.program)
 
 
 def test_a_message_too_large_ends_it(tmp_path):

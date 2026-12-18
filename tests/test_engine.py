@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
+import numpy as np
 import pytest
 
 import waiting
@@ -229,6 +230,61 @@ def test_host_process_passes_browser_to_its_host_and_engine(tmp_path):
     assert Host(leafpeek.Replay("unused"), tmp_path, browser=True).engine._browser is True
 
 
+# Items another program learned, used for a browser's pictures (`Engine(learned=FOLDER)`)
+
+def _unknown_item_from_a_browser(at=0.0):
+    """An inventory with one item LeafPeek does not know, as a browser sends it; and the item's picture."""
+    from test_inventory import through_browser
+    from test_learning import inventory_with, made
+    return Observation(at, frame_with("level-41").window, through_browser(inventory_with(made(1))), None), made(1)
+
+
+def _named_in(engine, seen):
+    engine.process(seen)
+    return [slot.name for slot in engine.state.snapshot()["inventory"].value.slots if not slot.empty]
+
+
+def _learn_item(folder, picture, name):
+    from leafpeek.builtin import slots
+    from leafpeek.tables.seen import SeenItems
+    known = SeenItems(folder)
+    known.picture(slots.fingerprint(picture), picture, name)
+    known.save()
+
+
+def test_an_item_another_program_learns_meanwhile_is_named_in_the_next_picture(tmp_path):
+    seen, picture = _unknown_item_from_a_browser()
+    engine = leafpeek.Engine(frames=leafpeek.PushInput(), browser=True, learned=tmp_path / "items", keep_last_picture=True)
+    assert _named_in(engine, seen) == [None]
+    _learn_item(tmp_path / "items", picture, "Odd Leaf")
+    later = Observation(0.25, seen.window, seen.pixels, None)
+    assert _named_in(engine, later) == ["Odd Leaf"]
+    kept = engine._kept  # what a report shows: the name is told apart from what the reader read
+    assert {s.name for s in kept.readings["inventory"].value.slots} == {None}
+    assert "Odd Leaf" in {s.name for s in kept.completed["inventory"].value.slots}
+
+
+@pytest.mark.parametrize("told", [{"browser": True}, {"learned": "items"}], ids=["no folder named", "not a browser's pictures"])
+def test_learned_items_are_used_only_for_a_browser_s_pictures_and_only_when_their_folder_is_named(tmp_path, monkeypatch, told):
+    from test_inventory import TITLE
+    monkeypatch.chdir(tmp_path)
+    seen, picture = _unknown_item_from_a_browser()
+    _learn_item(tmp_path / "items", picture, "Odd Leaf")
+    if "browser" not in told:  # its title exactly, so that the inventory is found by the rules for exact pictures
+        seen.pixels[50:50 + TITLE.shape[0], 100:100 + TITLE.shape[1]] = TITLE
+    assert "Odd Leaf" not in _named_in(leafpeek.Engine(frames=leafpeek.PushInput(), **told), seen)
+
+
+def test_learned_items_that_cannot_be_used_do_not_stop_the_reading(tmp_path, monkeypatch, caplog):
+    from leafpeek.tables.seen import LearnedPictures
+    seen, picture = _unknown_item_from_a_browser()
+    _learn_item(tmp_path, picture, "Odd Leaf")
+    monkeypatch.setattr(LearnedPictures, "refresh", lambda self: 1 / 0)
+    engine = leafpeek.Engine(frames=leafpeek.PushInput(), browser=True, learned=tmp_path)
+    assert _named_in(engine, seen) == [None] and _named_in(engine, Observation(0.25, seen.window, seen.pixels, None)) == [None]
+    assert len([r for r in caplog.records if "learned items" in r.getMessage()]) == 1
+
+
 def _keeping_engine(clock=None, **more):
     frames = leafpeek.PushInput() if clock is None else leafpeek.PushInput(clock=lambda: clock[0])
     return leafpeek.Engine(frames=frames, keep_last_picture=True, **more)
@@ -277,7 +333,8 @@ def test_nothing_is_kept_before_the_first_picture_or_by_default():
     engine = leafpeek.Engine(frames=leafpeek.PushInput())
     engine.process(_seen())
     assert engine._kept_picture() is None and engine._newest_picture_age() is None
-    assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "picture", "reading", "snapshot"]  # `reading`: the view's additions for the web app
+    assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "picture", "picture_time", "reading", "snapshot"]  # the last picture's
+    # time and `reading`: for displays, the web app among them
 
 
 def test_a_stalled_engine_never_hands_out_an_old_picture():
@@ -318,3 +375,27 @@ def test_each_input_tells_the_time_on_its_own_clock(tmp_path):
     replay.next(threading.Event())
     replay.next(threading.Event())
     assert replay.now() == 0.25
+
+
+def _shade(shade):
+    return np.full((20, 30, 3), shade, np.uint8)
+
+
+def test_pictures_handed_over_wait_four_deep_by_default_and_the_oldest_goes():
+    frames = leafpeek.PushInput()
+    for shade in range(1, 7):
+        frames.submit(_shade(shade))
+    stopped = threading.Event()
+    assert [int(frames.next(stopped).pixels[0, 0, 0]) for _ in range(4)] == [3, 4, 5, 6]
+
+
+def test_with_one_waiting_a_newer_picture_replaces_the_one_that_waits():
+    """The picture rate item, D5: an engine slower than the pictures reads the newest, never one that waited."""
+    frames = leafpeek.PushInput(most_waiting=1)
+    stopped = threading.Event()
+    frames.submit(_shade(1))
+    assert int(frames.next(stopped).pixels[0, 0, 0]) == 1
+    for shade in (2, 3, 4):  # arrive while the engine reads picture 1
+        frames.submit(_shade(shade))
+    assert int(frames.next(stopped).pixels[0, 0, 0]) == 4
+    assert frames._waiting.empty()

@@ -14,6 +14,10 @@ A picture that two items share gets no name, and a picture is only learned while
 A newly arrived item's slot has an orange frame while its tab flashes, so it is learned after the flashing ends; the other slots of a flashing tab are learned as usual.
 The pictures are kept in `~/LeafPeekData/items/`.
 
+`leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
+learned on the same computer (below). It only reads that folder: nothing there is written, moved or renamed, also when a file is
+damaged or half written. An item that `leafpeek run` learns meanwhile is named in the next picture, with no restart.
+
 A name seen in gain messages, shops or descriptions that the tables lack is recorded there too (`seen.json`), each one once. A shortened name and the whole one count as one item.
 For a shortened name in a gain message it also saves a debug picture, which shows the monsters. `.venv/bin/leafpeek items` lists such names under "not in the tables": run `leafpeek tables
 update`, and if a name is still missing, the source lacks it.
@@ -27,11 +31,24 @@ colours are near the game's, never exact, so no fingerprint matches them, and a 
 to instead. The pictures are cropped slots and show no players. Many still show the count that was on screen (at the inventory's
 height, or two rows higher when cut from a shop); tests that draw a count over one clear it first with `tests/kept_pictures.py`.
 100 of the 105 known items have one; the other five (Meba, Bronze Aroa Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves)
-are named only from the Mac's own capture until a recording shows them.
+are named in a browser's pictures only where `leafpeek run` has learned them on the same computer, until a recording shows them.
+
+**Shipped and learned pictures together.** `leafpeek browser-app` compares a slot with the shipped pictures and with those in
+`~/LeafPeekData/items/` at once, by the same rule: the nearest one names the slot only when it is near enough and no other is nearly
+as near. A learned picture can therefore add its own name, or leave a slot unnamed that the shipped pictures alone would have named;
+it never makes a shipped picture name a slot it would not name today.
+
+- A learned picture without a name (nobody pointed at the item yet, or two items share the picture) leaves its slot unnamed.
+- A slot whose colours are exactly a shipped picture's keeps that name.
+- Left out are learned pictures kept under a cooldown's dark band, which show an item in a passing state, and files that are not
+  the picture their name says.
+
+Only the program that starts LeafPeek can name such a folder, and only `browser-app` does. A server's players never see each
+other's learned items, nor those of the person who runs the server.
 
 **A known limit, accepted by the owner (2026-12-06).** A browser changes colours by more than some items differ: Fire Boar's Tooth and
 Wild Boar Tooth are told apart only by exact colours, and both are left unnamed in a browser's pictures. An item that has no kept
-picture but looks that much like one that has would be named as it, in a browser's pictures only. Keeping the pictures of new items
+picture, shipped or learned, but looks that much like one that has would be named as it, in a browser's pictures only. Keeping the pictures of new items
 keeps this rare.
 
 1. Record an NPC shop, with the tabs of your own side, and the inventory.

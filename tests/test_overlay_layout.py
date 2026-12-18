@@ -1704,7 +1704,21 @@ def text_lines(shapes):
 
 def without_addresses(found):
     """Shapes as text, with the addresses of the functions in them left out, so two drawings can be compared."""
-    return re.sub(r"<function \S+ at 0x[0-9a-f]+>", "<function>", repr(found))
+    return re.sub(r"<function \S+ at 0x[0-9A-Fa-f]+>", "<function>", repr(found))
+
+
+def test_an_address_is_taken_out_whatever_the_case_of_its_letters():
+    """The Mac writes a function's address in small letters, Windows in capitals: both are left out."""
+
+    class Written:
+        def __init__(self, text):
+            self.text = text
+
+        def __repr__(self):
+            return self.text
+
+    assert without_addresses([Written("<function f at 0x7f3a2b1c>"), Written("<function g.<locals>.h at 0x000001E4282B3A00>")]) \
+        == "[<function>, <function>]"
 
 
 def test_a_wrapped_row_is_drawn_on_as_many_lines_as_it_needs_and_never_cut():

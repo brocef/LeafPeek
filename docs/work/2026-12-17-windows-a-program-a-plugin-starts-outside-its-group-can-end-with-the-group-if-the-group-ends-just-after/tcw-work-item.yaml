@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: 'Windows: a program a plugin starts outside its group can end with the group
+  if the group ends just after starting it'
+stage: request
+priority: low
+effort: medium
+complexity: medium

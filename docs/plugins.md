@@ -129,6 +129,10 @@ plugin.run()
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+- In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
+  the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
+  certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
+  item: in a browser's pictures, a known item can also stay unnamed under a cooldown's dark band, or when it looks too much like another item.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts
@@ -320,7 +324,11 @@ why).
 
 ## On a web page, and for other programs
 
-A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md).
+A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). On
+`leafpeek run`'s page, each plugin has a page of its own: its UI parts laid out in a grid (stats as tiles, sections and
+tables as cards), and its `row` parts in one card, in a font whose letters are all one width, so columns lined up with
+spaces stay lined up. Run turns it on and off, Show on game shows or hides it on the overlay, and Settings changes its
+settings, text included.
 
 **Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `web/index.html` and
 `host.page()` will be removed, and a plugin's panel will be described with UI parts that the web app and the overlay draw.
@@ -334,7 +342,7 @@ def data():
     return {"kills": len(kills)}
 ```
 
-`web/index.html` in the plugin's folder replaces the page that shows its panel. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
+`web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
 scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
@@ -349,7 +357,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 (docs/displays.md). Logs used to be `plugin-data/<name>/log.txt`; an old one is left as it was, and nothing new is written there.
 
 - **Every line starts with its time**, local time with its offset from UTC: `2026-12-08 14:03:12.345 -0500 | what the plugin wrote`.
-  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.0.1,
+  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.1.0,
   protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
   within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
   so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off

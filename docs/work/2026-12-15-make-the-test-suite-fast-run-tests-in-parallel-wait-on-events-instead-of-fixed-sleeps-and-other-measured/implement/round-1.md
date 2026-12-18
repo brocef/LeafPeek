@@ -242,6 +242,34 @@ Run just now in this worktree on the Windows PC (16 logical processors, 6 worker
 - Criterion 3's Windows half therefore holds except for the layout-hex item's two tests; the Mac half, and criteria 1, 2
   and 9, are Mac numbers.
 
+## The merge of main (2026-12-18)
+
+The branch was 161 commits behind main (641ea9cf, LeafPeek 0.1.0), so origin/main was merged into it.
+
+- One conflict, in `tests/test_browser_share.py`. Main's three new tests were kept: the page's timings, a reader behind
+  getting the newest picture, and a slower reader reading the newest. The waiting test kept this branch's form, with `WAIT`
+  lowered to 0.5 s and the second picture sent once the reader's question is waiting, instead of main's fixed 0.3 s timer.
+- `tests/test_no_fixed_sleeps.py` then found seven fixed waits that main had added since the branch began. Each now waits
+  on what the code signals, with the wait's result checked. No exception was added.
+  - `tests/test_browser_share.py`, four: the thread that closes a question unanswered, the input closed (twice, in two
+    stand-ins), and the reader's thread ended. Each is now `waiting.held`, which fails the test even from a thread whose
+    errors nobody sees.
+  - `tests/test_built_app.py`: the look server's `child.wait(timeout=30)` now asserts that the program ended with 0.
+  - `tests/test_web_page.py`: `_until` had its own 0.05 s sleep loop and now goes through `waiting.until`. The slow page's
+    `released.wait(3)` is now `waiting.held(released, 10, ...)`.
+- One single-measurement timing came with main. In `tests/test_web_page.py`, a slow page had to fail within 2.9 s, with
+  the client's timeout at 2 s and the view held for 3 s, so a busy computer could fail it. The view is now held until the
+  test releases it, and the limit is 8 s. That still tells the client's own timeout from the view's answer, by a wide
+  margin. Main's other new time checks use a stand-in clock, or are safety nets of `waiting`.
+
+Run on the Windows PC after the merge, in this worktree: `..\..\..\.venv\Scripts\python tools\test.py -q`, 262 s
+from start to end, exit 0.
+
+- Parallel pass: 4835 passed, 306 skipped, 0 failed, 239.6 s. The layout-hex item's two tests now pass, because main
+  fixed them.
+- Timing pass: 18 passed, 5 skipped, 19.9 s.
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings. The full run above came before the 8 s change; the web page tests and the fixed-sleeps check passed again after it (118 passed).
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).
