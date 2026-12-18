@@ -276,7 +276,8 @@ def test_nothing_is_kept_before_the_first_picture_or_by_default():
     engine = leafpeek.Engine(frames=leafpeek.PushInput())
     engine.process(_seen())
     assert engine._kept_picture() is None and engine._newest_picture_age() is None
-    assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "picture", "reading", "snapshot"]  # `reading`: the view's additions for the web app
+    assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "picture", "picture_time", "reading", "snapshot"]  # the last picture's
+    # time and `reading`: for displays, the web app among them
 
 
 def test_a_stalled_engine_never_hands_out_an_old_picture():

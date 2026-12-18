@@ -97,8 +97,9 @@ compared with an older time and are current. The other order would make a new va
 
 ### Decision 3: a "Status bar" card, first on Overview
 
-The card comes before the plugins' cards, so it is seen at once. It is as wide as they are and uses the existing `Pairs` part,
-so it needs no new style. It always has the same six lines, in this order:
+The card comes before the plugins' cards, so it is seen at once. It is as wide as they are and uses the existing `Pairs` part.
+That part needs one new line of style: without it, a value with a note under it was not at the right edge (seen at implement).
+The card always has the same six lines, in this order:
 
 | Line | Example |
 |---|---|
@@ -132,7 +133,9 @@ old character's name for as long as the new one is played.
 - **One value is covered**, by the mouse or a window: its line becomes an older value after a second. The others stay current.
 - **The status bar is gone** from a picture that does arrive: all six become older values after a second. "What is read"
   already says why, so the card does not repeat it.
-- **The game is opened again**: the engine forgets the old values, so a line says "Not read" until its new value is read.
+- **The game is opened again**: with local capture, the engine forgets the old values, so a line says "Not read" until its new
+  value is read; from a browser, which never says that the window is gone, each old value stays, with an age, until it is
+  replaced or a check finds another character.
 - **LeafPeek itself stops answering**: the whole page is dimmed under a banner, as today.
 
 The one second keeps lines from flickering with local capture, at 4 pictures a second: the mouse crosses the bar, or a level-up

@@ -33,7 +33,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), `reading`, `declarations`, and `plugins`. Each of
+`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, and `plugins`. Each of
 these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
 (docs/plugins.md).
@@ -45,6 +45,15 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
+- `values` holds what was read from the status bar, whichever plugins are on: `{name: {"value", "age"}}`, with the names
+  `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
+  every capital I written as l, read even where `character_name` is not) and `job`. `value` is a number or a text, the last
+  one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
+  ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
+  before this one. A value not read since this character's play began is left out, and before any picture `values` is
+  `{}`. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
+  about 4 when taking them on this computer keeps failing. (In Python, compare a value's `read_at` with
+  `engine.state.picture_time`.)
 - `declarations` holds every setting this host takes in a `setting` message, so that a display can build a form with no
   other request: `{"core": [...], <each plugin's name>: [...]}`, in the order of `plugins`. Each setting is `{"name",
   "type", "default", "description", "minimum", "maximum", "restart"}`, in the order its file lists them; `type` is
@@ -253,8 +262,8 @@ address too: the share refuses a reader that names it by a name (403).
 
 **What they can do.** A computer named to the share can only read its pictures, as a reader does: the share's page stays
 at http://127.0.0.1:8772/ on the game's computer, and only that computer can open it or send it pictures. A computer named
-to `browser-app` gets the whole plugins' page: it can turn plugins on or off and change their settings. There is **no
-password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
+to `browser-app` gets the whole plugins' page: it can turn plugins on or off and change their settings, and it sees the
+character's name, job, level, EXP, HP and MP. There is **no password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
 network. Each command prints who it lets in.
 
 **Finding a computer's address.** On a Mac: System Settings, Wi-Fi (or Network), Details beside the connected network,

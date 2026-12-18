@@ -1,5 +1,5 @@
 "use client";
-// The Overview: a card per plugin, in the view's order, then "What is read".
+// The Overview: the status bar's values, a card per plugin in the view's order, then "What is read".
 import { useContext } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { PartsContext } from "../parts/context.js";
@@ -7,10 +7,11 @@ import { PartList } from "../parts/Parts.js";
 import { markOf, toneClasses } from "../parts/tone.js";
 import { panels } from "../read/panels.js";
 import type { ReadPart } from "../read/types.js";
-import type { ViewPlugin } from "../read/view.js";
+import type { ViewPlugin, ViewValue } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Link } from "./navigation.js";
 import { forParts, type Sender } from "./send.js";
+import { StatusBar } from "./StatusBar.js";
 import { Switch } from "./Switch.js";
 
 export const NOTHING = "Nothing to show here.";
@@ -63,11 +64,20 @@ function WhatIsRead({ areas }: { areas: string[] }) {
   );
 }
 
-export function Overview({ plugins, areas, send }: { plugins: ViewPlugin[]; areas: string[]; send: Sender | null }) {
+interface OverviewProps {
+  plugins: ViewPlugin[];
+  areas: string[];
+  /** The status bar's values, or null when the host gives none: there is then no card for them. */
+  values: Record<string, ViewValue> | null;
+  send: Sender | null;
+}
+
+export function Overview({ plugins, areas, values, send }: OverviewProps) {
   return (
     <>
       <header className="lp-page-head"><h1>Overview</h1></header>
       <div className="lp-grid">
+        {values !== null && <StatusBar values={values} />}
         {plugins.map((plugin) => <PluginCard key={plugin.name} plugin={plugin} send={send} />)}
         <WhatIsRead areas={areas} />
       </div>

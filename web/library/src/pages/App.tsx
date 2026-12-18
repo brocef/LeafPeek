@@ -60,7 +60,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot }:
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else {
-    page = <Overview plugins={view.plugins} areas={view.areas} send={send} />;
+    page = <Overview plugins={view.plugins} areas={view.areas} values={view.values} send={send} />;
   }
   return (
     <LookProvider look={look}>

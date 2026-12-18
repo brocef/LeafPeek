@@ -34,6 +34,8 @@ CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
+# What the view's `values` can hold, by the game state's own names.
+STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
 
 
 def _sendable(value: Any, longest: int) -> bool:
@@ -223,10 +225,29 @@ class Host:
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
                 "minimap_right": self._minimap_right(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
+                "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p) for p in self._plugins.all]}
+
+    def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
+        """The status bar's values, each with how many whole seconds ago it was last accepted, or None when it was accepted from the
+        newest picture. One not read since this character's play began is left out. It does not go by `visible`, which says that a
+        value was read, not that it was accepted: an EXP can be read and refused, and a level can be accepted without being read.
+
+        The ages are right only for an input that uses the monotonic clock, as every host's does today. A recording (`Replay`)
+        has a clock of its own, so a host given one would show wrong ages."""
+        # The time first, then the values: if a picture is handled in between, its values are compared with an older time and are
+        # current. In the other order, a value just read would be compared with a newer time and look old.
+        newest = self.engine.state.picture_time
+        values = self.engine.state.snapshot()
+        found = {}
+        for name in STATUS_BAR_VALUES:
+            if (accepted := values.get(name)) is not None:
+                current = newest is not None and accepted.read_at >= newest
+                found[name] = {"value": accepted.value, "age": None if current else max(0, int(now - accepted.read_at))}
+        return found
 
     def _plugin_view(self, plugin: Any) -> dict[str, Any]:
         """One plugin's entry in the view. `started`, `shown` and `settings` come from the same values, so they always agree."""
