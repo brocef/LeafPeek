@@ -52,6 +52,18 @@ DECLARATIONS = [
     "--border: 1px;", "--outline-1: 1px;", "--outline-2: 2px;", "--focus-width: 2px;", "--focus-offset: 2px;",
 ]
 
+# Whole lines of docs/look.md's tables, written out by hand for the same reason: a generator that swaps two columns or takes a
+# value from the wrong row fails here, even after it has been run.
+TABLE_ROWS = [
+    "| body | 12 / 16 | 14 / 1.45 | 400 | 0 | system | rows, cells |",
+    "| mono | 11.5 / 15 | 13 / 1.45 | 400 | 0 | mono | old rows, raw identifiers |",
+    "| display | none (web only) | 30 / 1.1 | 700 | −0.02em | system | a page's main heading |",
+    "| `good` | `#3E6A47`, `#ECE7D8` text | `#5EA56A`, `#17211E` text | `#7FD68A`, `#17211E` text |",
+    "| `bad` | `#FF7A66` | ✕ or ▲ for a price | `#FF7A66` | canopy (`#17211E`) | failed; a bad deal; a problem |",
+    "| chip | 5 / 1 | `--leaf-chip` | chips |",
+    "| hit-target | 20 | none | the smallest thing to click on the overlay, whatever the text size |",
+]
+
 
 def _luminance(hex_colour: str) -> float:
     channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
@@ -81,6 +93,11 @@ def test_the_tables_hold_every_kind_of_value():
     tables = build.tables_text(DATA)
     for found in ("#C56F61", "0.55", "−0.015em", "11.5 / 15", "10 / 2", "9 / 1", "32", "Segoe UI", "Consolas", "▲", "0.4"):
         assert found in tables, found
+
+
+@pytest.mark.parametrize("row", TABLE_ROWS)
+def test_the_tables_hold_rows_written_by_hand(row):
+    assert (REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8").splitlines().count(row) == 1
 
 
 def test_a_changed_colour_without_the_command_is_caught():
@@ -121,6 +138,40 @@ def test_the_command_says_when_there_is_no_document(tmp_path, monkeypatch, capsy
     assert not (tmp_path / "none").exists()
 
 
+@pytest.mark.parametrize("help_only", [False, True], ids=["with places", "with --help"])
+@pytest.mark.parametrize("held", [(), ("pyproject.toml",), ("docs/look.md",)], ids=["neither", "only pyproject.toml", "only docs/look.md"])
+def test_the_command_refuses_outside_a_source_tree(held, help_only, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
+    installed, out = tmp_path / "installed", tmp_path / "out"
+    (installed / "docs").mkdir(parents=True)
+    (out / "library").mkdir(parents=True)
+    for name in held:
+        (installed / name).write_text("", encoding="utf-8")
+    monkeypatch.setattr(build, "TREE", installed)
+    before = sorted(tmp_path.rglob("*"))
+    with pytest.raises(SystemExit) as stopped:
+        build.main(["--help"] if help_only else ["--css", str(out / "look.css"), "--mark", str(out / "mark.svg"), "--docs", str(out / "look.md"),
+                                                 "--library", str(out / "library" / "look")])
+    assert stopped.value.code == 2
+    written, refused = capsys.readouterr()
+    assert not written
+    assert "runs only in a copy of the LeafPeek repository" in refused and str(installed) in refused
+    assert sorted(tmp_path.rglob("*")) == before
+
+
+def test_the_worktree_check_comes_before_the_source_tree_check(tmp_path, monkeypatch, capsys):
+    """An installed copy started inside a copy of the repository: the first check's message gives the command that works there."""
+    (tmp_path / "repository" / "leafpeek").mkdir(parents=True)
+    (tmp_path / "repository" / "leafpeek" / "__init__.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path / "repository")
+    monkeypatch.setattr(build, "TREE", tmp_path / "installed")
+    with pytest.raises(SystemExit) as stopped:
+        build.main(["--no-such-option"])
+    assert stopped.value.code == 1
+    refused = capsys.readouterr().err
+    assert "To run that copy's own code" in refused and "runs only in a copy" not in refused
+
+
 def test_each_generated_file_says_it_is_generated():
     for name in ("look.css", "mark.svg"):
         head = (FOLDER / name).read_text(encoding="utf-8").splitlines()[0]
@@ -148,12 +199,18 @@ def test_the_css_is_one_root_block():
 
 # Spec test 8: the mark
 
-def test_the_mark_is_svg_in_look_colours():
-    text = (FOLDER / "mark.svg").read_text(encoding="utf-8")
-    root = ElementTree.fromstring(text)
-    assert root.tag == "{http://www.w3.org/2000/svg}svg"
-    used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", text))
-    assert used and used <= set(COLOURS.values()) | {colour for colour, *_ in TONES.values()}
+def test_the_mark_has_each_colour_in_its_place():
+    """The colours are the icon's (docs/brand/leafpeek-icon.svg), written by hand, so that two of them changing places fails: a
+    dark leaf with a green outline, and a light eye with a dark middle and a blue light in it."""
+    svg = "{http://www.w3.org/2000/svg}"
+    root = ElementTree.fromstring((FOLDER / "mark.svg").read_text(encoding="utf-8"))
+    assert root.tag == f"{svg}svg"
+    shapes = [(shape.tag.removeprefix(svg), shape.get("r"), shape.get("fill"), shape.get("stroke"))
+              for shape in root.iter() if shape.tag not in (f"{svg}svg", f"{svg}title")]
+    assert shapes == [("path", None, "#17211E", "#7FD68A"),  # the leaf: canopy, with good's green round it
+                      ("circle", "7.5", "#ECE7D8", None),  # the eye: vellum
+                      ("circle", "4.75", "#17211E", None),  # its middle: canopy
+                      ("circle", "2", "#9FB7FF", None)]  # the light in it: lantern
 
 
 # Spec tests 2 and 3: complete, and the approved values
@@ -261,6 +318,132 @@ def test_a_missing_step_is_refused(tmp_path):
     path = _broken(tmp_path, lambda data: data["steps"].pop("chip"))
     with pytest.raises(ValueError, match="chip"):
         look.load(path)
+
+
+REMOVED = object()  # in BROKEN: the key is taken out
+CHIP = {"fill": "good", "text": "canopy"}
+
+# A broken look.json each: its name, what is set where (a dotted path from the top), and what the message must name.
+BROKEN = [
+    # Values of the wrong type, and keys that are missing
+    ("tone-loop", {"themes.dark.tones.warning.colour": "unknown", "themes.dark.tones.unknown.colour": "warning"},
+     ["themes.dark.tones.", "warning", "unknown"]),
+    ("tone-of-itself", {"themes.dark.tones.good.colour": "good"}, ["themes.dark.tones.good.colour", "good → good"]),
+    ("opacity-text", {"themes.dark.with_opacity.glass.opacity": "0.9"},
+     ['themes.dark.with_opacity.glass.opacity is "0.9", not a number']),
+    ("opacity-above-1", {"themes.dark.with_opacity.glass.opacity": 1.5}, ["themes.dark.with_opacity.glass.opacity"]),
+    ("opacity-no-use", {"themes.dark.with_opacity.glass.use": REMOVED}, ["themes.dark.with_opacity.glass.use"]),
+    ("border-no-value", {"sizes.border.value": REMOVED}, ["sizes.border.value"]),
+    ("border-no-css", {"sizes.border.css": REMOVED}, ["sizes.border.css"]),
+    ("border-below-0", {"sizes.border.value": -1}, ["sizes.border.value"]),
+    ("dimmed-no-value", {"opacities.dimmed.value": REMOVED}, ["opacities.dimmed.value"]),
+    ("dimmed-above-1", {"opacities.dimmed.value": 40}, ["opacities.dimmed.value"]),
+    ("size-px", {"steps.body.web.size": "12px"}, ["steps.body.web.size"]),
+    ("tracking-em", {"steps.body.web.tracking": "0.1em"}, ["steps.body.web.tracking"]),
+    ("size-as-text", {"steps.body.web.size": "12"}, ["steps.body.web.size"]),
+    ("size-nan", {"steps.body.web.size": float("nan")}, ["steps.body.web.size"]),
+    ("size-past-any-float", {"steps.body.web.size": 10 ** 400}, ["steps.body.web.size"]),
+    ("size-0", {"steps.body.overlay.size": 0}, ["steps.body.overlay.size"]),
+    ("overlay-a-list", {"steps.body.overlay": []}, ["steps.body.overlay"]),
+    ("weight-bold", {"steps.body.weight": "bold"}, ["steps.body.weight"]),
+    ("weight-0", {"steps.body.weight": 0}, ["steps.body.weight"]),
+    ("weight-true", {"steps.body.weight": True}, ["steps.body.weight"]),
+    ("step-face-a-list", {"steps.body.face": ["system"]}, ["steps.body.face"]),
+    ("corner-text", {"corners.chip.large": "5"}, ["corners.chip.large"]),
+    ("strength-3", {"themes.dark.strengths.good.3": CHIP}, ["themes.dark.strengths.good.3"]),
+    ("strength-x", {"themes.dark.strengths.good.x": CHIP}, ["themes.dark.strengths.good.x"]),
+    ("strength-of-warning", {"themes.dark.strengths.warning": {"1": CHIP, "2": CHIP}}, ["themes.dark.strengths.warning"]),
+    ("colour-no-use", {"themes.dark.colours.bark.use": REMOVED}, ["themes.dark.colours.bark.use"]),
+    ("colour-use-bar", {"themes.dark.colours.bark.use": "borders | dividers"}, ["themes.dark.colours.bark.use"]),
+    ("colour-use-two-lines", {"themes.dark.colours.bark.use": "borders\ndividers"}, ["themes.dark.colours.bark.use"]),
+    ("step-no-use", {"steps.body.use": REMOVED}, ["steps.body.use"]),
+    ("mark-number", {"themes.dark.tones.good.mark": 1}, ["themes.dark.tones.good.mark"]),
+    ("shows-age-text", {"themes.dark.tones.remembered.shows_age": "no"}, ["themes.dark.tones.remembered.shows_age"]),
+    ("with-opacity-a-list", {"themes.dark.with_opacity": []}, ["themes.dark.with_opacity"]),
+    ("spacing-true", {"spacing.2": True}, ["spacing.2"]),
+    ("spacing-0", {"spacing.2": 0}, ["spacing.2"]),
+    ("face-web-number", {"faces.mono.web": 1}, ["faces.mono.web"]),
+    # CSS names that are given twice, or are not names
+    ("opacity-named-canopy", {"themes.dark.with_opacity.canopy": {"colour": "vellum", "opacity": 0.5, "use": "x"}},
+     ["--canopy", "themes.dark.colours.canopy", "themes.dark.with_opacity.canopy"]),
+    ("corner-css-canopy", {"corners.chip.css": "canopy"}, ["--canopy", "themes.dark.colours.canopy", "corners.chip.css"]),
+    ("corner-css-space", {"corners.chip.css": "leaf chip"}, ["corners.chip.css"]),
+    ("size-css-empty", {"sizes.border.css": ""}, ["sizes.border.css"]),
+    ("colour-good-chip", {"themes.dark.colours.good-chip": {"hex": "#7FD68A", "use": "x"}},
+     ["--good-chip", "themes.dark.colours.good-chip", "themes.dark.tones.good"]),
+]
+
+
+def _set(data, where: str, value) -> None:
+    *above, last = [int(key) if key.isdigit() and where.startswith("spacing.") else key for key in where.split(".")]
+    for key in above:
+        data = data[key]
+    if value is REMOVED:
+        del data[last]
+    else:
+        data[last] = value
+
+
+@pytest.mark.parametrize("changes, named", [case[1:] for case in BROKEN], ids=[case[0] for case in BROKEN])
+def test_a_broken_file_is_refused_by_key(changes, named, tmp_path):
+    """Refused by `check`, through `load`, and only with ValueError: anything else is an error that names no key."""
+    path = _broken(tmp_path, lambda data: [_set(data, where, value) for where, value in changes.items()])
+    with pytest.raises(ValueError) as refused:
+        look.load(path)
+    message = str(refused.value)
+    assert message.startswith("look.json: ")
+    for text in named:
+        assert text in message, message
+
+
+def test_a_key_the_look_does_not_know_is_allowed(tmp_path):
+    path = _broken(tmp_path, lambda data: [_set(data, where, 1) for where in ("later", "steps.body.later", "themes.dark.tones.good.later")])
+    assert look.load(path)["later"] == 1
+
+
+def _canopy_twice() -> str:
+    """look.json's text with a second canopy after the first."""
+    whole = (FOLDER / "look.json").read_text(encoding="utf-8")
+    first = '"canopy": {"hex": "#17211E", "use": "the surface"},'
+    assert whole.count(first) == 1
+    return whole.replace(first, first + ' "canopy": {"hex": "#FFFFFF", "use": "the surface"},')
+
+
+def test_a_key_written_twice_is_refused_by_load(tmp_path):
+    path = tmp_path / "look.json"
+    path.write_text(_canopy_twice(), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"^look\.json: themes\.dark\.colours\.canopy is written twice$"):
+        look.load(path)
+
+
+def test_a_key_written_twice_is_refused_by_the_command(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
+    source, out = tmp_path / "source", tmp_path / "out"
+    source.mkdir()
+    out.mkdir()
+    (source / "look.json").write_text(_canopy_twice(), encoding="utf-8")
+    monkeypatch.setattr(build, "FOLDER", source)
+    with pytest.raises(ValueError, match=r"^look\.json: themes\.dark\.colours\.canopy is written twice$"):
+        build.main(["--css", str(out / "look.css"), "--mark", str(out / "mark.svg"), "--docs", str(out / "look.md"),
+                    "--library", str(out / "library" / "look")])
+    assert not list(out.iterdir())
+
+
+@pytest.mark.parametrize("content, path", [
+    ('{"a": 1, "a": 1}', "a"),
+    ('{"a": [0, {"b": 1, "b": 2}]}', "a.1.b"),
+    ('{"a": {"b": 1, "b": 2}, "a": {}}', "a"),  # the object with the inner one is itself dropped
+], ids=["at the top", "in a list", "in a value that is replaced"])
+def test_a_key_written_twice_is_named_by_its_path(content, path):
+    with pytest.raises(ValueError, match=rf"^look\.json: {re.escape(path)} is written twice$"):
+        look.parse(content)
+
+
+def test_the_css_names_are_those_look_css_declares():
+    declared = re.findall(r"^  --([^:]+): ", (FOLDER / "look.css").read_text(encoding="utf-8"), re.MULTILINE)
+    found = [name for _, declarations in look.css_declarations(DATA) for name, _, _ in declarations]
+    assert found == declared
+    assert len(set(found)) == len(found) > 100
 
 
 # Spec test 4: contrast on canopy

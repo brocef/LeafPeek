@@ -685,6 +685,37 @@ def test_a_failure_after_closing_tells_nothing(monkeypatch):
     assert told == [] and len(threads) == 1
 
 
+def _ended(thread, seconds):
+    thread.join(seconds)
+    return not thread.is_alive()
+
+
+def test_a_refused_reader_tells_it_once_and_asks_no_more(monkeypatch):
+    """The refused-reader item, criteria 2 and 3: asking again with the same address is refused again, so the thread ends; opening
+    the input again asks again. An answer such as 500 is still asked again."""
+    asked, told = [], []  # `asked`: the thread of each question
+
+    def answers(address, after, timeout=None):
+        asked.append(threading.current_thread())
+        first.set()
+        raise browser_share.Answered(500 if len(asked) == 1 else 403)
+
+    monkeypatch.setattr(browser_share, "latest", answers)
+    monkeypatch.setattr(SharedInput, "retry", 0)
+    frames, first = SharedInput(ELSEWHERE, tell=told.append), threading.Event()
+    refused = (f"Reading the share at {ELSEWHERE}: it refused this reader (403). Give --share the number address that browser-share "
+               "printed, not a name. It is not asked again until this program is started again.")
+    try:
+        for times in (1, 2):
+            first.clear()
+            frames.open()
+            assert first.wait(10)
+            assert _ended(asked[-1], 10), "the reader still asks a share that refused it"
+            assert len(asked) == times + 1 and told[1:] == [refused] * times
+    finally:
+        frames.close()
+
+
 # The home-network item: `browser-app --network` (its spec, D3 and D7; criteria 2, 3 and 9).
 
 import argparse

@@ -231,7 +231,13 @@ class Host:
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
                 "declarations": self._declarations(),
-                "plugins": [self._plugin_view(p) for p in self._plugins.all]}
+                "plugins": [self._plugin_view(p) for p in self._plugins.all],
+                "unsaved": self._unsaved()}  # after the values: a change is marked before its value is here, so none looks saved
+
+    def _unsaved(self) -> dict[str, list[str]]:
+        """The settings whose values the host holds but could not write to the owner's file, by owner; owners without any are left out."""
+        return {owner: [name for name in file.by_name if name in unsaved]
+                for owner, file in self._files.items() if (unsaved := file.unsaved)}
 
     def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
         """The status bar's values, each with how many whole seconds ago it was last accepted, or None when it was accepted from the
@@ -347,7 +353,8 @@ class Host:
         if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
             self._seen = (picture, self._scale)
             log.info("the game's picture is %d×%d, at scale %d", picture[0], picture[1], self._scale)
-        self._plugins.step(now, {"time": now, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
+        newest = self.engine.state.picture_time  # before the values, as `_status_bar_values` says
+        self._plugins.step(now, {"time": now, "picture_time": newest, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
                                  "text_size": self._values[CORE]["text_size"]})
 
     def _handle_messages(self) -> None:

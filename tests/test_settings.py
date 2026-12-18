@@ -823,3 +823,45 @@ def test_a_setting_s_declaration_as_a_display_reads_it():
     assert settings.declaration(delay) == {"name": "capture_delay", "type": "integer", "default": 0, "description": delay.description,
                                            "minimum": 0, "maximum": 30, "restart": False}
     assert settings.declaration(settings.core_setting("data_folder"))["minimum"] is None
+
+
+# The values held but not written (`File.unsaved`) --------------------------------------------------------------------
+
+
+def _fails(*_):
+    raise PermissionError("held open by another program")
+
+
+def test_a_failed_write_names_only_the_values_the_file_does_not_hold(tmp_path):
+    file = plugin_file(tmp_path)
+    file.open()
+    assert file.unsaved == frozenset()
+    file._replace = _fails
+    file.set("lookback_days", 4)
+    assert file.unsaved == {"lookback_days"}
+    file.set("lookback_days", 7)  # what the file holds, though this write failed too
+    assert file.unsaved == frozenset()
+    file.set("lookback_days", 4)
+    file._replace = os.replace
+    file.set("lookback_days", 5)
+    assert file.unsaved == frozenset()
+
+
+def test_with_no_file_every_value_is_unsaved_until_the_player_s_own_file_is_taken_in(tmp_path):
+    clock, file = Clock(), plugin_file(tmp_path, replace=_fails)
+    file.open()
+    assert file.unsaved == set(file.values)
+    file.path.write_text("lookback_days: 3\n", encoding="utf-8")
+    for _ in range(3):
+        clock.now += 1
+        file.check(clock())
+    assert file.values["lookback_days"] == 3 and file.unsaved == frozenset()
+
+
+def test_a_damaged_file_that_cannot_be_kept_as_a_copy_leaves_every_value_unsaved(tmp_path, monkeypatch):
+    file = plugin_file(tmp_path)
+    file.open()
+    file.path.write_text("lookback_days: [\n", encoding="utf-8")
+    monkeypatch.setattr("leafpeek.host.settings._move", _fails)
+    _, problems = file.set("lookback_days", 4)
+    assert "it was not written" in problems[0] and file.unsaved == set(file.values)

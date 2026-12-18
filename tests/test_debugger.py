@@ -683,3 +683,55 @@ def test_nothing_remembered_is_drawn_as_read_now(fresh):
         numbers = [r.parts[0].split(".")[0] for r in drawing if isinstance(r, Row) and r.parts[0][:4].strip().rstrip(".").isdigit()]
         assert len(numbers) == len(set(numbers)), case
     assert not [d for d in drawn(everything())["shapes"] + drawn(everything())["panel"] if d.get("colour") == main.REMEMBERED]
+
+
+# The item "the label of a value that was read but not accepted": current only when accepted from the newest picture.
+
+
+def test_a_label_is_current_only_when_its_value_was_accepted_from_the_newest_picture():
+    """Criteria 1 and 2: an EXP read in the newest picture but refused is an old value, though it is `visible`; a level worked out from
+    the EXP is accepted from that picture without being `visible`."""
+    areas = {"exp_text": Area(451, 93, 106, 12, "", 1), "level_badge": Area(20, 93, 40, 12, "", 1)}
+    values = {"exp": Value(900, 1.0, True), "exp_percent": Value(99.5, 1.0, True), "level": Value(42, 3.0, False)}
+    drawn_at = State(3.1, values, areas, picture_time=3.0)
+    assert {t.text: t.colour for t in boxes(drawn_at) if isinstance(t, Text)} == {"900 99.5%, 2 s ago": main.REMEMBERED, "42": main.GREEN}
+
+
+def test_a_label_of_two_values_is_current_only_when_both_are():
+    areas = {"hp_text": Area(224, 93, 90, 12, "", 1)}
+    values = {"hp": Value(13, 3.0, True), "hp_max": Value(20, 1.0, True)}
+    assert [(t.text, t.colour) for t in boxes(State(3.0, values, areas, picture_time=3.0)) if isinstance(t, Text)] == [("13/20, 2 s ago", main.REMEMBERED)]
+
+
+def test_the_newest_picture_s_time_reaches_a_plugin(tmp_path, monkeypatch):
+    """Criterion 3: the host sends the engine's time of the newest picture, read before the values, so that a picture handled in between
+    makes no new value look old; a host from before this sends none."""
+    from types import MappingProxyType
+
+    from leafpeek.engine.state import Accepted
+    from leafpeek.plugin import Plugin
+    host = leafpeek.Host(PushInput(), tmp_path / "player")
+    engine = host.engine.state
+    engine._values, engine.picture_time = MappingProxyType({"hp": Accepted(5, 10.0, True)}), 10.0
+    values = engine.snapshot
+
+    def snapshot():  # the engine handles the picture at 11.1 just before the values are read
+        engine._values, engine.picture_time = MappingProxyType({"hp": Accepted(6, 11.1, True)}), 11.1
+        return values()
+
+    monkeypatch.setattr(engine, "snapshot", snapshot)
+    sent = []
+    monkeypatch.setattr(host._plugins, "step", lambda now, state: sent.append(state))
+    host._step(12.0)
+    assert sent[0]["picture_time"] == 10.0 and sent[0]["values"]["hp"].value == 6
+
+    seen, kit = [], Plugin()
+    kit.draw(lambda state: seen.append(state.picture_time) or [])
+    message = {"type": "state", "time": 12.0, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0}
+    kit._out = open(tmp_path / "out", "w", encoding="utf-8")
+    try:
+        kit.receive({**message, "picture_time": 10.0})
+        kit.receive(message)
+    finally:
+        kit._out.close()
+    assert seen == [10.0, None]

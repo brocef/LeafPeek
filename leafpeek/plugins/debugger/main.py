@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
 from leafpeek.helpers import covered
-from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, same_name
+from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, Value, same_name
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 # What is shown from the Debugger's memory of earlier pictures, never read in this one: a colour used for nothing else (not
@@ -262,10 +262,17 @@ def _all_remembered(drawn: Iterable[Box | Text | Row], age: str) -> Iterator[Box
             yield replace(item, colour=REMEMBERED)
 
 
+def _current(state: State, value: Value) -> bool:
+    """Whether a value was accepted from the newest picture, the rule the web pages use too (design 7.3). `visible` says only that it
+    was read: an EXP can be read and refused, and a level accepted without being read. It is what is left without `picture_time`:
+    when no picture arrives, where nothing is visible, or with an older host."""
+    return value.visible if state.picture_time is None else value.read_at >= state.picture_time
+
+
 def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Box | Text]:
     """A box around each area that is read, and what was read there; only the areas whose setting is in `shown`. A label is the
-    game state's accepted value (design 7.3): when its area is not read now, or a value it uses was not read in the last picture
-    (during an identity check), it is drawn in `REMEMBERED` with its age, and the reason when there is one; the box keeps its
+    game state's accepted value (design 7.3): when its area is not read now, or a value it uses was not accepted from the newest picture
+    (an EXP that was read but refused, or any value during an identity check), it is drawn in `REMEMBERED` with its age, and the reason when there is one; the box keeps its
     colour, which says whether the area was read now."""
     values = {name: v.value for name, v in state.values.items()}
     for name, area in state.areas.items():
@@ -284,7 +291,7 @@ def boxes(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Itera
             else:
                 yield Text(area.x, above, area.reason, RED, size)
         elif known:
-            if all(state.values[n].visible for n in names):
+            if all(_current(state, state.values[n]) for n in names):
                 yield Text(area.x, above, str(label(values)), GREEN, size)
             else:
                 yield Text(area.x, above, f"{label(values)}, {age}", REMEMBERED, size)
