@@ -32,7 +32,7 @@ It holds two functions:
     PYTHONPATH=<working tree> <sys.executable> -P -m leafpeek <the same command and arguments>
   ```
 
-  The command line is joined with `shlex.join` on Mac and Linux and `subprocess.list2cmdline` on Windows, so it can be
+  The command line is joined with `shlex.join` on Mac and Linux and quoted for PowerShell on Windows, so it can be
   copied as it is.
 
 ### Where the four `leafpeek` commands call it
@@ -148,8 +148,8 @@ Every entry was checked against this change:
   worktree's top folder; the main program refuses there.
 - **README.md [Public-CLI-API]: does not fire in a way README shows.** Its "Commands" table (line 291) and line 296-297 say
   what the commands are for, which is unchanged; the refusal only happens in a second copy of the source. Left as it is.
-- **docs/design.md [Design-Decision]: does not fire**, as the spec says: what `tables update` does (line 1366) is
-  unchanged, and the guard is development tooling, not part of the design.
+- **docs/design.md**: section 5 names the platform layer's new function, `command_line` (changed at implement). What `tables
+  update` does is unchanged, and the guard is development tooling, not part of the design.
 - **docs/compatibility.md [Compatibility]: does not fire**: no system, picture source, window size or reader changes.
 - **Release notes [User-Visible]: does not fire**: only developers working in a second copy of the source see it.
 - **README [Public-API], [Public-Engine-API], examples/, docs/plugins.md, docs/displays.md, docs/recordings.md,

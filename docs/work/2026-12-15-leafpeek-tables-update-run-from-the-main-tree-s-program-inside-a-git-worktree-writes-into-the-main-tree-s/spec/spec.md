@@ -145,7 +145,10 @@ command goes on as today. Otherwise it stops with exit status 1, writes nothing,
 - names the folder whose files the program would have changed, and the working tree;
 - gives the command to run instead, in the same folder, exactly: `PYTHONPATH=<working tree> <the Python running now> -P -m
   leafpeek <the same command and arguments>` (for `look.build`, `-m leafpeek.look.build <arguments>`). On Windows it is the same
-  in PowerShell's form.
+  in PowerShell's form, which puts back the `PYTHONPATH` the window had.
+
+In a working folder that has been deleted, every command and both scripts stop with exit status 1 and a one-line message that
+says so. There is no copy to name, and no command to give.
 
 **Changed on 2026-12-18.** The command first began with `cd <working tree>`, which made a relative path given from a subfolder
 name another place. Keeping the folder and every word holds for `--from x`, `--from=x` and the recordings and folders
@@ -170,7 +173,8 @@ The check is one shared function, so the commands cannot drift apart; where it l
 - **docs/game-data.md**, "Bringing the tables up to date" (line 94-98): one sentence on running it from a worktree.
 - **docs/items.md**, where it says how to run `learn_pictures.py`: that it refuses in a worktree.
 - `docs/compatibility.md` is not touched: nothing about systems, picture sources, window sizes or readers changes.
-- `docs/design.md` is not touched: it describes what `tables update` does (line 1366), which does not change.
+- **docs/design.md**, section 5: one line naming the platform layer's new function, `command_line`. What it says about `tables
+  update` does not change.
 
 ## Acceptance criteria
 

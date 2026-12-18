@@ -89,18 +89,30 @@ def test_the_same_tree_through_a_link_is_allowed(tmp_path, monkeypatch):
 def test_a_command_line_is_quoted_as_each_system_reads_it():
     words = ["python", "a folder", "it's"]
     assert command_line(words, "Darwin") == command_line(words, "Linux") == """python 'a folder' 'it'"'"'s'"""
-    assert command_line(words, "Windows") == """python "a folder" it's"""
+    assert command_line(words, "Windows") == "& python 'a folder' 'it''s'"
+
+
+@pytest.mark.parametrize("word, written", [
+    ("--dry-run", "--dry-run"), ("-P", "-P"), ("leafpeek", "leafpeek"),  # plain words stay as they are
+    ("$x y", "'$x y'"), ("$(x)", "'$(x)'"), ("`n", "'`n'"), ("a;b", "'a;b'"), ("@x", "'@x'"), ("", "''"),
+    ("-a.b", "'-a.b'"), ("--%", "'--%'"),  # PowerShell would split the first in two, and stop reading at the second
+    ("it\u2019s", "'it\u2019\u2019s'"),  # it reads a curly apostrophe as a straight one
+])
+def test_powershell_is_given_each_word_as_it_was_typed(word, written):
+    assert command_line(["python", word], "Windows") == f"& python {written}"
 
 
 def test_a_command_line_can_set_a_variable_for_that_command_alone():
     words = ["python", "a folder"]
     assert command_line(words, "Darwin", PYTHONPATH="/my copy") == "PYTHONPATH='/my copy' python 'a folder'"
     assert command_line(words, "Windows", PYTHONPATH="C:/it's") == (
-        "$env:PYTHONPATH = 'C:/it''s'; & python \"a folder\"; $env:PYTHONPATH = $null")
+        "$old_PYTHONPATH = $env:PYTHONPATH; try { $env:PYTHONPATH = 'C:/it''s'; & python 'a folder' } "
+        "finally { $env:PYTHONPATH = $old_PYTHONPATH }")
 
 
 @pytest.mark.parametrize("words", [["tables", "update", "--from", "../a folder"], ["tables", "update", "--from=../a folder"],
-                                   ["description-font", "../samples", "a-recording:1-2"]], ids=" ".join)
+                                   ["description-font", "../samples", "a-recording:1-2"],
+                                   ["description-font", "it's $HOME", "$HOME", "-a.b"]], ids=" ".join)
 @pytest.mark.parametrize("below", [".", "docs", "leafpeek"])
 def test_the_command_it_suggests_runs_the_other_copys_code_on_what_was_typed(words, below, other, monkeypatch):
     """Word for word and in the same folder, so that a path given from that folder still names the same place."""
@@ -148,6 +160,7 @@ def test_a_script_refuses_with_another_copys_code_and_its_suggestion_works(name,
     ran = _start(name, whole_copy, TREE, whole_copy.parent)  # a working folder in no copy: only the script's own tree counts
     assert ran.returncode == 1 and not ran.stdout, ran.stderr
     assert ran.stderr.startswith(f"{name}: ")
+    assert "the script belongs to" in ran.stderr and "refuses with every option" in ran.stderr and "writes" not in ran.stderr
     _check_message(ran.stderr, whole_copy, [str(whole_copy / "tools" / f"{name}.py"), *SCRIPTS[name]])
     assert _contents(*written) == before
     suggested = _run_line(ran.stderr.splitlines()[-1].strip(), whole_copy.parent)
@@ -232,3 +245,43 @@ def test_the_look_build_refuses_in_another_copy(argv, typed, other, monkeypatch,
     assert err.startswith("look.build: ") and not out
     _check_message(err, other, ["-m", "leafpeek.look.build", *argv])
     assert _contents(*written) == before
+
+
+@pytest.fixture
+def deleted(tmp_path, monkeypatch) -> None:
+    """Makes a folder that has been deleted the working folder."""
+    folder = tmp_path / "deleted"
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    try:
+        folder.rmdir()
+    except OSError as error:  # Windows keeps a folder a program is working in
+        pytest.skip(f"this system cannot delete the working folder: {error}")
+
+
+def _check_deleted(message: str, opening: str) -> None:
+    assert message.startswith(f"{opening}: nothing was changed: ") and "no longer exists" in message
+    assert len(message.splitlines()) == 1
+
+
+@pytest.mark.parametrize("argv", COMMANDS, ids=" ".join)
+def test_a_command_says_when_its_folder_was_deleted(argv, deleted, monkeypatch, capsys):
+    monkeypatch.setattr(tables, "_download", _never)
+    monkeypatch.setattr(tables, "write", _never)
+    assert cli.main(argv) == 1
+    _check_deleted("".join(capsys.readouterr()), "not updated" if argv[0] == "tables" else argv[0])
+
+
+def test_the_look_build_says_when_its_folder_was_deleted(deleted, monkeypatch, capsys):
+    monkeypatch.setattr(build, "_write", _never)
+    with pytest.raises(SystemExit) as stopped:
+        build.main([])
+    assert stopped.value.code == 1
+    _check_deleted(capsys.readouterr().err, "look.build")
+
+
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_a_script_says_when_its_folder_was_deleted(name, deleted):
+    with pytest.raises(SystemExit) as stopped:  # a text as the code is printed to standard error, with exit status 1
+        own_tree.refuse_script(str(TREE / "tools" / f"{name}.py"), [])
+    _check_deleted(stopped.value.code, name)
