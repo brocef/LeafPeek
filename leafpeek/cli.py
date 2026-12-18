@@ -12,6 +12,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 import leafpeek
+from leafpeek import own_tree
 
 # name, one-line help, function adding the subcommand's arguments, function running it (returns an exit code)
 Command = tuple[str, str, Callable[[argparse.ArgumentParser], None], Callable[[argparse.Namespace], int]]
@@ -41,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# The commands that write into the running program's own files: each is refused in another copy of LeafPeek (leafpeek/own_tree.py).
+WRITES_OWN_TREE = ("tables", "build-templates", "minimap-font", "description-font")
+
 UNLIMITED = ("host-process",)  # runs on a server, not beside the game: left alone (the plugins-on-Windows item)
 
 
@@ -60,7 +64,8 @@ def limit_threads(argv: Sequence[str]) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    limit_threads(sys.argv[1:] if argv is None else argv)  # first: before anything imports NumPy
+    words = sys.argv[1:] if argv is None else argv
+    limit_threads(words)  # first: before anything imports NumPy
     from leafpeek import platform
 
     platform.prepare_process()  # first, before any window is made (on Windows: physical pixels; elsewhere nothing)
@@ -76,4 +81,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "run", None):
         parser.print_help()
         return 0
+    if args.command in WRITES_OWN_TREE and (refusal := own_tree.refusal(["-m", "leafpeek", *words])):
+        if args.command == "tables":  # says why it did not update the way its other failures do (leafpeek/tools/tables.py)
+            print(f"not updated: {refusal}")
+        else:
+            print(f"{args.command}: {refusal}", file=sys.stderr)
+        return 1
     return args.run(args)

@@ -5,7 +5,9 @@ from __future__ import annotations
 import functools
 import os
 import platform as _platform
-from collections.abc import Callable
+import re
+import shlex
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from leafpeek.platform.base import Canvas, FrameSource, Opener, Permissions, Processes, StopRequests, WindowFinder
@@ -130,6 +132,31 @@ def system_details(system: str | None = None) -> str:
     if (system or _platform.system()) == "Darwin":
         return f"macOS {_platform.mac_ver()[0]} ({_platform.machine()})"
     return f"{_platform.platform(terse=True)} ({_platform.machine()})"
+
+
+def command_line(words: Sequence[str], system: str | None = None, **variables: str) -> str:
+    """These words as one line a person can copy into this system's terminal (PowerShell on Windows), quoted as it reads them.
+    `variables` are environment variables the line sets for that command alone. `system` is what `platform.system()` says; a test
+    gives it.
+
+    Not handled: Windows PowerShell 5.1 gives a program a wrong word, however it is quoted, when the word holds a double quote,
+    or holds a space and ends in a backslash; and it leaves out an empty word."""
+    if (system or _platform.system()) != "Windows":
+        return " ".join([*(f"{name}={shlex.quote(value)}" for name, value in variables.items()), shlex.join(words)])
+
+    def quoted(text: str) -> str:  # nothing is expanded between single quotes; PowerShell takes the curly ones for them too
+        return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", text) + "'"
+
+    # A plain word stays as it is. "&" runs a program whose path is quoted.
+    line = " ".join(["&", *(word if re.fullmatch("-{0,2}[A-Za-z][A-Za-z0-9_-]*", word) else quoted(word) for word in words)])
+    if not variables:
+        return line
+    # PowerShell sets a variable for the whole window, so the line puts back what was there ($null, when there was none, takes it
+    # away), also when the command is stopped with Ctrl+C.
+    kept = "".join(f"$old_{name} = $env:{name}; " for name in variables)
+    given = "".join(f"$env:{name} = {quoted(value)}; " for name, value in variables.items())
+    back = "; ".join(f"$env:{name} = $old_{name}" for name in variables)
+    return f"{kept}try {{ {given}{line} }} finally {{ {back} }}"
 
 
 def reuse_closing_ports(system: str | None = None) -> bool:
