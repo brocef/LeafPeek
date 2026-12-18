@@ -100,6 +100,10 @@ After a game patch, once OSMS has updated its files:
 .venv/bin/leafpeek tables update
 ```
 
+From a Git worktree, run `<main tree>/.venv/bin/python -m leafpeek tables update` in the worktree's top folder instead; the main
+tree's `leafpeek` program refuses there, since it would change the main tree's tables (CONTRIBUTING.md, "Commands that rewrite
+LeafPeek's own files").
+
 It downloads OSMS's `meta.json`, `items.json`, `cash_shop.json` and `maps.json`, refuses any file whose sha256 or
 record count differs from `meta.json` or that lacks a field the tables use, rewrites the three tables, and prints the IDs
 added and removed and the names and other fields changed. It also refuses, naming the record and writing no table, any

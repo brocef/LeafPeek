@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: Rewrite LeafPeek's own files only in the copy I am working in
+Status: Supported
+Subject:
+- leafpeek.taxonomy/fixed-game-table
+- leafpeek.taxonomy/template
+- leafpeek.taxonomy/look

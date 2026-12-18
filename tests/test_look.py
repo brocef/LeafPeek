@@ -90,7 +90,8 @@ def test_a_changed_colour_without_the_command_is_caught():
     assert build.tables_text(changed) not in (REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8")
 
 
-def test_the_command_writes_the_same_bytes_twice(tmp_path):
+def test_the_command_writes_the_same_bytes_twice(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
     document = tmp_path / "look.md"
     document.write_text((REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8"), encoding="utf-8")
     (tmp_path / "library").mkdir()
@@ -109,7 +110,8 @@ def test_the_command_writes_the_same_bytes_twice(tmp_path):
         assert first[f"library/look/{name}"] == (library / name).read_bytes() == (FOLDER / name).read_bytes()
 
 
-def test_the_command_says_when_there_is_no_document(tmp_path, capsys):
+def test_the_command_says_when_there_is_no_document(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
     build.main(["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(tmp_path / "none.md"),
                 "--library", str(tmp_path / "none" / "look")])
     out = capsys.readouterr().out

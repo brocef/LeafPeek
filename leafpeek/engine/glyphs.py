@@ -25,7 +25,8 @@ TEMPLATES = Path(__file__).parent.parent / "builtin" / "templates"
 # TEMPLATES / <set> / <name>.json, an overlay of only the letters that differ there:
 #     {"letters": {letter: entry, ...}, "left_out": [letter, ...]}
 # Its letters replace the shared file's, and the left-out ones are removed, so a later correction to the shared file reaches
-# every set. An entry may carry "predicted": true, for spacing taken from Windows' own drawing until a picture measures it.
+# every set. An entry may carry "predicted": true, for spacing no picture measured yet: taken from Windows' own drawing, or
+# chosen by `leafpeek description-font` for want of a gap. Reading never looks at it.
 # A file whose letters sit under a "letters" key (the minimap title) is overlaid there, and the overlay's other keys
 # replace the shared file's.
 FONT_SETS = ("crossover", "windows")

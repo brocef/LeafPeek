@@ -11,6 +11,11 @@ building this; the tests below exercise them only where they refuse, or with eve
 A new module, `leafpeek/own_tree.py`, at the top of the package. It imports only the standard library and `leafpeek`
 itself, so `leafpeek/look/build.py` can use it without importing `leafpeek.tools` or the engine.
 
+**Changed at implement (2026-12-18).** The suggested command no longer starts with `cd`; the spec's "The check" says what it is
+and why. `refusal` also takes the tree a script writes into, and a third function, `refuse_script`, uses that for
+`tools/learn_pictures.py` and `tools/cut_pointer_hand.py`. The quoting is
+`leafpeek.platform.command_line`, since the choice between systems may not sit outside the platform layer.
+
 It holds two functions:
 
 - `working_tree(start: Path) -> Path | None`: the nearest folder among `start` and its parents that holds
@@ -23,12 +28,11 @@ It holds two functions:
 
   ```
   nothing was changed: this program's files are in <running package folder>, but the working folder is in the LeafPeek copy
-  <working tree>. To run that copy's own code, run:
-    cd <working tree>
-    <sys.executable> -m leafpeek <the same command and arguments>
+  <working tree>. To run that copy's own code, run this in the same folder:
+    PYTHONPATH=<working tree> <sys.executable> -P -m leafpeek <the same command and arguments>
   ```
 
-  The second command line is joined with `shlex.join` on Mac and Linux and `subprocess.list2cmdline` on Windows, so it can be
+  The command line is joined with `shlex.join` on Mac and Linux and quoted for PowerShell on Windows, so it can be
   copied as it is.
 
 ### Where the four `leafpeek` commands call it
@@ -78,7 +82,7 @@ standard error and raises `SystemExit(1)`: its exit status is 1, which is the eq
     (`Path(leafpeek.__file__).parent.parent`), (b) `Path(leafpeek.__file__).parent / "tools"`, and (c) `tmp_path`,
     `refusal([...])` is `None`.
   - **Refused case**: chdir to a fake copy in `tmp_path`; the message contains the running package folder, the fake copy's
-    folder, `cd `, `sys.executable` and `-m leafpeek`.
+    folder, `PYTHONPATH`, `sys.executable` and `-m leafpeek`.
   - **Same folder through a link**: a symbolic link in `tmp_path` to the running tree's top folder; chdir into the link;
     `refusal` is `None`. Skipped where the system cannot make the link (Windows without the right).
 
@@ -144,8 +148,8 @@ Every entry was checked against this change:
   worktree's top folder; the main program refuses there.
 - **README.md [Public-CLI-API]: does not fire in a way README shows.** Its "Commands" table (line 291) and line 296-297 say
   what the commands are for, which is unchanged; the refusal only happens in a second copy of the source. Left as it is.
-- **docs/design.md [Design-Decision]: does not fire**, as the spec says: what `tables update` does (line 1366) is
-  unchanged, and the guard is development tooling, not part of the design.
+- **docs/design.md**: section 5 names the platform layer's new function, `command_line` (changed at implement). What `tables
+  update` does is unchanged, and the guard is development tooling, not part of the design.
 - **docs/compatibility.md [Compatibility]: does not fire**: no system, picture source, window size or reader changes.
 - **Release notes [User-Visible]: does not fire**: only developers working in a second copy of the source see it.
 - **README [Public-API], [Public-Engine-API], examples/, docs/plugins.md, docs/displays.md, docs/recordings.md,

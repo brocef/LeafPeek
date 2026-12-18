@@ -67,6 +67,7 @@ COMMAND_KEYWORDS = ("args", "command", "cmd", "program")
 PROCESSES = "leafpeek.platform.processes"
 # What the name table holds for a name assigned a command (`command = ["open", p]`): no module's name starts with it.
 HOLDS_COMMAND = "command:"
+HOLDS_COMMANDS_BY_KEY = "commands by key:"  # a dictionary with a command among its values: `d[k]` may run it
 
 
 def _system_module(top: str) -> bool:
@@ -240,9 +241,21 @@ class _Finder(ast.NodeVisitor):
             made = self.walrus or []
             self.names, self.assigned, self.around_class, self.walrus = saved
         for name, stands_for in made:
-            self._bind_name(name, stands_for)
+            self._may_bind(name, stands_for)
             if self.walrus is not None:  # a comprehension inside another: on out to the scope around both
                 self.walrus.append((name, stands_for))
+
+    def _may_bind(self, name: str, stands_for: str | None) -> None:
+        """A `:=` in a comprehension assigns only if the comprehension runs it, which may never happen (an empty iterable, a
+        generator never consumed), so the name may keep what it stood for or take the new value. A name holds one meaning, so
+        the one more worth reporting is kept: a command, then something known, then the new value."""
+        old = self.names.get(name) if name in self.assigned else None
+        if stands_for is not None and stands_for.startswith((HOLDS_COMMAND, HOLDS_COMMANDS_BY_KEY)):
+            self._bind_name(name, stands_for)
+        elif old is not None and (old.startswith((HOLDS_COMMAND, HOLDS_COMMANDS_BY_KEY)) or stands_for is None):
+            return  # it keeps the command, or what it stood for, which the new unresolved value need not replace
+        else:
+            self._bind_name(name, stands_for)
 
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         for decorator in node.decorator_list:
@@ -380,7 +393,9 @@ class _Finder(ast.NodeVisitor):
         """The program of one system only (a word of COMMANDS) that a command, given to a function that runs one, runs; None
         if it is none of them or cannot be told. Read: text (its first word), an f-string whose first part is text with a
         space in it, a list or tuple (its first item, whole: a program's path; `*x` is read as `x`), `a + b` (`a`), a dictionary (the
-        first of its values that holds such a program), `{...}[k]` (the dictionary written there), and a name this scope assigned one of these to.
+        first of its values that holds such a program), `{...}[k]` (the dictionary written there, or a name this scope assigned
+        one to), `a if c else b` (either), text built with `%` or `.format` (the text's first word), `(c := ...)` (what is
+        assigned), and a name this scope assigned one of these to.
         `whole`: text is a program's whole path, not a command (create_subprocess_exec's first argument)."""
         word = None
         if (text := _text_constant(node)) is not None:
@@ -396,12 +411,24 @@ class _Finder(ast.NodeVisitor):
                 return self._command_word(first.value if isinstance(first, ast.Starred) else first)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             return self._command_word(node.left)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and (text := _text_constant(node.left)) is not None:
+            word = _program(text)  # "open %s" % p
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format" \
+                and (text := _text_constant(node.func.value)) is not None:
+            word = _program(text)  # "open {}".format(p)
+        elif isinstance(node, ast.IfExp):
+            return self._command_word(node.body, whole) or self._command_word(node.orelse, whole)
+        elif isinstance(node, ast.NamedExpr):
+            return self._command_word(node.value, whole)
         elif isinstance(node, ast.Dict):
             return next((word for value in node.values if (word := self._command_word(value)) is not None), None)
         elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Dict):  # not `command[1:]`
             return self._command_word(node.value)
-        elif isinstance(node, ast.Name) and self.names.get(node.id, "").startswith(HOLDS_COMMAND):
-            return self.names[node.id].removeprefix(HOLDS_COMMAND)
+        elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) \
+                and self.names.get(node.value.id, "").startswith(HOLDS_COMMANDS_BY_KEY):  # a dictionary's `d[k]`, not a list's
+            return self.names[node.value.id].removeprefix(HOLDS_COMMANDS_BY_KEY)
+        elif isinstance(node, ast.Name) and self.names.get(node.id, "").startswith((HOLDS_COMMAND, HOLDS_COMMANDS_BY_KEY)):
+            return self.names[node.id].split(":", 1)[1]
         return word if word in COMMANDS else None
 
     def _runs(self, node: ast.Call) -> bool:
@@ -417,7 +444,7 @@ class _Finder(ast.NodeVisitor):
         """What a name assigned from `value` stands for: a name the imports resolve, the module an importer returns, or a
         command of one system (HOLDS_COMMAND and the program)."""
         if (word := self._command_word(value)) is not None:
-            return HOLDS_COMMAND + word
+            return (HOLDS_COMMANDS_BY_KEY if isinstance(value, ast.Dict) else HOLDS_COMMAND) + word
         if (dotted := self._dotted(value)) is not None:
             return dotted
         module = self._imported(value)
@@ -695,6 +722,22 @@ NEW_SITES = {
     # create_subprocess_exec's first argument (or `program=`) is the program's whole path, spaces and all.
     "import subprocess\ncommand = [\"git\"]\n[(command := [\"open\"]) for _ in [0]]\nsubprocess.run(command, timeout=5)\n":
         {"open command": 1},
+    # The conditional-expression item: four more forms at the call, and a `:=` in a comprehension that may never run, which
+    # may assign: the name keeps what it held, and may hold the new value too, so a command either way is found.
+    "import subprocess\nsubprocess.run([\"open\", p] if mac else [\"explorer\", p], timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run([\"git\", p] if mac else [\"explorer\", p], timeout=5)\n": {"explorer command": 1},
+    "import subprocess\nsubprocess.run(\"open %s\" % p, shell=True, timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run(\"open {}\".format(p), shell=True, timeout=5)\n": {"open command": 1},
+    "import subprocess\nsubprocess.run((c := [\"open\", p]), timeout=5)\n": {"open command": 1},
+    "import subprocess\nd = {\"show\": [\"open\", p]}\nsubprocess.run(d[k], timeout=5)\n": {"open command": 1},
+    "import subprocess\ncommand = [\"git\"]\npending = ((command := [\"open\"]) for _ in [0])\nsubprocess.run(command, timeout=5)\n":
+        {"open command": 1},
+    "import subprocess\ncommand = [\"open\"]\npending = ((command := [\"git\"]) for _ in [0])\nsubprocess.run(command, timeout=5)\n":
+        {"open command": 1},
+    "import subprocess\ncommand = [\"open\"]\npending = ((command := [\"git\"]) for _ in [])\nsubprocess.run(command, timeout=5)\n":
+        {"open command": 1},
+    "import subprocess\ncommand = [\"open\"]\n[(command := [\"git\"]) for _ in [0]]\nsubprocess.run(command, timeout=5)\n":
+        {"open command": 1},
     "import subprocess\ndef f():\n    command = [\"git\"]\n    {k: [(command := [\"open\"]) for _ in k] for k in ks}\n"
     "    subprocess.run(command, timeout=5)\n": {"open command": 1},
     "import asyncio\nasyncio.create_subprocess_exec(\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\", \"-c\", s)\n":
@@ -776,8 +819,11 @@ def test_a_program_that_is_not_a_system_command_or_is_not_run_is_not_a_site():
                    "import multiprocessing\nmultiprocessing.get_start_method() == \"spawn\"\n"
                    "multiprocessing.get_start_method() != \"spawn\"\nmultiprocessing.get_start_method()\n"
                    "multiprocessing.get_start_method() in (\"spawn\",)\n",
-                   # Review round 1: a `:=` in a comprehension replaces the name around it; a lambda's `:=` stays in it.
-                   "import subprocess\ncommand = [\"open\"]\n[(command := [\"git\"]) for _ in [0]]\nsubprocess.run(command, timeout=5)\n",
+                   # A lambda's `:=` stays in it. (A comprehension's may assign the name around it: NEW_SITES.)
+                   "import subprocess\nsubprocess.run(\"git %s\" % p, shell=True, timeout=5)\nsubprocess.run(\"git {}\".format(p), timeout=5)\n",
+                   "import subprocess\nsubprocess.run(\"%s open\" % tool, shell=True, timeout=5)\n",
+                   "import subprocess\nd = [\"open\", p]\nsubprocess.run(d[1], timeout=5)\n",  # a list's item, not a dictionary's
+                   "import subprocess\nsubprocess.run((c := [\"git\"]) if a else [\"hg\"], timeout=5)\n",
                    "import subprocess\ncommand = [\"git\"]\n[(lambda: (command := [\"open\"])) for _ in [0]]\n"
                    "subprocess.run(command, timeout=5)\n",
                    # A chained comparison compares each operand only with the next: `a == b in c` is `a == b and b in c`.
