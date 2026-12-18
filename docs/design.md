@@ -514,6 +514,14 @@ window's frames to one engine.
 operating system's capture permission, finds the game window and sends a frame stream. It obeys section 2: it
 accepts only instructions about capture.
 
+**A browser's pace.** The browser share's page sends a whole picture about twice a second, encoded as PNG in a worker. On the
+page's own thread Chrome can wait about a second before it encodes a picture once the page has been behind another window, which
+held the share at about one picture a second; in a worker it does not (work item 2026-12-18 on the browser share's picture rate,
+measured in a separate Chrome on made video). A message in the game stays readable from a browser's pictures for about a second,
+so two pictures a second see each one; one a second missed some. Sending only the message area more often is kept for later, and
+for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
+engine, so a slow engine reads the newest.
+
 **Frames must stay lossless.** The game's lettering is one or two pixels wide, so frames are sent as PNG or
 another lossless format. Each frame entry says its format, and an engine refuses lossy formats (JPEG, video
 streams) for template reading with a `problem` event, rather than reading them badly. A browser's screen sharing
@@ -1214,7 +1222,7 @@ then the count from 1 to 999 whose drawing differs from the line in the fewest p
 fitting itself (a drawn 3 also fits an 8, so fitting alone cannot choose), then exactly one of the category's names, whole or shortened,
 must fit (its ink bright and its shadow there), beginning where letters begin with nothing letter-like in the 8 columns left of it; a shorter name is not read when a longer one that ends with it could be
 there with its beginning hidden. Such a line is marked `drawn`, and `Gains` believes it at once, since it is a whole known name or
-nothing and the share sends about one picture a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
+nothing and the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
 Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
 
 

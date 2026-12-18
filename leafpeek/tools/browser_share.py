@@ -36,7 +36,10 @@ PORT = 8772
 LARGEST = 40_000_000  # bytes of one picture, as for the browser check
 WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
-ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page may tell about a picture; "again": sent again unchanged
+# What the page may tell about a picture. "again": sent again unchanged; "worker": sent from the page's worker; "visible": the page's
+# visibilityState; the times in milliseconds: from the frame before to this one, drawing it, encoding it, and sending the last picture.
+ABOUT = ("browser", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms")
+YES_OR_NO = ("again", "worker")
 SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
 
@@ -135,7 +138,7 @@ class Share:
 
     def put(self, png: bytes, told: dict[str, Any]) -> int:
         """Keeps a picture from the page as the latest; its number."""
-        about = json.dumps({k: told[k] is True if k == "again" else str(told[k])[:200] for k in ABOUT if k in told})
+        about = json.dumps({k: told[k] is True if k in YES_OR_NO else str(told[k])[:200] for k in ABOUT if k in told})
         with self._changed:
             self.arrived += 1
             self._latest = (self.arrived, self._clock(), png, about)
@@ -241,7 +244,7 @@ class SharedInput(FrameInput):
                  tell: Callable[[str], object] | None = None) -> None:
         self.address = address
         self._tell = tell
-        self._frames = PushInput(clock)
+        self._frames = PushInput(clock, most_waiting=1)  # an engine slower than the share reads the newest picture (picture rate, D5)
         self._closed = threading.Event()
         self._from: str | None = None
         self._told_from: tuple[str | None] | None = None  # the system last told, once one has been

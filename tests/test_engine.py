@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
+import numpy as np
 import pytest
 
 import leafpeek
@@ -373,3 +374,27 @@ def test_each_input_tells_the_time_on_its_own_clock(tmp_path):
     replay.next(threading.Event())
     replay.next(threading.Event())
     assert replay.now() == 0.25
+
+
+def _shade(shade):
+    return np.full((20, 30, 3), shade, np.uint8)
+
+
+def test_pictures_handed_over_wait_four_deep_by_default_and_the_oldest_goes():
+    frames = leafpeek.PushInput()
+    for shade in range(1, 7):
+        frames.submit(_shade(shade))
+    stopped = threading.Event()
+    assert [int(frames.next(stopped).pixels[0, 0, 0]) for _ in range(4)] == [3, 4, 5, 6]
+
+
+def test_with_one_waiting_a_newer_picture_replaces_the_one_that_waits():
+    """The picture rate item, D5: an engine slower than the pictures reads the newest, never one that waited."""
+    frames = leafpeek.PushInput(most_waiting=1)
+    stopped = threading.Event()
+    frames.submit(_shade(1))
+    assert int(frames.next(stopped).pixels[0, 0, 0]) == 1
+    for shade in (2, 3, 4):  # arrive while the engine reads picture 1
+        frames.submit(_shade(shade))
+    assert int(frames.next(stopped).pixels[0, 0, 0]) == 4
+    assert frames._waiting.empty()

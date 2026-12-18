@@ -106,6 +106,43 @@ def test_a_picture_from_the_page_is_given_to_readers(share):
     assert json.loads(latest(share, 2)[1]["X-About"]) == {"again": False}
 
 
+def test_the_page_s_timings_are_kept(share):
+    """The picture rate item, D4: how the page sent a picture, for reading the pace from a reader."""
+    told = {"worker": True, "visible": "hidden", "frame_gap_ms": 40, "draw_ms": 3, "png_ms": 110, "send_ms": 21, "other": 1}
+    post(share, PNG, told)
+    assert json.loads(latest(share)[1]["X-About"]) == {"worker": True, "visible": "hidden", "frame_gap_ms": "40", "draw_ms": "3",
+                                                        "png_ms": "110", "send_ms": "21"}
+    post(share, PNG, {"worker": "true"})
+    assert json.loads(latest(share, 1)[1]["X-About"]) == {"worker": False}
+
+
+def test_a_reader_behind_gets_the_newest_picture(share):
+    for shade in range(1, 6):
+        post(share, picture(shade))
+    status, headers, body = latest(share, after=1)
+    assert status == 200 and headers["X-Number"] == "5" and body == picture(5)
+
+
+def test_a_reader_slower_than_the_share_reads_the_newest_picture(share):
+    """The picture rate item, D5: pictures that arrive while the engine reads wait one deep, the newest replacing the older."""
+    frames = SharedInput(share.address)
+    handed = threading.Semaphore(0)
+    submit = frames._frames.submit
+    frames._frames.submit = lambda pixels: (submit(pixels), handed.release())
+    frames.open()
+    try:
+        post(share, picture(1))
+        assert handed.acquire(timeout=10)
+        assert int(within(frames).pixels[0, 0, 0]) == 1
+        for shade in (2, 3, 4):  # the engine is busy with picture 1 meanwhile: it asks for no picture
+            post(share, picture(shade))
+            assert handed.acquire(timeout=10)
+        assert int(within(frames).pixels[0, 0, 0]) == 4
+        assert frames._frames._waiting.empty()
+    finally:
+        frames.close()
+
+
 def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(share):
     post(share, picture(1))
     started = time.monotonic()

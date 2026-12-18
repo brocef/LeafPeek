@@ -215,9 +215,18 @@ leafpeek browser-app                          # LeafPeek and its plugins, readin
 
 The share (port 8772, `--port`) only serves its page and holds the latest picture in memory; it reads nothing, so changing
 LeafPeek never needs it restarted, and the readers can be stopped (Ctrl+C, or SIGTERM; on Windows, Ctrl+Break) and started again at any time. If the
-share itself is started again, its page keeps the game shared and goes on sending. When the game's window does not change, the
-browser sends no new picture, so the page sends the last one again each second; the check's summary says how many of those it
-read. Pictures older than 5 seconds are never given out.
+share itself is started again, its page keeps the game shared and goes on sending. The page sends about two pictures a second
+(`PACE_MS` in the page, the one place that sets it), from a worker, so that the pace holds while the page is behind the game;
+it never starts a picture before the last one was sent, so a slow network or computer lowers the pace on its own. A browser that
+cannot send from a worker sends from the page itself at the same pace. When the game's window does not change, the browser sends
+no new picture, so the page sends the last one again each second; the check's summary says how many of those it read. Pictures
+older than 5 seconds are never given out, and a reader that falls behind is given the newest one: `SharedInput` keeps only one
+picture waiting for the engine, so an engine slower than the share reads the newest.
+
+With each picture the page tells the share how it made it, which readers get in `X-About`: `browser`, `format`, `color_space`,
+`again` (sent again unchanged), `worker` (sent from the page's worker), `visible` (the page's `visibilityState`), and in
+milliseconds `frame_gap_ms` (from the frame before), `draw_ms`, `png_ms` and `send_ms` (sending the picture before).
+`tools/measure_picture_rate.py` reads a running share for a while and prints its pace and these times.
 
 `browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
 writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. It also reads

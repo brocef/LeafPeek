@@ -7,6 +7,7 @@ Gaps: This computer, or with --network the computers the user names on the home 
   (240 pictures, 2026-12-18). No overlay is drawn from a browser's pictures. A browser's
   pictures are read with the letters of the system the share page says the browser
   runs on (with font_set auto); a system other than a Mac or Windows is read with
-  the Mac's letters.
+  the Mac's letters. The page sends about two pictures a second from a worker; a browser
+  that cannot sends from the page at the same pace.
 Subject:
 - leafpeek.taxonomy/frame-streaming
