@@ -97,8 +97,9 @@ compared with an older time and are current. The other order would make a new va
 
 ### Decision 3: a "Status bar" card, first on Overview
 
-The card comes before the plugins' cards, so it is seen at once. It is as wide as they are and uses the existing `Pairs` part,
-so it needs no new style. It always has the same six lines, in this order:
+The card comes before the plugins' cards, so it is seen at once. It is as wide as they are and uses the existing `Pairs` part.
+That part needs one new line of style: without it, a value with a note under it was not at the right edge (seen at implement).
+The card always has the same six lines, in this order:
 
 | Line | Example |
 |---|---|
