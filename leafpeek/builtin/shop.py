@@ -16,7 +16,7 @@ import numpy as np
 
 from leafpeek.frames import pictures
 from leafpeek.builtin import pointer, slots
-from leafpeek.builtin.gain_messages import font, with_capital_i
+from leafpeek.builtin.gain_messages import font, item_name
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import SPACE, TEMPLATES, Font, columns, per_set
@@ -93,10 +93,11 @@ class ShopWindow(PanelDefinition):
 
 @per_set(maxsize=256)
 def _text(ink: bytes, width: int) -> str | None:
-    """The only text with this ink, or None. The rows rarely change, so the last texts are kept."""
+    """The only text with this ink, every capital I as l (the font has no I), or None. The rows rarely change, so the last texts
+    are kept."""
     pixels = np.frombuffer(ink, bool).reshape(-1, width)
     texts = font().texts(pixels[:, int(np.argmax(pixels.any(axis=0))):], limit=2)
-    return with_capital_i(texts[0]) if len(texts) == 1 else None
+    return texts[0] if len(texts) == 1 else None
 
 
 def _ink(area: np.ndarray) -> np.ndarray:
@@ -118,11 +119,20 @@ def _uncovered(area: np.ndarray, ink: np.ndarray) -> bool:
 
 
 def _line(area: np.ndarray) -> str | None:
-    """The text, "" when there is none, or None when something covers it or it cannot be read."""
+    """The text as the font reads it, every capital I as l; "" when there is none, or None when something covers it or it cannot
+    be read."""
     ink = _ink(area)
     if not _uncovered(area, ink) or ink[:, -2:].any():  # a text that reaches the end may go on
         return None
     return _text(ink.tobytes(), ink.shape[1]) if ink.any() else ""
+
+
+def _name_line(area: np.ndarray, among: frozenset[str] | None) -> str | None:
+    """A row's name, as `_line`, with its capital I's decided by the table of items: each l is tried both ways
+    (`gain_messages.item_name`) in the one category of `among` (the chosen tab's on the player's side; any, when None). None when
+    the table has several of the readings; a name it has in none is kept with the word-start rule's guess."""
+    text = _line(area)
+    return item_name(text, next(iter(among)) if among is not None and len(among) == 1 else None) if text else text
 
 
 def _rechargeable(line: np.ndarray) -> bool:
@@ -176,7 +186,7 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         top = FIRST + row * PITCH
         line, below = window[top:top + 11, x:x + WIDTH], window[top + 18:top + 29, x + 15:x + WIDTH]
         recharge = _rechargeable(line)
-        name = _line(line[:, :BUTTON - 1] if recharge else line)
+        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among)
         if name == "":
             break
         price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _line(below)) or "")

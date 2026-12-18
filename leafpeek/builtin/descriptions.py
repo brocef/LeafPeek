@@ -598,7 +598,7 @@ def _window(picture: np.ndarray, area: Any) -> np.ndarray:
 
 def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any], x: int, y: int) -> list[str]:
     """The texts of the shop rows and inventory slots that hold the point (x, y): a row's reading when it was read, otherwise its
-    name line when the line shows itself whole (`player_shop._row_line`, `shop._line`)."""
+    name line when the line shows itself whole (`player_shop._row_line`, `shop._name_line`)."""
     found = []
     if "player_shop" in areas:
         left, top = corner(areas["player_shop"])
@@ -620,14 +620,15 @@ def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
         left, top = corner(areas["shop"])
         value = readings["shop"].value if "shop" in readings else None
         window = _window(picture, areas["shop"])
-        for side, rows in ((shop.STOCK, value.stock if value else ()), (shop.OWN, value.own if value else ())):
+        own_tab = items.in_tab(value.own_tab) if value else None
+        for side, rows, among in ((shop.STOCK, value.stock if value else (), None), (shop.OWN, value.own if value else (), own_tab)):
             a, b = shop.PICTURE[side]
             for row in range(shop.ROWS):
                 if not (a <= x - left < side + shop.WIDTH and b + row * shop.PITCH <= y - top < b + row * shop.PITCH + 36):
                     continue
                 read = rows[row] if row < len(rows) else None
                 line_top = shop.FIRST + row * shop.PITCH
-                found.append(read.name if read is not None else shop._line(window[line_top:line_top + 11, side:side + shop.WIDTH]) or "")
+                found.append(read.name if read is not None else shop._name_line(window[line_top:line_top + 11, side:side + shop.WIDTH], among) or "")
     if "inventory" in areas:
         left, top = corner(areas["inventory"])
         value = readings["inventory"].value if "inventory" in readings else None
