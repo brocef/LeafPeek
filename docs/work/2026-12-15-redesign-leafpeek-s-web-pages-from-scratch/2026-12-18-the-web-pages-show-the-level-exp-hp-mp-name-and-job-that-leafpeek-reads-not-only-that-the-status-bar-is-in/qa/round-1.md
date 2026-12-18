@@ -11,4 +11,5 @@ accept this item by name with six others.
 
 The owner had the Overview open from the PC during play and reported no wrong value. A change of character was not reported.
 
-The whole suite on Windows is running. The item is moved to completed when it has passed.
+The whole suite on Windows, on main 7e58e0f0, which includes this change: 4,684 passed, 310 skipped, 0 failed, exit 0 (the Windows
+agent, 2026-12-18).

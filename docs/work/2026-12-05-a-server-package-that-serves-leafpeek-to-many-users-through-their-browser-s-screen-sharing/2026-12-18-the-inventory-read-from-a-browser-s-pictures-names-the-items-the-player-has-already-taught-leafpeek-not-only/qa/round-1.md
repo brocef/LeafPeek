@@ -11,4 +11,5 @@ accept this item by name with six others.
 
 The owner played with it on the two-computer setup and reported no wrong name.
 
-The whole suite on Windows is running. The item is moved to completed when it has passed.
+The whole suite on Windows, on main 7e58e0f0, which includes this change: 4,684 passed, 310 skipped, 0 failed, exit 0 (the Windows
+agent, 2026-12-18).
