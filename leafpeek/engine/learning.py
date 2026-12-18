@@ -178,7 +178,8 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
         return readings
     value: inventory.Inventory = reading.value
     with extend._reading_as(True, font_set):  # the colours and letters the readers read it with
-        window = _window(interface(pixels, area), corner_of(area))
+        # Only the window's part of the picture is brought to the interface's size: the same pixels as `_window` of the whole, sooner
+        window = interface(pixels[area.y:area.y + area.height, area.x:area.x + area.width], replace(area, down=0, across=0))
         masks: list[np.ndarray | None] = []
 
         def hand() -> np.ndarray | None:

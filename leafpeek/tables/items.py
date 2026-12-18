@@ -267,8 +267,9 @@ def shipped(fingerprint: str) -> bool:
 
 def _off(pictures: np.ndarray, slot: np.ndarray) -> np.ndarray:
     """How many pixels of the part compared are off in this slot, for each picture."""
-    part = pictures[:, FINGERPRINT[0], FINGERPRINT[1]].astype(np.int16)
-    return (np.abs(part - slot[FINGERPRINT].astype(np.int16)).max(axis=-1) > OFF).sum(axis=(1, 2))
+    part, mine = pictures[:, FINGERPRINT[0], FINGERPRINT[1]], slot[FINGERPRINT]
+    differs = np.maximum(part, mine) - np.minimum(part, mine) > OFF  # in bytes, which are never negative here: quicker than wider numbers
+    return (differs[..., 0] | differs[..., 1] | differs[..., 2]).sum(axis=(1, 2))
 
 
 def nearest(slot: np.ndarray, learned: LearnedPictures | None = None) -> tuple[str, np.ndarray] | None:

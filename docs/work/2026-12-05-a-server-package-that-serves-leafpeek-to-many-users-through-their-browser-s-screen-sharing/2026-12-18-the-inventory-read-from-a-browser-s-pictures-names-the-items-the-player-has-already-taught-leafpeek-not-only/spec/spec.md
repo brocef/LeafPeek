@@ -178,6 +178,7 @@ then uses it.
    inventory pass, changed only where they state the new field or words.
 10. With 221 pictures, reading one picture with a full inventory takes at most 30 ms longer than before on the owner's Mac.
     (Comparing 30 slots takes 5 ms today and 11 ms with all 221; finding the hand takes 11 ms.)
+    Built: about 20 ms longer. Comparing 30 slots with all the pictures takes 4 ms, since the comparison was made quicker.
 
 ## Risks
 
