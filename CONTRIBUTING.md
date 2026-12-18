@@ -192,8 +192,8 @@ part to raise:
 
 ### Steps
 
-1. **The number.** Change `__version__` in `leafpeek/__init__.py`, the only place it is written by hand; `pyproject.toml`
-   takes it from there. The web packages (`web/*/package.json`) stay at 0.0.0, as they are not shared on their own.
+1. **The number.** Change `__version__` in `leafpeek/__init__.py`. The program and the built package (`pyproject.toml`) both
+   take it from there. The web packages (`web/*/package.json`) stay at 0.0.0, as they are not shared on their own.
 2. **The release notes.** Gather the waiting notes into `docs/release-notes/v<version>.md`, whose first line is
    `# LeafPeek <version>`, under the headings that [their README](docs/release-notes/upcoming/README.md) names. Then delete
    them; that README stays. The file is also the GitHub release's text, so keep each paragraph and list item on one line
@@ -217,8 +217,9 @@ Nothing is published to a package registry such as PyPI or npm. Never move a tag
 
 ## Reporting problems
 
-Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report issue**
-button opens the same page. Say which version you have (`leafpeek --version`) and which system you use, what you did, what you expected and what happened.
+Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report
+issue** button opens the same page. Say which version you have (`leafpeek --version`) and which system you use, what you
+did, what you expected and what happened.
 
 Attach the relevant part of the log (`logs/core.log`, or `logs/plugins/<name>.log`, in the data folder). Do not attach whole
 pictures of the game: crop and blur other players' names first.
