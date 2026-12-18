@@ -323,6 +323,7 @@ program does it (`open` on a Mac; Explorer, the file's own program or Notepad on
 
 `leafpeek.platform.system_name()` and `system_details()` are the one way to describe the system: a recording's header, for
 example, takes `platform` and `os` from them.
+`leafpeek.platform.command_line(words)` quotes a command for this system's terminal, for a message that tells a person what to run.
 
 ### 5.1 Coordinates and sizes
 
