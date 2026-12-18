@@ -1,6 +1,7 @@
 """Learns items while playing: records each new one once, and which picture belongs to which name (docs/items.md).
 
 Readers remember nothing, so they cannot learn. This sees each picture after them, and adds what it learned to the inventory they read.
+Nothing is learned from a browser's pictures; `name_learned` names items in them by what was learned from the game's own.
 """
 
 from __future__ import annotations
@@ -11,16 +12,17 @@ from dataclasses import replace
 
 import numpy as np
 
+from leafpeek import extend
 from leafpeek.builtin import inventory, pointer, shop, slots
 from leafpeek.engine.analysis import ReadArea, interface
 from leafpeek.engine.analysis import corner as corner_of  # `corner` names the corners below
 from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
 from leafpeek.tables import items
-from leafpeek.tables.seen import SeenItems
+from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 OFTEN = 3  # pictures of the game in which an item must look the same
-FRAME = (247, 246, 245)  # around the inventory's slots; in shops, it is the colour of an empty slot
+FRAME = slots.FRAME
 LARGE = [(right, down) for down in (20, 39, 59) for right in (4, 5)]  # where a description shows the item at double size, below one to three lines
 LOOKS = 3  # at each description, of which the last ones are kept, since the mouse may cover the picture in one
 SOLID = 40  # the fewest pixels that say which item it is
@@ -112,12 +114,11 @@ class Learner:
         counts of the items named here are read as the reader reads them, with the pointer's hand found once in the window, the
         first time a count needs it."""
         done = []
-        spec = inventory.InventoryWindow.areas["window"]
         masks: list[np.ndarray | None] = []  # the hand's mask, worked out the first time a slot needs it
 
         def hand(slot: inventory.Slot) -> np.ndarray | None:
             if not masks:  # the window from the corner, as the reader is given it; a slot's place is from the same corner
-                masks.append(pointer.hand_over(pixels[corner[1]:corner[1] + spec.y + spec.height, corner[0]:corner[0] + spec.x + spec.width]))
+                masks.append(pointer.hand_over(_window(pixels, corner)))
             over, (x, y) = masks[0], slot.place[:2]
             return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
 
@@ -137,7 +138,7 @@ class Learner:
                     if len(found) == 1 and (name := found.pop()):
                         item = items.named(name, among=items.in_tab(value.tab))
                         under = top <= slots.DIGITS_TOP - 1 - slots.EDGE
-                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None)
+                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None, covered=None)
                     done.append(slot)
                     continue
                 whole = _framed(pixels, x, y, FRAME)
@@ -154,9 +155,59 @@ class Learner:
                         self._matched.update(shown if len(shown) == 1 else ())
                 if name := self.seen.named(fingerprint):
                     item = items.named(name, among=items.in_tab(value.tab))
-                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None)
+                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None, covered=None)
             done.append(slot)
         return replace(value, slots=tuple(done))
+
+
+def _window(pixels: np.ndarray, corner: tuple[int, int]) -> np.ndarray:
+    """The inventory's window from its corner, as its reader is given it; a slot's place is from the same corner."""
+    spec = inventory.InventoryWindow.areas["window"]
+    return pixels[corner[1]:corner[1] + spec.y + spec.height, corner[0]:corner[0] + spec.x + spec.width]
+
+
+def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea], learned: LearnedPictures,
+                 font_set: str = "crossover") -> dict[str, Reading]:
+    """The readings of a browser's picture, with the inventory's items named by the shipped pictures and the learned ones compared
+    together (docs/items.md). A learned picture can add its own name, or leave a slot unnamed that the shipped ones alone had named:
+    when it has no name itself, or when the slot is not clearly nearest to one picture. It never makes a shipped picture name a slot
+    that the reader left unnamed. `font_set`: the one the picture was read with. The readings given are not changed."""
+    readings = dict(readings)
+    area, reading = areas.get("inventory"), readings.get("inventory")
+    if area is None or not area.browser or reading is None or reading.value is None:
+        return readings
+    value: inventory.Inventory = reading.value
+    with extend._reading_as(True, font_set):  # the colours and letters the readers read it with
+        window = _window(interface(pixels, area), corner_of(area))
+        masks: list[np.ndarray | None] = []
+
+        def hand() -> np.ndarray | None:
+            """The hand's mask over the window, searched for the first time a slot needs it."""
+            if not masks:
+                masks.append(pointer.hand_over(window))
+            return masks[0]
+
+        done = []
+        for slot in value.slots:
+            x, y = slot.place[:2]
+            picture = window[y:y + slots.SIZE, x:x + slots.SIZE]
+            if slot.empty or slot.name is not None and items.pictured(slots.fingerprint(picture)) == slot.name:  # exact, so in no doubt
+                done.append(slot)
+                continue
+            fingerprint, kept = items.nearest(picture, learned) or (None, None)
+            if fingerprint is not None and items.shipped(fingerprint):
+                done.append(slot)  # as the reader has it, which left it unnamed when the mouse covers it
+                continue
+            name = learned.named(fingerprint) if fingerprint is not None and not inventory.under_hand(picture, kept) else None
+            if name is not None:
+                item, over = items.named(name, among=items.in_tab(value.tab)), hand()
+                count = slots.count(picture, hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
+                slot = replace(slot, name=name, count=count, id=item.id if item else None, covered=None)
+            elif slot.name is not None:
+                slot = inventory.unnamed(window, x, y, hand())
+            done.append(slot)
+    readings["inventory"] = Reading.of(replace(value, slots=tuple(done)))
+    return readings
 
 
 def _sides(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> tuple[list[np.ndarray], list[np.ndarray]] | None:
@@ -166,7 +217,7 @@ def _sides(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], lef
     if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
         return None
     sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
-    return sides, [(side == colour).all(-1) | (side == 0).all(-1) | _shadow(side, colour) for side in sides]
+    return sides, [(side == colour).all(-1) | (side == 0).all(-1) | slots.shadow(side, colour) for side in sides]
 
 
 def _framed(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> bool:
@@ -201,21 +252,11 @@ def _spilled(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], n
     return slots.hand_pixels(pixels[y - 1:y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1]) < slots.HIDES
 
 
-SHADOW = (0.4, 1.0)  # how much a see-through edge or shadow darkens what is behind it
-
-
-def _shadow(part: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
-    """Which pixels are this colour darkened by the same amount in each channel, as a see-through edge or a shadow leaves it."""
-    behind = np.array(colour, float)
-    times = (part.astype(float) / behind).mean(axis=-1, keepdims=True)
-    return (np.abs(part - times * behind) <= 1.5).all(axis=-1) & (times[..., 0] >= SHADOW[0]) & (times[..., 0] < SHADOW[1])
-
-
 def _solid(art: np.ndarray) -> np.ndarray:
     """The item's own pixels, in the part that the fingerprint covers. A see-through pixel, such as a soft edge or a shadow, is the
     slot's colour darkened by the same amount in each channel; it is left out, since in a description it darkens the description's
     own colour instead (Cranberry Sauce has one, beside its clock)."""
-    shadow = _shadow(art[2:18, 12:30], slots.EMPTY)
+    shadow = slots.shadow(art[2:18, 12:30], slots.EMPTY)
     solid = np.zeros(art.shape[:2], bool)
     solid[2:18, 12:30] = (art[2:18, 12:30] != slots.EMPTY).any(axis=-1) & ~shadow
     return solid

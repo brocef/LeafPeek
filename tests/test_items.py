@@ -12,12 +12,12 @@ import pytest
 from kept_pictures import FOLDER, cleared, recorded_digits, tinted_left
 from test_inventory import write_count
 
-from leafpeek import cli
+from leafpeek import cli, extend
 from leafpeek.builtin import slots
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import debug
 from leafpeek.tables import items
-from leafpeek.tables.seen import SeenItems
+from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 
 def test_the_table_is_sound():
@@ -137,6 +137,164 @@ def test_a_good_list_is_read(tmp_path):
     seen = SeenItems(tmp_path)
     assert [w[0] for w in seen.waiting()] == ["Odd Thing"] and seen.named("00ff00ff00ff00ff") == "Odd Thing"
     assert not (tmp_path / "seen-damaged.json").exists()
+
+
+# The learned pictures as `leafpeek browser-app` reads them: from a folder that another program writes, and that reading never changes.
+
+def learned_art(seed):
+    """An item that no game has, with the empty slot's colour around it."""
+    picture = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)
+    picture[4:26, 6:30] = np.random.default_rng(seed).integers(0, 200, (22, 24, 3))
+    return picture
+
+
+def taught(folder, *named):
+    """The folder with these pictures learned, as `leafpeek run` saves them: each a picture and its name or None."""
+    seen = SeenItems(folder)
+    for art, name in named:
+        seen.picture(slots.fingerprint(art), art, name)
+    seen.save()
+    return seen
+
+
+def files(folder):
+    """Every file of a folder with its content and when it was changed."""
+    return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in sorted(folder.iterdir())}
+
+
+def held(learned):
+    return {f: learned.named(f) for f in learned.fingerprints}
+
+
+def test_learned_pictures_are_read_with_their_names(tmp_path):
+    one, other = learned_art(1), learned_art(2)
+    taught(tmp_path, (one, "Odd Leaf"), (other, None))
+    before, learned = files(tmp_path), LearnedPictures(tmp_path)
+    learned.refresh()
+    assert held(learned) == {slots.fingerprint(one): "Odd Leaf", slots.fingerprint(other): None}
+    assert {f: art.tolist() for f, art in zip(learned.fingerprints, learned.pictures)} == {slots.fingerprint(a): a.tolist() for a in (one, other)}
+    assert files(tmp_path) == before
+
+
+def test_a_folder_with_nothing_learned_is_no_error_and_is_not_made(tmp_path, caplog):
+    learned = LearnedPictures(tmp_path / "items")
+    learned.refresh()
+    assert held(learned) == {} and learned.pictures.shape == (0, 32, 32, 3)
+    assert not (tmp_path / "items").exists() and not caplog.records
+
+
+def test_what_is_learned_later_is_read_and_an_unchanged_list_is_not_read_again(tmp_path, monkeypatch):
+    learned, seen = LearnedPictures(tmp_path), taught(tmp_path, (learned_art(1), "Odd Leaf"))
+    learned.refresh()
+    seen.picture(slots.fingerprint(learned_art(2)), learned_art(2), None)
+    seen.save()
+    learned.refresh()
+    assert list(held(learned).values()) == ["Odd Leaf", None]
+    seen.picture(slots.fingerprint(learned_art(2)), None, "Other Leaf")  # named later, its picture unchanged
+    seen.save()
+    learned.refresh()
+    assert list(held(learned).values()) == ["Odd Leaf", "Other Leaf"]
+    monkeypatch.setattr(Path, "read_text", lambda *_, **__: pytest.fail("read again though nothing changed"))
+    learned.refresh()
+
+
+@pytest.mark.parametrize("damage", ['{"names": {"Half', "[" * 200_000 + "]" * 200_000, '{"names": {}, "pictures": {"../x": {}}}', "\udcff"],
+                         ids=["half written", "nested too deep", "wrong kind", "not text"])
+def test_a_damaged_list_is_left_as_it_is_and_what_was_read_before_stays(tmp_path, caplog, damage):
+    taught(tmp_path, (learned_art(1), "Odd Leaf"))
+    learned = LearnedPictures(tmp_path)
+    learned.refresh()
+    good = (tmp_path / "seen.json").read_bytes()
+    (tmp_path / "seen.json").write_bytes(damage.encode("utf-8", "surrogateescape"))
+    before = files(tmp_path)
+    for _ in range(3):
+        learned.refresh()
+    assert files(tmp_path) == before and list(held(learned).values()) == ["Odd Leaf"]
+    assert len(caplog.records) == 1 and "seen.json" in caplog.text
+    (tmp_path / "seen.json").write_bytes(good)
+    taught(tmp_path, (learned_art(2), "Other Leaf"))
+    learned.refresh()
+    assert list(held(learned).values()) == ["Odd Leaf", "Other Leaf"]
+
+
+def test_a_read_that_fails_for_a_moment_is_tried_again_though_the_file_has_not_changed(tmp_path, monkeypatch, caplog):
+    """As on Windows, while another program is replacing the file."""
+    taught(tmp_path, (learned_art(1), "Odd Leaf"))
+    learned, whole = LearnedPictures(tmp_path), Path.read_text
+
+    def refuse(*_, **__):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "read_text", refuse)
+    learned.refresh()
+    learned.refresh()
+    assert held(learned) == {} and len(caplog.records) == 1
+    monkeypatch.setattr(Path, "read_text", whole)
+    learned.refresh()
+    assert list(held(learned).values()) == ["Odd Leaf"]
+
+
+def test_a_picture_that_cannot_be_read_is_left_out_until_it_can(tmp_path):
+    missing, half, good = (learned_art(n) for n in (1, 2, 3))
+    taught(tmp_path, (missing, "Missing"), (half, "Half"), (good, "Good"))
+    paths = [tmp_path / f"{slots.fingerprint(a)}.png" for a in (missing, half)]
+    whole = [p.read_bytes() for p in paths]
+    paths[0].unlink()
+    paths[1].write_bytes(whole[1][:len(whole[1]) // 2])  # still being written
+    learned = LearnedPictures(tmp_path)
+    learned.refresh()
+    assert list(held(learned).values()) == ["Good"]
+    for path, content in zip(paths, whole):
+        path.write_bytes(content)
+    learned.refresh()  # the list itself has not changed
+    assert list(held(learned).values()) == ["Missing", "Half", "Good"]
+
+
+@pytest.mark.parametrize("wrong", [learned_art(9), learned_art(1)[:20]], ids=["another item's", "another size"])
+def test_a_picture_that_is_not_the_one_its_name_says_is_left_out(tmp_path, wrong):
+    taught(tmp_path, (learned_art(1), "Odd Leaf"))
+    cv2.imwrite(str(tmp_path / f"{slots.fingerprint(learned_art(1))}.png"), wrong)
+    learned = LearnedPictures(tmp_path)
+    learned.refresh()
+    assert held(learned) == {}
+
+
+@pytest.mark.parametrize("browser", [False, True])
+def test_a_picture_under_a_cooldown_s_band_is_left_out(tmp_path, browser):
+    """Also when the refresh is asked for while a browser's picture is being read, when no band is looked for in its slots."""
+    under = learned_art(1)
+    under[14:] = slots.cooled(under[14:])
+    under[12:14] = np.round((learned_art(1)[12:14].astype(float) + under[14:16].astype(float)) / 2)
+    assert slots.cooldown_top(under) is not None
+    taught(tmp_path, (under, None), (learned_art(2), "Other Leaf"))
+    learned = LearnedPictures(tmp_path)
+    with extend._reading_as(browser):
+        learned.refresh()
+    assert list(held(learned).values()) == ["Other Leaf"]
+
+
+def entered(folder, art, **entry):
+    """A folder whose list has this picture with this entry, written without `SeenItems`, which leaves out what LeafPeek's table has."""
+    found = slots.fingerprint(art)
+    cv2.imwrite(str(folder / f"{found}.png"), art)
+    (folder / "seen.json").write_text(json.dumps({"names": {}, "pictures": {found: PICTURED | entry}}), encoding="utf-8")
+    learned = LearnedPictures(folder)
+    learned.refresh()
+    return held(learned)
+
+
+def test_a_picture_that_two_items_share_has_no_name(tmp_path):
+    assert list(entered(tmp_path, learned_art(1), name=None, shared=True).values()) == [None]
+    assert list(entered(tmp_path, learned_art(1), name="Odd Leaf", shared=True).values()) == [None]
+
+
+def test_a_shipped_picture_is_not_held_twice_but_one_only_in_the_table_is_held_by_the_table_s_name(tmp_path, monkeypatch):
+    """Bazlud, Black Sneak Pants and Steel Fingerless Gloves are in the table with no picture kept: one learned in play is used."""
+    shipped = cv2.imread(str(sorted(FOLDER.glob("*.png"))[0]))
+    assert entered(tmp_path, shipped, name="Odd Leaf") == {}
+    art, table = learned_art(1), dict(items._pictures())
+    monkeypatch.setattr(items, "_pictures", lambda: table | {slots.fingerprint(art): "Bazlud"})
+    assert entered(tmp_path, art, name="Odd Leaf") == {slots.fingerprint(art): "Bazlud"}
 
 
 def test_what_could_not_be_written_is_tried_again(tmp_path):

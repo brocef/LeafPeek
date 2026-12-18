@@ -15,13 +15,13 @@ from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.shop import Shop, ShopItem
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.inputs import Observation
-from leafpeek.engine.learning import FRAME, OFTEN, Learner
+from leafpeek.engine.learning import FRAME, OFTEN, Learner, name_learned
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
 from leafpeek.frames import data, pictures
 from leafpeek.tables import items
-from leafpeek.tables.seen import SeenItems
+from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 RECORDING = data.recording_path("auto-session-20261204-105026")
 CLOSED = Reading.none("not_open")
@@ -66,6 +66,19 @@ def test_a_picture_beside_a_name_in_a_shop_is_known_in_the_inventory(tmp_path):
     assert look(learner, screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
     learner.seen.save()
     assert look(Learner(SeenItems(tmp_path)), screen(in_inventory=art(1)), inventory=True, times=1) == ("Odd Leaf", [])
+
+
+def test_a_slot_given_a_learned_name_no_longer_says_whether_it_is_covered(tmp_path):
+    item = art(6)
+    under = item.copy()
+    under[14:] = slots.cooled(item[14:])
+    under[12:14] = np.round((item[12:14].astype(float) + under[14:16].astype(float)) / 2)
+    learner = Learner(SeenItems(tmp_path))
+    learner.seen.picture(slots.fingerprint(item), item, "Odd Leaf")
+    for shown in (item, under):  # named by its picture, and under a cooldown's band
+        readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32), covered=False),), None)), "shop": CLOSED, "descriptions": CLOSED}
+        slot = learner.complete(screen(in_inventory=shown), readings, AREAS)[0]["inventory"].value.slots[0]
+        assert (slot.name, slot.covered) == ("Odd Leaf", None)
 
 
 def lower_doubled(pixels):
@@ -383,3 +396,165 @@ def test_a_whole_picture_is_never_replaced_by_one_with_a_covered_corner(tmp_path
     look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True, times=2 * OFTEN)
     learner.seen.save()
     assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]
+
+
+# Learned pictures used for a browser's pictures (`name_learned`). The items are made ones and shipped ones, sent as a browser sends them.
+
+SLOT = 12  # the slot that holds the item
+
+
+def made(seed):
+    """An item that no game has, in areas of 4 x 4 pixels of one colour: a browser's pictures keep those, as they keep real items,
+    while the single pixels of `art` are blurred into one another."""
+    picture = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)
+    picture[4:24, 8:28] = np.random.default_rng(seed).integers(0, 200, (5, 5, 3)).repeat(4, 0).repeat(4, 1)
+    return picture
+
+
+def inventory_with(*pictures_, tab="etc"):
+    """An open inventory with these pictures from slot 12 on, at (100, 50)."""
+    from test_inventory import slot_at, window
+
+    pixels = window({})
+    for number, picture in enumerate(pictures_, SLOT):
+        x, y = slot_at(number)
+        pixels[y:y + 32, x:x + 32] = picture
+    pixels[50 + inventory.TAB_ROW - 5:50 + inventory.TAB_ROW + 6, 100 + inventory.TABS[tab] - 10:100 + inventory.TABS[tab] + 20] = inventory.CHOSEN
+    return np.ascontiguousarray(pixels[:340, :300])  # no more than is needed, since a browser's picture takes long to make
+
+
+def taught(folder, *named):
+    """Pictures as `leafpeek run` saves them, read as `browser-app` reads them."""
+    seen = SeenItems(folder)
+    for picture, name in named:
+        seen.picture(slots.fingerprint(picture), picture, name)
+    seen.save()
+    learned = LearnedPictures(folder)
+    learned.refresh()
+    return learned
+
+
+def read_from_browser(pixels, learned):
+    """The slots from slot 12 on, as the readers alone give them and with the learned pictures."""
+    from test_inventory import through_browser
+
+    pixels, areas = through_browser(pixels), {}
+    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    before = readings["inventory"]
+    after = name_learned(pixels, readings, areas, learned)
+    assert readings["inventory"] is before  # what the readers read is left for a report
+    return before.value.slots[SLOT:], after["inventory"].value.slots[SLOT:]
+
+
+def changed_in(picture, many):
+    """The picture with this many pixels of the part compared clearly different."""
+    picture = picture.copy()
+    part = picture[slice(2, 18), slice(12, 30)].reshape(-1, 3)
+    part[:many] = np.where(part[:many] > 127, 0, 255)
+    picture[2:18, 12:30] = part.reshape(16, 18, 3)
+    return picture
+
+
+def test_a_learned_item_is_named_in_a_browser_s_picture(tmp_path):
+    from test_inventory import write_count
+
+    shown = made(1)
+    write_count(shown, "37")
+    learned = taught(tmp_path, (made(1), "Leaf"), (made(2), "Odd Leaf"))
+    (before, *_), (after, *rest) = read_from_browser(inventory_with(shown), learned)
+    assert (before.name, before.covered) == (None, False)
+    assert (after.name, after.count, after.id, after.covered, after.place) == ("Leaf", 37, 4000011, None, before.place)  # the Etc item, not the cash hat
+    assert all(slot.empty for slot in rest)
+
+
+def test_an_item_with_nothing_learned_is_read_as_before(tmp_path):
+    from kept_pictures import kept
+
+    before, after = read_from_browser(inventory_with(kept("Red Potion"), made(1)), taught(tmp_path / "nothing"))
+    assert before == after and [s.name for s in after[:2]] == ["Red Potion", None]
+
+
+def test_a_learned_picture_without_a_name_stops_a_shipped_one_from_naming_its_slot(tmp_path):
+    from kept_pictures import kept
+
+    other = changed_in(kept("Screw"), 20)  # an item that LeafPeek does not ship, near enough to one that it does
+    learned = taught(tmp_path, (other, None))
+    (before, *_), (after, *_) = read_from_browser(inventory_with(other), learned)
+    assert before.name == "Screw" and (after.name, after.count, after.id, after.covered) == (None, None, None, False)
+
+
+def test_a_slot_near_both_a_shipped_and_a_learned_picture_gets_neither_name(tmp_path):
+    from kept_pictures import kept
+
+    learned = taught(tmp_path, (changed_in(kept("Red Potion"), 5), "Odd Leaf"))
+    (before, *_), (after, *_) = read_from_browser(inventory_with(kept("Red Potion")), learned)
+    assert before.name == "Red Potion" and after.name is None
+
+
+def test_a_name_read_from_an_exact_picture_is_kept_beside_a_learned_one_like_it(tmp_path):
+    """The fingerprint matches only the item's own colours, so nothing is in doubt, though a learned picture is as near."""
+    from kept_pictures import FOLDER
+
+    path = next(p for p in sorted(FOLDER.glob("*.png")) if items.pictured(p.stem) == "Red Potion")
+    learned, pixels, areas = taught(tmp_path, (changed_in(cv2.imread(str(path)), 5), "Odd Leaf")), inventory_with(cv2.imread(str(path))), {}
+    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    assert name_learned(pixels, readings, areas, learned)["inventory"].value.slots[SLOT].name == "Red Potion"
+
+
+def test_a_learned_picture_under_a_cooldown_does_not_take_its_item_s_name_away(tmp_path):
+    from kept_pictures import kept
+
+    scroll = kept("Return Scroll to My Home")
+    under = scroll.copy()
+    under[20:] = slots.cooled(scroll[20:])  # below the part compared, so it is as near as the item's own picture
+    under[18:20] = np.round((scroll[18:20].astype(float) + under[20:22].astype(float)) / 2)
+    assert slots.cooldown_top(under) is not None
+    assert slots.fingerprint(under) == slots.fingerprint(scroll)
+    under[2, 12] = under[2, 12] ^ 8  # as learned: not the shipped picture's own fingerprint
+    (before, *_), (after, *_) = read_from_browser(inventory_with(scroll, tab="use"), taught(tmp_path, (under, None)))
+    assert before.name == after.name == "Return Scroll to My Home" and before == after
+
+
+def test_a_learned_item_mostly_under_the_hand_is_not_named(tmp_path):
+    """A learned picture whose compared part holds much of the hand: without the rule for the hand it would name the slot."""
+    from fakes import hand, pasted
+    from test_inventory import slot_at
+
+    colours, where = hand("open")
+    x, y = slot_at(SLOT)
+    item = made(1)
+    item[2:18, 12:30] = slots.EMPTY
+    item[4:9, 13:17] = 60
+    covered = item.copy()
+    covered[8:13, 18:23] = slots.HAND[0]  # 25 pixels of the hand's colour, fewer than would make another picture of it
+    learned = taught(tmp_path, (item, "Odd Leaf"))
+    (_, *_), (clean, *_) = read_from_browser(inventory_with(item), learned)
+    (_, *_), (after, *_) = read_from_browser(inventory_with(covered), learned)
+    assert clean.name == "Odd Leaf" and after.name is None and after.covered is not False
+    (_, *_), (after, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y, x), learned)
+    assert after.name is None and after.covered is True
+
+
+def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path):
+    """The hand at every third place over the slot and its count."""
+    from fakes import hand, pasted
+    from test_inventory import slot_at, write_count
+
+    item = made(1)
+    learned = taught(tmp_path, (item, "Odd Leaf"))
+    write_count(item, "552")
+    x, y = slot_at(SLOT)
+    read = set()
+    for form in ("open", "closed-thumb-out"):
+        colours, where = hand(form)
+        for down in range(8, 31, 3):
+            for right in range(-20, 31, 3):
+                _, (slot, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y + down, x + right), learned)
+                read.add((slot.name, slot.count))
+    assert ("Odd Leaf", None) in read and read <= {("Odd Leaf", 552), ("Odd Leaf", None), (None, None)}
+
+
+def test_learned_pictures_are_used_for_a_browser_s_pictures_only(tmp_path):
+    learned, pixels, areas = taught(tmp_path, (made(1), "Odd Leaf")), inventory_with(made(1)), {}
+    readings = analyse(pixels, [inventory.EXTENSION], areas)
+    assert name_learned(pixels, readings, areas, learned) == readings and readings["inventory"].value.slots[SLOT].name is None

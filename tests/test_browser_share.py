@@ -225,6 +225,35 @@ def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, tmp_path):
         host.stop()
 
 
+@pytest.mark.parametrize("damaged", [False, True], ids=["whole", "damaged"])
+def test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_folder(share, tmp_path, damaged):
+    from test_inventory import through_browser
+    from test_learning import inventory_with, made
+    from leafpeek.builtin import slots
+    from leafpeek.tables.seen import SeenItems
+
+    learned, seen = tmp_path / "items", SeenItems(tmp_path / "items")
+    seen.picture(slots.fingerprint(made(1)), made(1), "Odd Leaf")
+    seen.save()
+    if damaged:
+        (learned / "seen.json").write_text('{"names": {"Half', encoding="utf-8")
+    files = lambda: {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in learned.iterdir()}  # noqa: E731
+    before = files()
+    png = cv2.imencode(".png", through_browser(inventory_with(made(1))))[1].tobytes()
+    host = browser_app.host_for(tmp_path, tmp_path, share.address)
+    host.start()
+    try:
+        post(share, png)
+        until(lambda: "inventory" in host.engine.state.snapshot())
+        post(share, png)
+        (slot,) = [s for s in host.engine.state.snapshot()["inventory"].value.slots if not s.empty]
+        assert (slot.name, slot.covered) == ((None, False) if damaged else ("Odd Leaf", None))
+    finally:
+        host.stop()
+    assert files() == before
+    assert not list((tmp_path / "browser-app").rglob("*.png"))  # nothing is learned from a browser's picture
+
+
 def test_a_reader_follows_the_share_through_stops_and_restarts():
     clock = Clock()
     port = free_port()

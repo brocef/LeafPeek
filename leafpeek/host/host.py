@@ -64,7 +64,7 @@ class Host:
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
-                 font_set: str | None = None) -> None:
+                 font_set: str | None = None, learned: str | Path | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -72,7 +72,9 @@ class Host:
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
         are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
-        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting."""
+        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting.
+        `learned` is a folder of items that the same player's `leafpeek run` learned, which name items in a browser's pictures too; it is
+        only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -94,7 +96,7 @@ class Host:
         # the bold letters (`leafpeek description-font`).
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
                              font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None,
-                             keep_samples=self.folder / "samples" if collector is not None else None)
+                             keep_samples=self.folder / "samples" if collector is not None else None, learned=learned)
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)
