@@ -726,3 +726,31 @@ def test_one_misread_sent_again_is_no_level_up():
     p.events += p.running.run(p.time, p.again())
     true_after(p, 49, 3)
     assert of(p.events, "level_up") == [] and sum(amounts(p)) == 300
+
+
+# HP out of sight between frames that arrive far apart (2026-12-13-the-deaths-helper-measures-hp-out-of-sight-…).
+
+@pytest.mark.parametrize("seconds, died", [(1.5, False), (2.0, False), (2.5, True), (6.0, True)])
+def test_frames_far_apart_count_as_hp_out_of_sight_after_two_seconds(seconds, died):
+    """Two frames with HP above 0 and nothing between them: a death and its revival take more than 2 seconds (8.3), so a
+    longer gap may hide one, and the EXP fall in it is a death; a shorter one is still a misread."""
+    p = Played("deaths")
+    p.see()
+    p.see(seconds=seconds, exp=900, exp_percent=45.0)
+    p.settle()
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
+
+
+@pytest.mark.parametrize("before, died", [(0.25, False), (1.5, True)])
+def test_a_short_check_after_frames_far_apart_is_measured_from_the_last_frame_with_hp(before, died):
+    """A check of 1 second that finds the same character: at the usual rate it hides no death (8.3); after a gap of 1.5
+    seconds with no frame, HP was out of sight for 2.5 seconds, which may hide one."""
+    p = Played("deaths")
+    p.see()
+    assert "identity_check_started" in kinds(p.see(seconds=before, character_name="Snov"))
+    p.values["character_name"] = None
+    for _ in range(3):
+        p.see()
+    p.values["character_name"] = "Snow"
+    fall(p)
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])

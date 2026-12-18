@@ -1304,6 +1304,14 @@ anything being announced, and returns to alive without `revived`.
   reading, after which a change counts as crossing a gap, 7.3): a fall after a check of 1 to 2 seconds is marked
   `across_gap`, but is still taken as a misread. Given up: a death and its revival inside 2 seconds, and a level-up and a
   death in the same check or gap, where only the net gain is seen.
+- **Frames that arrive far apart** count the same way. More than 2 seconds between two frames that show HP, with no frame
+  between them, counts as HP out of sight, so a fall in that time is a death (`across_gap` is then true, since it is more than
+  `GAP`); 1 to 2 seconds is still a misread, as for a check. A check is measured from its first frame, as above, when the
+  frame before it showed HP within `GAP`. After a longer time with no frame, it is measured from the last frame that showed
+  HP instead, since nothing was seen in between either. The helper takes these times from HP's `read_at`, as it is given no
+  clock. `GAP` was not taken as the limit for the gap, as first suggested: a fall after 1 to 2 seconds is a misread for a
+  check on purpose, and the browser share sends a picture about once a second while the game stands still, so many of its
+  pictures would be more than `GAP` apart.
 - `died` carries the EXP lost, when the fall was seen (the size of the negative `exp_progress` step). The
   helper does not need the game's death-penalty rules: it measures the fall.
 - Otherwise `exp_lost` is `None`, and an EXP fall accepted later, while dead or after the revival and before any EXP gain, belongs to the same death and is
@@ -2720,6 +2728,14 @@ result (7.2, 6.6):
 - Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
   where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
   gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.
+
+**The deaths helper's gaps item (2026-12-18)**: the deaths helper counted HP as out of sight only in observations that did
+not show it, so a death and its revival between two frames several seconds apart, or before a short check, were taken for a
+misread. A time of more than `SHORT_CHECK` between two frames showing HP now counts as HP out of sight, and a check after more
+than `GAP` with no frame is measured from the last frame showing HP (8.3). The item's suggestion, `GAP` for both, was not
+taken for the first: it would make the falls after 1 to 2 seconds, which 8.3 keeps as misreads, into deaths. Measuring every
+check from the last frame showing HP was not taken either: at the usual rate it would add one frame to each check, and the
+2-second boundary of 8.3 would move.
 
 **The worked-out level item (2026-12-18)**: a level-up told from the EXP, with the level unread, could not be corrected, as
 every true reading after it was lower. The state now remembers the values before a held change it confirmed with values
