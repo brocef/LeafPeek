@@ -235,8 +235,9 @@ class Host:
 
     def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
         """The status bar's values, each with how many whole seconds ago it was last accepted, or None when it was accepted from the
-        newest picture. One not read since this character's play began is left out. It does not go by `visible`, which says that a
-        value was read, not that it was accepted: an EXP can be read and refused, and a level can be accepted without being read.
+        newest picture. One not read since this character's play began is left out, and so is the level while the EXP was accepted
+        without one (design 7.2). It does not go by `visible`, which says that a value was read, not that it was accepted: an EXP can
+        be read and refused, and a level can be accepted without being read.
 
         The ages are right only for an input that uses the monotonic clock, as every host's does today. A recording (`Replay`)
         has a clock of its own, so a host given one would show wrong ages."""

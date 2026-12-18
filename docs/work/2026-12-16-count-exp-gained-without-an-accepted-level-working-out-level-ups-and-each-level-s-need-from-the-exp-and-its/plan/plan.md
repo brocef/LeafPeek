@@ -90,6 +90,10 @@ Create `leafpeek/builtin/exp_need.py`:
     `same` when |more − 1| < 0.005 + rounded; `next` when 1.03 < more < 1.35; `need_fell` when more < 1; else
     `unexplained`. These are today's numbers (`status_bar.py:281-285`).
 - Constants for the seven names, so callers do not spell strings.
+- *(Corrected in implement round 2, after review round 1: `not_told` also when old's percentage is below `EXACT`, and
+  `next` also needs new's EXP below old's. The comparison of the two needs is its own function, `compare_needs`, which
+  `relation` calls; `complete` calls it directly only where A has a read level and a percentage below `EXACT`, to keep
+  today's behaviour there.)*
 
 Change `leafpeek/builtin/status_bar.py`:
 
@@ -205,14 +209,19 @@ Change `LevelAndExp` in `leafpeek/builtin/status_bar.py`. When A and R (or held 
 keeps today's code unchanged. Otherwise:
 
 - **`complete(old, read)`**, when only the level is missing:
-  - `old` is `None`: the reading with `level: None` when its percentage is at least `EXACT`, else `None`.
+  - `old` is `None`: the reading with `level: None` when its percentage is at least `EXACT` and its EXP is not 0 (its need
+    can be told), else `None`. *(Corrected in implement round 1: the plan said only the percentage. A first value with an
+    EXP of 0 would have no need, so every later reading without a level would wait; decision 5 already treats such a
+    reading as a misread.)*
   - A has a level and A's EXP or percentage is 0: A's level (decision 4).
   - Else by `relation(old, read)`: `not_told` gives `None` (the reading waits); `same` gives A's level; `next` gives A's
     level + 1 when A has one, else `None`; `need_fell` and `unexplained` give `level: None`, so the reading is judged and
     held.
 - **`is_unusual(old, new)`**: A without a level and R with one is unusual (first level read). Otherwise by relation:
   `same` is unusual when the EXP falls or the percentage rises by more than 15 points; every other relation is unusual.
-- **`resolve(old, held, later)`**:
+- **`resolve(old, held, later)`**: *(implement round 1: today's code is kept whenever A and the held change both have a
+  level, whatever `later` has. A `later` without a level then answers `undecided`, as today's code already does for a
+  level that is not the old or held one.)*
   - `back` at once when `relation(old, held)` is `not_told` (decision 7) or `need_fell`.
   - First level read (A without a level, held with one): `back` when `later` has another level, `undecided` when it has
     none; otherwise go on as below (decision 6).
@@ -222,6 +231,15 @@ keeps today's code unchanged. Otherwise:
     else `undecided`.
   - `next` or `unexplained`: `relation(held, later)` is `same` and later EXP at or above held's: `confirm`;
     `relation(old, later)` is `same`: `back`; else `undecided`.
+- *(Implement round 2, after review round 1: in `resolve`, a first level read whose relation is `need_fell` is not sent
+  back at once; it goes on to the `next`/`unexplained` rule, so a level read twice replaces a wrong value with no level.
+  When A and the held change both have a level and `later` has none, `resolve` answers the new `ignore`, which
+  `state.py` neither judges nor counts as undecided.)*
+- *(Implement round 3, after review round 2: in that rule, `relation(held, later)` compares only the levels when both are
+  read, so it also needs the two needs to agree, compared with the levels left out (`_needs_agree`). Without it, a first
+  level read with its EXP misread once was confirmed by the true reading after it.)*
+- *(Implement round 4, after review round 3: in `complete`, `need_fell` and `unexplained` give `level: None` only when A has no
+  level. When A has one they give `None`, so the reading waits. `ignore` is then never needed, and is removed.)*
 - **`identity_signal(old, new)`**: as step 2 when values are missing; with both levels read, a lower level (today);
   otherwise `relation` is `need_fell`.
 - **`continuity(old, new)`**: as step 2 when values are missing; with both levels read, today's rule; otherwise `None` for
@@ -311,6 +329,18 @@ These are criterion 15.
 | 13 | 1, checked in 5 |
 | 14 | 6 |
 | 15 | 7 |
+
+## Risks
+
+*(Added in implement round 3, after review round 2.)*
+
+- **A read level with a percentage below 0.5%.** `LevelAndExp.complete` compares the needs with `compare_needs`'s wide
+  allowance there (step 5's exception, kept so that a level just after a level-up stays covered), not with `relation`'s
+  0.5% rule. A value accepted without a level always has at least 0.5%, so it never reaches that rule. From level 50 at 50
+  EXP (0.01%), a reading of 1,000 at 10.00% with the level and name unread is taken as the same level and 950 EXP counted.
+  Main does the same. This item does not change it; it is filed as
+  `2026-12-17-narrow-the-exp-need-check-s-allowance-just-after-a-level-up-so-a-tiny-old-percentage-cannot-pass-any-need`
+  (spec, Risks).
 
 ## Verification the tests cannot do
 

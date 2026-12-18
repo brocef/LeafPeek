@@ -124,7 +124,7 @@ class WinProcesses(Processes):
         out of any job LeafPeek itself is in. It starts without a console: a console program inherits its starter's, and a
         plugin's hidden console (`CREATE_NO_WINDOW`) was seen to take the program with it when the plugin's job ended (item
         "Windows: a detached program dies with the job of the program that started it"; the console's host ending with the job
-        is the suspected way). If that job does not let it leave, Windows refuses with "access denied" and nothing
+        is the way, measured by the breakaway item with tools/measure_breakaway.py). If that job does not let it leave, Windows refuses with "access denied" and nothing
         has started: it is started once more inside that job, which the program that started LeafPeek chose, and then it ends
         with that job, if that job ends its programs (a warning in the log says so)."""
         if stoppable:

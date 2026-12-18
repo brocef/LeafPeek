@@ -11,6 +11,7 @@ from functools import cache
 import cv2
 import numpy as np
 
+from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, compare_needs, need, relation
 from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -256,11 +257,17 @@ class _AtMost(GroupCheck):
         return values[self.values[0]] <= values[self.values[1]]
 
 
-EXACT = 0.5  # percent from which the EXP and its percentage tell well enough how much EXP the level needs
+def _needs_agree(one: dict, other: dict) -> bool:
+    """Whether two readings' needs say they are of the same level, whatever levels were read with them."""
+    return relation({**one, "level": None}, {**other, "level": None}) == SAME
 
 
 class LevelAndExp(GroupCheck):
-    """The rules of design section 7.2. The check against the EXP table waits for the table."""
+    """The rules of design section 7.2. The check against the EXP table waits for the table.
+
+    The group does not need the level. While it is not read, how much EXP each reading's level needs (exp_need.relation)
+    tells whether two readings are of the same level, of the next one, or of neither, and the group can be accepted with
+    the level as None. When the accepted values and the new reading both have a level, every rule is as it was before."""
 
     values = ("level", "exp", "exp_percent", "exp_format")
     frequent = True
@@ -269,22 +276,69 @@ class LevelAndExp(GroupCheck):
         return True
 
     def is_unusual(self, old: dict, new: dict) -> bool:
-        return new["level"] != old["level"] or new["exp"] < old["exp"] or new["exp_percent"] - old["exp_percent"] > 15
+        if old["level"] is not None and new["level"] is not None:
+            return new["level"] != old["level"] or new["exp"] < old["exp"] or new["exp_percent"] - old["exp_percent"] > 15
+        if old["level"] is None and new["level"] is not None:
+            return True  # the first level read: it waits to be read again
+        if relation(old, new) == SAME:
+            return new["exp"] < old["exp"] or new["exp_percent"] - old["exp_percent"] > 15
+        return True
 
-    def complete(self, old: dict, read: dict) -> dict | None:
+    def complete(self, old: dict | None, read: dict) -> dict | None:
         """The level can have a digit that was never seen, or the mouse pointer on it. How much EXP it needs then tells whether it is still the same:
-        each level needs more than the one before (10% at levels 41 to 43). Two level-ups while it cannot be read can count as one, until it is read again."""
+        each level needs more than the one before (10% at levels 41 to 43). Two level-ups while it cannot be read can count as one, until it is read again.
+        Below EXACT the need is not exact enough, so the reading waits. While the accepted level is known, so does a reading whose need is neither
+        that level's nor the next one's: it is a misread, or the level has to be read. With no accepted level it is judged, without one."""
         if "level" in read or len(read) < len(self.values) - 1 or read["exp_percent"] < EXACT:
             return None
-        if not old["exp"] or not old["exp_percent"]:  # just after a level-up that was read
+        if old is None:  # nothing accepted yet: the reading starts the group without a level, if its need can be told
+            return {**read, "level": None} if need(read) is not None else None
+        if old["level"] is not None and (not old["exp"] or not old["exp_percent"]):  # just after a level-up that was read
             return {**read, "level": old["level"]}
-        more = (read["exp"] / read["exp_percent"]) / (old["exp"] / old["exp_percent"])
-        rounded = 0.01 / old["exp_percent"] + 0.01 / read["exp_percent"]  # how far the percentages' last digit can move it
-        if abs(more - 1) < 0.005 + rounded:
+        if old["level"] is not None and old["exp_percent"] < EXACT:
+            # Soon after it, the accepted need is not exact, so relation cannot tell. The needs are compared as before this
+            # item, with the wide allowance of the percentage's last digit; anything else waits, as it did then.
+            told = compare_needs(old, read) if read["exp"] else None
+            if told == SAME:
+                return {**read, "level": old["level"]}
+            return {**read, "level": old["level"] + 1} if told == NEXT else None
+        told = relation(old, read)  # the level is not read, so the needs decide
+        if told == NOT_TOLD:
+            return None
+        if told == SAME:
             return {**read, "level": old["level"]}
-        return {**read, "level": old["level"] + 1} if 1.03 < more < 1.35 else None
+        if old["level"] is not None:
+            return {**read, "level": old["level"] + 1} if told == NEXT else None
+        return {**read, "level": None}
 
     def resolve(self, old: dict, held: dict, later: dict) -> str:
+        if old["level"] is not None and held["level"] is not None:
+            return self._resolve_by_level(old, held, later)
+        told = relation(old, held)
+        first_level = old["level"] is None and held["level"] is not None
+        if told == NOT_TOLD or (told == NEED_FELL and not first_level):
+            return "back"  # nothing to wait for: the next reading is judged on its own
+        if first_level:
+            if later["level"] is None:
+                return "undecided"
+            if later["level"] != held["level"]:
+                return "back"
+        if told == SAME:
+            if relation(old, later) != SAME:
+                return "undecided"
+            if held["exp"] < old["exp"]:
+                return "confirm" if later["exp"] < old["exp"] else "back"
+            return "confirm" if later["exp"] >= held["exp"] else "back"
+        # The next level, a change the need cannot explain, or a first level read whose need is below the accepted one's. That
+        # accepted value, which has no level, was then wrong: the level read twice, with the needs agreeing and the EXP not
+        # falling, replaces it. The needs are compared with the levels left out, since relation compares only the levels when
+        # both are read, and a held reading whose EXP was misread would otherwise be confirmed by the true one after it.
+        if (relation(held, later) == SAME and _needs_agree(held, later)) and later["exp"] >= held["exp"]:
+            return "confirm"
+        return "back" if relation(old, later) == SAME else "undecided"
+
+    @staticmethod
+    def _resolve_by_level(old: dict, held: dict, later: dict) -> str:
         if held["level"] < old["level"]:
             return "back"  # levels never go down
         if held["level"] > old["level"]:
@@ -298,10 +352,19 @@ class LevelAndExp(GroupCheck):
         return "confirm" if later["exp"] >= held["exp"] else "back"
 
     def identity_signal(self, old: dict, new: dict) -> bool:
-        return new["level"] < old["level"]
+        if new["exp"] is None or new["exp_percent"] is None:
+            return False
+        if old["level"] is not None and new["level"] is not None:
+            return new["level"] < old["level"]
+        return relation(old, new) == NEED_FELL  # a level that needs less EXP is a lower level
 
-    def continuity(self, old: dict, new: dict) -> bool:
-        return new["level"] == old["level"] and new["exp"] >= old["exp"]
+    def continuity(self, old: dict, new: dict) -> bool | None:
+        if new["exp"] is None or new["exp_percent"] is None:
+            return None
+        if old["level"] is not None and new["level"] is not None:
+            return new["level"] == old["level"] and new["exp"] >= old["exp"]
+        told = relation(old, new)
+        return None if told == NOT_TOLD else told == SAME and new["exp"] >= old["exp"]
 
 
 EXTENSION = Extension("status_bar", panels=[StatusBar()], readers=[Level(), Exp(), Hp(), Mp(), Name(), FoldedName(), Job()],

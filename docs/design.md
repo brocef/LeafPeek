@@ -303,7 +303,10 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
 - A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
   made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
-  stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`.
+  stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`, and that child
+  survives the job's end only with a console of its own or none (`DETACHED_PROCESS` or `CREATE_NO_WINDOW`): with the flag alone
+  it shares the plugin's hidden console, whose host is in the job, and ends with it if the job ends within about 20 ms of its
+  start (the breakaway item, measured with `tools/measure_breakaway.py`; docs/plugins.md tells plugin authors).
 - A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
   Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
@@ -312,7 +315,7 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,
   out of any job LeafPeek itself is in where that job allows it, and no console (`DETACHED_PROCESS`): a console program
-  inherits its starter's, and a plugin's hidden console is suspected of taking the program with it when the plugin's job ended (a program started without one survived every time). Where it does not (the program that started LeafPeek chose
+  inherits its starter's, and a plugin's hidden console takes the program with it when the plugin's job ends while the program is still starting (measured by the breakaway item; a program started without one survived every time). Where it does not (the program that started LeafPeek chose
   such a job), the program stays in that job and ends with it, if that job ends its programs; the log says so with a
   warning. Its `end_all` and `ask_to_stop` raise. `command` may be one
   string, the command line as written, only on Windows (Explorer's `/select,"<path>"`).
@@ -837,9 +840,15 @@ class GroupCheck(ABC):
     # Acceptance rules for the group as a whole (7.2); each sees every value in the group.
     def is_unusual(self, old: dict, new: dict) -> bool: ...
     def resolve(self, old: dict, held: dict, later: dict) -> Literal["confirm", "back", "undecided"]: ...
+    def complete(self, old: dict | None, read: dict) -> dict | None: ...  # all the values when some were not read (7.2)
     def identity_signal(self, old: dict, new: dict) -> bool: ...     # True: may be a different character (7.4)
     def continuity(self, old: dict, new: dict) -> bool | None: ...   # True: looks like the same character (7.4)
 ```
+
+`complete` is asked when only some of the group's values were read, also when nothing of the group is accepted yet
+(`old` is then `None`). Its answer may hold `None` for a value it cannot tell: the group is then accepted with that value
+unknown, and `state.snapshot()` leaves it out, as if it had never been accepted. The identity rules are asked whenever the
+group has accepted values and at least one of its values is read; a value not read in that frame is `None` in `new`.
 
 Built-in group checks:
 
@@ -847,7 +856,8 @@ Built-in group checks:
   the EXP needed for that level (section 11), within the rounding the game uses for the percentage. If they
   disagree, all of them are `None` in this observation, so EXP from after a level-up can never be paired with the
   level from before it. At a level the EXP table does not yet cover, this check is skipped and the readings are
-  accepted on the readers' own strictness.
+  accepted on the readers' own strictness. **The group does not need the level**: while it is not read, the EXP and its
+  percentage decide (section 7.2), and the group can be accepted with the level unknown.
   **Exception, percentage-only display.** The EXP reader reports `exp_format`, the layout it **positively
   recognised** from the bracket structure around the numbers: `number_and_percent` or `percent_only`. Only when
   it recognised `percent_only` does the group need just `level` and `exp_percent`; `exp` is then worked out from
@@ -961,8 +971,65 @@ The built-in rules (EXP keeps rising during play, so "the same EXP again" cannot
 | `character_name` changes | yes | the same new name is read again | the old name is read again |
 | everything else built-in | no | — | — |
 
-**When only the level cannot be read**, because it has a digit that was never seen or the mouse pointer is on it, the group's `complete` rule works it out: the EXP and its percentage tell how much EXP the level needs.
-Each level needs more than the one before (10% at levels 41 to 43). Below 0.5% they are not exact enough, so after such a level-up the EXP waits until then. Two level-ups in that time can count as one until the level is read again. Without it, the first level with a new digit stopped the EXP too. It needs an accepted level, so LeafPeek cannot start at such a level; the Progression Tracker then says that EXP is not counted, and after a level-up that it waits.
+**When the level cannot be read**, because it has a digit that was never seen, has one or three digits, or the mouse
+pointer is on it, the EXP is still counted. A level's **need**, the EXP it needs, is worked out from one reading as EXP ×
+100 ÷ percentage. Each level needs more than the one before (10% at levels 41 to 43), so the needs of two readings tell how
+they stand to each other. One rule (`leafpeek/builtin/exp_need.py`) decides it, and both the group check and the EXP
+progress helper (8.2) ask it, so the two never disagree:
+
+| Levels | Relation | When |
+|---|---|---|
+| both read | same level | equal |
+| both read | next level | the new one is the old one + 1 |
+| both read | as the table above | anything else (lower: thrown away and an identity signal; two or more up: held, then counted as `table_missing`) |
+| either unread | not told yet | either percentage is below 0.5% (at 0.01% the last digit alone could double the need), or the old EXP or the new EXP is 0 |
+| either unread | same level | the needs agree within the percentages' rounding (0.5%, plus 0.01 ÷ each percentage) |
+| either unread | next level | the new need is 1.03 to 1.35 times the old one, and the new EXP is below the old EXP (a level-up takes it back towards 0; the same EXP with a lower percentage is a misread) |
+| either unread | need fell | the new need is lower than the old one beyond that rounding |
+| either unread | unexplained | anything else |
+
+The group's `complete` rule gives a reading without a level the accepted level when it is the same level, and the
+accepted level + 1 when it is the next. Anything else depends on whether a level is accepted:
+
+- **A level is accepted:** the reading waits. It is neither judged nor counted among the 3 undecided, so it cannot replace the
+  accepted values or throw away a held level-up. Either it is a misread, or the level has to be read to tell what happened.
+- **No level is accepted:** the reading is judged with its level as `None`.
+
+Right after a level-up that was read (the accepted EXP or percentage is 0), a reading without a level keeps the accepted
+level. While the accepted level was read and its percentage is still below 0.5%, the needs are compared as before, with the
+wide allowance of that percentage's last digit: the same level keeps it, the next level adds 1, and anything else waits.
+
+The group is accepted without a level from the first reading whose percentage is at least 0.5%; the EXP gained before that, at
+most 0.5% of the level, is not counted. With a level read on both sides, the table above is unchanged. Otherwise:
+
+| Change | Unusual? | Confirm | Back |
+|---|---|---|---|
+| not told yet | not judged: the reading waits | — | — |
+| same level, EXP falls | yes | a later reading of the same level is still below the old EXP | a later reading at or above the old EXP |
+| same level, EXP rises by more than 15 points of percentage | yes | a later reading of the same level is at or above the held EXP | a later reading below the held EXP |
+| next level | yes | a later reading of the held level (by the need), with EXP at or above the held EXP | a later reading of the old level |
+| first level read (none accepted, one read now) | yes | a later reading of the same level, then the change's own row as if no level were there; when the need fell, a later reading of the same level whose need also agrees with the held one's, with EXP at or above it | a later reading of another level |
+| need fell | thrown away at once, and an identity signal (7.4); except a first level read, as above | — | — |
+| unexplained, a level accepted | not judged: the reading waits | — | — |
+| unexplained, no level accepted | yes | a later reading whose need agrees with the held one's, with EXP at or above it | a later reading whose need agrees with the old one's |
+
+A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
+second reading agrees keeps a one-frame misread out. A wrong value can still be accepted while no level is: from two readings
+that agree on a misread, from one misread whose picture is sent again, or from one misread that is the stint's first reading.
+True readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
+fell is confirmed by a later reading of the same level whose need agrees with the held one's too, with no amount, and
+counting goes on. The level alone is not enough: a first level read with its EXP misread once also has a need that fell, and
+the true reading after it, of the same level, would then be counted against the misread. While the level stays unread and the
+name is read, nothing replaces it. That is an accepted limit: it needs a stint whose level was never accepted, and before this
+nothing was counted in such a stint.
+
+A level-up while the game was hidden, after which the EXP is higher than before, is "unexplained". With the old level accepted,
+the EXP waits until the new level is read, and the level-up is then counted as an estimate. If the level is not read again, the
+EXP waits until the next level-up.
+
+After a level-up below 0.5% the EXP waits, and is then counted in one lump. Two level-ups in that time can count as one until
+the level is read again. While the EXP waits with the level unread, the Progression Tracker says so. The percentage-only bar
+(from about level 57) is never read, so its EXP is not counted.
 
 These rules belong to the status bar's group check and value definitions, not to the core. The core only applies
 whatever rules each value or group supplies.
@@ -1023,7 +1090,8 @@ the name is read clearly. To stop the new character's values being accepted into
 
 - the game state enters **identity check** when any of these happens:
   - a character name is read that differs from the stint's name;
-  - a group check reports an identity signal (the status bar's: a lower level is read);
+  - a group check reports an identity signal (the status bar's: a lower level is read, or, with the level unread on
+    either side, a level that needs less EXP, which is the same evidence read another way);
   - capture has failed continuously for more than 10 seconds (a capture gap, section 5.2);
   - the status bar has been absent for more than 10 seconds (the character-select screen hides it).
 
@@ -1036,7 +1104,9 @@ the name is read clearly. To stop the new character's values being accepted into
     a new one, and the held values become the new stint's first values (`first = True`);
   - **the name is not read within 30 seconds of the status bar being visible again** (for example when no font
     set can read it, as may happen under Whisky): the group checks' `continuity` rules decide. For the status
-    bar, the same level and EXP at or above the old value means the same character, and the stint continues.
+    bar, the same level and EXP at or above the old value means the same character, and the stint continues. With
+    the level unread on either side, the same need takes the place of the same level; while the need cannot be told
+    (below 0.5%), there is no answer.
     Anything else, or no answer, ends the stint and starts a new one with the character unknown. Either way a
     `problem` event says the name could not be read.
 
@@ -1157,7 +1227,9 @@ as readers (section 12.6).
 ### 8.1 Level-ups
 
 `level_up` (old and new level) is produced when the level-and-EXP group's accepted level rises. Never for
-`first = True` values, never across a stint boundary.
+`first = True` values, never across a stint boundary. With the level unread, the level-up is told from the need (7.2):
+`old` and `new` are the levels where known, one apart when only one is known, and both `None` when neither is. A program
+that does arithmetic on them must allow for `None`.
 
 ### 8.2 EXP progress
 
@@ -1170,6 +1242,9 @@ Produces `exp_progress` for each accepted change of the level-and-EXP group:
   time could not be told apart. The amount is still the correct net change.
 - `estimated` when either end was worked out from a percentage (section 6.6), or when the EXP table does not cover the old level. Its total is then worked out
   from the last EXP and percentage before the level-up, which is exact to about 0.01% when the bar is nearly full.
+- With the level unread on either side, the relation of section 7.2 decides: the same level counts the EXP's rise
+  exactly, the next level counts the rest of the old level as an estimate, as above. A change it cannot explain has
+  `amount = None` with the reason **`level_unknown`**; `table_missing` stays for two or more read levels at once.
 
 The helper also keeps running totals for the stint: **net progress**, **gained** (the sum of the positive
 steps) and **lost** (the sum of the negative steps). A program chooses which to show. The EXP tracker example
@@ -2573,6 +2648,34 @@ own spec review:
   plugin's card at 1366 x 768 and 150% text size, where the Debugger's title bar reaches 4.5 pixels past the end. And a
   title bar with no place before any column's end goes past a chat-box column's end, over the chat box, as its last resort:
   drawn dimmed instead, in its first slot, it usually lay over the band, which is read.
+
+**Counting EXP without a level, review round 1 (2026-12-16)**: a multi review of the item that counts EXP while the level is
+not read. Changes made as a result (7.2, 6.6):
+
+- The next level, told from the needs, also needs the EXP to fall: the same EXP read at 50.00% and then at 40.00% is a
+  misread, not a level-up.
+- Both percentages must be at least 0.5% for the needs to tell anything; just after a read level-up the needs are compared
+  as before.
+- A group's `resolve` may answer **ignore**, so readings without a level do not throw away a held change between two read
+  levels.
+- A level read twice replaces a value accepted without a level whose need is too high, so counting does not stop for the
+  rest of a stint.
+
+**Counting EXP without a level, review round 2 (2026-12-17)**: a multi review of the fixes for round 1. Change made as a
+result (7.2): a level read twice replaces a value accepted without a level only when the two readings' needs agree too, so
+a first level read with its EXP misread once is not confirmed by the true reading after it and counted against it. A read
+level with a percentage below 0.5% still compares the needs with the wide allowance, as before this item; that is a
+separate item.
+
+**Counting EXP without a level, review round 3 (2026-12-18)**: an adversarial review of the whole item. Changes made as a
+result (7.2, 6.6):
+
+- While a level is accepted, a reading without one that is neither of that level nor of the next waits, as before this item.
+  Accepted without a level, as round 1 left it, a misread confirmed once stopped the count in a stint whose level was read.
+- A group's `resolve` no longer has the answer **ignore** that round 1 added: those readings no longer reach it.
+- A level-up while the game was hidden is counted as an estimate again once the new level is read. Round 1 had left it without
+  an amount.
+- The reason given for accepting a wrong value held only for a stint whose level was never accepted; the text says so now.
 
 **The local web app, review round 1 (2026-12-17)**: decided by the orchestrator from the adversarial code review:
 

@@ -15,12 +15,13 @@ from leafpeek.plugin import Button, Event, Plugin, Row, State, set_aside
 SAVE_EVERY = 10  # seconds
 LATE = 2  # seconds for which events from before the click on End may still arrive
 RED = "#ff5050"
-# While the EXP reads and the level does not, EXP is not counted (design 7.2). The panel says so once that has lasted WAIT
-# seconds, since the mouse pointer can rest on the level for a moment. The EXP may go unread for EXP_GAP seconds meanwhile.
+# EXP is counted from the EXP and its percentage, without the level (design 7.2). While the level is not read, the EXP still
+# waits at times: below 0.5% at the start of a stint or after a level-up, and while a change is held or the character is
+# checked. The panel says so once the EXP has read without being counted for WAIT seconds, since the mouse pointer can rest
+# on the level for a moment. The EXP may go unread for EXP_GAP seconds meanwhile.
 WAIT, EXP_GAP = 5, 1  # seconds
 LEVEL_AREA, EXP_AREA = "level_badge", "exp_text"  # the readers' names (status_bar.Level and status_bar.Exp), as in state.areas
-NOT_COUNTED = "EXP not counted: level not read"  # no level is accepted, so nothing of this EXP will be counted
-WAITS = "EXP waits: level not read"  # a level is accepted: after a level-up, the EXP is counted in one lump once it reaches 0.5%
+WAITS = "EXP waits: level not read"  # it is counted, in one lump if need be, once it can be told again
 
 
 def duration(seconds: float) -> str:
@@ -303,9 +304,9 @@ class Tracker:
                 *(Row(f"{count:5,} × {name}") for name, count in session.items.most_common())]
 
     def _level_unread(self, state: State, running: bool) -> str | None:
-        """What to say under EXP gained when EXP is not counted because the level is not read, or None. That is so while the
-        EXP reads, the level does not, and the accepted EXP is not refreshed (its read_at moves whenever a change is accepted,
-        also when the level is worked out without being read). Called at every drawing of a session, so that it starts again."""
+        """What to say under EXP gained when the EXP waits because the level is not read, or None. That is so while the EXP
+        reads, the level does not, and the accepted EXP is not refreshed (its read_at moves whenever a change is accepted, with
+        or without a level). Called at every drawing of a session, so that it starts again."""
         exp, level = state.areas.get(EXP_AREA), state.areas.get(LEVEL_AREA)
         exp_reads = exp is not None and not exp.reason
         if exp_reads:
@@ -317,13 +318,12 @@ class Tracker:
         if self.ended or not running or level_reads or exp_reads and level is None or not exp_reads and not gap:
             self._unread = None
             return None
-        accepted = "level" in state.values
-        read_at = state.values["exp"].read_at if accepted and "exp" in state.values else None
+        read_at = state.values["exp"].read_at if "exp" in state.values else None
         if self._unread is None or self._unread[1] != read_at:  # a new stretch, or EXP was counted
             self._unread = (state.time, read_at) if exp_reads else None
         if self._unread is None or state.time - self._unread[0] < WAIT:
             return None
-        return WAITS if accepted else NOT_COUNTED
+        return WAITS
 
     def data(self) -> dict | None:
         """The session for programs and web pages."""

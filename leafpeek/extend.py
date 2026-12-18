@@ -179,18 +179,21 @@ class GroupCheck(ABC):
         return False
 
     def resolve(self, old: dict[str, Any], held: dict[str, Any], later: dict[str, Any]) -> str:
+        """"confirm", "back" or "undecided", as for a ValueDefinition."""
         return same_or_back(old, held, later)
 
-    def complete(self, old: dict[str, Any], read: dict[str, Any]) -> dict[str, Any] | None:
-        """All the values, worked out from the accepted ones and those that were read, when some were not. None when that is not certain enough."""
+    def complete(self, old: dict[str, Any] | None, read: dict[str, Any]) -> dict[str, Any] | None:
+        """All the values, worked out from the accepted ones and those that were read, when some were not. None when that is not certain enough.
+        `old` is None when nothing of the group is accepted yet. A value in the answer may be None when it is not known; the snapshot then
+        leaves it out."""
         return None
 
     def identity_signal(self, old: dict[str, Any], new: dict[str, Any]) -> bool:
-        """Whether this may be a different character."""
+        """Whether this may be a different character. A value not read in this frame is None in `new`."""
         return False
 
     def continuity(self, old: dict[str, Any], new: dict[str, Any]) -> bool | None:
-        """Whether this looks like the same character, or None when the values do not tell."""
+        """Whether this looks like the same character, or None when the values do not tell. A value not read in this frame is None in `new`."""
         return None
 
 
