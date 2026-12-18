@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Gain messages from a browser''s pictures: most EXP and meso lines and every
   item line go unread, so the Progression Tracker counts too little'
-stage: request
+stage: spec
 priority: highest
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing
