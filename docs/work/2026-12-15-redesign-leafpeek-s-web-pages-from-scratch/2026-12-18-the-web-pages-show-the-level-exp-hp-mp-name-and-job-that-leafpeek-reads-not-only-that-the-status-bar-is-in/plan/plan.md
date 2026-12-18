@@ -1,0 +1,87 @@
+# Plan: the web pages show the status bar's values
+
+The spec's criteria are written as C1 to C11. Work in a worktree with Node 24 (`.nvmrc`); run `npm ci` at its root once.
+
+## Steps
+
+### 1. The host puts the values in the view (C1, C2, C3)
+
+Files: `tests/test_host.py`, `leafpeek/host/host.py`.
+
+1. In `tests/test_host.py`, write the tests first:
+   - the engine processes one observation of `frame_with("level-41")` and the view's `values` are C1's;
+   - with the file's stand-in `_State` and `Accepted` values: an age of 12 from 12.7 seconds, 0 for a `read_at` in the future,
+     `None` when visible, and `inventory` and `exp_format` left out;
+   - before any picture, `values` is `{}`.
+   For the ages, replace `time.monotonic` as the host module sees it with a fixed number, so that nothing waits.
+2. In `test_the_view_says_how_reading_goes`, add `"values"` to the expected keys.
+3. In `leafpeek/host/host.py`, add the tuple `STATUS_BAR_VALUES` with the spec's ten names, and a method
+   `_status_bar_values(now)` that takes one `snapshot()` and answers the object of Decision 2. `view()` adds it as `values`,
+   with the `now` it already has.
+
+Done when: `.venv/bin/pytest tests/test_host.py tests/test_host_process.py tests/test_host_settings.py` passes.
+
+### 2. The library reads the key (C8)
+
+Files: `web/library/test/view.test.ts`, `web/library/src/read/view.ts`, `web/library/src/index.ts`.
+
+1. In the test, add `values: null` to `EMPTY`. Add cases for a well-formed object, a key that is not an object, and entries with
+   a missing `value`, a `value` that is a list, `true` or not a finite number, and an `age` that is missing, negative, 1.5 or
+   a text.
+2. In `view.ts`, add `ViewValue` (`value: number | string`, `age: number | null`) and `values: Record<string, ViewValue> | null`
+   to `ReadView`, and read it with the helpers in `basics.ts`.
+3. Export the type `ViewValue` from `index.ts`.
+
+Done when: `npm test` passes.
+
+### 3. The card on Overview (C4, C5, C6, C7, C8)
+
+Files: `web/library/test/pages/overview.test.tsx`, `web/library/src/pages/StatusBar.tsx` (new),
+`web/library/src/pages/Overview.tsx`, `web/library/src/pages/App.tsx`.
+
+1. Write the tests for C4 to C8 in `overview.test.tsx`, giving `values` through the existing `view({...})` helper. Also check
+   that there is no card when the view has no `values`.
+2. `StatusBar.tsx` takes the values and draws a card (`lp-card lp-w6`, labelled "Status bar") holding one `Pairs` part with the
+   six lines. Each line's value is made with `readValue`: its text, its `tone` (`remembered` or `unknown`, else none) and its
+   `note`. Numbers go through `numberText` and ages through `ageText`. When a line has two notes (an older folded name), they
+   are joined with "; ".
+3. `Overview` takes `values` and draws the card first when it is not `null`. `App` passes `view.values`.
+
+Done when: `npm test` passes, and `npm run check:next` passes (the library's exports changed in step 2).
+
+### 4. The built app (C10)
+
+Files: everything `npm run build:app` writes under `leafpeek/host/web/app/`; none is edited by hand.
+
+Git must already track the new `StatusBar.tsx` (`git add` it first), since the build's list holds the files Git tracks.
+
+Done when: `.venv/bin/pytest tests/test_built_app.py tests/test_web_library.py` passes.
+
+### 5. Documentation Sync and records (C11)
+
+| Entry | Change |
+|---|---|
+| `docs/displays.md` [Public-Display-API] | "The view and the messages": `values`, its ten names, `value` and `age`, and that a name not read is left out. "From another computer on the home network", "What they can do": the named computers also see the character's name, level, job, EXP, HP and MP |
+| `docs/design.md` [Design-Decision] | section 12.5: the status bar's values are the core's, in the view and on Overview, not in the Debugger's panel, and why, in one short paragraph dated with the day it is done |
+| `README.md` [Public-API] | the sentence on what `leafpeek run`'s page has: the Overview also shows the character's level, EXP, HP, MP, name and job |
+| `docs/release-notes/upcoming/<this item's folder name>.md` [User-Visible] | under "New": Overview shows these values, and how an older one looks. Under "For plugin authors": the view's `values`, for displays of your own |
+| `docs/capabilities/tools/plugins-web-page`, `docs/capabilities/apps/displays` | one sentence each, through the `capabilities-create` skill |
+
+Entries looked at that need no change: `examples/web_page.py` (it serves the same page and reads none of the view),
+`docs/plugins.md` (plugins receive and draw the same), `docs/compatibility.md` (no reader's limit changes), and README's
+commands and Python sections.
+
+Done when: `tcw validate` passes.
+
+### 6. The whole check (C9)
+
+Run `.venv/bin/pytest`, `npm test`, `.venv/bin/leafpeek check-rules leafpeek/` and `tcw validate`; all pass. For C9, the
+difference from main names no file that the criterion lists.
+
+## Verification
+
+What the tests cannot check is in the QA plan (the item's comment): the real page while the game is played and shared from a
+browser, how the violet older values look beside the current ones, and the page opened from the second computer.
+
+Before qa, the implementer opens the page from a development run in the Claude Chrome profile, and looks at the card with
+current values, older values and "Not read".
