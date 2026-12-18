@@ -180,12 +180,15 @@ def test_a_reader_slower_than_the_share_reads_the_newest_picture(share):
 
 
 def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(share, monkeypatch):
-    """WAIT is lowered to 0.5 s; the second picture is sent once the reader's question is waiting, as it would arrive then."""
+    """The second picture is sent once the reader's question is waiting, as it would arrive then. WAIT is 0.5 s for the question
+    that gets no picture. It is 6 s for the one that gets the second: a busy computer then has 3 s to answer, and an answer that
+    came only at the end of WAIT is still told from one that came with the picture."""
     monkeypatch.setattr(browser_share, "WAIT", 0.5)
     post(share, picture(1))
     started = time.monotonic()
     status, headers, _ = latest(share, after=1)
     assert status == 204 and 0.45 < time.monotonic() - started < 0.5 + 1 and headers["X-Share"] == share.id
+    monkeypatch.setattr(browser_share, "WAIT", 6.0)
     _, came = readers(share)
     asked = []
     question = threading.Thread(target=lambda: asked.append((latest(share, after=1), time.monotonic())))
@@ -195,7 +198,7 @@ def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(sh
     post(share, picture(2))
     waiting.held(question, 10, "question ended")
     (status, headers, body), answered = asked[0]
-    assert status == 200 and headers["X-Number"] == "2" and body == picture(2) and answered - sent < 0.5 - 0.05  # not at WAIT
+    assert status == 200 and headers["X-Number"] == "2" and body == picture(2) and answered - sent < 6 / 2  # not at WAIT
 
 
 def test_an_old_picture_is_never_given(monkeypatch):

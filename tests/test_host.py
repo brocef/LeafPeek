@@ -707,7 +707,9 @@ def test_stop_waits_for_a_stuck_step_only_so_long(tmp_path, monkeypatch, caplog)
         assert stuck.wait(10)
         started = time.monotonic()
         host.stop()
-        assert time.monotonic() - started < 30 / 2  # it did not wait for the step, held for 30 seconds (0.5 s, then the plugins' 2 seconds to save at most)
+        # It did not wait for the step, held for 30 seconds: 0.5 s (STOP_WAIT above), then the plugins' 2 seconds to save at most.
+        # 8 s leaves a busy computer room, and still fails when one of these limits grows to many seconds.
+        assert time.monotonic() - started < 8
         assert "the host's own thread was still busy 0.5 seconds after it was asked to stop; stopping anyway" in caplog.text
     finally:
         release.set()

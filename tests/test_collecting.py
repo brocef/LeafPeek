@@ -1180,6 +1180,22 @@ def test_join_waits_for_a_discard(clips, collector, tmp_path, held_move):
     assert collector.join(5) is None and not thread.is_alive()
 
 
+def test_join_waits_for_a_report_being_saved(reporter, tmp_path, monkeypatch):
+    """What `Host.stop` relies on to finish a report before LeafPeek closes. `finished` waits for the threads itself, so no test
+    that uses it would notice."""
+    held = hold_frames(monkeypatch)
+    assert report(reporter, wait=False) == []
+    thread, real = reporter._saving, reporter._saving.join
+
+    def join(timeout=None):
+        held.set()  # the report is written only once `reporter.join` waits for it
+        return real(timeout)
+
+    thread.join = join
+    assert reporter.join(5) is None and not thread.is_alive()
+    assert len(reports(tmp_path)) == 1
+
+
 @pytest.mark.skipif(__import__("sys").platform != "win32", reason="a real Windows lock")
 def test_a_held_file_stops_the_move_on_windows(clips, collector, tmp_path):
     from leafpeek.host import collecting
