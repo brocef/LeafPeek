@@ -161,6 +161,40 @@ def test_a_program_that_leaves_the_group_on_purpose_is_not_ended(tmp_path):
     assert until(lambda: not alive(escaped), 15)  # it ends by itself, so nothing is left behind
 
 
+def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_messages(tmp_path):
+    """docs/plugins.md: a program a plugin starts gets no input, and its output and errors on the plugin's standard error. Here
+    it prints a line and reads its input; the stand-in plugin's message pipe gets nothing, and the plugin reads its own message.
+    On Windows it also leaves the group with DETACHED_PROCESS, where a program given only some streams gets the plugin's own
+    for the rest."""
+    read, child_read = tmp_path / "plugin read.txt", tmp_path / "program read.txt"
+    talks = f"import sys\nprint('printed by the program', flush=True)\nopen(r'{child_read}', 'w').write(repr(sys.stdin.readline()))"
+    plugin = platform.processes().start(program(tmp_path, "plugin", f"""
+        import os, subprocess, sys
+        sys.stdout = sys.stderr  # as leafpeek/plugin.py does
+        if os.name == "nt":
+            leave = {{"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.DETACHED_PROCESS}}
+        else:
+            leave = {{"start_new_session": True}}
+        started = subprocess.Popen([sys.executable, "-c", {talks!r}], stdin=subprocess.DEVNULL, stdout=sys.stderr,
+                                   stderr=sys.stderr, **leave)
+        started.wait(10)
+        open(r"{read}", "w").write(sys.stdin.readline())
+    """), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        plugin.stdin.write(b"a message for the plugin\n")
+        plugin.stdin.close()
+        assert plugin.stdout.read() == b""  # to its end: the plugin has ended
+        assert b"printed by the program" in plugin.stderr.read()
+        assert plugin.wait(10) == 0
+        assert read.read_text() == "a message for the plugin\n"
+        assert child_read.read_text() == "''"
+    finally:
+        plugin.stdout.close()
+        plugin.stderr.close()
+        plugin.end_all()
+        plugin.wait(5)
+
+
 BREAKAWAY_ROUNDS = 5  # with the breakaway flag alone, the first round failed in every run when this test was made (the breakaway item)
 
 
