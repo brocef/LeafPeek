@@ -754,3 +754,53 @@ def test_a_short_check_after_frames_far_apart_is_measured_from_the_last_frame_wi
     p.values["character_name"] = "Snow"
     fall(p)
     assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
+
+
+def test_a_level_up_confirmed_by_a_full_reading_is_not_undone():
+    """Review round 1, finding 2: the level-up's first reading had the level unread, the confirming one read it. It is a
+    level that was read, so two misreads of the old level after it change nothing."""
+    p = Played("exp_progress", "level_ups", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    p.see(level=None, exp=400_000, exp_percent=32.0)
+    p.see(level=50, exp=400_100, exp_percent=32.01)
+    assert p.state.snapshot()["level"].value == 50
+    true_after(p, 49, 2)  # two misreads of the old level
+    p.see(level=50, exp=400_200, exp_percent=32.02)
+    assert p.state.snapshot()["level"].value == 50 and min(amounts(p)) > 0
+
+
+@pytest.mark.parametrize("hide", ["covered", "far apart"])
+def test_taking_back_a_false_level_up_while_hp_was_out_of_sight_is_no_death(hide):
+    """Review round 1, finding 3: the correction's negative amount is no death, even with HP out of sight before it."""
+    p = Played("exp_progress", "level_ups", "deaths", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(2):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    if hide == "covered":
+        p.see(hp=None)
+        p.values["hp"] = 100
+    true_after(p, 49, 1)
+    p.see(seconds=3.0 if hide == "far apart" else 0.25, level=49, exp=500_200, exp_percent=50.02)
+    true_after(p, 49, 2, start=3)
+    assert p.state.snapshot()["level"].value == 49 and sum(amounts(p)) == 400
+    assert deaths_of(p) == []
+
+
+def test_a_real_death_waiting_for_its_loss_keeps_waiting_through_a_correction():
+    """Review round 1, finding 3: a death announced without its loss still gets it after a correction in between."""
+    p = Played("exp_progress", "level_ups", "deaths", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(2):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    for _ in range(6):
+        p.see(hp=0)  # dead, with no loss seen yet
+    p.values["hp"] = 100
+    for _ in range(2):  # revived; two true readings take the level-up back, with no gain (which would end the wait, 8.3)
+        p.see(level=49, exp=500_100, exp_percent=50.01)
+    assert p.state.snapshot()["level"].value == 49
+    p.settle(exp=450_000, exp_percent=45.0)  # the death's loss, seen now
+    assert [k for k, *_ in deaths_of(p)] == ["died", "revived", "death_updated"]
+    assert deaths_of(p)[-1][1] == 50_100

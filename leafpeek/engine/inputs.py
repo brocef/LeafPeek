@@ -166,7 +166,12 @@ class PushInput(FrameInput):
         """`most_waiting`: how many pictures may wait for the engine; with 1, a newer picture replaces the one that waits, so an
         engine slower than the pictures always reads the newest."""
         self._clock = clock
-        self._waiting: queue.Queue[tuple[float, np.ndarray, bool]] = queue.Queue(most_waiting)
+        self._waiting: queue.Queue[tuple[float, np.ndarray, int]] = queue.Queue(most_waiting)
+        # Which picture each one shows: its own number, or for one sent again the number of the picture it repeats. A picture
+        # sent again is no new look only when the engine took that very picture (`next`); one that replaced or overtook it
+        # before the engine read it is new to the engine.
+        self._shown = 0  # what the last picture handed over shows
+        self._read = 0  # what the last picture the engine took shows
         self._lock = threading.Lock()
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
         self._last: float | None = None  # when the last one arrived, or its absence was told
@@ -182,6 +187,7 @@ class PushInput(FrameInput):
         with self._lock:
             self._arrived += 1
             number, now = self._arrived, self._clock()  # unpacking takes longer for some than for others
+            shown = self._shown = self._shown if again and self._shown else number
         pixels = picture.copy() if isinstance(picture, np.ndarray) else decode_png(picture)
         if pixels is None or pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3 or not 0 < pixels.size <= 3 * LARGEST:
             raise ValueError("this is not a picture that can be read")
@@ -195,12 +201,12 @@ class PushInput(FrameInput):
                     self._waiting.get_nowait()
                 except queue.Empty:  # the engine took it just now
                     pass
-            self._waiting.put_nowait((now, pixels, again))  # nobody else adds any
+            self._waiting.put_nowait((now, pixels, shown))  # nobody else adds any
 
     def next(self, stopped: Stopped) -> Observation | None:
         while not stopped.wait(0.0):
             try:
-                at, pixels, again = self._waiting.get(timeout=0.1)
+                at, pixels, shown = self._waiting.get(timeout=0.1)
             except queue.Empty:
                 now = self._clock()
                 self._last = now if self._last is None else self._last
@@ -212,6 +218,7 @@ class PushInput(FrameInput):
             height, width = pixels.shape[:2]
             if self._window is None or (self._window.drawing.width, self._window.drawing.height) != (width, height):
                 self._window = GameWindow(0, "", "", Rect(0, 0, width, height), Size(width, height))
+            again, self._read = shown == self._read, shown
             return Observation(at, self._window, pixels, None, again)
         return None
 

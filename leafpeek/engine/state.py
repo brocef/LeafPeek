@@ -296,7 +296,7 @@ class GameState:
             if answer == "confirm":
                 before = unit.accepted
                 self._accept(out, time, unit, held.values, held.time)
-                if held.worked_out:  # the rules confirmed values that were never read: a later reading may still undo them
+                if held.worked_out and worked_out:  # confirmed by values never read: a later reading may still undo them
                     unit.before = before
         if new == unit.accepted:
             unit.read_at, unit.gap = time, False

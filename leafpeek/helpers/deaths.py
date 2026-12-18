@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from leafpeek.builtin.exp_need import LOWER, NEED_FELL, relation
 from leafpeek.engine.state import GAP
 from leafpeek.helpers import Helper
 from leafpeek.helpers.exp import ExpProgress
@@ -60,8 +61,12 @@ class Deaths(Helper):
                 self._hp_unseen = True
             self._hp_seen_at = hp.read_at
         self._follow_hp(seen, emit)
+        # A death never lowers the level: a fall that comes with a lower level, or a need that fell, takes back EXP counted for
+        # a level-up that gave way (7.2). It is no death, and leaves a death that still waits for its loss waiting.
+        undone = any(e.kind == "value_changed" and "level" in e.data["new"] and not e.data["first"]
+                     and relation(e.data["old"], e.data["new"]) in (LOWER, NEED_FELL) for e in events)
         for e in events:
-            if e.kind == "exp_progress":
+            if e.kind == "exp_progress" and not undone:
                 if (e.data["amount"] or 0) < 0:
                     self._fall(e, emit)
                 self._loss_to_come = self._hp_unseen = False

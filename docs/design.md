@@ -957,7 +957,8 @@ would not stop a template defect that gives the same wrong value every time.)
   game's window does not change, and marks it `again`. Such a picture still keeps the values it shows current, as any picture
   does, but it neither confirms a held change (or a different name, 7.4) nor counts among the undecided: it is the misread
   itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
-  last, so a picture the reader skipped never makes the next look like a repeat. Two real pictures that happen to be alike,
+  last, and `PushInput` hands the mark on only when the engine took the picture it repeats: a repeat that replaced or
+  overtook a new picture the engine never read is new to it. Two real pictures that happen to be alike,
   pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
   whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
@@ -1037,7 +1038,9 @@ EXP waits until the next level-up.
 **A value only worked out gives way.** A level-up told from the need, with the level not read, may be two misreads of the
 EXP and percentage that agree (the need rising by 3% to 35% while the EXP falls). Every true reading after it would then be
 thrown away, a lower level or a need that fell, and the count would stop for the rest of the stint. So when a held change is
-confirmed with some of its values worked out by `complete` rather than read, the state keeps the values before it. Each later
+confirmed with some of its values worked out by `complete` rather than read, both in the reading that was held and in the
+one that confirms it, the state keeps the values before it. A level-up confirmed by a reading of the level is one that was
+read. Each later
 reading is first put to the group's `resolve` rule as if that change were still held, with those earlier values as the old
 ones. A reading it would take the change back with waits; a second one, from a new picture, that confirms the change from
 the earlier values to the first replaces the accepted values (`value_changed`, which can show the level falling). Anything
@@ -1047,8 +1050,8 @@ keeps the rule that levels never go down (open question 12 is about such a level
 
 The EXP progress helper (8.2) then takes back what it counted since the level-up: the amount of that `value_changed` is the
 EXP from the earlier values to the new reading less what was counted since, which is negative. The Progression Tracker adds
-it to its total as it adds any corrected misread, and the deaths helper takes the fall for a misread while HP was seen. The
-`level_up` already sent stays: no event takes it back.
+it to its total as it adds any corrected misread, and the deaths helper never takes it for a death (8.3). The `level_up`
+already sent stays: the `value_changed` with the lower level undoes it (8.1).
 
 When the level is never read in the stint, the same rule corrects it by the needs alone: the true readings have the old
 level's need, two of them agree, and they replace the worked-out level-up. When the name is not read either, a need that fell
@@ -1259,6 +1262,11 @@ as readers (section 12.6).
 `old` and `new` are the levels where known, one apart when only one is known, and both `None` when neither is. A program
 that does arithmetic on them must allow for `None`.
 
+A level-up told from the need can give way later (7.2, "A value only worked out gives way"). Its `level_up` is not taken
+back: a later `value_changed` of the group with a lower level, or with a need that fell, undoes it, and a program that counts
+level-ups takes one off then (docs/plugins.md says so). Nothing that ships with LeafPeek keeps a count from `level_up`. A
+separate event for it would add to the plugin interface, and is an item of its own.
+
 ### 8.2 EXP progress
 
 Produces `exp_progress` for each accepted change of the level-and-EXP group:
@@ -1313,6 +1321,10 @@ anything being announced, and returns to alive without `revived`.
   clock. `GAP` was not taken as the limit for the gap, as first suggested: a fall after 1 to 2 seconds is a misread for a
   check on purpose, and the browser share sends a picture about once a second while the game stands still, so many of its
   pictures would be more than `GAP` apart.
+- **A correction is no death.** The negative `exp_progress` that takes back a level-up that gave way (8.2) comes in the same
+  observation as a `value_changed` with a lower level or a need that fell, which a death never gives. The helper then takes it
+  neither for a death nor for the loss a death still waits for, and leaves what it knows of HP out of sight as it was.
+  Given up: a real death in that same observation, whose loss is then lost in the correction.
 - `died` carries the EXP lost, when the fall was seen (the size of the negative `exp_progress` step). The
   helper does not need the game's death-penalty rules: it measures the fall.
 - Otherwise `exp_lost` is `None`, and an EXP fall accepted later, while dead or after the revival and before any EXP gain, belongs to the same death and is

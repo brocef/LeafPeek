@@ -319,8 +319,9 @@ class SharedInput(FrameInput):
                     raise ValueError("this is not a picture that can be read")
                 system = system_of(about.get("browser"))
                 self._from = system  # before the picture is handed on: it is read with its own system's letters
-                # Sent again, and the very picture handed on last: the engine has read it. A picture this reader skipped may
-                # lie between, so the page's mark alone is not enough; when in doubt it counts as new.
+                # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
+                # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
+                # repeats is for PushInput to tell.
                 self._frames.submit(pixels, again=about.get("again") is True and png == handed)
                 handed = png
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
