@@ -23,7 +23,7 @@ from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
 from test_web_page import refused_before_the_body
 from leafpeek.engine.inputs import Observation, PushInput
-from leafpeek.engine.loop import FAILING
+from leafpeek.engine.loop import FAILING, StateView
 from leafpeek.engine.state import Accepted
 from leafpeek.extend import Reading
 from leafpeek.desktop import Target
@@ -964,6 +964,25 @@ def test_a_picture_handled_while_the_view_is_made_makes_no_new_value_old(tmp_pat
     host = leafpeek.Host(PushInput(), tmp_path / "player")
     host.engine.state = Moving({}, {"hp": Accepted(5, read_at, True)}, picture_time=10.0)
     assert host._status_bar_values(11.2) == {"hp": {"value": 5, "age": None}}
+
+
+def test_the_engine_sets_the_values_before_the_picture_s_time(pictures):
+    """The engine's half of the rule above: a view made after any one of the assignments it makes for a picture shows no value as
+    old. With the time set first, the last picture's values would be compared with the new picture's time."""
+    watching, seen = [], []
+
+    class Watched(StateView):
+        def __setattr__(self, name, value):
+            super().__setattr__(name, value)
+            if watching:
+                seen.append((name, ages(pictures.host._status_bar_values(pictures.now))))
+
+    pictures.host.engine.state = Watched()
+    pictures.picture(0.0)
+    watching.append(True)
+    pictures.picture(APART, hp=1200)
+    assert {"_values", "picture_time"} <= {name for name, _ in seen}
+    assert [(name, found) for name, found in seen if found != dict.fromkeys(SHOWN)] == []
 
 
 def test_an_exp_that_is_read_but_not_accepted_gets_an_age(pictures):
