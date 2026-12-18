@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: A browser-share reader takes a refusal (403) for a share that is not running,
   and retries for ever without saying why
-stage: qa
+stage: completed
 priority: low
 effort: low
 complexity: low
