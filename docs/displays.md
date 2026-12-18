@@ -211,7 +211,11 @@ browser sends no new picture, so the page sends the last one again each second; 
 read. Pictures older than 5 seconds are never given out.
 
 `browser-app` reads the pictures as a browser's (`Host(browser=True)`), draws no overlay, and uses the owner's plugins, but
-writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. Its page is
+writes only in `<data>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures. It also reads
+the items that `leafpeek run` learned, in `<data>/items`, to name them in the inventory, and never changes anything there
+(docs/items.md). A program of your own does the same with `Host(..., browser=True, learned=FOLDER)`. Without `learned`, as in
+`leafpeek host-process`, only the pictures that come with LeafPeek are used. Never give one player's folder to another player's
+host: what one player has seen would show to the other. The page of `browser-app` is
 `leafpeek/host/web_page.py`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
 computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
 `browser-app` also open at http://localhost:<port>; readers keep 127.0.0.1. A program of your own can read the

@@ -85,7 +85,8 @@ its own loading that only reads:
 
 - A missing folder or list means there are no learned pictures, and is not an error.
 - A damaged list, or one that cannot be read, is left where it is. The pictures read before stay in use, and the log says so once.
-- A picture that cannot be read is left out.
+- A picture that cannot be read is left out, and tried again with the next picture of the game.
+- A read that fails for a moment is tried again, though the file has not changed since. (Plan review, instruction 3.)
 - When `leafpeek run` saves something new, it is used from the next picture with an open inventory, with no restart.
 
 ### Decision 2: the folder must be named by the program that starts the host
@@ -102,12 +103,16 @@ The slot is compared with all of them at once, with the limits unchanged (32, 30
 - The nearest is a named picture: the slot gets that name, its count and its ID.
 - The nearest is a learned picture without a name, or one that two items share: the slot stays unnamed.
 - No picture is clearly nearest: the slot stays unnamed. If the shipped pictures alone had named it, that name is removed.
+- The slot's colours are exactly a shipped picture's: it keeps that name, whatever else is near. (Plan review, instruction 5.)
 
 So a learned picture can add its own name or remove a name. It can never make a shipped picture name a slot it would not name
 today. A missing name is accepted as the price of never giving a wrong one.
 
 One kind of learned picture is left out: one that shows a cooldown's band, as `slots.cooldown_top` finds it. It shows the item in a
 passing state. The rule finds exactly the eight pictures above, and none of the 213 others.
+
+A learned picture is also left out when its file is not the picture its name (a fingerprint) says, or when LeafPeek ships that picture
+itself. An item that is only listed in LeafPeek's table, with no picture shipped, such as Bazlud, is used. (Instructions 4 and 5.)
 
 The check that the mouse does not cover the item applies to learned pictures as it does to shipped ones.
 
@@ -121,8 +126,19 @@ A slot that is neither empty nor named gets a new field, `covered`:
 | Value | When | Debugger |
 |---|---|---|
 | true | the pointer's hand is found over the slot | "covered" |
-| false | no hand, and every visible pixel of the slot's one-pixel frame is the frame's colour, black or a shadow | "unknown" |
+| false | no hand, and the slot is surely in plain view (all the conditions below) | "unknown" |
 | none | anything else | "unknown or covered" |
+
+A slot is surely in plain view when all of these hold:
+
+- Every visible pixel of its one-pixel frame is the frame's colour, black or a shadow.
+- At least half of each visible side is the frame's own colour. Otherwise a black, dark or grey box over the whole slot would pass for
+  an outline or a shadow. (Plan review, instruction 1.)
+- In a browser's pictures, "the frame's colour" means within 5 of it, not 12: white differs by 8 to 10. (The same instruction.)
+- At least 40 pixels of the slot have the empty slot's colour. A window's blank body has the frame's own colour, so over the whole
+  slot it would pass every condition above. (Found while building.)
+- The slot does not hold many pixels of the hand's colours, by the rule counts already use. A hand is smaller than a slot, so one of a
+  form never recorded can lie inside the frame without touching it. (Found while building.)
 
 For every other slot it is none. It works for the game's own pictures (exact colours) and for a browser's (near colours).
 

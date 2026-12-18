@@ -232,11 +232,21 @@ def test_an_item_wholly_under_a_box_is_never_said_to_be_in_plain_view(browser, c
 
 
 @both
-@pytest.mark.parametrize("colour", [(0, 0, 0), NEAR_BLACK, MID_GREY], ids=["black", "near black", "grey"])
+@pytest.mark.parametrize("colour", [(0, 0, 0), NEAR_BLACK, WHITE, MID_GREY], ids=["black", "near black", "white", "grey"])
 def test_an_item_with_one_side_of_its_frame_under_a_box_may_be_covered(browser, colour):
     pixels = unknown_item()
     x, y = slot_at(COVERED)
     pixels[y - 10:y + 42, x - 10:x + 6] = colour
+    assert seen_as(pixels, browser) is None
+
+
+@both
+@pytest.mark.parametrize("colour", [WHITE, (120, 60, 60)], ids=["white", "blue"])
+def test_an_item_with_a_corner_under_a_box_may_be_covered(browser, colour):
+    """Less than half of two sides: more than half of each is still the frame's own colour."""
+    pixels = unknown_item()
+    x, y = slot_at(COVERED)
+    pixels[y - 10:y + 12, x - 10:x + 12] = colour
     assert seen_as(pixels, browser) is None
 
 

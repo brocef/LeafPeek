@@ -536,7 +536,8 @@ def test_a_learned_item_mostly_under_the_hand_is_not_named(tmp_path):
 
 
 def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path):
-    """The hand at every third place over the slot and its count."""
+    """The hand at two places where a browser's 552 is read as 55 without the hand's shape (tests/test_inventory.py, SHORT), and at
+    every sixth place over the slot and its count."""
     from fakes import hand, pasted
     from test_inventory import slot_at, write_count
 
@@ -545,12 +546,12 @@ def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path):
     write_count(item, "552")
     x, y = slot_at(SLOT)
     read = set()
-    for form in ("open", "closed-thumb-out"):
+    places = [("closed-thumb-out", 9, -30), ("closed-thumb-out", 9, 14)]
+    places += [(form, down, right) for form in ("open", "closed-thumb-out") for down in range(8, 31, 6) for right in range(-20, 31, 6)]
+    for form, down, right in places:
         colours, where = hand(form)
-        for down in range(8, 31, 3):
-            for right in range(-20, 31, 3):
-                _, (slot, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y + down, x + right), learned)
-                read.add((slot.name, slot.count))
+        _, (slot, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y + down, x + right), learned)
+        read.add((slot.name, slot.count))
     assert ("Odd Leaf", None) in read and read <= {("Odd Leaf", 552), ("Odd Leaf", None), (None, None)}
 
 

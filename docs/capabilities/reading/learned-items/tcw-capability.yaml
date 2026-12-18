@@ -2,6 +2,7 @@ tcw-version: 4.3.0
 name: Learn items' pictures while playing
 Status: Partial
 Gaps: Pictures of scrolls for equipment, which share theirs, and of items whose description looks different, such as some from the cash shop, get no name.
-  Nothing is learned from a browser's screen sharing, whose colours are never exact.
+  Nothing is learned from a browser's screen sharing, whose colours are never exact; there, what was learned from the game's own pictures
+  is only used, and only by `leafpeek browser-app`, never by a server's hosts.
 Subject:
 - leafpeek.taxonomy/panel-finding
