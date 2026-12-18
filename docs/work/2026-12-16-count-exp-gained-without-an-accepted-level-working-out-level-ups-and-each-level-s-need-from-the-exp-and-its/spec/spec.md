@@ -353,7 +353,11 @@ Amounts are exact integers.
   - **Worse than before this item:** if the new level is never read, the EXP waits until the next level-up, and the hidden one is
     not counted. Before, the needs alone told it at the second reading. This is the price of not taking a percentage misread
     for a level-up (review round 1, finding 1), which before this item counted EXP that was never gained. Found in implement
-    round 4; whether to accept it is for the review to decide.
+    round 4. Accepted in review round 4.
+- **A false level-up from two misreads of both numbers** (review round 4). When the EXP and the percentage are both misread so that the
+  EXP falls and the need rises by 3% to 35%, twice in agreement, a level-up is counted that never happened, and the count stops.
+  With the level read before, main does the same. With the level never read, main counts nothing. Accepted here, and filed as
+  `2026-12-18-a-level-worked-out-from-the-exp-is-given-up-when-the-level-read-afterwards-contradicts-it-so-a-false-level`.
 - **One EXP misread too low, with the name never read and the level unread** (review round 3). It starts an identity check, and
   the status bar's values stand still for 30 seconds, where before this item it was 0.25 seconds. No EXP is lost. Accepted.
 - **A level that reads in exactly every fourth picture, in a stint that starts with it unread** (review round 3). The first
