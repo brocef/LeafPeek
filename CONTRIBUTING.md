@@ -202,7 +202,7 @@ part to raise:
    until steps 1 to 3 agree.
 4. **The checks.** All of these must pass: the full test suite on a Mac and on Windows,
    `.venv/bin/leafpeek check-rules leafpeek/`, and `tcw validate`.
-5. **Merge** into `main` after the review. If anything else reaches `main` before the tag, add its waiting notes to the
+5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
 7. **The tag and the GitHub release**, on the commit of `main` that was checked:

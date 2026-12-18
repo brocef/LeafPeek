@@ -44,7 +44,7 @@ evidence for each.
 ### Not read yet
 
 - Levels 1 to 9 and levels of 100 or more.
-- The EXP bar from about level 57, where the game shows only a percentage.
+- The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there either.
 - Names with a capital I or a lowercase l, which the game draws the same.
 - Equipment stats in most item descriptions on Windows: only a few are read so far.
 
@@ -192,7 +192,7 @@ If PowerShell refuses to run `Activate.ps1`, give each command its full path ins
 
 ### Without uv
 
-Any Python 3.13 or newer works: `python3 -m venv .venv`, then the `pip install` line.
+Any Python 3.13 or newer works: `python3 -m venv .venv` (on Windows `py -m venv .venv`), then the `pip install` line.
 
 ### Updating
 
@@ -244,12 +244,13 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 
 ### Market Analyzer
 
-Records what player shops sell and for how much. Beside each row of another player's shop it shows how far the price is from
-the market's, green for a good deal and red for a bad one. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
+Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
+the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
+Equipment gets no mark, as its price depends on its stats. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
 
 ### Your own
 
-Put them in `plugins/` in the LeafPeek folder (below); [docs/plugins.md](docs/plugins.md) shows how to write one, in any
+Put them in `plugins/` in the LeafPeek folder, which is `~/LeafPeekData` and not the folder you cloned (below); [docs/plugins.md](docs/plugins.md) shows how to write one, in any
 language. LeafPeek cannot stop a plugin from breaking the rules, so use only plugins you trust; `leafpeek check-rules
 <folder>` scans one's Python files.
 
@@ -266,11 +267,13 @@ When something goes wrong, look in the logs first ([docs/plugins.md](docs/plugin
 
 Unless turned off in `settings/core.yaml`, `leafpeek run` saves:
 
-- a recording of each level-up, death and unreadable level, from 10 seconds before (`record_moments`);
-- a picture when something cannot be read for 5 seconds (`debug_pictures`; the newest 100 are kept, or
-  `debug_pictures_kept`).
+- a recording of each level-up, death and unreadable level, from 10 seconds before to 15 seconds after (`record_moments`).
+  **Each can take more than 100 MB, and none is ever deleted by itself:** delete those you do not want from `recordings/`;
+- a picture when something cannot be read for 5 seconds or a new item's name is shown shortened, and one of the message area
+  alone when a message cannot be read (`debug_pictures`; the newest 100 are kept, or `debug_pictures_kept`).
 
-Both show other players' names and chat, so do not share them ([docs/recordings.md](docs/recordings.md)).
+Both show other players' names and chat, so do not share them ([docs/recordings.md](docs/recordings.md)). The Market Analyzer
+keeps the names and shop titles of the players whose shops you open, with no limit, in `plugin-data/`.
 
 ## Commands
 
