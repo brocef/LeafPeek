@@ -930,17 +930,28 @@ def test_the_reader_says_which_system_each_picture_comes_from(share):
                     "The shared pictures come from a browser on a system LeafPeek does not know (not told)."]
 
 
-def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share):
+def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share, monkeypatch):
     """Build instruction 3: Win32, a broken picture said to come from a Mac, then Win32 again."""
+    broken = b"\x89PNG\r\n\x1a\nnot a picture"
+    decoded = threading.Event()  # set once the reader has tried to unpack the broken picture
+
+    def decode_png(png):
+        try:
+            return browser_share.decode_png.__wrapped__(png)
+        finally:
+            if png == broken:
+                decoded.set()
+
+    decode_png.__wrapped__ = browser_share.decode_png
+    monkeypatch.setattr(browser_share, "decode_png", decode_png)
     told, tell = told_lines()
     frames = SharedInput(share.address, tell=tell)
     frames.open()
     try:
         share.put(picture(1), {"browser": WINDOWS_CHROME})
         assert int(within(frames).pixels[0, 0, 0]) == 1
-        share.put(b"\x89PNG\r\n\x1a\nnot a picture", {"browser": MAC_CHROME})
-        until(lambda: share.arrived == 2)
-        time.sleep(0.3)  # the reader has asked for it and found it broken
+        share.put(broken, {"browser": MAC_CHROME})
+        assert decoded.wait(10)
         assert frames.pictures_from == "windows"
         share.put(picture(3), {"browser": WINDOWS_CHROME})
         assert int(within(frames).pixels[0, 0, 0]) == 3

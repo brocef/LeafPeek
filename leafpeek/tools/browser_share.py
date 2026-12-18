@@ -38,6 +38,7 @@ WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
 ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page may tell about a picture; "again": sent again unchanged
 SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
+READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
 
 
 def system_of(browser: Any) -> str | None:
@@ -47,7 +48,6 @@ def system_of(browser: Any) -> str | None:
         return None
     named = browser.rsplit(" on ", 1)[1]
     return "windows" if named.startswith("Win") else "mac" if named.startswith("Mac") else None
-READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
 
 
 class Share:

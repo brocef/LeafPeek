@@ -15,7 +15,8 @@ run at a time. The full suite was not run.
     leaves no system behind and tells nothing.
   - For a picture that can be read, it sets `_from` and then submits the pixels, so the picture is read with its own
     system's letters.
-  - `PushInput.submit` is given the decoded array. It copies it, which costs one copy per picture, about one a second.
+  - `PushInput.submit` is given the decoded array. Decoding first makes a picture's time later by the decoding time and
+    copies the pixels once more, both small next to one picture a second (accepted in code review).
 - **D4.** After a picture is handed on, `SharedInput` tells "The shared pictures come from a browser on Windows (Google
   Chrome 159 on Win32)." at the first picture and at each change of system. "on a Mac" and "on a system LeafPeek does not
   know" are the other forms, and "(not told)" is used when the page gave no browser.
@@ -69,6 +70,13 @@ Runs on Windows:
 - A release note goes under "Changed".
 - The QA plan is posted as comment 20261218T150943Z. The told line is the orchestrator's to check, and the crossover step
   is optional.
+
+## Changed after code review of 1fbc9237
+
+- The broken-picture test no longer sleeps. It wraps `decode_png` and waits until the reader has tried the broken picture.
+  With the system set before decoding instead, it fails (`'mac' == 'windows'`). `tests/test_browser_share.py`: 114
+  passed.
+- `system_of` now sits below all the constants.
 
 ## Still to do
 
