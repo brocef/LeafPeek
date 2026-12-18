@@ -27,7 +27,8 @@ It scans the Python files for forbidden system functions, packages and commands.
 person also checks every change to the platform layer (`leafpeek/platform/`) or to the dependencies against the rules.
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `.venv/bin/python -m leafpeek.look.build`; never edit
-what it writes by hand ([docs/look.md](docs/look.md), "How to change the look"). In a Git worktree, see
+what it writes by hand ([docs/look.md](docs/look.md), "How to change the look"). The command runs only in a copy of the
+repository, and refuses in an installed copy. In a Git worktree, see
 [Commands that rewrite LeafPeek's own files](#commands-that-rewrite-leafpeeks-own-files).
 
 ## Setting up

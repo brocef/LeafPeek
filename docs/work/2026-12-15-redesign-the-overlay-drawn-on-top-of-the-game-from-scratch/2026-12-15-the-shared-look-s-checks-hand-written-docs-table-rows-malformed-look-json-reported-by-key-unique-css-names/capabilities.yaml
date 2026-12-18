@@ -1,5 +1,6 @@
 new: []
-changed: []
+changed:
+  - leafpeek.capabilities/tools/writes-stay-in-own-tree
 removed: []
 taxonomy:
   new: []

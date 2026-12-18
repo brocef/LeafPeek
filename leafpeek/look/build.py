@@ -2,6 +2,8 @@
 tables in docs/look.md, and the web library's copies of look.css, look.json and mark.svg in web/library/look/. Run
 `python -m leafpeek.look.build` after changing look.json; never edit what it writes by hand.
 
+It runs only in a copy of the LeafPeek repository. An installed copy is never the place to change the look, so there it refuses.
+
 `tests/test_look.py` and `tests/test_web_library.py` fail when any of them differs from what this would write now.
 """
 
@@ -16,8 +18,9 @@ from leafpeek import own_tree
 from leafpeek.look import THEME, check, css_declarations, number, parse, resolve, tracking
 
 FOLDER = Path(__file__).resolve().parent
-DOCUMENT = FOLDER.parents[1] / "docs" / "look.md"  # only in the source tree; an installed copy has none
-LIBRARY = FOLDER.parents[1] / "web" / "library" / "look"  # the web library's copies; only the source tree has web/library
+TREE = FOLDER.parents[1]  # a source tree has pyproject.toml and docs/look.md here; an installed copy has neither
+DOCUMENT = TREE / "docs" / "look.md"
+LIBRARY = TREE / "web" / "library" / "look"  # the web library's copies
 COMMAND = "python -m leafpeek.look.build"
 NOTICE = f"generated from leafpeek/look/look.json by {COMMAND}; do not edit"
 BEGIN = f"<!-- The tables below are {NOTICE}. -->"
@@ -128,6 +131,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if refusal := own_tree.refusal(["-m", "leafpeek.look.build", *words]):  # first, before the options are read
         print(f"look.build: {refusal}", file=sys.stderr)
         raise SystemExit(1)
+    if not ((TREE / "pyproject.toml").is_file() and (TREE / "docs" / "look.md").is_file()):  # also before: whatever the options
+        print(f"{COMMAND} runs only in a copy of the LeafPeek repository: {TREE} does not have both pyproject.toml and docs/look.md. "
+              "Nothing was written.", file=sys.stderr)
+        raise SystemExit(2)
     parser = argparse.ArgumentParser(prog=COMMAND, description="Writes look.css, mark.svg, docs/look.md's tables and the web library's "
                                                                "copies of look.css, look.json and mark.svg from look.json.")
     parser.add_argument("--css", type=Path, default=FOLDER / "look.css")

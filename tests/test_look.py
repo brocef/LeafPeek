@@ -138,6 +138,40 @@ def test_the_command_says_when_there_is_no_document(tmp_path, monkeypatch, capsy
     assert not (tmp_path / "none").exists()
 
 
+@pytest.mark.parametrize("help_only", [False, True], ids=["with places", "with --help"])
+@pytest.mark.parametrize("held", [(), ("pyproject.toml",), ("docs/look.md",)], ids=["neither", "only pyproject.toml", "only docs/look.md"])
+def test_the_command_refuses_outside_a_source_tree(held, help_only, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
+    installed, out = tmp_path / "installed", tmp_path / "out"
+    (installed / "docs").mkdir(parents=True)
+    (out / "library").mkdir(parents=True)
+    for name in held:
+        (installed / name).write_text("", encoding="utf-8")
+    monkeypatch.setattr(build, "TREE", installed)
+    before = sorted(tmp_path.rglob("*"))
+    with pytest.raises(SystemExit) as stopped:
+        build.main(["--help"] if help_only else ["--css", str(out / "look.css"), "--mark", str(out / "mark.svg"), "--docs", str(out / "look.md"),
+                                                 "--library", str(out / "library" / "look")])
+    assert stopped.value.code == 2
+    written, refused = capsys.readouterr()
+    assert not written
+    assert "runs only in a copy of the LeafPeek repository" in refused and str(installed) in refused
+    assert sorted(tmp_path.rglob("*")) == before
+
+
+def test_the_worktree_check_comes_before_the_source_tree_check(tmp_path, monkeypatch, capsys):
+    """An installed copy started inside a copy of the repository: the first check's message gives the command that works there."""
+    (tmp_path / "repository" / "leafpeek").mkdir(parents=True)
+    (tmp_path / "repository" / "leafpeek" / "__init__.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path / "repository")
+    monkeypatch.setattr(build, "TREE", tmp_path / "installed")
+    with pytest.raises(SystemExit) as stopped:
+        build.main(["--no-such-option"])
+    assert stopped.value.code == 1
+    refused = capsys.readouterr().err
+    assert "To run that copy's own code" in refused and "runs only in a copy" not in refused
+
+
 def test_each_generated_file_says_it_is_generated():
     for name in ("look.css", "mark.svg"):
         head = (FOLDER / name).read_text(encoding="utf-8").splitlines()[0]
