@@ -35,8 +35,8 @@ you have. Each feature's known gaps are listed under [docs/capabilities/](docs/c
   than 10 version 2004, and the overlay over exclusive full screen.
 - **On a Mac only one program at a time can take pictures of the game.** A second one (`leafpeek record` included) gets
   none, and the first may get none until the second ends. Several engines inside one program work.
-- A browser's screen sharing is supported only from Chrome on a Mac, and fewer readers work from it. Other browsers, and
-  any browser on Windows, are untested.
+- A browser's screen sharing is supported only from Chrome, on a Mac or Windows, and fewer readers work from it. Other
+  browsers are untested.
 
 [docs/compatibility.md](docs/compatibility.md) lists every setup tested so far and what is still untested, with the
 evidence for each.
@@ -46,7 +46,7 @@ evidence for each.
 - Levels 1 to 9 and levels of 100 or more.
 - The EXP bar from about level 57, where the game shows only a percentage.
 - Names with a capital I or a lowercase l, which the game draws the same.
-- Equipment stats in item descriptions on Windows.
+- Equipment stats in most item descriptions on Windows: only a few are read so far.
 
 Inventory items are named by their picture, so LeafPeek must first see each one with its name, in a shop or a description
 ([docs/items.md](docs/items.md)). A map whose title letters were never recorded gives no map, never a wrong one.
@@ -193,6 +193,13 @@ If PowerShell refuses to run `Activate.ps1`, give each command its full path ins
 ### Without uv
 
 Any Python 3.13 or newer works: `python3 -m venv .venv`, then the `pip install` line.
+
+### Updating
+
+Stop LeafPeek. In the `LeafPeek` folder run `git pull`, then the `pip install` line for your system again. Your settings and
+saved sessions are kept in another folder and stay as they are.
+
+### Tk, for two extras
 
 The label window (`leafpeek label`, a developer tool) and [`examples/exp_tracker.py`](examples/exp_tracker.py) also need Tk,
 Python's window toolkit. Pythons from python.org and uv include it; Homebrew's needs `brew install python-tk@<version>`.
