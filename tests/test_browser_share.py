@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 import pytest
 from test_status_bar import frame_with
-from test_web_page import closed_without_answer, refused_before_the_body, short_post
+from test_web_page import MIXED, REFUSED_NAMES, closed_without_answer, named, refused_before_the_body, short_post
 
 from leafpeek import look, platform
 from leafpeek.engine.inputs import CaptureReason
@@ -133,6 +133,35 @@ def test_the_page_is_served_only_to_its_own_address(share):
     status, _, page = ask(share, "GET", "/")
     assert status == 200 and b"getDisplayMedia" in page and b"/done" not in page
     assert ask(share, "GET", "/", host="evil.example")[0] == 403
+
+
+def test_the_page_and_a_picture_are_taken_as_localhost(share):
+    """The localhost item, criteria 1 and 2. The picture is then read through 127.0.0.1, the readers' address."""
+    port = share.server.server_port
+    for host in (f"localhost:{port}", f"LocalHost:{port}"):
+        assert ask(share, "GET", "/", host=host)[0] == 200
+    assert ask(share, "POST", "/picture", PNG, host=f"localhost:{port}", Origin=f"http://localhost:{port}", X_About="{}")[0] == 204
+    status, _, body = latest(share)
+    assert status == 200 and body == PNG
+
+
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused(share, name, monkeypatch):
+    """The localhost item, criterion 3: a GET, and a POST whose Origin is the same name (a rebinding pair)."""
+    monkeypatch.setattr(browser_share, "WAIT", 0.1)  # how long `latest` waits for a picture before its 204 is not what is tested
+    name = named(name, share.server.server_port)
+    assert ask(share, "GET", "/", host=name)[0] == 403
+    assert refused_before_the_body(share.address, "/picture", name, f"http://{name}", len(PNG)) == 403
+    assert latest(share)[0] == 204  # nothing was taken
+
+
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused(share, host, origin, monkeypatch):
+    """The localhost item, criterion 3."""
+    monkeypatch.setattr(browser_share, "WAIT", 0.1)  # how long `latest` waits for a picture before its 204 is not what is tested
+    port = share.server.server_port
+    assert refused_before_the_body(share.address, "/picture", named(host, port), named(origin, port), len(PNG)) == 403
+    assert latest(share)[0] == 204  # nothing was taken
 
 
 def test_the_look_is_served_to_its_own_address(share):

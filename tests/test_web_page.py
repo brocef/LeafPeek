@@ -163,6 +163,17 @@ def refused_before_the_body(address, path, host, origin, length):
         connection.close()
 
 
+# Names a server must refuse, and pairs of Host and Origin a POST is refused with (the localhost item, criterion 3).
+REFUSED_NAMES = ("localhost", "localhost.:{port}", "app.localhost:{port}", "[::1]:{port}", "localhost:{other}",
+                 "elsewhere.example:{port}")
+MIXED = (("localhost:{port}", "http://127.0.0.1:{port}"), ("127.0.0.1:{port}", "http://localhost:{port}"), ("localhost:{port}", None))
+
+
+def named(text, port):
+    """One of REFUSED_NAMES or MIXED's texts for a server on `port`."""
+    return None if text is None else text.format(port=port, other=port + 1)
+
+
 @pytest.mark.parametrize("length", [None, "abc", "-1", "+5", "5 "])
 def test_a_length_that_is_not_plain_digits_is_answered_at_once_without_reading(page, length):
     """The client keeps its connection open and sends no body: the answer must not wait for one. `int()` would take "+5" and
@@ -524,6 +535,42 @@ def test_nothing_else_names_a_file(app):
     with pytest.raises(urllib.error.HTTPError) as refused:
         urllib.request.urlopen(no_origin, timeout=10)
     assert refused.value.code == 403
+
+
+def test_the_page_opens_as_localhost_too(app, monkeypatch):
+    """The localhost item, criteria 1 and 2: the page, its view and the look answer to localhost in any case, and a message
+    posted from a page opened as localhost is taken."""
+    host, port = app
+    for path in ("/", "/view", "/look.css"):
+        assert ask(port, path, Host=f"localhost:{port}")[0] == 200
+    assert ask(port, "/", Host=f"LocalHost:{port}")[0] == 200
+    sent = []
+    monkeypatch.setattr(host, "send", sent.append)
+    message = {"type": "turn", "plugin": "plain", "on": True}
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("POST", "/send", json.dumps(message).encode(),
+                           headers={"Host": f"localhost:{port}", "Origin": f"http://localhost:{port}"})
+        assert connection.getresponse().status == 204
+    finally:
+        connection.close()
+    assert sent == [message]
+
+
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused(app, name):
+    """The localhost item, criterion 3: a GET, and a POST whose Origin is the same name (a rebinding pair)."""
+    _, port = app
+    name = named(name, port)
+    assert ask(port, "/", Host=name)[0] == 403
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", name, f"http://{name}", 2) == 403
+
+
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused(app, host, origin):
+    """The localhost item, criterion 3."""
+    _, port = app
+    assert refused_before_the_body(f"127.0.0.1:{port}", "/send", named(host, port), named(origin, port), 2) == 403
 
 
 def test_every_app_file_has_the_policy_and_the_page_nothing_inline(app):
