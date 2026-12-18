@@ -1,15 +1,19 @@
-# Spec: the browser share sends the message area often enough that no gain message is missed
+# Spec: the browser share sends whole pictures twice a second, from a worker
 
-Written on Windows, on branch `picture-rate` from main 504daaf6. Every measurement below was made on kept or recorded
-pictures, or in a separate headless Chrome with an empty profile. Each ran at idle or low priority while the owner played,
-and none used a second share of the game.
+Written on Windows, on branch `picture-rate`. Revised after plan review round 1 (comments 20261218T164023Z and
+20261218T164058Z).
+- Every measurement below was made on kept or recorded pictures, or in a separate headless Chrome 159 with an empty
+  profile and made video. Each ran at idle or low priority while the owner played, and none used a second share of the
+  game.
+- Area pictures (the message area alone, more often) are no longer built here. Their design and numbers are kept at the
+  end, for a later item.
 
 ## Capability changes
 
-- **Changed: `tools/browser-share`.** Besides the whole picture, about once a second as now, the share page sends the
-  message area about four times a second, losslessly, wherever the readers say it is.
-- **Changed: `helpers/gain-messages` and `plugins/progression-tracker`.** Their gap "a message can come and go between two
-  pictures" becomes a measured limit at four pictures a second.
+- **Changed: `tools/browser-share`.** The share page sends a whole picture about twice a second instead of about once,
+  encoding it in a worker, and tells its timings in `X-About`.
+- **Changed: `helpers/gain-messages` and `plugins/progression-tracker`.** Their gap "about one picture a second, so a
+  message can come and go between two pictures" becomes two pictures a second, with what that was measured to tell.
 
 ## What was measured
 
@@ -48,9 +52,10 @@ smooth, then halved) and read as from a browser. The helper was run over every p
 | Items told | 3 | 3 | 3 | 3 |
 
 There are few messages in these recordings, so this shows the direction rather than a rate. Two pictures a second already
-tell all of them. Four gives a margin for faster kills, a message covered for a moment, and a slow picture.
+tell all of them, which this item builds. Four would give a margin, if the owner's share shows that it is needed (the later
+item at the end).
 
-### 2. Where the 1.1 seconds go
+### 2. Why a picture takes 1.1 seconds: the page's main thread
 
 The live share (task b9ip78hw6, read as any reader reads it, nothing changed) still reports `png_ms` 1,062 to 1,080 for
 each whole picture, 1.07 to 1.09 s apart. The 240 kept pictures say 1,088 to 1,127.
@@ -71,29 +76,65 @@ The same pictures were encoded in a separate headless Chrome 159 (same version, 
 
 Two pictures 1.1 s apart differ in 155 of the 920 tiles of 64 × 64. Finding them takes 8 ms.
 
-**So encoding is about 0.1 s, not 1.1 s.**
-- The share page is in the background while the game is in front. Chrome then slows the page's renderer, and wakes its
-  main-thread timers about once a second.
-- The 1.1 s is therefore the background page's pace. A faster format does not fix it: WebP and deflate are slower than
-  PNG here.
-- A cheaper picture does: the message area costs 3 ms, about 1/35 of a whole picture. Even at a background page's speed,
-  that stays small.
-- Timers on the page's main thread cannot pace it. Of the background limits, only the once-a-second timer is known;
-  whether frames themselves keep arriving four times a second in a background page was not measured, since that needs the
-  owner's own share. The first build step measures it.
+**The cause, tested.** Plan review round 1 suggested an explanation: on the page's main thread, Chrome starts
+`convertToBlob` only when the page is idle, and forces it after about a second, while in a worker it encodes at once.
 
-### 3. What it costs
+It was tested in the separate headless Chrome:
+- A made video: a canvas drawn 25 times a second by a worker, with a kept picture and a moving square, shared through
+  `captureStream`.
+- The share page's loop was run in two versions: on the page's main thread, and in a dedicated worker with the
+  `MediaStreamTrackProcessor` stream handed to it. Each read frames as Chrome gives them and encoded one whole picture
+  every 500 ms, never two at once.
+- Each version ran with the page in front, with the page hidden behind a second tab (`visibilityState` "hidden"), and
+  with the page shown again after that tab closed. That makes six cycles, 3 s each.
 
-**On the player's PC:**
-- 4 area pictures a second: about 12 ms of encoding, plus drawing the area from the frame, a few ms each, in the
-  page's worker. That is under 3 % of one of 16 cores. The whole picture stays about once a second, as now.
-- On the home network: about 0.8 MB a second more, beside the 6.8 MB a second of whole pictures now.
+| Page state | Frames given a second | Main thread: `png_ms`, pictures a second | Worker: `png_ms`, pictures a second |
+|---|---|---|---|
+| In front, first time | 22.8 | 117–176, 2 | 110–138, 2 |
+| Hidden, six cycles | 23.0–24.0 | 125–153, 2 | 109–122, 2 |
+| Shown again, six cycles | 24.0–24.7 | **1,101–1,126**, 1 | 110–127, 2 |
 
-**On the computer that reads** (this PC, idle priority, 30 kept pictures):
-- A whole picture costs 62.5 ms to decode and 85.7 ms to analyse with every reader. The Mac's 160 ms with a full
-  inventory is of this kind, and it stays about once a second.
-- A message area costs 1.3 ms to decode (182 KB) and 2.6 ms to read with the gain reader. Four a second add about 16 ms
-  a second.
+- **Frames keep coming.** Chrome gives frames 21 to 25 times a second in every state, hidden too. The pace is not set by
+  the video.
+- **The page's main thread can wait about a second before it encodes.** It did so in every "shown again" cycle (six of
+  six), and in one of two longer runs that ended that way. It gives the share's own 1.1 s: about 1 s of waiting, then
+  about 0.1 s of encoding.
+- **The worker never waits.** It encoded in 109 to 138 ms in every state.
+
+When the real page behind the game enters this state is not known, as a headless page cannot be placed behind a game.
+The owner's share reports it every time.
+
+Other forms were measured and are not needed:
+- WebP is 4 × slower than PNG.
+- Raw pixels with deflate are 2 × slower and larger.
+- Sending only changed tiles: 17 % of tiles change in 1.1 s, and the reader would need the last picture.
+
+### 3. What two whole pictures a second cost
+
+| Where | Today, about 1 a second | Twice a second |
+|---|---|---|
+| Player's PC: encoding, in the worker | about 0.1 s a second (plus about 1 s of waiting, which costs nothing) | about 0.22–0.25 s of one of 16 cores a second |
+| Home network | 3.8–6.8 MB a second, by map | 7.6–13.6 MB a second, 61–109 Mbit/s |
+| The Mac that reads (orchestrator's measurement: 31 ms unpacking, 62 ms the engine's step, inventory open) | about 0.09 s a second | about 0.19 s of one core a second |
+| This PC as a reader (62.5 ms unpacking, 85.7 ms analysing, 30 kept pictures) | about 0.15 s a second | about 0.3 s a second |
+
+**Wi-Fi.** The owner's network carried 5.7 MB in 0.14 s, about 40 MB a second, in the two-computer test. 13.6 MB a second
+is a third of that. On a slower network a picture takes longer to send, and since the page never starts a picture before
+the last was sent, the pace falls on its own rather than queueing.
+
+**A slow reader.**
+- The share keeps only the newest picture, and `GET /latest?after=N` gives the newest one after N, so a reader that falls
+  behind skips pictures.
+- `PushInput` keeps at most 2 pictures waiting (`MOST_WAITING`) and drops the oldest. So a Mac that needed more than 0.5 s a picture would
+  read fewer pictures, never older ones.
+
+**Against area pictures.**
+- Area pictures would cost the PC about 0.01 s a second and the reader about 0.016 s, against 0.25 s and 0.19–0.3 s here.
+  They would need a new kind of picture, and changes in the share, the input, the engine and the helpers.
+- Two whole pictures a second need none of that, give every reader fresher values, and measured as telling everything
+  (section 1).
+- So whole pictures twice a second are built now. Area pictures wait until the owner's share shows that messages are
+  still missed or the cost is too high, or until the internet needs them.
 
 ### 4. What more pictures change in the `gains` helper
 
@@ -106,7 +147,98 @@ line that repeats the one above it (two "+18" in a row) easier to tell, not hard
 at once (round 1, D6) stays. More pictures only add readings of the same line, which the helper already tells once
 (`test_a_drawn_item_seen_in_two_pictures_as_one_line_is_told_once`).
 
-### 5. Over the internet
+## Decisions
+
+- **D1. Whole pictures twice a second.**
+  - The pace lives in one place in the page: `PACE_MS = 500` for a changed picture, and `AGAIN_MS = 1000` for sending
+    the last picture again while the game does not change, as now.
+  - Lowering `PACE_MS` back to 1000 gives today's pace.
+- **D2. The loop moves into a dedicated worker.**
+  - The page hands the `MediaStreamTrackProcessor` stream of the shared track to a worker, made from a `Blob` of code
+    in the same file. The worker reads frames as Chrome gives them, takes one when `PACE_MS` has passed since the last
+    began (`performance.now`, not timers), draws it into an `OffscreenCanvas` in sRGB, and encodes it as PNG.
+  - It posts the picture to `/picture` itself, and starts the next only after that answer, so it never starts one before
+    the last was sent.
+  - When no frame comes for `AGAIN_MS`, it sends the last picture again with `again`, as the page does now. That one
+    wait uses a worker timer.
+  - The page keeps the buttons, the status line, and the end of sharing.
+- **D3. Today's loop stays for browsers without these features.** That covers a browser with no
+  `MediaStreamTrackProcessor`, or one that cannot hand its stream to a worker. That loop also uses `PACE_MS` and
+  `AGAIN_MS`, so the pace is said once.
+- **D4. Timings in `X-About`.** With each picture the page tells:
+  - `worker` (true or false);
+  - `visible` (`document.visibilityState`, as the page last saw it);
+  - `frame_gap_ms`, the time from the frame taken to the one before it was given;
+  - `draw_ms`, `png_ms` and `send_ms` (the last picture's send).
+
+  The share keeps these names (`ABOUT`), each cut to 200 characters as now. `tools/measure_picture_rate.py` reads them
+  as any reader does.
+- **D5. Nothing else changes.** The share's server, `SharedInput`, the engine, the helpers and the readers stay as they
+  are. They already take pictures as they come, and a slow reader takes the newest.
+
+## Acceptance criteria
+
+1. In the separate headless Chrome with made video (`tools/check_share_page.py`, by hand, on a made picture, never the
+   owner's screen), the new page reaches 1.8 or more pictures a second with `png_ms` under 300 in each state of the
+   table above. That includes the "shown again" state, where the main-thread loop falls to 1 a second. The implement
+   round reports it.
+2. With `PACE_MS` set to 1000, the same check gives about 1 a second. The pace is set in that one place.
+3. The page never starts a picture before the last one's `POST` has answered: in the check, the starts and answers
+   alternate.
+4. Without `MediaStreamTrackProcessor` in the check, today's loop runs and pictures still arrive.
+5. A slow reader (tests in `tests/test_browser_share.py`, through the real `Share` and `SharedInput`):
+   - a reader that asks after picture 1 while pictures 2 to 5 have come gets picture 5;
+   - an engine that takes longer than the share's pace reads fewer pictures, each newer than the last, and none older
+     than 2 paces when it reads it.
+6. The share keeps the new `X-About` names, and drops unknown ones as now.
+7. QA: on the owner's share behind the game, pictures arrive 1.8 or more times a second (median over a minute), with
+   `worker` true. The Progression Tracker's mesos and items count the pickups the owner sees.
+8. The documents are updated:
+   - `docs/displays.md`, for the share's pace and the `X-About` fields;
+   - design 5.5;
+   - the three capabilities' gaps;
+   - `docs/compatibility.md`'s note that messages can come and go between two pictures;
+   - a release note under "Changed".
+
+## Constraints
+
+- No full suite, and no measuring that slows the game while the owner plays.
+- Pictures stay lossless after Chrome's own video step: PNG of the frame as today.
+
+## QA plan, for the owner
+
+This waits for the owner's word, because it stops the sharing for a moment.
+
+1. browser-share must be started again so that it serves the new page. The orchestrator or the Windows agent does that
+   when the owner says it is a good moment.
+2. Reload the share page (http://127.0.0.1:8772), press the button and share the game's window again, then play with the
+   game in front.
+3. After a minute, the share page's line should say it sends about 2 pictures a second.
+4. Kill monsters for a few minutes. The Progression Tracker's mesos and items should count every pickup you see. Compare a
+   few by eye.
+
+The orchestrator checks the reader's side: the pictures' timings (`tools/measure_picture_rate.py`) and the EXP told
+against the status bar's rise.
+
+## For a later item: area pictures
+
+If two whole pictures a second still miss messages, or cost too much, or for the internet, send the message area alone
+more often. These are the measurements and the design, kept for that item.
+
+### What area pictures would cost
+
+**On the player's PC:**
+- 4 area pictures a second: about 12 ms of encoding, plus drawing the area from the frame, a few ms each, in the
+  page's worker. That is under 3 % of one of 16 cores. The whole picture stays about once a second, as now.
+- On the home network: about 0.8 MB a second more, beside the 6.8 MB a second of whole pictures now.
+
+**On the computer that reads** (this PC, idle priority, 30 kept pictures):
+- A whole picture costs 62.5 ms to decode and 85.7 ms to analyse with every reader. The Mac's 160 ms with a full
+  inventory is of this kind, and it stays about once a second.
+- A message area costs 1.3 ms to decode (182 KB) and 2.6 ms to read with the gain reader. Four a second add about 16 ms
+  a second.
+
+### Over the internet
 
 - A whole picture is 6.8 MB. Once a second that is far beyond a home's upload over the internet.
 - A message area is 180 to 200 KB. Four a second is about 6 Mbit/s, still a lot for many uploads.
@@ -117,21 +249,10 @@ at once (round 1, D6) stays. More pictures only add readings of the same line, w
 
   This item keeps both open. It does not build them.
 
-## Decisions
+Design:
 
-- **D1. The message area 4 times a second; the whole picture about once a second, as now.**
-  - The area is the gain reader's rectangle, in the whole picture's pixels (`ReadArea` of `gain_lines`, 600 × 164 at the
-    2× interface).
-  - Other readers keep the whole picture's pace.
-- **D2. The page's capture loop moves into a dedicated worker, paced by arriving frames, not timers.**
-  - The page hands the track's `MediaStreamTrackProcessor` stream to a worker. The worker reads frames as Chrome gives
-    them, and takes one for the area when 250 ms have passed since the last (`performance.now`), and one for the whole
-    picture when 1,000 ms have.
-  - When the game does not change, Chrome gives no frames, and nothing new is sent. The whole picture is sent again
-    unchanged, as now, with `again`.
-  - A worker is used because Chrome slows a background page's main thread. The first build step measures it, and the
-    implement round reports it.
-  - Browsers without `MediaStreamTrackProcessor` in a worker keep today's loop, whole pictures only.
+- **The message area 4 times a second**, the gain reader's rectangle (600 × 164 at the 2× interface). A PNG of it costs
+  3 ms in a page or a worker, and 180–200 KB.
 - **D3. The readers say where the area is; the share tells the page.**
   - A reader adds `area=x,y,w,h&size=W,H` to its `GET /latest` when it knows the gain area, from the last whole picture.
     The share keeps the most recent rectangle asked for in the last 5 seconds.
@@ -152,55 +273,5 @@ at once (round 1, D6) stays. More pictures only add readings of the same line, w
   - It does not change the status bar's values or their age (`picture_time`), the areas, the kept picture, the reading
     rate shown, or the overlay's areas.
   - An area picture that does not match is dropped, and counted in the log once a minute at most.
-- **D6. Lossless, PNG.**
-  - The area is cut from the frame in the same canvas step as the whole picture, `drawImage` of the `VideoFrame` with a
-    source rectangle into an sRGB canvas, so its pixels equal that rectangle of a whole picture of the same frame.
-  - WebP (4 × slower), raw with deflate (2 × slower, larger) and changed tiles (17 % of tiles change in 1.1 s; the reader
-    would need the last picture) were measured and not chosen.
-- **D7. Nothing else changes.** Local capture, pushed pictures, the other readers, the `gains` helper's rules, and the
-  home-network and origin checks (D3's answer goes only to the page, as today's 204 does) all stay as they are.
-
-## Acceptance criteria
-
-1. With the page in the background behind the game, area pictures arrive 3.5 or more times a second (median over a
-   minute) while the game changes. Whole pictures still arrive about once a second. This is measured in QA from the
-   share's counts.
-2. An area picture's pixels equal the same rectangle of a whole picture of the same frame. In Python this is tested by
-   cutting a whole picture. The page is checked once by hand in implement, in a headless Chrome on a made video, never
-   the owner's screen.
-3. The share:
-   - answers a `POST /picture` with the rectangle a reader asked for in the last 5 s, and with 204 otherwise;
-   - takes `POST /area` under the same origin and peer rules as `/picture`;
-   - gives a whole picture before any later area picture to a reader behind (D4).
-4. The engine:
-   - reads a matching area picture into `gain_lines` and `gain_unread` only;
-   - leaves the status values' age, the areas and the kept picture as the last whole picture left them;
-   - drops an area picture of another size or rectangle.
-5. The helper, on a made sequence of whole pictures 1 s apart with area pictures between, tells a message that lives 1.2 s
-   and shows only in area pictures, and tells it once.
-6. A page from before this change still works with the new share: whole pictures only, as now.
-7. The recordings' measurement, run by hand with a kept tool: the helper over browser-like areas at 4 a second tells all
-   of the status bar's EXP rise. The implement round reports it.
-8. The documents are updated:
-   - `docs/displays.md`, for the share's new answer and `/area`;
-   - design 5.5 and 8.4;
-   - the three capabilities' gaps;
-   - `docs/compatibility.md`'s note that messages can come and go between two pictures;
-   - a release note under "Changed".
-
-## Constraints
-
-- No full suite, and no measuring that slows the game while the owner plays. The page is checked on made video only.
-- Pictures stay lossless after Chrome's own video step.
-
-## QA plan, for the owner
-
-Use the one-computer setup or the two-computer one, whichever you play with.
-
-1. Reload the share page (http://127.0.0.1:8772), share the game's window again, and play with the game in front.
-2. After a minute, look at the share page's line. It says how many message-area pictures a second it sends; this should be
-   about 4.
-3. Kill monsters for a few minutes. The Progression Tracker's mesos and items should now count every pickup you see.
-   Compare a few by eye.
-
-The orchestrator checks the reader's side: area pictures read, and the EXP told against the status bar's rise.
+- **Lossless.** The area is cut from the frame in the same canvas step as the whole picture, so its pixels equal that
+  rectangle of a whole picture of the same frame.
