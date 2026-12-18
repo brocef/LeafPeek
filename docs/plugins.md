@@ -349,6 +349,13 @@ A plugin that crashes, or reads nothing for 10 seconds, is started again, and is
 
 When a plugin ends, however it ends (turned off, crashed, hung, too slow, LeafPeek shutting down, or LeafPeek failing to finish starting it), every program it started that is still in its process group (on Windows, its job object) is ended with it. They are ended at once, with no chance to save (on a Mac, with `SIGKILL`; on Windows, with `TerminateJobObject`), as soon as the plugin's own program has ended, often well before its 2 seconds are up. On Windows they also end if LeafPeek itself is ended. So a plugin that starts a helper program must wait for that program to finish before it ends. A program that puts itself in a session or process group of its own (on Windows, one started with `CREATE_BREAKAWAY_FROM_JOB`) is not ended; what it writes reaches the plugin's log only until the plugin has ended.
 
+On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS` (no console) or `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW` (a hidden console of its own). With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured with `tools/measure_breakaway.py`). With a console of its own, or none, a program has no standard input, output or error unless they are given: pass `stderr=sys.stderr` if what it writes should reach the plugin's log.
+
+```python
+leave = {"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.DETACHED_PROCESS} if os.name == "nt" else {"start_new_session": True}
+subprocess.Popen(command, stderr=sys.stderr, **leave)
+```
+
 ## Logs
 
 Everything a plugin writes on standard error, `print` included (the plugin library sends `print` there, so that it cannot get between

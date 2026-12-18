@@ -303,7 +303,10 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   child `SIGTERM`. `StopRequests` is `SIGINT` and `SIGTERM`.
 - A **job object** (Windows) is a set of processes that Windows ends together. On Windows a child is put in a job of its own,
   made to end every process in it when it is closed (so they also end if LeafPeek itself is ended); a child that is not
-  stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`.
+  stoppable (a plugin) is also started with no console window. `end_all` ends the job. A program leaves the job only by starting a child with `CREATE_BREAKAWAY_FROM_JOB`, and that child
+  survives the job's end only with a console of its own or none (`DETACHED_PROCESS` or `CREATE_NO_WINDOW`): with the flag alone
+  it shares the plugin's hidden console, whose host is in the job, and ends with it if the job ends within about 20 ms of its
+  start (the breakaway item, measured with `tools/measure_breakaway.py`; docs/plugins.md tells plugin authors).
 - A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
   Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
@@ -312,7 +315,7 @@ class StopRequests(ABC):    # every way the system asks this program to stop
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,
   out of any job LeafPeek itself is in where that job allows it, and no console (`DETACHED_PROCESS`): a console program
-  inherits its starter's, and a plugin's hidden console is suspected of taking the program with it when the plugin's job ended (a program started without one survived every time). Where it does not (the program that started LeafPeek chose
+  inherits its starter's, and a plugin's hidden console takes the program with it when the plugin's job ends while the program is still starting (measured by the breakaway item; a program started without one survived every time). Where it does not (the program that started LeafPeek chose
   such a job), the program stays in that job and ends with it, if that job ends its programs; the log says so with a
   warning. Its `end_all` and `ask_to_stop` raise. `command` may be one
   string, the command line as written, only on Windows (Explorer's `/select,"<path>"`).
