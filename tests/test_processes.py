@@ -147,19 +147,21 @@ def test_only_a_stoppable_program_can_be_asked_to_stop(tmp_path):
         child.wait(5)
 
 
-def released(release, number=None):
+def released(release, number=None, done=None):
     """A program that runs until the file `release` exists, or for 60 seconds at most: one that outlives its group on purpose,
     so that only the test can end it (a named exception in tests/test_no_fixed_sleeps.py). With `number`, it first writes its
-    own process number there: the sign that it has started."""
+    own process number there: the sign that it has started. With `done`, it writes that file once released: the sign that it
+    was still running then."""
     first = f"open(r'{number}', 'w', encoding='utf-8').write(str(os.getpid()))\n" if number is not None else ""
+    last = f"\nif os.path.exists(r'{release}'): open(r'{done}', 'w').write('done')" if done is not None else ""
     return (f"import os, time\n{first}end = time.monotonic() + 60\n"
-            f"while not os.path.exists(r'{release}') and time.monotonic() < end: time.sleep(0.05)")
+            f"while not os.path.exists(r'{release}') and time.monotonic() < end: time.sleep(0.05)" + last)
 
 
 def test_a_program_that_leaves_the_group_on_purpose_is_not_ended(tmp_path):
-    """The escaped program writes its own number once it runs. On Windows, a program that leaves the group is ended with it when
-    the group ends within a few milliseconds of its start (its starter's number written, not yet its own): the test waits for
-    the program itself."""
+    """The escaped program writes its own number once it runs, and the test waits for that. On Windows, a program that leaves the
+    group with the breakaway flag alone, as here, shares its starter's hidden console, and ends with it when the group ends while
+    the program is still starting; a test below has the flags docs/plugins.md gives, with which it does not."""
     number, release = tmp_path / "escaped.txt", tmp_path / "release.txt"
     command = program(tmp_path, "escaper", f"""
         import os, subprocess, sys, threading
@@ -196,7 +198,7 @@ def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_mess
             leave = {{"start_new_session": True}}
         started = subprocess.Popen([sys.executable, "-c", {talks!r}], stdin=subprocess.DEVNULL, stdout=sys.stderr,
                                    stderr=sys.stderr, **leave)
-        started.wait(10)
+        assert started.wait(10) == 0
         open(r"{read}", "w").write(sys.stdin.readline())
     """), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -224,21 +226,19 @@ def test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_
     DETACHED_PROCESS or CREATE_NO_WINDOW. With the breakaway flag alone, the program shares the plugin's hidden console, and
     ends with it when the group ends while the program is still starting. Here the group ends as soon as the stand-in plugin
     has started the program. The program writes its number, then waits until it is asked, so it is seen running after the
-    group's end; it ends by itself after 30 seconds, so that it is never left behind."""
+    group's end; it ends by itself after 60 seconds, so that it is never left behind."""
     for round_ in range(BREAKAWAY_ROUNDS):
         folder = tmp_path / f"round-{round_}"
         folder.mkdir()
         number, asked, done = folder / "number.txt", folder / "asked", folder / "done"
-        waits = (f"import os, time\nopen(r'{number}', 'w').write(str(os.getpid()))\nend = time.monotonic() + 30\n"
-                 f"while not os.path.exists(r'{asked}') and time.monotonic() < end: time.sleep(0.01)\n"
-                 f"if os.path.exists(r'{asked}'): open(r'{done}', 'w').write('done')")
+        waits = released(asked, number, done)
         plugin = platform.processes().start(program(folder, "plugin", f"""
-            import subprocess, sys, time
+            import subprocess, sys, threading
             flags = subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.{flag}
             subprocess.Popen([sys.executable, "-c", {waits!r}], creationflags=flags, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print("started", flush=True)
-            time.sleep(60)
+            threading.Event().wait()  # until its group is ended
         """), stdout=subprocess.PIPE)
         try:
             assert plugin.stdout.readline().strip() == b"started"
