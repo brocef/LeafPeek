@@ -140,6 +140,10 @@ A slot is surely in plain view when all of these hold:
 - The slot does not hold many pixels of the hand's colours, by the rule counts already use. A hand is smaller than a slot, so one of a
   form never recorded can lie inside the frame without touching it. (Found while building.)
 
+False does not say that LeafPeek does not know the item, only that it could not name it. In a browser's pictures a known item can stay
+unnamed in plain view: under a cooldown's band, or when it looks too much like another item, as Fire Boar's Tooth and Wild Boar Tooth
+do. (Code review.)
+
 For every other slot it is none. It works for the game's own pictures (exact colours) and for a browser's (near colours).
 
 The third answer is needed. A description's box gives no hand over the slot, but neither does the blue frame of the throwing stars

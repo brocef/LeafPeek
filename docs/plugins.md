@@ -130,8 +130,9 @@ plugin.run()
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
-  the pointer's hand is over it, `False` when it is in plain view and its item is one LeafPeek does not know, and `None` when neither is
-  certain (under a description's box, for example). For every other slot it is `None`.
+  the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
+  certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
+  item: in a browser's pictures, a known item can also stay unnamed under a cooldown's dark band, or when it looks too much like another item.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts

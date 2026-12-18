@@ -39,17 +39,17 @@ NEAR = 12  # in a browser's pictures, colours within this of the game's are take
 
 @dataclass(frozen=True)
 class Slot:
-    """`name` is None for an empty slot, an item that LeafPeek does not know yet, and one that the mouse or a description covers. In a
-    browser's pictures, one that the mouse covers only a little may be named (docs/items.md)."""
+    """`name` is None for an empty slot, an item that LeafPeek could not name (`covered`), and one that the mouse or a description covers.
+    In a browser's pictures, one that the mouse covers only a little may be named (docs/items.md)."""
 
     name: str | None = None
     count: int | None = None
     id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
     empty: bool = False
     place: tuple[int, int, int, int] | None = field(default=None, compare=False)  # x, y, width and height in the window, in pixels of the interface
-    # Only for a slot that is neither empty nor named: True when the pointer's hand is over it, False when it is in plain view (so its
-    # item is one that LeafPeek does not know), None when neither is certain (`unnamed`). Compared, since the game state keeps the
-    # older of two equal values.
+    # Only for a slot that is neither empty nor named: True when the pointer's hand is over it, False when it is in plain view but its
+    # item could not be named (it is not known or, in a browser's pictures, is under a cooldown's band or looks too much like another
+    # item), None when neither is certain (`unnamed`). Compared, since the game state keeps the older of two equal values.
     covered: bool | None = None
 
 
