@@ -19,8 +19,9 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 
 ## Status and limitations
 
-LeafPeek is early (version 0.0.1), and its interfaces may still change. Each feature's known gaps are listed under
-[docs/capabilities/](docs/capabilities/).
+LeafPeek is early: this is version 0.1.0 ([release notes](docs/release-notes/v0.1.0.md)). While the number starts with 0,
+the interfaces for plugins, displays and Python programs may change between versions. `leafpeek --version` prints the version
+you have. Each feature's known gaps are listed under [docs/capabilities/](docs/capabilities/).
 
 ### Systems and screen size
 
@@ -137,7 +138,8 @@ There are two ways to use LeafPeek:
 
 You need [git](https://git-scm.com/) and Python 3.13 or newer. The steps use [uv](https://docs.astral.sh/uv/), which installs
 a Python for this project alone. The `mac` or `windows` in square brackets in the `pip install` line is an **extra**, an
-optional set of packages, here for capture on that system.
+optional set of packages, here for capture on that system. The steps get the newest code, which may already hold changes made
+since the version named above.
 
 ### Mac
 

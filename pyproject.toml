@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leafpeek"
-version = "0.0.1"
+dynamic = ["version"]  # from leafpeek/__init__.py, below
 description = "Read-only analysis of MapleStory Classic World from pictures of the screen."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -42,6 +42,9 @@ dev = ["pytest"]
 
 [project.scripts]
 leafpeek = "leafpeek.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "leafpeek.__version__"}  # read from the source without importing it, as it is a plain string there
 
 [tool.setuptools.packages.find]
 include = ["leafpeek*"]

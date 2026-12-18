@@ -176,10 +176,49 @@ On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overl
 - **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
   recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
 
+## Making a version
+
+The owner decides when. Until then, `main` keeps the last version's number.
+
+### Which number
+
+While the number starts with 0, the interfaces for plugins, displays and Python programs may change between versions
+([design, section 1.3](docs/design.md#13-interface-stability)). The notes waiting in `docs/release-notes/upcoming/` say which
+part to raise:
+
+- **The last** (0.1.0 to 0.1.1) when every note is under "Fixed".
+- **The middle**, with the last back to 0 (0.1.1 to 0.2.0), when any note is under another heading.
+- **1.0.0** only when the interfaces are frozen, as design section 1.3 says.
+
+### Steps
+
+1. **The number.** Change `__version__` in `leafpeek/__init__.py`, the only place it is written by hand; `pyproject.toml`
+   takes it from there. The web packages (`web/*/package.json`) stay at 0.0.0, as they are not shared on their own.
+2. **The release notes.** Gather the waiting notes into `docs/release-notes/v<version>.md`, whose first line is
+   `# LeafPeek <version>`, under the headings that [their README](docs/release-notes/upcoming/README.md) names. Then delete
+   them; that README stays. The file is also the GitHub release's text, so keep each paragraph and list item on one line
+   (GitHub shows every line break there), and write links in full (`https://github.com/brocef/LeafPeek/blob/main/...`).
+3. **The README.** Change the version and the link to its notes under "Status and limitations". `tests/test_version.py` fails
+   until steps 1 to 3 agree.
+4. **The checks.** All of these must pass: the full test suite on a Mac and on Windows,
+   `.venv/bin/leafpeek check-rules leafpeek/`, and `tcw validate`.
+5. **Merge** into `main` after the review. If anything else reaches `main` before the tag, add its waiting notes to the
+   version's file, and run the checks again.
+6. **Ask the owner.** The tag and the release wait for their word on this version.
+7. **The tag and the GitHub release**, on the commit of `main` that was checked:
+
+   ```sh
+   git tag -a v<version> -m "LeafPeek <version>" <commit>
+   git push origin v<version>
+   gh release create v<version> --verify-tag --title "LeafPeek <version>" --notes-file docs/release-notes/v<version>.md
+   ```
+
+Nothing is published to a package registry such as PyPI or npm. Never move a tag that was pushed: make another version.
+
 ## Reporting problems
 
 Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report issue**
-button opens the same page. Say which system you use, what you did, what you expected and what happened.
+button opens the same page. Say which version you have (`leafpeek --version`) and which system you use, what you did, what you expected and what happened.
 
 Attach the relevant part of the log (`logs/core.log`, or `logs/plugins/<name>.log`, in the data folder). Do not attach whole
 pictures of the game: crop and blur other players' names first.

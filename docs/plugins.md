@@ -357,7 +357,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 (docs/displays.md). Logs used to be `plugin-data/<name>/log.txt`; an old one is left as it was, and nothing new is written there.
 
 - **Every line starts with its time**, local time with its offset from UTC: `2026-12-08 14:03:12.345 -0500 | what the plugin wrote`.
-  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.0.1,
+  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.1.0,
   protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
   within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
   so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off
