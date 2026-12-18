@@ -30,34 +30,107 @@ def tree(tmp_path):
     return tmp_path
 
 
-def test_only_what_exists_up_to_its_double_colon_is_a_path(tree):
-    assert tool.is_path("tests", tree) and tool.is_path("tests/test_a.py", tree)
-    assert tool.is_path("tests/test_a.py::test_a", tree) and tool.is_path("tests/test_a.py::test_a[x-1]", tree)
-    assert not tool.is_path("tests/test_b.py", tree) and not tool.is_path("-k", tree) and not tool.is_path("test_a", tree)
+def _chosen(arguments, where):
+    """What the timing pass gets after its own `-m` and `-n 0`."""
+    timing = tool.passes(arguments, where)[1]
+    assert timing[0] == "-m" and timing[2:4] == ["-n", "0"]
+    return timing[4:]
+
+
+def _marks(arguments, where):
+    return tool.passes(arguments, where)[1][1]
+
+
+def test_every_installed_option_that_takes_a_value_is_known(pytestconfig):
+    """Otherwise its value would be taken for a path of tests, and the timing pass would run only that."""
+    actions = [action for action in pytestconfig._parser.optparser._actions if action.option_strings]
+    takes = {name for action in actions if action.nargs is None for name in action.option_strings}
+    may = {name for action in actions if action.nargs == "?" for name in action.option_strings}
+    assert {"-k", "--deselect", "--numprocesses"} <= takes  # the parser was read
+    assert takes - tool.TAKES_A_VALUE == set() and may - tool.MAY_TAKE_A_VALUE == set()
+    assert {action.nargs for action in actions} <= {None, 0, "?"}
 
 
 def test_paths_are_made_absolute_and_everything_else_is_kept(tree):
-    made = tool.absolute(["tests/test_a.py::test_a", "-k", "a and not b", "-x"], tree)
-    assert made == [str((tree / "tests" / "test_a.py").resolve()) + "::test_a", "-k", "a and not b", "-x"]
+    given = ["tests/test_a.py::test_a[x-1]", "-k", "a and not b", "-x", "tests/test_b.py"]
+    file = str((tree / "tests" / "test_a.py").resolve())
+    assert tool.passes(given, tree)[0] == [file + "::test_a[x-1]", "-k", "a and not b", "-x", "tests/test_b.py"]
 
 
-def test_the_timing_pass_gets_its_own_options_and_only_the_paths(tree):
-    parallel, timing = tool.passes(["tests", "-k", "quick", "-m", "not slow", "-x"], tree)
+def test_the_timing_pass_gets_what_chooses_tests_and_no_other_option(tree):
+    parallel, timing = tool.passes(["tests", "-k", "quick", "-m", "not slow", "-x", "--tb", "short", "--maxfail=2"], tree)
     folder = str((tree / "tests").resolve())
-    assert parallel == [folder, "-k", "quick", "-m", "not slow", "-x"]
-    assert timing == ["-m", "timing", "-n", "0", folder]
+    assert parallel == [folder, "-k", "quick", "-m", "not slow", "-x", "--tb", "short", "--maxfail=2"]
+    assert timing == ["-m", "timing and (not slow)", "-n", "0", "-k=quick", folder]
 
 
-def test_with_no_paths_the_timing_pass_runs_every_timing_test(tree):
-    assert tool.passes(["-k", "quick"], tree)[1] == ["-m", "timing", "-n", "0"]
+def test_with_no_arguments_the_timing_pass_runs_every_timing_test(tree):
+    assert tool.passes([], tree) == ([], ["-m", "timing", "-n", "0"])
 
 
-@pytest.mark.parametrize("given", [["-n", "0"], ["-n0"], ["--numprocesses", "0"], ["--numprocesses=0"], ["-n", "4", "-n", "0"]])
+@pytest.mark.parametrize("given", [["-k", "web"], ["-kweb"], ["-k=web"], ["-xk", "web"], ["-xkweb"], ["-k", "other", "-k", "web"]])
+def test_names_reach_both_passes_in_every_form(tree, given):
+    (tree / "web").mkdir()  # a folder named as the value is not a path of tests
+    assert tool.passes(given, tree)[0] == given
+    assert _chosen(given, tree) == ["-k=web"]
+
+
+@pytest.mark.parametrize("given", [["-m", "tests"], ["-mtests"], ["-m=tests"], ["-qm", "tests"], ["-m", "slow", "-m", "tests"]])
+def test_marks_are_joined_to_the_timing_pass_s_own_in_every_form(tree, given):
+    assert tool.passes(given, tree)[0] == given
+    assert _marks(given, tree) == "timing and (tests)" and _chosen(given, tree) == []
+
+
+@pytest.mark.parametrize("given", [["-k", ""], ["-m", ""], ["-k", "a", "-k", ""]])
+def test_an_empty_choice_chooses_everything_as_pytest_takes_it(tree, given):
+    assert _marks(given, tree) == "timing" and _chosen(given, tree) == []
+
+
+@pytest.mark.parametrize("option", ["--ignore", "--ignore-glob"])
+def test_what_is_ignored_reaches_both_passes_from_the_caller_s_folder(tree, option):
+    inside = str((tree / "tests").resolve() / "test_a*")
+    for given in ([option, "test_a*"], [f"{option}=test_a*"]):
+        parallel, _ = tool.passes(given, tree / "tests")
+        assert parallel in ([option, inside], [f"{option}={inside}"]) and _chosen(given, tree / "tests") == [f"{option}={inside}"]
+
+
+def test_a_deselected_test_is_named_from_the_tree_as_pytest_names_it(tree, monkeypatch):
+    monkeypatch.setattr(tool, "TREE", tree.resolve())
+    for given in (["--deselect", "test_a.py::test_a"], ["--deselect=test_a.py::test_a"]):
+        assert _chosen(given, tree / "tests") == ["--deselect=tests/test_a.py::test_a"]
+        assert tool.passes(given, tree / "tests")[0][-1].endswith("tests/test_a.py::test_a")
+    # One that names nothing in the caller's folder already starts at the tree's, and is kept.
+    assert _chosen(["--deselect", "tests/test_a.py::test_a"], tree / "tests") == ["--deselect=tests/test_a.py::test_a"]
+
+
+def test_a_deselected_test_seen_from_another_tree_keeps_its_name(tree):
+    """Started from the main tree, a worktree's script must not turn the name into a path in the main tree."""
+    assert _chosen(["--deselect", "tests/test_a.py::test_a"], tree) == ["--deselect=tests/test_a.py::test_a"]
+
+
+@pytest.mark.parametrize("option", ["--junitxml", "--basetemp", "--rootdir", "-c", "--log-file"])
+def test_another_option_s_path_is_made_absolute_and_goes_to_the_parallel_pass_only(tree, option):
+    there = str((tree / "tests").resolve())
+    assert tool.passes([option, "tests"], tree) == ([option, there], ["-m", "timing", "-n", "0"])
+    assert tool.passes([f"{option}=tests"], tree) == ([f"{option}={there}"], ["-m", "timing", "-n", "0"])
+
+
+@pytest.mark.parametrize("given", [["-p", "tests"], ["--tb", "tests"], ["-W", "tests"], ["--durations", "tests"], ["--cache-show", "tests"]])
+def test_an_option_s_value_is_never_a_path_of_tests(tree, given):
+    assert tool.passes(given, tree)[0] == given and _chosen(given, tree) == []
+
+
+def test_everything_after_two_dashes_is_a_path(tree):
+    folder = str((tree / "tests").resolve())
+    assert tool.passes(["-x", "--", "tests"], tree) == (["-x", "--", folder], ["-m", "timing", "-n", "0", folder])
+
+
+@pytest.mark.parametrize("given", [["-n", "0"], ["-n0"], ["--numprocesses", "0"], ["--numprocesses=0"], ["-n", "4", "-n", "0"], ["-xn0"]])
 def test_one_process_asked_for_leaves_the_timing_pass_out(tree, given):
     assert tool.passes(given, tree) == (given, None)
 
 
-@pytest.mark.parametrize("given", [["-n", "4"], ["-n", "0", "-n", "2"], ["-n", "auto"], []])
+@pytest.mark.parametrize("given", [["-n", "4"], ["-n", "0", "-n", "2"], ["-n", "auto"], [], ["-k", "-n0"]])
 def test_workers_asked_for_keep_the_timing_pass(tree, given):
     assert tool.passes(given, tree)[1] is not None
 
@@ -70,24 +143,32 @@ def test_the_exit_code_comes_from_both_passes(parallel, timing, code):
     assert tool.exit_code(parallel, timing) == code
 
 
-def _small_tree(folder: Path, timing_test: str) -> Path:
+LEAVES_OUT = """
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("numprocesses") is None:  # the first pass, as a run with workers
+        items[:] = [item for item in items if item.get_closest_marker("timing") is None]
+"""
+
+
+def _small_tree(folder: Path, timing_test: str = "    pass\n", conftest: str = "") -> Path:
     """A tree of its own with this script, a plain test, a timing test, and the `timing` marker registered."""
     (folder / "tools").mkdir(parents=True)
     (folder / "tools" / "test.py").write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
     (folder / "pytest.ini").write_text("[pytest]\nmarkers =\n    timing: a timing test\n", encoding="utf-8")
+    (folder / "conftest.py").write_text(conftest, encoding="utf-8")
     (folder / "tests").mkdir()
     (folder / "tests" / "test_small.py").write_text(
         "import pytest\n\ndef test_plain():\n    pass\n\n@pytest.mark.timing\ndef test_timed():\n" + timing_test, encoding="utf-8")
     return folder
 
 
-def _run(tree: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(tree / "tools" / "test.py"), "-p", "no:cacheprovider"], cwd=tree,
-                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+def _run(tree: Path, *arguments: str, where: str = ".") -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(tree / "tools" / "test.py"), "-p", "no:cacheprovider", *arguments],
+                          cwd=tree / where, capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
 def test_the_script_runs_both_passes_from_its_own_tree(tmp_path):
-    ran = _run(_small_tree(tmp_path / "small", "    pass\n"))
+    ran = _run(_small_tree(tmp_path / "small"))
     assert ran.returncode == 0, ran.stdout + ran.stderr
     assert "2 passed" in ran.stdout  # the first pass: this small tree's own settings give it no workers, so both tests run
     assert "The timing tests, in one process:" in ran.stdout and "1 passed, 1 deselected" in ran.stdout
@@ -97,3 +178,29 @@ def test_a_failing_timing_test_fails_the_script(tmp_path):
     ran = _run(_small_tree(tmp_path / "small", "    assert False, 'too slow'\n"))
     assert ran.returncode == 1, ran.stdout + ran.stderr
     assert "too slow" in ran.stdout
+
+
+@pytest.mark.parametrize("arguments, where, code, passed", [
+    (["-k", "plian"], ".", 5, 0),  # mistyped: neither pass may run something else and call it a success
+    (["-kplian"], ".", 5, 0),
+    (["-m", "timming"], ".", 5, 0),
+    (["tests", "-k", "tools"], ".", 5, 0),  # a folder has the value's name
+    (["--ignore", "tests/test_small.py"], ".", 5, 0),
+    (["--ignore=test_small.py"], "tests", 5, 0),
+    (["--deselect", "test_small.py"], "tests", 5, 0),
+    (["--deselect", "tests/test_small.py::test_plain"], ".", 0, 1),
+    (["-m", "timing"], ".", 0, 1),
+    (["-m", "not timing"], ".", 0, 1),
+    (["-k", "timed"], ".", 0, 1),
+    (["-k", "plain"], ".", 0, 1),
+    (["test_small.py"], "tests", 0, 2),
+])
+def test_the_script_succeeds_only_when_a_test_asked_for_ran(tmp_path, arguments, where, code, passed):
+    ran = _run(_small_tree(tmp_path / "small", conftest=LEAVES_OUT), *arguments, where=where)
+    assert ran.returncode == code, ran.stdout + ran.stderr
+    assert ran.stdout.count("1 passed") == passed, ran.stdout
+
+
+def test_one_process_asked_for_runs_one_pass(tmp_path):
+    ran = _run(_small_tree(tmp_path / "small", conftest=LEAVES_OUT), "-n", "0")
+    assert ran.returncode == 0 and "2 passed" in ran.stdout and "The timing tests" not in ran.stdout, ran.stdout + ran.stderr

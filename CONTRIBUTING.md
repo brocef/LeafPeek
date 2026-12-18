@@ -78,10 +78,13 @@ Run the tests after every change:
 On Windows: `.venv\Scripts\python tools\test.py`. It runs the tests in two passes and exits with the first failing pass's
 code:
 
-1. **The parallel pass**: every test but the timing tests, in several worker processes at once (pytest-xdist). Any pytest
-   arguments you give (`tools/test.py tests/test_inventory.py -k slot`) go to this pass.
+1. **The parallel pass**: every test but the timing tests, in several worker processes at once (pytest-xdist). It gets every
+   pytest argument you give (`tools/test.py tests/test_inventory.py -k slot`).
 2. **The timing pass**: the tests marked `timing`, which measure how long something takes, in one process
-   (`-m timing -n 0`), so that the other workers' load does not decide them. It gets only the paths you gave.
+   (`-m timing -n 0`), so that the other workers' load does not decide them. It gets only the arguments that choose tests:
+   paths, `-k`, `-m`, `--ignore`, `--ignore-glob` and `--deselect`.
+
+When your arguments match no test in either pass (a mistyped `-k`, say), the exit code is 5, pytest's "no tests collected".
 
 Other ways to run them:
 
@@ -99,8 +102,8 @@ live tests; at most 4 for each file when the command names only files. Do not st
 
 Tests never pause for a fixed time. They wait on what the code signals (an Event, a queue, a line from a program,
 `Thread.join`); where nothing can signal they poll through `tests/waiting.py`, the only file allowed to pause.
-`tests/test_no_fixed_sleeps.py` fails on a `sleep`, a `Timer` with a number, or a `wait` or `join` whose result is thrown
-away, anywhere else in `tests/`.
+`tests/test_no_fixed_sleeps.py` fails on a `sleep`, a `Timer` with a number, a `wait` or `join` whose result is thrown away, or
+`assert not x.wait(<number>)`, anywhere else in `tests/`. A wait that must stay is named there, with its reason and number.
 
 The same command works in a Git worktree (for example one under `.claude/worktrees/`), with no other setup than giving the
 main tree's `.venv` by its path, since a worktree has none of its own: the root `conftest.py` makes the run, and every
