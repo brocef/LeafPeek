@@ -206,9 +206,9 @@ def test_a_percentage_misread_twice_is_no_level_up(level):
 
 
 def test_a_level_read_twice_replaces_a_value_accepted_without_one():
-    """Review round 1, finding 4: two misreads with the level covered agree on a need that is too high and are accepted
-    without a level. The level read twice then replaces them, and counting goes on (the reviewer's probe)."""
-    p = Played("exp_progress", level=49, exp=100_000, exp_percent=20.0)
+    """Review round 1, finding 4, in a stint whose level was never read: two misreads agree on a need that is too high and
+    are accepted without a level. The level read twice then replaces them, and counting goes on."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
     p.see()
     p.see(level=None, exp=300_000, exp_percent=20.0)
     p.see(level=None, exp=300_100, exp_percent=20.0)
@@ -219,11 +219,50 @@ def test_a_level_read_twice_replaces_a_value_accepted_without_one():
     assert amounts(p)[-4:] == [100, 100, 100, 100]
 
 
+TRUE = [(100_000 + 100 * n, round((100_000 + 100 * n) / 5000, 2)) for n in range(203)]  # EXP and percentage, 100 more each time
+
+
+@pytest.mark.parametrize("misreads, level_again, name", [
+    ([300_000, 300_100], None, "Snow"),
+    ([300_000, 300_000], None, "Snow"),
+    ([300_000, 300_000], 100, "Snow"),
+    ([300_000, 300_000], None, None),
+], ids=["two agreeing misreads", "one misread, its picture sent again", "the level read again later", "the name never read"])
+def test_a_misread_confirmed_with_the_level_covered_does_not_stop_the_count(misreads, level_again, name):
+    """Review round 3, finding 1: the level was read in this stint, so a reading without one whose change the need cannot
+    explain is not judged, however often it comes."""
+    p = Played("exp_progress", level=49, character_name=name)
+    for exp, percent in TRUE[:3]:
+        p.see(exp=exp, exp_percent=percent)
+    for exp in misreads:
+        p.see(level=None, exp=exp, exp_percent=20.0)
+    for n, (exp, percent) in enumerate(TRUE[3:], start=3):
+        p.see(level=49 if level_again is not None and n >= level_again else None, exp=exp, exp_percent=percent)
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (49, 120_200)
+    assert None not in amounts(p) and sum(amounts(p)) == 20_200
+
+
+def test_a_level_up_while_the_game_was_hidden_is_counted_once_the_level_is_read():
+    """Review round 3: level 49 is accepted, the game is hidden across a level-up, and the EXP is higher than before. The
+    readings with the level covered wait; the new level, read twice, gives the level-up and its EXP as an estimate."""
+    p = Played("exp_progress", "level_ups", level=49, exp=100_000, exp_percent=20.0)  # level 49 needs 500,000
+    p.see()
+    p.running.run(p.time, p.fail())
+    for n in range(3):
+        p.see(level=None, exp=120_000 + 100 * n, exp_percent=round((120_000 + 100 * n) / 5500, 2))  # level 50 needs 550,000
+    assert amounts(p) == [] and p.state.snapshot()["level"].value == 49
+    for n in range(3, 5):
+        p.see(level=50, exp=120_000 + 100 * n, exp_percent=round((120_000 + 100 * n) / 5500, 2))
+    assert [(e.data["old"], e.data["new"]) for e in of(p.events, "level_up")] == [(49, 50)]
+    assert [(e.data["amount"], e.data["estimated"]) for e in of(p.events, "exp_progress")] == [(520_300, True), (100, False)]
+
+
 def test_a_first_level_read_with_its_exp_misread_once_is_not_counted():
     """Review round 2, finding 1: a first level read whose EXP is misread once has a need below the accepted one's. The
     level read again does not confirm it unless that reading's need agrees too, so the true reading after it is counted
     against the accepted value, not against the misread."""
-    p = Played("exp_progress", level=49, exp=100_000, exp_percent=20.0)
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
     p.see()
     p.running.run(p.time, p.fail())
     p.see(level=None, exp=220_000, exp_percent=40.0)

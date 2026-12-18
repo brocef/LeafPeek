@@ -179,8 +179,7 @@ class GroupCheck(ABC):
         return False
 
     def resolve(self, old: dict[str, Any], held: dict[str, Any], later: dict[str, Any]) -> str:
-        """"confirm", "back" or "undecided", as for a ValueDefinition; a group may also answer "ignore": `later` tells nothing
-        about the held change, so it is not judged and does not count among the undecided readings that throw it away."""
+        """"confirm", "back" or "undecided", as for a ValueDefinition."""
         return same_or_back(old, held, later)
 
     def complete(self, old: dict[str, Any] | None, read: dict[str, Any]) -> dict[str, Any] | None:

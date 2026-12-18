@@ -321,6 +321,18 @@ def test_readings_without_a_level_do_not_throw_away_a_read_level_up():
     assert (now["level"].value, now["exp"].value) == (9, 60)
 
 
+def test_readings_whose_need_fell_do_not_throw_away_a_read_level_up():
+    """The same for readings without a level that need less than the accepted level does: they are not judged either."""
+    p = Player(level=49, exp=499_000, exp_percent=99.8)  # level 49 needs 500,000
+    p.see()
+    p.see(level=50, exp=5_500, exp_percent=1.0)  # level 50 needs 550,000
+    for _ in range(3):
+        p.see(level=None, exp=600, exp_percent=1.1)  # a misread: 6,050 cut short
+    p.see(level=50, exp=6_600, exp_percent=1.2)
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (50, 6_600)
+
+
 def test_the_first_name_of_a_stint_needs_no_check():
     p = Player(character_name=None)
     p.see()

@@ -287,7 +287,8 @@ class LevelAndExp(GroupCheck):
     def complete(self, old: dict | None, read: dict) -> dict | None:
         """The level can have a digit that was never seen, or the mouse pointer on it. How much EXP it needs then tells whether it is still the same:
         each level needs more than the one before (10% at levels 41 to 43). Two level-ups while it cannot be read can count as one, until it is read again.
-        Below EXACT the need is not exact enough, so the reading waits. A change the need cannot explain gets no level, so it is judged and held."""
+        Below EXACT the need is not exact enough, so the reading waits. While the accepted level is known, so does a reading whose need is neither
+        that level's nor the next one's: it is a misread, or the level has to be read. With no accepted level it is judged, without one."""
         if "level" in read or len(read) < len(self.values) - 1 or read["exp_percent"] < EXACT:
             return None
         if old is None:  # nothing accepted yet: the reading starts the group without a level, if its need can be told
@@ -306,8 +307,8 @@ class LevelAndExp(GroupCheck):
             return None
         if told == SAME:
             return {**read, "level": old["level"]}
-        if told == NEXT and old["level"] is not None:
-            return {**read, "level": old["level"] + 1}
+        if old["level"] is not None:
+            return {**read, "level": old["level"] + 1} if told == NEXT else None
         return {**read, "level": None}
 
     def resolve(self, old: dict, held: dict, later: dict) -> str:
@@ -338,8 +339,6 @@ class LevelAndExp(GroupCheck):
 
     @staticmethod
     def _resolve_by_level(old: dict, held: dict, later: dict) -> str:
-        if later["level"] is None:
-            return "ignore"  # complete gave no level: its need is neither A's level's nor the next one's, so it tells nothing
         if held["level"] < old["level"]:
             return "back"  # levels never go down
         if held["level"] > old["level"]:

@@ -272,8 +272,6 @@ class GameState:
             return
         if unit.held is not None:
             held, answer = unit.held, unit.ask("resolve", "undecided", unit.accepted, unit.held.values, new)
-            if answer == "ignore":  # the reading tells nothing about the held change: it is not judged and uses up none of its chances
-                return
             if answer == "undecided":
                 held.undecided += 1
                 if held.undecided >= UNDECIDED:

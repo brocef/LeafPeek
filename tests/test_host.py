@@ -1017,14 +1017,14 @@ def test_the_exp_is_shown_without_a_level_until_the_level_is_read_twice(pictures
     assert values["level"] == {"value": 41, "age": None} and values["exp"] == {"value": 244917, "age": None}
 
 
-def test_a_level_that_no_longer_goes_with_the_exp_is_not_shown(pictures):
-    """With the level unread, an EXP that needs neither level 41 nor 42 is accepted when read twice, and its level is not known."""
+def test_an_exp_that_does_not_go_with_the_known_level_is_not_shown(pictures):
+    """With the level read before and covered now, an EXP that needs neither level 41 nor 42 is never accepted, so the old
+    values stay, with their age."""
     pictures.picture(0.0)
-    new = {"without": ["level"], "exp": 3_000_000}
-    values = pictures.picture(APART, **new)
-    assert values["level"] == {"value": 41, "age": 2} and values["exp"] == {"value": 244913, "age": 2}
-    values = pictures.picture(2 * APART, **new)
-    assert "level" not in values and values["exp"] == {"value": 3_000_000, "age": None}
+    for i in range(1, 5):
+        values = pictures.picture(i * APART, without=["level"], exp=3_000_000)
+        assert values["level"]["value"] == 41 and values["exp"]["value"] == 244913
+        assert values["level"]["age"] == values["exp"]["age"] == int((i + 1) * APART - 0.01)
 
 
 def test_a_level_held_until_the_next_picture_shows_the_old_one_with_an_age(pictures):
