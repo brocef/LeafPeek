@@ -27,7 +27,8 @@ It scans the Python files for forbidden system functions, packages and commands.
 person also checks every change to the platform layer (`leafpeek/platform/`) or to the dependencies against the rules.
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `.venv/bin/python -m leafpeek.look.build`; never edit
-what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
+what it writes by hand ([docs/look.md](docs/look.md), "How to change the look"). In a Git worktree, see
+[Commands that rewrite LeafPeek's own files](#commands-that-rewrite-leafpeeks-own-files).
 
 ## Setting up
 
@@ -78,6 +79,23 @@ main tree's `.venv` by its path, since a worktree has none of its own: the root 
 program its tests start, import that tree's `leafpeek`, not the copy the shared `.venv`'s editable install points at. If
 `leafpeek` still comes from elsewhere (something imported it before the tests started), the run stops at once with a message
 naming both folders and exit code 4, rather than test the wrong code.
+
+### Commands that rewrite LeafPeek's own files
+
+`leafpeek tables update`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
+the copy of LeafPeek whose code is running. In a Git worktree, run the worktree's own code: from the worktree's top folder,
+give the main tree's Python by its path.
+
+```sh
+<main tree>/.venv/bin/python -m leafpeek tables update
+<main tree>/.venv/bin/python -m leafpeek.look.build
+```
+
+The main tree's `leafpeek` program, and `python -m` from a folder below the worktree's top, run the main tree's code. Each of
+these commands then changes nothing, says which two folders differ, and prints the command to run instead (exit code 1).
+`leafpeek check-rules` only reads the folder it is given, so the main tree's program is right for it anywhere.
+
+### Web tests
 
 After changing anything under `web/`, also run the web tests at the repository's root:
 

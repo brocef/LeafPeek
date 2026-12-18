@@ -94,6 +94,7 @@ def test_writing_twice_gives_the_same_bytes_and_reports_changes(tmp_path, capsys
 
 
 def test_the_command_leaves_the_tables_alone_when_a_file_is_wrong(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)  # in no copy of LeafPeek, wherever pytest was started (leafpeek/own_tree.py)
     out = tmp_path / "tables"
     out.mkdir()
     monkeypatch.setattr(tables, "TABLES", out)

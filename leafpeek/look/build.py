@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from leafpeek import own_tree
 from leafpeek.look import THEME, check, resolve
 
 FOLDER = Path(__file__).resolve().parent
@@ -162,6 +164,10 @@ def _write(path: Path, text: str) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    words = sys.argv[1:] if argv is None else argv
+    if refusal := own_tree.refusal(["-m", "leafpeek.look.build", *words]):  # first, before the options are read
+        print(f"look.build: {refusal}", file=sys.stderr)
+        raise SystemExit(1)
     parser = argparse.ArgumentParser(prog=COMMAND, description="Writes look.css, mark.svg, docs/look.md's tables and the web library's "
                                                                "copies of look.css, look.json and mark.svg from look.json.")
     parser.add_argument("--css", type=Path, default=FOLDER / "look.css")
