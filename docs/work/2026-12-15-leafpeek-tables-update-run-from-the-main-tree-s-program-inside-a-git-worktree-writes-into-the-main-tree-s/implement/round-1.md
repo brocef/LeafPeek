@@ -55,13 +55,14 @@ on purpose, one change at a time, and put back:
 | The command line without quotes | 3 |
 | Every command guarded | 1 |
 | A guarded name that is no command | 5 |
+| The Mac's quoting on every system | 1 |
 
 ## Checks
 
 | Check | Result |
 |---|---|
 | Full suite, in the worktree | 4964 passed, 115 skipped, on commit 7019c776; only this round and one line in docs/design.md came after it |
-| `test_tables.py`, `test_look.py` and `test_own_tree.py`, started from the main tree's folder | 178 passed |
+| `test_tables.py`, `test_look.py` and `test_own_tree.py`, started from the main tree's folder | 179 passed |
 | `leafpeek check-rules leafpeek/` | exit 0 |
 | `tcw validate` | 0 errors, 0 warnings |
 | From the worktree's top folder: `python -m leafpeek tables update --help` and `python -m leafpeek.look.build --help` | both print their help |
