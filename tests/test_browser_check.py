@@ -268,3 +268,25 @@ def test_a_network_peer_is_closed_without_an_answer(check, method):
     as_peer(check.server, "192.168.1.30")
     request = f"{method} / HTTP/1.1\r\nHost: 192.168.1.20:{port}\r\nOrigin: http://192.168.1.20:{port}\r\nContent-Length: 0\r\n\r\n"
     assert closed_without_answer(port, request.encode()) == b""
+
+
+def test_the_check_says_when_the_share_refused_it(share_named_otherwise, capsys):
+    """The refused-reader item, criterion 1: a share that answers 403 is running, so "Nothing answers" would be wrong."""
+    assert browser_check.main(["--shared", "--share", share_named_otherwise, "--seconds", "1"]) == 1
+    printed = capsys.readouterr().out
+    assert f"Reading the share at {share_named_otherwise}: it refused this reader (403)." in printed and "Nothing answers" not in printed
+
+
+@pytest.fixture
+def share_named_otherwise(monkeypatch, tmp_path):
+    """A real share, asked by a name it refuses: the address, whose name leads to 127.0.0.1 in this test only."""
+    import socket
+
+    from leafpeek.tools.browser_share import Share
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    find = socket.getaddrinfo
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: find("127.0.0.1" if host == "pc.local" else host, *a, **k))
+    share = Share(port=0)
+    share.start()
+    yield f"pc.local:{share.server.server_port}"
+    share.stop()

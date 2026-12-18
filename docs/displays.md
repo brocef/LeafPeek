@@ -242,13 +242,16 @@ share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the 
 `tell` function, it also says why it cannot read the share, as `browser-app` does.
 
 When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and
-prints it again only when the reason changes; once it reads again, it says "it answers again." The reasons:
+prints it again only when the reason changes; once it reads again, it says "it answers again." `browser-check --shared` prints
+the same line when the share answers but gives no pictures. The reasons:
 
 - **nothing answers on that port**: the share is not running there (or, on another computer, it was started without
   `--network`);
 - **the share closed the connection without answering**: the share was stopped, or it does not let this computer in (on
   another computer, it was started with `--network` but without this computer's address);
-- **it refused this reader (403)**: `--share` gave a name, where the number address the share printed is needed;
+- **it refused this reader (403)**: `--share` gave a name, where the number address the share printed is needed. The reader does
+  not ask again, since the same address would be refused again: start it again with the right one
+  (`SharedInput` asks again once it is opened again);
 - **no answer in 4 seconds**: a wrong address, or a firewall on the share's computer;
 - **this computer finds no way to that address**: a wrong address, another network, or on a Mac the Local Network permission;
 - **the name could not be found**: `--share` named a computer by a name the network does not know.
