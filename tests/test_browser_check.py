@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import threading
+from pathlib import Path
 
 import cv2
 import pytest
 from test_status_bar import EXPECTED, frame_with
+from test_web_page import MIXED, REFUSED_NAMES, as_peer, closed_without_answer, named, refused_before_the_body, short_post
 
+from leafpeek import look
 from leafpeek.tools import browser_check
 
 
@@ -55,21 +59,84 @@ def test_the_page_is_served_only_to_its_own_address(check):
     assert connection.getresponse().status == 403
 
 
+def get(check, path, host=None):
+    connection = http.client.HTTPConnection(check.address, timeout=10)
+    connection.request("GET", path, headers={"Host": host or check.address})
+    answer = connection.getresponse()
+    return answer.status, answer.getheader("Content-Type"), answer.read()
+
+
+def test_the_page_and_a_picture_are_taken_as_localhost(check):
+    """The localhost item, criteria 1 and 2."""
+    port = check.server.server_port
+    for host in (f"localhost:{port}", f"LocalHost:{port}"):
+        assert get(check, "/?seconds=5", host=host)[0] == 200
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    status, _ = post(check, "/picture", png, host=f"localhost:{port}", origin=f"http://localhost:{port}",
+                     X_About=json.dumps({"format": "NV12", "browser": "Test 1"}))
+    assert status == 200 and len(check.results) == 1
+
+
+@pytest.mark.parametrize("name", REFUSED_NAMES)
+def test_every_other_name_is_refused(check, name):
+    """The localhost item, criterion 3: a GET, and a POST whose Origin is the same name (a rebinding pair)."""
+    name = named(name, check.server.server_port)
+    assert get(check, "/", host=name)[0] == 403
+    assert refused_before_the_body(check.address, "/picture", name, f"http://{name}", 100) == 403
+    assert not check.folder.exists() and not check.results
+
+
+@pytest.mark.parametrize("host, origin", MIXED)
+def test_an_origin_that_is_not_the_page_its_host_names_is_refused(check, host, origin):
+    """The localhost item, criterion 3."""
+    port = check.server.server_port
+    assert refused_before_the_body(check.address, "/picture", named(host, port), named(origin, port), 100) == 403
+    assert not check.folder.exists() and not check.results
+
+
+def test_the_look_is_served_to_its_own_address(check):
+    status, kind, body = get(check, "/look.css")
+    assert status == 200 and kind == "text/css; charset=utf-8"
+    assert body == look.text("look.css").encode("utf-8")
+    assert body == Path(look.__file__).with_name("look.css").read_bytes().replace(b"\r\n", b"\n")
+    assert get(check, "/look.css", host="evil.example")[0] == 403
+
+
+def test_the_look_is_read_at_each_request(check, monkeypatch):
+    """Two requests with the look changed between them: a server that kept the first answer would give it again."""
+    monkeypatch.setattr(look, "text", lambda name: "/* first */")
+    assert get(check, "/look.css")[2] == b"/* first */"
+    monkeypatch.setattr(look, "text", lambda name: "/* changed */")
+    assert get(check, "/look.css")[2] == b"/* changed */"
+
+
+def test_the_page_links_the_look():
+    page = browser_check.PAGE.read_text(encoding="utf-8")
+    link = '<link rel="stylesheet" href="/look.css">'
+    assert page.count(link) == 1 and page.index(link) < page.index("<style>")
+
+
+def test_the_page_has_no_colour_of_its_own():
+    page = browser_check.PAGE.read_text(encoding="utf-8")
+    assert not re.findall(r"#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{3})\b", page)
+    assert not re.findall(r"(?:rgba?|hsla?)\(", page, re.IGNORECASE)
+    defined = set(re.findall(r"^\s*(--[\w-]+):", look.text("look.css"), re.MULTILINE))
+    named = set(re.findall(r"var\((--[\w-]+)\)", page))
+    assert named and named <= defined, named - defined
+
+
 @pytest.mark.parametrize("change", ["origin", "host", "too_large", "not_png", "too_many_pixels"])
 def test_what_is_not_its_own_is_refused(check, change):
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     if change == "too_large":  # only declared: the server must refuse before reading it
-        connection = http.client.HTTPConnection(check.address, timeout=10)
-        connection.putrequest("POST", "/picture")
-        connection.putheader("Origin", f"http://{check.address}")
-        connection.putheader("Content-Length", str(browser_check.LARGEST + 1))
-        connection.endheaders()
-        status = connection.getresponse().status
+        status = refused_before_the_body(check.address, "/picture", check.address, f"http://{check.address}", browser_check.LARGEST + 1)
+    elif change in ("origin", "host"):  # refused before the body is read, so none is sent (it would race the server's close)
+        status = refused_before_the_body(check.address, "/picture", "evil.example" if change == "host" else check.address,
+                                         "http://evil.example" if change == "origin" else f"http://{check.address}", len(png))
     else:
         if change == "too_many_pixels":  # a header that claims 40000 x 40000
             png = png[:16] + (40000).to_bytes(4, "big") * 2 + png[24:]
-        status, _ = post(check, "/picture", b"GIF89a" + png if change == "not_png" else png,
-                         host="evil.example" if change == "host" else None, origin="http://evil.example" if change == "origin" else None)
+        status, _ = post(check, "/picture", b"GIF89a" + png if change == "not_png" else png)
     assert 400 <= status < 500 and not check.folder.exists() and not check.results
     if change == "too_many_pixels":  # refused by the size check, not by the broken checksum after it
         assert b"too large" in _
@@ -94,7 +161,7 @@ def test_the_check_reads_from_a_kept_share_and_opens_no_port_of_its_own(tmp_path
     share.start()
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
     served = []
-    monkeypatch.setattr(browser_check, "ThreadingHTTPServer", lambda *a, **k: served.append(a))
+    monkeypatch.setattr(browser_check, "QuietServer", lambda *a, **k: served.append(a))
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     keep = threading.Event()
 
@@ -120,3 +187,84 @@ def test_the_check_says_when_no_share_is_running(capsys):
         port = one.getsockname()[1]
     assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1"]) == 1
     assert "leafpeek browser-share" in capsys.readouterr().out
+
+
+def test_a_second_check_on_the_same_port_is_refused(tmp_path):
+    """The port-checks item, criterion 6: on Windows SO_REUSEADDR would let a second check share the port without a word."""
+    first = browser_check.Check(tmp_path / "one", 0)
+    try:
+        with pytest.raises(OSError):
+            second = browser_check.Check(tmp_path / "two", first.server.server_port)
+            second.server.server_close()
+    finally:
+        first.server.server_close()
+
+
+@pytest.fixture
+def opened(monkeypatch, tmp_path):
+    """What the command asks the browser to open (nothing ever opens), with the data folder in tmp_path."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    found = []
+    monkeypatch.setattr(browser_check.webbrowser, "open", lambda url, *a, **k: found.append(url))
+    return found
+
+
+@pytest.mark.parametrize("port", ["70000", "65536", "-1"])
+def test_a_port_out_of_range_is_one_line_and_opens_nothing(opened, capsys, port):
+    """The port-checks item, criteria 1 and 3."""
+    assert browser_check.main([f"--port={port}"]) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and port in lines[0] and "65535" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not opened
+
+
+def test_a_port_in_use_is_one_line_and_opens_nothing(opened, capsys):
+    """The port-checks item, criteria 2 and 3."""
+    import socket
+
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert browser_check.main(["--port", str(port)]) == 1
+    printed = capsys.readouterr()
+    lines = printed.err.strip().splitlines()
+    assert len(lines) == 1 and str(port) in lines[0] and "--port" in lines[0] and "Traceback" not in printed.err
+    assert printed.out == "" and not opened
+
+
+def test_a_shared_check_ignores_the_port(capsys):
+    """The port-checks item, criterion 5: with --shared it opens no port, so --port is not checked."""
+    import socket
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        port = one.getsockname()[1]
+    assert browser_check.main(["--shared", "--share", f"127.0.0.1:{port}", "--seconds", "1", "--port", "70000"]) == 1
+    printed = capsys.readouterr()
+    assert "leafpeek browser-share" in printed.out and "65535" not in printed.err and "Traceback" not in printed.err
+
+
+def test_a_picture_shorter_than_its_length_is_closed_without_an_answer(check):
+    """Criterion 3 of the short-body item: closed with nothing sent back, nothing kept, and the page still answers."""
+    check.server.idle = 0.5  # read at each connection the server accepts
+    port = check.server.server_port
+    assert closed_without_answer(port, short_post(port, "/picture", b"\x89PNG\r\n\x1a\n")) == b""
+    check.server.idle = 10
+    connection = http.client.HTTPConnection(check.address, timeout=10)
+    try:
+        connection.request("GET", "/", headers={"Host": check.address})
+        assert connection.getresponse().status == 200
+    finally:
+        connection.close()
+    assert check.results == []
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "HEAD", "OPTIONS"])
+def test_a_network_peer_is_closed_without_an_answer(check, method):
+    """The home-network item, criterion 1: browser-check has no list, so another computer's connection is closed unanswered."""
+    port = check.server.server_port
+    assert check.server.server_address[0] == "127.0.0.1" and check.server.peers == ()
+    as_peer(check.server, "192.168.1.30")
+    request = f"{method} / HTTP/1.1\r\nHost: 192.168.1.20:{port}\r\nOrigin: http://192.168.1.20:{port}\r\nContent-Length: 0\r\n\r\n"
+    assert closed_without_answer(port, request.encode()) == b""

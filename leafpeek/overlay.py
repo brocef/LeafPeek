@@ -258,7 +258,30 @@ class Dialog:
                 raise TypeError(f"{shape!r} is not a Box, Line, Text, RoundedBox, Dot or Button")
 
 
-Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot
+@dataclass(frozen=True)
+class ScrollArea:
+    """A rectangle of LeafPeek's own overlay (a card whose lines scroll), not for plugins. Every click and drag inside it that is
+    not on a button goes to the overlay and does nothing, never to the game; buttons inside it are above it and work as
+    elsewhere. A wheel turn the system gives the overlay inside it calls `wheel` with the number of steps turned, positive for
+    later lines, fractional for a trackpad's small steps. It draws nothing itself."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    wheel: Callable[[float], object]
+
+    def __post_init__(self) -> None:
+        _check("#000000", self.x, self.y, self.width, self.height)
+
+    def turned(self, steps: float) -> None:
+        try:
+            self.wheel(steps)
+        except Exception:  # a mistake in the program must not end the overlay
+            log.exception("a scroll area of the overlay failed")
+
+
+Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot | ScrollArea
 
 
 class Overlay:
@@ -324,7 +347,7 @@ class Overlay:
         try:
             shapes = list(self._draw())
             if wrong := [s for s in shapes if not isinstance(s, Shape)]:
-                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button, Dialog, RoundedBox or Dot")
+                raise TypeError(f"{wrong[0]!r} is not a Box, Line, Text, Button, Dialog, RoundedBox, Dot or ScrollArea")
             if sum(isinstance(s, Dialog) for s in shapes) > 1:
                 raise ValueError("only one Dialog can be drawn at a time")
             self._error = ""

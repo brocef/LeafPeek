@@ -12,7 +12,9 @@ import yaml
 
 import leafpeek
 from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.glyphs import CHOICES
 from leafpeek.host import plugins as bridge
+from leafpeek.host import settings
 
 FOLDER = Path(__file__).parent / "plugins"
 BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
@@ -30,7 +32,7 @@ SETTINGS = {"rows_shown": 7, "scale": 1.5, "enabled": True, "greeting": "hello",
 
 def make(tmp_path, *names, **given):
     more = tmp_path / "more"
-    more.mkdir(exist_ok=True)
+    more.mkdir(parents=True, exist_ok=True)
     for name in names:
         if not (more / name).exists():
             shutil.copytree(FOLDER / name, more / name)
@@ -97,7 +99,8 @@ def test_files_are_made_with_the_defaults(tmp_path):
             if line and not line.startswith("#"):
                 assert lines[at - 1].startswith("# ") and "default:" in lines[at - 1]
     lines = settings_file(tmp_path, "core").read_text(encoding="utf-8").splitlines()
-    assert "double quotes" in lines[lines.index("data_folder: ''") - 1]
+    comment = lines[lines.index("data_folder: ''") - 1]
+    assert "On Windows, write it with / between folders." in comment and "double quotes" not in comment
     for name, value in (("log_file_kb", 1024), ("log_files_kept", 3)):  # the logs item's two settings
         assert "applies when LeafPeek next starts" in lines[lines.index(f"{name}: {value}") - 1]
 
@@ -185,6 +188,15 @@ def test_a_core_file_nested_too_deep_or_holding_itself_does_not_stop_the_host(tm
     host = make(tmp_path, local=True)  # not started
     assert f"settings/core.yaml cannot be read: it has a value that cannot be read ({why}); using the defaults" in host.view()["notice"]
     assert host.view()["settings"]["text_size"] == 1.0
+
+def test_a_font_set_the_engine_does_not_take_is_refused_naming_the_choices(tmp_path):
+    """Review round 1, finding 2: the view offers `font_set`'s choices, so a display's message must keep to them."""
+    host = make(tmp_path)  # not started: send checks a value before it queues anything
+    with pytest.raises(ValueError) as refused:
+        host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "bogus"})
+    assert str(refused.value) == "core's font_set must be auto, crossover or windows, not 'bogus'"
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
+
 
 def test_a_number_too_large_for_a_float_from_a_display_is_refused(tmp_path):
     host = make(tmp_path, "settings")  # not started: send checks a value before it queues anything
@@ -395,3 +407,59 @@ def test_a_hidden_plugin_still_gets_states_and_clicks(tmp_path, running):
     shown = texts(view)
     assert "Count" in shown and "counter on the game" in shown and len(handles(view)) == 2
     assert any(t.startswith("states ") and t.endswith(" clicks 1") and int(t.split()[1]) >= hidden_at + 3 for t in shown)
+
+
+# The view's additions for the web app: every setting's declaration and each plugin's values, so that a display can build a form.
+
+SEVEN = ["name", "type", "default", "description", "minimum", "maximum", "restart"]
+
+
+def core_names():
+    return list(yaml.safe_load(settings.CORE_FILE.read_text(encoding="utf-8")))
+
+
+def test_the_view_declares_the_core_s_settings_and_each_plugin_s(tmp_path):
+    """Criteria 7 to 9."""
+    for local, core in ((True, core_names()), (False, ["text_size", "font_set"])):
+        view = make(tmp_path / str(local), "settings", local=local).view()
+        assert list(view["declarations"]) == ["core", *(p["name"] for p in view["plugins"])]
+        assert [d["name"] for d in view["declarations"]["core"]] == core
+        for owner, listed in view["declarations"].items():
+            for declaration in listed:
+                more = ["choices"] if (owner, declaration["name"]) == ("core", "font_set") else []
+                assert list(declaration) == SEVEN + more, (owner, declaration["name"])
+        by_name = {d["name"]: d for d in view["declarations"]["core"]}
+        assert by_name["font_set"]["choices"] == ["auto", "crossover", "windows"] == list(CHOICES)
+        assert by_name["text_size"]["type"] == "number" and (by_name["text_size"]["minimum"], by_name["text_size"]["maximum"]) == (0.6, 2.5)
+        if local:
+            assert {k: by_name["capture_delay"][k] for k in ("minimum", "maximum", "restart")} == {"minimum": 0, "maximum": 30, "restart": False}
+        json.dumps(view, allow_nan=False)
+    assert len(core_names()) == 10
+
+
+def test_a_plugin_s_declarations_begin_with_started_and_shown_and_follow_the_host(tmp_path):
+    """Criterion 10: a `local` setting is listed only where `send` takes it."""
+    folder = tmp_path / "more/nearby"
+    folder.mkdir(parents=True)
+    (folder / "plugin.yaml").write_text("title: Nearby\ncommand: [python, main.py]\nsettings:\n"
+                                        "  here: {type: boolean, default: true, local: true, description: Only on this computer.}\n"
+                                        "  rows: {type: integer, default: 3, description: Rows.}\n", encoding="utf-8")
+    for local in (True, False):
+        listed = make(tmp_path / str(local), "settings", local=local).view()["declarations"]
+        assert [d["name"] for d in listed["settings"]] == ["started", "shown", *SETTINGS]
+        assert [d["type"] for d in listed["settings"][:2]] == ["boolean", "boolean"]
+    for local, names in ((True, ["started", "shown", "here", "rows"]), (False, ["started", "shown", "rows"])):
+        host = leafpeek.Host(PushInput(), tmp_path / f"player-{local}", [tmp_path / "more"], local=local)
+        assert [d["name"] for d in host.view()["declarations"]["nearby"]] == names
+
+
+def test_each_plugin_s_values_are_in_the_view(tmp_path, running):
+    """Criterion 11."""
+    host = make(tmp_path, "settings")
+    assert entry(host, "settings")["settings"] == {"started": True, "shown": True, **SETTINGS} == on_disk(tmp_path, "settings")
+    for name in BUNDLED:
+        assert entry(host, name)["settings"] == on_disk(tmp_path, name)
+    running(host)
+    host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 3})
+    until(lambda: entry(host, "settings")["settings"]["lookback_days"] == 3)
+    assert entry(host, "settings")["started"] is entry(host, "settings")["settings"]["started"] is True

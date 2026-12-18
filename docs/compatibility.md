@@ -84,7 +84,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Feature | Mark | Note | Evidence |
 |---|---|---|---|
 | Learning items' pictures | Supported | | [learned items][cap-learned] |
-| Overlay on the game | Supported | | [overlay][cap-overlay] |
+| Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
+| The web page: sidebar, Overview, plugin pages and Settings | Untested | Tested without a browser; the owner's check in Chrome and Safari is the local web app item's qa. | [plugins' web page][cap-web-page], [test_web_page.py][t-web-page] |
+| Scrolling a card with the wheel | Untested | A card whose "N more" is open and whose lines still do not fit takes the wheel over it, through a window of its own; to be checked at the Development panel item's qa. Up and Down scroll it too. | [overlay][cap-overlay], [design.md][design] (cards) |
 | Market Analyzer's verdict on a scrolled item | Supported | | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
 
@@ -145,7 +147,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Feature | Mark | Note | Evidence |
 |---|---|---|---|
 | Learning items' pictures | Untested | | [learned items][cap-learned] |
-| Overlay on the game | Supported | | [overlay][cap-overlay] |
+| Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
+| The web page: sidebar, Overview, plugin pages and Settings | Untested | Not yet opened on Windows; waits for the Windows session's qa. | [plugins' web page][cap-web-page] |
+| Scrolling a card with the wheel | Untested | Windows gives the wheel to the window with the keyboard focus, the game; whether it ever gives the overlay's window one over a scrolling card is measured at the Development panel item's qa. Up and Down scroll the card either way. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Market Analyzer's verdict on a scrolled item | Untested | The descriptions whose stats read in full so far are clean ones, which get the clean verdict; no scrolled one reads yet. | [Market Analyzer][cap-market], [Windows stat letters][w-bold12] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
@@ -166,14 +170,17 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 
 ## A browser's screen sharing (a way pictures arrive, not a system)
 
-The game runs on a Mac or a Windows PC, and a browser on that computer shares the game's window with LeafPeek.
+The game runs on a Mac or a Windows PC, and a browser on that computer shares the game's window with LeafPeek. LeafPeek's
+readers run on the same computer, or with `--network` on another computer on the home network
+([displays.md][displays], "From another computer on the home network").
 
 ### Browsers
 
 | Browser | Host system | Mark | Note | Evidence |
 |---|---|---|---|---|
 | Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
-| Chrome | Windows | Untested | Read with the Mac's letters unless the `font_set` setting says `windows`. | [double-size request][b-double], [pushed frames][cap-push] |
+| Chrome | Windows | Supported | Chrome 159, sharing the game's window. Read with Windows letters with `font_set: auto`, as the share page says the browser runs on Windows. What is read there is in "Read from Chrome on Windows" below. | [double-size request][b-double], [letters from the share][b-letters], [from a browser][b-gains] |
+| Chrome | Windows, read from a Mac on the home network (`--network`) | Supported | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. | [home network][cap-home], [the owner's two-computer test][b-home-qa] |
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
 | Firefox | Windows | Untested | Not tried. | |
@@ -187,7 +194,7 @@ more). **1× interface**: the interface at its normal size.
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Status bar | Supported | Supported | At 1×, name and job are reported covered. | [status bar][cap-bar], [name and job][b-namejob] |
-| Inventory | Not supported | Supported | | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [normal size][b-normal-shops] |
+| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [normal size][b-normal-shops] |
 | NPC shops | Not supported | Supported | | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
@@ -195,11 +202,18 @@ more). **1× interface**: the interface at its normal size.
 | EXP, meso and item messages | Untested | Untested | | [gain messages][cap-gains] |
 | Map name from the minimap | Not supported | Not supported | | [minimap][cap-minimap], [map name from a browser][b-map] |
 
+Read from Chrome on Windows, with the windows letters. Only what has been measured there is listed; every other reader is
+Untested from Chrome on Windows.
+
+| Reader | 1× interface | 2× interface | Note | Evidence |
+|---|---|---|---|---|
+| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when its count up to 999 is clear and exactly one known name fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
+
 ### Learning items, the overlay and plugins
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| Learning items' pictures | Not supported | Not supported | | [learned items][cap-learned] |
+| Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
 | Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Not supported | It needs player shops. | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
@@ -237,6 +251,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [platform]: ../leafpeek/platform/__init__.py
 [contract]: ../tests/platform_contract/test_contract.py
 [t-browser]: ../tests/test_browser_recordings.py
+[t-inventory]: ../tests/test_inventory.py
 [t-replay]: ../tests/test_replay.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
@@ -250,8 +265,12 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-push]: capabilities/frames/push/tcw-capability.yaml
 [cap-agent]: capabilities/frames/capture-agent/tcw-capability.yaml
 [cap-overlay]: capabilities/apps/overlay/tcw-capability.yaml
+[cap-web-page]: capabilities/tools/plugins-web-page/tcw-capability.yaml
+[t-web-page]: ../tests/test_web_page.py
 [cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
 [cap-share]: capabilities/tools/browser-share/tcw-capability.yaml
+[cap-home]: capabilities/tools/browser-share/home-network/tcw-capability.yaml
+[b-home-qa]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-17-opt-in-home-network-listening-for-browser-share-and-browser-app-so-the-game-can-be-played-and-shared-on-one/qa/round-1.md
 [cap-bar]: capabilities/reading/status-bar/tcw-capability.yaml
 [cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml
 [cap-shops]: capabilities/reading/shops/tcw-capability.yaml
@@ -269,4 +288,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
 [b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size
+[b-gains]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-gain-messages-from-a-browser-s-pictures-most-exp-and-meso-lines-and-every-item-line-go-unread-so-the
+[b-rate]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-the-browser-share-sends-pictures-often-enough-that-a-gain-message-is-not-missed-between-two-of-them
+[b-letters]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-with-font-set-auto-pictures-shared-from-a-browser-on-windows-are-read-with-windows-letters-as-the-share
 [b-map]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing

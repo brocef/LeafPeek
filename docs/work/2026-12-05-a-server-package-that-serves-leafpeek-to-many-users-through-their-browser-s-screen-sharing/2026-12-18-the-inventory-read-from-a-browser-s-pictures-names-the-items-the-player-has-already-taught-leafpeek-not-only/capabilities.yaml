@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/inventory
+  - leafpeek.capabilities/reading/learned-items
+  - leafpeek.capabilities/tools/overlay
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

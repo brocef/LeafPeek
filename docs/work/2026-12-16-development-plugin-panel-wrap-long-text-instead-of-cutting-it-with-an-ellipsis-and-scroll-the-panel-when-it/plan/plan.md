@@ -46,7 +46,9 @@ and leaves it out otherwise.
   string that is drawn.
 - Widths use the same rule as `_pieces_width`: each piece's own width, plus `column_gap / 2` between two pieces on a line.
 - A word wider than a whole line is cut between letters at the last letter that fits (a binary search on `width`, as `cut`
-  does, without the "…"). The rest of the word starts the next line, and is cut again if it is still too wide.
+  does, without the "…"). The rest of the word starts the next line, and is cut again if it is still too wide. (Settled at
+  implement: such a word starts in the room left on the current line, after a space, when at least one letter fits there,
+  so a mark is never left alone on a line before it.)
 - A button is never split. A button that does not fit after what is already on its line starts the next line. A button
   wider than a whole line on its own is put on a line of its own and drawn as today (its text cut by `_draw_pieces`); this
   is the one case where a `wrap` row still shows "…", and only for a button no real panel has.
@@ -73,6 +75,8 @@ and leaves it out otherwise.
   "N more" (`leaf_button`, caption font, Lantern). Their places depend only on the card's rectangle, so neither moves under
   the mouse as the place text changes.
 - The place text takes the room between "Fewer ▴" and "Up", and is cut with `cut` when the card is too narrow for all of it.
+  (Corrected at implement: at a card's least width that room holds about two letters, so a place cut down to "…" alone is left
+  out rather than drawn.)
   Why: a card is at least 180 text-size-scaled pixels wide, too narrow for all four at the largest counts; the place text is
   the one item that is a label and not a button, and the layout's rule already cuts labels.
 - The text uses an en dash: `Lines 5–18 of 40`.
@@ -295,8 +299,10 @@ What changes:
 - `leafpeek/platform/win/drawing.py`:
   - `rect_of` (line 472) and `bounds` (line 548) take a `ScrollArea`, so the changed-area comparison repaints where one
     appears, moves or goes.
-  - `controls` (line 623): for each `ScrollArea`, `_floor` over its rectangle (alpha 1 of 255 where nothing is drawn),
-    before the buttons are painted, so the buttons still paint over it.
+  - `controls` (line 623): for each `ScrollArea`, `_floor` over its rectangle (alpha 1 of 255 where nothing is drawn).
+    (Corrected at implement: after the buttons and the dialog, not before. `_floor` only fills pixels that are still empty,
+    so painting it last leaves every button's pixels exactly as without the area; a button painted over the floor would be
+    blended onto it.)
 - `leafpeek/platform/win/overlay.py`:
   - `_look` (line 76): a `ScrollArea` is `("scroll", x, y, width, height)`, without its function.
   - `show` (line 465) and `_redraw_controls` (line 559): the controls window's shapes include `ScrollArea`.

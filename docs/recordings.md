@@ -6,7 +6,7 @@ Recordings are in `recordings/` in the data folder, never in the repository: the
 
 `leafpeek run` records by itself each level-up, death and level it cannot read, from 10 seconds before it, while the core's `record_moments` setting is on, and saves debug pictures (below) while `debug_pictures` is on. Both are on unless turned off in `settings/core.yaml`; `--record` records everything whatever `record_moments` says.
 
-To collect single pictures (for example of each map, for the minimap's letters), use the overlay's **Capture** button in `leafpeek run` rather than a recording: each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the overlay says the name for a few seconds. To capture what shows only while the mouse is on something, such as an item's description, set a delay with ▾ and ▴ beside the button (up to 30 seconds), click Capture, and put the mouse there before the countdown on the game ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
+To collect single pictures (for example of each map, for the minimap's letters), use the overlay's **Capture** button in `leafpeek run --overlay` rather than a recording: each click saves the picture on screen as a recording of one picture, named `capture-` and the time (`-2`, `-3` … for more in the same second), and the overlay says the name for a few seconds. To capture what shows only while the mouse is on something, such as an item's description, set a delay with ▾ and ▴ beside the button (up to 30 seconds), click Capture, and put the mouse there before the countdown on the game ends; a second click cancels it. Note what each one shows, then sort them like any recording; their tools (`leafpeek minimap-font`, `recording describe`) read them the same way.
 
 LeafPeek keeps at most `screenshots_kept` captures without a category (1000 unless `settings/core.yaml` says otherwise): after each capture, and when `leafpeek run` starts, it deletes the oldest of them by the time in their names, at most 10 at a time, and names each one it deletes in `logs/core.log` in the data folder. Only captures without a category are counted, so **give a category to each capture you want to keep**, and do so before any test, code or work item names it (`tests/test_capture_names.py` checks that every capture the repository names exists and has one). A capture whose folder was renamed, or that holds anything besides its picture (for example labels), is kept too. Captures marked `to-remove` have a category, so they are not counted, and are still deleted by hand (step 6 below). Captures copied in from another computer should be sorted there first, or given a category as soon as they are copied in: unsorted ones are counted, and the oldest deleted at the next capture or start.
 
@@ -61,8 +61,8 @@ LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.
 ## Collection tasks
 
 When work needs the project owner to record or capture something in the game, it is asked for as a **collection task**: a file
-in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run`
-(only in a copy of the repository; on Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`), and the Development plugin's panel on the game shows the tasks one at a time, with
+in the repository's `tasks/` folder, linked to one work item. The owner starts `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay`
+(only in a copy of the repository; on Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`), and the Development plugin's panel on the game shows the tasks one at a time (without `--overlay`, the same panel is on the web page at http://127.0.0.1:8770), with
 Previous and Next, its title with the kind and amount, and "Mac only" or "Windows only" for a task for one computer
 (`(Recording x1, Mac only) Shop scrolling: 0 of 1`, green once collected), its
 instructions, and **Start Recording** and **Stop Recording**, or **Capture** (with a countdown and **Cancel** when the task has a
@@ -88,7 +88,7 @@ turned off and on.
 
 **Use a task or a guide?** A collection guide (`guides/`, `leafpeek collect`) is for labelled frames for templates and tests: it
 runs in a terminal, takes the pictures itself, and samples and pre-labels them. A task is for anything one work item needs from
-the owner, collected inside `leafpeek run` with the overlay and the readers live, as recordings or captures.
+the owner, collected inside `leafpeek run --overlay` with the overlay and the readers live, as recordings or captures.
 
 1. **Adding a task.** When planning work that needs data from the owner, add `tasks/<id>.yaml` in the plan's commit, naming
    the work item in `work`, and say in the item that it waits on the task. Write the instructions so that the owner can follow
@@ -225,8 +225,10 @@ name), they file a **report** from the Development plugin's panel: the game's pi
 read from that same picture, for an agent to look into.
 
 - **Development mode whenever the owner plays.** The Report button is there only in development mode, so the owner starts
-  LeafPeek this way on both computers whenever they play: on the Mac `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run`; on
-  Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`.
+  LeafPeek this way on both computers whenever they play: on the Mac `LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay`; on
+  Windows, in PowerShell, `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`. `--overlay` puts the panel on
+  the game. Without it, the panel is on the web page at http://127.0.0.1:8770, and the 5-second countdown below is the time to
+  go back to the game and put the mouse in place.
 - **Filing one.** The panel's first row is **Report** (above the tasks, also when there are none). Report, then **Unrecognized
   element**, then what was not recognized: **Item**, **Map**, **Level**, **HP or MP**, **EXP**, **Mesos**, **Job**, **Name**,
   **Gain message** or **Something else**; **Back** goes up one level. A countdown of 5 seconds follows, with **Cancel**, to put

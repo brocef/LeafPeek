@@ -1,5 +1,6 @@
-# macOS
+# macOS and Windows
 .DS_Store
+Thumbs.db
 
 # Python
 __pycache__/
@@ -34,3 +35,8 @@ recordings/
 
 # Working copies made by coding agents
 .claude/worktrees/
+
+# Node: the web workspace's packages, and what Next.js writes when the check builds (web/library's dist/ is ignored above)
+node_modules/
+web/next-check/.next/
+web/next-check/next-env.d.ts

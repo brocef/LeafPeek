@@ -1,4 +1,5 @@
-"""`leafpeek run`: reads the running game, runs the plugins, and shows on top of the game what they draw (design section 12.5)."""
+"""`leafpeek run`: reads the running game, runs the plugins, and shows them on a web page on this computer; with `--overlay`, also
+on top of the game (design section 12.5)."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -20,12 +22,17 @@ from leafpeek.host.host import Host
 from leafpeek.host.screen import Screen, old_values
 from leafpeek.host.targets import LocalTargets
 from leafpeek.overlay import Overlay
+from leafpeek.tools import ports
 from leafpeek.tools.following import add_font_set
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--overlay", action="store_true", help="also draw on top of the game what the plugins draw, with the Settings and Hide buttons")
+    parser.add_argument("--port", type=int, default=PAGE_PORT, help=f"the port of the plugins' page on this computer (default {PAGE_PORT})")
     parser.add_argument("--record", action="store_true", help="also record everything until it stops (about 300 MB a minute)")
-    parser.add_argument("--page", action="store_true", help=f"also show the plugins on a web page on this computer, http://127.0.0.1:{PAGE_PORT}")
+    # Before the page was always shown, --page asked for it. It is still accepted, so that older commands and notes keep working,
+    # and it changes nothing. It is left out of --help, where a flag that does nothing would only confuse.
+    parser.add_argument("--page", action="store_true", help=argparse.SUPPRESS)
     add_font_set(parser)
 
 
@@ -71,27 +78,65 @@ def tidy(host: Host) -> None:
                      keeping.current(lambda: values.get("debug_pictures_kept"), "debug_pictures_kept"))
 
 
-def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None) -> int:
+STEP = 0.1  # seconds between two steps of the loop without the overlay: the overlay's own pace (leafpeek/overlay.py)
+
+
+def between_steps() -> None:
+    """The pause between two steps of the loop without the overlay. The loop's work is to poll the engine at a steady pace, as the
+    overlay's loop does, so this is that pace and not a wait for something to happen. A stop request interrupts the sleep, and its
+    handler runs at once; the loop sees it at the next step."""
+    time.sleep(STEP)
+
+
+def _tell(notice: tuple[str, str], told: str) -> str:
+    """Prints a failed save once on the console, where there is no overlay to show it. Gives what is now told."""
+    text, tone = notice
+    if tone != "bad":
+        return ""
+    if text != told:
+        print(f"LeafPeek: {text}", file=sys.stderr)
+    return text
+
+
+def watch(watcher: Watcher, until: Callable[[], bool]) -> None:
+    """The loop without the overlay: steps until `until`, which steps the watcher as the overlay's loop does."""
+    told = ""
+    while not until():
+        told = _tell(watcher.notice, told)
+        between_steps()
+
+
+def play(record: bool = False, started: Callable[[Host], object] = lambda host: None, font_set: str | None = None,
+         overlay: bool = True) -> int:
     """Runs everything until Ctrl+C, or the overlay's button for shutting down. `started` is called with the running host, for more displays.
-    `font_set` is `--font-set`. Returns an exit code."""
+    `font_set` is `--font-set`. With `overlay`, what the plugins draw is drawn on top of the game; without it, nothing is, and the
+    program's own loop steps the Watcher, which saves what is saved by itself. Returns an exit code."""
     early.hold()  # what is logged before the core's log opens is kept for it
     logs.catch_uncaught()
     host, watcher, screen = build(Clips(LocalCapture()), record, data.leafpeek_folder(), data.data_folder(), font_set)
     try:
-        overlay = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
-        screen.measure, screen.pointer = overlay.measure, overlay.pointer  # the canvas's own widths, and the mouse read on this computer
+        if overlay:
+            drawn = Overlay(lambda: screen.shapes(host.view(), [watcher.notice]))
+            screen.measure, screen.pointer = drawn.measure, drawn.pointer  # the canvas's own widths, and the mouse read on this computer
         host.start()
     except (PermissionError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1
-    print(f"Running with {', '.join(p['title'] for p in host.view()['plugins'])}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+    plugins = ", ".join(p["title"] for p in host.view()["plugins"])
+    if overlay:
+        print(f"Running with {plugins}. Ctrl+C, or Shut down in the settings window (the Settings button at the top of the game), stops it.")
+    else:
+        print(f"Running with {plugins}. Ctrl+C stops it.")
     asked: list[bool] = []  # a stop request's handler takes no lock, not even an Event's (StopRequests.handle): a plain flag
     requests = platform.stop_requests()
     try:
-        tidy(host)  # before the overlay's loop, which is what saves captures and debug pictures
+        tidy(host)  # before the loop, which is what saves captures and debug pictures
         started(host)
         requests.handle(lambda: asked.append(True))  # Ctrl+C or Ctrl+Break in the console, SIGTERM, or another program asking
-        overlay.run(until=lambda: watcher.step() or screen.shut_down or bool(asked))  # a step answers None
+        if overlay:
+            drawn.run(until=lambda: watcher.step() or screen.shut_down or bool(asked))  # a step answers None
+        else:
+            watch(watcher, until=lambda: watcher.step() or bool(asked))
     finally:
         host.stop()
         requests.ignore()  # stopping is under way, or done: another request changes nothing
@@ -99,13 +144,30 @@ def play(record: bool = False, started: Callable[[Host], object] = lambda host: 
 
 
 def _run(args: argparse.Namespace) -> int:
-    if not args.page:
-        return play(args.record, font_set=args.font_set)
-    from leafpeek.host.web_page import serve
+    from leafpeek.host import web_page  # here, so that importing leafpeek.cli stays light (tests/test_cli_openblas.py)
+
+    what = "LeafPeek cannot show its page"
+    refused = ports.out_of_range(args.port, what, PAGE_PORT)
+    if refused:  # binding such a port raises OverflowError, not OSError: said here in one line instead
+        print(refused, file=sys.stderr)
+        return 1
+    try:
+        server = web_page.listen(args.port)  # first: a port in use stops LeafPeek before any plugin starts
+    except OSError as error:
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
+        return 1
+    serving: list[bool] = []
 
     def started(host: Host) -> None:
-        serve(host, PAGE_PORT)  # which says where
-    return play(args.record, started, args.font_set)
+        web_page.start(server, host)  # which says where
+        serving.append(True)
+    try:
+        return play(args.record, started, args.font_set, overlay=args.overlay)
+    finally:
+        if serving:  # shutdown waits for the server's loop, which never began if the host did not start
+            server.shutdown()
+        server.server_close()
 
 
-COMMAND = ("run", "Read the running game, and show on top of it what the plugins draw", _arguments, _run)
+COMMAND = ("run", "Read the running game, run the plugins and show them on a web page on this computer; --overlay also draws on top of the game",
+           _arguments, _run)

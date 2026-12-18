@@ -1,0 +1,11 @@
+tcw-version: 4.4.2
+name: Read the shared game from another computer on the home network, and open the
+  plugins' page from the game's computer
+Status: Supported
+parent: leafpeek.capabilities/tools/browser-share
+Gaps: Tried with the game and the share on Windows and LeafPeek on a Mac. No password;
+  only the computers named; IPv4 number addresses only; the share page opens only
+  on the game's computer.
+Subject:
+- leafpeek.taxonomy/frame-streaming
+- leafpeek.taxonomy/web-app

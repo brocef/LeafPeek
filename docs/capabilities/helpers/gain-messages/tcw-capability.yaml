@@ -12,6 +12,22 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   first words could be cut off there at a word space; in every one seen the first
   ink is at column 93 or later. On Windows (the windows font set) EXP, meso and item
   messages are read, from one recording of 719 pictures; there too, fresh lines over
-  bright ground often go unread (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).'
+  bright ground often go unread (work item 2026-12-12-gain-messages-over-bright-ground-find-out-why-fresh-lines-go-unread-there-on-the-mac-and-on-windows).
+  From a browser''s pictures (Chrome on Windows, interface at 2x, read with the Windows letters, which font_set auto gives
+  there; measured on 240 pictures, 2026-12-18), ink is told by brightness: 642 of 1023 lines ending in a bracket read as
+  EXP or mesos, most of the rest faded. An item line there is read only when one count from 1 to 999 differs from the line
+  in at least 4 fewer pixels than any other and fits, exactly one name of its category, whole or shortened, fits, and no
+  longer name ending with it could be hidden there. A count over 999 is not read. On made lines every count from 1 to 999
+  reads right on dark ground, and no name of the table drawn whole is read as another. About 110 names are never read
+  there, because another name fits their line as well (81 with the Mac''s letters, 111 with the Windows letters), for
+  example AP and SP Reset Scroll, 2x and 3x EXP Coupon (15 min), Mushroom and Mushmom Spore, Bunny and Puppy Ears, the
+  HP and MP scrolls of one kind, and the numbered and lettered Setup items; about 95 more are wider than the message area
+  or end a longer name. On the 240 pictures: 45 read, none wrongly, 40 of the 44 a person reads at line brightness
+  160 or more. A name not in the table is not read there, so it is not told as item_not_in_table. The share sends about
+  two pictures a second, from a worker; a message stays readable there for about a second, and on 11 recordings with about
+  20 messages, two pictures a second told as much as four did. On the owner''s share, 2.00 a second were measured. Lines read exactly as in the last picture
+  are taken as the same moment and tell nothing: two different pictures in a row reading so would lose a message, which
+  the kept pictures and recordings never showed. Not measured at 1x
+  from a browser.'
 Subject:
 - leafpeek.taxonomy/helper-library

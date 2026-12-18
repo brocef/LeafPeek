@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -37,7 +39,7 @@ def window(contents, at=(100, 50)):
     """A picture with an open inventory. `contents` is the count in each slot."""
     pixels = np.full((720, 1280, 3), 90, np.uint8)
     x, y = at
-    pixels[y:y + 276, x:x + 184] = 240
+    pixels[y:y + 276, x:x + 184] = slots.FRAME
     pixels[y:y + TITLE.shape[0], x:x + TITLE.shape[1]] = TITLE
     for number in range(30):
         row, column = divmod(number, 5)
@@ -71,7 +73,7 @@ def test_thousands_of_an_item(known):
 
 
 def test_an_unknown_item_and_a_closed_window():
-    assert read(window({3: "5"})).value.slots[3] == inventory.Slot()
+    assert read(window({3: "5"})).value.slots[3] == inventory.Slot()  # it fills its slot, so whether it is covered is not certain
     assert read(np.full((720, 1280, 3), 90, np.uint8)).reason == "not_open"
 
 
@@ -162,6 +164,133 @@ def test_an_inventory_from_a_browser_is_read_in_full(start):
     found = analyse(through_browser(with_items(CONTENTS), *start, seed=sum(start)), [inventory.EXTENSION], browser=True)["inventory"].value
     assert found.tab == "use"
     assert {i: (s.name, str(s.count)) for i, s in enumerate(found.slots) if not s.empty} == CONTENTS
+
+
+# Whether a slot without a name is covered (`Slot.covered`): True only with the pointer's hand found over it, False only in plain view.
+
+COVERED = 12  # the slot looked at, away from the window's edges, unless a test says otherwise
+NEAR_BLACK, WHITE, MID_GREY = (30, 25, 20), (255, 255, 255), (128, 128, 128)
+
+
+def slot_at(number, at=(100, 50)):
+    """The left and top of a slot in the picture."""
+    return at[0] + 36 * (number % 5), at[1] + 44 + 34 * (number // 5)
+
+
+def unknown_item(number=COVERED):
+    """An inventory with one item that LeafPeek does not know, with the empty slot's colour around it as the game's items have."""
+    pixels = window({})
+    x, y = slot_at(number)
+    pixels[y + 3:y + 29, x + 3:x + 29] = np.random.default_rng(1).integers(0, 200, (26, 26, 3), np.uint8)
+    return pixels
+
+
+def seen_as(pixels, browser, number=COVERED):
+    pixels = np.ascontiguousarray(pixels[:340, :300])  # the window and a little more: a browser's picture takes long to make
+    found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value.slots[number]
+    assert found.name is None and not found.empty
+    return found.covered
+
+
+both = pytest.mark.parametrize("browser", [False, True], ids=["exact", "browser"])
+
+
+@both
+@pytest.mark.parametrize("number", [0, 4, COVERED, 25, 29])  # the corners too, where the window's edge cuts the frame off
+def test_an_unknown_item_in_plain_view_is_not_covered(browser, number):
+    assert seen_as(unknown_item(number), browser, number) is False
+
+
+@both
+def test_an_item_s_outline_and_shadow_over_its_frame_do_not_cover_it(browser):
+    pixels = unknown_item()
+    x, y = slot_at(COVERED)
+    pixels[y + 8:y + 16, x - 1] = 0
+    pixels[y + 32, x + 6:x + 18] = np.round(np.array(slots.FRAME) * 0.6)
+    assert seen_as(pixels, browser) is False
+
+
+@both
+@pytest.mark.parametrize("form", ["open", "closed", "pointing", "leaning"])
+def test_an_unknown_item_under_the_hand_is_covered(browser, form):
+    colours, where = fakes.hand(form)
+    x, y = slot_at(COVERED)
+    assert seen_as(fakes.pasted(unknown_item(), colours, where, y + 6, x + 4), browser) is True
+
+
+@both
+@pytest.mark.parametrize("colour", [(0, 0, 0), NEAR_BLACK, WHITE, MID_GREY, slots.FRAME], ids=["black", "near black", "white", "grey", "the frame's colour"])
+@pytest.mark.parametrize("text", [False, True])
+def test_an_item_wholly_under_a_box_is_never_said_to_be_in_plain_view(browser, colour, text):
+    """Such as a description or another window, with or without something drawn on it over the slot."""
+    pixels = unknown_item()
+    x, y = slot_at(COVERED)
+    pixels[y - 10:y + 42, x - 10:x + 42] = colour
+    if text:
+        pixels[y + 10:y + 20, x + 4:x + 28] = np.random.default_rng(2).integers(0, 200, (10, 24, 3), np.uint8)
+    assert seen_as(pixels, browser) is None
+
+
+@both
+@pytest.mark.parametrize("colour", [(0, 0, 0), NEAR_BLACK, WHITE, MID_GREY], ids=["black", "near black", "white", "grey"])
+def test_an_item_with_one_side_of_its_frame_under_a_box_may_be_covered(browser, colour):
+    pixels = unknown_item()
+    x, y = slot_at(COVERED)
+    pixels[y - 10:y + 42, x - 10:x + 6] = colour
+    assert seen_as(pixels, browser) is None
+
+
+@both
+@pytest.mark.parametrize("colour", [WHITE, (120, 60, 60)], ids=["white", "blue"])
+def test_an_item_with_a_corner_under_a_box_may_be_covered(browser, colour):
+    """Less than half of two sides: more than half of each is still the frame's own colour."""
+    pixels = unknown_item()
+    x, y = slot_at(COVERED)
+    pixels[y - 10:y + 12, x - 10:x + 12] = colour
+    assert seen_as(pixels, browser) is None
+
+
+@both
+def test_an_item_under_a_hand_of_a_form_never_recorded_is_not_said_to_be_in_plain_view(browser):
+    """A hand is smaller than a slot, so one that the search does not know may lie inside the frame and leave all of it in view."""
+    pixels = unknown_item()
+    x, y = slot_at(COVERED)
+    pixels[y + 8:y + 16, x + 8:x + 16] = slots.HAND[0]
+    assert seen_as(pixels, browser) is None
+
+
+@both
+def test_a_named_slot_and_an_empty_one_do_not_say_whether_they_are_covered(browser):
+    pixels = with_items(CONTENTS)
+    found = analyse(through_browser(pixels) if browser else pixels, [inventory.EXTENSION], browser=browser)["inventory"].value.slots
+    assert found[3].name and found[0].empty and all(slot.covered is None for slot in found)
+
+
+LEARNED = Path(__file__).parent / "fixtures" / "browser-learned"  # real slots as Chrome on Windows sent them, and learned pictures (crops.json)
+
+
+def test_real_slots_from_chrome_on_windows_are_named_by_learned_pictures():
+    from leafpeek.engine.learning import name_learned
+    from leafpeek.tables.seen import LearnedPictures
+
+    pixels = window({})
+    pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS["etc"]] = inventory.CHOSEN
+    doubled = pixels.repeat(2, 0).repeat(2, 1)
+    crops = json.loads((LEARNED / "crops.json").read_text(encoding="utf-8"))["crops"]
+    for crop in crops:
+        x, y = slot_at(crop["slot"] - 1)
+        doubled[2 * y - 2:2 * y + 66, 2 * x - 2:2 * x + 66] = cv2.imread(str(LEARNED / crop["file"]))  # the slot with its frame
+    pixels, areas = cv2.resize(doubled, pixels.shape[1::-1], interpolation=cv2.INTER_AREA), {}
+    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    learned = LearnedPictures(LEARNED / "items")
+    learned.refresh()
+    assert len(learned.fingerprints) == 7
+    for shown, named in ((readings, {}), (name_learned(pixels, readings, areas, learned),
+                                          {18: ("Amethyst", 7), 19: ("Aquamarine", 14), 20: ("Emerald", 13), 21: ("Lupin Doll", 200), 30: ("Processed Leather", 37)})):
+        found = {n: slot for n, slot in enumerate(shown["inventory"].value.slots, 1) if not slot.empty}
+        assert found.keys() == {crop["slot"] for crop in crops}
+        assert {n: (slot.name, slot.count) for n, slot in found.items() if slot.name} == named
+        assert all(found[n].covered is False for n in (7, 17, 22, 23)) and all(slot.covered is None for slot in found.values() if slot.name)
 
 
 def test_two_items_that_a_browser_cannot_tell_apart_are_both_left_unnamed():
@@ -278,3 +407,74 @@ def test_a_name_of_two_categories_is_named_within_the_chosen_tab(monkeypatch):
     pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS["deco"]] = inventory.CHOSEN
     found = read(pixels).value
     assert (found.tab, found.slots[0].id) == ("deco", 1017057)  # the decoration tab holds cash equipment: the Leaf hat
+
+
+# The chosen tab while it flashes: when a new item arrives in a tab, the game makes it flash. The chosen tab then cycles through three
+# pinks and never shows `CHOSEN`; a tab that is not chosen flashes in greys (measured on `report-item-20261216-151046`, `-151057` and
+# `auto-session-20261204-105026`). Written out here rather than taken from `inventory`, so that its colours are checked too.
+PINKS = [(154, 132, 238), (179, 163, 242), (221, 214, 249)]
+GREYS = [(201, 201, 201), (215, 215, 215), (237, 237, 237)]
+
+
+def tabbed(colours, moved=(0, 0, 0)):
+    """An open inventory whose tabs' pixels are the given colours, each moved by `moved` in each channel (as a browser's are)."""
+    pixels = window({})
+    for tab, colour in colours.items():
+        pixels[50 + inventory.TAB_ROW, 100 + inventory.TABS[tab]] = np.clip(np.add(colour, moved), 0, 255)
+    return pixels
+
+
+def flashing_cases():
+    """Each case: the tabs' colours and the tab read from them."""
+    for pink in PINKS:
+        yield {"etc": pink}, "etc"
+        yield {"use": pink, "etc": pink}, None  # two tabs that could each be the chosen one: none is
+    for grey in GREYS:
+        yield {"equip": inventory.CHOSEN, "etc": grey}, "equip"  # a tab that is not chosen flashing beside the chosen one
+
+
+@pytest.mark.parametrize("colours, tab", list(flashing_cases()))
+def test_the_chosen_tab_is_told_while_it_flashes(colours, tab):
+    assert read(tabbed(colours)).value.tab == tab
+
+
+@pytest.mark.parametrize("moved", [(4, -4, 4), (-4, 4, -4)])
+@pytest.mark.parametrize("colours, tab", list(flashing_cases()))
+def test_the_chosen_tab_is_told_while_it_flashes_in_a_browser(colours, tab, moved):
+    assert analyse(tabbed(colours, moved), [inventory.EXTENSION], browser=True)["inventory"].value.tab == tab
+
+
+REPORTS = {stamp: data.recording_path(f"report-item-20261216-{stamp}") / "frames/000001.png" for stamp in ("151011", "151021", "151046", "151057")}
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.skipif(not all(path.exists() for path in REPORTS.values()), reason="needs the project owner's recordings")
+def test_the_owner_s_reports_while_the_etc_tab_flashes():
+    found = {stamp: read(cv2.imread(str(path))).value for stamp, path in REPORTS.items()}
+    assert {stamp: value.tab for stamp, value in found.items()} == {"151011": "equip", "151021": "equip", "151046": "etc", "151057": "etc"}
+    leaf = found["151046"].slots[7]
+    assert (leaf.name, leaf.count, leaf.id) == ("Leaf", 24, 4000011)  # Leaf is also a cash hat: the tab decides
+
+
+@pytest.mark.owner_data  # reads the owner's recordings; learns only into the test's own folder
+@pytest.mark.skipif(not all(REPORTS[stamp].exists() for stamp in ("151046", "151057")), reason="needs the project owner's recordings")
+def test_an_item_in_a_flashing_tab_is_learned_and_named(tmp_path):
+    from leafpeek.builtin import descriptions
+    from leafpeek.engine.learning import Learner
+    from leafpeek.extend import Reading
+    from leafpeek.tables.seen import SeenItems
+
+    learner = Learner(SeenItems(tmp_path))  # an empty folder of learned items, so only these two pictures teach it
+
+    def look(stamp, described=True):
+        pixels, areas = cv2.imread(str(REPORTS[stamp])), {}
+        readings = analyse(pixels, [shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION], areas)
+        if not described:  # as a moment later, with the pointer moved off the items
+            readings["descriptions"] = Reading.none("not_open")
+        return learner.complete(pixels, readings, areas)[0]["inventory"].value
+
+    for _ in range(3):
+        look("151046", described=False)  # the Blue Snail Shell's picture is recorded, unnamed
+    for _ in range(2):
+        last = look("151057")  # its description is open
+    assert (last.slots[1].name, last.slots[1].id) == ("Blue Snail Shell", 4000002)

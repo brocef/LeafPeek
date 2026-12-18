@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 import leafpeek
@@ -26,16 +28,34 @@ class Screen:
         self.running = Running(self.state, ["gains"])
         self.events = []
 
-    def frame(self, *new, visible=True, unread=(), seconds=0.25):
-        """Adds messages, the last one being the newest, and shows a frame. Lines in `unread` (by slot) cannot be read."""
+    def frame(self, *new, visible=True, unread=(), seconds=0.25, new_at=0.98):
+        """Adds messages, the last one being the newest, at strength `new_at`, and shows a frame. Lines in `unread` (by slot)
+        cannot be read."""
         self.time += seconds
         self.lines = [[line, s - self.fade] for line, s in self.lines if s - self.fade > 0]
-        self.lines = ([[line, 0.98] for line in reversed(new)] + self.lines)[:6]
-        seen = [GainLine(line.kind, line.amount, line.item, line.category, s) if s >= 0.45 and i not in unread else None
+        self.lines = ([[line, new_at] for line in reversed(new)] + self.lines)[:6]
+        seen = [replace(line, strength=s) if s >= 0.45 and i not in unread else None
                 for i, (line, s) in enumerate(self.lines)]
         seen = tuple(seen + [None] * (6 - len(seen)))
+        self.seen = seen if visible else None
+        return self._show(seen if visible else None)
+
+    def again(self, seconds=1.0):
+        """The same picture once more, later, as the browser share sends it while the game's window does not change: nothing fades."""
+        self.time += seconds
+        return self._show(self.seen)
+
+    def lines_at(self, *strengths_and_lines, seconds=0.25):
+        """A picture of exactly these lines, newest first, each (line, strength); the stack is set to them."""
+        self.time += seconds
+        self.lines = [[line, s] for line, s in strengths_and_lines]
+        seen = tuple([replace(line, strength=s) if s >= 0.45 else None for line, s in self.lines] + [None] * (6 - len(self.lines)))
+        self.seen = seen
+        return self._show(seen)
+
+    def _show(self, seen):
         values = {n: Reading.of(v) for n, v in START.items()}
-        values["gain_lines"] = Reading.of(seen) if visible else Reading.none("covered")
+        values["gain_lines"] = Reading.of(seen) if seen is not None else Reading.none("covered")
         events = self.state.observe(self.time, WINDOW, values)
         events += self.running.run(self.time, events)
         self.events += events
@@ -58,7 +78,10 @@ def test_each_message_is_told_once():
 def test_the_same_messages_again_are_told_again():
     s = Screen()
     s.frame()
-    total = [g for _ in range(8) for g in s.frame(EXP, PARTY)]
+    # New lines are read a little stronger or weaker each time, as from real pictures. With exactly the same strengths, a full
+    # stack of the same messages would read as exactly the lines before it, which is taken as a picture that stands still (the
+    # resend item, D3): in the 240 kept browser pictures and 905 recorded frames no two different pictures in a row read so.
+    total = [g for i in range(8) for g in s.frame(EXP, PARTY, new_at=0.98 - 0.004 * (i % 3))]
     assert total == [(11, False), (2, True)] * 8
     for _ in range(4):
         assert s.frame() == []
@@ -96,6 +119,37 @@ def test_a_faded_item_needs_two_equal_readings():
     s.lines[0][0] = POTION
     assert s.frame() == []
     assert s.frame() == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+
+
+DRAWN = GainLine("item", 1, "Orange Potion", "Use", drawn=True)  # found by drawing a whole known name, from a browser's pictures
+
+
+def browser_screen():
+    """About one picture a second, as a browser's share sent them before 2026-12-18 (it now sends about two): a line loses about
+    0.4 of its strength between two."""
+    s = Screen(fade=0.4)
+    s.frame(seconds=1.1)
+    return s
+
+
+def test_a_drawn_item_seen_once_below_sure_is_told():
+    s = browser_screen()
+    s.lines = [[DRAWN, 1.1]]  # first seen at 0.7, after the fade below
+    assert s.frame(seconds=1.1) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+    assert s.frame(seconds=1.1) == []
+
+
+def test_an_item_that_was_not_drawn_still_needs_two_readings_below_sure():
+    s = browser_screen()
+    s.lines = [[POTION, 1.1]]
+    assert s.frame(seconds=1.1) == []
+
+
+def test_a_drawn_item_seen_in_two_pictures_as_one_line_is_told_once():
+    s = browser_screen()
+    s.lines = [[DRAWN, 1.3]]  # 0.9, then 0.5
+    told = s.frame(seconds=1.1) + s.frame(seconds=1.1) + s.frame(seconds=1.1)
+    assert told == [("Orange Potion", 1, "Use", 2000001, [2000001])]
 
 
 def test_messages_under_a_window_are_not_told_twice():
@@ -225,3 +279,106 @@ def test_whole_and_shortened_names_from_the_table_are_counted():
     assert s.frame(GainLine("item", 2, "Lupin's Ban...", "Etc")) == [("Lupin's Banana", 2, "Etc", 4000031, [4000031])]
     assert s.frame(GainLine("item", 1, "Blue Potion", "Use")) == [("Blue Potion", 1, "Use", None, [2000003, 2000008])]
     assert not [e for e in s.events if e.kind == "item_not_in_table"]
+
+
+# The same picture sent again (the resend item): the browser share sends its last picture again about once a second while the
+# game's window does not change. In the stack, the newest line comes first.
+
+def _gains(s):
+    return next(h for h in s.running._helpers if isinstance(h, Gains))
+
+
+@pytest.mark.parametrize("seconds", [1.0, 0.5])
+def test_two_equal_lines_sent_again_are_told_once_each(seconds):
+    s = Screen()
+    s.frame()
+    told = s.lines_at((EXP, 0.9), (EXP, 0.7), seconds=seconds)
+    told += [g for _ in range(8) for g in s.again(seconds)]
+    assert told == [(11, False)] * 2
+
+
+@pytest.mark.parametrize("seconds", [1.0, 0.5])
+def test_after_a_stand_still_only_what_is_new_is_told(seconds):
+    for after in (0.15, 0.5):  # the game stood still too, or ran on while the picture did not change
+        s = Screen()
+        s.frame()
+        s.lines_at((EXP, 0.9), (EXP, 0.7), seconds=seconds)
+        for _ in range(8):
+            s.again(seconds)
+        assert s.lines_at((MESOS, 0.95), (EXP, 0.9 - after), (EXP, 0.7 - after), seconds=seconds) == [(53,)]
+
+
+def test_a_single_line_sent_again_is_told_once_and_the_same_text_new_on_top_once_more():
+    s = Screen()
+    s.frame()
+    told = s.lines_at((EXP, 0.9), seconds=1.0) + [g for _ in range(8) for g in s.again(1.0)]
+    assert told == [(11, False)]
+    assert s.lines_at((EXP, 0.95), (EXP, 0.6), seconds=1.0) == [(11, False)]
+
+
+def test_an_item_sent_again_is_no_second_reading():
+    s = Screen()
+    s.frame()
+    assert s.lines_at((POTION, 0.8), seconds=0.5) == []
+    assert [g for _ in range(8) for g in s.again(0.5)] == []
+    assert s.lines_at((POTION, 0.7), seconds=0.5) == [("Orange Potion", 1, "Use", 2000001, [2000001])]
+    assert s.lines_at((POTION, 0.6), seconds=0.5) == []
+
+
+def test_a_long_stand_still_tells_nothing_and_keeps_nothing_more():
+    s = Screen()
+    s.frame()
+    assert s.lines_at((MESOS, 0.9), (EXP, 0.8), (EXP, 0.6), seconds=0.5) == [(11, False), (11, False), (53,)]
+    helper = _gains(s)
+    assert [g for _ in range(60) for g in s.again(1.0)] == []
+    assert (len(helper._lines), len(helper._told), len(helper._item)) == (6, 6, 6)
+    assert s.lines_at((EXP, 0.95), (MESOS, 0.75), (EXP, 0.65), seconds=0.5) == [(11, False)]
+    assert [s.frame(seconds=0.5) for _ in range(6)] == [[]] * 6
+
+
+def test_an_empty_message_area_is_left_as_today():
+    """With no line read, nothing stands still: a line kept while it could not be read goes once it has faded."""
+    s = Screen()
+    s.frame()
+    s.lines_at((EXP, 0.9), seconds=0.5)
+    s.lines_at((EXP, 0.4), seconds=0.5)  # unread
+    helper = _gains(s)
+    assert helper._lines[0] is not None
+    for _ in range(12):
+        s.again(0.5)
+    assert helper._lines[0] is None
+
+
+def test_a_stint_that_starts_during_a_stand_still_starts_afresh():
+    """As today: the lines there when a stint starts are not told, and a new one after is."""
+    class Seen:
+        def __init__(self, lines, at):
+            self.value, self.read_at, self.visible = lines + (None,) * (6 - len(lines)), at, True
+
+    class Started:
+        kind = "stint_started"
+
+    helper, told = Gains(), []
+    emit = lambda kind, **v: told.append((kind, v.get("amount")))
+    lines = (replace(EXP, strength=0.9), replace(EXP, strength=0.7))
+    helper.on_observation([], {"gain_lines": Seen((), 0.0)}, emit)
+    helper.on_observation([], {"gain_lines": Seen(lines, 1.0)}, emit)
+    helper.on_observation([], {"gain_lines": Seen(lines, 2.0)}, emit)
+    helper.on_observation([Started()], {"gain_lines": Seen(lines, 3.0)}, emit)
+    helper.on_observation([], {"gain_lines": Seen(lines, 4.0)}, emit)
+    assert told == [("exp_received", 11)] * 2
+    helper.on_observation([], {"gain_lines": Seen((replace(MESOS, strength=0.95), replace(EXP, strength=0.75),
+                                                   replace(EXP, strength=0.55)), 4.5)}, emit)
+    assert told[2:] == [("mesos_gained", 53)]
+
+
+def test_an_identity_check_during_a_stand_still_changes_nothing():
+    """The same reading with the same time (read again, as for an identity check) is passed over, as today."""
+    s = Screen()
+    s.frame()
+    s.lines_at((EXP, 0.9), seconds=1.0)
+    s.again(1.0)
+    helper = _gains(s)
+    before = (list(helper._lines), helper._time)
+    told = s.running.run(s.time, [])
+    assert [e for e in told if e.kind in KINDS] == [] and (list(helper._lines), helper._time) == before

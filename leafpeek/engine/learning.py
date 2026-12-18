@@ -1,6 +1,7 @@
 """Learns items while playing: records each new one once, and which picture belongs to which name (docs/items.md).
 
 Readers remember nothing, so they cannot learn. This sees each picture after them, and adds what it learned to the inventory they read.
+Nothing is learned from a browser's pictures; `name_learned` names items in them by what was learned from the game's own.
 """
 
 from __future__ import annotations
@@ -11,21 +12,27 @@ from dataclasses import replace
 
 import numpy as np
 
+from leafpeek import extend
 from leafpeek.builtin import inventory, pointer, shop, slots
 from leafpeek.engine.analysis import ReadArea, interface
 from leafpeek.engine.analysis import corner as corner_of  # `corner` names the corners below
 from leafpeek.engine.state import Event
 from leafpeek.extend import Reading
 from leafpeek.tables import items
-from leafpeek.tables.seen import SeenItems
+from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 OFTEN = 3  # pictures of the game in which an item must look the same
-FRAME = (247, 246, 245)  # around the inventory's slots; in shops, it is the colour of an empty slot
+FRAME = slots.FRAME
 LARGE = [(right, down) for down in (20, 39, 59) for right in (4, 5)]  # where a description shows the item at double size, below one to three lines
 LOOKS = 3  # at each description, of which the last ones are kept, since the mouse may cover the picture in one
 SOLID = 40  # the fewest pixels that say which item it is
 TWICE = 2  # pictures of the game in which a description must have the same name
 SHARED = "Scroll: "  # scrolls for equipment share their pictures
+# The smallest share of each side of a slot's frame that must still be the frame's colour, black or a shadow when an item's own
+# colours reach over it (`_spilled`). Measured on every inventory and shop recording up to 2026-12-16: the Maplemas Ham's worst
+# side is 0.78; of the 37 other pictures covered by something that is not the hand (a window, a menu, a description), none
+# reaches more than 0.34.
+HALF = 0.5
 
 
 class Learner:
@@ -34,6 +41,7 @@ class Learner:
         self._times: Counter[tuple[str, str | None]] = Counter()  # how often each picture was seen, with its name if one was beside it
         self._large: dict[str, deque[np.ndarray]] = {}  # what descriptions showed, by name
         self._matched: set[str] = set()  # names whose picture was found
+        self._whole: Counter[str] = Counter()  # how often each picture was seen with its slot's whole frame (`_framed`)
 
     def complete(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea]) -> tuple[dict[str, Reading], list[dict]]:
         """The readings, with the names that were learned, and what is new. Pictures from a browser's screen sharing are left alone: their
@@ -106,14 +114,19 @@ class Learner:
         counts of the items named here are read as the reader reads them, with the pointer's hand found once in the window, the
         first time a count needs it."""
         done = []
-        spec = inventory.InventoryWindow.areas["window"]
         masks: list[np.ndarray | None] = []  # the hand's mask, worked out the first time a slot needs it
 
         def hand(slot: inventory.Slot) -> np.ndarray | None:
             if not masks:  # the window from the corner, as the reader is given it; a slot's place is from the same corner
-                masks.append(pointer.hand_over(pixels[corner[1]:corner[1] + spec.y + spec.height, corner[0]:corner[0] + spec.x + spec.width]))
+                masks.append(pointer.hand_over(_window(pixels, corner)))
             over, (x, y) = masks[0], slot.place[:2]
             return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
+
+        def near(slot: inventory.Slot) -> np.ndarray | None:
+            """The hand's mask over the slot and its one-pixel frame, cut off where the frame lies outside the window."""
+            hand(slot)
+            over, (x, y) = masks[0], slot.place[:2]
+            return None if over is None else over[max(y - 1, 0):y + slots.SIZE + 1, max(x - 1, 0):x + slots.SIZE + 1]
 
         for slot in value.slots:
             if slot.name is None and not slot.empty:
@@ -125,50 +138,126 @@ class Learner:
                     if len(found) == 1 and (name := found.pop()):
                         item = items.named(name, among=items.in_tab(value.tab))
                         under = top <= slots.DIGITS_TOP - 1 - slots.EDGE
-                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None)
+                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=under, hand=hand(slot)), id=item.id if item else None, covered=None)
                     done.append(slot)
                     continue
-                if free and value.tab and _framed(pixels, x, y, FRAME) and self._often(fingerprint, None):
-                    solid = _solid(picture)
-                    shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
-                    self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None)
-                    self._matched.update(shown if len(shown) == 1 else ())
+                whole = _framed(pixels, x, y, FRAME)
+                if free and value.tab and (whole or _spilled(pixels, x, y, FRAME, near(slot))):
+                    # A picture first kept through `_spilled` may have a covered corner: the first picture seen OFTEN times with its
+                    # whole frame takes its place (SeenItems.picture), so a corner cover is never kept for good.
+                    first = self._often(fingerprint, None)
+                    if whole:
+                        self._whole[fingerprint] += 1
+                    if first or whole and self._whole[fingerprint] == OFTEN:
+                        solid = _solid(picture)
+                        shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
+                        self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None, spilled=not whole)
+                        self._matched.update(shown if len(shown) == 1 else ())
                 if name := self.seen.named(fingerprint):
                     item = items.named(name, among=items.in_tab(value.tab))
-                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None)
+                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None, covered=None)
             done.append(slot)
         return replace(value, slots=tuple(done))
+
+
+def _window(pixels: np.ndarray, corner: tuple[int, int]) -> np.ndarray:
+    """The inventory's window from its corner, as its reader is given it; a slot's place is from the same corner."""
+    spec = inventory.InventoryWindow.areas["window"]
+    return pixels[corner[1]:corner[1] + spec.y + spec.height, corner[0]:corner[0] + spec.x + spec.width]
+
+
+def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea], learned: LearnedPictures,
+                 font_set: str = "crossover") -> dict[str, Reading]:
+    """The readings of a browser's picture, with the inventory's items named by the shipped pictures and the learned ones compared
+    together (docs/items.md). A learned picture can add its own name, or leave a slot unnamed that the shipped ones alone had named:
+    when it has no name itself, or when the slot is not clearly nearest to one picture. It never makes a shipped picture name a slot
+    that the reader left unnamed. `font_set`: the one the picture was read with. The readings given are not changed."""
+    readings = dict(readings)
+    area, reading = areas.get("inventory"), readings.get("inventory")
+    if area is None or not area.browser or reading is None or reading.value is None:
+        return readings
+    value: inventory.Inventory = reading.value
+    with extend._reading_as(True, font_set):  # the colours and letters the readers read it with
+        # Only the window's part of the picture is brought to the interface's size: the same pixels as `_window` of the whole, sooner
+        window = interface(pixels[area.y:area.y + area.height, area.x:area.x + area.width], replace(area, down=0, across=0))
+        masks: list[np.ndarray | None] = []
+
+        def hand() -> np.ndarray | None:
+            """The hand's mask over the window, searched for the first time a slot needs it."""
+            if not masks:
+                masks.append(pointer.hand_over(window))
+            return masks[0]
+
+        done = []
+        for slot in value.slots:
+            x, y = slot.place[:2]
+            picture = window[y:y + slots.SIZE, x:x + slots.SIZE]
+            if slot.empty or slot.name is not None and items.pictured(slots.fingerprint(picture)) == slot.name:  # exact, so in no doubt
+                done.append(slot)
+                continue
+            fingerprint, kept = items.nearest(picture, learned) or (None, None)
+            if fingerprint is not None and items.shipped(fingerprint):
+                done.append(slot)  # as the reader has it, which left it unnamed when the mouse covers it
+                continue
+            name = learned.named(fingerprint) if fingerprint is not None and not inventory.under_hand(picture, kept) else None
+            if name is not None:
+                item, over = items.named(name, among=items.in_tab(value.tab)), hand()
+                count = slots.count(picture, hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
+                slot = replace(slot, name=name, count=count, id=item.id if item else None, covered=None)
+            elif slot.name is not None:
+                slot = inventory.unnamed(window, x, y, hand())
+            done.append(slot)
+    readings["inventory"] = Reading.of(replace(value, slots=tuple(done)))
+    return readings
+
+
+def _sides(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> tuple[list[np.ndarray], list[np.ndarray]] | None:
+    """The sides of a slot's one-pixel frame (top, bottom, right and, with `left`, left), and for each which of its pixels are the
+    frame's colour, black, or the frame's colour darkened evenly (a shadow); None when the slot is at the picture's edge."""
+    end = slots.SIZE
+    if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
+        return None
+    sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
+    return sides, [(side == colour).all(-1) | (side == 0).all(-1) | slots.shadow(side, colour) for side in sides]
 
 
 def _framed(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], left: bool = True) -> bool:
     """Whether the frame around a slot can be seen, so that nothing covers the item. In shops, the count is on its left side.
     Some items reach over the frame (Cranberry Sauce): their black outline, and their shadow, which darkens the frame's colour
-    evenly, are not a cover. The pointer's outline is black too, but its hand's colours are then near."""
-    end = slots.SIZE
-    if x < 1 or y < 1 or y + end >= pixels.shape[0] or x + end >= pixels.shape[1]:
+    evenly, are not a cover. The pointer's outline is black too, but its hand's colours are then near. An item whose own colours
+    reach over the frame is judged by `_spilled`, in the inventory only."""
+    found = _sides(pixels, x, y, colour, left)
+    if found is None:
         return False
-    sides = [pixels[y - 1, x:x + end], pixels[y + end, x:x + end], pixels[y:y + end, x + end]] + [pixels[y:y + end, x - 1]] * left
+    sides, item = found
     if all(bool((side == colour).all()) for side in sides):
         return True
-    item = [(side == colour).all(-1) | (side == 0).all(-1) | _shadow(side, colour) for side in sides]
-    return all(bool(seen.all()) for seen in item) and slots.hand_pixels(pixels[y - 1:y + end + 1, x - 1:x + end + 1]) == 0
+    return all(bool(seen.all()) for seen in item) and slots.hand_pixels(pixels[y - 1:y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1]) == 0
 
 
-SHADOW = (0.4, 1.0)  # how much a see-through edge or shadow darkens what is behind it
-
-
-def _shadow(part: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
-    """Which pixels are this colour darkened by the same amount in each channel, as a see-through edge or a shadow leaves it."""
-    behind = np.array(colour, float)
-    times = (part.astype(float) / behind).mean(axis=-1, keepdims=True)
-    return (np.abs(part - times * behind) <= 1.5).all(axis=-1) & (times[..., 0] >= SHADOW[0]) & (times[..., 0] < SHADOW[1])
+def _spilled(pixels: np.ndarray, x: int, y: int, colour: tuple[int, int, int], near: np.ndarray | None) -> bool:
+    """Whether an item's own colours reach over its slot's frame with nothing covering it, as the Maplemas Ham's plate and garnish
+    do. For a frame `_framed` refused: some pixel of the frame is neither its colour, black nor a shadow; on each side at least
+    HALF still is; the pointer's hand found over the window (`near`, over the slot and its frame) touches neither; and the slot
+    and its frame hold fewer than slots.HIDES pixels of the hand's colours (the ham has 12). A cover that passes all of this anyway
+    (a hand of a form never recorded, over less than half of each side) costs an unnamed learned picture, never a wrong name: a
+    picture is named only when a description shows exactly its own pixels (`_shows`)."""
+    found = _sides(pixels, x, y, colour)
+    if found is None:
+        return False
+    _, item = found
+    if all(bool(seen.all()) for seen in item) or any(float(seen.mean()) < HALF for seen in item):
+        return False
+    if near is not None and near.any():
+        return False
+    return slots.hand_pixels(pixels[y - 1:y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1]) < slots.HIDES
 
 
 def _solid(art: np.ndarray) -> np.ndarray:
     """The item's own pixels, in the part that the fingerprint covers. A see-through pixel, such as a soft edge or a shadow, is the
     slot's colour darkened by the same amount in each channel; it is left out, since in a description it darkens the description's
     own colour instead (Cranberry Sauce has one, beside its clock)."""
-    shadow = _shadow(art[2:18, 12:30], slots.EMPTY)
+    shadow = slots.shadow(art[2:18, 12:30], slots.EMPTY)
     solid = np.zeros(art.shape[:2], bool)
     solid[2:18, 12:30] = (art[2:18, 12:30] != slots.EMPTY).any(axis=-1) & ~shadow
     return solid

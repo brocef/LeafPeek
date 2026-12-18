@@ -1,0 +1,8 @@
+<!-- generated from leafpeek/look/look.json by python -m leafpeek.look.build; do not edit. It is LeafPeek's plain mark, from docs/brand/leafpeek-icon.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>LeafPeek</title>
+  <path d="M15.5 2H27.5C28.9 2 30 3.1 30 4.5V15.5C30 23.5 23.5 30 15.5 30H4.5C3.1 30 2 28.9 2 27.5V16.5C2 8.5 8.5 2 15.5 2Z" fill="#17211E" stroke="#7FD68A" stroke-width="2"/>
+  <circle cx="16" cy="16" r="7.5" fill="#ECE7D8"/>
+  <circle cx="16" cy="16" r="4.75" fill="#17211E"/>
+  <circle cx="17.5" cy="17" r="2" fill="#9FB7FF"/>
+</svg>

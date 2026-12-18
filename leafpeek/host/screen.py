@@ -126,6 +126,8 @@ class Screen:
         self._writes = True  # False when overlay.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self.folded: set[str] = set()  # the plugins whose cards are folded, for every size of the picture
         self._more: set[str] = set()  # the cards whose "N more" is open; not kept
+        self._scroll: dict[str, int] = {}  # each scrolling card's first line shown; not kept
+        self._wheel_rest: dict[str, float] = {}  # each card's wheel turned by less than a whole line so far; not kept
         self._for_room: set[str] = set()  # the cards the layout last folded for want of room
         self._unfold: set[str] = set()  # those the player unfolded anyway: drawn open, dimmed where there is no room; not kept
         self._saved = self._read()
@@ -302,6 +304,23 @@ class Screen:
 
     def _more_or_fewer(self, name: str) -> None:
         self._more ^= {name}
+        if name not in self._more:  # closed: it opens again at its first line
+            self._scroll.pop(name, None)
+            self._wheel_rest.pop(name, None)
+
+    def _scroll_by(self, name: str, lines: int, most: int) -> None:
+        """Moves a card's window by `lines`, within 0 and `most`, its last position at the drawing Up, Down or the wheel came
+        from. A position past `most` (the card lost lines since) counts as `most`."""
+        held = min(self._scroll.get(name, 0), most)
+        self._scroll[name] = max(0, min(most, held + lines))
+
+    def _wheel(self, name: str, steps: float, most: int) -> None:
+        """A wheel turn over a scrolling card: each whole step is a line; the rest is kept for the next turn."""
+        rest = self._wheel_rest.get(name, 0.0) + steps
+        whole = int(rest)  # toward zero
+        self._wheel_rest[name] = rest - whole
+        if whole:
+            self._scroll_by(name, whole, most)
 
     def _chip(self, plugin: Shown) -> Callable[[], None]:
         """A plugin's chip in the dock: opens the settings window at it when it has a problem, is off or is not shown; otherwise
@@ -453,7 +472,10 @@ class Screen:
             folded = card.name in self.folded or where.folded
             shapes, used = layout.card_shapes(card, sizes, self.measure, where.rect, where.cap, folded, where.opened and not folded,
                                               budget, lambda name=card.name: self.fold(name), lambda name=card.name: self._more_or_fewer(name),
-                                              self._dragged(card.name, where.rect.x, where.rect.y))
+                                              self._dragged(card.name, where.rect.x, where.rect.y),
+                                              layout.Scroll(self._scroll.get(card.name, 0),
+                                                            lambda lines, most, name=card.name: self._scroll_by(name, lines, most),
+                                                            lambda steps, most, name=card.name: self._wheel(name, steps, most)))
             budget -= used
             found += self._dimmed(shapes, where)
         if block is not None and placed.notices is not None:

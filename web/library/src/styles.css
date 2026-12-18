@@ -1,0 +1,217 @@
+/* LeafPeek's web library: the layout of the UI parts. It names no colour and no size of the look, only var(--…) names that
+   look.css defines (python -m leafpeek.look.build writes look.css from leafpeek/look/look.json). A page imports both. */
+
+/* Values and tones. A tone colours its text; a chip is filled with the tone's chip colour, and for good and bad by its
+   strength. The mark beside the colour means colour is never the only signal. */
+.lp-value { display: inline-flex; flex-direction: column; gap: var(--s1); }
+.lp-value-main { display: inline-flex; align-items: baseline; gap: var(--s2); }
+.lp-mark { font-weight: 700; }
+.lp-unit, .lp-note { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-chip { padding: 0 var(--s3); border-radius: var(--leaf-chip); font: var(--type-chip-weight) var(--type-chip-size)/var(--type-chip-line) var(--face); }
+.lp-chip .lp-unit, .lp-chip .lp-note { color: inherit; }
+.lp-spark { vertical-align: middle; }
+.lp-button { display: inline-flex; align-items: center; gap: var(--s3); padding: var(--s1) var(--s4); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-btn); background: var(--understory); color: var(--vellum); font: inherit; font-weight: 600; cursor: pointer; }
+.lp-button:hover:not(:disabled) { border-color: var(--lichen); }
+.lp-button:disabled { opacity: var(--dimmed); cursor: default; }
+:where(.lp-parts) :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-tone-good { color: var(--good); }
+.lp-tone-bad { color: var(--bad); }
+.lp-tone-warning { color: var(--warning); }
+.lp-tone-unknown { color: var(--unknown); }
+.lp-tone-remembered { color: var(--remembered); }
+.lp-tone-info { color: var(--info); }
+.lp-tone-neutral { color: var(--neutral); }
+.lp-chip.lp-tone-good { background: var(--good-chip); color: var(--good-chip-text); }
+.lp-chip.lp-tone-bad { background: var(--bad-chip); color: var(--bad-chip-text); }
+.lp-chip.lp-tone-warning { background: var(--warning-chip); color: var(--warning-chip-text); }
+.lp-chip.lp-tone-unknown { background: var(--unknown-chip); color: var(--unknown-chip-text); }
+.lp-chip.lp-tone-remembered { background: var(--remembered-chip); color: var(--remembered-chip-text); }
+.lp-chip.lp-tone-info { background: var(--info-chip); color: var(--info-chip-text); }
+.lp-chip.lp-tone-neutral { background: var(--neutral-chip); color: var(--neutral-chip-text); }
+.lp-chip.lp-tone-good.lp-strength-1 { background: var(--good-1); color: var(--good-1-text); }
+.lp-chip.lp-tone-good.lp-strength-2 { background: var(--good-2); color: var(--good-2-text); }
+.lp-chip.lp-tone-good.lp-strength-3 { background: var(--good-3); color: var(--good-3-text); }
+.lp-chip.lp-tone-bad.lp-strength-1 { background: var(--bad-1); color: var(--bad-1-text); }
+.lp-chip.lp-tone-bad.lp-strength-2 { background: var(--bad-2); color: var(--bad-2-text); }
+.lp-chip.lp-tone-bad.lp-strength-3 { background: var(--bad-3); color: var(--bad-3-text); }
+
+/* The parts: one after another, in the order sent. */
+.lp-parts { display: grid; gap: var(--s4); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face);
+  color: var(--vellum); font-variant-numeric: tabular-nums; }
+.lp-part { min-width: 0; }
+.lp-row { white-space: pre; overflow-x: auto; }
+.lp-row.lp-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lp-mono { font-family: var(--mono); font-size: var(--type-mono-size); line-height: var(--type-mono-line); }
+.lp-row-button { margin: 0 var(--s1); }
+.lp-pairs { display: grid; grid-template-columns: 1fr auto; column-gap: var(--s5); row-gap: var(--s1); margin: 0; }
+.lp-pair { display: contents; }
+.lp-pair dt { color: var(--lichen); }
+.lp-pair dd { margin: 0; text-align: right; }
+.lp-pair .lp-value { align-items: flex-end; }
+.lp-stat { display: grid; gap: var(--s1); padding: var(--s5); background: var(--understory); border-radius: var(--leaf); }
+.lp-stat-label { color: var(--lichen); font-size: var(--type-label-size); font-weight: var(--type-label-weight); }
+.lp-stat-figure { font-size: var(--type-figure-size); line-height: var(--type-figure-line); font-weight: var(--type-figure-weight); }
+.lp-progress { display: grid; gap: var(--s2); }
+.lp-progress-head { display: flex; justify-content: space-between; gap: var(--s4); }
+.lp-progress-text { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-progress-track { height: var(--s2); border-radius: var(--s1); background: var(--bark); overflow: hidden; }
+.lp-progress-fill { height: 100%; background: currentColor; }
+.lp-progress.lp-tone-neutral .lp-progress-fill { background: var(--lantern); }
+.lp-notice { display: flex; gap: var(--s4); align-items: flex-start; padding: var(--s3) var(--s5); background: var(--understory);
+  border: var(--border) solid var(--bark); border-left: var(--s2) solid currentColor; border-radius: var(--leaf-btn); }
+.lp-notice .lp-mark { min-width: var(--s5); text-align: center; }
+.lp-notice-text { color: var(--vellum); }
+.lp-section { display: grid; gap: var(--s4); }
+.lp-section-title { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); }
+.lp-section-title button { display: inline-flex; gap: var(--s3); align-items: center; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; font-weight: var(--type-title-weight); cursor: pointer; }
+.lp-chevron { color: var(--lichen); }
+.lp-section-body { display: grid; gap: var(--s4); }
+
+/* Chips and the input. */
+.lp-chips { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.lp-choice { display: inline-flex; align-items: center; gap: var(--s3); padding: var(--s1) var(--s4); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-chip); background: transparent; color: var(--lichen); font: inherit; cursor: pointer; }
+.lp-choice.lp-chosen { background: var(--understory); border-color: var(--lantern); color: var(--vellum); }
+.lp-choice:disabled { opacity: var(--dimmed); cursor: default; }
+.lp-count { color: var(--moss); font-size: var(--type-small-size); }
+.lp-check { color: var(--lantern); font-weight: 700; }
+/* A toned group of chips: every chip's text and edge take the group's tone, so its colour is not hidden by the chips' own. */
+.lp-chips:not(.lp-tone-neutral) .lp-choice { color: inherit; border-color: currentColor; }
+.lp-chips:not(.lp-tone-neutral) .lp-check { color: inherit; }
+.lp-input { display: flex; gap: var(--s3); }
+.lp-input input { flex: 1; min-width: 0; padding: var(--s2) var(--s4); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
+  background: var(--loam); color: var(--vellum); font: inherit; }
+.lp-input input::placeholder { color: var(--moss); }
+.lp-input input:disabled { opacity: var(--dimmed); }
+
+/* Tables. */
+.lp-table { display: grid; gap: var(--s3); overflow-x: auto; }
+.lp-table-title { font-weight: var(--type-label-weight); color: var(--lichen); }
+.lp-table table { width: 100%; border-collapse: collapse; }
+.lp-table th { text-align: left; color: var(--lichen); font-weight: var(--type-label-weight); font-size: var(--type-label-size);
+  padding: var(--s2) var(--s4); border-bottom: var(--border) solid var(--bark); white-space: nowrap; }
+.lp-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lp-table td { padding: var(--s2) var(--s4); border-bottom: var(--border) solid var(--line-soft); vertical-align: top; }
+.lp-table-row.lp-clickable { cursor: pointer; }
+.lp-table-row.lp-clickable:hover, .lp-table-row.lp-open { background: var(--understory); }
+.lp-table-row[aria-disabled="true"] { cursor: default; opacity: var(--dimmed); }
+.lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
+.lp-empty { color: var(--lichen); padding: var(--s4); }
+.lp-pager { display: flex; align-items: center; gap: var(--s4); justify-content: flex-end; }
+.lp-row-mark { margin-right: var(--s2); }
+.lp-pager-text { color: var(--lichen); margin-right: auto; }
+
+/* Charts. Each series takes its tone's colour through currentColor. */
+.lp-chart { display: grid; gap: var(--s3); margin: 0; }
+.lp-chart-title { font-weight: var(--type-label-weight); color: var(--lichen); }
+.lp-chart-ranges { display: flex; gap: var(--s2); }
+.lp-chart-plot { width: 100%; height: auto; overflow: visible; }
+.lp-chart-plot:focus { outline: none; }
+.lp-chart-plot:focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-chart-series polyline { stroke: currentColor; stroke-width: var(--outline-2); }
+.lp-chart-series circle, .lp-chart-series text { fill: currentColor; }
+.lp-chart-band { fill: var(--band); }
+.lp-chart-reference line { stroke: currentColor; stroke-width: var(--outline-1); stroke-dasharray: 4 3; }
+.lp-chart-reference text { fill: currentColor; font-size: var(--type-caption-size); }
+.lp-chart-focus { fill: none; stroke: var(--vellum); stroke-width: var(--outline-2); }
+.lp-chart-readout { min-height: var(--type-small-line); color: var(--lichen); font-size: var(--type-small-size); }
+.lp-chart-legend { display: flex; flex-wrap: wrap; gap: var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--type-small-size); }
+.lp-chart-legend li { display: inline-flex; gap: var(--s2); align-items: baseline; }
+.lp-legend-name { color: var(--vellum); }
+.lp-legend-band .lp-legend-name::before { content: ""; display: inline-block; width: var(--s5); height: var(--s3); margin-right: var(--s2);
+  background: var(--band); }
+
+/* The app: the sidebar and the page (the parent spec's mockups overview.html and settings.html). */
+.lp-app { display: grid; grid-template-columns: calc(var(--s8) * 7 + var(--s5)) minmax(0, 1fr); min-height: 100vh; background: var(--loam);
+  color: var(--vellum); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); font-variant-numeric: tabular-nums; }
+:where(.lp-app) :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
+.lp-app a { color: var(--lantern); text-underline-offset: var(--s1); }
+.lp-side { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s7) var(--s5); background: var(--canopy);
+  border-right: var(--border) solid var(--bark); }
+.lp-brand { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4) var(--s5); font-size: var(--type-title-size);
+  font-weight: var(--type-display-weight); }
+.lp-brand-mark { width: var(--s6); height: var(--s6); border-radius: var(--leaf-mark); background: var(--good); flex: none; }
+.lp-connection { display: flex; align-items: baseline; gap: var(--s4); margin: 0 var(--s2) var(--s6); padding: var(--s4) var(--s5);
+  border-radius: var(--leaf-btn); background: var(--understory); font-size: var(--type-small-size); }
+.lp-connection-text { color: var(--lichen); }
+.lp-tone-good .lp-connection-text { color: var(--vellum); }
+.lp-app .lp-nav { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s5); border-radius: var(--leaf-btn);
+  color: var(--lichen); text-decoration: none; font-weight: var(--type-label-weight); }
+.lp-app .lp-nav:hover { background: var(--understory); color: var(--vellum); }
+.lp-app .lp-nav-current { background: var(--understory); color: var(--vellum); box-shadow: inset var(--s1) 0 0 var(--lantern); }
+.lp-nav-item { display: contents; }
+.lp-nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-nav-head { color: var(--moss); font-size: var(--type-caption-size); padding: var(--s6) var(--s5) var(--s2); }
+.lp-foot { margin-top: auto; padding: var(--s5) var(--s5) 0; border-top: var(--border) solid var(--bark); color: var(--lichen);
+  font-size: var(--type-small-size); }
+.lp-state { display: inline-block; flex: none; }
+.lp-state-on, .lp-state-off { width: var(--s4); height: var(--s4); border-radius: 50%; }
+.lp-state-on { background: var(--good); }
+.lp-state-off { box-shadow: inset 0 0 0 var(--outline-2) var(--moss); }
+.lp-state-problem { font-weight: 700; }
+.lp-main { display: grid; align-content: start; gap: var(--s6); padding: var(--s8) calc(var(--s8) + var(--s2)) var(--s8);
+  max-width: calc(var(--s8) * 37); min-width: 0; }
+.lp-dimmed { opacity: var(--dimmed); }
+.lp-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s6); }
+.lp-page-head h1 { margin: 0; font-size: var(--type-display-size); line-height: var(--type-display-line);
+  font-weight: var(--type-display-weight); letter-spacing: var(--type-display-tracking); }
+.lp-page-actions { display: flex; gap: var(--s6); margin-left: auto; }
+.lp-banner { display: flex; gap: var(--s5); align-items: baseline; padding: var(--s5) var(--s6); background: var(--canopy);
+  border: var(--border) solid var(--bark); border-left: var(--s2) solid currentColor; border-radius: var(--leaf-btn); }
+.lp-banner .lp-mark { min-width: var(--s5); text-align: center; }
+.lp-banner-text { color: var(--vellum); }
+.lp-missing { margin: 0; color: var(--lichen); }
+
+/* The 12-column grid, its cards and tiles. */
+.lp-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s5); }
+.lp-grid > * { grid-column: span 12; min-width: 0; }
+.lp-grid > .lp-w3 { grid-column: span 3; }
+.lp-grid > .lp-w6 { grid-column: span 6; }
+.lp-card { display: grid; align-content: start; gap: var(--s5); padding: var(--s6) var(--s6); background: var(--canopy);
+  border: var(--border) solid var(--bark); border-radius: var(--leaf); }
+.lp-card-title { margin: 0; font-size: var(--type-label-size); font-weight: var(--type-title-weight); }
+.lp-card-title a { color: var(--vellum); text-decoration: none; }
+.lp-card-title a:hover { text-decoration: underline; }
+.lp-card-off { display: flex; align-items: center; gap: var(--s6); }
+.lp-off { color: var(--lichen); }
+.lp-read { display: grid; margin: 0; padding: 0; list-style: none; }
+.lp-read-line { display: grid; grid-template-columns: var(--s6) 1fr auto; gap: var(--s4); align-items: baseline; padding: var(--s3) 0;
+  border-bottom: var(--border) solid var(--line-soft); }
+.lp-read-line:last-child { border-bottom: 0; }
+.lp-read-state { color: var(--lichen); font-size: var(--type-small-size); }
+
+/* A switch. */
+.lp-switch { display: inline-flex; align-items: center; gap: var(--s4); padding: 0; border: 0; background: none; color: var(--lichen);
+  font: inherit; cursor: pointer; }
+.lp-switch:disabled { opacity: var(--dimmed); cursor: default; }
+.lp-switch-track { position: relative; width: calc(var(--s8) + var(--s1)); height: calc(var(--s6) + var(--s1)); border-radius: var(--s4);
+  background: var(--bark); flex: none; }
+.lp-switch-track::after { content: ""; position: absolute; top: var(--s1); left: var(--s1); width: calc(var(--s5) + var(--s1));
+  height: calc(var(--s5) + var(--s1)); border-radius: 50%; background: var(--lichen); }
+.lp-switch[aria-checked="true"] .lp-switch-track { background: var(--lantern); }
+.lp-switch[aria-checked="true"] .lp-switch-track::after { left: calc(var(--s6) + var(--s1)); background: var(--canopy); }
+.lp-grid > .lp-w3 > .lp-parts, .lp-grid > .lp-w12 > .lp-parts { height: 100%; }
+.lp-grid > .lp-w3 .lp-stat { height: 100%; box-sizing: border-box; background: var(--canopy); border: var(--border) solid var(--bark); }
+.lp-own-page { width: 100%; height: calc(var(--s8) * 20); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn);
+  background: var(--canopy); }
+
+/* Settings: the owners and the form (the parent spec's mockup settings.html). */
+.lp-settings { display: grid; grid-template-columns: calc(var(--s8) * 6 + var(--s4)) minmax(0, 1fr); gap: var(--s7); align-items: start; }
+.lp-owners { display: grid; gap: var(--s1); }
+.lp-form { display: grid; max-width: calc(var(--s8) * 21 + var(--s4)); }
+.lp-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s7); align-items: center;
+  padding: var(--s6) 0; border-bottom: var(--border) solid var(--bark); }
+.lp-setting-switches { display: flex; gap: var(--s7); }
+.lp-setting-label { font-weight: var(--type-label-weight); }
+.lp-setting-about { grid-column: 1; color: var(--lichen); font-size: var(--type-small-size); }
+.lp-restart { color: var(--moss); }
+.lp-setting-control { grid-row: 1 / span 2; grid-column: 2; justify-self: end; display: flex; align-items: center; gap: var(--s4); }
+.lp-setting-status { grid-column: 1 / -1; color: var(--lichen); font-size: var(--type-small-size); }
+.lp-setting-status:empty { display: none; }
+.lp-field, .lp-select { height: calc(var(--s8) + var(--s2)); padding: 0 var(--s5); border: var(--border) solid var(--bark);
+  border-radius: var(--leaf-btn); background: var(--loam); color: var(--vellum); font: inherit; width: calc(var(--s8) * 7); }
+.lp-field-number { width: calc(var(--s8) * 4); text-align: right; }
+.lp-field:disabled, .lp-select:disabled { opacity: var(--dimmed); }
+.lp-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

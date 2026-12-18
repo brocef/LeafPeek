@@ -55,7 +55,7 @@ OLD_ROW, OLD_BOX, OLD_TEXT = "#ffe060", "#00ff00", "#ffffff"  # today's defaults
 VALUE_MAIN = ("text", "number", "price", "price_range", "time", "button")
 VALUE_FIELDS = (*VALUE_MAIN, "decimals", "approx", "time_form", "spark", "unit", "note", "tone", "strength", "mark", "chip", "hint")
 FIELDS = {
-    "row": ("pieces", "mono", "mark", "tone"),
+    "row": ("pieces", "mono", "wrap", "mark", "tone"),
     "pairs": ("pairs", "tone"),
     "stat": ("label", "value", "tone"),
     "progress": ("label", "fraction", "text", "tone"),
@@ -328,8 +328,9 @@ def check_part(entry: Any, place: tuple[str, ...], count: Count | None = None, d
 
 def _check_row(entry: dict, place: tuple[str, ...], count: Count | None, depth: int) -> None:
     _pieces(entry["pieces"], place, "pieces", count)
-    if "mono" in entry:
-        _bool(entry["mono"], place, "mono")
+    for field in ("mono", "wrap"):
+        if field in entry:
+            _bool(entry[field], place, field)
 
 
 def _check_pairs(entry: dict, place: tuple[str, ...], count: Count | None, depth: int) -> None:
@@ -700,8 +701,11 @@ def _read_row(part: dict, depth: int) -> dict:
     if not isinstance(part.get("pieces"), list):
         raise ValueError("no pieces")
     colour = part.get("colour")
-    return {"pieces": _read_pieces(part["pieces"]), "mono": _b(part.get("mono")), "mark": _choice(part.get("mark"), MARKS, "auto"),
-            "colour": colour if isinstance(colour, str) and COLOUR.fullmatch(colour) else None}
+    found = {"pieces": _read_pieces(part["pieces"]), "mono": _b(part.get("mono")), "mark": _choice(part.get("mark"), MARKS, "auto"),
+             "colour": colour if isinstance(colour, str) and COLOUR.fullmatch(colour) else None}
+    if part.get("wrap") is True:  # given only when asked for, so a reader that does not know `wrap` reads the same view
+        found["wrap"] = True
+    return found
 
 
 def _read_pairs(part: dict, depth: int) -> dict:

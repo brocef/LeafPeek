@@ -161,9 +161,11 @@ class Replay(FrameInput):
 class PushInput(FrameInput):
     """Pictures that a program hands over, for example from a browser that shares the player's screen. They must show the game's window and be lossless."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic, most_waiting: int = MOST_WAITING) -> None:
+        """`most_waiting`: how many pictures may wait for the engine; with 1, a newer picture replaces the one that waits, so an
+        engine slower than the pictures always reads the newest."""
         self._clock = clock
-        self._waiting: queue.Queue[tuple[float, np.ndarray]] = queue.Queue(MOST_WAITING)
+        self._waiting: queue.Queue[tuple[float, np.ndarray]] = queue.Queue(most_waiting)
         self._lock = threading.Lock()
         self._arrived = self._taken = 0  # the numbers of the last picture that arrived, and of the last one that was unpacked in time
         self._last: float | None = None  # when the last one arrived, or its absence was told

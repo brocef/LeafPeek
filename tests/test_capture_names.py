@@ -19,7 +19,8 @@ from leafpeek import platform
 from leafpeek.frames import data, recording
 
 REPOSITORY = Path(__file__).parents[1]
-LEFT_OUT = {".git", ".venv", "__pycache__", ".pytest_cache"}  # pytest keeps test identifiers, such as a name joined to a frame, in its cache
+# pytest keeps test identifiers, such as a name joined to a frame, in its cache; Node's packages and Next.js's build are not ours
+LEFT_OUT = {".git", ".venv", "__pycache__", ".pytest_cache", "node_modules", ".next"}
 NAME = re.compile(rb"capture-[0-9]{8}-[0-9]{6}(?:-[0-9]+)?")
 EXAMPLES = {  # names that are not real captures: examples in the spec of the screenshot limit, the length of a name in test_clips.py, and mockups
     "capture-20261201-000001", "capture-20261201-000001-2", "capture-20261201-000001-3", "capture-20261201-000009",

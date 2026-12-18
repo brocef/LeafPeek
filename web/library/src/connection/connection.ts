@@ -1,0 +1,25 @@
+// The Connection seam: everything a page knows about where views come from. The local app polls the Python host
+// (PollingConnection); the server will write its own over a WebSocket. Nothing in the library depends on which it gets.
+
+export type ConnectionState = "connecting" | "connected" | "reconnecting" | "lost";
+
+/** What a connection holds now. The same object is given until something in it changes. */
+export interface Snapshot {
+  /** The newest view as parsed JSON, or null before the first. Reading each plugin with `read` is the page's job. */
+  view: unknown;
+  state: ConnectionState;
+  /** Failed tries in a row. */
+  failures: number;
+}
+
+export type SendAnswer = { taken: true } | { taken: false; reason: string };
+
+export interface Connection {
+  current(): Snapshot;
+  /** Calls `listener` after each change of `current()`; gives back a function that stops it (as useSyncExternalStore needs). */
+  subscribe(listener: () => void): () => void;
+  /** Sends a message (a click, an input, a page) to the host, which takes it or refuses it with its reason. */
+  send(message: unknown): Promise<SendAnswer>;
+  /** Stops every request and timer. */
+  close(): void;
+}

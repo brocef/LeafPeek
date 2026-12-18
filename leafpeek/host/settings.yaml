@@ -8,7 +8,7 @@ data_folder:
   local: true
   description: >-
     Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves.
-    On Windows write it with / or in single quotes, not in double quotes.
+    On Windows, write it with / between folders.
 text_size:
   type: number
   default: 1

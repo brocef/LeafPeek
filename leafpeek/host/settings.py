@@ -217,6 +217,13 @@ class Setting:
         return f"# {self.description} ({self.allowed()}; default: {default}{later})"
 
 
+def declaration(setting: Setting) -> dict[str, Any]:
+    """A setting's declaration as a display reads it in the view, so that it can build a form. `local` is left out: a host
+    shows only the settings it takes. A limit the declaration does not have is None."""
+    return {"name": setting.name, "type": setting.type, "default": setting.default, "description": setting.description,
+            "minimum": setting.minimum, "maximum": setting.maximum, "restart": setting.restart}
+
+
 def problem(label: str, setting: Setting, value: Any) -> str:
     """Why a value is not used, as the player is told: `settings/core.yaml: capture_delay must be a whole number from 0 to 30,
     not 99; using 0`."""

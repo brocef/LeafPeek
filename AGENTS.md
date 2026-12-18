@@ -37,7 +37,8 @@ Run `tcw validate` before committing.
   process each result as it arrives, and each report the owner files, whenever the owner plays in development mode
   (docs/recordings.md, "Watching for results" and "Reports").
 - LeafPeek's look (colours, type, spacing, corners) lives only in `leafpeek/look/look.json`. After editing it, run
-  `python -m leafpeek.look.build`; never edit what that writes (`look.css`, `mark.svg`, `docs/look.md`'s tables) by hand.
+  `python -m leafpeek.look.build`; never edit what that writes (`look.css`, `mark.svg`, `docs/look.md`'s tables, and
+  `web/library/look/`) by hand.
 
 ## Development
 
@@ -60,6 +61,11 @@ Run `tcw validate` before committing.
   writes through a folder handle (`os.open` with `dir_fd`), and not changes through a file already open (`fchmod`, `fchown`,
   `futimes`).
 - Run `.venv/bin/leafpeek check-rules leafpeek/` before committing; it must exit 0.
+- After changing anything under `web/`, run `npm test` at the repository's root (Node 24, as `.nvmrc` says), and `npm run
+  check:next` when the library's exports or its packages change. Never commit `node_modules/` (CONTRIBUTING.md, "Node, for
+  web work").
+- Never edit `leafpeek/host/web/app/` by hand. After changing `web/library/`, `web/local-app/` or the root's npm files, run
+  `npm run build:app` and commit what it writes; `tests/test_built_app.py` fails until then.
 - After each recording, follow `docs/recordings.md`: cut out the key moments, sort them, and delete the rest after the checks there.
 - Recordings stay in the data folder (`~/LeafPeekData`, or `LEAFPEEK_DATA`), never in the repository.
   Tests make their own small recordings from generated pictures.

@@ -1,0 +1,7 @@
+tcw-version: 4.4.0
+name: See the plugins on a web page while LeafPeek runs
+Status: Supported
+Subject:
+- leafpeek.taxonomy/host
+- leafpeek.taxonomy/app
+- leafpeek.taxonomy/web-app

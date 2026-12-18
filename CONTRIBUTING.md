@@ -44,6 +44,22 @@ Set up as the [README](README.md#install) says, adding the `dev` extra, which br
 - Also install Python 3.13, the oldest LeafPeek supports, with `uv python install 3.13`. One test compiles every file with
   it, and fails and says so when it is missing (it is skipped, with a warning, only where uv itself is missing).
 
+### Node, for web work
+
+Only changing the web code (`web/`) needs Node; playing and the Python tests never do. Use Node 24 (`.nvmrc` says so, for
+`nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
+and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
+
+LeafPeek's own page, the local web app in `web/local-app/`, is built into `leafpeek/host/web/app/` and committed, so players
+need no Node. After changing anything under `web/library/` or `web/local-app/` (tests included: they are inputs too), or the
+root's `package.json` or `package-lock.json`, run `npm run build:app` and commit what it writes. `tests/test_built_app.py`
+fails, naming that command, when the build is older than its sources.
+
+- The inputs are the files Git tracks, so a new file counts once it is added (`git add`). The build fails, naming the file,
+  when it used one that Git does not track.
+- When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
+- Changing the look needs only `python -m leafpeek.look.build`: the app reads the look each time it loads.
+
 ### On Windows
 
 The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
@@ -62,6 +78,15 @@ main tree's `.venv` by its path, since a worktree has none of its own: the root 
 program its tests start, import that tree's `leafpeek`, not the copy the shared `.venv`'s editable install points at. If
 `leafpeek` still comes from elsewhere (something imported it before the tests started), the run stops at once with a message
 naming both folders and exit code 4, rather than test the wrong code.
+
+After changing anything under `web/`, also run the web tests at the repository's root:
+
+```sh
+npm test
+```
+
+It builds the library, runs its tests (which read the shared cases in `tests/ui_parts/`) and checks its types. When the
+library's exports or its packages change, also run `npm run check:next`, which builds a Next.js page that imports the library.
 
 ### Live tests
 
@@ -138,10 +163,12 @@ Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** 
 release):
 
 ```sh
-LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run
+LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay
 ```
 
-On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`.
+On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`.
+
+`--overlay` puts the Development panel on the game. Without it, the panel is on the web page at http://127.0.0.1:8770.
 
 - **Collection tasks.** When a change needs something recorded or captured in the game, it is asked for as a file in
   [tasks/](tasks/), not in conversation. The plugin's panel lists the tasks and records or captures for each; the results go
@@ -149,10 +176,50 @@ On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run`.
 - **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
   recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
 
+## Making a version
+
+The owner decides when. Until then, `main` keeps the last version's number.
+
+### Which number
+
+While the number starts with 0, the interfaces for plugins, displays and Python programs may change between versions
+([design, section 1.3](docs/design.md#13-interface-stability)). The notes waiting in `docs/release-notes/upcoming/` say which
+part to raise:
+
+- **The last** (0.1.0 to 0.1.1) when every note is under "Fixed".
+- **The middle**, with the last back to 0 (0.1.1 to 0.2.0), when any note is under another heading.
+- **1.0.0** only when the interfaces are frozen, as design section 1.3 says.
+
+### Steps
+
+1. **The number.** Change `__version__` in `leafpeek/__init__.py`. The program and the built package (`pyproject.toml`) both
+   take it from there. The web packages (`web/*/package.json`) stay at 0.0.0, as they are not shared on their own.
+2. **The release notes.** Gather the waiting notes into `docs/release-notes/v<version>.md`, whose first line is
+   `# LeafPeek <version>`, under the headings that [their README](docs/release-notes/upcoming/README.md) names. Then delete
+   them; that README stays. The file is also the GitHub release's text, so keep each paragraph and list item on one line
+   (GitHub shows every line break there), and write links in full (`https://github.com/brocef/LeafPeek/blob/main/...`).
+3. **The README.** Change the version and the link to its notes under "Status and limitations". `tests/test_version.py` fails
+   until steps 1 to 3 agree.
+4. **The checks.** All of these must pass: the full test suite on a Mac and on Windows,
+   `.venv/bin/leafpeek check-rules leafpeek/`, and `tcw validate`.
+5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
+   version's file, and run the checks again.
+6. **Ask the owner.** The tag and the release wait for their word on this version.
+7. **The tag and the GitHub release**, on the commit of `main` that was checked:
+
+   ```sh
+   git tag -a v<version> -m "LeafPeek <version>" <commit>
+   git push origin v<version>
+   gh release create v<version> --verify-tag --title "LeafPeek <version>" --notes-file docs/release-notes/v<version>.md
+   ```
+
+Nothing is published to a package registry such as PyPI or npm. Never move a tag that was pushed: make another version.
+
 ## Reporting problems
 
-Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report issue**
-button opens the same page. Say which system you use, what you did, what you expected and what happened.
+Report bugs and ideas in [GitHub issues](https://github.com/brocef/LeafPeek/issues); the settings window's **Report
+issue** button opens the same page. Say which version you have (`leafpeek --version`) and which system you use, what you
+did, what you expected and what happened.
 
 Attach the relevant part of the log (`logs/core.log`, or `logs/plugins/<name>.log`, in the data folder). Do not attach whole
 pictures of the game: crop and blur other players' names first.

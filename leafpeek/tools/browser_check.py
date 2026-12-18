@@ -8,20 +8,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import threading
 import time
 import webbrowser
 from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
 
+from leafpeek import look
 from leafpeek.engine import inputs
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.host.quiet_server import QuietServer, own_host, own_post
+from leafpeek.tools import ports
 from leafpeek.frames import data
 
 PAGE = Path(__file__).with_name("browser_check.html")
@@ -136,18 +140,21 @@ class Check(Results):
                 self.wfile.write(body)
 
             def _own(self) -> bool:
-                return self.headers.get("Host") == check.address
+                return own_host(self.headers.get("Host"), self.server.server_port)
 
             def do_GET(self) -> None:
                 if not self._own():
                     self._answer(403)
                 elif self.path.split("?")[0] == "/":  # the page is opened with ?seconds=
                     self._answer(200, PAGE.read_bytes(), "text/html")
+                elif self.path.split("?")[0] == "/look.css":
+                    # The page's colours and type, read at each request so that a change to the look shows without a restart.
+                    self._answer(200, look.text("look.css").encode("utf-8"), "text/css")
                 else:
                     self._answer(404)
 
             def do_POST(self) -> None:
-                if not self._own() or self.headers.get("Origin") != f"http://{check.address}":
+                if not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port):
                     self._answer(403)
                     return
                 try:
@@ -177,7 +184,7 @@ class Check(Results):
                     return
                 self._answer(200, json.dumps(found).encode(), "application/json")
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.server = QuietServer(("127.0.0.1", port), Handler)
         self.address = f"127.0.0.1:{self.server.server_port}"
 
     def start(self) -> None:
@@ -233,7 +240,16 @@ def _run(args: argparse.Namespace) -> int:
         if results.results:
             print(f"\nPictures and readings kept in {folder}. They show other players' names and chat: share them only with care.")
         return 0 if results.results else 1
-    check = Check(folder, args.port)
+    what = "browser-check cannot show its page"
+    refused = ports.out_of_range(args.port, what, 8771)
+    if refused:  # binding such a port raises OverflowError, not OSError
+        print(refused, file=sys.stderr)
+        return 1
+    try:
+        check = Check(folder, args.port)  # before anything else: nothing has started when the port cannot be used
+    except OSError as error:
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
+        return 1
     check.start()
     url = f"http://{check.address}/?seconds={max(1, args.seconds)}"
     print(f"Open {url} in the browser to check, if it did not open by itself.")

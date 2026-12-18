@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Debugger: the label of a value that was read but not accepted is not drawn
+  as a current one'
+stage: request
+priority: low

@@ -18,6 +18,8 @@ from leafpeek.extend import from_browser
 SIZE = 32  # of a slot in the inventory
 SOLID_COMPARED = 40  # the fewest of an item's own pixels that say which item it is
 EMPTY = (213, 223, 225)
+FRAME = (247, 246, 245)  # around the inventory's slots; in shops, it is the colour of an empty slot
+SHADOW = (0.4, 1.0)  # how much a see-through edge or shadow darkens what is behind it
 DIGITS_TOP = 21
 # The digits' colour in each of their rows, as blue, green, red. Their outline is black.
 FILL = np.array([(255, 255, 255)] * 4 + [(255, 255, 238), (255, 238, 221), (255, 221, 187), (255, 204, 170), (255, 204, 153)], np.uint8)
@@ -72,6 +74,14 @@ def cooled(colours: np.ndarray) -> np.ndarray:
     return np.round(COOLDOWN_TIMES * np.asarray(colours, float) + COOLDOWN_PLUS)
 
 
+def shadow(part: np.ndarray, colour: tuple[int, int, int], within: float = 1.5) -> np.ndarray:
+    """Which pixels are this colour darkened by the same amount in each channel, as a see-through edge or a shadow leaves it. `within`:
+    how far each channel may be from that."""
+    behind = np.array(colour, float)
+    times = (part.astype(float) / behind).mean(axis=-1, keepdims=True)
+    return (np.abs(part - times * behind) <= within).all(axis=-1) & (times[..., 0] >= SHADOW[0]) & (times[..., 0] < SHADOW[1])
+
+
 def _near(area: np.ndarray, colours: np.ndarray) -> np.ndarray:
     return (np.abs(area.astype(float) - colours) <= 1).all(axis=-1)
 
@@ -123,8 +133,8 @@ def hand_pixels(area: np.ndarray) -> int:
     return int((area[:, :, None] == HAND).all(-1).any(-1).sum())
 
 
-def _hand_hides(area: np.ndarray) -> bool:
-    """Whether the pointer's hand may hide a digit here: `HIDES` or more pixels of its colours, `HAND_BODY` of them of its first
+def hand_hides(area: np.ndarray) -> bool:
+    """Whether the pointer's hand may be here, hiding a digit or an item: `HIDES` or more pixels of its colours, `HAND_BODY` of them of its first
     four (`HAND[:4]`). Some item pictures have the fourth, (204, 187, 153), so a picture can pass too; that only leaves its count
     unread, never wrong. Where the real hand decides a count on the Mac's recordings it has 21 or more."""
     if hand_pixels(area) < HIDES:
@@ -157,7 +167,7 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
             if cooldown:  # the checks below look for the digits' own colours, which the band darkens: here any of the pointer hides one
                 hidden = hand_pixels(after) > 0  # (darkened digits' colours are too near items' own darkened colours to look for)
             else:  # the hand found by its pictures first; the colour checks after it catch covers that are no known form
-                hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or _hand_hides(after) \
+                hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after) \
                     or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
 

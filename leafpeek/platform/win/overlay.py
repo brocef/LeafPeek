@@ -25,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from leafpeek.overlay import DRAWING, Button, Dialog
+from leafpeek.overlay import DRAWING, Button, Dialog, ScrollArea
 from leafpeek.platform.base import Canvas, GameWindow, Rect, canvas_scale
 from leafpeek.platform.win import controls as mouse
 from leafpeek.platform.win import drawing, stacking
@@ -34,6 +34,7 @@ log = logging.getLogger("leafpeek")
 
 CLASS = "LeafPeekOverlay"
 SMOOTH = 0.03  # seconds between two pictures of the overlay while something is dragged, as on the Mac
+CONTROLS = (Button, Dialog, ScrollArea)  # the shapes the controls window paints and takes the mouse for
 DRAG_FLOOR = 1  # the smallest alpha that still makes Windows send this window the mouse (plan step 1: 1 of 255)
 
 WS_POPUP = 0x80000000
@@ -81,6 +82,8 @@ def _look(shape: Any) -> Any:
                 shape.drawn)
     if isinstance(shape, Dialog):
         return ("dialog", shape.x, shape.y, shape.width, shape.height, tuple(_look(s) for s in shape.contents), shape.framed)
+    if isinstance(shape, ScrollArea):
+        return ("scroll", shape.x, shape.y, shape.width, shape.height)
     return shape
 
 
@@ -462,7 +465,7 @@ class WinCanvas(Canvas):
                 self._area, self._shapes = area, shapes
                 self._scale = canvas_scale(window)
                 self._redraw(self._drawing, area, tuple(s for s in shapes if isinstance(s, DRAWING)), drawing.picture)
-                self._redraw(self._controls, area, tuple(s for s in shapes if isinstance(s, (Button, Dialog))), self._controls_picture)
+                self._redraw(self._controls, area, tuple(s for s in shapes if isinstance(s, CONTROLS)), self._controls_picture)
                 self._stack(window.id, area)
                 if not self._visible:
                     self._act("show", self._drawing.handle, SW_SHOWNOACTIVATE)
@@ -556,7 +559,7 @@ class WinCanvas(Canvas):
             self._controls.shown = None
             return
         with self._sys.physical():
-            self._redraw(self._controls, self._area, tuple(s for s in self._shapes if isinstance(s, (Button, Dialog))),
+            self._redraw(self._controls, self._area, tuple(s for s in self._shapes if isinstance(s, CONTROLS)),
                          self._controls_picture)
 
     # Stacking (spec decision 3)
@@ -626,6 +629,9 @@ class WinCanvas(Canvas):
             if message == WM_DPICHANGED:
                 return 0  # every drawing places the windows from the game's rectangle in physical pixels
             if _number(window) == self._controls_handle():
+                if message == mouse.WM_MOUSEWHEEL:
+                    self._wheel(int(wparam or 0), int(lparam or 0))
+                    return 0  # taken either way, as before: it never reaches the game through our window
                 what = mouse.action(message, int(wparam or 0) & 0xFFFF, self._drag.active)
                 if what is not None:
                     self._mouse(what, int(lparam or 0))
@@ -637,6 +643,16 @@ class WinCanvas(Canvas):
         except BaseException as error:  # Ctrl+C or an exit: raised again by wait(), since nothing may cross back through Windows
             self._raised = error
             return 0
+
+    def _wheel(self, wparam: int, lparam: int) -> None:
+        """A wheel turn Windows gave the controls window: to the scroll area under the pointer, if any. The message carries the
+        pointer in screen pixels; the window lies on the game's drawing area, so its own point is that less the area's corner."""
+        if self._area is None:
+            return
+        x, y = _signed(lparam) - int(self._area.x), _signed(lparam >> 16) - int(self._area.y)
+        area = mouse.wheel_at(self._shapes, x, y, self._scale)
+        if area is not None:
+            area.turned(mouse.wheel_steps(wparam))
 
     def _controls_handle(self) -> int | None:
         layer = getattr(self, "_controls", None)

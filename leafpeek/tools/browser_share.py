@@ -3,14 +3,19 @@
 Chrome keeps a shared window only while the page that asked for it stays open. This program serves that page and holds the latest
 picture it sent, and nothing else: it reads nothing, so changing LeafPeek never needs it restarted. Readers (`leafpeek browser-check
 --shared`, `leafpeek browser-app`, or `SharedInput` in a program of your own) ask it for pictures and can be stopped and started
-as often as needed, while the game stays shared. Everything stays on this computer, and the pictures only in memory.
+as often as needed, while the game stays shared. Everything stays on this computer, and the pictures only in memory, unless
+`--network` names other computers of the home network: those may then read the pictures too, and nothing else (docs/displays.md,
+"From another computer on the home network"). The page and the pictures it sends are still taken from this computer only.
 """
 
 from __future__ import annotations
 
 import argparse
+import errno
 import http.client
 import json
+import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -20,23 +25,40 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from leafpeek import platform
-from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped
-from leafpeek.host.quiet_server import QuietServer
+from leafpeek import look, platform
+from leafpeek.engine.inputs import FrameInput, Observation, PushInput, Stopped, decode_png
+from leafpeek.host import quiet_server
+from leafpeek.host.quiet_server import own_host, own_post
+from leafpeek.tools import ports
 
 PAGE = Path(__file__).with_name("browser_share.html")
 PORT = 8772
 LARGEST = 40_000_000  # bytes of one picture, as for the browser check
 WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
-ABOUT = ("browser", "format", "color_space", "png_ms", "again")  # what the page may tell about a picture; "again": sent again unchanged
+# What the page may tell about a picture. "again": sent again unchanged; "worker": sent from the page's worker; "visible": the page's
+# visibilityState; the times in milliseconds: from the frame before to this one, drawing it, encoding it, and sending the last picture.
+ABOUT = ("browser", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms")
+YES_OR_NO = ("again", "worker")
+SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
 
 
-class Share:
-    """The page and the latest picture, served to this computer only."""
+def system_of(browser: Any) -> str | None:
+    """The system the sharing browser runs on, "mac" or "windows", from what the page tells (`browser`: "Google Chrome 159 on Win32",
+    ending with " on " and the browser's `navigator.platform`); None for any other system, or a text that is missing or cut."""
+    if not isinstance(browser, str) or " on " not in browser:
+        return None
+    named = browser.rsplit(" on ", 1)[1]
+    return "windows" if named.startswith("Win") else "mac" if named.startswith("Mac") else None
 
-    def __init__(self, port: int = PORT, clock: Callable[[], float] = time.monotonic) -> None:
+
+class Share:
+    """The page and the latest picture, served to this computer only. With `peers` (home-network addresses,
+    `quiet_server.network_list`) those computers may also read the latest picture, at `/latest` only (the home-network item, D5):
+    the page, the look and every POST stay with this computer, and every other computer's connection is closed unanswered."""
+
+    def __init__(self, port: int = PORT, clock: Callable[[], float] = time.monotonic, peers: tuple[str, ...] = ()) -> None:
         self.id = f"{time.time():.6f}"  # tells readers that the share was started again and counts from 1
         self.arrived = 0  # the number of the latest picture
         self._clock = clock
@@ -56,15 +78,19 @@ class Share:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def _own(self) -> bool:
-                return self.headers.get("Host") == share.address
-
             def do_GET(self) -> None:
                 where = urlsplit(self.path)
-                if not self._own():
+                here, also = self.server.names(self)
+                if not own_host(self.headers.get("Host"), self.server.server_port, also):
+                    self._answer(403)
+                elif not here and where.path != "/latest":  # another computer may only read the pictures
                     self._answer(403)
                 elif where.path == "/":
                     self._answer(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                elif where.path == "/look.css":
+                    # The page's colours and type. Read at each request, since the share promises never to need a restart when
+                    # LeafPeek changes; it needs no X-LeafPeek header, which guards only the pictures.
+                    self._answer(200, look.text("look.css").encode("utf-8"), "text/css; charset=utf-8")
                 elif where.path != "/latest":
                     self._answer(404)
                 elif self.headers.get("X-LeafPeek") != READER:
@@ -83,7 +109,8 @@ class Share:
                         self._answer(200, png, "image/png", X_Number=str(number), X_About=about)
 
             def do_POST(self) -> None:
-                if not self._own() or self.headers.get("Origin") != f"http://{share.address}":
+                here, also = self.server.names(self)  # only this computer may send a picture, whatever Host and Origin say
+                if not here or not own_post(self.headers.get("Host"), self.headers.get("Origin"), self.server.server_port, also):
                     self._answer(403)
                     return
                 try:
@@ -105,13 +132,13 @@ class Share:
                 share.put(body, told if isinstance(told, dict) else {})
                 self._answer(204)
 
-        self.server = QuietServer(("127.0.0.1", port), Handler)
+        self.server = quiet_server.bound(port, Handler, peers)
         self.server.daemon_threads = True  # a reader killed while it waits must not hold the share up
         self.address = f"127.0.0.1:{self.server.server_port}"
 
     def put(self, png: bytes, told: dict[str, Any]) -> int:
         """Keeps a picture from the page as the latest; its number."""
-        about = json.dumps({k: told[k] is True if k == "again" else str(told[k])[:200] for k in ABOUT if k in told})
+        about = json.dumps({k: told[k] is True if k in YES_OR_NO else str(told[k])[:200] for k in ABOUT if k in told})
         with self._changed:
             self.arrived += 1
             self._latest = (self.arrived, self._clock(), png, about)
@@ -139,6 +166,51 @@ class Share:
         self.server.server_close()
 
 
+class Answered(OSError):
+    """The share answered with a status other than 200 and 204: an `OSError`, as before, that keeps the status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"the share answered {status}")
+        self.status = status
+
+
+def _reason(error: BaseException, there: bool, seconds: float) -> str | None:
+    """D9's reason for one error, or None when it is not one of the kinds it names. `there`: the share is on another computer."""
+    if isinstance(error, Answered):
+        if error.status == 403:
+            return "it refused this reader (403). Give --share the number address that browser-share printed, not a name."
+        return f"it answered {error.status}."
+    if isinstance(error, ConnectionRefusedError):
+        if there:
+            return "nothing answers on that port. Is leafpeek browser-share running there, with --network naming this computer?"
+        return "nothing answers on that port. Is leafpeek browser-share running?"
+    if isinstance(error, ConnectionError):  # reset, aborted, or closed with no answer (http.client.RemoteDisconnected)
+        if there:
+            return ("the share closed the connection without answering: it was stopped, or it does not let this computer in (start it "
+                    "with --network and this computer's address).")
+        return "the share closed the connection without answering: it was stopped."
+    if isinstance(error, TimeoutError):
+        return (f"no answer in {seconds:.0f} seconds. The address may be wrong, or that computer's firewall keeps the connection out "
+                "(on Windows the network must be Private and Python allowed; docs/displays.md).")
+    if isinstance(error, socket.gaierror):
+        return "the name could not be found. Give the number address that browser-share printed."
+    if isinstance(error, OSError) and error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
+        return ("this computer finds no way to that address. It may be wrong or on another network; on a Mac, allow Local Network "
+                "for the terminal (docs/displays.md).")
+    return None
+
+
+def why(error: BaseException, address: str, seconds: float) -> str:
+    """The line that says why reading the share at `address` failed with `error` (the home-network item, D9). An error `latest`
+    wrapped is looked at through its cause. `seconds`: how long a question waits for its answer."""
+    host = address.rpartition(":")[0] if ":" in address else address
+    there = not (quiet_server.this_computer(host) or host.lower() == "localhost")
+    reason = _reason(error, there, seconds)
+    if reason is None and error.__cause__ is not None:
+        reason = _reason(error.__cause__, there, seconds)
+    return f"Reading the share at {address}: {reason or f'{error}.'}"
+
+
 def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | None, int, bytes, dict[str, Any]] | None:
     """Asks the share at `address` for a picture newer than `after`: (the share's id, the picture's number, the PNG, what the page
     told about it), or (the share's id, 0, b"", {}) when none came. Raises OSError when the share is not running."""
@@ -150,7 +222,7 @@ def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | N
         if answer.status == 204:
             return answer.getheader("X-Share"), 0, b"", {}
         if answer.status != 200:
-            raise OSError(f"the share answered {answer.status}")
+            raise Answered(answer.status)
         about = json.loads(answer.getheader("X-About") or "{}")
         return answer.getheader("X-Share"), int(answer.getheader("X-Number") or 0), body, about if isinstance(about, dict) else {}
     except (ValueError, http.client.HTTPException) as error:
@@ -161,12 +233,25 @@ def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | N
 
 class SharedInput(FrameInput):
     """Pictures from `leafpeek browser-share`, as a browser sends them. It follows the share when the share is stopped and started
-    again, and tells a lost share as any program that hands pictures over does (`PushInput`)."""
+    again, and tells a lost share as any program that hands pictures over does (`PushInput`). With `tell`, it also says why it cannot
+    read the share: the first time, again when the reason changes, and once when it reads again (`why`); and which system the
+    browser runs on, at the first picture and whenever it changes. `pictures_from` is that system for the newest picture handed on
+    (`system_of`), so that `font_set: auto` reads it with that system's letters."""
 
-    def __init__(self, address: str = f"127.0.0.1:{PORT}", clock: Callable[[], float] = time.monotonic) -> None:
+    retry = 1.0  # seconds to wait after a question that failed
+
+    def __init__(self, address: str = f"127.0.0.1:{PORT}", clock: Callable[[], float] = time.monotonic,
+                 tell: Callable[[str], object] | None = None) -> None:
         self.address = address
-        self._frames = PushInput(clock)
+        self._tell = tell
+        self._frames = PushInput(clock, most_waiting=1)  # an engine slower than the share reads the newest picture (picture rate, D5)
         self._closed = threading.Event()
+        self._from: str | None = None
+        self._told_from: tuple[str | None] | None = None  # the system last told, once one has been
+
+    @property
+    def pictures_from(self) -> str | None:
+        return self._from
 
     def open(self) -> None:
         self._closed.clear()
@@ -181,17 +266,39 @@ class SharedInput(FrameInput):
     def close(self) -> None:
         self._closed.set()  # the thread ends after its question; nobody waits for it
 
+    def _say(self, line: Callable[[], str]) -> bool:
+        """Tells the line `line` makes; whether it was told. Nothing in it may end the thread."""
+        if self._tell is None:
+            return False
+        try:
+            self._tell(line())
+        except Exception:
+            pass
+        return True
+
     def _follow(self) -> None:
         share, number = None, 0
+        told = None  # the reason last told, until the share answers again
         while not self._closed.is_set():
             try:
                 found = latest(self.address, number)
-            except Exception:  # the share is not running (yet, or any more), or answered something unexpected
-                self._closed.wait(1.0)
+            except Exception as error:  # the share is not running (yet, or any more), or answered something unexpected
+                try:
+                    line = why(error, self.address, WAIT + 2)
+                except Exception:
+                    line = None
+                if self._closed.is_set():  # closing cut the question off, or it failed after closing: nothing to tell
+                    break
+                if line is not None and line != told and self._say(lambda: line):
+                    told = line
+                self._closed.wait(self.retry)
                 continue
             if found is None or self._closed.is_set():
                 continue
-            run, arrived, png, _ = found
+            if told is not None:
+                self._say(lambda: f"Reading the share at {self.address}: it answers again.")
+                told = None
+            run, arrived, png, about = found
             if run != share or (arrived and arrived < number):  # a share started again counts from 1
                 share, number = run, 0
                 if not arrived:
@@ -200,24 +307,64 @@ class SharedInput(FrameInput):
                 continue
             number = arrived
             try:
-                self._frames.submit(png)
+                pixels = decode_png(png)  # first, so that a picture that cannot be read changes nothing
+                if pixels is None:
+                    raise ValueError("this is not a picture that can be read")
+                system = system_of(about.get("browser"))
+                self._from = system  # before the picture is handed on: it is read with its own system's letters
+                self._frames.submit(pixels)
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
-                self._closed.wait(1.0)
+                self._closed.wait(self.retry)
+                continue
+            if self._told_from != (system,):
+                browser = str(about.get("browser") or "not told")
+                if self._say(lambda: f"The shared pictures come from a browser on {SYSTEMS[system]} ({browser})."):
+                    self._told_from = (system,)
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--port", type=int, default=PORT, help=f"the port of the page on this computer (default {PORT})")
+    parser.add_argument("--network", nargs="+", action="extend", default=None, metavar="ADDRESS",
+                        help="also let these computers on the home network read the game's pictures, with no password (docs/displays.md)")
+
+
+def _network_line(peers: tuple[str, ...], port: int) -> str:
+    """What `--network` adds to the printout (the home-network item, D7)."""
+    listed, them = quiet_server.who(peers)
+    found = quiet_server.network_address()
+    run = (f"leafpeek browser-app --share {found}:{port} --network." if found else
+           f"leafpeek browser-app --share ADDRESS:{port} --network, with {quiet_server.NOT_FOUND} as ADDRESS.")
+    return (f"Also on the home network, with no password, for {listed} only: any program on {them} can read the game's pictures. "
+            f"There, run: {run} The share page still opens only at http://127.0.0.1:{port}/ on this computer.")
 
 
 def _run(args: argparse.Namespace) -> int:
+    what = "browser-share cannot show its page"
+    refused = ports.out_of_range(args.port, what, PORT)
+    if refused:  # binding such a port raises OverflowError, not OSError
+        print(refused, file=sys.stderr)
+        return 1
+    peers: tuple[str, ...] = ()
+    if args.network is not None:
+        try:
+            peers = quiet_server.network_list(args.network, "browser-share cannot start")
+        except ValueError as wrong:
+            print(wrong, file=sys.stderr)
+            return 1
+    try:
+        share = Share(args.port, peers=peers)  # bound first, answering nobody until `start`: nothing has started when the port cannot be used
+    except OSError as error:
+        print(ports.in_use(args.port, what, error), file=sys.stderr)
+        return 1
     asked = []  # a stop request's handler takes no lock (platform.base.StopRequests.handle): it only adds to this list
     stops = platform.stop_requests()
     stops.handle(lambda: asked.append(True))  # before the share answers, so a reader that sees it can also stop it
-    share = Share(args.port)
     share.start()
     url = f"http://{share.address}/"
     print(f"Open {url} in the browser, if it did not open by itself, press the button there and choose the game's window.")
     print("Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing.")
+    if peers:
+        print(_network_line(peers, share.server.server_port))
     webbrowser.open(url)
     told, arriving, counted = 0, False, time.monotonic()
     try:

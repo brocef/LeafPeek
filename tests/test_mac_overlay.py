@@ -13,7 +13,7 @@ if sys.platform == "darwin":
     import AppKit
 
     from leafpeek.overlay import Button, Dialog, Text
-    from leafpeek.platform.mac.overlay import ButtonView, DialogView, OverlayView
+    from leafpeek.platform.mac.overlay import ButtonView, DialogView, OverlayView, ScrollView
 
 WIDTH, HEIGHT = 200, 40
 
@@ -177,6 +177,64 @@ def test_without_a_dialog_its_windows_are_put_away_and_hide_and_close_leave_none
     canvas.hide()
     assert not any(p.isVisible() for p in canvas._all())
     canvas.show(canvas.game, _settings())
+    canvas.close()
+    assert not any(p.isVisible() for p in canvas._all())
+
+
+# A scrolling card's body (the Development panel item, plan step 9)
+
+
+class _Turn:
+    def __init__(self, delta_y):
+        self._delta_y = delta_y
+
+    def deltaY(self):  # noqa: N802  (AppKit's name)
+        return self._delta_y
+
+
+def test_the_scroll_view_takes_clicks_and_drags_and_hands_the_wheel_to_its_area():
+    from leafpeek.overlay import ScrollArea
+    turns = []
+    view = ScrollView.alloc().initWithFrame_(((0, 0), (100, 60)))
+    view.area = ScrollArea(0, 0, 100, 60, turns.append)
+    assert view.acceptsFirstMouse_(None) and view.isFlipped()
+    for handle in (view.mouseDown_, view.mouseDragged_, view.mouseUp_):
+        assert handle(None) is None
+    view.scrollWheel_(_Turn(1.0))
+    view.scrollWheel_(_Turn(-0.25))
+    assert turns == [-1.0, 0.25]
+
+
+def _scrolling(with_area=True):
+    """A card's surface, a scroll area over its body, two buttons inside it, and the settings window."""
+    from leafpeek.overlay import RoundedBox, ScrollArea
+    inside = [Button(110 + 40 * i, 140, 30, 20, f"b{i}", lambda: None) for i in range(2)]
+    area = [ScrollArea(100, 124, 200, 200, lambda steps: None)] if with_area else []
+    dialog = Dialog(400, 100, 200, 100, (Button(410, 110, 60, 20, "Stop", lambda: None),))
+    return [RoundedBox(100, 100, 200, 224, "#203040"), *area, *inside, dialog]
+
+
+def test_a_scroll_area_s_window_takes_the_mouse_above_the_drawing_and_below_every_button(canvas):
+    for _ in range(2):  # every drawing puts the windows back in order
+        canvas.show(canvas.game, _scrolling())
+        (scroll,) = [p for p in canvas._scrolls if p.isVisible()]
+        assert not scroll.ignoresMouseEvents() and canvas._panel.ignoresMouseEvents()
+        frame = scroll.frame()
+        main_height = AppKit.NSScreen.screens()[0].frame().size.height
+        assert (frame.origin.x, main_height - frame.origin.y - frame.size.height, frame.size.width, frame.size.height) == (200, 224, 200, 200)
+        buttons = [_front(p) for p in canvas._buttons[:2]]
+        assert all(index < _front(scroll) for index in buttons) and _front(scroll) < _front(canvas._panel)
+        assert _front(canvas._dialog) < min(buttons)
+
+
+def test_without_a_scroll_area_its_window_is_put_away_and_hide_and_close_leave_none(canvas):
+    canvas.show(canvas.game, _scrolling())
+    canvas.show(canvas.game, _scrolling(with_area=False))
+    assert not any(p.isVisible() for p in canvas._scrolls) and all(p.isVisible() for p in canvas._buttons[:2])
+    canvas.show(canvas.game, _scrolling())
+    canvas.hide()
+    assert not any(p.isVisible() for p in canvas._all()) and canvas._scrolls[0] in canvas._all()
+    canvas.show(canvas.game, _scrolling())
     canvas.close()
     assert not any(p.isVisible() for p in canvas._all())
 

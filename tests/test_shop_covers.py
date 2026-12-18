@@ -81,7 +81,7 @@ def test_the_hand_hides_a_digit_s_place_wherever_it_could(form):
             area = pasted(place, colours, shown, top, left)
             if slots.hand_pixels(area) >= slots.HIDES:
                 found += 1
-                assert slots._hand_hides(area), (top, left)
+                assert slots.hand_hides(area), (top, left)
                 body = int((area[:, :, None] == slots.HAND[:4]).all(-1).any(-1).sum())
                 fewest = body if fewest is None else min(fewest, body)
     assert (found, fewest) == HIDING[form]

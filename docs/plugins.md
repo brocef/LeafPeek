@@ -2,7 +2,10 @@
 
 LeafPeek's core reads the game. Everything that does something with it is a plugin: a program of its own that gets values and events from the core, and draws on the game through one shared overlay.
 
-`.venv/bin/leafpeek run` starts the core and every plugin. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is, and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The text size and the Capture delay are the core's settings (below); the places the player dragged things to are remembered for each resolution of the game, and the folded cards for every resolution, in `~/LeafPeekData/overlay.json`.
+`.venv/bin/leafpeek run` starts the core and every plugin, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
+says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
+where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
+game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Show or Hide shows or hides its drawings while it keeps running, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. For LeafPeek itself the window changes the text size, saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The text size and the Capture delay are the core's settings (below); the places the player dragged things to are remembered for each resolution of the game, and the folded cards for every resolution, in `~/LeafPeekData/overlay.json`.
 
 | Comes with LeafPeek | |
 |---|---|
@@ -111,7 +114,10 @@ plugin.run()
 
 - **Rows** (`Row(...)`, with an optional `colour`) are drawn monospaced, so columns padded with spaces line up. LeafPeek
   turns their colours into tones where it can (`#ff5050` is `bad`, the yellow default `neutral`, the greens `good`) and keeps
-  any other colour as it is. `Row(..., tone=, mark=, mono=)` is the typed row part instead; it takes no `colour`.
+  any other colour as it is. `Row(..., tone=, mark=, mono=, wrap=)` is the typed row part instead; it takes no `colour`. With `wrap=True` a
+  row too long for one line of a card is drawn on as many lines as it needs, broken at spaces (a word longer than a whole
+  line between letters, and a button moved whole to the next line), instead of being cut with "…"; each line counts toward
+  the card's 14. Leave it off for rows lined up with spaces.
 - **`Box` and `Text`** are drawn as an `Outline` and a `Label`, their colours turned into tones in the same way. A `Text`
   can have a `background`, a colour drawn solid behind it; it is then a chip in its own two colours.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
@@ -123,6 +129,10 @@ plugin.run()
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+- In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
+  the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
+  certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
+  item: in a browser's pictures, a known item can also stay unnamed under a cooldown's dark band, or when it looks too much like another item.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts
@@ -174,7 +184,7 @@ A value holds at most one of `text`, `number`, `price`, `price_range`, `time` an
 
 | `type` | Kit | Fields |
 |---|---|---|
-| `row` | `Row` | `pieces`: `{"text"}` or `{"button", "id"}`; [`mono`]: monospaced; [`mark`] |
+| `row` | `Row` | `pieces`: `{"text"}` or `{"button", "id"}`; [`mono`]: monospaced; [`wrap`]: drawn on as many lines as it needs; [`mark`] |
 | `pairs` | `Pairs` | `pairs`: `{"label", "value"}` lines, values right-aligned |
 | `stat` | `Stat` | `label`, `value` (its `unit` and `note` show under the figure) |
 | `progress` | `Progress` | `label`, `fraction` (0 to 1, or `null` when not known), [`text`] |
@@ -314,7 +324,11 @@ why).
 
 ## On a web page, and for other programs
 
-A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md).
+A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). On
+`leafpeek run`'s page, each plugin has a page of its own: its UI parts laid out in a grid (stats as tiles, sections and
+tables as cards), and its `row` parts in one card, in a font whose letters are all one width, so columns lined up with
+spaces stay lined up. Run turns it on and off, Show on game shows or hides it on the overlay, and Settings changes its
+settings, text included.
 
 **Plugin pages are going** (the plugin-architecture item, under the LeafPeek server's item): `web/index.html` and
 `host.page()` will be removed, and a plugin's panel will be described with UI parts that the web app and the overlay draw.
@@ -328,8 +342,8 @@ def data():
     return {"kills": len(kills)}
 ```
 
-`web/index.html` in the plugin's folder replaces the page that shows its panel. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
-scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run --page` shows the plugins on a web page at http://127.0.0.1:8770.
+`web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
+scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
 
@@ -343,7 +357,7 @@ LeafPeek's core has its own, `logs/core.log`. On a server, each player's logs ar
 (docs/displays.md). Logs used to be `plugin-data/<name>/log.txt`; an old one is left as it was, and nothing new is written there.
 
 - **Every line starts with its time**, local time with its offset from UTC: `2026-12-08 14:03:12.345 -0500 | what the plugin wrote`.
-  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.0.1,
+  Lines that LeafPeek itself writes into the plugin's log say so: `2026-12-08 14:03:12.345 -0500 LeafPeek: started (LeafPeek 0.1.0,
   protocol 1)`. LeafPeek writes `started`, `stopped (turned off by the player)`, `ended (shut down)`, `ended forcibly; it did not end
   within 2 seconds`, and when it crashes `crashed: <why>` (`stopped with exit code N`, `ended by signal N`, `read nothing for 10 seconds,
   so it was ended`, `was too slow for its events`, `could not start: …`, `failed: …`), then `starting it again in N seconds` or `turned off

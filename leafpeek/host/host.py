@@ -34,6 +34,8 @@ CORE = bridge.CORE
 TOLD = 10.0  # seconds for which the view's notice shows a problem with the settings
 ADDED = declared.ADDED  # the two settings the core gives every plugin
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
+# What the view's `values` can hold, by the game state's own names.
+STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
 
 
 def _sendable(value: Any, longest: int) -> bool:
@@ -48,11 +50,14 @@ def _sendable(value: Any, longest: int) -> bool:
     return True
 
 
+FONT_SET_CHOICES = f"{', '.join(CHOICES[:-1])} or {CHOICES[-1]}"  # "auto, crossover or windows", for both refusals of a font_set
+
+
 def font_set_of(value: Any) -> tuple[str, list[str]]:
     """The core's `font_set` setting as the engine takes it, and why it is not used, if so."""
     if value in CHOICES:
         return value, []
-    return "auto", [f"settings/core.yaml: font_set must be {', '.join(CHOICES[:-1])} or {CHOICES[-1]}, not {value!r}; auto is used"]
+    return "auto", [f"settings/core.yaml: font_set must be {FONT_SET_CHOICES}, not {value!r}; auto is used"]
 
 
 class Host:
@@ -61,7 +66,7 @@ class Host:
     def __init__(self, frames: FrameInput, folder: str | Path, plugins: Iterable[str | Path] = (), browser: bool = False, *,
                  settings_folder: str | Path | None = None, local: bool = False, first_values: Mapping[str, Any] | None = None,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
-                 font_set: str | None = None) -> None:
+                 font_set: str | None = None, learned: str | Path | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist. `first_values`
@@ -69,7 +74,9 @@ class Host:
         `log_file_kb` and `log_files_kept`, when given, are used instead of the settings (`leafpeek host-process`'s arguments); the logs
         are in `folder / "logs"`. `development` is the folder of the Development plugin (`leafpeek run` with LEAFPEEK_DEVELOPMENT=1),
         searched last; a plugin found there may collect for collection tasks through `collector` (leafpeek.host.collecting), and no
-        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting."""
+        other plugin may (design section 12.5). `font_set`, when given (`leafpeek run --font-set`), is used instead of the setting.
+        `learned` is a folder of items that the same player's `leafpeek run` learned, which name items in a browser's pictures too; it is
+        only read (`Engine`). A program that runs hosts for several players must never name one player's folder for another."""
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -91,7 +98,7 @@ class Host:
         # the bold letters (`leafpeek description-font`).
         self.engine = Engine(frames=frames, helpers=BUILT_IN, learn=self.folder / "items", browser=browser,
                              font_set=chosen if font_set is None else font_set, keep_last_picture=collector is not None,
-                             keep_samples=self.folder / "samples" if collector is not None else None)
+                             keep_samples=self.folder / "samples" if collector is not None else None, learned=learned)
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)
@@ -215,12 +222,54 @@ class Host:
         told = [(text, level) for text, level, until in self._told if now < until]
         notices = [{"text": self._notice, "tone": "warning"}] if self._notice else []
         notices += [{"text": text, "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
+        reading = self.engine.state.reading  # read once: the engine replaces the whole record
         return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
                 "minimap_right": self._minimap_right(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
-                "plugins": [{"name": p.manifest.name, "title": p.manifest.title, "short_title": p.manifest.short_title, "on": p.on, "problem": p.shown_problem, "started": self._values[p.manifest.name]["started"],
-                             "shown": self._values[p.manifest.name]["shown"], **p.drawing.to_json()} for p in self._plugins.all]}
+                "values": self._status_bar_values(now),
+                "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
+                            "per_second": reading.per_second},
+                "declarations": self._declarations(),
+                "plugins": [self._plugin_view(p) for p in self._plugins.all]}
+
+    def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
+        """The status bar's values, each with how many whole seconds ago it was last accepted, or None when it was accepted from the
+        newest picture. One not read since this character's play began is left out. It does not go by `visible`, which says that a
+        value was read, not that it was accepted: an EXP can be read and refused, and a level can be accepted without being read.
+
+        The ages are right only for an input that uses the monotonic clock, as every host's does today. A recording (`Replay`)
+        has a clock of its own, so a host given one would show wrong ages."""
+        # The time first, then the values: if a picture is handled in between, its values are compared with an older time and are
+        # current. In the other order, a value just read would be compared with a newer time and look old.
+        newest = self.engine.state.picture_time
+        values = self.engine.state.snapshot()
+        found = {}
+        for name in STATUS_BAR_VALUES:
+            if (accepted := values.get(name)) is not None:
+                current = newest is not None and accepted.read_at >= newest
+                found[name] = {"value": accepted.value, "age": None if current else max(0, int(now - accepted.read_at))}
+        return found
+
+    def _plugin_view(self, plugin: Any) -> dict[str, Any]:
+        """One plugin's entry in the view. `started`, `shown` and `settings` come from the same values, so they always agree."""
+        name = plugin.manifest.name
+        values = self._values[name]
+        return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
+                "problem": plugin.shown_problem, "started": values["started"], "shown": values["shown"], "settings": dict(values),
+                "own_page": self.page(name) != PANEL, **plugin.drawing.to_json()}
+
+    def _declarations(self) -> dict[str, list[dict[str, Any]]]:
+        """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
+        display can build a form. A `local` setting is here only on a local host, as `_open_settings` left it out otherwise. Made
+        fresh for each view, so that a caller changing one cannot change the next."""
+        found = {}
+        for owner in (CORE, *(p.manifest.name for p in self._plugins.all)):
+            found[owner] = [declared.declaration(s) for s in self._files[owner].settings]
+        for entry in found[CORE]:
+            if entry["name"] == "font_set":
+                entry["choices"] = list(CHOICES)  # the only values the engine takes; made here, so it cannot drift
+        return found
 
     def _minimap_right(self, areas: Mapping[str, Any]) -> float | None:
         """Where the minimap ends, in pixels of the picture: its area's x plus the minimap reader's edge times the area's scale.
@@ -260,6 +309,8 @@ class Host:
             raise ValueError(f"{owner} has no setting {name!r} here")
         if "value" not in message or not setting.fit(message["value"])[0]:
             raise ValueError(f"{owner}'s {name} must be {setting.allowed()}, not {message.get('value')!r}")
+        if (owner, name) == (CORE, "font_set") and message["value"] not in CHOICES:  # the choices the view offers (`_declarations`)
+            raise ValueError(f"{owner}'s {name} must be {FONT_SET_CHOICES}, not {message['value']!r}")
 
     def page(self, plugin: str) -> Path:
         """The HTML file that shows a plugin: its own, or the one for every plugin."""

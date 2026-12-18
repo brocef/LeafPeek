@@ -93,20 +93,30 @@ def test_a_changed_colour_without_the_command_is_caught():
 def test_the_command_writes_the_same_bytes_twice(tmp_path):
     document = tmp_path / "look.md"
     document.write_text((REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8"), encoding="utf-8")
-    places = ["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(document)]
+    (tmp_path / "library").mkdir()
+    places = ["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(document),
+              "--library", str(tmp_path / "library" / "look")]
     build.main(places)
-    first = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    written = lambda: {path.relative_to(tmp_path).as_posix(): path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}  # noqa: E731
+    first = written()
     build.main(places)
-    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == first
+    assert written() == first
     assert first["look.css"] == (FOLDER / "look.css").read_bytes()
     assert first["mark.svg"] == (FOLDER / "mark.svg").read_bytes()
     assert first["look.md"] == (REPOSITORY / "docs" / "look.md").read_bytes()
+    library = REPOSITORY / "web" / "library" / "look"
+    for name in ("look.css", "mark.svg", "look.json"):  # the library's copies: as the repository holds them, and as leafpeek/look's
+        assert first[f"library/look/{name}"] == (library / name).read_bytes() == (FOLDER / name).read_bytes()
 
 
 def test_the_command_says_when_there_is_no_document(tmp_path, capsys):
-    build.main(["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(tmp_path / "none.md")])
-    assert "skipped" in capsys.readouterr().out
+    build.main(["--css", str(tmp_path / "look.css"), "--mark", str(tmp_path / "mark.svg"), "--docs", str(tmp_path / "none.md"),
+                "--library", str(tmp_path / "none" / "look")])
+    out = capsys.readouterr().out
+    assert "skipped the tables" in out
+    assert "skipped the library's copies" in out
     assert not (tmp_path / "none.md").exists()
+    assert not (tmp_path / "none").exists()
 
 
 def test_each_generated_file_says_it_is_generated():
@@ -297,7 +307,6 @@ ALLOWED = {
     **{("host/ui_parts.py", value): "a value of the protocol's colour map: plugins send it, and it is mapped to the look, never drawn"
        for value in ("#ff5050", "#ffe060", "#ffffff", "#00ff00", "#40ff80", "#60d060", "#60c0ff", "#e080ff", "#c0c0c0")},
     ("host/settings_window.py", ANY): "until part 5 replaces the window",
-    ("host/web_page.py", ANY): "until the web app replaces it",
 }
 
 
@@ -327,10 +336,11 @@ def test_text_reads_only_the_look_files():
 
 
 # Who reads the look so far: the UI parts (tones' colours on today's overlay and in panel.html, and /look.css; the UI parts item),
-# the canvases, for font names and weights (overlay canvases item), and the sample sheet. A later part that starts drawing with it
-# adds its files here. Paths are from leafpeek/.
+# the canvases, for font names and weights (overlay canvases item), the sample sheet, and the browser check's and the share's
+# pages, through /look.css. A later part that starts drawing with it adds its files here. Paths are from leafpeek/.
 READERS = {"host/process.py", "host/overlay_layout.py", "host/ui_parts.py", "overlay.py", "host/web_page.py", "ui_parts.py",
-           "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py"}
+           "platform/win/drawing.py", "platform/mac/overlay.py", "devtools/canvas_sample.py",
+           "tools/browser_check.py", "tools/browser_share.py"}
 
 
 def test_only_the_ui_parts_and_the_canvases_read_the_look_yet():

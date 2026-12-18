@@ -7,6 +7,7 @@
 <style>
   body { margin: 0; padding: 12px; background: var(--canopy); color: var(--vellum); font: 14px/1.4 var(--face); }
   .row { white-space: pre; min-height: 1.4em; }
+  .row.wrap { white-space: pre-wrap; }
   .mono { font-family: var(--mono); }
   button { font: 600 13px var(--face); color: var(--vellum); background: var(--understory); border: 1px solid var(--bark); border-radius: 4px; padding: 4px 12px; margin: 0 8px 6px 0; cursor: pointer; }
   button:hover { border-color: var(--lantern); }
@@ -26,12 +27,13 @@
   }
 
   // The view's parts, read leniently (docs/displays.md): this page draws `row` parts, in their tone or the colour a converted
-  // row kept, and no marks yet; any other part, or a row it cannot read, is the "Needs a newer LeafPeek" line.
+  // row kept, and no marks yet; a row with `wrap` breaks at the page's width. Any other part, or a row it cannot read, is the
+  // "Needs a newer LeafPeek" line.
   function row(part) {
     if (!part || part.type !== "row" || !Array.isArray(part.pieces)) return UNKNOWN;
     const pieces = part.pieces.filter(p => p && (typeof p.button === "string" && typeof p.id === "string" || typeof p.text === "string"));
     const colour = typeof part.colour === "string" && /^#[0-9a-fA-F]{6}$/.test(part.colour) ? part.colour : null;
-    return {pieces, colour, tone: TONES.includes(part.tone) ? part.tone : "neutral", mono: part.mono === true};
+    return {pieces, colour, tone: TONES.includes(part.tone) ? part.tone : "neutral", mono: part.mono === true, wrap: part.wrap === true};
   }
 
   function show(plugin) {
@@ -41,7 +43,7 @@
     fit(panel, rows.length, () => document.createElement("div"));
     rows.forEach((one, i) => {
       const line = panel.children[i];
-      line.className = one.mono ? "row mono" : "row";
+      line.className = ["row", ...(one.mono ? ["mono"] : []), ...(one.wrap ? ["wrap"] : [])].join(" ");
       line.style.color = one.colour || `var(--${one.tone})`;
       fit(line, one.pieces.length, () => document.createElement("span"));
       one.pieces.forEach((part, j) => {

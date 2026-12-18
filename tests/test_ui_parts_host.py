@@ -463,6 +463,14 @@ def test_the_local_web_page_serves_look_css_and_panel_html_names_no_colour(tmp_p
         server.server_close()
 
 
+def test_the_web_panel_breaks_a_wrapped_row_at_the_page_s_width_and_no_other():
+    """Spec criterion 24: a row with `wrap` is drawn with `white-space: pre-wrap`, every other row with `white-space: pre`. This
+    reads the page's text; it cannot show the page breaking a line."""
+    panel = (Path(leafpeek.__file__).parent / "host" / "web" / "panel.html").read_text(encoding="utf-8")
+    assert re.search(r"\.row \{ white-space: pre;", panel) and re.search(r"\.row\.wrap \{ white-space: pre-wrap;", panel)
+    assert "wrap: part.wrap === true" in panel and '"wrap"' in panel
+
+
 def test_a_shape_s_colour_on_the_overlay_comes_from_the_look():
     """The overlay's side of the new shapes: tones as the shared look's colours, a chip's strength, a colour the plugin named, an
     outline's thickness times the interface scale (the new overlay layout)."""
@@ -568,3 +576,19 @@ def test_docs_show_the_kill_counter_both_ways_as_the_tests_run_it():
         assert f"`{word}`" in docs, word
     for most in (bridge.MOST_DRAWN, bridge.MOST_PANEL, bridge.MOST_POINTS, bridge.MOST_LETTERS, bridge.MOST_IDS, bridge.MOST_BUTTONS):
         assert f"| {most:,}" in docs, most
+
+
+def test_the_local_web_app_serves_the_look_s_three_files(tmp_path, monkeypatch):
+    """The local web app's spec, criterion 5: each with its type, as `leafpeek.look.text(name)` gives it, in UTF-8."""
+    host = _host(tmp_path, monkeypatch)
+    server = serve(host, 0)
+    try:
+        port = server.server_port
+        for name, kind in (("look.css", "text/css"), ("look.json", "application/json"), ("mark.svg", "image/svg+xml")):
+            asked = urllib.request.Request(f"http://127.0.0.1:{port}/{name}", headers={"Host": f"127.0.0.1:{port}"})
+            with urllib.request.urlopen(asked, timeout=10) as answer:
+                assert answer.status == 200 and answer.read() == look.text(name).encode("utf-8")
+                assert answer.headers["Content-Type"] == f"{kind}; charset=utf-8"
+    finally:
+        server.shutdown()
+        server.server_close()

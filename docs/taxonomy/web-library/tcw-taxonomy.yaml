@@ -1,0 +1,6 @@
+tcw-version: 4.4.0
+name: web-library
+kind: Vocabulary
+relatesTo:
+- leafpeek.taxonomy/ui-part
+- leafpeek.taxonomy/look

@@ -1,0 +1,8 @@
+tcw-version: 4.4.2
+title: 'Debugger: a shop row says whether it is unreadable or covered, as the inventory''s
+  slots will'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing
+blocked-by:
+- leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-the-inventory-read-from-a-browser-s-pictures-names-the-items-the-player-has-already-taught-leafpeek-not-only

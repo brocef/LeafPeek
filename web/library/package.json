@@ -1,0 +1,43 @@
+{
+  "name": "@leafpeek/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "LeafPeek's web library: UI part components, the lenient reader and formats, and the Connection seam.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./src/styles.css",
+    "./look.css": "./look/look.css",
+    "./look.json": "./look/look.json",
+    "./mark.svg": "./look/mark.svg"
+  },
+  "files": [
+    "dist",
+    "src/styles.css",
+    "look"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.test.json"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
