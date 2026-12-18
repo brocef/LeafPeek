@@ -29,6 +29,7 @@ class Gains(Helper):
         self._told: list[bool] = []
         self._item: list = []  # an item read once
         self._time = -1.0
+        self._seen: tuple | None = None  # the lines last read, to tell a picture that stands still
 
     def on_observation(self, events, state, emit) -> None:
         if any(e.kind == "stint_started" for e in events):
@@ -39,6 +40,15 @@ class Gains(Helper):
         lines, time = list(now.value), now.read_at
         if time == self._time:  # not read again, for example during an identity check
             return
+        if self._lines is not None and any(lines) and tuple(lines) == self._seen:
+            # Exactly the lines of the last picture: the picture stands still, as when the browser share sends its last one again
+            # while the game's window does not change, so the game showed no time passing. Nothing is new, and the time kept for
+            # each line moves on with the clock, so that the next picture is compared with these lines as they were just now.
+            step = time - self._time
+            self._lines = [old and (old[0], old[1] + step) for old in self._lines]
+            self._time = time
+            return
+        self._seen = tuple(lines)
         if self._lines is None:
             self._lines = [line and (line, time) for line in lines]
             self._told, self._item = [line is not None for line in lines], [None] * len(lines)

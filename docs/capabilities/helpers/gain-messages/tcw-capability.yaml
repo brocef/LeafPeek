@@ -25,7 +25,9 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages
   or end a longer name. On the 240 pictures: 45 read, none wrongly, 40 of the 44 a person reads at line brightness
   160 or more. A name not in the table is not read there, so it is not told as item_not_in_table. The share sends about
   two pictures a second, from a worker; a message stays readable there for about a second, and on 11 recordings with about
-  20 messages, two pictures a second told as much as four did. Not yet measured on the owner''s share. Not measured at 1x
+  20 messages, two pictures a second told as much as four did. Not yet measured on the owner''s share. Lines read exactly as in the last picture
+  are taken as the same moment and tell nothing: two different pictures in a row reading so would lose a message, which
+  the kept pictures and recordings never showed. Not measured at 1x
   from a browser.'
 Subject:
 - leafpeek.taxonomy/helper-library

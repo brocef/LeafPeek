@@ -1226,6 +1226,12 @@ there with its beginning hidden. Such a line is marked `drawn`, and `Gains` beli
 nothing and the share sends only about two pictures a second (work item 2026-12-18 on gain messages from a browser's pictures). This needs the
 Windows letters for a browser on Windows, which `font_set: auto` gives (section 9).
 
+Lines read exactly as in the last picture, with one read at least, are taken as the same moment of the game: `Gains` tells nothing
+for them, and moves the time it keeps for each line on with the clock. The browser share sends its last picture again while the
+game's window does not change, and such a picture must neither count its lines again nor make the next real picture look many
+seconds later (work item 2026-12-18, the same picture sent again). Different pictures in a row did not read as exactly equal lines
+in the kept browser pictures or the recordings.
+
 
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.

@@ -478,3 +478,26 @@ def test_star_word_bubble_ring_raises_no_error():
 def test_two_names_that_are_drawn_alike_are_not_read(table):
     table(["Vl Hat", "VI Hat"])  # the letters draw a capital I as an l
     assert lines_browser(write(background("dark"), 0, "Vl Hat x1 earned. (Equip)", WHITE, 0.95))[0] is None
+
+
+def test_the_same_picture_given_again_through_the_engine_tells_each_message_once():
+    """The resend item: the browser share sends its last picture again while the game's window does not change. The engine reads
+    it whole each time, so the values keep their age current, and the gains helper tells each message once."""
+    import leafpeek
+    from leafpeek.engine.inputs import Observation
+    clock = [0.0]
+    engine = leafpeek.Engine(frames=leafpeek.PushInput(clock=lambda: clock[0]), helpers=["gains"])
+    frame = frame_with("level-41")
+    pixels = frame.pixels.copy()
+    width, height = pixels.shape[1], pixels.shape[0]
+    x, y = width - 6 - AREA.width, height - 24 + AREA.y
+    told = []
+    engine.process(Observation(0.0, frame.window, pixels.copy(), None))  # no message yet
+    area = write(write(pixels[y:y + AREA.height, x:x + AREA.width], 1, "You received EXP (+11)", strength=0.7),
+                 0, "You received EXP (+11)", strength=0.9)
+    pixels[y:y + AREA.height, x:x + AREA.width] = area
+    for at in (1.0, 2.0, 3.0, 4.0):
+        clock[0] = at
+        told += [e for e in engine.process(Observation(at, frame.window, pixels.copy(), None)) if e.kind == "exp_received"]
+    assert [e.data["amount"] for e in told] == [11, 11]
+    assert engine.state.picture_time == 4.0 and engine.state.snapshot()["level"].read_at == 4.0

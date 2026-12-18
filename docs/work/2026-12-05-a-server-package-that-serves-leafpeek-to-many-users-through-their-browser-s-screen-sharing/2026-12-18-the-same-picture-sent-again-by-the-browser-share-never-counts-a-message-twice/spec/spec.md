@@ -67,8 +67,15 @@ long as the empty message area lasts, and nothing can be counted from them anywa
 - **D2. Nothing else changes.** The engine still reads a resent picture whole, so the share is not taken for lost, and the
   status values, their age, the kept picture and the reading rate stay current, as today. A new picture is read as usual.
 - **D3. Exactly equal, never close.** Two real pictures 0.25 or 0.5 s apart differ in strength while a message fades, and lines
-  read from the same pixels are equal. A real picture that happens to equal the last gives nothing new anyway: treating it as the
-  same moment only delays its fade by one step.
+  read from the same pixels are equal.
+  - A real picture whose lines equal the last is not always empty of news. At one or two pictures a second, a message can fade
+    below what is read while a new one with the same text arrives at the same strength, and both pictures then read as the
+    same lines; the new message would be lost. (Corrected in implement round 1, after plan review.)
+  - That was measured. No two different pictures in a row with a line read gave exactly equal lines:
+    - in the 240 kept browser pictures: none, among the pairs in a row;
+    - in the 905 recorded frames made browser-like: none at 4, 2 or 1 a second (every offset).
+  - The helper's totals there are unchanged: EXP 5,550, mesos 3,966 in 76 messages, and 41 items on the 240; and the same
+    totals as before at each rate on the recordings.
 
 ## Acceptance criteria
 
