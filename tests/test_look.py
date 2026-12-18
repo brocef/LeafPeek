@@ -52,6 +52,18 @@ DECLARATIONS = [
     "--border: 1px;", "--outline-1: 1px;", "--outline-2: 2px;", "--focus-width: 2px;", "--focus-offset: 2px;",
 ]
 
+# Whole lines of docs/look.md's tables, written out by hand for the same reason: a generator that swaps two columns or takes a
+# value from the wrong row fails here, even after it has been run.
+TABLE_ROWS = [
+    "| body | 12 / 16 | 14 / 1.45 | 400 | 0 | system | rows, cells |",
+    "| mono | 11.5 / 15 | 13 / 1.45 | 400 | 0 | mono | old rows, raw identifiers |",
+    "| display | none (web only) | 30 / 1.1 | 700 | −0.02em | system | a page's main heading |",
+    "| `good` | `#3E6A47`, `#ECE7D8` text | `#5EA56A`, `#17211E` text | `#7FD68A`, `#17211E` text |",
+    "| `bad` | `#FF7A66` | ✕ or ▲ for a price | `#FF7A66` | canopy (`#17211E`) | failed; a bad deal; a problem |",
+    "| chip | 5 / 1 | `--leaf-chip` | chips |",
+    "| hit-target | 20 | none | the smallest thing to click on the overlay, whatever the text size |",
+]
+
 
 def _luminance(hex_colour: str) -> float:
     channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
@@ -81,6 +93,11 @@ def test_the_tables_hold_every_kind_of_value():
     tables = build.tables_text(DATA)
     for found in ("#C56F61", "0.55", "−0.015em", "11.5 / 15", "10 / 2", "9 / 1", "32", "Segoe UI", "Consolas", "▲", "0.4"):
         assert found in tables, found
+
+
+@pytest.mark.parametrize("row", TABLE_ROWS)
+def test_the_tables_hold_rows_written_by_hand(row):
+    assert (REPOSITORY / "docs" / "look.md").read_text(encoding="utf-8").splitlines().count(row) == 1
 
 
 def test_a_changed_colour_without_the_command_is_caught():
@@ -148,12 +165,18 @@ def test_the_css_is_one_root_block():
 
 # Spec test 8: the mark
 
-def test_the_mark_is_svg_in_look_colours():
-    text = (FOLDER / "mark.svg").read_text(encoding="utf-8")
-    root = ElementTree.fromstring(text)
-    assert root.tag == "{http://www.w3.org/2000/svg}svg"
-    used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", text))
-    assert used and used <= set(COLOURS.values()) | {colour for colour, *_ in TONES.values()}
+def test_the_mark_has_each_colour_in_its_place():
+    """The colours are the icon's (docs/brand/leafpeek-icon.svg), written by hand, so that two of them changing places fails: a
+    dark leaf with a green outline, and a light eye with a dark middle and a blue light in it."""
+    svg = "{http://www.w3.org/2000/svg}"
+    root = ElementTree.fromstring((FOLDER / "mark.svg").read_text(encoding="utf-8"))
+    assert root.tag == f"{svg}svg"
+    shapes = [(shape.tag.removeprefix(svg), shape.get("r"), shape.get("fill"), shape.get("stroke"))
+              for shape in root.iter() if shape.tag not in (f"{svg}svg", f"{svg}title")]
+    assert shapes == [("path", None, "#17211E", "#7FD68A"),  # the leaf: canopy, with good's green round it
+                      ("circle", "7.5", "#ECE7D8", None),  # the eye: vellum
+                      ("circle", "4.75", "#17211E", None),  # its middle: canopy
+                      ("circle", "2", "#9FB7FF", None)]  # the light in it: lantern
 
 
 # Spec tests 2 and 3: complete, and the approved values
