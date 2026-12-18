@@ -16,7 +16,7 @@ import numpy as np
 from leafpeek.builtin.status_bar import MATCH, NEAR, _find, brightness, expected_place, find_above_black_bar
 from leafpeek.engine.glyphs import SPACE, Font, Glyph, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
-from leafpeek.tables import items
+from leafpeek.tables import items, straight
 
 LINES, PITCH, ROWS, WIDTH = 6, 14, 11, 300
 COLOURS = (np.array([32.0, 255.0, 255.0]), np.array([255.0, 255.0, 255.0]))  # yellow and white, as blue, green, red
@@ -98,7 +98,7 @@ MOST_READINGS = 256  # a name with more l's than this allows (8) is left to with
 
 
 def item_name(text: str, category: str | None) -> str | None:
-    """The name a message (or a player shop's row) shows, with each l that could be a capital I tried both ways against the table
+    """The name a message (or a shop's row) shows, with each l that could be a capital I tried both ways against the table
     of the game's items, in the category (any, when None), whole or shortened with "..." (`items.known`). The one reading the
     table has; None when it has several, since either could be wrong; and with_capital_i's guess when it has none, so that the
     helper can say the name is not in the table."""
@@ -244,8 +244,9 @@ class _Drawing:
 
 
 def _drawing(text: str) -> _Drawing | None:
-    """The text drawn as the letters can, a capital I as an l; None when they cannot draw it."""
-    letters = text.replace("I", "l")
+    """The text drawn as the letters can, a capital I as an l and a curly apostrophe as a straight one; None when they cannot
+    draw it."""
+    letters = straight(text).replace("I", "l")
     if not font().can_draw(letters):
         return None
     advance = font().advance(letters)

@@ -9,7 +9,7 @@ that the sweep found.
 
 | Capability | Change |
 |---|---|
-| none | Nothing a player, a plugin author or a web page sees changes. These are checks for whoever edits the look. |
+| `tools/writes-stay-in-own-tree` | Changed (found while building): the look's build refuses in an installed copy. Nothing a player, a plugin author or a web page sees changes. |
 | Taxonomy | none. `look` already names the file and what reads it. |
 
 ## Problem
@@ -228,3 +228,22 @@ Each is checked on the finished change, in the repository.
   itself). An editable install (`pip install -e`) points at the source tree, so it is not refused.
 - **A broader `check` slows import.** It runs once, on a file of 70 lines; the cost is negligible. Assumption,
   not measured.
+
+## Decided while building (2026-12-18)
+
+- **An error shows the value as look.json writes it** (`"0.9"`, `true`), as Decision 2's example does. The plan's Python form
+  (`'0.9'`, `True`) is not what the person sees in the file.
+- **A loop of names is worded "leads to a loop of names".** The key named may only point at the loop, as a chip's text can; the
+  names in the loop follow it.
+- **A size's `css` that is empty text is refused.** Only `null` means the web has no variable for it.
+- **One capability changes after all**: `tools/writes-stay-in-own-tree`, which was recorded after this spec. It said every command
+  that rewrites LeafPeek's own files works on the running copy when started in no copy. The look's build now refuses there when
+  the running copy is an installed one.
+
+## QA plan
+
+Nothing drawn changes, so there is little to try by hand. Everything here is also covered by automated tests.
+
+1. In a copy of the repository made for this, change a colour's hex in `leafpeek/look/look.json` to `#zzz` and run the look's build
+   from that copy's top folder. Expected: the last line names `themes.dark.colours.<name>.hex`, and no file changes.
+2. Open the local web page. Expected: the plugin panels look as before.

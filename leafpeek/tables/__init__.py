@@ -15,6 +15,13 @@ GENERATED = ("items.json", "maps.json", "equipment.json")
 HERE = Path(__file__).parent
 
 
+def straight(name: str) -> str:
+    """The name with every curly apostrophe (U+2019) as a straight one. Two maps and five items are written with the curly one
+    ("Zelya\N{RIGHT SINGLE QUOTATION MARK}s Home"), which none of the game's letters that LeafPeek knows has, so the tables are
+    looked up by names in this form. No two names become the same by it (tests/test_curly_apostrophe.py)."""
+    return name.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
+
+
 def generations(folder: Path) -> dict[str, str | None]:
     """Each generated table's generation id, None when it has none or cannot be read."""
     found: dict[str, str | None] = {}

@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from leafpeek.frames import data
-from leafpeek.tables import equipment, items, maps
+from leafpeek.tables import equipment, items, maps, straight
 from leafpeek.tables.seen import SeenItems
 
 MEOWDB_CREDIT = "Links: articles on meowdb.com, run by NiaDB (https://meowdb.com/reuse). Item and map data: OSMS Data Explorer, CC BY 4.0."
@@ -37,13 +37,16 @@ def _summary() -> None:
 
 
 def _find(text: str) -> None:
-    wanted = text.casefold()
-    found = sorted((i for i in items.table() if wanted in i.name.casefold()), key=lambda i: (i.name, i.category))
+    def has(name: str) -> bool:
+        return wanted in straight(name).casefold()
+
+    wanted = straight(text).casefold()
+    found = sorted((i for i in items.table() if has(i.name)), key=lambda i: (i.name, i.category))
     print(f"items: {len(found)}")
     for item in found:
         links = [link for i in item.ids if (link := items.meowdb_url(i))]
         print(f"  {', '.join(map(str, item.ids)):18} {item.category:6} {item.sub_category:20} {item.name}" + (f"  {links[0]}" if links else ""))
-    places = sorted((m for m in maps.table() if wanted in m.name.casefold() or wanted in m.street.casefold()), key=lambda m: m.id)
+    places = sorted((m for m in maps.table() if has(m.name) or has(m.street)), key=lambda m: m.id)
     print(f"maps: {len(places)}")
     for place in places:
         print(f"  {place.id:>10} {place.street} / {place.name} ({place.region}{', town' if place.town else ''})  {maps.meowdb_url(place.id)}")

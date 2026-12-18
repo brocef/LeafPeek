@@ -822,7 +822,7 @@ These ship with the framework and are added through the same extension interface
   For a browser's pictures, `Engine(learned=FOLDER)` names a folder that another program learned in, and `name_learned` names the open inventory's items by the shipped and the learned pictures compared together (`docs/items.md`). The folder is only read (`LearnedPictures`), since `leafpeek run` holds its whole list in memory and writes all of it: two writers would undo each other's entries, and a browser's near copy could be saved as an exact picture. Only the program that starts the host can name it: `leafpeek browser-app` names `<data folder>/items`, and `leafpeek host-process` names none and has no option for it, so a server's players never share learned items. It happens after the readers, as learning does, so a report still shows apart what was read and what was added.
   Each new item is also told as a `new_item` event with `item`, `category` and `seen_in`; a picture without a name is recorded, but told only when its name is seen.
 - **NPC shop** (when open, anywhere in the picture): the visible rows with names, prices and counts, the chosen tabs and the player's mesos, as one value, `shop`. A row is read only when every pixel of it is ink or a known
-  background colour, so a covered row is None and never a shorter text. A name the game shortened is given in full when the tables leave one name it can be (of the chosen tab's category on the player's side), an equipment scroll's tier told by its picture as in the player shop; otherwise the row keeps the shortened text and no ID. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
+  background colour, so a covered row is None and never a shorter text. A name the game shortened is given in full when the tables leave one name it can be (of the chosen tab's category on the player's side), an equipment scroll's tier told by its picture as in the player shop; otherwise the row keeps the shortened text and no ID. A row's capital I's are decided by the item table, as in the player shop, on the player's side in the chosen tab's category; a name the table has in several spellings leaves the row None, and one it lacks is kept with the word-start rule's guess. Throwing stars that can be recharged have a button and a second price in their row, which are left out. The value is not announced (`ValueDefinition.announced`), because the mouse changes it many times a second.
 - **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
 - **Party list**: party size.
 
@@ -1093,7 +1093,8 @@ the time of the newest picture: it was then accepted from that picture. `visible
 read in the last picture, so an EXP that is read but refused is visible while the value kept is an old one, and a level worked
 out from the EXP is accepted without being visible. `picture_time` is `None` before the first picture and from the moment
 `state.reading` says that no picture arrives; one capture that fails or times out changes neither. A program reads
-`picture_time` before `snapshot()`: in the other order, a picture handled in between makes a new value look old.
+`picture_time` before `snapshot()`: in the other order, a picture handled in between makes a new value look old. Plugins get it as
+`state.picture_time`, and the Debugger's labels go by it, as the web pages do.
 
 ### 7.4 Characters and stints
 
@@ -1394,6 +1395,8 @@ artwork, so it never depends on the font set.
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.
 - **The tools that learn letters** (`tools/build_letters.py`, `leafpeek minimap-font`, `leafpeek description-font`) take
   `--font-set`, and on Windows refuse without it. `minimap-font` writes an overlay for any set but `crossover`.
+  The last two learn a name the table writes with a curly apostrophe as if it had the straight one: learned as a letter of
+  its own, the curly one would have the same ink, and every name with an apostrophe would have two readings.
   `description-font` writes only another set's overlay (the shared bold letters are not rewritten from pictures; `--dry-run`
   works for any set). `build_letters.py` refuses `windows`
   (decided 2026-12-13): it draws with FreeType, which draws Windows' Arial like the shared letters, so its overlay would only
@@ -1570,7 +1573,7 @@ without permission. So:
    table. If they agree, the tables are copied with the credit and links they ask for, and checked
    against our own frame-built figures wherever both exist. If they do not, the frame-built tables stay.
 
-**Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). Every equipment scroll of one tier shares one picture; `leafpeek/tables/tier-icons` keeps the four tiers' pictures (the sold ones are computed from them), which name a player-shop or NPC-shop row whose shortened name could be one kind's scroll of any tier (the NPC shop draws the picture 2 pixels lower and 2 to the left of the fingerprint part of an inventory-style cut, its slot from 2, 2, so it cuts its slot there, `shop.TIER_CUT`; a count of 20 or more covers part of it, and such a stack keeps its shortened name). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
+**Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). Every equipment scroll of one tier shares one picture; `leafpeek/tables/tier-icons` keeps the four tiers' pictures (the sold ones are computed from them), which name a player-shop or NPC-shop row whose shortened name could be one kind's scroll of any tier (the NPC shop draws the picture 2 pixels lower and 2 to the left of the fingerprint part of an inventory-style cut, its slot from 2, 2, so it cuts its slot there, `shop.TIER_CUT`; a count of 10 or more can cover its last two rows, so under one the other 14 rows tell the tier). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
 
 Tables are stored in `leafpeek/tables/`, each with its source, the date taken, the game version checked
 against when it is known, and any credit required. The framework never fetches anything while running. Extensions can ship their
@@ -1890,7 +1893,8 @@ host's `/view` (200 ms after each answer, or a second while the last view's text
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
 seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
 `web/next-check/`, a Next.js application of one page, proves Next.js builds a page that imports the library
-(`npm run check:next`). Playing and the Python tests need no Node.
+(`npm run check:next`). Playing and the Python tests need no Node. The narrowest window the pages are meant for is 700 px wide
+(decided 2026-12-18): at that width no page scrolls sideways.
 
 ### 12.6 Writing an extension
 

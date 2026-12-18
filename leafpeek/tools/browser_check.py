@@ -203,14 +203,18 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _from_share(results: Results, address: str, seconds: int) -> bool:
-    """Reads the share's pictures for `seconds`; False when the share is not running."""
-    from leafpeek.tools.browser_share import latest  # the share imports nothing from here
+    """Reads the share's pictures for `seconds`; False when the share is not running. Raises `Answered` when the share refuses
+    this reader, whenever that is (`results` keeps what was read before), or when its first answer is another status that gives no
+    pictures. Any other error after a first answer is waited out: the share may be started again."""
+    from leafpeek.tools.browser_share import REFUSED, Answered, latest  # the share imports nothing from here
 
     share, number, end = None, 0, time.monotonic() + seconds
     while time.monotonic() < end:
         try:
             found = latest(address, number, timeout=min(4.0, max(0.5, end - time.monotonic() + 2.5)))
-        except OSError:
+        except OSError as error:
+            if isinstance(error, Answered) and (share is None or error.status == REFUSED):
+                raise  # a refusal: the same address would be refused again
             if share is None:
                 return False
             time.sleep(1.0)  # started again: wait for it
@@ -230,9 +234,18 @@ def _from_share(results: Results, address: str, seconds: int) -> bool:
 def _run(args: argparse.Namespace) -> int:
     folder = data.data_folder() / "browser-check" / datetime.now().strftime("%Y%m%d-%H%M%S")
     if args.shared:
+        from leafpeek.tools.browser_share import WAIT, Answered, why  # the share imports nothing from here
+
         results = Results(folder)
         print(f"Reading the game from leafpeek browser-share at {args.share} for {max(1, args.seconds)} seconds.", flush=True)
-        if not _from_share(results, args.share, max(1, args.seconds)):
+        try:
+            running = _from_share(results, args.share, max(1, args.seconds))
+        except Answered as error:
+            print(why(error, args.share, WAIT + 2))
+            if not results.results:
+                return 1
+            running = True  # refused after some pictures: what they gave is still told
+        if not running:
             print(f"Nothing answers at {args.share}. Start leafpeek browser-share first, and share the game's window on its page.")
             return 1
         print()

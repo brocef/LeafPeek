@@ -17,7 +17,7 @@ from leafpeek import extend
 from leafpeek.builtin import slots
 from leafpeek.frames import pictures
 from leafpeek.plugin import set_aside
-from leafpeek.tables import items
+from leafpeek.tables import items, straight
 
 log = logging.getLogger("leafpeek")
 FINGERPRINT = re.compile("[0-9a-f]+")  # leafpeek/builtin/slots.py's fingerprint makes 16 of these; the length is not fixed here
@@ -133,7 +133,8 @@ class SeenItems:
             self._art[fingerprint] = art.copy()
             self._unsaved.add(fingerprint)
             self._changed = True
-        if name and name != entry["name"] and not entry["shared"]:
+        # A name kept from before the table had the item has the straight apostrophe, as it was read; the table's may have the curly one
+        if name and (entry["name"] is None or straight(name) != straight(entry["name"])) and not entry["shared"]:
             entry.update({"name": name} if entry["name"] is None else {"name": None, "shared": True})
             self._changed = True
         return False

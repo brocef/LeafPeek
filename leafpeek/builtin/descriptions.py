@@ -21,7 +21,7 @@ from leafpeek.engine.find import Finder, _packed
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
-from leafpeek.tables import equipment as equipment_table, items
+from leafpeek.tables import equipment as equipment_table, items, straight
 
 # Colours as blue, green, red.
 DOT, WHITE, ORANGE, CREAM = (255, 204, 85), (255, 255, 255), (0, 170, 255), (206, 239, 255)
@@ -311,7 +311,7 @@ UNLABELLED = ("Remaining Enhancements", "Knockback Chance")  # neither the line 
 
 def item_ids(name: str, gender: str | None) -> tuple[int, ...]:
     """The IDs of every item of this name whose gender is the one the description shows ("F", "M" or none)."""
-    return tuple(sorted(i for item in items._index().by_name.get(name, ()) for i in item.ids if items.gender(i) == gender))
+    return tuple(sorted(i for item in items._index().by_name.get(straight(name), ()) for i in item.ids if items.gender(i) == gender))
 
 
 def value_labels(name: str | None, gender: str | None, lines: list[ValueLine]) -> list[tuple[tuple[str, ...], bool, str]]:
@@ -528,6 +528,8 @@ class DescriptionReader(Reader):
             item_id = (item.of_gender(name[2]) if name[2] else item.id) if item else None
             # The area is cut at the picture's edge (`AreaSpec(cut=True)`), so near it the area's edge is the picture's
             at_edge = _box_touches_edge(area, x, y, after=place[0] + place[2])
+            if item is not None:
+                name[0] = item.name  # the table's spelling, which can have a curly apostrophe
             found.append(Description(*name, item_id, equipment, place, at_edge))
         return {"descriptions": Reading.of(tuple(found))}
 
@@ -598,7 +600,7 @@ def _window(picture: np.ndarray, area: Any) -> np.ndarray:
 
 def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any], x: int, y: int) -> list[str]:
     """The texts of the shop rows and inventory slots that hold the point (x, y): a row's reading when it was read, otherwise its
-    name line when the line shows itself whole (`player_shop._row_line`, `shop._line`)."""
+    name line when the line shows itself whole (`player_shop._row_line`, `shop._name_line`)."""
     found = []
     if "player_shop" in areas:
         left, top = corner(areas["player_shop"])
@@ -620,14 +622,15 @@ def _row_text(picture: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
         left, top = corner(areas["shop"])
         value = readings["shop"].value if "shop" in readings else None
         window = _window(picture, areas["shop"])
-        for side, rows in ((shop.STOCK, value.stock if value else ()), (shop.OWN, value.own if value else ())):
+        own_tab = items.in_tab(value.own_tab) if value else None
+        for side, rows, among in ((shop.STOCK, value.stock if value else (), None), (shop.OWN, value.own if value else (), own_tab)):
             a, b = shop.PICTURE[side]
             for row in range(shop.ROWS):
                 if not (a <= x - left < side + shop.WIDTH and b + row * shop.PITCH <= y - top < b + row * shop.PITCH + 36):
                     continue
                 read = rows[row] if row < len(rows) else None
                 line_top = shop.FIRST + row * shop.PITCH
-                found.append(read.name if read is not None else shop._line(window[line_top:line_top + 11, side:side + shop.WIDTH]) or "")
+                found.append(read.name if read is not None else shop._name_line(window[line_top:line_top + 11, side:side + shop.WIDTH], among) or "")
     if "inventory" in areas:
         left, top = corner(areas["inventory"])
         value = readings["inventory"].value if "inventory" in readings else None
@@ -663,7 +666,10 @@ def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapp
 def shown_forms(name: str) -> list[str]:
     """How a description's name line shows an item of this name: with "(M)" or "(F)" after it for equipment only one gender
     can wear (its ID says which, `items.gender`; docs/game-data.md), plainly for every other item, and both ways when items of
-    the name differ. A Cash Shop item whose own name ends in "(M)" or "(F)" shows only its name."""
+    the name differ. A Cash Shop item whose own name ends in "(M)" or "(F)" shows only its name. The forms have straight
+    apostrophes, as the letters do: `description-font` learns from them, and from a curly one it would learn a second letter with
+    the straight one's ink, after which no name with an apostrophe would have only one reading."""
+    name = straight(name)
     if _own_name(name):
         return [name]
     genders = {items.gender(i) for item in items._index().by_name.get(name, ()) for i in item.ids}
@@ -671,12 +677,14 @@ def shown_forms(name: str) -> list[str]:
 
 
 def candidates(text: str) -> list[str]:
-    """The table's names a row's text can be: a whole name gives itself, a name shortened with "..." every name that begins with
-    its text before the "...", in the table's order (sorted). A text the table does not know gives none."""
+    """The table's names a row's text can be, as the table writes them: a whole name gives itself, a name shortened with "..."
+    every name that begins with its text before the "...", in the table's order (sorted). A curly apostrophe and a straight one
+    count as the same. A text the table does not know gives none."""
+    text = straight(text)
     if not text.endswith("..."):
-        return [text] if items.known(text) else []
+        return sorted({item.name for item in items._index().by_name.get(text, ())})
     prefix = text[:-3]
-    return sorted({item.name for item in items.table() if item.name.startswith(prefix)})
+    return sorted({item.name for item in items.table() if straight(item.name).startswith(prefix)})
 
 
 def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, Any]) -> tuple[np.ndarray, str] | str:

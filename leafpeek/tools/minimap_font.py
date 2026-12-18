@@ -31,7 +31,7 @@ from leafpeek.builtin import minimap
 from leafpeek.engine.analysis import ReadArea, analyse, corner, interface
 from leafpeek.engine.glyphs import SHARED, columns, overlaid, overlay_path, tool_font_set, write_letters
 from leafpeek.frames import data
-from leafpeek.tables import maps
+from leafpeek.tables import maps, straight
 from leafpeek.tools import letter_groups
 from leafpeek.tools.letter_groups import EmptyWord  # what `learn` turns into its stop
 
@@ -66,6 +66,8 @@ def frames(source: str) -> list[Path]:
 
 
 def titled_lines(source: str, street: str, name: str) -> list[Line]:
+    """The title's two lines and their texts. A curly apostrophe typed as the table writes it ("Zelya\N{RIGHT SINGLE QUOTATION MARK}s
+    Home") is taken as the straight one: learned as a letter of its own, it would have the straight one's ink."""
     if not maps.titled(street, name):
         raise SystemExit(f"{street}: {name} is not a title in the table of the game's maps")
     seen = {}
@@ -78,7 +80,7 @@ def titled_lines(source: str, street: str, name: str) -> list[Line]:
     if len(seen) > 1:
         raise SystemExit(f"{source}: its frames show {len(seen)} different titles; give a range of frames, as {source}:FIRST-LAST")
     street_ink, name_ink = next(iter(seen.values()))
-    return [(street_ink, street), (name_ink, name)]
+    return [(street_ink, straight(street)), (name_ink, straight(name))]
 
 
 # Cutting a line into words and grouping a word's pieces into its entries are shared with description-font

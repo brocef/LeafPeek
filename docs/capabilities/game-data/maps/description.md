@@ -1,1 +1,1 @@
-As a developer, I can look up any map in the game by its ID, or by its street and map name as the minimap shows them, with its region and whether it is a town. The table comes complete from OSMS Data Explorer (docs/game-data.md).
+As a developer, I can look up any map in the game by its ID, or by its street and map name as the minimap shows them, with its region and whether it is a town. A curly apostrophe in a name counts as a straight one. The table comes complete from OSMS Data Explorer (docs/game-data.md).

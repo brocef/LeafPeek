@@ -2,10 +2,12 @@
 // and what a field says after sending.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
-import { realLook } from "../helpers.js";
+import { realLook, REPOSITORY } from "../helpers.js";
 import coreDeclarations from "./core-declarations.json" with { type: "json" };
 import { FakeConnection } from "./fake-connection.js";
 import { pluginEntry, settingsView, view } from "./views.js";
@@ -170,6 +172,96 @@ describe("review round 1's cases", () => {
   });
 });
 
+describe("a value the host took but could not write", () => {
+  const unsaved = (view: Record<string, unknown>, names: Record<string, string[]>) => ({ ...view, unsaved: names });
+
+  it("says Not saved once a view holds it and names it as unsaved", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+  });
+
+  it("says Not saved when that view came before the answer to the message", async () => {
+    const connection = settings();
+    let answer: (given: { taken: true }) => void = () => undefined;
+    connection.answer = () => new Promise((resolve) => { answer = resolve; });
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Saving…");
+    await act(async () => answer({ taken: true }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+  });
+
+  it("goes by the field's own name and owner, and says Saved for the rest", async () => {
+    const connection = settings("settings");
+    await enter("Rows shown", "12");
+    connection.set(unsaved(settingsView({}, { rows_shown: 12 }), { core: ["rows_shown"], settings: ["scale"] }));
+    expect(status("Rows shown")).toBe("Saved");
+    await enter("Rows shown", "13");
+    connection.set(unsaved(settingsView({}, { rows_shown: 13 }), { settings: ["scale", "rows_shown"] }));
+    expect(status("Rows shown")).toBe("Not saved; see the notices.");
+  });
+
+  it("says Saved once a later write of the same file worked", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+    await enter("Capture delay", "5");
+    connection.set(unsaved(settingsView({ text_size: 1.5, capture_delay: 5 }), {}));
+    expect(status("Capture delay")).toBe("Saved");
+    expect(status("Text size")).toBe("Saved");
+  });
+
+  it("says Not saved once a later view names a value that was saved", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), {}));
+    expect(status("Text size")).toBe("Saved");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+  });
+
+  it("goes on saying whether the value shown is in the file when that value is changed elsewhere", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    const field = within(form()).getByLabelText("Text size") as HTMLInputElement;
+    act(() => field.blur());
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), {}));
+    connection.set(unsaved(settingsView({ text_size: 1.2 }), {}));
+    expect([field.value, status("Text size")]).toEqual(["1.2", "Saved"]);
+    connection.set(unsaved(settingsView({ text_size: 1.3 }), { core: ["text_size"] }));
+    expect([field.value, status("Text size")]).toEqual(["1.3", "Not saved; see the notices."]);
+  });
+
+  it("says nothing beside a text that is no longer the value, and speaks again once the field shows the value", async () => {
+    const connection = settings();
+    await enter("Text size", "1.50"); // the field keeps the focus, so it goes on showing what was typed
+    const field = within(form()).getByLabelText("Text size") as HTMLInputElement;
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), {}));
+    expect([field.value, status("Text size")]).toEqual(["1.50", "Saved"]);
+    connection.set(unsaved(settingsView({ text_size: 1.2 }), {}));
+    expect([field.value, status("Text size")]).toEqual(["1.50", ""]);
+    act(() => field.blur());
+    expect([field.value, status("Text size")]).toEqual(["1.2", "Saved"]);
+  });
+
+  it("leaves a refusal, the page's own check and Saving… as they are, whatever a view names", async () => {
+    const connection = settings();
+    connection.answer = () => ({ taken: false, reason: "refused" });
+    await enter("Data folder", "/somewhere");
+    await enter("Capture delay", "99");
+    connection.answer = () => new Promise(() => undefined);
+    await enter("Text size", "1.5");
+    for (const names of [["data_folder", "capture_delay", "text_size"], []]) {
+      connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: names }));
+      expect([status("Data folder"), status("Capture delay"), status("Text size")])
+        .toEqual(["refused", "Must be a whole number from 0 to 30", "Saving…"]);
+    }
+  });
+});
+
 describe("a plugin's form", () => {
   it("begins with Run and Show on game, then every setting but started and shown", () => {
     settings("settings");
@@ -206,5 +298,16 @@ describe("a plugin's form", () => {
     await user.type(field, "bye");
     await user.tab();
     expect(connection.sent).toEqual([{ type: "setting", owner: "settings", name: "greeting", value: "bye" }]);
+  });
+});
+
+describe("in a narrow window", () => {
+  it("has the owners above the form, and no field wider than a number's", () => {
+    // jsdom does not lay a page out, so this reads the rules; the item's implement round holds the widths measured in a browser.
+    const styles = readFileSync(join(REPOSITORY, "web", "library", "src", "styles.css"), "utf-8");
+    const narrow = /@media \(max-width: 999px\) \{\n([\s\S]*?)\n\}/.exec(styles)?.[1] ?? "";
+    expect(narrow).toContain(".lp-settings { grid-template-columns: minmax(0, 1fr); }");
+    const width = /\.lp-field-number \{ width: ([^;]+);/.exec(styles)?.[1];
+    expect(narrow).toContain(`.lp-field, .lp-select { width: ${width}; }`);
   });
 });

@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/reading/more-panels
+  - leafpeek.capabilities/game-data/maps
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

@@ -2,6 +2,15 @@
 
 This plan builds the spec beside it (`../spec/spec.md`). Line numbers are those on main at commit fc6c642b.
 
+## Corrections found while building (2026-12-18)
+
+- Step 6 also changes `tests/test_built_app.py`. `test_a_look_change_needs_no_node_and_no_rebuild` runs the look's build in a copy
+  holding only `leafpeek/`, which is now refused. The test copies `pyproject.toml` and `docs/look.md` too.
+- The worktree check is on main, so step 6's check comes second, and a test holds that order.
+- `docs/capabilities/tools/writes-stay-in-own-tree` is newer than this plan and needed a clause; the "Taxonomy and capabilities"
+  row below no longer holds for it.
+- Error messages show values as JSON writes them, not with `!r` (spec, "Decided while building").
+
 ## Where the work happens
 
 - In a Git worktree of its own on the Mac. From the worktree's top folder, run the tests with
