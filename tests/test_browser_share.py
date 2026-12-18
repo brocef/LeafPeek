@@ -685,6 +685,11 @@ def test_a_failure_after_closing_tells_nothing(monkeypatch):
     assert told == [] and len(threads) == 1
 
 
+def _ended(thread, seconds):
+    thread.join(seconds)
+    return not thread.is_alive()
+
+
 def test_a_refused_reader_tells_it_once_and_asks_no_more(monkeypatch):
     """The refused-reader item, criteria 2 and 3: asking again with the same address is refused again, so the thread ends; opening
     the input again asks again. An answer such as 500 is still asked again."""
@@ -705,8 +710,7 @@ def test_a_refused_reader_tells_it_once_and_asks_no_more(monkeypatch):
             first.clear()
             frames.open()
             assert first.wait(10)
-            asked[-1].join(10)
-            assert not asked[-1].is_alive()
+            assert _ended(asked[-1], 10), "the reader still asks a share that refused it"
             assert len(asked) == times + 1 and told[1:] == [refused] * times
     finally:
         frames.close()
