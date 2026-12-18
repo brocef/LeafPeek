@@ -116,11 +116,11 @@ def test_an_observation_whose_handling_raises_changes_nothing(monkeypatch):
     real = reader._game.observe
     calls = []
 
-    def observe(*arguments):
+    def observe(*arguments, **told):
         calls.append(arguments)
         if len(calls) == 1:
             raise RuntimeError("a reader failed")
-        return real(*arguments)
+        return real(*arguments, **told)
 
     monkeypatch.setattr(reader._game, "observe", observe)
     with pytest.raises(RuntimeError):

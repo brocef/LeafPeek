@@ -192,7 +192,7 @@ def test_a_list_that_cannot_be_read_is_left_alone(tmp_path):
 def test_the_engine_reads_on_when_nothing_can_be_learned(tmp_path, monkeypatch):
     engine = Engine(learn=tmp_path)
     monkeypatch.setattr(Learner, "complete", lambda *_: 1 / 0)
-    engine._game.observe = lambda *_: []
+    engine._game.observe = lambda *_, **__: []
     assert engine.process(Observation(0.0, None, np.zeros((768, 1366, 3), np.uint8), None)) == []
 
 
