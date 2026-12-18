@@ -77,17 +77,25 @@ function sendingWorker() {
       if (changed) {
         const frame = newest, gap = newestGap;
         newest = null;
-        const drawing = performance.now();
-        const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
-        canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(frame, 0, 0);
-        const about = {format: String(frame.format), color_space: JSON.stringify(frame.colorSpace ? frame.colorSpace.toJSON() : {})};
-        frame.close();
-        about.draw_ms = Math.round(performance.now() - drawing);
-        const encoding = performance.now();
-        const png = await canvas.convertToBlob({type: "image/png"});
-        about.png_ms = Math.round(performance.now() - encoding);
-        if (gap !== null) about.frame_gap_ms = gap;
-        last = {png, about, size: `${canvas.width} × ${canvas.height}`};
+        try {  // one picture that cannot be made ends nothing: it is told, and the next is tried at the pace
+          const drawing = performance.now();
+          const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
+          canvas.getContext("2d", {colorSpace: "srgb"}).drawImage(frame, 0, 0);
+          const about = {format: String(frame.format), color_space: JSON.stringify(frame.colorSpace ? frame.colorSpace.toJSON() : {})};
+          frame.close();
+          about.draw_ms = Math.round(performance.now() - drawing);
+          const encoding = performance.now();
+          const png = await canvas.convertToBlob({type: "image/png"});
+          about.png_ms = Math.round(performance.now() - encoding);
+          if (gap !== null) about.frame_gap_ms = gap;
+          last = {png, about, size: `${canvas.width} × ${canvas.height}`};
+        } catch (error) {
+          failed += 1;
+          postMessage({sent, failed, unmade: String(error && error.message || error)});
+          continue;
+        } finally {
+          frame.close();  // closing a closed frame does nothing
+        }
       }
       const about = {...last.about, browser, worker: true, visible, ...(sendMs === null ? {} : {send_ms: sendMs}), ...(changed ? {} : {again: true})};
       try {
@@ -152,7 +160,12 @@ function startWorker(stream, track) {
   let readable, started;
   try {
     readable = new MediaStreamTrackProcessor({track}).readable;
-    started = new Worker(URL.createObjectURL(new Blob([`(${sendingWorker})()`], {type: "text/javascript"})));
+    const code = URL.createObjectURL(new Blob([`(${sendingWorker})()`], {type: "text/javascript"}));
+    try {
+      started = new Worker(code);
+    } finally {
+      URL.revokeObjectURL(code);  // the worker has its code once it is made
+    }
     // A worker made from a Blob has no address of its own to send to: it is given the page's.
     started.postMessage({readable, origin: location.origin, browser: browserName, pace: PACE_MS, again: AGAIN_MS,
                          visible: document.visibilityState}, [readable]);
@@ -163,12 +176,16 @@ function startWorker(stream, track) {
   }
   worker = started;
   const failedWith = why => { if (!stopped) end(stream, `Sharing ended: ${why}. Press the button to share again.`); };
-  started.onerror = event => { event.preventDefault(); failedWith(event.message || "the worker that sends the pictures stopped"); };
+  started.onerror = event => {
+    event.preventDefault();
+    if (worker === started) failedWith(event.message || "the worker that sends the pictures stopped");  // never an old worker's
+  };
   started.onmessage = e => {
     const m = e.data;
     if (stopped || worker !== started) return;
     if (m.broken) failedWith(m.broken);
     else if (m.ended) end(stream, "The browser stopped sharing. Press the button to share again.");
+    else if (m.unmade) { shown(m.sent, m.failed, null); statusText.textContent = `A picture could not be made (${m.unmade}); still sharing, trying again…`; }
     else if (m.unanswered) { shown(m.sent, m.failed, null); statusText.textContent = `LeafPeek's share is not answering (${m.unanswered}); still sharing, trying again…`; }
     else if (m.refused !== null && m.refused !== undefined) { shown(m.sent, m.failed, null); statusText.textContent = `LeafPeek refused a picture: ${m.refused}`; }
     else shown(m.sent, m.failed, m.status);

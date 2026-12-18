@@ -518,7 +518,8 @@ accepts only instructions about capture.
 page's own thread Chrome can wait about a second before it encodes a picture once the page has been behind another window, which
 held the share at about one picture a second; in a worker it does not (work item 2026-12-18 on the browser share's picture rate,
 measured in a separate Chrome on made video). A message in the game stays readable from a browser's pictures for about a second,
-so two pictures a second see each one; one a second missed some. Sending only the message area more often is kept for later, and
+so two pictures a second should see most; on 11 recordings with about 20 messages, two a second told as much as four, and one a
+second missed some. Sending only the message area more often is kept for later, and
 for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
 engine, so a slow engine reads the newest.
 

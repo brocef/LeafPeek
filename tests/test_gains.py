@@ -104,7 +104,8 @@ DRAWN = GainLine("item", 1, "Orange Potion", "Use", drawn=True)  # found by draw
 
 
 def browser_screen():
-    """About one picture a second, as a browser's share sends them: a line loses about 0.4 of its strength between two."""
+    """About one picture a second, as a browser's share sent them before 2026-12-18 (it now sends about two): a line loses about
+    0.4 of its strength between two."""
     s = Screen(fade=0.4)
     s.frame(seconds=1.1)
     return s

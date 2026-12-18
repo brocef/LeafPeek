@@ -7,7 +7,7 @@ Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a
   the game's IDs were used keep their counts but lose their IDs. Levels 1 to 9 and 100
   and above are never read, so a stretch of play that begins at such a level counts no EXP. Its EXP comes from the status
   bar; its mesos and items come from the gain messages, so from a browser's pictures they count only the messages read
-  there (gain messages' gaps). The share sends about two pictures a second, which on recordings saw every message; not yet
+  there (gain messages' gaps). The share sends about two pictures a second; on 11 recordings with about 20 messages that told as much as four a second; not yet
   measured on the owner's share.
 Subject:
 - leafpeek.taxonomy/helper-library

@@ -7,7 +7,8 @@ script put in front of it. That script answers the page's `getDisplayMedia` with
 from a worker, so that no screen is ever captured. It also takes this program's orders (press the button, hide the page behind
 another tab, show it again, end the sharing as the browser would) from a second small server, also on a free port.
 
-It prints what it measured and whether each check passed, and exits 1 if one failed. It stops only the Chrome it started, and
+It prints what it measured and whether each check passed, and exits 1 if one failed. It has been tried on Windows only, with
+Chrome 159; on a Mac it looks for Chrome in its usual place, untried. It stops only the Chrome it started, and
 writes nothing outside its temporary folder. Do not run it while anything else is being measured on this computer.
 
     .venv/bin/python tools/check_share_page.py [--chrome PATH]
@@ -41,20 +42,26 @@ CHROMES = (
 # Put in front of the page's own script. The made video, and the orders this program gives.
 MADE = r"""<script>
 (() => {
-  const painter = `let ctx, n = 0;
-    onmessage = e => { ctx = e.data.getContext("2d"); setInterval(() => {
+  const painter = `let ctx, canvas, n = 0, paused = false;
+    onmessage = e => {
+      if (e.data === "pause") { paused = true; return; }
+      if (e.data === "resume") { paused = false; return; }
+      if (e.data === "resize") { canvas.width = 1920; canvas.height = 1080; return; }
+      canvas = e.data; ctx = canvas.getContext("2d"); setInterval(() => {
+      if (paused) return;
       const g = ctx.createLinearGradient(0, 0, 2560, 1440); g.addColorStop(0, "#203040"); g.addColorStop(1, "#80a0c0");
       ctx.fillStyle = g; ctx.fillRect(0, 0, 2560, 1440);
       ctx.fillStyle = "#fff"; ctx.font = "40px sans-serif";
       for (let row = 0; row < 30; row++) ctx.fillText("A made picture, line " + row + ", " + n, 40, 60 + row * 46);
       ctx.fillRect((n++ * 37) % 2400, 700, 80, 80); }, 40); };`;
-  let stream = null;
+  let stream = null, painting = null;
   navigator.mediaDevices.getDisplayMedia = async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 2560; canvas.height = 1440;
     stream = canvas.captureStream(25);
     const off = canvas.transferControlToOffscreen();
-    new Worker(URL.createObjectURL(new Blob([painter], {type: "text/javascript"}))).postMessage(off, [off]);
+    painting = new Worker(URL.createObjectURL(new Blob([painter], {type: "text/javascript"})));
+    painting.postMessage(off, [off]);
     await new Promise(r => setTimeout(r, 300));
     return stream;
   };
@@ -67,6 +74,9 @@ MADE = r"""<script>
     hide: () => { other = window.open("about:blank", "_blank"); },
     show: () => { if (other) other.close(); other = null; },
     end: () => { const track = stream.getVideoTracks()[0]; track.stop(); track.dispatchEvent(new Event("ended")); },
+    pause: () => painting.postMessage("pause"),
+    resume: () => painting.postMessage("resume"),
+    resize: () => painting.postMessage("resize"),
     state: () => null,
   };
   (async () => {
@@ -146,8 +156,9 @@ class Watched:
         put, watched = self.share.put, self
 
         def watched_put(png: bytes, told: dict) -> int:
+            size = (int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big"))  # the PNG's own width and height
             with watched._lock:
-                watched.arrivals.append((time.monotonic(), dict(told)))
+                watched.arrivals.append((time.monotonic(), {**told, "size": size}))
             return put(png, told)
 
         self.share.put = watched_put
@@ -186,6 +197,7 @@ def measure(watched: Watched, seconds: float) -> dict:
     png = [int(about["png_ms"]) for about in changed if "png_ms" in about]
     return {"pictures_a_second": round(len(seen) / seconds, 2), "changed": len(changed),
             "png_ms_median": statistics.median(png) if png else None, "png_ms_most": max(png) if png else None,
+            "again": len(seen) - len(changed), "sizes": sorted({about["size"] for _, about in seen}),
             "worker": sorted({about.get("worker") for _, about in seen}, key=str),
             "visible": sorted({about.get("visible") for _, about in seen}, key=str)}
 
@@ -202,7 +214,8 @@ class Check:
 REAL_PAGE = browser_share.PAGE
 
 
-def page_with(orders: Orders, pace: int | None = None, no_processor: bool = False, failing: bool = False) -> bytes:
+def page_with(orders: Orders, pace: int | None = None, no_processor: bool = False, failing: bool = False,
+              failing_once: bool = False) -> bytes:
     page = REAL_PAGE.read_text(encoding="utf-8")
     if pace is not None:
         assert "const PACE_MS = 500;" in page
@@ -210,6 +223,10 @@ def page_with(orders: Orders, pace: int | None = None, no_processor: bool = Fals
     if failing:  # the worker fails after it took the stream
         assert "reader = m.readable.getReader();" in page
         page = page.replace("reader = m.readable.getReader();", 'reader = m.readable.getReader(); throw new Error("made to fail");')
+    if failing_once:  # the third picture cannot be encoded
+        made = 'const png = await canvas.convertToBlob({type: "image/png"});'
+        assert made in page
+        page = page.replace(made, 'self.made = (self.made || 0) + 1; if (self.made === 3) throw new Error("made to fail once"); ' + made)
     settings = json.dumps({"address": orders.address, "no_processor": no_processor})
     made = MADE.replace("ORDERS", "SETTINGS").replace("<script>\n", f"<script>\nconst SETTINGS = {settings};\n", 1)
     return page.replace("<script>\n", made + "<script>\n", 1).encode("utf-8")
@@ -296,6 +313,18 @@ def run(chrome: str) -> int:
         got = measure(watched, 4)
         check("sharing again on the same page", got["pictures_a_second"] >= 1.5 and got["worker"] == [True], got)
 
+        orders.give("pause")
+        time.sleep(1.5)
+        got = measure(watched, 5)
+        check("nothing changes: the last picture is sent again about once a second",
+              got["changed"] == 0 and 3 <= got["again"] <= 6, got)
+        orders.give("resume")
+        orders.give("resize")
+        time.sleep(1.5)
+        got = measure(watched, 4)
+        check("the window changes its size: pictures of the new size, at the pace",
+              got["sizes"] == [(1920, 1080)] and got["pictures_a_second"] >= 1.5, got)
+
         orders.give("end")
         time.sleep(1.5)
         got = measure(watched, 3)
@@ -316,6 +345,23 @@ def run(chrome: str) -> int:
             low, high, worker = expect
             check(what, low <= got["pictures_a_second"] <= high and got["worker"] == [worker], got)
             orders.give("stop")
+
+        page.write_bytes(page_with(orders, failing_once=True))
+        orders.give("reload")
+        orders.give("state", 60)
+        orders.give("share")
+        time.sleep(1)
+        told = None
+        for _ in range(20):
+            state = orders.give("state")
+            if "could not be made" in state["status"]:
+                told = state["status"]
+                break
+        time.sleep(2)
+        got = measure(watched, 4)
+        check("one picture cannot be made: it is told, and pictures go on", told is not None and got["pictures_a_second"] >= 1.5,
+              f"{got}, {told!r}")
+        orders.give("stop")
 
         page.write_bytes(page_with(orders, failing=True))
         orders.give("reload")

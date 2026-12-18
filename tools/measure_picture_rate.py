@@ -14,10 +14,11 @@ from __future__ import annotations
 import argparse
 import os
 import statistics
+import sys
 import time
 from collections import Counter
 
-from leafpeek.tools.browser_share import PORT, latest
+from leafpeek.tools.browser_share import PORT, WAIT, latest, why
 
 
 def _lower_priority() -> None:
@@ -49,7 +50,11 @@ def main() -> int:
     share, number = None, 0
     end = time.monotonic() + args.seconds
     while time.monotonic() < end:
-        run, arrived, _, about = latest(args.share, number)
+        try:
+            run, arrived, _, about = latest(args.share, number)
+        except OSError as error:
+            print(why(error, args.share, WAIT + 2), file=sys.stderr)
+            return 1
         if run != share:
             share, number = run, 0
         if arrived:
