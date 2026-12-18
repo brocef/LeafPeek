@@ -5,6 +5,9 @@
 It prints what it added, and the pictures in the inventory that are still unknown, which have to be named by eye (docs/items.md).
 It also keeps the picture of every item in the table in leafpeek/tables/item-pictures, named by its fingerprint, for reading
 browser pictures, whose colours are near the game's but not exact (docs/items.md).
+
+It writes into the tree it is in, so it refuses when the `leafpeek` it imports is another tree's, as the shared `.venv`'s is for a
+Git worktree, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from leafpeek import own_tree
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
@@ -34,6 +38,8 @@ def frames(name: str):
 
 
 def main(names: list[str]) -> None:
+    if refusal := own_tree.refusal([__file__, *names], written=Path(__file__).resolve().parent.parent):
+        raise SystemExit(f"learn_pictures: {refusal}")  # printed to standard error, with exit status 1
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     seen: dict[str, Counter] = defaultdict(Counter)
     unknown: dict[str, list] = defaultdict(list)

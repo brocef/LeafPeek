@@ -91,8 +91,16 @@ give the main tree's Python by its path.
 <main tree>/.venv/bin/python -m leafpeek.look.build
 ```
 
+`tools/learn_pictures.py` writes into the tree it is in, but a script does not look for `leafpeek` in the folder it is started
+from. Name the worktree for it:
+
+```sh
+PYTHONPATH=<worktree> <main tree>/.venv/bin/python tools/learn_pictures.py RECORDING
+```
+
 The main tree's `leafpeek` program, and `python -m` from a folder below the worktree's top, run the main tree's code. Each of
-these commands then changes nothing, says which two folders differ, and prints the command to run instead (exit code 1).
+these commands then changes nothing, says which two folders differ, and prints the command to run instead (exit code 1). Run
+that one in the same folder: it keeps every word as typed, so paths still name the same places. On Windows it is for PowerShell.
 `leafpeek check-rules` only reads the folder it is given, so the main tree's program is right for it anywhere.
 
 ### Web tests

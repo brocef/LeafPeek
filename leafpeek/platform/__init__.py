@@ -134,10 +134,18 @@ def system_details(system: str | None = None) -> str:
     return f"{_platform.platform(terse=True)} ({_platform.machine()})"
 
 
-def command_line(words: Sequence[str], system: str | None = None) -> str:
-    """These words as one line a person can copy into this system's terminal, quoted as it reads them. `system` is what
-    `platform.system()` says; a test gives it."""
-    return subprocess.list2cmdline(words) if (system or _platform.system()) == "Windows" else shlex.join(words)
+def command_line(words: Sequence[str], system: str | None = None, **variables: str) -> str:
+    """These words as one line a person can copy into this system's terminal (PowerShell on Windows), quoted as it reads them.
+    `variables` are environment variables the line sets for that command alone. `system` is what `platform.system()` says; a test
+    gives it."""
+    if (system or _platform.system()) != "Windows":
+        return " ".join([*(f"{name}={shlex.quote(value)}" for name, value in variables.items()), shlex.join(words)])
+    line = subprocess.list2cmdline(words)
+    if not variables:
+        return line
+    # PowerShell sets a variable for the whole window, so the line takes it away again; "&" runs a program whose path is quoted.
+    given = [f"$env:{name} = '{value.replace(chr(39), chr(39) * 2)}'" for name, value in variables.items()]
+    return "; ".join([*given, f"& {line}", *(f"$env:{name} = $null" for name in variables)])
 
 
 def reuse_closing_ports(system: str | None = None) -> bool:

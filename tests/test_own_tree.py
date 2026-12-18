@@ -4,6 +4,7 @@ LeafPeek the working folder is in, and say what to run instead. No test here wri
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -42,9 +43,15 @@ def _contents(*places: Path) -> dict[Path, bytes]:
 
 
 def _check_message(message: str, copy: Path, words: list[str]) -> None:
-    """The message names both copies, and ends with the two lines to run."""
-    assert str(PACKAGE) in message and "nothing was changed" in message
-    assert message.splitlines()[-2:] == [f"  cd {command_line([str(copy)])}", f"  {command_line([sys.executable, *words])}"]
+    """The message names both copies, and ends with the command to run."""
+    assert str(PACKAGE) in message and "nothing was changed" in message and f"LeafPeek copy {copy}. " in message
+    assert message.splitlines()[-1] == "  " + command_line([sys.executable, "-P", *words], PYTHONPATH=str(copy))
+
+
+def _run_line(line: str, folder: Path) -> subprocess.CompletedProcess:
+    """Runs a suggested command as it is printed, in the terminal a person of this system has."""
+    given = ["powershell", "-NoProfile", "-Command", line] if sys.platform == "win32" else ["/bin/sh", "-c", line]
+    return subprocess.run(given, cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
 def test_the_nearest_copy_is_the_working_tree(tmp_path):
@@ -85,17 +92,64 @@ def test_a_command_line_is_quoted_as_each_system_reads_it():
     assert command_line(words, "Windows") == """python "a folder" it's"""
 
 
-def test_the_command_it_suggests_runs_the_other_copys_code(other, monkeypatch):
-    (other / "leafpeek" / "__main__.py").write_text("import sys\nprint(__file__)\nprint(sys.argv[1:])\n", encoding="utf-8")
+def test_a_command_line_can_set_a_variable_for_that_command_alone():
+    words = ["python", "a folder"]
+    assert command_line(words, "Darwin", PYTHONPATH="/my copy") == "PYTHONPATH='/my copy' python 'a folder'"
+    assert command_line(words, "Windows", PYTHONPATH="C:/it's") == (
+        "$env:PYTHONPATH = 'C:/it''s'; & python \"a folder\"; $env:PYTHONPATH = $null")
+
+
+@pytest.mark.parametrize("words", [["tables", "update", "--from", "../a folder"], ["tables", "update", "--from=../a folder"],
+                                   ["description-font", "../samples", "a-recording:1-2"]], ids=" ".join)
+@pytest.mark.parametrize("below", [".", "docs", "leafpeek"])
+def test_the_command_it_suggests_runs_the_other_copys_code_on_what_was_typed(words, below, other, monkeypatch):
+    """Word for word and in the same folder, so that a path given from that folder still names the same place."""
+    (other / "leafpeek" / "__main__.py").write_text("import os, platform, sys\nprint(__file__)\nprint(os.getcwd())\nprint(sys.argv[1:])\n", encoding="utf-8")
+    (other / "leafpeek" / "platform").mkdir()  # as in the real package: a name the standard library has too
+    (other / "leafpeek" / "platform" / "__init__.py").write_text("raise ImportError('not the standard library')", encoding="utf-8")
     (other / "docs").mkdir()
-    monkeypatch.chdir(other / "docs")  # from below the copy's top folder, where `python -m leafpeek` alone finds this tree
-    words = ["tables", "update", "--from", "a folder"]
+    monkeypatch.chdir(other / below)
     message = own_tree.refusal(["-m", "leafpeek", *words])
     _check_message(message, other, ["-m", "leafpeek", *words])
-    ran = subprocess.run(message.splitlines()[-1].strip(), shell=True, cwd=other, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    ran = _run_line(message.splitlines()[-1].strip(), other / below)
     assert ran.returncode == 0, ran.stderr
-    file, arguments = ran.stdout.splitlines()
-    assert os.path.samefile(file, other / "leafpeek" / "__main__.py") and arguments == str(words)
+    file, folder, arguments = ran.stdout.splitlines()
+    assert os.path.samefile(file, other / "leafpeek" / "__main__.py") and os.path.samefile(folder, other / below)
+    assert arguments == str(words)
+
+
+@pytest.fixture
+def whole_copy(tmp_path) -> Path:
+    """A copy of this tree's package and of the tool that learns items' pictures."""
+    copy = tmp_path / "whole copy"
+    shutil.copytree(PACKAGE, copy / "leafpeek", ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "tools").mkdir()
+    shutil.copy(TREE / "tools" / "learn_pictures.py", copy / "tools")
+    (copy / "leafpeek" / "tables" / "pictures.json").write_text('{"pictures": {}}', encoding="utf-8")  # not as the tool writes it
+    return copy
+
+
+def _learn(copy: Path, package_from: Path, folder: Path) -> subprocess.CompletedProcess:
+    """The copy's own tool, with no recording, started in `folder` with `leafpeek` imported from `package_from`."""
+    return subprocess.run([sys.executable, str(copy / "tools" / "learn_pictures.py")], cwd=folder, capture_output=True, text=True,
+                          encoding="utf-8", timeout=60, env={**os.environ, "PYTHONPATH": str(package_from)})
+
+
+def test_learn_pictures_refuses_with_another_copys_code_and_its_suggestion_works(whole_copy):
+    before = _contents(whole_copy / "leafpeek" / "tables")
+    ran = _learn(whole_copy, TREE, whole_copy.parent)  # a working folder in no copy: only the tool's own tree counts
+    assert ran.returncode == 1 and not ran.stdout, ran.stderr
+    assert ran.stderr.startswith("learn_pictures: ")
+    _check_message(ran.stderr, whole_copy, [str(whole_copy / "tools" / "learn_pictures.py")])
+    assert _contents(whole_copy / "leafpeek" / "tables") == before
+    suggested = _run_line(ran.stderr.splitlines()[-1].strip(), whole_copy.parent)
+    assert suggested.returncode == 0, suggested.stderr
+    assert _contents(whole_copy / "leafpeek" / "tables") != before  # it went on, and wrote the table its own way
+
+
+def test_learn_pictures_goes_on_with_its_own_copys_code(whole_copy):
+    ran = _learn(whole_copy, whole_copy, TREE)  # nor does it matter that the working folder is in another copy
+    assert ran.returncode == 0, ran.stderr
 
 
 COMMANDS = [

@@ -5,7 +5,8 @@ the folder the running program's own code is in. A Git worktree has no `.venv` o
 install of the main tree, so the `leafpeek` program started in a worktree is the main tree's and would change the main tree's
 files. What these commands write is made by their own code, so writing one copy's output into another would leave that copy's
 files out of step with its code. They refuse instead, and say how to run the other copy's own code (CONTRIBUTING.md, "Commands
-that rewrite LeafPeek's own files").
+that rewrite LeafPeek's own files"). `tools/learn_pictures.py` writes into the tree it is in itself, whichever copy's `leafpeek`
+it imports, so it asks about that tree.
 
 Loading this imports only the standard library and `leafpeek` itself: `leafpeek/cli.py` loads it before NumPy may be imported.
 """
@@ -26,15 +27,21 @@ def working_tree(start: Path) -> Path | None:
     return next((folder for folder in (start, *start.parents) if (folder / "leafpeek" / "__init__.py").is_file()), None)
 
 
-def refusal(words: Sequence[str]) -> str | None:
-    """Why a command that writes into the running program's own files must not go on, or None when it may: the working folder is
-    in the running program's own copy, or in none. `words` is what follows `python` in the command that was started, for example
-    ["-m", "leafpeek", "tables", "update"]; the message ends with the two lines that run it with the other copy's own code."""
+def refusal(words: Sequence[str], written: Path | None = None) -> str | None:
+    """Why a command that writes into LeafPeek's own files must not go on, or None when it may: the working folder is in the
+    running program's own copy, or in none. `written` is for a script that writes into a tree whatever the working folder is:
+    that tree, compared instead. `words` is what follows `python` in the command that was started, for example ["-m",
+    "leafpeek", "tables", "update"]; the message's last line runs it with the other copy's own code. It is run in the same
+    folder, with every word as it was typed, so that a path given from that folder still names the same place."""
     package = Path(leafpeek.__file__).parent
-    tree = working_tree(Path.cwd())
+    tree = written or working_tree(Path.cwd())
     if tree is None or os.path.samefile(tree / "leafpeek", package):
         return None
     from leafpeek.platform import command_line  # here, as it imports NumPy, which must wait for cli.limit_threads
 
-    return (f"nothing was changed: this program's files are in {package}, but the working folder is in the LeafPeek copy {tree}. "
-            f"To run that copy's own code, run:\n  cd {command_line([str(tree)])}\n  {command_line([sys.executable, *words])}")
+    # PYTHONPATH comes before the installed copy. -P keeps the working folder off the import path: in a copy's `leafpeek` folder,
+    # `platform` would be LeafPeek's and not the standard library's.
+    line = command_line([sys.executable, "-P", *words], PYTHONPATH=str(tree))
+    where = "it writes into" if written else "the working folder is in"
+    return (f"nothing was changed: this program's code is in {package}, but {where} the LeafPeek copy {tree}. "
+            f"To run that copy's own code, run this in the same folder:\n  {line}")
