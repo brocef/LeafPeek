@@ -487,5 +487,7 @@ def pytest_sessionfinish(session, exitstatus):
     found = FROM_WORKERS + found
     for line in found:
         print("\n" + line)
-    if found and session.exitstatus == 0:  # any other status already says the run failed, or why it stopped
+    # Any other status already says the run failed, or why it stopped. "No tests collected" (5) does not: tools/test.py takes it
+    # as passing when its other pass ran something.
+    if found and session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED):
         session.exitstatus = 1

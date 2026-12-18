@@ -384,6 +384,33 @@ def test_uses_it(late):
     assert target.is_dir()
 
 
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_a_late_refusal_fails_a_run_that_collected_no_test(pytester, monkeypatch, write_target, workers):
+    """Its status would be 5, which tools/test.py takes as passing when its other pass ran something."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", f"-n {workers} -k no_such_test")
+    result = _inner(pytester, monkeypatch, """
+import conftest, os, threading
+from pathlib import Path
+
+conftest.EXTRA.append(os.environ["GUARD_WRITE_TARGET"])  # protected for this inner run
+
+def write():
+    try:
+        open(Path(os.environ["GUARD_WRITE_TARGET"]) / "late.txt", "w").close()
+    except BaseException:
+        pass  # the thread ends quietly; the guard has noted the refusal
+
+threading.Thread(target=write).start()  # as the file is read, before any test
+
+def test_left_out():
+    pass
+""")
+    output = result.stdout.str()
+    assert "after their tests ended" in output and str(write_target / "late.txt") in output
+    assert result.ret == 1, output
+    assert list(write_target.iterdir()) == []
+
+
 def test_in_a_worker_a_thread_still_running_at_the_end_fails_the_run(pytester, monkeypatch, two_workers):
     result = _inner(pytester, monkeypatch, """
 import threading, conftest, pytest
