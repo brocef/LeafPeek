@@ -180,7 +180,7 @@ readers run on the same computer, or with `--network` on another computer on the
 |---|---|---|---|---|
 | Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
 | Chrome | Windows | Supported | Chrome 159, sharing the game's window. Read with Windows letters with `font_set: auto`, as the share page says the browser runs on Windows. What is read there is in "Read from Chrome on Windows" below. | [double-size request][b-double], [letters from the share][b-letters], [from a browser][b-gains] |
-| Chrome | Windows, read from a Mac on the home network (`--network`) | Untested | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. Waits for the owner's two-computer test. | [home network][cap-home] |
+| Chrome | Windows, read from a Mac on the home network (`--network`) | Supported | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. | [home network][cap-home], [the owner's two-computer test][b-home-qa] |
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
 | Firefox | Windows | Untested | Not tried. | |
@@ -270,6 +270,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
 [cap-share]: capabilities/tools/browser-share/tcw-capability.yaml
 [cap-home]: capabilities/tools/browser-share/home-network/tcw-capability.yaml
+[b-home-qa]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-17-opt-in-home-network-listening-for-browser-share-and-browser-app-so-the-game-can-be-played-and-shared-on-one/qa/round-1.md
 [cap-bar]: capabilities/reading/status-bar/tcw-capability.yaml
 [cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml
 [cap-shops]: capabilities/reading/shops/tcw-capability.yaml
