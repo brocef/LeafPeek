@@ -225,6 +225,35 @@ def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, tmp_path):
         host.stop()
 
 
+@pytest.mark.parametrize("damaged", [False, True], ids=["whole", "damaged"])
+def test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_folder(share, tmp_path, damaged):
+    from test_inventory import through_browser
+    from test_learning import inventory_with, made
+    from leafpeek.builtin import slots
+    from leafpeek.tables.seen import SeenItems
+
+    learned, seen = tmp_path / "items", SeenItems(tmp_path / "items")
+    seen.picture(slots.fingerprint(made(1)), made(1), "Odd Leaf")
+    seen.save()
+    if damaged:
+        (learned / "seen.json").write_text('{"names": {"Half', encoding="utf-8")
+    files = lambda: {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in learned.iterdir()}  # noqa: E731
+    before = files()
+    png = cv2.imencode(".png", through_browser(inventory_with(made(1))))[1].tobytes()
+    host = browser_app.host_for(tmp_path, tmp_path, share.address)
+    host.start()
+    try:
+        post(share, png)
+        until(lambda: "inventory" in host.engine.state.snapshot())
+        post(share, png)
+        (slot,) = [s for s in host.engine.state.snapshot()["inventory"].value.slots if not s.empty]
+        assert (slot.name, slot.covered) == ((None, False) if damaged else ("Odd Leaf", None))
+    finally:
+        host.stop()
+    assert files() == before
+    assert not list((tmp_path / "browser-app").rglob("*.png"))  # nothing is learned from a browser's picture
+
+
 def test_a_reader_follows_the_share_through_stops_and_restarts():
     clock = Clock()
     port = free_port()
@@ -889,3 +918,121 @@ def test_the_share_says_who_else_it_is_for(monkeypatch, started, capsys, network
     assert lines[1] == "Keep that page open. Readers: leafpeek browser-check --shared, leafpeek browser-app. Ctrl+C stops sharing."
     assert lines[2:] == ([] if line is None else [line.format(port=port)])
     assert "home network" not in "".join(lines[:2])
+
+
+# The system the browser runs on, as the share page tells it (work item 2026-12-18 on font_set auto for a browser's pictures).
+
+WINDOWS_CHROME, MAC_CHROME = "Google Chrome 159 on Win32", "Google Chrome 158 on MacIntel"
+
+
+@pytest.mark.parametrize("browser, system", [
+    (WINDOWS_CHROME, "windows"), (MAC_CHROME, "mac"), ("Google Chrome 159 on Linux x86_64", None), ("Safari 18 on iPhone", None),
+    ("", None), (None, None), (5, None), ("Google Chrome 159 o", None), ("Google Chrome 159 on ", None),
+    ("Mozilla/5.0 (made on a Mac) Firefox/140.0 on Win32", "windows"),  # a user agent with " on " of its own: the last is taken
+])
+def test_the_system_is_the_end_of_what_the_page_says_about_the_browser(browser, system):
+    """Criterion 1."""
+    assert browser_share.system_of(browser) == system
+
+
+def told_lines():
+    told = []
+    return told, lambda line: told.append(line) if "come from a browser" in line else None
+
+
+def test_the_reader_says_which_system_each_picture_comes_from(share):
+    """Criteria 2 and 5: set before the picture reaches `next()`, and told once per change of system."""
+    told, tell = told_lines()
+    frames = SharedInput(share.address, tell=tell)
+    assert frames.pictures_from is None
+    frames.open()
+    try:
+        for shade, browser, system in ((1, WINDOWS_CHROME, "windows"), (2, WINDOWS_CHROME, "windows"), (3, MAC_CHROME, "mac"),
+                                       (4, MAC_CHROME, "mac"), (5, None, None)):
+            share.put(picture(shade), {} if browser is None else {"browser": browser})
+            seen = within(frames)
+            assert int(seen.pixels[0, 0, 0]) == shade and frames.pictures_from == system
+    finally:
+        frames.close()
+    assert told == ["The shared pictures come from a browser on Windows (Google Chrome 159 on Win32).",
+                    "The shared pictures come from a browser on a Mac (Google Chrome 158 on MacIntel).",
+                    "The shared pictures come from a browser on a system LeafPeek does not know (not told)."]
+
+
+def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share, monkeypatch):
+    """Build instruction 3: Win32, a broken picture said to come from a Mac, then Win32 again."""
+    broken = b"\x89PNG\r\n\x1a\nnot a picture"
+    decoded = threading.Event()  # set once the reader has tried to unpack the broken picture
+
+    def decode_png(png):
+        try:
+            return browser_share.decode_png.__wrapped__(png)
+        finally:
+            if png == broken:
+                decoded.set()
+
+    decode_png.__wrapped__ = browser_share.decode_png
+    monkeypatch.setattr(browser_share, "decode_png", decode_png)
+    told, tell = told_lines()
+    frames = SharedInput(share.address, tell=tell)
+    frames.open()
+    try:
+        share.put(picture(1), {"browser": WINDOWS_CHROME})
+        assert int(within(frames).pixels[0, 0, 0]) == 1
+        share.put(broken, {"browser": MAC_CHROME})
+        assert decoded.wait(10)
+        assert frames.pictures_from == "windows"
+        share.put(picture(3), {"browser": WINDOWS_CHROME})
+        assert int(within(frames).pixels[0, 0, 0]) == 3
+    finally:
+        frames.close()
+    assert told == ["The shared pictures come from a browser on Windows (Google Chrome 159 on Win32)."]
+    assert frames.pictures_from == "windows"
+
+
+def gain_picture():
+    """A 1366 x 768 game picture with an EXP message drawn with the Windows letters, at double size as a browser shares it."""
+    from leafpeek import extend
+    from test_gain_messages import AREA, write
+
+    pixels = frame_with("level-41").pixels.copy()
+    x, y = 1366 - 6 - AREA.width, 768 - 24 + AREA.y
+    letters = extend._FONT_SET.set("windows")
+    try:
+        pixels[y:y + AREA.height, x:x + AREA.width] = write(pixels[y:y + AREA.height, x:x + AREA.width], 0, "You received EXP (+18)")
+    finally:
+        extend._FONT_SET.reset(letters)
+    return cv2.imencode(".png", np.repeat(np.repeat(pixels, 2, 0), 2, 1))[1].tobytes()
+
+
+@pytest.mark.parametrize("setting, letters, read", [("auto", "windows", True), ("crossover", "crossover", False)])
+def test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_leads_to(share, setting, letters, read):
+    """Criterion 3 and build instruction 2: a gain message only the Windows letters read, read through the engine."""
+    from leafpeek.engine.loop import Engine
+
+    frames = SharedInput(share.address)
+    engine = Engine(frames=frames, browser=True, font_set=setting, keep_last_picture=True)
+    frames.open()
+    try:
+        share.put(gain_picture(), {"browser": WINDOWS_CHROME})
+        engine.process(within(frames))
+    finally:
+        frames.close()
+    kept = engine._kept_picture()
+    assert (kept.font_set, kept.pictures_from) == (letters, "windows")
+    lines = [line for line in kept.readings["gain_lines"].value if line is not None]
+    assert [(line.kind, line.amount) for line in lines] == ([("exp", 18)] if read else [])
+
+
+def test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_on_auto(share, tmp_path):
+    """Criterion 4: `browser-app`'s host, with its settings as they start."""
+    host = browser_app.host_for(tmp_path, tmp_path, share.address)
+    host.start()
+    try:
+        share.put(gain_picture(), {"browser": WINDOWS_CHROME})
+        until(lambda: host.engine.font_set() == "windows" and host.engine.state.areas())
+        until(lambda: "gain_lines" in host.engine.state.snapshot())
+        lines = host.engine.state.snapshot()["gain_lines"].value
+        assert [(line.kind, line.amount) for line in lines if line is not None] == [("exp", 18)]
+    finally:
+        host.stop()

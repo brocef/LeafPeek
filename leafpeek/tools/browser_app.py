@@ -3,6 +3,7 @@
 It reads the pictures as a browser sends them (`Host(browser=True)`) and draws no overlay. It can be stopped and started again as
 often as needed while the game stays shared. Its plugins are the owner's (`<LeafPeek folder>/plugins` and the built-in ones), but everything
 they and the host write goes to `<data folder>/browser-app`, so the records of `leafpeek run` are never written from a browser's pictures.
+The items that `leafpeek run` learned (`<data folder>/items`) are read, to name them here too, and nothing there is ever changed.
 With `--network`, the share may be on another computer of the home network, and that computer (and any other named) may open the
 plugins' page too (docs/displays.md, "From another computer on the home network").
 """
@@ -39,9 +40,11 @@ def tell(line: str) -> None:
 
 def host_for(data_folder: Path, leafpeek_folder: Path, share: str, tell: Callable[[str], object] | None = None) -> Host:
     """The host of `browser-app`: reading the share's pictures as a browser's, writing only in `data_folder / "browser-app"` (its
-    settings too, as a server's player would), with the player's own plugins from the LeafPeek folder. `tell` is given why the
+    settings too, as a server's player would), with the player's own plugins from the LeafPeek folder. The items `leafpeek run` learned on this
+    computer (`data_folder / "items"`) are only read. `tell` is given why the
     share cannot be read (`SharedInput`)."""
-    return Host(SharedInput(share, tell=tell), data_folder / "browser-app", [leafpeek_folder / "plugins"], browser=True)
+    return Host(SharedInput(share, tell=tell), data_folder / "browser-app", [leafpeek_folder / "plugins"], browser=True,
+                learned=data_folder / "items")
 
 
 def _run(args: argparse.Namespace) -> int:

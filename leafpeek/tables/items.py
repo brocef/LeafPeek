@@ -10,11 +10,15 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from leafpeek.frames import pictures
 from leafpeek.tables import check_generation
+
+if TYPE_CHECKING:
+    from leafpeek.tables.seen import LearnedPictures  # it imports this table
 
 
 @dataclass(frozen=True)
@@ -261,13 +265,33 @@ def cooled(slot: np.ndarray, top: int) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
-def nearest(slot: np.ndarray) -> tuple[str, np.ndarray] | None:
+def shipped(fingerprint: str) -> bool:
+    """Whether this item's picture itself comes with LeafPeek (`item-pictures`), not only its fingerprint (`has_picture`)."""
+    return fingerprint in _kept()[0]
+
+
+def _off(pictures: np.ndarray, slot: np.ndarray) -> np.ndarray:
+    """How many pixels of the part compared are off in this slot, for each picture."""
+    part, mine = pictures[:, FINGERPRINT[0], FINGERPRINT[1]], slot[FINGERPRINT]
+    differs = np.maximum(part, mine) - np.minimum(part, mine) > OFF  # in bytes, which are never negative here: quicker than wider numbers
+    return (differs[..., 0] | differs[..., 1] | differs[..., 2]).sum(axis=(1, 2))
+
+
+def nearest(slot: np.ndarray, learned: LearnedPictures | None = None) -> tuple[str, np.ndarray] | None:
     """The fingerprint and picture of the kept item picture this slot is clearly nearest to, or None. For a browser's pictures only:
     two items whose pictures differ less than a browser's colours do (Fire Boar's Tooth and Wild Boar Tooth) are both left out, but an
-    item whose picture is not kept and is that near to a kept one would be taken for it (docs/items.md)."""
+    item whose picture is not kept and is that near to a kept one would be taken for it (docs/items.md). With `learned`, the pictures
+    learned in play on this computer are compared together with the shipped ones, so that one of either kind can leave a slot in doubt."""
     fingerprints, pictures = _kept()
-    if len(fingerprints) < 2:
+    off = _off(pictures, slot)
+    if learned is not None and learned.fingerprints:
+        off = np.concatenate([off, _off(learned.pictures, slot)])
+    if len(off) < 2:
         return None
-    off = (np.abs(pictures[:, FINGERPRINT[0], FINGERPRINT[1]].astype(np.int16) - slot[FINGERPRINT].astype(np.int16)).max(axis=-1) > OFF).sum(axis=(1, 2))
     first, second = np.argsort(off, kind="stable")[:2]
-    return (fingerprints[first], pictures[first]) if off[first] <= SAME and off[second] - off[first] >= GAP else None
+    if off[first] > SAME or off[second] - off[first] < GAP:
+        return None
+    if first < len(fingerprints):
+        return fingerprints[first], pictures[first]
+    assert learned is not None
+    return learned.fingerprints[first - len(fingerprints)], learned.pictures[first - len(fingerprints)]

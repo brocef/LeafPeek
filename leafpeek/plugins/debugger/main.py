@@ -105,6 +105,10 @@ def _mesos(value: Mapping[str, Any]) -> str:
     return "? mesos" if value["mesos"] is None else f"{value['mesos']:,} mesos"
 
 
+# What is said of a slot without a name, by its `covered`: whether the pointer's hand is over it, or neither can be told
+UNNAMED = {True: "covered", False: "unknown", None: "unknown or covered"}
+
+
 def _slot_read(slot: Mapping[str, Any]) -> bool:
     return bool(slot["empty"] or slot["name"])
 
@@ -121,7 +125,7 @@ def inventory(area: Area, value: Mapping[str, Any], kept: list[covered.Kept] | N
         elif not slot["empty"]:
             colour = GREEN if slot["name"] else RED
             yield from _outline(area, slot["place"], colour, number)
-            yield Row(f"{number:3}. {_item(slot) if slot['name'] else 'unknown or covered'}", colour=colour)
+            yield Row(f"{number:3}. {_item(slot) if slot['name'] else UNNAMED[slot.get('covered')]}", colour=colour)
 
 
 def shop(area: Area, value: Mapping[str, Any], kept_stock: list[covered.Kept] | None = None, kept_own: list[covered.Kept] | None = None,

@@ -59,7 +59,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -71,7 +72,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -83,7 +85,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -95,7 +98,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -107,7 +111,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -119,7 +124,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -131,7 +137,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -143,7 +150,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -155,7 +163,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -167,7 +176,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -179,7 +189,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -191,7 +202,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -203,7 +215,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -215,7 +228,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -227,7 +241,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -239,7 +254,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -251,7 +267,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -263,7 +280,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -275,7 +293,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -287,7 +306,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -299,7 +319,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -311,7 +332,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -323,7 +345,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -335,7 +358,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -347,7 +371,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -359,7 +384,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -371,7 +397,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -383,7 +410,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -395,7 +423,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      },
      {
       "name": null,
@@ -407,7 +436,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": true
      }
     ]
    },
@@ -445,7 +475,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -457,7 +488,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -469,7 +501,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -481,7 +514,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -493,7 +527,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -505,7 +540,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -517,7 +553,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -529,7 +566,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -541,7 +579,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -553,7 +592,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -565,7 +605,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -577,7 +618,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -589,7 +631,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -601,7 +644,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -613,7 +657,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -625,7 +670,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -637,7 +683,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -649,7 +696,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -661,7 +709,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -673,7 +722,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -685,7 +735,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -697,7 +748,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -709,7 +761,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -721,7 +774,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -733,7 +787,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -745,7 +800,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -757,7 +813,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": "Return Scroll to My Home",
@@ -769,7 +826,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -781,7 +839,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      },
      {
       "name": null,
@@ -793,7 +852,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      }
     ]
    },
@@ -836,7 +896,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -848,7 +909,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -860,7 +922,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -872,7 +935,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -884,7 +948,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -896,7 +961,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -908,7 +974,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -920,7 +987,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -932,7 +1000,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -944,7 +1013,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -956,7 +1026,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -968,7 +1039,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -980,7 +1052,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -992,7 +1065,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -1004,7 +1078,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -1016,7 +1091,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -1028,7 +1104,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1040,7 +1117,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -1052,7 +1130,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -1064,7 +1143,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -1076,7 +1156,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -1088,7 +1169,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -1100,7 +1182,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -1112,7 +1195,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -1124,7 +1208,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -1136,7 +1221,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -1148,7 +1234,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -1160,7 +1247,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1172,7 +1260,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": null,
@@ -1184,7 +1273,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      }
     ]
    },
@@ -1224,7 +1314,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -1236,7 +1327,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -1248,7 +1340,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -1260,7 +1353,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -1272,7 +1366,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -1284,7 +1379,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -1296,7 +1392,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -1308,7 +1405,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -1320,7 +1418,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -1332,7 +1431,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1344,7 +1444,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1356,7 +1457,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -1368,7 +1470,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -1380,7 +1483,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -1392,7 +1496,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -1404,7 +1509,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -1416,7 +1522,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1428,7 +1535,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -1440,7 +1548,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -1452,7 +1561,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -1464,7 +1574,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -1476,7 +1587,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -1488,7 +1600,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -1500,7 +1613,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -1512,7 +1626,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -1524,7 +1639,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -1536,7 +1652,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -1548,7 +1665,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1560,7 +1678,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": null,
@@ -1572,7 +1691,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": true
      }
     ]
    },
@@ -1612,7 +1732,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -1624,7 +1745,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -1636,7 +1758,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -1648,7 +1771,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -1660,7 +1784,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -1672,7 +1797,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -1684,7 +1810,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -1696,7 +1823,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -1708,7 +1836,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -1720,7 +1849,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1732,7 +1862,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1744,7 +1875,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -1756,7 +1888,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -1768,7 +1901,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -1780,7 +1914,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -1792,7 +1927,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -1804,7 +1940,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1816,7 +1953,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1828,7 +1966,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -1840,7 +1979,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -1852,7 +1992,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -1864,7 +2005,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -1876,7 +2018,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1888,7 +2031,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": null,
@@ -1900,7 +2044,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -1912,7 +2057,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -1924,7 +2070,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -1936,7 +2083,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1948,7 +2096,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -1960,7 +2109,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      }
     ]
    },
@@ -2007,7 +2157,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -2019,7 +2170,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -2031,7 +2183,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -2043,7 +2196,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -2055,7 +2209,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -2067,7 +2222,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -2079,7 +2235,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -2091,7 +2248,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -2103,7 +2261,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -2115,7 +2274,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2127,7 +2287,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2139,7 +2300,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -2151,7 +2313,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -2163,7 +2326,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -2175,7 +2339,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -2187,7 +2352,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -2199,7 +2365,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2211,7 +2378,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": null,
@@ -2223,7 +2391,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -2235,7 +2404,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -2247,7 +2417,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -2259,7 +2430,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -2271,7 +2443,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2283,7 +2456,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2295,7 +2469,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -2307,7 +2482,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -2319,7 +2495,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -2331,7 +2508,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2343,7 +2521,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2355,7 +2534,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      }
     ]
    },
@@ -2404,7 +2584,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -2416,7 +2597,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -2428,7 +2610,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -2440,7 +2623,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -2452,7 +2636,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -2464,7 +2649,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -2476,7 +2662,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -2488,7 +2675,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -2500,7 +2688,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -2512,7 +2701,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2524,7 +2714,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2536,7 +2727,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -2548,7 +2740,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -2560,7 +2753,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -2572,7 +2766,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -2584,7 +2779,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -2596,7 +2792,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2608,7 +2805,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -2620,7 +2818,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2632,7 +2831,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": true
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -2644,7 +2844,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -2656,7 +2857,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -2668,7 +2870,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -2680,7 +2883,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2692,7 +2896,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -2704,7 +2909,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -2716,7 +2922,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -2728,7 +2935,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2740,7 +2948,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      },
      {
       "name": null,
@@ -2752,7 +2961,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      }
     ]
    },
@@ -2799,7 +3009,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -2811,7 +3022,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -2823,7 +3035,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -2835,7 +3048,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -2847,7 +3061,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -2859,7 +3074,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -2871,7 +3087,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -2883,7 +3100,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -2895,7 +3113,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -2907,7 +3126,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2919,7 +3139,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -2931,7 +3152,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -2943,7 +3165,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -2955,7 +3178,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -2967,7 +3191,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -2979,7 +3204,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -2991,7 +3217,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3003,7 +3230,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -3015,7 +3243,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -3027,7 +3256,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -3039,7 +3269,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -3051,7 +3282,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -3063,7 +3295,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -3075,7 +3308,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -3087,7 +3321,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -3099,7 +3334,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -3111,7 +3347,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -3123,7 +3360,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3135,7 +3373,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      },
      {
       "name": null,
@@ -3147,7 +3386,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      }
     ]
    },
@@ -3187,7 +3427,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -3199,7 +3440,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -3211,7 +3453,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -3223,7 +3466,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -3235,7 +3479,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -3247,7 +3492,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -3259,7 +3505,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -3271,7 +3518,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -3283,7 +3531,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -3295,7 +3544,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3307,7 +3557,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3319,7 +3570,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -3331,7 +3583,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -3343,7 +3596,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -3355,7 +3609,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -3367,7 +3622,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -3379,7 +3635,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3391,7 +3648,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -3403,7 +3661,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -3415,7 +3674,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -3427,7 +3687,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -3439,7 +3700,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -3451,7 +3713,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -3463,7 +3726,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -3475,7 +3739,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -3487,7 +3752,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -3499,7 +3765,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -3511,7 +3778,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3523,7 +3791,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      },
      {
       "name": null,
@@ -3535,7 +3804,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      }
     ]
    },
@@ -3575,7 +3845,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Red Potion",
@@ -3587,7 +3858,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -3599,7 +3871,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Orange Potion",
@@ -3611,7 +3884,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "White Potion",
@@ -3623,7 +3897,8 @@
        44,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -3635,7 +3910,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Blue Potion",
@@ -3647,7 +3923,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Warrior Potion",
@@ -3659,7 +3936,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Magic Potion",
@@ -3671,7 +3949,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Dexterity Potion",
@@ -3683,7 +3962,8 @@
        78,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3695,7 +3975,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3707,7 +3988,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -3719,7 +4001,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Meat",
@@ -3731,7 +4014,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -3743,7 +4027,8 @@
        112,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Lemon",
@@ -3755,7 +4040,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pumpkin Pie",
@@ -3767,7 +4053,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3779,7 +4066,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Pure Water",
@@ -3791,7 +4079,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll - Nearest Town",
@@ -3803,7 +4092,8 @@
        146,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Lith Harbor",
@@ -3815,7 +4105,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Ellinia",
@@ -3827,7 +4118,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Perion",
@@ -3839,7 +4131,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Henesys",
@@ -3851,7 +4144,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Kerning City",
@@ -3863,7 +4157,8 @@
        180,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Sleepywood",
@@ -3875,7 +4170,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to Forgotten Hollow",
@@ -3887,7 +4183,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": "Return Scroll to My Home",
@@ -3899,7 +4196,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": null
      },
      {
       "name": null,
@@ -3911,7 +4209,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      },
      {
       "name": null,
@@ -3923,7 +4222,8 @@
        214,
        32,
        32
-      ]
+      ],
+      "covered": false
      }
     ]
    },

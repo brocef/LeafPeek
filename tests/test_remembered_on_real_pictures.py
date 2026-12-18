@@ -10,7 +10,8 @@ of the 14 shop pictures too). The expected results are those of the Windows sess
 that rows 1, 2, 4 and 6 of t5 to t9 and the shortened scroll rows of 184020, 184227, 184236 and 184311, unread then, are now
 read by their tier's picture (the scroll-icon item, 2026-12-14), so t8 and t9 keep rows 2 and 4 from t5 to t7 as well;
 and row 6 of 184541 and 184550 (Iron Truncheon), unread then only because the item table lacked the name, is read since the
-tables were brought up to OSMS's files of 2026-12-09 (2026-12-14)."""
+tables were brought up to OSMS's files of 2026-12-09 (2026-12-14). Each inventory slot's `covered` was added on 2026-12-18, when
+slots got that field; every slot that says it is in plain view was checked by eye."""
 
 from __future__ import annotations
 

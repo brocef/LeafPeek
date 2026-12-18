@@ -179,7 +179,7 @@ readers run on the same computer, or with `--network` on another computer on the
 | Browser | Host system | Mark | Note | Evidence |
 |---|---|---|---|---|
 | Chrome | Mac | Supported | Chrome 158, sharing the game's window. | [browser findings][browser-findings], [test_browser_recordings.py][t-browser] |
-| Chrome | Windows | Untested | Read with the Mac's letters unless the `font_set` setting says `windows`. | [double-size request][b-double], [pushed frames][cap-push] |
+| Chrome | Windows | Untested | With `font_set: auto`, read with Windows letters, as the share page says the browser runs on Windows. | [double-size request][b-double], [letters from the share][b-letters] |
 | Chrome | Windows, read from a Mac on the home network (`--network`) | Untested | The share on Windows, `browser-app` on the Mac, and the plugins' page opened from Windows. Waits for the owner's two-computer test. | [home network][cap-home] |
 | Edge | Mac or Windows | Untested | Not tried on either. | |
 | Firefox | Mac | Untested | One capture of a whole screen was inconclusive. | [browser findings][browser-findings] |
@@ -194,7 +194,7 @@ more). **1× interface**: the interface at its normal size.
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Status bar | Supported | Supported | At 1×, name and job are reported covered. | [status bar][cap-bar], [name and job][b-namejob] |
-| Inventory | Not supported | Supported | | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [normal size][b-normal-shops] |
+| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [normal size][b-normal-shops] |
 | NPC shops | Not supported | Supported | | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
@@ -213,7 +213,7 @@ Untested from Chrome on Windows.
 
 | Feature | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| Learning items' pictures | Not supported | Not supported | | [learned items][cap-learned] |
+| Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
 | Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Not supported | It needs player shops. | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
@@ -251,6 +251,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [platform]: ../leafpeek/platform/__init__.py
 [contract]: ../tests/platform_contract/test_contract.py
 [t-browser]: ../tests/test_browser_recordings.py
+[t-inventory]: ../tests/test_inventory.py
 [t-replay]: ../tests/test_replay.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
@@ -288,4 +289,5 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size
 [b-gains]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-gain-messages-from-a-browser-s-pictures-most-exp-and-meso-lines-and-every-item-line-go-unread-so-the
 [b-rate]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-the-browser-share-sends-pictures-often-enough-that-a-gain-message-is-not-missed-between-two-of-them
+[b-letters]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-with-font-set-auto-pictures-shared-from-a-browser-on-windows-are-read-with-windows-letters-as-the-share
 [b-map]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing
