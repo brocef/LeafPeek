@@ -38,6 +38,6 @@ autonomous run).
 - `leafpeek/builtin/status_bar.py`: `LevelAndExp.complete`, `_resolve_by_level` and `resolve`.
 - `2026-12-18-a-picture-sent-again-by-the-browser-share-never-confirms-a-held-value-so-one-misread-is-not-accepted-as-two`: makes the
   case need two real misreads.
-- `docs/design.md`, section 7.2, and open question 12 in section 16: a level misread too high twice has the same effect.
+- `docs/design.md`, section 7.2, and open question 12 in section 18: a level misread too high twice has the same effect.
 
 No blockers found. Better done after the EXP-without-a-level item merges, since both change the same rules.
