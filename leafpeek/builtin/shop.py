@@ -170,7 +170,8 @@ def _named(shown: str, among: frozenset[str] | None, picture: np.ndarray) -> tup
     one name it can be: of the chosen tab's category on the player's side, else of any category, an equipment scroll's tier then
     told by its picture (`picture`, the row's `slot`). Otherwise the shown text and None, as for a name not in the tables."""
     if not shown.endswith("..."):
-        return shown, items.named(shown, among)
+        item = items.named(shown, among)
+        return item.name if item else shown, item  # the table's spelling, which can have a curly apostrophe
     if among is not None and len(among) == 1 and (item := items.identify(shown, next(iter(among)))) is not None:
         return item.name, item
     found = items.shown_anywhere(shown, slots.fingerprint(picture[TIER_CUT]))

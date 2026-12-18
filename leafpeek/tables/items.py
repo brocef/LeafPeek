@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from leafpeek.frames import pictures
-from leafpeek.tables import check_generation
+from leafpeek.tables import check_generation, straight
 
 if TYPE_CHECKING:
     from leafpeek.tables.seen import LearnedPictures  # it imports this table
@@ -53,6 +53,8 @@ def gender(item_id: int) -> str | None:
 
 @dataclass(frozen=True)
 class _Index:
+    """Every name here is in the form readings have, with straight apostrophes (`leafpeek.tables.straight`); an `Item`'s own name is
+    the table's."""
     by_key: dict[tuple[str, str], Item]
     by_name: dict[str, tuple[Item, ...]]
     by_id: dict[int, Item]
@@ -68,6 +70,7 @@ def _index() -> _Index:
     by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found)) for key, found in groups.items()}
     by_name: dict[str, tuple[Item, ...]] = {}
     names: dict[str, list[str]] = {}
+    by_key = {(straight(name), category): item for (name, category), item in by_key.items()}
     for (name, category), item in by_key.items():
         by_name[name] = (*by_name.get(name, ()), item)
         names.setdefault(category, []).append(name)
@@ -96,17 +99,18 @@ def by_id(item_id: int) -> Item | None:
 def named(name: str, among: Collection[str] | None = None) -> Item | None:
     """The item with this full name, in one of the categories `among` (any, when None), or None when there is none or it
     is in several of them."""
-    found = [item for item in _index().by_name.get(name, ()) if among is None or item.category in among]
+    found = [item for item in _index().by_name.get(straight(name), ()) if among is None or item.category in among]
     return found[0] if len(found) == 1 else None
 
 
 def names(category: str) -> tuple[str, ...]:
-    """Every name of the category, sorted."""
-    return _index().names.get(category, ())
+    """Every name of the category as the table writes it, sorted as readings have them (with straight apostrophes)."""
+    index = _index()
+    return tuple(index.by_key[name, category].name for name in index.names.get(category, ()))
 
 
 def _beginning(prefix: str, category: str, most: int) -> list[str]:
-    """Up to `most` names of the category that begin with `prefix`."""
+    """Up to `most` names of the category that begin with `prefix`, both with straight apostrophes."""
     names = _index().names.get(category, ())
     found = []
     for name in names[bisect_left(names, prefix):]:
@@ -119,6 +123,7 @@ def _beginning(prefix: str, category: str, most: int) -> list[str]:
 def identify(shown: str, category: str) -> Item | None:
     """The item a message names, whole or shortened ("Horny Mushroo..."), or None when it is not in the tables or could be
     several names."""
+    shown = straight(shown)
     if item := _index().by_key.get((shown, category)):
         return item
     if shown.endswith("...") and len(found := _beginning(shown[:-3], category, 2)) == 1:
@@ -131,8 +136,9 @@ def shown_anywhere(shown: str, icon: str | None = None) -> tuple[str, Item | Non
     item when only one item has that name; None when no item has it, or a shortened one could be several names. `icon`, the
     fingerprint of the row's picture (`leafpeek.builtin.slots.fingerprint`), settles a shortened name that could be several
     equipment scrolls of one kind: the one whose tier the icon shows (`tier_icons`), when exactly one has it."""
+    shown = straight(shown)
     if found := _index().by_name.get(shown):
-        return shown, found[0] if len(found) == 1 else None
+        return found[0].name, found[0] if len(found) == 1 else None
     if not shown.endswith("..."):
         return None
     names = {name for category in _index().names for name in _beginning(shown[:-3], category, 2)}
@@ -141,9 +147,8 @@ def shown_anywhere(shown: str, icon: str | None = None) -> tuple[str, Item | Non
         if name is None:
             return None
         names = {name}
-    name = names.pop()
-    found = _index().by_name[name]
-    return name, found[0] if len(found) == 1 else None
+    found = _index().by_name[names.pop()]
+    return found[0].name, found[0] if len(found) == 1 else None
 
 
 TIERS = ("Lesser", "Intermediate", "Greater", "Chaos")  # the four tiers of every equipment scroll ("<kind> Scroll: <tier>")
@@ -171,7 +176,7 @@ def _by_tier(prefix: str, icon: str) -> str | None:
 
 def known(shown: str, category: str | None = None) -> bool:
     """Whether the tables have this name, whole or shortened, in the category (any, when None), even if it could be several items."""
-    categories = _index().names if category is None else (category,)
+    shown, categories = straight(shown), _index().names if category is None else (category,)
     if any((shown, c) in _index().by_key for c in categories):
         return True
     return shown.endswith("...") and any(_beginning(shown[:-3], c, 1) for c in categories)

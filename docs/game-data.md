@@ -13,7 +13,9 @@ name every item and map the game shows, not only those someone happened to see (
 `leafpeek items` shows where the tables come from and how many records they hold; `leafpeek items --find <text>` looks
 items and maps up by name. Programs use `leafpeek.tables.items` (`named`, `identify`, `by_id`) and
 `leafpeek.tables.maps` (`by_id`, `titled`), and `leafpeek.tables.equipment` (`of`, `scrolls_for`, `kind_of_type`). The
-minimap's reader gives a map only when `titled` has its title. The three tables carry one generation id, and are used only
+minimap's reader gives a map only when `titled` has its title. Two maps and five items are written with a curly
+apostrophe ("Zelya’s Home"); names are looked up with it and the straight one taken as the same
+(`leafpeek.tables.straight`), and the table's spelling is given back. The three tables carry one generation id, and are used only
 when all three have the same one (below).
 
 ## Source and credit

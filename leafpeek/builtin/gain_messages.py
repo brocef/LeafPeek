@@ -16,7 +16,7 @@ import numpy as np
 from leafpeek.builtin.status_bar import MATCH, NEAR, _find, brightness, expected_place, find_above_black_bar
 from leafpeek.engine.glyphs import SPACE, Font, Glyph, per_set
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
-from leafpeek.tables import items
+from leafpeek.tables import items, straight
 
 LINES, PITCH, ROWS, WIDTH = 6, 14, 11, 300
 COLOURS = (np.array([32.0, 255.0, 255.0]), np.array([255.0, 255.0, 255.0]))  # yellow and white, as blue, green, red
@@ -244,8 +244,9 @@ class _Drawing:
 
 
 def _drawing(text: str) -> _Drawing | None:
-    """The text drawn as the letters can, a capital I as an l; None when they cannot draw it."""
-    letters = text.replace("I", "l")
+    """The text drawn as the letters can, a capital I as an l and a curly apostrophe as a straight one; None when they cannot
+    draw it."""
+    letters = straight(text).replace("I", "l")
     if not font().can_draw(letters):
         return None
     advance = font().advance(letters)

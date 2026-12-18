@@ -21,7 +21,7 @@ from leafpeek.engine.find import Finder, _packed
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
-from leafpeek.tables import equipment as equipment_table, items
+from leafpeek.tables import equipment as equipment_table, items, straight
 
 # Colours as blue, green, red.
 DOT, WHITE, ORANGE, CREAM = (255, 204, 85), (255, 255, 255), (0, 170, 255), (206, 239, 255)
@@ -311,7 +311,7 @@ UNLABELLED = ("Remaining Enhancements", "Knockback Chance")  # neither the line 
 
 def item_ids(name: str, gender: str | None) -> tuple[int, ...]:
     """The IDs of every item of this name whose gender is the one the description shows ("F", "M" or none)."""
-    return tuple(sorted(i for item in items._index().by_name.get(name, ()) for i in item.ids if items.gender(i) == gender))
+    return tuple(sorted(i for item in items._index().by_name.get(straight(name), ()) for i in item.ids if items.gender(i) == gender))
 
 
 def value_labels(name: str | None, gender: str | None, lines: list[ValueLine]) -> list[tuple[tuple[str, ...], bool, str]]:
@@ -528,6 +528,8 @@ class DescriptionReader(Reader):
             item_id = (item.of_gender(name[2]) if name[2] else item.id) if item else None
             # The area is cut at the picture's edge (`AreaSpec(cut=True)`), so near it the area's edge is the picture's
             at_edge = _box_touches_edge(area, x, y, after=place[0] + place[2])
+            if item is not None:
+                name[0] = item.name  # the table's spelling, which can have a curly apostrophe
             found.append(Description(*name, item_id, equipment, place, at_edge))
         return {"descriptions": Reading.of(tuple(found))}
 
@@ -667,7 +669,7 @@ def shown_forms(name: str) -> list[str]:
     the name differ. A Cash Shop item whose own name ends in "(M)" or "(F)" shows only its name."""
     if _own_name(name):
         return [name]
-    genders = {items.gender(i) for item in items._index().by_name.get(name, ()) for i in item.ids}
+    genders = {items.gender(i) for item in items._index().by_name.get(straight(name), ()) for i in item.ids}
     return [name] * (not genders or None in genders) + [f"{name} ({g})" for g in ("M", "F") if g in genders]
 
 
