@@ -24,7 +24,7 @@ changes code is 2dd32104. No earlier round was rejected.
   they and the test that unknown keys are allowed guard behaviour that was there before, and were not seen failing.
 - Step 1 passes on a right generator, so it was tried in scratch copies, with the command run after each swap. Swapping the
   overlay and web columns failed the three type rows only. Swapping canopy and vellum in the mark failed the mark test only.
-  The other four rows were not seen failing.
+  Swapping two values in each of the strengths, tones, corners and sizes tables failed the other four rows.
 - The test of the two checks' order failed in a scratch copy with the checks swapped.
 
 ## Results
