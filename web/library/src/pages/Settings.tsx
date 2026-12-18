@@ -2,9 +2,9 @@
 // Settings: the owners (LeafPeek, then each plugin by title) and the form for the one chosen, built from its declarations and
 // its values (the parent spec's "Settings on the page"). A switch and a list send when changed; a field sends on Enter or when
 // it is left, only when its text differs from the value shown and the page's own check takes it. The field then says
-// "Saving…" until the view holds the sent value, then "Saved", or "Not saved; see the notices." when the view also says that the
-// host could not write it (the view's `unsaved`). It says the host's reason when the host refuses, and "Not saved…" too when the
-// host took it and no view holds it 5 seconds later.
+// "Saving…" until the view holds the sent value. From then on it follows the view: "Saved", or "Not saved; see the notices." while
+// the view says that the host could not write the value (the view's `unsaved`). It says the host's reason when the host refuses, and
+// "Not saved…" too when the host took it and no view holds it 5 seconds later; these two stay until the field changes.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Json } from "../read/basics.js";
 import type { Declaration, ReadView, ViewPlugin } from "../read/view.js";
@@ -36,13 +36,17 @@ function shownText(value: Json): string {
   return typeof value === "number" ? String(value) : "";
 }
 
-/** Sending one value and following it until the view holds it. `unsaved`: the host could not write the value the view holds. */
+/** A field's status once a view has held the sent value: the words come from the newest view each time the field is drawn. */
+const HELD = Symbol("held");
+
+/** Sending one value and following it until the view holds it, and from then on whether the value the view holds is in the file.
+ * `unsaved`: the host could not write the value the view holds. */
 function useSending(current: Json, unsaved: boolean, send: Sender | null) {
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | typeof HELD | null>(null);
   const pending = useRef<{ value: Json; taken: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef({ current, unsaved });
-  latest.current = { current, unsaved };
+  const latest = useRef(current);
+  latest.current = current;
   const stop = () => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -53,9 +57,9 @@ function useSending(current: Json, unsaved: boolean, send: Sender | null) {
     if (sent && sent.taken && Object.is(sent.value, current)) {
       pending.current = null;
       stop();
-      setStatus(unsaved ? NOT_SAVED : SAVED);
+      setStatus(HELD);
     }
-  }, [current, unsaved]);
+  }, [current]);
 
   const sendValue = async (message: Record<string, unknown>, value: Json) => {
     if (!send) return;
@@ -70,9 +74,9 @@ function useSending(current: Json, unsaved: boolean, send: Sender | null) {
       return;
     }
     pending.current = { value, taken: true };
-    if (Object.is(value, latest.current.current)) {
+    if (Object.is(value, latest.current)) {
       pending.current = null;
-      setStatus(latest.current.unsaved ? NOT_SAVED : SAVED);
+      setStatus(HELD);
       return;
     }
     timer.current = setTimeout(() => {
@@ -88,7 +92,15 @@ function useSending(current: Json, unsaved: boolean, send: Sender | null) {
     pending.current = null;
     setStatus(null);
   };
-  return { status, setStatus, sendValue, clear };
+  const held = status === HELD;
+  return { status: held ? (unsaved ? NOT_SAVED : SAVED) : status, held, setStatus, sendValue, clear };
+}
+
+/** Whether a text field's text stands for this value: "1.50" does for 1.5. */
+function standsFor(setting: Declaration, text: string, value: Json): boolean {
+  if (text === shownText(value)) return true;
+  const found = check(setting, text);
+  return "value" in found && Object.is(found.value, value);
 }
 
 function Field({ owner, setting, value, unsaved, send }: {
@@ -97,7 +109,7 @@ function Field({ owner, setting, value, unsaved, send }: {
   const label = labelOf(setting.name);
   const id = useId();
   const described = `${id}-about`;
-  const { status, setStatus, sendValue, clear } = useSending(value, unsaved, send);
+  const { status, held, setStatus, sendValue, clear } = useSending(value, unsaved, send);
   const message = (next: Json) => ({ type: "setting", owner, name: setting.name, value: next });
   const [text, setText] = useState(() => shownText(value));
   const changed = useRef(false); // holds text not yet sent
@@ -133,6 +145,7 @@ function Field({ owner, setting, value, unsaved, send }: {
   };
 
   let control;
+  let outdated = false; // a text field with focus keeps its text when the value changes elsewhere: "Saved" is not about that text
   if (setting.type === "boolean") {
     control = <Switch label={label} quiet on={value === true} change={send ? (on) => { clear(); void sendValue(message(on), on); } : null} />;
   } else if (setting.choices !== null) {
@@ -145,6 +158,7 @@ function Field({ owner, setting, value, unsaved, send }: {
     );
   } else {
     const numeric = setting.type === "integer" || setting.type === "number";
+    outdated = held && !standsFor(setting, text, value);
     control = (
       <input ref={input} id={id} className={`lp-field${numeric ? " lp-field-number" : ""}`} type="text"
         inputMode={numeric ? (setting.type === "integer" ? "numeric" : "decimal") : undefined} value={text} disabled={!send}
@@ -160,7 +174,7 @@ function Field({ owner, setting, value, unsaved, send }: {
         {setting.description}{setting.restart && <> <span className="lp-restart">{RESTART}</span></>}
       </span>
       <span className="lp-setting-control">{control}</span>
-      <span className="lp-setting-status" role="status">{status}</span>
+      <span className="lp-setting-status" role="status">{outdated ? null : status}</span>
     </div>
   );
 }

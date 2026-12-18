@@ -202,6 +202,64 @@ describe("a value the host took but could not write", () => {
     connection.set(unsaved(settingsView({}, { rows_shown: 13 }), { settings: ["scale", "rows_shown"] }));
     expect(status("Rows shown")).toBe("Not saved; see the notices.");
   });
+
+  it("says Saved once a later write of the same file worked", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+    await enter("Capture delay", "5");
+    connection.set(unsaved(settingsView({ text_size: 1.5, capture_delay: 5 }), {}));
+    expect(status("Capture delay")).toBe("Saved");
+    expect(status("Text size")).toBe("Saved");
+  });
+
+  it("says Not saved once a later view names a value that was saved", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), {}));
+    expect(status("Text size")).toBe("Saved");
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: ["text_size"] }));
+    expect(status("Text size")).toBe("Not saved; see the notices.");
+  });
+
+  it("goes on saying whether the value shown is in the file when that value is changed elsewhere", async () => {
+    const connection = settings();
+    await enter("Text size", "1.5");
+    const field = within(form()).getByLabelText("Text size") as HTMLInputElement;
+    act(() => field.blur());
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), {}));
+    connection.set(unsaved(settingsView({ text_size: 1.2 }), {}));
+    expect([field.value, status("Text size")]).toEqual(["1.2", "Saved"]);
+    connection.set(unsaved(settingsView({ text_size: 1.3 }), { core: ["text_size"] }));
+    expect([field.value, status("Text size")]).toEqual(["1.3", "Not saved; see the notices."]);
+  });
+
+  it("says nothing beside a text that is no longer the value, and speaks again once the field shows the value", async () => {
+    const connection = settings();
+    await enter("Text size", "1.50"); // the field keeps the focus, so it goes on showing what was typed
+    const field = within(form()).getByLabelText("Text size") as HTMLInputElement;
+    connection.set(unsaved(settingsView({ text_size: 1.5 }), {}));
+    expect([field.value, status("Text size")]).toEqual(["1.50", "Saved"]);
+    connection.set(unsaved(settingsView({ text_size: 1.2 }), {}));
+    expect([field.value, status("Text size")]).toEqual(["1.50", ""]);
+    act(() => field.blur());
+    expect([field.value, status("Text size")]).toEqual(["1.2", "Saved"]);
+  });
+
+  it("leaves a refusal, the page's own check and Saving… as they are, whatever a view names", async () => {
+    const connection = settings();
+    connection.answer = () => ({ taken: false, reason: "refused" });
+    await enter("Data folder", "/somewhere");
+    await enter("Capture delay", "99");
+    connection.answer = () => new Promise(() => undefined);
+    await enter("Text size", "1.5");
+    for (const names of [["data_folder", "capture_delay", "text_size"], []]) {
+      connection.set(unsaved(settingsView({ text_size: 1.5 }), { core: names }));
+      expect([status("Data folder"), status("Capture delay"), status("Text size")])
+        .toEqual(["refused", "Must be a whole number from 0 to 30", "Saving…"]);
+    }
+  });
 });
 
 describe("a plugin's form", () => {
