@@ -118,37 +118,49 @@ def test_the_command_it_suggests_runs_the_other_copys_code_on_what_was_typed(wor
     assert arguments == str(words)
 
 
+# The scripts in tools/ that write into the tree they are in, each with words that make it read no recording.
+SCRIPTS = {"learn_pictures": [], "cut_pointer_hand": ["--jobs", "1", "--out=../some pictures"]}
+
+
 @pytest.fixture
 def whole_copy(tmp_path) -> Path:
-    """A copy of this tree's package and of the tool that learns items' pictures."""
+    """A copy of this tree's package and of the scripts in SCRIPTS, and a data folder with no recording in it."""
     copy = tmp_path / "whole copy"
     shutil.copytree(PACKAGE, copy / "leafpeek", ignore=shutil.ignore_patterns("__pycache__"))
     (copy / "tools").mkdir()
-    shutil.copy(TREE / "tools" / "learn_pictures.py", copy / "tools")
+    for name in SCRIPTS:
+        shutil.copy(TREE / "tools" / f"{name}.py", copy / "tools")
+    (tmp_path / "data" / "recordings").mkdir(parents=True)
     (copy / "leafpeek" / "tables" / "pictures.json").write_text('{"pictures": {}}', encoding="utf-8")  # not as the tool writes it
     return copy
 
 
-def _learn(copy: Path, package_from: Path, folder: Path) -> subprocess.CompletedProcess:
-    """The copy's own tool, with no recording, started in `folder` with `leafpeek` imported from `package_from`."""
-    return subprocess.run([sys.executable, str(copy / "tools" / "learn_pictures.py")], cwd=folder, capture_output=True, text=True,
-                          encoding="utf-8", timeout=60, env={**os.environ, "PYTHONPATH": str(package_from)})
+def _start(name: str, copy: Path, package_from: Path, folder: Path) -> subprocess.CompletedProcess:
+    """The copy's own script, started in `folder` with `leafpeek` imported from `package_from`."""
+    return subprocess.run([sys.executable, str(copy / "tools" / f"{name}.py"), *SCRIPTS[name]], cwd=folder, capture_output=True,
+                          text=True, encoding="utf-8", timeout=60, env={**os.environ, "PYTHONPATH": str(package_from)})
 
 
-def test_learn_pictures_refuses_with_another_copys_code_and_its_suggestion_works(whole_copy):
-    before = _contents(whole_copy / "leafpeek" / "tables")
-    ran = _learn(whole_copy, TREE, whole_copy.parent)  # a working folder in no copy: only the tool's own tree counts
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_a_script_refuses_with_another_copys_code_and_its_suggestion_works(name, whole_copy):
+    written = whole_copy / "leafpeek" / "tables", whole_copy / "leafpeek" / "builtin" / "templates"
+    before = _contents(*written)
+    ran = _start(name, whole_copy, TREE, whole_copy.parent)  # a working folder in no copy: only the script's own tree counts
     assert ran.returncode == 1 and not ran.stdout, ran.stderr
-    assert ran.stderr.startswith("learn_pictures: ")
-    _check_message(ran.stderr, whole_copy, [str(whole_copy / "tools" / "learn_pictures.py")])
-    assert _contents(whole_copy / "leafpeek" / "tables") == before
+    assert ran.stderr.startswith(f"{name}: ")
+    _check_message(ran.stderr, whole_copy, [str(whole_copy / "tools" / f"{name}.py"), *SCRIPTS[name]])
+    assert _contents(*written) == before
     suggested = _run_line(ran.stderr.splitlines()[-1].strip(), whole_copy.parent)
     assert suggested.returncode == 0, suggested.stderr
-    assert _contents(whole_copy / "leafpeek" / "tables") != before  # it went on, and wrote the table its own way
+    if name == "learn_pictures":  # it went on: even with no recording it writes its table, its own way
+        assert _contents(*written) != before
+    else:
+        assert "0 frames" in suggested.stdout
 
 
-def test_learn_pictures_goes_on_with_its_own_copys_code(whole_copy):
-    ran = _learn(whole_copy, whole_copy, TREE)  # nor does it matter that the working folder is in another copy
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_a_script_goes_on_with_its_own_copys_code(name, whole_copy):
+    ran = _start(name, whole_copy, whole_copy, TREE)  # nor does it matter that the working folder is in another copy
     assert ran.returncode == 0, ran.stderr
 
 

@@ -38,8 +38,7 @@ def frames(name: str):
 
 
 def main(names: list[str]) -> None:
-    if refusal := own_tree.refusal([__file__, *names], written=Path(__file__).resolve().parent.parent):
-        raise SystemExit(f"learn_pictures: {refusal}")  # printed to standard error, with exit status 1
+    own_tree.refuse_script(__file__, names)
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     seen: dict[str, Counter] = defaultdict(Counter)
     unknown: dict[str, list] = defaultdict(list)

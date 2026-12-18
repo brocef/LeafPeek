@@ -91,8 +91,8 @@ give the main tree's Python by its path.
 <main tree>/.venv/bin/python -m leafpeek.look.build
 ```
 
-`tools/learn_pictures.py` writes into the tree it is in, but a script does not look for `leafpeek` in the folder it is started
-from. Name the worktree for it:
+`tools/learn_pictures.py` and `tools/cut_pointer_hand.py` write into the tree they are in, but a script does not look for
+`leafpeek` in the folder it is started from. Name the worktree for them:
 
 ```sh
 PYTHONPATH=<worktree> <main tree>/.venv/bin/python tools/learn_pictures.py RECORDING

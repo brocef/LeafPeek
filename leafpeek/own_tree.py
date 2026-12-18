@@ -5,8 +5,8 @@ the folder the running program's own code is in. A Git worktree has no `.venv` o
 install of the main tree, so the `leafpeek` program started in a worktree is the main tree's and would change the main tree's
 files. What these commands write is made by their own code, so writing one copy's output into another would leave that copy's
 files out of step with its code. They refuse instead, and say how to run the other copy's own code (CONTRIBUTING.md, "Commands
-that rewrite LeafPeek's own files"). `tools/learn_pictures.py` writes into the tree it is in itself, whichever copy's `leafpeek`
-it imports, so it asks about that tree.
+that rewrite LeafPeek's own files"). `tools/learn_pictures.py` and `tools/cut_pointer_hand.py` write into the tree they are in
+themselves, whichever copy's `leafpeek` they import, so they ask about that tree (`refuse_script`).
 
 Loading this imports only the standard library and `leafpeek` itself: `leafpeek/cli.py` loads it before NumPy may be imported.
 """
@@ -45,3 +45,11 @@ def refusal(words: Sequence[str], written: Path | None = None) -> str | None:
     where = "it writes into" if written else "the working folder is in"
     return (f"nothing was changed: this program's code is in {package}, but {where} the LeafPeek copy {tree}. "
             f"To run that copy's own code, run this in the same folder:\n  {line}")
+
+
+def refuse_script(script: str, arguments: Sequence[str]) -> None:
+    """Ends a script of `tools/` that writes into the tree it is in, with the message and exit status 1, when the `leafpeek` it
+    imported is another tree's. `script` is its `__file__`, and `arguments` the words it was given."""
+    path = Path(script).resolve()
+    if message := refusal([script, *arguments], written=path.parent.parent):
+        raise SystemExit(f"{path.stem}: {message}")  # Python prints it to standard error

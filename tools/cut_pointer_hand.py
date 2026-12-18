@@ -5,6 +5,10 @@
 With no recordings named, every recording in the data folder is read. It only reads recordings, and writes pictures only into
 `--out` (default `leafpeek/builtin/templates/pointer-hand/`), never with `--check`.
 
+That default is in the tree this file is in, so it refuses, whatever its options, when the `leafpeek` it imports is another tree's,
+as the shared `.venv`'s is for a Git worktree, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite
+LeafPeek's own files").
+
 How the hand is found (spec of work item 2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the):
 
 1. Each frame is taken as the engine takes it: when `leafpeek.engine.analysis._scale` says the interface is doubled, every other
@@ -52,6 +56,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from leafpeek import own_tree
 from leafpeek.builtin import pointer, slots
 from leafpeek.engine.analysis import _scale
 from leafpeek.frames import data, pictures
@@ -311,6 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--any-height", action="store_true")
     parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args(argv)
+    own_tree.refuse_script(__file__, sys.argv[1:] if argv is None else argv)
     recordings = args.recordings or sorted(p.name for p in data.recordings_folder().iterdir() if (p / "frames").is_dir())
     groups = search(recordings, args.any_height, args.jobs)
     forms, left_out, covered = sorted_out(groups)

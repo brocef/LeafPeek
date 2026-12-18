@@ -12,7 +12,8 @@ A new module, `leafpeek/own_tree.py`, at the top of the package. It imports only
 itself, so `leafpeek/look/build.py` can use it without importing `leafpeek.tools` or the engine.
 
 **Changed at implement (2026-12-18).** The suggested command no longer starts with `cd`; the spec's "The check" says what it is
-and why. `refusal` also takes the tree a script writes into, for `tools/learn_pictures.py`. The quoting is
+and why. `refusal` also takes the tree a script writes into, and a third function, `refuse_script`, uses that for
+`tools/learn_pictures.py` and `tools/cut_pointer_hand.py`. The quoting is
 `leafpeek.platform.command_line`, since the choice between systems may not sit outside the platform layer.
 
 It holds two functions:
