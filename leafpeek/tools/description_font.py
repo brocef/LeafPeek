@@ -164,7 +164,9 @@ def learn(lines: Sequence[Line], letters: Mapping[str, np.ndarray] | None = None
     the gaps linked the same, and the space's width when a word gap settled it. Otherwise the lines taken with a pair are
     set aside, and the rest is written as learned without them; a line taken only after them, with single letters, keeps
     the reason it had. (A side no gap set, a group's free offset, and a space no word gap settled are chosen only for want
-    of a gap; the new lines may settle them.)"""
+    of a gap; the new lines may settle them. A space's width is settled by them only when no word gap was seen before: once
+    one was, every width it allows moves the sides it links, so a pair line that settles another width changes a linked
+    group and is set aside, even though it only contradicts the width chosen.)"""
     known = {c: np.asarray(ink, bool) for c, ink in (letters or {}).items()}
     taken: Taken = {}
     why: dict[int, str] = {}
@@ -248,6 +250,8 @@ def _changed(before: Mapping[str, dict], after: Mapping[str, dict], sides: list[
                  for side, c in group}
         if len(moves) > 1:
             changed |= {c for side, c in group if after[c][side] != before[c][side]}
+    # Never true while `learn` calls this: the lines taken with pairs give every gap of those taken without, and more gaps only
+    # leave fewer widths, so a width a word gap settled is kept or the pair pass is a Clash. Kept to guard that assumption.
     if space_settled and before[" "] != after[" "]:
         changed.add(" ")
     return sorted(changed)
