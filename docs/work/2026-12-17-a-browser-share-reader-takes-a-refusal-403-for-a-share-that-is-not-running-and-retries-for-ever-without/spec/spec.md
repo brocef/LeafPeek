@@ -27,8 +27,11 @@ Part of the request was already done on main by the home-network item: `latest` 
 
 - `SharedInput` ends its thread at a 403, after telling the reason and adding "It is not asked again until this program is started
   again." Opening the input again asks again.
-- `browser-check --shared` prints the line `why` gives for any status other than 200 and 204, and ends with 1. "Nothing answers"
-  stays for a share that is not running.
+- `browser-check --shared` prints the line `why` gives when its first answer has a status other than 200 and 204, and ends with 1.
+  "Nothing answers" stays for a share that is not running.
+- A refusal ends `browser-check --shared` whenever it comes (implement round 2). It prints the reason, then the summary of the
+  pictures it read before, and ends with 0, as it does whenever it read any. With none read, it prints only the reason and ends with 1.
+- Any other error after a first answer is waited out, as before, since the share may be started again.
 - `browser-app` keeps running after a refusal, so its page and the plugins' records stay open. Ending the program would be a larger
   change than the request asks for.
 
@@ -39,6 +42,8 @@ Part of the request was already done on main by the home-network item: `latest` 
 2. `SharedInput` tells the refusal once, with the address, and its thread ends.
 3. After an answer of 500 it asks again; opened again after a refusal, it asks again.
 4. `docs/displays.md` says what each reader does at a refusal.
+5. A refusal after pictures ends `browser-check --shared` at once, with the reason and the summary of those pictures. An answer of 500
+   after pictures does not end it.
 
 ## Risks
 

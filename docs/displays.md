@@ -247,7 +247,8 @@ share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the 
 
 When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and
 prints it again only when the reason changes; once it reads again, it says "it answers again." `browser-check --shared` prints
-the same line when the share answers but gives no pictures. The reasons:
+the same line and ends when the share's first answer gives no pictures, or when the share refuses it later; what it read before
+that is still reported. The reasons:
 
 - **nothing answers on that port**: the share is not running there (or, on another computer, it was started without
   `--network`);

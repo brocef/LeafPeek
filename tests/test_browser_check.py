@@ -277,6 +277,45 @@ def test_the_check_says_when_the_share_refused_it(share_named_otherwise, capsys)
     assert f"Reading the share at {share_named_otherwise}: it refused this reader (403)." in printed and "Nothing answers" not in printed
 
 
+def answers(monkeypatch, *given):
+    """The share's answers to the check's questions, in order; an error is raised. A question after the last one fails the test."""
+    from leafpeek.tools import browser_share
+    left = list(given)
+
+    def latest(address, after, timeout):
+        assert left, "the share was asked again"
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(browser_share, "latest", latest)
+    return left
+
+
+def test_a_refusal_after_pictures_ends_the_check_and_keeps_what_was_read(monkeypatch, tmp_path, capsys):
+    """The refused-reader item, criterion 5: another error is waited out, a refusal is not, and the pictures read are reported."""
+    from leafpeek.tools.browser_share import REFUSED, Answered
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    left = answers(monkeypatch, ("one", 1, png, {}), Answered(500), ("one", 2, png, {}), Answered(REFUSED))
+    assert browser_check.main(["--shared", "--share", "127.0.0.1:1", "--seconds", "600"]) == 0
+    printed = capsys.readouterr().out
+    assert left == [] and "Reading the share at 127.0.0.1:1: it refused this reader (403)." in printed
+    assert "pictures read: 2" in printed and "level: 41" in printed and "Pictures and readings kept in" in printed
+    assert list((tmp_path / "browser-check").glob("*/001.png"))
+
+
+def test_a_refusal_after_an_answer_without_a_picture_gives_only_the_reason(monkeypatch, tmp_path, capsys):
+    """The refused-reader item, criterion 5: nothing was read, so there is nothing to report but the refusal."""
+    from leafpeek.tools.browser_share import REFUSED, Answered
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    left = answers(monkeypatch, ("one", 0, b"", {}), Answered(REFUSED))
+    assert browser_check.main(["--shared", "--share", "127.0.0.1:1", "--seconds", "600"]) == 1
+    printed = capsys.readouterr().out
+    assert left == [] and "it refused this reader (403)." in printed and "No pictures arrived" not in printed
+
+
 @pytest.fixture
 def share_named_otherwise(monkeypatch, tmp_path):
     """A real share, asked by a name it refuses: the address, whose name leads to 127.0.0.1 in this test only."""
