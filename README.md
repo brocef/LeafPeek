@@ -192,7 +192,9 @@ If PowerShell refuses to run `Activate.ps1`, give each command its full path ins
 
 ### Without uv
 
-Any Python 3.13 or newer works: `python3 -m venv .venv` (on Windows `py -m venv .venv`), then the `pip install` line.
+Any Python 3.13 or newer works: `python3 -m venv .venv` (on Windows `py -m venv .venv`), then the `pip install` line. On Windows,
+`py` finds only a Python installed from [python.org](https://www.python.org/downloads/) or registered in the same way, not one
+that uv installed.
 
 ### Updating
 
