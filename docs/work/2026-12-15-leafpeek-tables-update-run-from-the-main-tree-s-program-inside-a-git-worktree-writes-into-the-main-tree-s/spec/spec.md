@@ -4,7 +4,8 @@
 
 - New: `leafpeek.capabilities/tools/writes-stay-in-own-tree`. As a developer working in a Git worktree (or any second copy of
   LeafPeek), the commands that rewrite LeafPeek's own files (`tables update`, `build-templates`, `minimap-font`,
-  `description-font`, and `python -m leafpeek.look.build`) never change another copy's files. When the program running is
+  `description-font`, `python -m leafpeek.look.build`, `tools/learn_pictures.py` and `tools/cut_pointer_hand.py`) never change
+  another copy's files. When the program running is
   not the copy my working folder is in, the command stops before writing anything, names both folders, and prints the exact
   command that runs my copy's own code.
 - No existing capability changes wording. `game-data/*`, `tools/description-font` and `tools/label-and-build` describe what
@@ -62,6 +63,16 @@ tree:
 | `leafpeek description-font` | the templates folder, through `write_letters`; it also reads committed lines from the program's own `tests/fixtures` | `tools/description_font.py:55`, `729`; `engine/glyphs.py:97-109` |
 | `python -m leafpeek.look.build` | `leafpeek/look/look.css`, `mark.svg`, `docs/look.md`, `web/library/look/` | `look/build.py:17-19`, `164-184` |
 
+| `tools/learn_pictures.py` (added on 2026-12-18) | `leafpeek/tables/pictures.json` and `item-pictures/` of the tree the script is in | `tools/learn_pictures.py`, `TABLE` and `PICTURES` |
+| `tools/cut_pointer_hand.py` (added on 2026-12-18) | `leafpeek/builtin/templates/pointer-hand/` of the tree the script is in, unless `--out` names another folder | `tools/cut_pointer_hand.py`, `FOLDER` |
+
+The sweep above looked only in `leafpeek/` and missed `tools/`. The two scripts have the fault the other way round: they write
+into their own tree, but import the installed `leafpeek`, so in a worktree the main tree's code writes the worktree's files.
+
+No other script in `tools/` has it. `build_letters.py` puts its own tree first on the import path, so its code and its files are
+one copy's. `measure_browser_gains.py` writes into the folder it is given, and `check_share_page.py` into a temporary folder. The
+rest write no files.
+
 `look.build` is only ever run as `python -m`, so it is safe from a worktree's top folder and wrong from anywhere else in it.
 
 Not affected, and why:
@@ -77,7 +88,8 @@ Not affected, and why:
 
 ## Goals
 
-1. None of the five commands above can change files of a LeafPeek copy other than the one the working folder is in.
+1. None of the first five commands above can change files of a LeafPeek copy other than the one the working folder is in, and
+   the two scripts cannot write into their own tree with another copy's code.
 2. When the program running is not that copy, the command stops before it downloads, reads pictures or writes anything,
    and says what to run instead, in a form that can be copied.
 3. Nothing changes for the usual cases: the main tree's program run in the main tree, a Windows clone's own program run in
@@ -89,7 +101,7 @@ Not affected, and why:
 - Making the main tree's program write into the worktree's files. Rejected under Design.
 - Giving worktrees their own `.venv`, or changing how the shared `.venv` is installed.
 - The Development plugin's and `leafpeek info`'s reading of `tasks/` from the program's own tree.
-- What the five commands compute, their other options, and their outputs' formats.
+- What these commands compute, their other options, and their outputs' formats.
 - Guarding writes made through the library functions (`tables.update(..., into=...)`, `glyphs.write_letters`) when called
   from other code, such as tests. The guard sits at the commands, where a person or agent starts them.
 
@@ -119,7 +131,7 @@ a worktree the outermost such folder would be the main tree.
 
 ### The check
 
-Each of the five commands, first thing when it starts (before parsing pictures, downloading, or opening any file it will
+Each of the first five commands, first thing when it starts (before parsing pictures, downloading, or opening any file it will
 write), compares:
 
 - the running program's package folder: the folder of the imported `leafpeek` package (`leafpeek.__file__`'s folder), and
@@ -131,12 +143,24 @@ command goes on as today. Otherwise it stops with exit status 1, writes nothing,
 
 - says it changed nothing;
 - names the folder whose files the program would have changed, and the working tree;
-- gives the command to run instead, exactly: `cd <working tree>` and then `<the Python running now> -m leafpeek <the same
-  command and arguments>` (for `look.build`, `<the Python running now> -m leafpeek.look.build <arguments>`).
+- gives the command to run instead, in the same folder, exactly: `PYTHONPATH=<working tree> <the Python running now> -P -m
+  leafpeek <the same command and arguments>` (for `look.build`, `-m leafpeek.look.build <arguments>`). On Windows it is the same
+  in PowerShell's form, which puts back the `PYTHONPATH` the window had.
+
+In a working folder that has been deleted, every command and both scripts stop with exit status 1 and a one-line message that
+says so. There is no copy to name, and no command to give.
+
+**Changed on 2026-12-18.** The command first began with `cd <working tree>`, which made a relative path given from a subfolder
+name another place. Keeping the folder and every word holds for `--from x`, `--from=x` and the recordings and folders
+`description-font` takes, with no need to tell paths from other words. `-P` keeps the working folder off the import path.
+
+The two scripts in `tools/` compare the tree they are in with the imported package instead, whatever the working folder is, through
+one function. `cut_pointer_hand.py` refuses with every option, `--check` and `--out` too, as `--dry-run` does not excuse the
+letter commands. Their message says so, and their command is `PYTHONPATH=<its tree> <the Python running now> -P <the script> <the same arguments>`.
 
 For `tables update` the message keeps its "not updated:" opening, as its other failures do (`tools/tables.py:314`).
 
-The check is one shared function, so the five commands cannot drift apart; where it lives is the plan's choice.
+The check is one shared function, so the commands cannot drift apart; where it lives is the plan's choice.
 
 ### Documents
 
@@ -147,20 +171,24 @@ The check is one shared function, so the five commands cannot drift apart; where
 - **CONTRIBUTING.md**: the same, as a short paragraph after "Running the tests" names the worktree case (around line 66),
   and a pointer from the look build line (line 29).
 - **docs/game-data.md**, "Bringing the tables up to date" (line 94-98): one sentence on running it from a worktree.
+- **docs/items.md**, where it says how to run `learn_pictures.py`: that it refuses in a worktree.
 - `docs/compatibility.md` is not touched: nothing about systems, picture sources, window sizes or readers changes.
-- `docs/design.md` is not touched: it describes what `tables update` does (line 1366), which does not change.
+- **docs/design.md**, section 5: one line naming the platform layer's new function, `command_line`. What it says about `tables
+  update` does not change.
 
 ## Acceptance criteria
 
-1. **The guard exists for all five commands.** `tables update`, `build-templates` (with and without `--levels-only`),
-   `minimap-font`, `description-font` (with and without `--dry-run`) and `python -m leafpeek.look.build` each run the same
-   shared check before any other work.
+1. **The guard exists for every command in the list.** `tables update`, `build-templates` (with and without `--levels-only`),
+   `minimap-font`, `description-font` (with and without `--dry-run`) `python -m leafpeek.look.build`, `learn_pictures.py` and
+   `cut_pointer_hand.py` each
+   run the same shared check before any other work.
 2. **Refusal, tested.** A test makes a fake LeafPeek copy in its temporary folder (a folder holding `leafpeek/__init__.py`),
-   makes it the working folder, and runs each of the five commands in the test process. For each: the exit status is 1
+   makes it the working folder, and runs each of the first five commands in the test process. For each: the exit status is 1
    (for `look.build`, which returns nothing today, the plan picks the equivalent and the test checks it); the printed
    message contains the running program's package folder, the fake copy's folder, and the text `-m leafpeek`; and the files
    that command would write, in the running tree, are byte for byte unchanged. For `tables update`, a download would fail
-   the test (the network call is replaced by one that raises).
+   the test (the network call is replaced by one that raises). The two scripts are run as programs from a copy of the
+   package, with another copy's code and with its own; and the printed command is run, from the top folder and below it.
 3. **Allowed cases, tested.** With the working folder set to (a) the running tree's own top folder, (b) a folder inside the
    running tree's `leafpeek/` package, and (c) a temporary folder inside no copy, the shared check lets the command go on.
    These tests must not write into the repository: they check the shared function's answer, or run a command whose writing
@@ -175,7 +203,7 @@ The check is one shared function, so the five commands cannot drift apart; where
    tables update --from <any folder>` run inside a worktree exits 1 with the message, and `git -C /Users/brian/Projects/LeafPeek
    status --short leafpeek/tables` is empty afterwards. (Checked at qa; cannot pass before merge, because that program is
    main's code. The `--from` folder need not hold OSMS's files: the check comes first.)
-7. **Docs.** AGENTS.md, CONTRIBUTING.md and docs/game-data.md say what Design → Documents lists.
+7. **Docs.** AGENTS.md, CONTRIBUTING.md, docs/game-data.md and docs/items.md say what Design → Documents lists.
 8. The full test suite passes; `.venv/bin/leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports no errors; the new
    capability record exists as declared.
 
@@ -184,8 +212,8 @@ The check is one shared function, so the five commands cannot drift apart; where
 - **A developer who keeps a second clone open and runs the main program from it** now gets a refusal. That is the point:
   the old behaviour silently changed the other clone.
 - **Working folder in a subfolder of the worktree.** `python -m` puts the working folder, not the worktree's top folder, on
-  the import path, so from a subfolder it would import the main tree and be refused. The message's `cd <working tree>`
-  covers this.
+  the import path, so from a subfolder it would import the main tree and be refused. The message's command names
+  the worktree itself, so it works from there.
 - **A test that starts one of these commands from a temporary folder holding a `leafpeek` package** would now be refused.
   The tests that start them today (`tests/test_tables.py`, `test_build_templates.py`, `test_minimap_font.py`,
   `test_description_font.py`, `test_look.py`, `test_web_library.py` and others found by

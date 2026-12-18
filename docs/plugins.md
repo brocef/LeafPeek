@@ -10,7 +10,7 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 | Comes with LeafPeek | |
 |---|---|
 | Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden with a setting of its own (below) |
-| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it says when EXP is not counted, or waits, because the level is not read |
+| Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; its `shown` setting (below) hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; how far each row of another player's shop is from the market price, on the game, green for good deals and red for bad ones; a web page to look an item up (its usual price, history and current listings). Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
@@ -120,6 +120,9 @@ plugin.run()
   the card's 14. Leave it off for rows lined up with spaces.
 - **`Box` and `Text`** are drawn as an `Outline` and a `Label`, their colours turned into tones in the same way. A `Text`
   can have a `background`, a colour drawn solid behind it; it is then a chip in its own two colours.
+- A value is current when it was accepted from the newest picture: `state.picture_time is not None and value.read_at >=
+  state.picture_time`. `value.visible` says only that it was read there; a value that was read but refused is visible too, and what you
+  get is then the older one. `picture_time` is `None` when no picture arrives, and from a LeafPeek from before it was added.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 - `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
@@ -347,7 +350,26 @@ scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpe
 
 A plugin that crashes, or reads nothing for 10 seconds, is started again, and is turned off after 5 crashes in 10 minutes. It never stops the core or another plugin.
 
+A plugin's standard input and output carry its messages, so give every program a plugin starts its own:
+`stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr`. A program given none of them takes the plugin's own, and on
+Windows one given only some gets the plugin's own for the rest: what it prints then gets between the messages, which LeafPeek
+refuses, and what it reads is taken from the plugin. With `sys.stderr`, what it writes goes to the plugin's log.
+
 When a plugin ends, however it ends (turned off, crashed, hung, too slow, LeafPeek shutting down, or LeafPeek failing to finish starting it), every program it started that is still in its process group (on Windows, its job object) is ended with it. They are ended at once, with no chance to save (on a Mac, with `SIGKILL`; on Windows, with `TerminateJobObject`), as soon as the plugin's own program has ended, often well before its 2 seconds are up. On Windows they also end if LeafPeek itself is ended. So a plugin that starts a helper program must wait for that program to finish before it ends. A program that puts itself in a session or process group of its own (on Windows, one started with `CREATE_BREAKAWAY_FROM_JOB`) is not ended; what it writes reaches the plugin's log only until the plugin has ended.
+
+On Windows, start such a program with `CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS` (no console) or `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW` (a hidden console of its own). With the breakaway flag alone it shares the plugin's hidden console, whose host process is in the plugin's job. If the plugin ends within about 20 milliseconds of starting it, as a plugin that crashes at once may, the program then ends too, before it runs at all (measured with `tools/measure_breakaway.py`). Such a program, like any other, is given its three streams as said above.
+
+```python
+import os
+import subprocess
+import sys
+
+if os.name == "nt":
+    leave = {"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.DETACHED_PROCESS}
+else:
+    leave = {"start_new_session": True}
+subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=sys.stderr, stderr=sys.stderr, **leave)
+```
 
 ## Logs
 
@@ -402,7 +424,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
-| `state` | `time`, `values`, `areas`, `scale`, `text_size` |
+| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time` |
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |

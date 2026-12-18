@@ -33,7 +33,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, and `plugins`. Each of
+`settings` (the core's settings and their values, such as `text_size`), `reading`, `values`, `declarations`, `unsaved`, and `plugins`. Each of
 these has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` and `shown` settings, `settings`, `own_page`, and what the plugin sent: `shapes`, `panel` and `data`
 (docs/plugins.md).
@@ -51,7 +51,8 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
   ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
   before this one. A value not read since this character's play began is left out, and before any picture `values` is
-  `{}`. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
+  `{}`. `level` is also left out while LeafPeek counts the EXP without knowing the level, so `exp` and `exp_percent` can be
+  there without it. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
   about 4 when taking them on this computer keeps failing. (In Python, compare a value's `read_at` with
   `engine.state.picture_time`.)
 - `declarations` holds every setting this host takes in a `setting` message, so that a display can build a form with no
@@ -61,6 +62,10 @@ its `started` and `shown` settings, `settings`, `own_page`, and what the plugin 
   alone also has `choices` (`["auto", "crossover", "windows"]`), the only values it takes; `send()` refuses any other. A plugin's list begins with
   `started` and `shown`. A setting marked `local` is listed only on a host made with `local=True`, as only that host takes
   it. Whole-number limits may be beyond what JavaScript holds exactly (2^53); read them leniently.
+- `unsaved` names the settings whose values LeafPeek holds and uses but could not write to the settings file, by owner:
+  `{"core": ["text_size"], "kill_counter": ["rows_shown"]}`. They are lost when LeafPeek ends. An owner without any is left out, so it is
+  `{}` when every value is in its file. A name goes once a later write of that file works, or the player's own change to the file
+  is taken in. `notices` says why the write failed.
 - A plugin's `settings` holds all its current values, `started` and `shown` included; `own_page` is `true` when it brings a
   page of its own (`web/index.html`, below) and `false` when `host.page()` gives the page for any plugin.
 
@@ -241,13 +246,17 @@ share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the 
 `tell` function, it also says why it cannot read the share, as `browser-app` does.
 
 When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and
-prints it again only when the reason changes; once it reads again, it says "it answers again." The reasons:
+prints it again only when the reason changes; once it reads again, it says "it answers again." `browser-check --shared` prints
+the same line and ends when the share's first answer gives no pictures, or when the share refuses it later; what it read before
+that is still reported. The reasons:
 
 - **nothing answers on that port**: the share is not running there (or, on another computer, it was started without
   `--network`);
 - **the share closed the connection without answering**: the share was stopped, or it does not let this computer in (on
   another computer, it was started with `--network` but without this computer's address);
-- **it refused this reader (403)**: `--share` gave a name, where the number address the share printed is needed;
+- **it refused this reader (403)**: `--share` gave a name, where the number address the share printed is needed. The reader does
+  not ask again, since the same address would be refused again: start it again with the right one
+  (`SharedInput` asks again once it is opened again);
 - **no answer in 4 seconds**: a wrong address, or a firewall on the share's computer;
 - **this computer finds no way to that address**: a wrong address, another network, or on a Mac the Local Network permission;
 - **the name could not be found**: `--share` named a computer by a name the network does not know.

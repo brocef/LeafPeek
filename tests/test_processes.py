@@ -180,6 +180,80 @@ def test_a_program_that_leaves_the_group_on_purpose_is_not_ended(tmp_path):
     assert until(lambda: not alive(escaped), 15)  # it ends once released, so nothing is left behind
 
 
+def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_messages(tmp_path):
+    """docs/plugins.md: a program a plugin starts gets no input, and its output and errors on the plugin's standard error. Here
+    it prints a line and reads its input; the stand-in plugin's message pipe gets nothing, and the plugin reads its own message.
+    On Windows it also leaves the group with DETACHED_PROCESS, where a program given only some streams gets the plugin's own
+    for the rest."""
+    read, child_read = tmp_path / "plugin read.txt", tmp_path / "program read.txt"
+    talks = f"import sys\nprint('printed by the program', flush=True)\nopen(r'{child_read}', 'w').write(repr(sys.stdin.readline()))"
+    plugin = platform.processes().start(program(tmp_path, "plugin", f"""
+        import os, subprocess, sys
+        sys.stdout = sys.stderr  # as leafpeek/plugin.py does
+        if os.name == "nt":
+            leave = {{"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.DETACHED_PROCESS}}
+        else:
+            leave = {{"start_new_session": True}}
+        started = subprocess.Popen([sys.executable, "-c", {talks!r}], stdin=subprocess.DEVNULL, stdout=sys.stderr,
+                                   stderr=sys.stderr, **leave)
+        started.wait(10)
+        open(r"{read}", "w").write(sys.stdin.readline())
+    """), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        plugin.stdin.write(b"a message for the plugin\n")
+        plugin.stdin.close()
+        assert plugin.stdout.read() == b""  # to its end: the plugin has ended
+        assert b"printed by the program" in plugin.stderr.read()
+        assert plugin.wait(10) == 0
+        assert read.read_text(encoding="utf-8") == "a message for the plugin\n"
+        assert child_read.read_text(encoding="utf-8") == "''"
+    finally:
+        plugin.stdout.close()
+        plugin.stderr.close()
+        plugin.end_all()
+        plugin.wait(5)
+
+
+BREAKAWAY_ROUNDS = 5  # with the breakaway flag alone, the first round failed in every run when this test was made (the breakaway item)
+
+
+@WINDOWS_ONLY
+@pytest.mark.parametrize("flag", ["DETACHED_PROCESS", "CREATE_NO_WINDOW"])
+def test_a_program_started_as_the_plugins_guide_says_outlives_a_group_that_ends_at_once(tmp_path, flag):
+    """docs/plugins.md tells a plugin on Windows to start a program meant to outlive it with CREATE_BREAKAWAY_FROM_JOB and
+    DETACHED_PROCESS or CREATE_NO_WINDOW. With the breakaway flag alone, the program shares the plugin's hidden console, and
+    ends with it when the group ends while the program is still starting. Here the group ends as soon as the stand-in plugin
+    has started the program. The program writes its number, then waits until it is asked, so it is seen running after the
+    group's end; it ends by itself after 30 seconds, so that it is never left behind."""
+    for round_ in range(BREAKAWAY_ROUNDS):
+        folder = tmp_path / f"round-{round_}"
+        folder.mkdir()
+        number, asked, done = folder / "number.txt", folder / "asked", folder / "done"
+        waits = (f"import os, time\nopen(r'{number}', 'w').write(str(os.getpid()))\nend = time.monotonic() + 30\n"
+                 f"while not os.path.exists(r'{asked}') and time.monotonic() < end: time.sleep(0.01)\n"
+                 f"if os.path.exists(r'{asked}'): open(r'{done}', 'w').write('done')")
+        plugin = platform.processes().start(program(folder, "plugin", f"""
+            import subprocess, sys, time
+            flags = subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.{flag}
+            subprocess.Popen([sys.executable, "-c", {waits!r}], creationflags=flags, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print("started", flush=True)
+            time.sleep(60)
+        """), stdout=subprocess.PIPE)
+        try:
+            assert plugin.stdout.readline().strip() == b"started"
+            plugin.end_all()  # at once, while the program may still be starting
+            assert plugin.wait(5) is not None
+            read_number(number)  # it ran its first line, which it never does when it ends with the group
+            asked.write_text("", encoding="utf-8")
+            assert until(done.exists, 10), f"round {round_}: the program ended with the group"
+        finally:
+            asked.write_text("", encoding="utf-8")  # so that it ends at once, whatever happened
+            plugin.stdout.close()
+            plugin.end_all()
+            plugin.wait(5)
+
+
 @WINDOWS_ONLY
 def test_the_programs_of_a_program_ended_by_force_end_with_it(tmp_path):
     """Kill on close: the program standing for LeafPeek is ended with TerminateProcess, so nothing of its own runs; Windows

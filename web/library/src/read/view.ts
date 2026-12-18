@@ -63,6 +63,9 @@ export interface ReadView {
   declarations: Record<string, Declaration[]>;
   /** The core's settings' values. */
   settings: Dict;
+  /** The settings whose values the host holds but could not write to its file, by owner; empty for an older host, which does not
+   * say. */
+  unsaved: Record<string, string[]>;
   notices: ViewNotice[];
   /** The readers whose panel was found in the picture (the keys of the view's `areas`). */
   areas: string[];
@@ -111,6 +114,14 @@ function values(value: Json): Record<string, ViewValue> | null {
   return found;
 }
 
+function unsaved(value: Json): Record<string, string[]> {
+  const found: Record<string, string[]> = {};
+  for (const [owner, names] of Object.entries(dict(value))) {
+    if (Array.isArray(names)) found[owner] = names.filter((name): name is string => typeof name === "string");
+  }
+  return found;
+}
+
 function limit(value: Json): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -139,6 +150,7 @@ export function readView(view: Json): ReadView {
     reading: reading(found.reading),
     declarations,
     settings: dict(found.settings),
+    unsaved: unsaved(found.unsaved),
     notices: dicts(found.notices).flatMap((n) => {
       const text = s(n.text);
       if (text === null) return [];

@@ -122,6 +122,32 @@ def test_a_space_no_gap_settles_is_the_mac_s_and_reads_the_same():
     assert "a D" in _spaced(observed, spaces).texts(drawn("a D"))
 
 
+def predicted(letters) -> set[str]:
+    return {c for c, entry in letters.items() if entry.get("predicted")}
+
+
+def test_spacing_no_gap_measured_is_marked_predicted_and_a_run_that_measures_it_drops_the_mark():
+    """The predicted item. Iron Ore and Gold Ore teach O, r, e and o. O starts words and follows no known letter, e ends the
+    line, and o is followed only by n and l, which are not learned: each has a side no gap set. r sits between known letters.
+    No word gap joins two known letters, so the space's width is not settled. All twelve names measure all of those, and only
+    B, which only ever starts a line or follows a space after an unknown letter, keeps a side no gap set."""
+    few, _ = df.learn([line("Iron Ore"), line("Gold Ore")])
+    assert predicted(few) == {"O", "e", "o", " "}
+    many, _ = df.learn([line(n) for n in NAMES])
+    assert {"O", "e", "o", "r", " "} <= set(many) and predicted(many) == {"B"}
+
+
+def test_the_predicted_mark_changes_no_reading():
+    letters, _ = df.learn([line("Iron Ore"), line("Gold Ore")])
+    unmarked = {c: {k: v for k, v in entry.items() if k != "predicted"} for c, entry in letters.items()}
+    assert predicted(letters) and not predicted(unmarked)
+    marked, plain = df.font(letters), df.font(unmarked)
+    assert {c: (g.ink.tobytes(), g.before, g.after) for c, g in marked.glyphs.items()} == \
+        {c: (g.ink.tobytes(), g.before, g.after) for c, g in plain.glyphs.items()}
+    for text in ("Ore", "Ore Ore", "or", "ro"):
+        assert marked.texts(drawn(text)) == plain.texts(drawn(text))
+
+
 def test_a_pair_seen_with_two_gaps_writes_nothing():
     other = Font({**TRUTH.glyphs, "r": Glyph(TRUTH.glyphs["r"].ink, TRUTH.glyphs["r"].before, TRUTH.glyphs["r"].after + 1)})
     with pytest.raises(Clash, match="'re'"):

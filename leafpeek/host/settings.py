@@ -406,8 +406,9 @@ _NOTHING = object()  # no change waiting to be taken in
 
 
 class File:
-    """One owner's settings file. `values` always holds a valid value for every setting. Each change is answered with the
-    values that changed and the problems to report."""
+    """One owner's settings file. `values` always holds a valid value for every setting, and `unsaved` names those that could not be
+    written: the file did not hold them after the last write, which failed. Each change is answered with the values that changed
+    and the problems to report."""
 
     def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting], first: Mapping[str, Any] | None = None,
                  replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep) -> None:
@@ -417,6 +418,7 @@ class File:
         self.settings = list(settings)
         self.by_name = {s.name: s for s in self.settings}
         self.values: dict[str, Any] = {s.name: s.default for s in self.settings}
+        self.unsaved: frozenset[str] = frozenset()  # replaced whole, so that any thread may read it
         self._first = dict(first or {})
         self._extras: dict[Any, Any] = {}
         self._worked_out: set[str] = set()  # settings whose value came from a display or a first value, so is shortened when written
@@ -497,6 +499,7 @@ class File:
             if not fits:
                 problems.append(problem(self.label, setting, found[setting.name]))
         self.values, self._extras, self._worked_out = values, {k: v for k, v in found.items() if k not in self.by_name}, set()
+        self.unsaved = frozenset()  # every value comes from the file now, or is the default of one it lacks
         return problems, missing
 
     def _read(self) -> tuple[bytes | None, str]:
@@ -547,6 +550,7 @@ class File:
     def _save(self) -> list[str]:
         """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
         if self._broken:  # nothing the player wrote is thrown away: only _refresh may move it aside
+            self.unsaved = frozenset(self.values)
             return []
         data = render(self.title, self.settings, self.values, self._extras, shorten=self._worked_out).encode("utf-8")
         temporary = self.path.with_name(f".{self.path.name}.tmp")
@@ -561,6 +565,7 @@ class File:
                 try:
                     self._replace(temporary, self.path)
                     self._known, self._seen = data, _NOTHING
+                    self.unsaved = frozenset()
                     return []
                 except OSError as failed:
                     error = failed
@@ -570,4 +575,11 @@ class File:
                 temporary.unlink()
             except OSError:
                 pass
+        self.unsaved = self._lacking(data)
         return [f"{self.label} could not be saved ({error}); its values hold until LeafPeek ends"]
+
+    def _lacking(self, data: bytes) -> frozenset[str]:
+        """The settings whose value in `data`, which could not be written, is not the one in the file as it is now."""
+        wanted, there = parse(data)[0] or {}, parse(self._read()[0] or b"")[0] or {}
+        return frozenset(name for name, setting in self.by_name.items()
+                         if name not in there or setting.fit(there[name]) != (True, wanted.get(name)))

@@ -215,6 +215,9 @@ def _no_node(tmp_path: Path) -> dict:
 def test_a_look_change_needs_no_node_and_no_rebuild(tmp_path):
     copy = tmp_path / "package"
     shutil.copytree(REPOSITORY / "leafpeek", copy / "leafpeek", ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "docs").mkdir()
+    for name in ("pyproject.toml", "docs/look.md"):  # the look's build runs only in a copy of the repository, which has both
+        shutil.copyfile(REPOSITORY / name, copy / name)
     look_json = copy / "leafpeek/look/look.json"
     look_json.write_text(look_json.read_text(encoding="utf-8").replace('"#17211E"', '"#102030"', 1), encoding="utf-8")
     environment = {**_no_node(tmp_path), "PYTHONPATH": str(copy), "LEAFPEEK_DATA": str(tmp_path / "data")}

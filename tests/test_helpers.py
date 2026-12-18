@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import runpy
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
 from leafpeek.engine.helping import Running
+from leafpeek.engine.state import Event
 from leafpeek.helpers import Deaths, ExpProgress, Helper, LevelUps, RateTracker
 from leafpeek.platform.base import CaptureReason
 from test_state import Player, kinds
@@ -58,6 +60,228 @@ def test_an_amount_that_cannot_be_worked_out_is_unknown(start, after):
     p.see()
     e, = of(p.settle(level=after, exp=5, exp_percent=0.1), "exp_progress")
     assert (e.data["amount"], e.data["reason"], e.data["gained"]) == (None, "table_missing", 0)
+
+
+def changed(old, new):
+    """A made-up value_changed event of the level-and-EXP group. Each value is (level, EXP, percentage)."""
+    group = lambda v: MappingProxyType({"level": v[0], "exp": v[1], "exp_percent": v[2], "exp_format": "number_and_percent"})
+    return Event("value_changed", 1, 0.0, 1, MappingProxyType({"old": group(old), "new": group(new), "first": False, "across_gap": False}))
+
+
+def emitted(helper, *events):
+    """What a helper emits for these events, as (kind, data)."""
+    out = []
+    helper.on_observation(list(events), None, lambda kind, **data: out.append((kind, data)))
+    return out
+
+
+def test_the_same_need_with_no_level_known_counts_exactly():
+    (kind, data), = emitted(ExpProgress(), changed((None, 100_000, 20.0), (None, 101_000, 20.2)))
+    assert (data["amount"], data["estimated"], data["reason"]) == (1_000, False, None)
+
+
+def test_a_level_up_told_by_the_need_alone():
+    up = changed((None, 499_500, 99.9), (None, 2_860, 0.52))
+    (_, data), = emitted(ExpProgress(), up)
+    assert (data["amount"], data["estimated"]) == (3_360, True)
+    assert [(d["old"], d["new"]) for _, d in emitted(LevelUps(), up)] == [(None, None)]
+
+
+@pytest.mark.parametrize("old, new, levels", [(48, None, (48, 49)), (None, 50, (49, 50))])
+def test_a_level_up_with_one_level_known_names_both(old, new, levels):
+    up = changed((old, 499_500, 99.9), (new, 2_860, 0.52))
+    assert [(d["old"], d["new"]) for _, d in emitted(LevelUps(), up)] == [levels]
+
+
+def test_an_unexplained_change_has_no_amount():
+    helper = ExpProgress()
+    (_, data), = emitted(helper, changed((None, 100_000, 20.0), (None, 300_000, 20.0)))
+    assert (data["amount"], data["reason"], data["gained"]) == (None, "level_unknown", 0)
+
+
+# Counting EXP while the level is never read (2026-12-16-count-exp-gained-without-an-accepted-level-…). Every reading has the
+# level unread unless a level is named.
+
+def group_changes(events):
+    return [e for e in events if e.kind == "value_changed" and "exp" in e.data["new"]]
+
+
+def amounts(p):
+    return [e.data["amount"] for e in of(p.events, "exp_progress")]
+
+
+def test_exp_is_counted_from_the_start_without_a_level():
+    """Criterion 1."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    first, = group_changes(p.see())
+    assert first.data["first"] and first.data["new"]["level"] is None
+    assert {"exp", "exp_percent"} <= set(p.state.snapshot()) and "level" not in p.state.snapshot()
+    for n in range(1, 20):
+        p.see(exp=100_000 + 1000 * n, exp_percent=round((100_000 + 1000 * n) / 5000, 2))
+    progress = of(p.events, "exp_progress")
+    assert progress[-1].data["gained"] == 19_000 and not any(e.data["estimated"] for e in progress)
+
+
+def test_a_stint_that_starts_below_half_a_percent_waits_for_it():
+    """Criterion 2."""
+    p = Played("exp_progress", level=None, exp=1_000, exp_percent=0.2)
+    p.see()
+    assert not {"level", "exp", "exp_percent", "exp_format"} & set(p.state.snapshot())
+    first, = group_changes(p.see(exp=2_500, exp_percent=0.5))
+    assert first.data["first"]
+    assert [e.data["amount"] for e in of(p.see(exp=3_000, exp_percent=0.6), "exp_progress")] == [500]
+
+
+def test_a_level_up_with_no_level_known():
+    """Criterion 3."""
+    p = Played("exp_progress", "level_ups", level=None, exp=499_500, exp_percent=99.9)
+    p.see()
+    assert p.see(exp=100, exp_percent=0.02) == []
+    assert p.state.snapshot()["exp"].value == 499_500
+    assert of(p.see(exp=2_860, exp_percent=0.52), "value_changed", "level_up", "exp_progress") == []
+    events = of(p.see(exp=3_300, exp_percent=0.6), "level_up", "exp_progress")
+    assert kinds(events) == ["level_up", "exp_progress", "exp_progress"]
+    assert (events[0].data["old"], events[0].data["new"]) == (None, None)
+    assert [(e.data["amount"], e.data["estimated"]) for e in events[1:]] == [(3_360, True), (440, False)]
+    assert events[-1].data["gained"] == 3_800
+
+
+def test_a_death_and_a_misread_fall_with_no_level_known():
+    """Criterion 4: the fall is confirmed by a reading still below the old EXP, which is then counted on its own."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=50_000, exp_percent=10.0)
+    p.see(exp=50_100, exp_percent=10.02)
+    assert amounts(p) == [-50_000, 100]
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=50_000, exp_percent=10.0)
+    p.see(exp=100_500, exp_percent=20.1)
+    assert amounts(p) == [500]
+
+
+def test_an_unexplained_change_is_accepted_without_an_amount():
+    """Criterion 5."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=300_000, exp_percent=20.0)
+    p.see(exp=301_500, exp_percent=20.1)
+    assert [(e.data["amount"], e.data["reason"]) for e in of(p.events, "exp_progress")] == [(None, "level_unknown"), (1_500, None)]
+    assert of(p.events, "exp_progress")[-1].data["gained"] == 1_500
+    p.see(exp=303_000, exp_percent=20.2)
+    assert amounts(p)[-1] == 1_500
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(exp=300_000, exp_percent=20.0)
+    p.see(exp=100_500, exp_percent=20.1)
+    assert amounts(p) == [500]
+
+
+def test_the_first_level_read_is_held_until_read_again():
+    """Criterion 8."""
+    p = Played("exp_progress", "level_ups", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(level=49, exp=100_500, exp_percent=20.1)
+    p.see(level=49, exp=100_600, exp_percent=20.12)
+    assert p.state.snapshot()["level"].value == 49
+    assert amounts(p) == [500, 100] and of(p.events, "level_up") == []
+    p = Played("exp_progress", "level_ups", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    levels = []
+    for n, level in enumerate([48, 49, 49, 49]):
+        p.see(level=level, exp=100_500 + 100 * n, exp_percent=round((100_500 + 100 * n) / 5000, 2))
+        levels.append(p.state.snapshot()["level"].value if "level" in p.state.snapshot() else None)
+    assert 48 not in levels and levels[-1] == 49
+
+
+@pytest.mark.parametrize("level", [None, 49])
+def test_a_percentage_misread_twice_is_no_level_up(level):
+    """Review round 1, finding 1: the same EXP read at 50.00% then twice at 40.00% gains nothing and levels nothing up."""
+    p = Played("exp_progress", "level_ups", level=level, exp=100_000, exp_percent=50.0)
+    p.see()
+    for _ in range(2):
+        p.see(level=None, exp=100_000, exp_percent=40.0)
+    assert of(p.events, "level_up") == []
+    assert [e.data["gained"] for e in of(p.events, "exp_progress")] in ([], [0])
+
+
+def test_a_level_read_twice_replaces_a_value_accepted_without_one():
+    """Review round 1, finding 4, in a stint whose level was never read: two misreads agree on a need that is too high and
+    are accepted without a level. The level read twice then replaces them, and counting goes on."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(level=None, exp=300_000, exp_percent=20.0)
+    p.see(level=None, exp=300_100, exp_percent=20.0)
+    for n in range(6):
+        p.see(level=49, exp=100_500 + 100 * n, exp_percent=round((100_500 + 100 * n) / 5000, 2))
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (49, 101_000)
+    assert amounts(p)[-4:] == [100, 100, 100, 100]
+
+
+TRUE = [(100_000 + 100 * n, round((100_000 + 100 * n) / 5000, 2)) for n in range(203)]  # EXP and percentage, 100 more each time
+
+
+@pytest.mark.parametrize("misreads, level_again, name", [
+    ([300_000, 300_100], None, "Snow"),
+    ([300_000, 300_000], None, "Snow"),
+    ([300_000, 300_000], 100, "Snow"),
+    ([300_000, 300_000], None, None),
+], ids=["two agreeing misreads", "one misread, its picture sent again", "the level read again later", "the name never read"])
+def test_a_misread_confirmed_with_the_level_covered_does_not_stop_the_count(misreads, level_again, name):
+    """Review round 3, finding 1: the level was read in this stint, so a reading without one whose change the need cannot
+    explain is not judged, however often it comes."""
+    p = Played("exp_progress", level=49, character_name=name)
+    for exp, percent in TRUE[:3]:
+        p.see(exp=exp, exp_percent=percent)
+    for exp in misreads:
+        p.see(level=None, exp=exp, exp_percent=20.0)
+    for n, (exp, percent) in enumerate(TRUE[3:], start=3):
+        p.see(level=49 if level_again is not None and n >= level_again else None, exp=exp, exp_percent=percent)
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (49, 120_200)
+    assert None not in amounts(p) and sum(amounts(p)) == 20_200
+
+
+def test_a_level_up_while_the_game_was_hidden_is_counted_once_the_level_is_read():
+    """Review round 3: level 49 is accepted, the game is hidden across a level-up, and the EXP is higher than before. The
+    readings with the level covered wait; the new level, read twice, gives the level-up and its EXP as an estimate."""
+    p = Played("exp_progress", "level_ups", level=49, exp=100_000, exp_percent=20.0)  # level 49 needs 500,000
+    p.see()
+    p.running.run(p.time, p.fail())
+    for n in range(3):
+        p.see(level=None, exp=120_000 + 100 * n, exp_percent=round((120_000 + 100 * n) / 5500, 2))  # level 50 needs 550,000
+    assert amounts(p) == [] and p.state.snapshot()["level"].value == 49
+    for n in range(3, 5):
+        p.see(level=50, exp=120_000 + 100 * n, exp_percent=round((120_000 + 100 * n) / 5500, 2))
+    assert [(e.data["old"], e.data["new"]) for e in of(p.events, "level_up")] == [(49, 50)]
+    assert [(e.data["amount"], e.data["estimated"]) for e in of(p.events, "exp_progress")] == [(520_300, True), (100, False)]
+
+
+def test_a_first_level_read_with_its_exp_misread_once_is_not_counted():
+    """Review round 2, finding 1: a first level read whose EXP is misread once has a need below the accepted one's. The
+    level read again does not confirm it unless that reading's need agrees too, so the true reading after it is counted
+    against the accepted value, not against the misread."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.running.run(p.time, p.fail())
+    p.see(level=None, exp=220_000, exp_percent=40.0)
+    p.see(level=None, exp=220_100, exp_percent=40.02)
+    p.see(level=50, exp=22_000, exp_percent=40.04)  # the EXP misread
+    p.see(level=50, exp=220_300, exp_percent=40.06)
+    assert p.state.snapshot()["exp"].value != 22_000
+    assert all(abs(amount) < 1_000 for amount in amounts(p) if amount is not None)
+
+
+def test_a_first_level_read_with_its_exp_misread_once_is_not_counted_from_the_start():
+    """Review round 2, finding 1, its second sequence: the value accepted without a level is the first one of the stint."""
+    p = Played("exp_progress", level=None, exp=100_000, exp_percent=20.0)
+    p.see()
+    p.see(level=49, exp=10_000, exp_percent=20.0)  # the EXP misread
+    p.see(level=49, exp=100_100, exp_percent=20.02)  # a first level read again: it waits to be read once more
+    p.see(level=49, exp=100_200, exp_percent=20.04)
+    assert (p.state.snapshot()["level"].value, p.state.snapshot()["exp"].value) == (49, 100_200)
+    assert amounts(p) == [100, 100]  # never the misread's +90,100
 
 
 def test_totals_start_again_with_a_new_stint():
@@ -410,6 +634,15 @@ def test_what_the_exp_tracker_shows():
     text = tracker.text(p.state.snapshot())
     assert "Level 41   1,400 EXP (70.0%)" in text
     assert "EXP per hour   next level in 0 h 01 min" in text and "Gained 400   lost 0   level-ups 0   deaths 0" in text
+
+
+def test_the_exp_tracker_shows_an_unknown_level():
+    """Criterion 12: the EXP can be accepted without a level, which the snapshot then leaves out."""
+    tracker = runpy.run_path(str(Path(__file__).parent.parent / "examples/exp_tracker.py"))["Tracker"]()
+    p = Played()
+    p.see()
+    snapshot = {n: v for n, v in p.state.snapshot().items() if n != "level"}
+    assert tracker.text(snapshot).startswith("Level ?   1,000 EXP (50.0%)")
 
 
 @pytest.mark.parametrize("minutes_away", [5, 30])

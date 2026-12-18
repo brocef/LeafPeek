@@ -41,6 +41,7 @@ FRESH = 5.0  # seconds after which a picture is too old to give: the page has st
 ABOUT = ("browser", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms")
 YES_OR_NO = ("again", "worker")
 SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
+REFUSED = 403  # the share's answer to a reader it does not let read: one that named it by a name it does not go by
 READER = "reader"  # the X-LeafPeek header that readers send; a web page of another site cannot send it here
 
 
@@ -177,7 +178,7 @@ class Answered(OSError):
 def _reason(error: BaseException, there: bool, seconds: float) -> str | None:
     """D9's reason for one error, or None when it is not one of the kinds it names. `there`: the share is on another computer."""
     if isinstance(error, Answered):
-        if error.status == 403:
+        if error.status == REFUSED:
             return "it refused this reader (403). Give --share the number address that browser-share printed, not a name."
         return f"it answered {error.status}."
     if isinstance(error, ConnectionRefusedError):
@@ -213,7 +214,8 @@ def why(error: BaseException, address: str, seconds: float) -> str:
 
 def latest(address: str, after: int, timeout: float = WAIT + 2) -> tuple[str | None, int, bytes, dict[str, Any]] | None:
     """Asks the share at `address` for a picture newer than `after`: (the share's id, the picture's number, the PNG, what the page
-    told about it), or (the share's id, 0, b"", {}) when none came. Raises OSError when the share is not running."""
+    told about it), or (the share's id, 0, b"", {}) when none came. Raises OSError when the share is not running, and `Answered`
+    (an OSError with the status) when it answered something else, such as `REFUSED`."""
     connection = http.client.HTTPConnection(address, timeout=timeout)
     try:
         connection.request("GET", f"/latest?after={after}", headers={"X-LeafPeek": READER})
@@ -235,8 +237,9 @@ class SharedInput(FrameInput):
     """Pictures from `leafpeek browser-share`, as a browser sends them. It follows the share when the share is stopped and started
     again, and tells a lost share as any program that hands pictures over does (`PushInput`). With `tell`, it also says why it cannot
     read the share: the first time, again when the reason changes, and once when it reads again (`why`); and which system the
-    browser runs on, at the first picture and whenever it changes. `pictures_from` is that system for the newest picture handed on
-    (`system_of`), so that `font_set: auto` reads it with that system's letters."""
+    browser runs on, at the first picture and whenever it changes. A share that refuses it (`REFUSED`) is not asked again until the
+    input is opened again, since the same address would be refused again. `pictures_from` is that system for the newest picture
+    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters."""
 
     retry = 1.0  # seconds to wait after a question that failed
 
@@ -288,6 +291,9 @@ class SharedInput(FrameInput):
                 except Exception:
                     line = None
                 if self._closed.is_set():  # closing cut the question off, or it failed after closing: nothing to tell
+                    break
+                if isinstance(error, Answered) and error.status == REFUSED:  # the same address would be refused again
+                    self._say(lambda: f"{line} It is not asked again until this program is started again.")
                     break
                 if line is not None and line != told and self._say(lambda: line):
                     told = line

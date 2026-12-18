@@ -43,8 +43,8 @@ evidence for each.
 
 ### Not read yet
 
-- Levels 1 to 9 and levels of 100 or more.
-- The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there either.
+- Levels 1 to 9 and levels of 100 or more. EXP is counted without the level, wherever the game shows the EXP as a number.
+- The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there.
 - Names with a capital I or a lowercase l, which the game draws the same.
 - Equipment stats in most item descriptions on Windows: only a few are read so far.
 
@@ -334,7 +334,9 @@ def exp_changed(event):
 
 @engine.on("level_up")  # from the level_ups helper
 def level_up(event):
-    print(f"Level up: {event.data['old']} to {event.data['new']}")
+    # A level is None when LeafPeek counted the level-up from the EXP without reading the level.
+    old, new = ("?" if level is None else level for level in (event.data["old"], event.data["new"]))
+    print(f"Level up: {old} to {new}")
 
 
 engine.start()  # reads in the background and returns at once

@@ -1,0 +1,115 @@
+"""Every reading's value, sorted field by field into the player's own (or the game's own, such as item names) and other players'
+words, which a report's `readings.json` withholds (leafpeek/host/readings_file.py, design 14.5).
+
+`VALUES` names every value the built-in readers produce. A value's shape is OWN or WITHHELD when it is plain (a number, a text),
+and otherwise the dataclasses it can hold, directly or in a tuple, each with every field sorted the same way. The tests fail when
+a reader, a value or a field appears that `VALUES` does not name, or one it names is gone, so that whoever adds one must choose.
+`WITHHELD` must be exactly the fields marked WITHHELD here.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import types
+import typing
+
+from leafpeek.builtin.descriptions import Description, Equipment, Stat
+from leafpeek.builtin.gain_messages import GainLine
+from leafpeek.builtin.inventory import Inventory, Slot
+from leafpeek.builtin.minimap import MapTitle
+from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
+from leafpeek.builtin.shop import Shop, ShopItem
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.host.readings_file import WITHHELD
+from leafpeek.tables.maps import Map
+
+OWN = "the player's own, or the game's"
+WITHHELD_HERE = "another player's words: withheld"
+
+SHOP_ITEM = {ShopItem: {"name": OWN, "price": OWN, "count": OWN, "id": OWN, "place": OWN}}
+VALUES = {
+    "level": OWN, "exp": OWN, "exp_percent": OWN, "exp_format": OWN, "hp": OWN, "hp_max": OWN, "mp": OWN, "mp_max": OWN,
+    "character_name": OWN, "character_name_folded": OWN, "job": OWN,
+    "gain_lines": {GainLine: {"kind": OWN, "amount": OWN, "item": OWN, "category": OWN, "strength": OWN, "drawn": OWN}},
+    "gain_unread": OWN,
+    "shop": {Shop: {"stock": SHOP_ITEM, "own": SHOP_ITEM, "own_tab": OWN, "buy_back": OWN, "mesos": OWN}},
+    "player_shop": {PlayerShop: {
+        "title": WITHHELD_HERE, "seller": WITHHELD_HERE,
+        "rows": {PlayerShopRow: {"name": OWN, "id": OWN, "category": OWN, "count": OWN, "per_bundle": OWN, "price": OWN,
+                                 "sold": OWN, "place": OWN}},
+        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN}},
+    "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
+                                                                          "place": OWN, "covered": OWN}}}},
+    "descriptions": {Description: {
+        "name": OWN, "improved": OWN, "gender": OWN, "id": OWN, "place": OWN, "at_edge": OWN,
+        "equipment": {Equipment: {"type": OWN, "attack_speed": OWN, "requirements": OWN, "jobs": OWN, "enhancements": OWN,
+                                  "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}}}}},
+    "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
+            MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
+    "minimap_edge": OWN,
+}
+
+
+def _held(hint: object) -> set[type]:
+    """The dataclasses a field's type can hold, directly or inside a tuple, an optional or a union."""
+    if dataclasses.is_dataclass(hint) and isinstance(hint, type):
+        return {hint}
+    if typing.get_origin(hint) in (tuple, typing.Union, types.UnionType):
+        return set().union(*(_held(argument) for argument in typing.get_args(hint) if argument is not Ellipsis))
+    return set()
+
+
+def _problems(shape: object, where: str) -> list[str]:
+    """What `shape` says wrongly about the dataclasses it names: a field missing or extra, or a field whose type holds other
+    dataclasses than its shape names (a plain shape names none)."""
+    if shape in (OWN, WITHHELD_HERE):
+        return []
+    found = []
+    for cls, fields in shape.items():
+        hints = typing.get_type_hints(cls)
+        names = [f.name for f in dataclasses.fields(cls)]
+        found += [f"{where} {cls.__name__}.{name}: not sorted" for name in names if name not in fields]
+        found += [f"{where} {cls.__name__}.{name}: no such field" for name in fields if name not in names]
+        for name in set(names) & set(fields):
+            named = set() if fields[name] in (OWN, WITHHELD_HERE) else set(fields[name])
+            if _held(hints[name]) != named:
+                found.append(f"{where} {cls.__name__}.{name}: holds {sorted(c.__name__ for c in _held(hints[name]))}, "
+                             f"sorted as {sorted(c.__name__ for c in named)}")
+            found += _problems(fields[name], f"{where} {cls.__name__}.{name}")
+    return found
+
+
+def test_every_value_of_every_built_in_reader_is_sorted():
+    produced = {name for extension in BUILT_IN_EXTENSIONS for reader in extension.readers for name in reader.produces}
+    assert sorted(produced - set(VALUES)) == [], "values no list sorts: add them to VALUES"
+    assert sorted(set(VALUES) - produced) == [], "VALUES names values no reader produces"
+
+
+def test_every_field_of_every_value_is_sorted():
+    assert [problem for name, shape in VALUES.items() for problem in _problems(shape, name)] == []
+
+
+def test_withheld_is_exactly_the_fields_sorted_as_another_player_s_words():
+    """`readings_file._withhold` withholds fields of a value's top level only, so a nested field of another player's words,
+    or a plain value of them, would need it changed first: this fails then."""
+    nested = []
+
+    def walk(shape: object, where: str) -> None:
+        if isinstance(shape, dict):
+            for cls, fields in shape.items():
+                for name, inner in fields.items():
+                    if inner == WITHHELD_HERE:
+                        nested.append(f"{where}.{name}")
+                    walk(inner, f"{where}.{name}")
+
+    top: dict[str, tuple[str, ...]] = {}
+    for value, shape in VALUES.items():
+        assert shape != WITHHELD_HERE, f"{value}: a plain value cannot be withheld by readings_file today"
+        if isinstance(shape, dict):
+            for cls, fields in shape.items():
+                top.setdefault(value, ())
+                top[value] += tuple(name for name, inner in fields.items() if inner == WITHHELD_HERE and name not in top[value])
+                for name, inner in fields.items():
+                    walk(inner, f"{value}.{name}")
+    assert nested == [], "readings_file withholds top-level fields only"
+    assert {value: fields for value, fields in top.items() if fields} == {value: tuple(fields) for value, fields in WITHHELD.items()}

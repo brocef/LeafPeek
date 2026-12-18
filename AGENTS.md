@@ -51,6 +51,11 @@ Run `tcw validate` before committing.
 - In a Git worktree the same command tests that worktree's code: the root `conftest.py` puts the tree first on the import path
   and in `PYTHONPATH`, and stops the run (exit code 4) if `leafpeek` still comes from elsewhere (CONTRIBUTING.md, "Running
   the tests").
+- In a Git worktree, run the commands that rewrite LeafPeek's own files (`tables update`, `build-templates`, `minimap-font`,
+  `description-font`, and the look's build) from the worktree's top folder with the main tree's Python:
+  `<main tree>/.venv/bin/python -m leafpeek <command>`, or `-m leafpeek.look.build`. The main tree's `leafpeek` program refuses
+  them there. `tools/learn_pictures.py` and `tools/cut_pointer_hand.py` need `PYTHONPATH=<worktree>` before the main tree's
+  Python (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
 - On Windows the tests choose their temporary folder themselves (`C:\Temp\leafpeek-tests`, outside the home folder), so no
   setting is needed. No test uses `CTRL_C_EVENT`, `send_signal`, or `os.kill` outside `tests/system_help.py`: a test stops a
   program it started with `stoppable=True` through `Child.ask_to_stop` (on Windows, Ctrl+Break to that program's own group),

@@ -480,3 +480,25 @@ def test_each_plugin_s_values_are_in_the_view(tmp_path, running):
     host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 3})
     until(lambda: entry(host, "settings")["settings"]["lookback_days"] == 3)
     assert entry(host, "settings")["started"] is entry(host, "settings")["settings"]["started"] is True
+
+
+# The item "the Settings page says Not saved when the host could not write the file": the view's `unsaved`.
+
+
+def test_the_view_names_the_values_the_host_holds_but_could_not_write(tmp_path, running):
+    """Criteria 1 and 2: only the value that is not in the file is named, beside the value itself, and no longer once it is written."""
+    from system_help import unwritable
+
+    folder = tmp_path / "read-only"
+    host = running(make(tmp_path, "settings", settings_folder=folder))
+    assert host.view()["unsaved"] == {}
+    with unwritable(folder), unwritable(folder / "plugins"):  # skipped for root, who may write anyway
+        host.send({"type": "setting", "owner": "core", "name": "text_size", "value": 1.5})
+        host.send({"type": "setting", "owner": "settings", "name": "rows_shown", "value": 12})
+        until(lambda: entry(host, "settings")["settings"]["rows_shown"] == 12)
+        assert host.view()["settings"]["text_size"] == 1.5
+        assert host.view()["unsaved"] == {"core": ["text_size"], "settings": ["rows_shown"]}
+    host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})  # writes the whole file, text_size too
+    until(lambda: host.view()["settings"]["font_set"] == "windows")
+    assert host.view()["unsaved"] == {"settings": ["rows_shown"]}
+    assert yaml.safe_load((folder / "core.yaml").read_text(encoding="utf-8"))["text_size"] == 1.5

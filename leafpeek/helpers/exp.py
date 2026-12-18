@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from leafpeek.builtin.exp_need import JUMP, LOWER, NEXT, SAME, need, relation
 from leafpeek.helpers import Helper
 
 
@@ -16,9 +17,18 @@ class LevelUps(Helper):
 
     def on_observation(self, events, state, emit) -> None:
         for e in _changes(events):
-            old, new = e.data["old"]["level"], e.data["new"]["level"]
-            if new > old:
-                emit("level_up", old=old, new=new, across_gap=e.data["across_gap"])
+            old, new = e.data["old"], e.data["new"]
+            told = relation(old, new)
+            if told not in (NEXT, JUMP):
+                continue
+            # The levels where known. Told by the need alone, the level-up is one level: with one level known, the other is
+            # one apart, and with neither known, both are None.
+            before, after = old["level"], new["level"]
+            if before is None and after is not None:
+                before = after - 1
+            elif after is None and before is not None:
+                after = before + 1
+            emit("level_up", old=before, new=after, across_gap=e.data["across_gap"])
 
 
 class ExpProgress(Helper):
@@ -32,22 +42,27 @@ class ExpProgress(Helper):
         if any(e.kind == "stint_started" for e in events):
             self._gained = self._lost = 0
         for e in _changes(events):
-            amount, estimated = self._amount(e.data["old"], e.data["new"])
+            amount, estimated, reason = self._amount(e.data["old"], e.data["new"])
             if amount == 0:
                 continue
             if amount is not None:
                 self._gained += max(amount, 0)
                 self._lost += max(-amount, 0)
-            emit("exp_progress", amount=amount, estimated=estimated, reason="table_missing" if amount is None else None,
+            emit("exp_progress", amount=amount, estimated=estimated, reason=reason,
                  across_gap=e.data["across_gap"], gained=self._gained, lost=self._lost, net=self._gained - self._lost)
 
     @staticmethod
-    def _amount(old, new) -> tuple[int | None, bool]:
-        """The EXP between two readings, and whether it is an estimate."""
-        if new["level"] == old["level"]:
-            return new["exp"] - old["exp"], False
-        if new["level"] != old["level"] + 1 or not old["exp_percent"]:
-            return None, False
-        # Without a table, the EXP and its percentage tell how much the old level needed.
-        needed = old["exp"] * 100 / old["exp_percent"]
-        return max(0, round(needed - old["exp"])) + new["exp"], True
+    def _amount(old, new) -> tuple[int | None, bool, str | None]:
+        """The EXP between two readings, whether it is an estimate, and why it is None when it is. The levels decide when both
+        are known; otherwise how much EXP each reading's level needs (exp_need.relation)."""
+        told = relation(old, new)
+        if told == SAME:
+            return new["exp"] - old["exp"], False, None
+        if told == NEXT:
+            if not old["exp_percent"]:
+                return None, False, "table_missing"
+            # Without a table, the EXP and its percentage tell how much the old level needed.
+            return max(0, round((need(old) or 0) - old["exp"])) + new["exp"], True, None  # need is None only for an EXP of 0
+        if told in (JUMP, LOWER):
+            return None, False, "table_missing"
+        return None, False, "level_unknown"  # the change cannot be told without the level
