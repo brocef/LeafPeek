@@ -186,8 +186,8 @@ def test_a_program_a_plugin_starts_as_the_guide_says_keeps_off_the_plugin_s_mess
         assert plugin.stdout.read() == b""  # to its end: the plugin has ended
         assert b"printed by the program" in plugin.stderr.read()
         assert plugin.wait(10) == 0
-        assert read.read_text() == "a message for the plugin\n"
-        assert child_read.read_text() == "''"
+        assert read.read_text(encoding="utf-8") == "a message for the plugin\n"
+        assert child_read.read_text(encoding="utf-8") == "''"
     finally:
         plugin.stdout.close()
         plugin.stderr.close()
