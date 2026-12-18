@@ -1273,7 +1273,8 @@ artwork, so it never depends on the font set.
 - **A set other than `crossover` is an overlay**: `builtin/templates/<set>/<name>.json` holds only the letters that differ
   (`letters`) and those the set does not have (`left_out`), merged over the shared file when it is loaded. A correction to a
   shared letter so reaches every set. A letter may be marked `predicted` when its spacing comes from a prediction rather than
-  a picture. Every cache of letters is kept per set, and `analyse(..., font_set=...)` says which set a picture is read with
+  a picture; `leafpeek description-font` marks each entry with a side no gap set, and the space when no word gap settled its
+  width, and a later run that measures them writes them without it. Reading never looks at the mark. Every cache of letters is kept per set, and `analyse(..., font_set=...)` says which set a picture is read with
   (`leafpeek.extend.font_set()`).
 - **A reader never fails on a missing letter**: a fixed text (a job, a gain message's phrase) that the set cannot draw
   (`Font.can_draw`) is skipped, so it is not read rather than misread, and a reader that raises is logged once.

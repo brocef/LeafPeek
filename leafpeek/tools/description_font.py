@@ -214,15 +214,25 @@ def _rounds(lines: Sequence[Line], known: dict[str, np.ndarray], taken: Taken, w
 def _written(lines: Sequence[Line], taken: Taken, known: Mapping[str, np.ndarray],
              notes: list[str], size: int = 14) -> tuple[dict[str, dict], list[set[tuple[str, str]]], bool]:
     """The letters file of what was learned, with the spacing solved from the taken lines' gaps; the groups of sides
-    (("before", c) or ("after", c)) that the gaps link; and whether a word gap settled the space's width. Raises `Clash`."""
+    (("before", c) or ("after", c)) that the gaps link; and whether a word gap settled the space's width. Raises `Clash`.
+
+    An entry whose spacing no gap measured is marked `"predicted": true` (`leafpeek.engine.glyphs`): a letter with a side that
+    no gap set, and the space when no word gap settled its width. Reading never looks at the mark. Each run learns from
+    nothing again, so a later run whose pictures measure the spacing writes the entry without it."""
     observed, spaces = _gaps(lines, taken, known)
     said = len(notes)
     befores, afters, width = spacing(observed, spaces, notes, SPACE[size])
+    sides = _linked([*observed, *spaces])
+    measured = set().union(*sides)
+    settled = len(notes) == said and bool(spaces)
     written = {c: {"rows": ["".join("#" if p else "." for p in row) for row in ink], "before": befores.get(c, 0),
                    "after": afters.get(c, 0)} for c, ink in sorted(known.items())}
+    for c, entry in written.items():
+        if ("before", c) not in measured or ("after", c) not in measured:
+            entry["predicted"] = True
     if written:
-        written[" "] = {"rows": [""] * HEIGHTS[size], "before": 0, "after": width}
-    return written, _linked([*observed, *spaces]), len(notes) == said and bool(spaces)
+        written[" "] = {"rows": [""] * HEIGHTS[size], "before": 0, "after": width} | ({} if settled else {"predicted": True})
+    return written, sides, settled
 
 
 def _linked(pairs: Iterable[tuple[str, str]]) -> list[set[tuple[str, str]]]:
@@ -717,6 +727,9 @@ def _run(args: argparse.Namespace) -> int:
         print(f"two letters that touch, learned as one entry: {_shown(set(learned) - set(singles))}")
     if " " in letters:
         print(f"space: {letters[' ']['after']} columns" + "".join(f" ({note})" for note in notes))
+    predicted = _shown(c for c, entry in letters.items() if entry.get("predicted") and c != " ")
+    if predicted:
+        print(f"spacing no gap measured, marked predicted: {predicted}")
     for label, outcome in [*report, *said]:
         print(f"{label}: {outcome}")
     if not any(outcome.startswith("taken: ") for _, outcome in report):
