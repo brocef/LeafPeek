@@ -283,14 +283,20 @@ with the new address; most routers can be told to keep one address for a compute
 
 - On Windows, Windows Defender Firewall asks whether Python may communicate on private networks: choose "Allow", with
   private networks ticked. A refusal is undone under "Allow an app through Windows Firewall". A network Windows calls
-  "Public" stays closed whatever is allowed: see and change it in Settings, Network & internet, the Wi-Fi or Ethernet
+  "Public" can stay closed even so: see and change it in Settings, Network & internet, the Wi-Fi or Ethernet
   connection's properties, "Network profile type", which should be "Private network" at home.
 - On a Mac with its firewall on (System Settings, Network, Firewall), macOS asks whether Python may accept incoming
   connections: allow it.
-- On a Mac, reaching another computer on the local network may need the Local Network permission for the app the command
-  runs in (Terminal or another), under System Settings, Privacy & Security, Local Network.
+- On a Mac, reaching another computer on the local network needs the Local Network permission, under System Settings,
+  Privacy & Security, Local Network. It belongs to the app that started the command: Terminal or iTerm when you type it
+  there, or another app that runs commands for you, such as a coding agent, even when that app itself runs inside a
+  terminal. Without it, LeafPeek says it finds no way to the address. An app that is not in the list can be added by hand;
+  it can take a short while to count, and an app that keeps each version in a new folder may need it again after an update.
+  The Mac's own `curl` and `nc` are not held back, so they can reach the address while LeafPeek cannot.
 
-What each dialog shows has not been checked on these systems yet (`docs/compatibility.md`).
+Tried once, on 2026-12-18, with the share on Windows and `browser-app` on a Mac: the Mac needed the Local Network permission,
+and Windows let the Mac in without asking, on a network it calls "Public". What each dialog shows has not been checked yet
+(`docs/compatibility.md`).
 
 ## Checking a browser's pictures
 
