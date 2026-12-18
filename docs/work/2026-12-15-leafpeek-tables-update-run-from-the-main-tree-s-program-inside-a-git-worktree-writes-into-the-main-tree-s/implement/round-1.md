@@ -2,7 +2,7 @@
 
 Built in the worktree `.claude/worktrees/tables-worktree`, on branch `tables-worktree`, from main 641ea9cf. Not merged. No
 table update, template build, letter learning or look build was run for real. The orchestrator read the branch at 7019c776 and
-asked for two more things, which are in this round too ("Two gaps closed").
+asked for two more things, and then for the second script; they are in this round too ("Two gaps closed").
 
 ## What was done
 
@@ -27,8 +27,16 @@ asked for two more things, which are in this round too ("Two gaps closed").
    - `-P` keeps the working folder off the import path. Without it, the command fails in a copy's `leafpeek` folder, whose
      `platform` hides the standard library's.
    - On Windows the line is for PowerShell, and removes the variable again at its end.
-2. **`tools/learn_pictures.py` wrote one tree's tables with another tree's code.** It now refuses, comparing the tree it is in
-   with the `leafpeek` it imported, whatever the working folder is. The printed command names the tree in `PYTHONPATH`.
+2. **`tools/learn_pictures.py` and `tools/cut_pointer_hand.py` wrote one tree's files with another tree's code.** Both now refuse
+   through one function, `own_tree.refuse_script`. It compares the tree the script is in with the `leafpeek` it imported, whatever
+   the working folder is, and the printed command names the script's tree in `PYTHONPATH`.
+   - `cut_pointer_hand.py` refuses with every option, `--check` and `--out` too, as `--dry-run` does not excuse the letter commands.
+
+**No third script in `tools/` has the fault.** Every file there was searched for writes:
+
+- `build_letters.py` writes into its own tree, but puts that tree first on the import path, so code and files are one copy's.
+- `measure_browser_gains.py` writes into the folder it is given, and `check_share_page.py` into a temporary folder.
+- The other six write no files.
 
 The spec's list, its message and its criteria, the plan, the capability record, AGENTS.md, CONTRIBUTING.md and docs/items.md say
 so.
@@ -45,13 +53,13 @@ so.
 
 ## Tests
 
-`tests/test_own_tree.py` is new, with 67 cases:
+`tests/test_own_tree.py` is new, with 69 cases:
 
 - each command's refusal, with and without its options, and that the files it would write are unchanged;
 - the suggested command, run as printed against a made-up copy that prints which code ran, in which folder and with which
   words, from the copy's top folder, from `docs/` and from `leafpeek/`;
-- `learn_pictures.py` in a whole copy of the package: refused with another copy's code, its suggested command run, and allowed
-  with its own code;
+- each of the two scripts in a whole copy of the package: refused with another copy's code, its suggested command run, and
+  allowed with its own code;
 - each command going on in its own tree, below it, and in no copy, with the command's own function replaced;
 - how a command is quoted on a Mac, on Linux and on Windows;
 - the nearest copy, a tree reached through a link, and a command that is not guarded.
@@ -81,16 +89,17 @@ on purpose, one change at a time, and put back:
 | The Windows line without the variable | 1 |
 | `learn_pictures.py` without the check | 1 |
 | `learn_pictures.py` comparing the working folder | 2 |
+| The scripts' shared function comparing the working folder | 4 |
 
-The rows above the last five were tried on the first version, whose message had the `cd` line. The tests for the two gaps were
-written before their code, and failed (33 of 67).
+The rows above the last six were tried on the first version, whose message had the `cd` line. The tests for the two gaps were
+written before their code, and failed (33 of 67). So was the refusal of `cut_pointer_hand.py` (1 of 69).
 
 ## Checks
 
 | Check | Result |
 |---|---|
-| Full suite, in the worktree | 4975 passed, 115 skipped, on commit 606dcb58; only this round came after it |
-| `test_tables.py`, `test_look.py` and `test_own_tree.py`, started from the main tree's folder | 190 passed |
+| Full suite, in the worktree | 4977 passed, 115 skipped, on commit 31deeeb0; only this round came after it |
+| `test_tables.py`, `test_look.py` and `test_own_tree.py`, started from the main tree's folder | 192 passed |
 | `leafpeek check-rules leafpeek/` | exit 0 |
 | `tcw validate` | 0 errors, 0 warnings |
 | From the worktree's top folder: `python -m leafpeek tables update --help` and `python -m leafpeek.look.build --help` | both print their help |
@@ -98,8 +107,8 @@ written before their code, and failed (33 of 67).
 | In the worktree's `docs/`: the suggested form, `PYTHONPATH=<worktree> <python> -P -m leafpeek tables update --help` | prints its help |
 
 Not checked: the real refusal, and Windows, where the PowerShell line has only been compared as text. The main tree's code has the
-check only after the merge, so the refusal is for qa. Until then `learn_pictures.py`, started in this worktree with the main
-tree's Python, stops on importing `own_tree`, before it writes anything.
+check only after the merge, so the refusal is for qa. Until then the two scripts, started in this worktree with the main
+tree's Python, stop on importing `own_tree`, before they write anything.
 
 ## What the plan or spec got wrong
 
@@ -115,9 +124,3 @@ tree's Python, stops on importing `own_tree`, before it writes anything.
   tests that followed now have a heading too.
 - The QA plan needs two corrections: the one the plan gives for `minimap-font`, and step 1's "a command starting `cd`", which
   now starts with `PYTHONPATH=`.
-
-## Left for another item
-
-`tools/cut_pointer_hand.py` has the same fault as `learn_pictures.py`: by default it writes the pointer's pictures into the tree
-it is in, with the installed copy's code. It was not asked for, so it is only named in the spec. `tools/build_letters.py` is right:
-it puts its own tree first on the import path.
