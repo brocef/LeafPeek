@@ -4,7 +4,7 @@ Branch `one-picture`, worktree `.claude/worktrees/one-picture`.
 
 ## What was done
 
-1. **`tests/test_market_analyzer.py`**: 19 test cases that give `main`'s own plugin the host's messages through `Plugin.receive`.
+1. **`tests/test_market_analyzer.py`**: 18 test cases that give `main`'s own plugin the host's messages through `Plugin.receive`.
 2. **`leafpeek/plugins/market_analyzer/main.py`**: `Analyzer.step` remembers the `read_at` of the shop it last took in, and does not hand the
    same one on again. Without a visible shop or a read seller, every drawing still goes on, so that time can end a visit.
 3. **Release note** under `## Fixed`.
@@ -18,12 +18,12 @@ Branch `one-picture`, worktree `.claude/worktrees/one-picture`.
 - `check-rules leafpeek/` exits 0. `tcw validate`: 0 errors, 0 warnings.
 - The full suite was not run, as the brief asked.
 
-Six cases passed before the fix, since they name what must stay. They were tried against wrong fixes:
+Five cases passed before the fix, since they name what must stay. They were tried against wrong fixes:
 
 - Taking pictures with equal rows for one picture: the test of two pictures that confirm each other fails.
 - Leaving out every repeat, also with no visible shop or no seller: the three tests of a shop that is gone fail.
 - Going by `picture_time`: the test of values ahead of their picture's time fails, and so do the cases without `picture_time`.
-- The test that a click changes the panel at once was not seen failing.
+- Drawing nothing for a picture already taken in: the test that a click changes the panel at once fails.
 
 ## What the spec or plan got wrong
 
