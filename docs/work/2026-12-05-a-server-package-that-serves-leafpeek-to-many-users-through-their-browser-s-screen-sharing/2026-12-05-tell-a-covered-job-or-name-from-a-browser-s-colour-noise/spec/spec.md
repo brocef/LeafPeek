@@ -118,8 +118,10 @@ painted in random colours, mostly greys near the bar's brightness and colours ne
 | odd column | 309,706 | 33 | 1,642 | 529 |
 
 - **Today's check already gives wrong names in a browser's pictures** when the blocks start on an even column: a thin grey cover loses half its colour
-  difference, so "hana" can be read as "nana" today.
-- At double size (227,726 covers, steps 1 and 2 only) wrong names fall from 8,595 to 1,284.
+  difference. With the top 2 rows under a plain grey (56, 56, 56), "hana" is read as "nana" today, and "hero" as "nero".
+- Criterion 5 was run on the model with steps 1 to 3: the three names are read in plain view in all 24 cases (four starts, two sizes), and none of the
+  19,872 covered pictures is read at all. Today's check gives 6 wrong names there.
+- At double size (227,725 covers, steps 1 and 2 only) wrong names fall from 8,595 to 1,284.
 - **The pointer's hand,** a sample of its forms at every place over the name (226,800 placements at normal size, 45,360 at double): no wrong name, today or
   with steps 1 and 2. Step 3 can only refuse more.
 - `character_name_folded` is the value measured throughout. `character_name` uses the same check and refuses more.
