@@ -912,6 +912,15 @@ connections included, and read one by one.
 - `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
 - The whole suite and the five pairs were not run here.
 
+### After the merge of `first-events`
+
+- **Two waits had lost their limit** in `test_plugins.py` (`_changed.wait_for`), so a fault would have hung the run. Both have 10 s
+  now. A comparison of all waits with those before this change found no other.
+- **The `host` fixture of `test_debugger.py`** no longer waits for the Debugger's subscription, which exists as soon as the host is
+  made. Its two tests pass with 0.3 s, and with 4 s, put in before each plugin's program starts. With the subscription made only
+  then, as before `first-events`, `test_with_everything_off_the_debugger_draws_nothing_and_keeps_running` fails.
+- `test_debugger.py` and `test_plugins.py` passed in full, and the fixture's two tests 30 times.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).

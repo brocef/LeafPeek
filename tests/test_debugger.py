@@ -311,14 +311,11 @@ STATUS_BAR = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
 
 @pytest.fixture
 def host(tmp_path, monkeypatch):
-    """A host that is reading the status bar, with the Debugger drawing its EXP. The first picture comes only once the Debugger gets
-    events: those of the first picture (the window found, the stint started) are all its panel holds here, and an event that comes
-    before a plugin is told of events never reaches it."""
+    """A host that is reading the status bar, with the Debugger drawing its EXP."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
     host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
     try:
-        until(lambda: host._by_name["debugger"]._events is not None)
         until(lambda: _exp_drawn(host))
         yield host
     finally:

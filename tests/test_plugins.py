@@ -437,7 +437,7 @@ def test_a_huge_line_each_step_counts_its_reading_as_work(monkeypatch):
     reader.start()
     try:
         with run._changed:
-            assert run._changed.wait_for(lambda: run._reader_held or run._reading_done)
+            assert run._changed.wait_for(lambda: run._reader_held or run._reading_done, 10)
         assert run._reader_held and run.lines_read == 1 and run.refused
         assert run.work == 9.0  # the nine readings of the rest of the line (the first is the line's head, read before it is known)
         assert run.bytes_left == host.LONGEST - (9 * host.LONGEST + 11)
@@ -496,7 +496,7 @@ def test_a_run_closed_while_its_reader_is_held_says_goodbye(start, tmp_path, mon
     plugins.step(1000.0, STATE)
     process = flooding._process
     with process._changed:
-        assert process._changed.wait_for(lambda: process.settled)
+        assert process._changed.wait_for(lambda: process.settled, 10)
     threads = [t for t in threading.enumerate() if t.name == "leafpeek plugin flood_listening"]
     plugins.close()
     assert (tmp_path / "flood_listening" / "goodbye").read_text(encoding="utf-8") == "saved"
