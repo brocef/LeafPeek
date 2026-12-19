@@ -54,6 +54,25 @@ def _snapped_8_bit(area: np.ndarray, palette: np.ndarray, limit: int) -> np.ndar
     return result
 
 
+LIGHT = np.array([0.114, 0.587, 0.299], np.float32)  # BT.601's weights for blue, green and red, as Chrome on Windows sends brightness
+NO_COLOUR = (255, 0, 255)  # what `restored` gives a pixel that is none of the colours looked for; no text or background is this pink
+
+
+def restored(area: np.ndarray, colours: Iterable[tuple[object, int]], light: float) -> np.ndarray:
+    """A copy of `area` in which each pixel near one of `colours` has exactly that colour, and every other pixel `NO_COLOUR`, so that the
+    rules for the game's own pixels, which take any other colour for a cover, can read it. Near is at most `light` from its brightness and,
+    in each channel, at most the limit given with it: a browser sends brightness for every pixel, so it can be held to much more tightly
+    than colour, which neighbours share. A colour may be one for each row of `area`, as an array of (rows, 1, 3)."""
+    seen, out = area.astype(np.int16), np.empty_like(area)
+    out[:] = NO_COLOUR
+    bright = area.astype(np.float32) @ LIGHT
+    for colour, limit in colours:
+        colour = np.asarray(colour, np.int16)
+        fits = (np.abs(bright - colour.astype(np.float32) @ LIGHT) <= light) & (np.abs(seen - colour).max(axis=-1) <= limit)
+        out[fits] = np.broadcast_to(colour, area.shape)[fits].astype(area.dtype)
+    return out
+
+
 def brightness(area: np.ndarray) -> np.ndarray:
     """How bright each pixel is, from 0 to 255: BT.709, the weights a browser's video uses (blue, green, red). Brightness comes through
     a browser for every pixel, while colour is shared between neighbours."""

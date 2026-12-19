@@ -805,6 +805,7 @@ class _State:
 
     def __init__(self, areas, values=None, picture=(1366, 768), picture_time=None):
         self._areas, self._values, self.picture, self.picture_time = areas, values or {}, picture, picture_time
+        self.new_picture_time = picture_time
         self.reading = WAITING
 
     def areas(self):
@@ -964,6 +965,16 @@ def test_a_picture_handled_while_the_view_is_made_makes_no_new_value_old(tmp_pat
     host = leafpeek.Host(PushInput(), tmp_path / "player")
     host.engine.state = Moving({}, {"hp": Accepted(5, read_at, True)}, picture_time=10.0)
     assert host._status_bar_values(11.2) == {"hp": {"value": 5, "age": None}}
+
+
+def test_plugins_are_told_when_the_newest_new_picture_was_taken(tmp_path, monkeypatch):
+    """It is earlier than the newest picture's time while a browser's share sends its last picture again."""
+    told, host = [], leafpeek.Host(PushInput(), tmp_path / "player")
+    monkeypatch.setattr(host._plugins, "step", lambda now, state: told.append(state))
+    host.engine.state = _State({}, {}, picture_time=11.0)
+    host.engine.state.new_picture_time = 10.0
+    host._step(11.2)
+    assert [(state["picture_time"], state["new_picture_time"]) for state in told] == [(11.0, 10.0)]
 
 
 def test_the_engine_sets_the_values_before_the_picture_s_time(pictures):

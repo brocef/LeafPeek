@@ -248,7 +248,8 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
-Equipment gets no mark, as its price depends on its stats, and neither does a name that different items share, such as Leaf. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
+It also shows the last price you listed that item for in your own shop, and how long ago; the setting `show_own_prices` turns this off.
+Equipment gets neither, as its price depends on its stats, and nor does a name that different items share, such as Leaf. On `leafpeek run`'s web page it looks up an item's usual price and your own last price; what is shown beside a row needs `--overlay`.
 
 ### Your own
 
@@ -374,6 +375,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `player_shop` | An open player shop's title, seller and visible rows. |
 | `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |
 | `descriptions` | The description under the mouse, then the worn item's if shown beside it. |
+| `equipment_numbers` | For the same descriptions, a piece of equipment's stats and remaining enhancements, given also when its name, Type or Attack Speed does not read. Not announced. |
 
 ### Events
 

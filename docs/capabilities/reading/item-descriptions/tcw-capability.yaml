@@ -2,15 +2,16 @@ tcw-version: 4.3.0
 name: Read the description of the item under the mouse
 Status: Partial
 Gaps: 'Only with UI Size Ideal or an unenlarged interface. The text of items that are
-  not equipment is not read. Equipment with a type that is not in the list, or the digit
-  9 in its requirements, is read without its stats. On Windows only names whose letters
+  not equipment is not read. Equipment with a type that is not in the list is read
+  without its stats. On Windows only names whose letters
   are learned are read (20 bold letters so far, from the owner''s first pictures; more
   come from samples kept in play), only white names (not +N or (F)/(M)), and only names
   in the item table; equipment''s stats are read only where their small bold letters
   (bold12) are learned: 29 so far (+, the digits, B C D G H S T a e g l m o p r s t w),
-  enough for 16 of 51 descriptions seen in player shops (hats, gloves, capes, some tops
-  and spears); the others are read without their stats until more come from the
-  collection task and samples kept in play. The requirement rows and a
+  enough for 19 of 51 descriptions seen in player shops (hats, gloves, capes, some tops,
+  bottoms and spears); the others are read without their stats until more come from the
+  collection task and samples kept in play. Their stats and remaining enhancements alone
+  need no name or word, but not a bow''s: its "%" is not learned. The requirement rows and a
   comparison''s changes read on Windows. A description whose
   dot the mouse pointer covers is not read: for equipment the reason is covered (and
   then no description in the picture is read), for other items not_open, as their box

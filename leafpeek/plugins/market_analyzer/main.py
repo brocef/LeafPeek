@@ -15,6 +15,10 @@ covers a row, the row keeps its last label as long as the list has surely not mo
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
+After the percent, or in its place where there is none, stands the last price the player listed that item for in their own shop
+(`prices.own_last`), with its age, on the look's colour for the player's own. Work item:
+2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
 Equipment rows get no label, since a piece of equipment's price depends on its stats. Nor does a row whose name the tables show to
 be of different items (`equipment.shared`: Leaf is an Etc item and a hat), since the market price can be the other item's. While the mouse is on a scrolled piece
 of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
@@ -31,6 +35,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
+from leafpeek import look
 from leafpeek.builtin import player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import covered
@@ -46,9 +51,10 @@ OWN = "#60c0ff"  # the player's own shop, here and on the page
 GREY = "#c0c0c0"  # a shop whose seller is not known
 RED = "#ff5050"  # as the host shows a plugin's problems
 SEARCH = "search "
-DEFAULTS = {"show_deals": True, "good_deal_percent": -10, "bad_deal_percent": 10, "lookback_days": 7}  # as plugin.yaml declares them
+DEFAULTS = {"show_deals": True, "show_own_prices": True, "good_deal_percent": -10, "bad_deal_percent": 10, "lookback_days": 7}  # as plugin.yaml declares them
 GOOD_FULL, BAD_FULL = "#008a00", "#d00000"  # 4.5:1 and 5.7:1 against white
 WHITE = "#ffffff"  # the labels' backing: the shop window's chat box is this white
+OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  # the last own price: the look's dark text on its colour for the player's own
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size (a little more than the Mac's needs)
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
@@ -103,8 +109,8 @@ class Analyzer:
         self.asked: str | None = None
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
-        # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts)
-        self._kept: tuple[int, float, dict, dict, dict] = (-1, 0.0, {}, {}, {})
+        # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts, the last own prices)
+        self._kept: tuple[int, float, dict, dict, dict, dict] = (-1, 0.0, {}, {}, {}, {})
         # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
         # the first picture that paired them so
         self._hover: tuple[tuple, tuple[float, float]] | None = None
@@ -132,11 +138,15 @@ class Analyzer:
     def step(self, state: State) -> None:
         """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
         draws again after a click or typing, and a picture seen twice would confirm its own misreading (`Visits`). A picture is
-        known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values."""
+        known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values.
+        A picture that a browser's share sends again is read again, with a new `read_at`, but is no second look (`State.looked_at`):
+        it only shows that the shop is still open."""
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
         if value is not None and value.get("seller"):  # without one, only time passes, which ends a visit with no new picture too
-            if shop.read_at == self._taken:
+            if self._taken is not None and state.looked_at("player_shop") <= self._taken <= shop.read_at:
+                if shop.read_at > self._taken:
+                    self.visits.still(self.clock())
                 return
             self._taken = shop.read_at
         context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
@@ -144,14 +154,14 @@ class Analyzer:
         for visit, finished in self.visits.see(value, context, self.clock()):
             self._write(visit, finished)
 
-    def _caches(self) -> tuple[dict, dict, dict]:
-        """The kept usual prices, clean prices and verdicts: begun again after a write to the store, or once `KEPT` seconds
+    def _caches(self) -> tuple[dict, dict, dict, dict]:
+        """The kept usual prices, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
         have passed, so that no price is used long after its listings left the look-back. The seconds are counted either way,
         so a clock set back begins them again too rather than keeping them until it has caught up."""
         now = self.clock()
         if self._kept[0] != self.store.changes or abs(now - self._kept[1]) >= KEPT:
-            self._kept = (self.store.changes, now, {}, {}, {})
-        return self._kept[2], self._kept[3], self._kept[4]
+            self._kept = (self.store.changes, now, {}, {}, {}, {})
+        return self._kept[2:]
 
     def usual(self, name: str, seller: str | None, days: int = 7) -> prices.Usual | None:
         """The market price a row of this seller's shop is judged against, looking back `days`, kept until the next write and
@@ -167,6 +177,13 @@ class Analyzer:
         if (name, seller, days) not in cache:
             cache[(name, seller, days)] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days)
         return cache[(name, seller, days)]
+
+    def own_last(self, name: str) -> prices.OwnLast | None:
+        """The last price the player listed an item for (`prices.own_last`), kept as `usual` is, also when there is none."""
+        cache = self._caches()[3]
+        if name not in cache:
+            cache[name] = prices.own_last(self.store, name)
+        return cache[name]
 
     def _thresholds(self, good: int, bad: int) -> tuple[int, int, bool]:
         """The thresholds to use, and whether they are the defaults because the player's are in the wrong order."""
@@ -205,7 +222,8 @@ class Analyzer:
         if own(seller, _player(state)):
             yield Row("Your shop", colour=OWN)
             return
-        if not given["show_deals"]:
+        deals, own_prices = given["show_deals"], given["show_own_prices"]
+        if not deals and not own_prices:
             yield Row(f"{seller}'s shop", colour=GREEN)
             return
         picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
@@ -219,12 +237,17 @@ class Analyzer:
         judged = [(row, place) for row, place, _, _ in merged]
         counts = [0, 0]
         for row, place in judged:
-            if (found := self._label(row, place, seller, given["lookback_days"], good, bad, area, state)) is None:
-                continue
-            label, p = found
-            yield label
-            counts[0] += p < 0 and p <= good
-            counts[1] += p > 0 and p >= bad
+            label = None
+            if deals and (found := self._label(row, place, seller, given["lookback_days"], good, bad, area, state)) is not None:
+                label, p = found
+                yield label
+                counts[0] += p < 0 and p <= good
+                counts[1] += p > 0 and p >= bad
+            if own_prices and (mine := self._own_label(row, place, label, area, state)) is not None:
+                yield mine
+        if not deals:
+            yield Row(f"{seller}'s shop", colour=GREEN)
+            return
         yield Row(f"{seller}'s shop: {_deals(counts[0], 'good')}, {_deals(counts[1], 'bad')} on screen", colour=GREEN)
         # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
         # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
@@ -265,10 +288,10 @@ class Analyzer:
         stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
         described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
         now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
-        read = (found.read_at, state.values["player_shop"].read_at)
-        first = hover[1] if hover is not None and hover[0] == now else read
+        first = hover[1] if hover is not None and hover[0] == now else (found.read_at, state.values["player_shop"].read_at)
         self._hover = (now, first)
-        if paired is None or read[0] == first[0] or read[1] == first[1]:  # the description follows the mouse one picture late
+        looked = (state.looked_at("descriptions"), state.looked_at("player_shop"))
+        if paired is None or looked[0] <= first[0] or looked[1] <= first[1]:  # the description follows the mouse one picture late
             return
         verdicts = self._caches()[2]
         wanted = (described, paired.price, seller, days, good, bad)
@@ -308,12 +331,36 @@ class Analyzer:
             return None
         p = prices.percent(row.each, market.price)
         text = f"{p:+d}%" if p else "0%"
-        x, y, width, height = place
-        size = 10 * area.scale * state.text_size
-        left, top = area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale - LETTER * size
-        if left + len(text) * LETTER * size > area.x + area.width or top + LINE * size > area.y + area.height:
+        left, top, size = self._beside(place, area, state)
+        if not self._fits(text, left, top, size, area):
             return None
         return Text(left, top, text, deal_colour(p, good, bad), size, background=WHITE), p
+
+    def _own_label(self, row: ShopRow | None, place: Any, label: Text | None, area: Area, state: State) -> Text | None:
+        """The last price the player listed the row's item for, after the row's percent (`label`) or in its place: the fullest words
+        that fit inside the window's area. None for equipment, and for a name of different items, which may not be the player's."""
+        if row is None or not place or row.sold or row.category == "Equip" or equipment.shared(row.name) == equipment.DIFFERENT:
+            return None
+        if (last := self.own_last(row.name)) is None or last.low is None:
+            return None
+        left, top, size = self._beside(place, area, state)
+        if label is not None:
+            left += (len(label.text) + 1) * LETTER * size
+        for words in prices.own_words(last, self.clock(), row.per_bundle > 1):
+            if self._fits(words, left, top, size, area):
+                return Text(left, top, words, OWN_TEXT, size, background=OWN_BACKING)
+        return None
+
+    @staticmethod
+    def _beside(place: Any, area: Area, state: State) -> tuple[float, float, float]:
+        """Where a label beside a row begins, in the chat box and level with the row: its left, its top and its letters' size."""
+        x, y, width, height = place
+        size = 10 * area.scale * state.text_size
+        return area.x + (x + width + CHAT) * area.scale, area.y + (y + height / 2) * area.scale - LETTER * size, size
+
+    @staticmethod
+    def _fits(text: str, left: float, top: float, size: float, area: Area) -> bool:
+        return left + len(text) * LETTER * size <= area.x + area.width and top + LINE * size <= area.y + area.height
 
     def clicked(self, id: str) -> None:
         if id.startswith(SEARCH):

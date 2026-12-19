@@ -6,11 +6,11 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import pytest
-from chrome_like import STARTS, starts, through_browser
+from chrome_like import SENDERS, STARTS, chrome_like, halved, starts, through_browser, windows_like
 from conftest import owner_data_folder
 from kept_pictures import kept
 
-from leafpeek.builtin import slots
+from leafpeek.builtin import player_shop, slots
 from leafpeek.engine.analysis import analyse, corner, interface
 from leafpeek.engine.colours import as_sent
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
@@ -50,6 +50,46 @@ def test_the_four_starts_are_four_different_pictures():
     for n, one in enumerate(sent):
         for other in sent[:n]:
             assert (np.abs(one.astype(int) - other).max(-1) > 10).sum() >= 50  # of 1,024 pixels
+
+
+def test_windows_sends_other_colours_than_a_mac_and_as_much_light():
+    """A block of two colours side by side: a Mac sends the left one's colour, Windows the average of both."""
+    block = np.zeros((8, 8, 3), np.uint8)
+    block[:, ::2], block[:, 1::2] = (200, 60, 60), (60, 60, 200)  # blue and red, as blue, green, red
+    mac, windows = chrome_like(block)[4, 4].astype(int), windows_like(block)[4, 4].astype(int)
+    assert mac[0] - mac[2] > 100 and abs(windows[0] - windows[2]) < 12
+    for grey in (0, 51, 187, 245, 255):
+        flat = np.full((8, 8, 3), grey, np.uint8)
+        assert np.abs(windows_like(flat).astype(int) - grey).max() <= 1 and np.abs(chrome_like(flat).astype(int) - grey).max() <= 1
+    assert (through_browser(kept("Pumpkin Pie")) == through_browser(kept("Pumpkin Pie"), system="mac")).all()
+
+
+SHOP_SHARE = owner_data_folder(data.leafpeek_folder()) / "browser-check/player-shops-20261219-123426"  # Chrome 159 on Windows
+FLAT = {"behind a row's text": (np.s_[162:196, 190:202], (227, 217, 205)), "the gap": (np.s_[153:155, 60:200], (247, 246, 245)),
+        "the title's white": (np.s_[11:20, 480:500], (255, 255, 255))}
+
+
+@pytest.mark.owner_data
+@pytest.mark.skipif(not (SHOP_SHARE / "001.png").exists(), reason="needs the owner's pictures from Chrome on Windows of 2026-12-19")
+def test_windows_like_sends_what_chrome_on_windows_sent():
+    """The coin and the flat colours of a player's shop, in pictures lined up with the blocks of colour."""
+    coin, off = player_shop._coin()._bgr, {system: [] for system in SENDERS}
+    edged = np.pad(coin, ((2, 2), (2, 2), (0, 0)), mode="edge")
+    for number in (1, 120, 240, 360):
+        seen = halved(cv2.imread(str(SHOP_SHARE / f"{number:03}.png")))
+        (x, y), = player_shop._coin().near(seen, 220)
+        window = seen[y - player_shop.COIN[1]:, x - player_shop.COIN[0]:]
+        height, width = coin.shape[:2]
+        inner = np.s_[2:height - 2, 2:width - 2]  # its edge takes colour from what is beside it
+        for system in SENDERS:
+            made = [(seen[y:y + height, x:x + width][inner], through_browser(edged, noise=0, system=system)[2:-2, 2:-2][inner])]
+            for place, colour in FLAT.values():
+                part = window[place]
+                if np.abs(part.astype(int) - colour).max() <= 6:  # in plain view
+                    made.append((part, through_browser(np.full(part.shape, colour, np.uint8), noise=0, system=system)))
+            off[system] += [np.abs(a.astype(int) - b).max(-1).ravel() for a, b in made]
+    within = {system: (np.concatenate(o) <= 1).mean() for system, o in off.items()}
+    assert within["windows"] >= 0.99 > within["mac"] + 0.1, within
 
 
 @starts

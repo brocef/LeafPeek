@@ -332,7 +332,7 @@ def test_nothing_is_kept_before_the_first_picture_or_by_default():
     engine = leafpeek.Engine(frames=leafpeek.PushInput())
     engine.process(_seen())
     assert engine._kept_picture() is None and engine._newest_picture_age() is None
-    assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "picture", "picture_time", "reading", "snapshot"]  # the last picture's
+    assert [n for n in dir(engine.state) if not n.startswith("_")] == ["areas", "new_picture_time", "picture", "picture_time", "reading", "snapshot"]  # the last picture's
     # time and `reading`: for displays, the web app among them
 
 
@@ -411,8 +411,10 @@ def test_a_picture_marked_as_sent_again_confirms_nothing():
         engine.process(Observation(1.25 + i, rise.window, rise.pixels, None, again=True))
     assert engine.state.snapshot()["level"].value == 40
     assert engine.state.snapshot()["hp"].read_at == 5.25  # a value that is not held is still current
+    assert (engine.state.picture_time, engine.state.new_picture_time) == (5.25, 0.25)  # a reader can tell that nothing new was seen
     engine.process(Observation(7.0, rise.window, rise.pixels, None))
     assert engine.state.snapshot()["level"].value == 41
+    assert engine.state.new_picture_time == 7.0
 
 
 def test_a_picture_sent_again_is_new_when_the_engine_never_read_the_one_it_repeats():

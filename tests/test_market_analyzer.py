@@ -403,6 +403,24 @@ def test_a_name_read_later_in_the_visit_marks_it_when_it_is_written_again():
     assert _own(game.store) == [("Hero A", 1)]
 
 
+def test_prices_of_a_shop_seen_while_the_character_s_name_is_not_known_are_kept_and_count():
+    """Neither the player's own nor another's: the overlay names its seller, and its rows are kept and count toward the market price
+    like any shop's, as the player's own do (`test_the_player_s_own_listings_and_sales_still_count_in_prices`)."""
+    from leafpeek.plugin import Row as PanelRow
+    game = Game(now=NOW)
+    for seller in ("Seller A", "Seller B"):  # a price needs three shops
+        listed(game.store, seller, "Opal", 900, NOW - 100)
+    assert prices.usual(game.store, "Opal", game.now) is None
+    for _ in range(2):
+        drawn = game.show(shop([row("Opal", 800, 5)], "Hero A"))
+    assert [r.parts for r in drawn if isinstance(r, PanelRow)][-1] == ("Hero A's shop: 0 good deals, 0 bad deals on screen",)
+    game.show(None, GONE + 1)
+    game.show(None)
+    assert [(r["name"], r["own"]) for r in game.store.listings() if r["seller"] == "Hero A"] == [("Opal", None)]
+    assert prices.usual(game.store, "Opal", game.now) == prices.Usual(900, "listed by 3 shops")
+    assert prices.usual(game.store, "Opal", game.now, leave_out="Hero A") is None  # nor is it judged against itself meanwhile
+
+
 def test_the_overlay_calls_the_player_s_own_shop_theirs_in_another_colour():
     from leafpeek.plugin import Row as PanelRow
     from leafpeek.plugins.market_analyzer.main import GREEN, OWN
@@ -865,6 +883,71 @@ def test_two_pictures_that_show_the_same_rows_still_confirm_each_other(monkeypat
     for count in (5, 5, 4, 4):
         host.picture([row("Opal", 800, count)], again=["click", "state"])
     assert (_sales(host.game.store, "Opal"), _visits(host.game.store)) == ([(800, 1)], 2)
+
+
+def sent_again(host, rows, times, top=True):
+    """The share sends its last picture again, once a second, while the game stands still: it is read again, at its own new time."""
+    first = host.game.now
+    for _ in range(times):
+        host.send(host.message(rows, top, new_picture_time=first), 1.0)
+
+
+def test_a_picture_the_browser_share_sends_again_confirms_nothing(monkeypatch):
+    """Criterion 9 of the item on player shops from a browser. Until then a misread picture sent again cut the visit and was kept."""
+    host = Messages(monkeypatch)
+    for _ in range(2):
+        host.picture([row("Opal", 1449, 15)])
+    sent_again(host, [row("Opal", 144, 15)], 4)  # misread once, and sent three times more
+    host.picture([row("Opal", 1449, 15)])
+    assert _visits(host.game.store) == 1 and host.game.analyzer.visits.open.rows == Counter({_row("Opal", 1449, 15): 1})
+
+
+def test_a_row_misread_while_scrolled_and_sent_again_is_not_kept(monkeypatch):
+    host = Messages(monkeypatch)
+    for _ in range(2):
+        host.picture([row("Opal", 800, 5)])
+    sent_again(host, [row("Ruby", 700, 4)], 3, top=False)
+    assert host.game.analyzer.visits.open.rows == Counter({_row("Opal", 800, 5): 1})
+
+
+def test_a_visit_lasts_while_the_share_sends_its_picture_again(monkeypatch):
+    """The shop is still in view then, so a seller covered in the next new picture is still known, and the visit ends when it closes."""
+    host = Messages(monkeypatch)
+    host.picture([row("Opal", 800, 5)])
+    sent_again(host, [row("Opal", 800, 5)], 10)
+    last, visit = host.game.now, host.game.analyzer.visits.open
+    assert last - visit.seen <= 1.1
+    host.send(host.message(None), GONE - 0.5)
+    assert host.game.analyzer.visits.open is visit
+
+
+def test_a_new_picture_whose_time_comes_a_message_later_is_taken_once(monkeypatch):
+    """The host reads the times before the values: the values of a new picture can come with the times of the one before."""
+    host = Messages(monkeypatch)
+    for _ in range(2):
+        host.picture([row("Opal", 800, 5)])
+    before = host.game.now - 0.1
+    ahead = host.message([row("Opal", 800, 4)])
+    host.send({**ahead, "picture_time": before, "new_picture_time": before})
+    host.send({**ahead, "new_picture_time": ahead["picture_time"]})
+    for _ in range(2):
+        host.picture([row("Opal", 800, 5)])
+    assert (_sales(host.game.store, "Opal"), _visits(host.game.store)) == ([], 1)
+
+
+def test_a_shop_s_first_picture_whose_time_comes_a_message_later_is_one_picture(monkeypatch):
+    """Nothing was taken before it, so the first message is taken; the second, with the picture's own time, must not confirm it."""
+    host = Messages(monkeypatch)
+    host.picture(None)
+    before = host.game.now - 0.1
+    ahead = host.message([row("Opal", 144, 15)])  # misread
+    host.send({**ahead, "picture_time": before, "new_picture_time": before})
+    host.send({**ahead, "new_picture_time": ahead["picture_time"]})
+    for _ in range(2):
+        host.picture([row("Opal", 1449, 15)])
+    host.send(host.message(None), GONE + 0.1)
+    host.send(host.message(None))
+    assert _visits(host.game.store) == 1  # the misreading, confirmed, would have been a visit of its own
 
 
 def test_values_sent_ahead_of_their_picture_s_time_are_one_picture(monkeypatch):

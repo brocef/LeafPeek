@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: its page says when it cannot see player shops because the
   game comes from a browser'
-stage: request
+stage: discarded
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
