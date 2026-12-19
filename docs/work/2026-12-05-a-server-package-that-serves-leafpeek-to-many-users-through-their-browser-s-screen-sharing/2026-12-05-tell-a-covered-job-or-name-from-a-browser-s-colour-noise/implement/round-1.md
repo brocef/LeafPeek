@@ -1,7 +1,7 @@
 # Implement round 1
 
-Branch `name-noise`, worktree `.claude/worktrees/name-noise`. Merging into main is left to whoever moves the item on. **Not to be merged before** the
-answer about Windows (below) and an independent review of commit 2c75891d.
+Branch `name-noise`, worktree `.claude/worktrees/name-noise`. Merging into main is left to whoever moves the item on. **Not to be merged before**
+the trial on the 240 pictures from Windows (below) and an independent review of commit 2c75891d.
 
 ## What was done
 
@@ -11,33 +11,39 @@ answer about Windows (below) and an independent review of commit 2c75891d.
 3. **2c75891d, the same for names, alone.** One condition in the code, and its tests.
 4. **c76f4985, the documents.** They describe all three. If 2c75891d is left out, they have to say that the name stays unread on such a share.
 
-All of it is in `_text_ink` and `_bar_shows` in `leafpeek/builtin/status_bar.py`, and only when the pictures come from a browser.
+5. **3118d614, the bar on Windows.** The Windows session found the same edge there, and a bar that mixes two colours a step apart. On such a bar the first
+   version refused about a quarter of drawn names at double size. How dark the picture is now comes from the bar's average brightness.
+
+All of it is in `_text_ink` and `_off_the_bar` in `leafpeek/builtin/status_bar.py`, and only when the pictures come from a browser.
 
 ## Autonomous decisions
 
 - **Choice A, steps 1 to 3** (the orchestrator, 2026-12-19). Codex advised B. Both positions, the reason, and a limit of that reason found afterwards are in
   the spec under "Decision".
-- **The limit of 2.0 in brightness is kept** (the builder). Real pictures go up to 1.86, and the nearest cover that makes an "i" of an "l" is at 2.58 without
+- **The limits stay at 2.0 in brightness and 3 in tint** (the builder). A tint limit of 4 was measured: about 40% more wrong names. Real pictures go up to
+  1.46 in brightness, and the nearest cover that makes an "i" of an "l" is at 2.58 without
   added noise. A lower limit would refuse real pictures.
 
 ## Numbers
 
 - **LeafPeek's own capture:** 7,028 recorded pictures, old code against new. Every status bar value and reason is the same. The name is read in 6,078.
 - **The 51 pictures in `browser-check`:** 7 changed, all of share `20261205-210557`, only in job and name: refused before, read now.
-- **Wrong names under 794,104 covers:** 19,091 before, 1,060 now. Refused before and wrong now: 311 (299 at normal size, 12 at double). By block start in the
-  spec. The covers were chosen to leave a readable wrong name, so this is no rate for real play.
+- **Wrong names under 794,540 covers,** half of them on the Windows bar: 17,820 before, 678 now. Refused before and wrong now: 232 (210 at normal size, 22 at
+  double). By block start in the spec. The covers were chosen to leave a readable wrong name, so this is no rate for real play.
 - **The first letter hidden from the left:** no wrong name or job.
-- **Time to read one name:** 0.66 ms before, 0.67 ms now for the own capture, 0.69 to 0.70 ms from a browser. The job: 0.26 ms, and 0.27 ms now. Another agent
-  was using the computer.
+- **Drawn names in plain view:** all read without added noise. With half a step of noise 567 to 573 of 582, where the first version read all.
+- **Time to read one name** (the two quieter of three runs; others were using the computer): 0.63 to 0.64 ms before, 0.63 to 0.65 ms now for the own capture,
+  0.67 to 0.68 ms from a browser at best. The job takes about as long as before.
 
 ## Tests
 
 - `test_status_bar`, `test_status_bar_recordings`, `test_browser_names`, `test_browser_like`, `test_browser_check`, `test_browser_cooldown`,
-  `test_browser_gains`, `test_browser_recordings`, `test_browser_share`, `test_pointer_hand`, `test_one_pointer_finder`, `test_engine`, `test_state`: 711
+  `test_browser_gains`, `test_browser_recordings`, `test_browser_share`, `test_pointer_hand`, `test_one_pointer_finder`, `test_engine`, `test_state`: 738
   passed, 3 skipped (they need 240 pictures that are not in the data folder). The full suite was not run, as the orchestrator asked.
 - `check-rules leafpeek/` exits 0.
 
-**Seen failing before the code:** 8 cover tests and 8 greyer-cover tests (commit 1), 4 job tests (commit 2), 2 name tests and the real shares (commit 3).
+**Seen failing before the code:** 8 cover tests and 8 greyer-cover tests (commit 1), 4 job tests (commit 2), 2 name tests and the real shares (commit 3), 2 mixed-bar
+tests (3118d614).
 
 **Broken on purpose in the final code or the commit's own:**
 
@@ -58,6 +64,7 @@ even starts, and the helper against the real shares.
 - **The first measurement used `browser_like`,** which does not send what Chrome sends. The numbers in the spec are from the fitted model.
 - **Two of the new tests proved nothing as first written:** the greyer cover was refused by an older check, and the fixture has no dark column beside the name,
   since its name is painted over. Both were corrected and then seen failing.
+- **The first version of step 2 did not fit the bar on Windows,** and nothing here showed it: the pictures and fixtures on this computer read well.
 - The item had no request. It was written from the item's comments.
 
 ## Records changed
@@ -67,9 +74,10 @@ even starts, and the helper against the real shares.
 
 ## Open
 
-- **Windows.** The edge beside a name was measured on the Mac only. Beside the job it is the same with Windows letters (180 of 180 pixels in two fixtures).
-  The Windows session was asked and has not answered. If the edge differs there, names from Chrome on Windows that are read today would be refused, also at
-  double size.
+- **Windows, the edge: answered.** Measured there on 33 pictures from 11 recordings: all 10,593 side pixels are (69, 62, 56), none of the 2,640 corner pixels is,
+  and the bar mixes (62, 57, 49) and (63, 58, 49).
+- **Windows, real browser pictures: not yet tried.** See the trial below.
+- **A browser's picture that is darker as a whole** can have a name refused that is read today (spec, "Risks"). None was recorded.
 - **Few real pictures:** two shares at normal size, one character, one version of Chrome.
 - **The QA plan is not posted,** since the builder may not comment. Its text is below.
 
@@ -95,3 +103,95 @@ Title: "The tests' browser pictures take a block's colour from both columns, but
 > 3. Share again after moving the game window a little. Expected: the same as in 1.
 >
 > Needed: Chrome on the Mac and the game at 1366 x 768. Not tested: other browsers, and Chrome on Windows until the edge of the letters is checked there.
+
+## Trial on the 240 pictures from Windows
+
+Save the script below outside the repository as `name_trial.py`. Run it from the top folder of this branch, so that the branch's code is used (it stops if
+it is not):
+
+```
+.venv\Scripts\python <folder>\name_trial.py <folder with the pictures> windows
+```
+
+In a Git worktree, use the main tree's Python in place of `.venv\Scripts\python`. The font set has to be `windows`, as `browser-app` uses for a share from a
+Windows browser; with `crossover` the job is unreadable there. The script only reads, and prints no name.
+
+**What to look for:** `character_name_folded` read in as many pictures as "with the check before the branch", one name, and the largest brightness difference
+clearly under 2.0. On this computer's `browser-check` with `crossover`: 49 read where 42 were, brightness 1.46, tint 1.07.
+
+```python
+"""Reads name and job in a folder of whole browser pictures, and says how close the new checks were. Prints no name and writes nothing.
+Run from the top folder of the branch:  <python> name_trial.py <folder with pictures> <windows or crossover>"""
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path.cwd()))
+import numpy as np
+
+import leafpeek
+from leafpeek import extend
+from leafpeek.builtin import status_bar as bar
+from leafpeek.engine.analysis import analyse, corner, interface
+from leafpeek.frames import pictures
+
+if len(sys.argv) != 3 or sys.argv[2] not in ("windows", "crossover"):
+    sys.exit(__doc__)
+folder, font_set = Path(sys.argv[1]), sys.argv[2]
+if Path(leafpeek.__file__).resolve().parents[1] != Path.cwd().resolve() or not hasattr(bar, "_off_the_bar"):
+    sys.exit("This is not the branch's code: run it from the top folder of the branch name-noise.")
+VALUES = ("character_name_folded", "character_name", "job")
+now, before, sizes, names, jobs = {v: Counter() for v in VALUES}, {v: Counter() for v in VALUES}, Counter(), Counter(), Counter()
+edges, tints, refused, unread = [], [], [], 0
+files = sorted(p for p in folder.rglob("*.png"))
+for number, path in enumerate(files, 1):
+    pixels = pictures.read(path)
+    if pixels is None:
+        unread += 1
+        continue
+    areas = {}
+    found = analyse(pixels, [bar.EXTENSION], areas, browser=True, font_set=font_set)
+    for v in VALUES:
+        now[v]["read" if found[v].value is not None else f"not read: {found[v].reason}"] += 1
+    names[found["character_name_folded"].value] += found["character_name_folded"].value is not None
+    jobs[found["job"].value] += found["job"].value is not None
+    place = areas.get("name_folded_text")
+    if place is None:
+        sizes["status bar not found"] += 1
+        continue
+    sizes[f"{pixels.shape[1]} x {pixels.shape[0]}, interface {place.scale}x, blocks from row {place.down}, column {place.across}"] += 1
+    whole = interface(pixels, place)
+
+    def area(reader):
+        (x, y), one = corner(areas[reader]), areas[reader]
+        return np.ascontiguousarray(whole[y:y + one.height // one.scale, x:x + one.width // one.scale])
+
+    with extend._reading_as(False, font_set):  # the check as it was before the branch, which is still the own capture's
+        for reader, v in ((bar.FoldedName(), VALUES[0]), (bar.Name(), VALUES[1]), (bar.Job(), VALUES[2])):
+            old = reader.read(area("job_text" if v == "job" else "name_text"))[v]
+            before[v]["read" if old.value is not None else f"not read: {old.reason}"] += 1
+    piece = area("name_text")
+    ink = piece.min(axis=2) > 170
+    near = bar.cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    if not ink.any() or near.all():
+        continue
+    edge, tint = bar._off_the_bar(piece, ink, near)
+    read = found[VALUES[0]].value is not None
+    (edges if read else refused).append((edge, tint))
+    tints.extend([tint] if read else [])
+    if not read:
+        print(f"picture {number}: name not read ({found[VALUES[0]].reason}), off by {edge:.2f} in brightness (limit {bar.NEAR_EDGE}) and {tint:.2f} in tint (limit {bar.NEAR_TINT})")
+print(f"\n{len(files)} pictures, {unread} could not be opened; font set: {font_set}")
+for what, n in sizes.most_common():
+    print(f"  {n}: {what}")
+for v in VALUES:
+    print(f"{v}: now {dict(now[v])}; with the check before the branch {dict(before[v])}")
+print(f"different names read: {len(+names)}; different jobs read: {len(+jobs)}")
+if edges:
+    light = np.array([e for e, _ in edges])
+    print(f"names read, largest difference: brightness {light.max():.2f} of {bar.NEAR_EDGE}, tint {max(tints):.2f} of {bar.NEAR_TINT}")
+    print("  brightness, pictures up to", {limit: int((light <= limit).sum()) for limit in (1.0, 1.25, 1.5, 1.75, 2.0)})
+    print("  tint, pictures up to", {limit: int((np.array(tints) <= limit).sum()) for limit in (1, 1.5, 2, 2.5, 3)})
+if refused:
+    print(f"names not read, largest difference: brightness {max(e for e, _ in refused):.2f}, tint {max(t for _, t in refused):.2f}")
+```

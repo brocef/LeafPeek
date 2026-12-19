@@ -702,8 +702,9 @@ behind them has a known colour, and a pixel that differs from it counts as a cov
 
 - **The first column is judged by brightness alone.** Chrome gives each 2 × 2 block the colour of its left column. Where that is the dark column beside the
   bar, the area's first column loses part of the bar's tint. Before this, such a share showed no job and no name at all.
-- **A name's edge must show.** The game draws one colour, (69, 62, 56), directly above, below and beside each letter. Each of those pixels must be within 2.0
-  in brightness of it, and every other pixel within 2.0 of the bar's.
+- **A name's edge must show.** The game draws one colour, (69, 62, 56), directly above, below and beside each letter, on the Mac and on Windows. Each of
+  those pixels must be within 2.0 in brightness of it, and every other pixel within 2.0 of the bar's. How much darker a picture is as a whole is taken
+  from the bar's average: on Windows the bar mixes two colours a step apart, and a ratio of single steps was 1.6% off.
 - **The bar's tint must show around a name,** red less blue within 3, because a cover one or two rows high loses about half of its own.
 
 The last two refuse covers that the check before let through, such as "hana" read as "nana" under a thin grey cover. What can still give a wrong name is a
