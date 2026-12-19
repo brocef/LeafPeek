@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Minimap: read the map titles with a 1 before a bracket, or with ff or ft'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages
