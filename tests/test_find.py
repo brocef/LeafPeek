@@ -1,0 +1,66 @@
+"""Finding a small picture (`leafpeek.engine.find`): the near search's candidates, listed with OpenCV (the large-frames item)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from leafpeek.engine import find
+from leafpeek.engine.find import MOST, Finder, _listed
+
+
+def numpy_listed(mask):
+    return np.nonzero(mask)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_candidates_are_those_numpy_lists_in_the_same_order(seed):
+    mask = (np.random.default_rng(seed).random((90, 130)) < 0.05).astype(np.uint8) * 255
+    tops, lefts = _listed(mask)
+    want = numpy_listed(mask)
+    assert tops.tolist() == want[0].tolist() and lefts.tolist() == want[1].tolist()
+    assert tops.dtype == np.intp and lefts.dtype == np.intp
+
+
+def test_a_mask_that_is_a_view_of_a_larger_picture_is_listed_as_numpy_lists_it():
+    whole = (np.random.default_rng(7).random((200, 300)) < 0.05).astype(np.uint8) * 255
+    view = whole[13:170:1, 21:260]  # rows of the larger picture: not contiguous
+    assert not view.flags.c_contiguous
+    tops, lefts = _listed(view)
+    want = numpy_listed(view)
+    assert tops.tolist() == want[0].tolist() and lefts.tolist() == want[1].tolist()
+
+
+def test_an_empty_mask_lists_nothing():
+    tops, lefts = _listed(np.zeros((40, 50), np.uint8))
+    assert len(tops) == len(lefts) == 0 and tops.dtype == np.intp
+
+
+def picture_with(template, places, size=(120, 160)):
+    pixels = np.full((*size, 3), 90, np.uint8)
+    for x, y in places:
+        pixels[y:y + template.shape[0], x:x + template.shape[1]] = template
+    return pixels
+
+
+TEMPLATE = np.random.default_rng(3).integers(0, 255, (6, 8, 3), np.uint8)
+
+
+def test_two_places_with_the_same_score_give_the_one_numpy_s_listing_gives(monkeypatch):
+    pixels = picture_with(TEMPLATE, [(70, 50), (20, 50), (40, 10)])
+    got = Finder(TEMPLATE).near(pixels, 400)
+    monkeypatch.setattr(find, "_listed", numpy_listed)
+    assert got == Finder(TEMPLATE).near(pixels, 400) == [(20, 50)]  # the smallest score, then the leftmost
+
+
+def test_more_than_most_candidates_give_no_place(monkeypatch):
+    plain = np.full((4, 4, 3), 90, np.uint8)
+    pixels = np.full((120, 160, 3), 90, np.uint8)  # every place fits
+    assert (120 - 3) * (160 - 3) > MOST
+    got = Finder(plain).near(pixels, 400)
+    monkeypatch.setattr(find, "_listed", numpy_listed)
+    assert got == Finder(plain).near(pixels, 400) == []
+
+
+def test_no_candidate_at_all_gives_no_place():
+    assert Finder(TEMPLATE).near(np.zeros((60, 80, 3), np.uint8) + 250, 400) == []

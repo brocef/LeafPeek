@@ -688,6 +688,11 @@ white came through exactly in Chrome); pixels within 12 of the shop's and the in
 is told by brightness (ink 51, backgrounds at least 149), and a row is still read only when every other pixel is near a background
 colour or beside the text; empty slots within 8 of their grey; counts by brightness, with each row's fill colour deciding whether
 part of a further digit shows; and items are named by their nearest kept picture (`leafpeek/tables/item-pictures`, docs/items.md).
+The tolerant search lists the places its first colour fits with OpenCV's `findNonZero`, in the order NumPy's `nonzero` gives
+(row by row, left to right), which can decide between two places with the same score. It is about twice as fast on a large picture:
+with the status bar not found, a 3840 × 2160 browser picture's inventory and shop searches take 19 and 16 ms instead of 34 and 32
+(work item `2026-12-03-tell-a-covered-status-bar-from-an-unsupported-display-setting-and-search-large-frames-faster`, which
+also says why looking first where a window was, or searching a reduced picture first, were not taken).
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
@@ -2792,3 +2797,7 @@ names tests as well as templates.
 - Fixed waits in tests are refused by a test, with a named list of exceptions.
 - pytest-xdist and execnet join the packages used for development, each pinned to one version. A person reviews that change
   before it is merged (section 2).
+
+**The large-frames item (2026-12-18)**: the inventory's and shop's tolerant search was the part of a browser frame's reading
+that grows most with the picture's size. Listing its candidates with OpenCV halves it without changing any reading (section 6.2's
+paragraph on near colours). The covered status bar, the item's other half, is left for an item of its own.
