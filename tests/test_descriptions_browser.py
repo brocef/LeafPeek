@@ -34,6 +34,7 @@ SIZE, AT = (420, 620), (110, 30)  # the made picture's height and width, and whe
 TINT = np.array((58, 14, 12))  # what the box adds to 0.3 of the ground behind it
 # With these, every ink of a description is there: white, orange marks, both greys, red requirements, stats raised and lowered.
 PIECES = ("Dark Pilfer", "Green Napoleon", "Iron Knuckle", "Blue China Pants (M)")
+IMPROVED = "Gold Arbion (+2)"
 
 
 @pytest.fixture(autouse=True)
@@ -128,13 +129,22 @@ def test_at_every_start_each_part_is_the_own_capture_s_or_is_not_given(system, s
 
 
 def test_a_name_with_its_number_is_read_where_the_letters_are_known():
-    """The Mac's letters have the "(+N)" that the Windows ones lack so far."""
+    """With the Mac's letters, which have every digit: an N of two digits, beside a clean item."""
     with extend._reading_as(False, "crossover"):
         pixels = picture(("Dark Avenger (F) (+12)", d.ORANGE), ("Iron Ore", d.WHITE))[150:350, 250:850]
     pixels[190 - 150:300 - 150, 290 - 250:780 - 250][pixels[40:150, 40:530].max(-1) < 120] = (90, 45, 45)
     for system, start in WAYS:
         found = shared(pixels, system, start, letters="crossover")["descriptions"].value
         assert [(f.name, f.improved, f.gender) for f in found] == [("Dark Avenger", 12, "F"), ("Iron Ore", 0, None)], (system, start)
+
+
+@ways
+def test_an_improved_piece_reads_with_its_n(system, start):
+    pixels = scene(IMPROVED)
+    (true,), (seen,) = parts(own(pixels)), parts(shared(pixels, system, start))
+    assert true["name"] == ("Gold Arbion", 2, None)
+    assert seen["name"] == true["name"]
+    assert all(seen[k] in (None, true[k]) for k in ("numbers", "type"))
 
 
 def test_at_normal_size_nothing_is_read():
@@ -165,6 +175,22 @@ def test_a_hand_over_the_ends_of_numbers_never_makes_another_number():
             assert all(f[k] in (None, true[k]) for f in found for k in ("name", "numbers", "type")), (shows, top, system, start)
             read += bool(found)
     assert read > 10  # the box itself is found, so something was tried
+
+
+@pytest.mark.parametrize("form", sorted(fakes.HAND_FORMS))
+def test_a_hand_over_the_end_of_an_improved_name_never_changes_it(form):
+    """The right name and N, or nothing: never another N, and never a clean piece. The places are tried in all the ways, in turn."""
+    pixels, ink, ways_ = scene(IMPROVED), piece(IMPROVED), iter(WAYS * 20)
+    end = AT[0] + int(np.flatnonzero(ink[:d.NAME_HEIGHT, d.NAME:d.WIDTH].any((0, 2)))[-1]) + d.NAME
+    colours, where = fakes.hand(form)
+    read = {True: 0, False: 0}
+    for left, top in product(range(end - 36, end + 3, 6), (-18, -8, 2)):
+        system, start = next(ways_)
+        seen = shared(fakes.pasted(pixels, colours, where, AT[1] + top, left), system, start)
+        told = [(f.name, f.improved, f.gender) for f in (*(seen["equipment_numbers"].value or ()), *(seen["descriptions"].value or ())) if f.name is not None]
+        assert set(told) <= {("Gold Arbion", 2, None)}, (left - end, top, system, start)
+        read[bool(told)] += 1
+    assert read[True] and read[False]  # at some places the hand covers the ink, at others not
 
 
 @ways

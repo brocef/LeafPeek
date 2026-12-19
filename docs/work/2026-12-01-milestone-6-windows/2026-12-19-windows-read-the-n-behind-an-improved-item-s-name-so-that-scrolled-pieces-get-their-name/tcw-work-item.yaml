@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Windows: read the (+N) behind an improved item''s name, so that scrolled pieces
   get their name'
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows

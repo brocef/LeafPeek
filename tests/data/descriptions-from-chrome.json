@@ -1,6 +1,7 @@
 {
  "player-shops-20261219-123426/243.png": {"reason": "", "found": [[["Battle Shield", 0, null], null, [["Weapon Def.", 120, 0]], 7], [["Pan Lid", 0, null], null, [["Weapon Def.", 44, 0]], 7]]},
- "player-shops-20261219-123305/005.png": {"reason": "unreadable", "found": [[null, null, [["Weapon Attack", 77, 7]], 0]]},
+ "player-shops-20261219-123305/005.png": {"reason": "", "found": [[["Ascetic Path", 1, null], null, [["Weapon Attack", 77, 7]], 0]]},
+ "player-shops-20261219-123316/016.png": {"reason": "unreadable", "found": [[null, null, [["LUK", 5, 5], ["Magic Def.", 27, 0], ["Critical Damage", 2, 0]], 0]]},
  "player-shops-20261219-123305/001.png": {"reason": "", "found": [[["Green Napoleon", 0, null], "Cape", [["DEX", 4, 1], ["Weapon Def.", 22, 0], ["Accuracy", 3, -1]], 5]]},
  "player-shops-20261219-123316/026.png": {"reason": "covered", "found": []},
  "player-shops-20261219-123316/003.png": {"reason": "", "found": [[["Frog Claw", 0, null], null, null, null]]},
