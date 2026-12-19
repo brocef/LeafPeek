@@ -1,6 +1,6 @@
 # Spec: the last price the player listed an item for, on the web page and on the game
 
-**Waiting for a decision.** The seven choices are in the table at the start of "Design", each with the advice. The rest of the spec is written as if the advice is taken.
+**Decided (2026-12-19, by the orchestrator):** all seven choices in the table at the start of "Design", as advised there.
 
 ## Capability changes
 
@@ -37,7 +37,7 @@ The owner asked that the Market Analyzer, once it has seen the player's own shop
 
 ### The choices
 
-| | Choice | Advice | Instead |
+| | Choice | Decided | Not taken |
 |---|---|---|---|
 | 1 | Several prices at once | show the lowest and highest, "900-1,200" | the lowest alone; shorter, but it hides that there were two |
 | 2 | Several characters | all the player's characters count, the newest wins | only the character being played; a second character would then see nothing |
@@ -45,7 +45,7 @@ The owner asked that the Market Analyzer, once it has seen the player's own shop
 | 4 | A bundle on the game | the price of one item, with the word "each" | the price for as many as the other shop's bundle holds; easier to compare, but a number the player never typed |
 | 5 | In the player's own shop | nothing new: the row shows its price already | the price before this one beside each row; needs a rule for which parts belong to one opening of the shop |
 | 6 | Turning it off | a setting of its own, `show_own_prices`, on at the start | `show_deals` turns off both |
-| 7 | A list of all the player's last prices on the page | not here; an item of its own if the owner wants it | a table under the search; useful while filling a shop, until the item under the mouse can be read |
+| 7 | A list of all the player's last prices on the page | not here; the orchestrator offers it to the owner apart | a table under the search; useful while filling a shop, until the item under the mouse can be read |
 
 ### What "the last price" is
 
@@ -116,11 +116,12 @@ In another player's shop, in the white chat box, to the right of the percent. Th
 
 - **Useful from the first day.** A percent needs 3 other shops or 10 sales; in the owner's records only 5 names that are not equipment had 3 shops. The own price needs one visit to the own shop.
 - **Words:** "yours" and the price. "each" only where the row sells a bundle of more than one. The age in whole days, left out below one day.
+- **Small prices:** below 100 the price keeps up to two decimals, so that 45 for 100 reads 0.45 and not 0. The page shows the same.
 - **Colour:** dark letters (`canopy`) on the light blue that the look keeps for the player's own (`lantern`), taken from `leafpeek.look`, not copied. Its contrast is 8.4 to 1. Today's own-shop blue on white would be 2.0 to 1.
   The percent stays on white, so the two are not mixed up.
 - **Room:** from the label's left edge to the window's edge are 273 interface pixels: 45 letters at the usual text size, 22 at twice, 18 at the largest (2.5). When the text does not fit, the age goes first, then the whole own price.
   The percent never gives way.
-- **What it covers:** more of the chat beside the rows, which the percent already covers in part. That is why choice 6 advises a setting.
+- **What it covers:** more of the chat beside the rows, which the percent already covers in part. That is why it has a setting (choice 6).
 - **Covered rows** keep it by the same rule as the percent (`main.py:218-221`).
 
 ### What must not mislead
