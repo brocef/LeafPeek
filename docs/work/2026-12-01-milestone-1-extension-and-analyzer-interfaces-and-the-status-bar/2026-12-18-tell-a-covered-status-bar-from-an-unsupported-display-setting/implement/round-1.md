@@ -94,3 +94,8 @@ The check is under 5 ms, including the four halved starts the browser search tri
 
 - The collection task `tasks/ui-size-default-windows.yaml` will confirm the bound on Windows when its result arrives.
 - `tcw validate` reports one error that is on main, in the overlay dimmed-card item, not this one.
+
+## Checks
+
+On 70b4e6f6: the full Windows suite, `5089 passed, 321 skipped in 1009.62s (0:16:49)`; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports only the
+other item's error named above.
