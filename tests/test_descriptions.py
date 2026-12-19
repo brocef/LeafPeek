@@ -307,8 +307,10 @@ SHOP_AT = (300, 100)  # the player shop window's corner
 TINT = (124, 74, 68)  # the description's see-through box over the shop's background
 
 
-def shop_frame(rows, name="Blue Axe", colour=d.WHITE, row=1, box=(260, 70), size=(720, 1280)):
-    """A frame with a player shop whose rows show `rows`, and a description of `name` whose dot puts the mouse on `row`'s line."""
+def shop_frame(rows, name="Blue Axe", colour=d.WHITE, row=1, box=(260, 70), size=(720, 1280), down=28):
+    """A frame with a player shop whose rows show `rows`, and a description of `name` whose dot puts the mouse on `row`, `down`
+    rows below its name line's top. From 19 down (the row begins 5 rows above the line), the point `OWNER` rows higher, where the mouse is when the box has a line
+    naming the item's owner above the name, falls on the same row."""
     from leafpeek.builtin import player_shop as ps
     from leafpeek.builtin.gain_messages import font
     from leafpeek.frames import pictures
@@ -324,7 +326,7 @@ def shop_frame(rows, name="Blue Axe", colour=d.WHITE, row=1, box=(260, 70), size
         if text:
             ink = font().draw(text, ps.TEXT_WIDTH, start=0)
             line[ink] = ps.FOR_SALE[0]
-    x, y = wx + 150 + 9, wy + ps.NAME_TOP + row * ps.PITCH + 4 + 38  # the dot, from the point under the mouse
+    x, y = wx + 150 + 9, wy + ps.NAME_TOP + row * ps.PITCH + down + 38  # the dot, from the point under the mouse
     pixels[y - 12:y - 12 + box[1], x - 7:x - 7 + box[0]] = TINT
     dot = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
     pixels[y:y + 5, x:x + 5][dot] = d.DOT
@@ -348,6 +350,34 @@ def test_the_name_line_comes_with_the_text_of_the_row_under_the_mouse():
     assert ink.shape[0] == 13 and ink.dtype == bool
     drawn = d._bold(14).draw("Blue Axe", 220, start=0)  # from where the name begins, as the reader cuts it
     assert (ink == drawn[:, :ink.shape[1]]).all() and not drawn[:, ink.shape[1]:].any() and ink[:, -1].any()
+
+
+def reason_of(pixels):
+    from leafpeek.builtin import player_shop
+
+    areas = {}
+    readings = analyse(pixels, [d.EXTENSION, player_shop.EXTENSION], areas=areas)
+    return d.why_no_line(pixels, readings, areas)
+
+
+def test_a_pointer_whose_row_depends_on_the_owner_s_line_gives_no_pairing():
+    """The line naming the item's owner is not read. With it the mouse is `OWNER` rows higher than without, so a pairing is
+    taken only when both points give the same text (work item 2026-12-14-descriptions-pairing-...)."""
+    rows = ["Opal", "Blue Axe", "Niam"]
+    assert reason_of(shop_frame(rows, down=4)) == d.ROW_DEPENDS_ON_OWNER  # the higher point is on Opal's row
+    assert reason_of(shop_frame(rows, row=0, down=4)) == d.ROW_DEPENDS_ON_OWNER  # the higher point is on no row
+    assert reason_of(shop_frame(rows, down=18)) == d.ROW_DEPENDS_ON_OWNER  # the higher point one row above the row
+    assert line_of(shop_frame(rows, down=19))[1] == "Blue Axe"  # now both points are on it
+
+
+def test_two_rows_of_the_same_item_give_it_whichever_the_mouse_is_on():
+    assert line_of(shop_frame(["Blue Axe", "Blue Axe", "Niam"], down=4))[1] == "Blue Axe"
+
+
+def test_a_reason_given_before_is_given_still():
+    """A frame refused before is refused for the same reason: those at the lower point come first."""
+    pixels = shop_frame(["Opal", ""], down=4)
+    assert reason_of(pixels) == "no row or slot under the mouse shows its text"
 
 
 def test_a_shortened_row_gives_its_text():

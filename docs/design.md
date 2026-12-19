@@ -1473,6 +1473,10 @@ artwork, so it never depends on the font set.
   captures of 2026-12-14 showed: a line above the name naming the player who made or first owned the item begins the box
   24 rows higher, `descriptions.OWNER`, and the point is then that much higher than the name alone gives) usually says which item it is: a read row, or a name
   line that shows itself whole or shortened with "..." (a covered line gives nothing: half a letter can read as another).
+  The line naming the owner is not read, so a description is paired with a row only when both points, the name's and the
+  one `OWNER` rows higher, give the same one text: whichever the mouse is on, it then names the same item. Otherwise the
+  pairing depends on that line, and nothing is taken (work item `2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the`: on the Windows
+  pictures of 2026-12-18, 16 of the 30 pairings remain, and no letter or sample learned before came from a wrong one).
   Its text gives the names the description can show, and `description-font` (`leafpeek/tools/description_font.py`) cuts the
   name's exact-white ink at each name's spaces and groups each word's pieces into its letters. A line is taken only when
   exactly one name fits it in exactly one way; a letter's ink is learned only when lines of two different names agree.
