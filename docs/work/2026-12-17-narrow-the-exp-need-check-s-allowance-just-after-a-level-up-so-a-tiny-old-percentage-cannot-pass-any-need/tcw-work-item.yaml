@@ -1,5 +1,5 @@
 tcw-version: 4.4.1
 title: Narrow the EXP need check's allowance just after a level-up, so a tiny old
   percentage cannot pass any need
-stage: request
+stage: implement
 priority: medium
