@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: Tell UI Size Default at exactly double size from Ideal, so that a smoothed
+  interface is not partly read
+stage: request
+priority: medium
