@@ -1,7 +1,7 @@
 """The `windows` font set (design section 9), on crops of pictures taken on Windows (tests/fixtures/windows): what reads with
 the Windows letters and not with the shared ones. The crops hold only the player's own job and gains, and shop rows (an item's
 picture, name and price), and one equipment description's jobs row, white line and first stat (its see-through background
-blurred); no seller, title or other player's name."""
+blurred), and single signs cut from shop lines (names/); no seller, title or other player's name."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from leafpeek.builtin import gain_messages, player_shop, status_bar
 from leafpeek.engine import glyphs
 from leafpeek.engine.glyphs import Font
 from leafpeek.frames import pictures
+from fakes import HAND_FORMS, hand, pasted
 
 FIXTURES = Path(__file__).parent / "fixtures" / "windows"
 REPOSITORY = Path(__file__).parents[1]
@@ -76,6 +77,7 @@ ROWS = {  # name, count, per bundle, price, sold
     "row-blue-calas.png": ("Blue Calas", 1, 1, 1799999, False),
     "row-blue-potion-sold.png": ("Blue Potion", 0, 1, 210, True),
     "row-bazlud.png": ("Bazlud", 1, 1, 66666, False),  # the only z seen in an item name
+    "row-blue-polka-dot-pajama-pants-sold.png": ("Blue Polka-Dot Pajama Pants", 0, 1, 111999, True),  # the only j in an item name
     "row-bunny-earmuffs.png": ("Bunny Earmuffs", 1, 1, 244444, False),
     "row-cherub-s-bow.png": ("Cherub's Bow", 1, 1, 194433, False),
     "row-king-slime-balloon.png": ("King Slime Balloon", 2, 1, 4799, False),
@@ -112,6 +114,90 @@ def test_each_shop_row_reads_with_the_windows_letters_only(name, expected):
     assert reading("crossover", player_shop._row, window, 0) is None
 
 
+# Signs no other set has, each cut from one line of LeafPeek's own captures (2026-12-19). "~" is in five titles; each of the others
+# is in one, and Windows' own drawing is its second witness (design section 9)
+SIGNS = {"~": "tilde", "$": "dollar", "]": "right-bracket", "^": "caret", "}": "right-brace"}
+
+
+@pytest.mark.parametrize("letter, file", [*SIGNS.items(), ("j", "j")])
+def test_the_signs_are_as_the_captures_show_them(letter, file):
+    ink = (crop(f"names/{file}.png") == 0).all(axis=-1)
+    glyph = Font.load("names", "windows").glyphs[letter]
+    assert glyph.ink.shape == ink.shape and (glyph.ink == ink).all()
+
+
+def as_the_game_draws() -> Font:
+    """The Windows letters with the j and the signs standing where the captures show them, whatever the letters file says."""
+    letters = dict(Font.load("names", "windows").glyphs) | {" ": glyphs.Glyph(np.zeros((11, 0), bool), 0, 3)}
+    places = {"j": (1, 1), "~": (1, 0), "$": (1, 1), "]": (0, 1), "^": (0, 0), "}": (1, 0)}  # its empty columns, left and right
+    for c, (before, after) in places.items():
+        letters[c] = glyphs.Glyph((crop(f"names/{(SIGNS | {'j': 'j'})[c]}.png") == 0).all(axis=-1), before, after)
+    return Font(letters)
+
+
+def seller_window(name, right=0):
+    """A window with this seller, centred as the game centres it, then moved `right` columns."""
+    window = np.full((400, 512, 3), 120, np.uint8)
+    top, left, width = player_shop.SELLER
+    area, font = window[top:top + player_shop.LINE, left:left + width], as_the_game_draws()
+    area[:] = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
+    area[font.draw(name, width=width, start=(width - font.advance(name)) // 2 + right)] = 255
+    return window
+
+
+def title_window(title):
+    window = np.full((400, 512, 3), 120, np.uint8)
+    top, left, width = player_shop.TITLE
+    window[top:top + player_shop.LINE, left:left + width] = 255
+    window[top:top + player_shop.LINE, left:left + width][as_the_game_draws().draw(title, width=width, start=player_shop.TITLE_PEN)] = 0
+    return window
+
+
+@pytest.mark.parametrize("name", ["jeeker", "jKeeker", "Keejer", "Kejjer", "Keekerj", "Keekej", "jej"])
+def test_a_seller_with_a_j_reads_where_the_game_centres_it(name):
+    assert reading("windows", player_shop._seller, seller_window(name)) == name
+    assert reading("windows", player_shop._seller, seller_window(name, -1)) is None
+    assert reading("windows", player_shop._seller, seller_window(name, 1)) is None
+
+
+TITLES = ["~ Sale ~", "Sale~", "Sale $", "$2 each", "Sale 1]", "Sale ^.^", "Sale ^", "Sale }", "Jam ~$]^} jar~"]
+
+
+@pytest.mark.parametrize("title", TITLES)
+def test_a_title_with_a_new_sign_reads(title):
+    assert reading("windows", player_shop._title, title_window(title)) == title
+
+
+@pytest.mark.parametrize("form", sorted(HAND_FORMS))
+def test_the_hand_never_shortens_a_seller_with_a_j_or_a_title_that_ends_in_a_new_sign(form):
+    """The same text or nothing. The last sign is where it matters: without it, the title would still look whole."""
+    colours, where = hand(form)
+    for field, texts, draw in (("seller", ("jeeker", "Keekej"), seller_window), ("title", ("Sale~", "Sale $", "Sale 1]", "Sale ^", "Sale }"), title_window)):
+        top, left, width = getattr(player_shop, field.upper())
+        for text in texts:
+            window = draw(text)
+            whole = window[top:top + player_shop.LINE, left:left + width]
+            ink = np.flatnonzero((whole == (255 if field == "seller" else 0)).all(axis=-1).any(axis=0))
+            found = set()
+            for x in range(left + int(ink[-1]) - 30, left + int(ink[-1]) + 6, 3):
+                for y in (top - 30, top - 24, top - 12, top - 3, top + 2, top + 7, top + 12):
+                    found.add(reading("windows", getattr(player_shop, f"_{field}"), pasted(window, colours, where, y, x)))
+            assert found == {text, None}, (field, text)
+
+
+def test_no_two_letters_beside_each_other_read_as_a_new_sign_nor_a_new_sign_as_others():
+    """Every pair that holds the j or a new sign, with a space between them and without, reads as itself alone."""
+    letters = as_the_game_draws().glyphs
+    letters.pop("I")  # it looks exactly like an l
+    drawn, font = Font(letters), reading("windows", gain_messages.font)
+    for new in [*SIGNS, "j"]:
+        for other in letters:
+            if other != " ":
+                for text in (new + other, other + new, f"{new} {other}", f"{other} {new}"):
+                    ink = drawn.draw(text, width=60, start=4)
+                    assert font.texts(ink[:, int(np.argmax(ink.any(axis=0))):], limit=3) == [text]
+
+
 def overlay():
     return json.loads((glyphs.TEMPLATES / "windows" / "names.json").read_text(encoding="utf-8"))
 
@@ -119,8 +205,11 @@ def overlay():
 def test_the_overlay_holds_only_letters_that_differ_and_none_is_still_predicted():
     shared = json.loads((glyphs.TEMPLATES / "names.json").read_text(encoding="utf-8"))
     letters = overlay()["letters"]
-    assert set(letters) == set(">AMVXYdmsvxyz")
+    assert set(letters) == set(">AMVXYdjmsvxyz") | set(SIGNS)
+    assert not set(SIGNS) & set(shared)  # the Mac's font has none of them
     for c, entry in letters.items():
+        if c in SIGNS:
+            continue
         assert {k: entry[k] for k in ("rows", "before", "after")} != {k: shared[c][k] for k in ("rows", "before", "after")}
     assert not [c for c, entry in letters.items() if entry.get("predicted")]  # > was measured in the minimized bar's "<3>"
     assert "left_out" not in overlay()

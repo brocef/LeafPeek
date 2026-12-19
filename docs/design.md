@@ -1592,7 +1592,7 @@ from artwork alone, so it never depends on the font set.
   only in spacing, and the d and f in shape; the game's own f on Windows is the shared one. The game's smoothed bold text (item names in descriptions) matches neither GDI nor FreeType's
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
-- **The windows overlays so far** (2026-12-13): `names` (the d's shape and 12 letters' spacing), `mesos` (only the comma,
+- **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
   whose next digit starts a column further on) and `minimap`, learned from Windows titles alone. Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
@@ -1601,6 +1601,12 @@ from artwork alone, so it never depends on the font set.
   piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi" and "Wa". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
+  In `names`, the "j" keeps one empty column on its left, not none, and `~ $ ] ^ }` were added (2026-12-19). "~" is in five shop
+  titles; each of the others is in one only. **For this font alone, a sign seen in one of LeafPeek's own captures may be learned
+  when Windows' own drawing (GDI, Arial, 12 pixels, not smoothed) gives it the same in every pixel and in its place: that drawing
+  is then the second witness.** A sign no capture shows is never learned from GDI ("[" is left out for that), and GDI never outvotes a
+  capture: it is wrong for the f's ink and for the j's place (work item
+  2026-12-19-windows-letters-the-j-stands-one-column-off-and-are-missing-so-some-item-names-sellers-and-shop-titles-are).
   Then `bold14` (2026-12-13), the bold letters of descriptions' names, learned by `leafpeek description-font` from pictures
   that label themselves (below); every shared letter not learned is left out, so a name with one reads as no name, never as
   a Mac letter.

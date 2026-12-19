@@ -1,6 +1,6 @@
 # Spec: the place of the "j" and the missing signs in the Windows names font
 
-Status: waiting for the orchestrator's answer. No code has changed. Measured on 2026-12-19 with scripts outside the repository, over the 2,298 own captures (795 show a player
+Status: accepted on 2026-12-19, with Windows' own drawing as the second witness for "$", "]", "^" and "}". Measured on 2026-12-19 with scripts outside the repository, over the 2,298 own captures (795 show a player
 shop, with 1,950 different lines).
 
 ## Problem
@@ -28,9 +28,9 @@ Every built-in reader, every value, over the 2,298 captures, before (main c66373
 ## Design
 
 1. **The "j"** goes into `templates/windows/names.json` with `before` 1. The Mac's letters stay.
-2. **"~"** is learned: more than two different lines show it.
-3. **"$", "]", "^" and "}"**, to be decided. One title is one witness. Proposed: count Windows' own drawing as the second, when its ink and place are the same as the picture's in every
-   pixel. It is right for every letter's ink but the "f", and every place but the "j", so a sign wrong in both is unlikely. Otherwise they stay out, and 4 of the 8 titles with them.
+2. **"~"** is learned: five different lines show it.
+3. **"$", "]", "^" and "}"** are learned (decided 2026-12-19). One title is one witness, and Windows' own drawing is the second, as its ink and place
+   are the picture's in every pixel. It is right for every letter's ink but the "f"'s, and every place but the "j"'s.
 4. **"["** stays out: no picture shows it.
 5. **How they are learned:** `tools/build_letters.py` draws the letters with FreeType and refuses the Windows set, and the overlay's letters were measured from pictures. So the entries are
    written by `write_letters`, and the test holds them to the pictures: single signs cut from own captures, as fixtures, with no title or seller.

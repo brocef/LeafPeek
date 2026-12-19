@@ -136,7 +136,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Status bar | Supported | | [status bar][cap-bar] |
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
-| Player shops | Supported | | [player shops][cap-player-shops] |
+| Player shops | Supported | A title with a sign LeafPeek has no picture of, such as "[" or "?", is not read. | [player shops][cap-player-shops] |
 | Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
 | Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes, most weapons, and a piece with "(+N)" after its name. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording. | [gain messages][cap-gains] |
