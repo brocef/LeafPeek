@@ -45,3 +45,8 @@ The 1,661 frames of the spec, with the rule before (an `OWNER` of 0 gives the on
 
 `tcw validate` reports an error in another item, which is on main: the overlay dimmed-card item's `capabilities-start.yaml`
 should be in `resources/`. Not this item's to move.
+
+## Checks
+
+On e3363b4b: the full Windows suite, `5063 passed, 321 skipped in 1015.79s (0:16:55)`; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports only the
+other item's error named above.
