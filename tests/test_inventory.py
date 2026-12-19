@@ -162,7 +162,7 @@ def test_an_inventory_from_a_browser_is_read_in_full(start):
 
 
 @starts
-def test_the_engine_finds_the_start_and_names_every_item_there(tmp_path, start):
+def test_the_engine_finds_the_start_and_names_every_item_there(tmp_path, monkeypatch, start):
     """A whole double-size picture, the status bar included, as Chrome sends it. These items are not named in a picture that is off when they are
     compared with the game's own colours."""
     from test_learning import made, taught
@@ -174,11 +174,25 @@ def test_the_engine_finds_the_start_and_names_every_item_there(tmp_path, start):
     pixels[y:y + 32, x:x + 32] = made(1)
     whole, (down, across), areas = doubled_over_a_map("level-42"), start, {}
     whole[100:100 + 2 * 400, 200:200 + 2 * 400] = pixels[:400, :400].repeat(2, 0).repeat(2, 1)
+    used, nearest = [], items.nearest
+    monkeypatch.setattr(items, "nearest", lambda slot, learned=None, start=None: used.append(start) or nearest(slot, learned, start))
     sent = chrome_like(moved(whole, down, across), noise=1.0)
     readings = analyse(sent, [STATUS_BAR, inventory.EXTENSION], areas, browser=True)
     assert (areas["inventory"].scale, areas["inventory"].down, areas["inventory"].across) == (2, down, across)
+    assert used and set(used) == {start}  # the very start: some items are named with a wrong one too
     found = name_learned(sent, readings, areas, taught(tmp_path, (made(1), "Odd Leaf")))["inventory"].value.slots
     assert {n: slot.name for n, slot in enumerate(found) if not slot.empty} == {3: "Blood Avarice", 7: "Forked Dagger", 8: "Red Potion", 14: "Odd Leaf"}
+
+
+def test_at_normal_size_a_browser_s_picture_has_no_start(tmp_path, monkeypatch):
+    from test_learning import made, taught
+
+    used, areas = [], {}
+    monkeypatch.setattr(items, "nearest", lambda slot, learned=None, start=None: used.append((learned is not None, start)))
+    pixels = through_browser(with_items(CONTENTS))  # near the game's colours, so that no fingerprint matches
+    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    name_learned(pixels, readings, areas, taught(tmp_path, (made(1), "Odd Leaf")))
+    assert set(used) == {(False, None), (True, None)}
 
 
 @pytest.mark.parametrize("start", STARTS[1:], ids=["row-off", "column-off", "both-off"])

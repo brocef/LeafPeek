@@ -254,19 +254,23 @@ def test_no_picture_as_sent_is_made_or_used_unless_the_start_is_off(tmp_path, mo
 
 
 @pytest.mark.parametrize("start", [None, (0, 0), (1, 0), (0, 1), (1, 1)])
-def test_the_limits_are_those_of_the_start(monkeypatch, start):
-    """An item's own picture with ever more pixels clearly different: named up to 30 lined up or where the start is not known, 26 where it is off."""
+@pytest.mark.parametrize("top, limit, limit_off", [(None, 30, 26), (1, 20, 17)], ids=["in plain view", "under a band"])
+def test_the_limits_are_those_of_the_start(start, top, limit, limit_off):
+    """An item's own picture with ever more pixels clearly different: named up to the one limit lined up or where the start is not known, and up to
+    the other where it is off."""
     own = next(art for f, art in zip(*items._kept()) if items.pictured(f) == "Screw")
-    shown = own if start in (None, (0, 0)) else as_sent(own[None], *start)[0]
+    shown = (own if start in (None, (0, 0)) else as_sent(own[None], *start)[0]).copy()
+    if top is not None:
+        shown[top:] = slots.cooled(shown[top:])
     most = 0
     for many in range(1, 60):
         slot = shown.copy()
         part = slot[items.FINGERPRINT].reshape(-1, 3)
         part[:many] = np.where(part[:many] > 127, 0, 255)
         slot[items.FINGERPRINT] = part.reshape(16, 18, 3)
-        found = items.nearest(slot, None, start)
+        found = items.nearest(slot, None, start) if top is None else items.nearest_cooled(slot, top, None, start)
         most = many if found is not None and items.pictured(found[0]) == "Screw" else most
-    assert most == (30 if start in (None, (0, 0)) else 26)
+    assert most == (limit if start in (None, (0, 0)) else limit_off)
 
 
 @pytest.mark.parametrize("damage", ['{"names": {"Half', "[" * 200_000 + "]" * 200_000, '{"names": {}, "pictures": {"../x": {}}}', "\udcff"],
