@@ -1115,7 +1115,8 @@ read in the last picture, so an EXP that is read but refused is visible while th
 out from the EXP is accepted without being visible. `picture_time` is `None` before the first picture and from the moment
 `state.reading` says that no picture arrives; one capture that fails or times out changes neither. A program reads
 `picture_time` before `snapshot()`: in the other order, a picture handled in between makes a new value look old. Plugins get it as
-`state.picture_time`, and the Debugger's labels go by it, as the web pages do.
+`state.picture_time`. The Debugger's labels go by it, as the web pages do, and so does the Progression Tracker at Start and Resume: the
+next gain counted from an EXP that was not current then began before the click, so it is left out.
 
 ### 7.4 Characters and stints
 

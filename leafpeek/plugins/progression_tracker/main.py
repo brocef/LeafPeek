@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from leafpeek.helpers.rates import RateTracker
-from leafpeek.plugin import Button, Event, Plugin, Row, State, set_aside
+from leafpeek.plugin import Button, Event, Plugin, Row, State, Value, set_aside
 
 SAVE_EVERY = 10  # seconds
 LATE = 2  # seconds for which events from before the click on End may still arrive
@@ -45,7 +45,8 @@ class Session:
         self._resumed_at: float | None = None
         self._paused_at: float | None = None
         self._away_since: float | None = None  # when the game was closed or minimised
-        self._exp_unseen = False  # whether the EXP could not be read when it was resumed
+        # The accepted EXP when it was resumed, if it was not up to date, until it is known from when the next gain counts
+        self._old_exp: Value | None = None
 
     @property
     def exp(self) -> int:
@@ -55,10 +56,11 @@ class Session:
         for rate in (self.exp_rate, self.meso_rate):
             rate.skip(start, end)
 
-    def resume(self, now: float, exp_visible: bool) -> None:
+    def resume(self, now: float, old_exp: Value | None = None) -> None:
+        """`old_exp`: the accepted EXP when it is not up to date. The next gain is counted from it, so it began before the click."""
         if self._paused_at is not None:
             self._leave_out(self._paused_at, now)
-        self.running_since, self._resumed_at, self._paused_at, self._exp_unseen = now, now, None, not exp_visible
+        self.running_since, self._resumed_at, self._paused_at, self._old_exp = now, now, None, old_exp
 
     def pause(self, now: float) -> None:
         if self.running_since is not None:
@@ -84,15 +86,28 @@ class Session:
                 self._leave_out(start, event.time)
             self._away_since = None
 
+    def exp_read(self, exp: Value) -> None:
+        """The accepted EXP at each drawing. When the old one was read again unchanged, nothing was gained before that reading, so
+        the next gain counts. A different EXP says nothing yet: the event of its gain can still be on its way."""
+        if self._old_exp is not None and exp.value == self._old_exp.value and exp.read_at > self._old_exp.read_at:
+            self._old_exp = None
+
+    def _from_old_exp(self, event: Event) -> bool:
+        """Whether this is the gain counted from the old EXP. Only the first one is. A new stint starts from an EXP of its own."""
+        if self._old_exp is None or event.kind not in ("exp_progress", "stint_started") or event.time <= self._old_exp.read_at:
+            return False
+        self._old_exp = None
+        return True
+
     def add(self, event: Event) -> None:
         d = event.data
         self._follow_the_game(event)
+        from_old_exp = self._from_old_exp(event)  # also for an event from before the click: the next gain is counted from its EXP
         if self._resumed_at is None or event.time < self._resumed_at or self.running_since is None and event.time > self._paused_at:
             return  # events can arrive a moment after the button was clicked
         before = self.exp
         if event.kind == "exp_progress":
-            unseen, self._exp_unseen = self._exp_unseen, False
-            if d["amount"] is None or unseen and d["across_gap"]:  # the second was partly gained before the session was resumed
+            if d["amount"] is None or from_old_exp:  # the second was partly gained before the session was resumed
                 return
             self.net += d["amount"]
             if d["amount"] < 0:
@@ -169,7 +184,7 @@ class Tracker:
         self.ended = True
         self.folder: Path | None = None
         self.now = time.monotonic()
-        self._exp_visible = False
+        self._old_exp: Value | None = None  # the accepted EXP at the last drawing, if it was not up to date
         self._saved_at = 0.0
         self._write_at: float | None = None  # when an ended session is added to the file
         self.notice = ""
@@ -204,7 +219,7 @@ class Tracker:
         if self._write_at is not None:
             return  # the last session could not be saved yet, and would be lost
         self.session, self.ended = Session(), False
-        self.session.resume(self.now, self._exp_visible)
+        self.session.resume(self.now, self._old_exp)
 
     def clear(self) -> None:
         """Takes an ended session off the screen. It stays in the file."""
@@ -218,7 +233,7 @@ class Tracker:
 
     def resume(self) -> None:
         self.notice = ""
-        self.session.resume(self.now, self._exp_visible)
+        self.session.resume(self.now, self._old_exp)
 
     def close(self) -> None:
         """Keeps the session for the next time, paused. One that is paused already was kept then."""
@@ -275,8 +290,16 @@ class Tracker:
 
     def rows(self, state: State) -> list[Row]:
         self.now = state.time
-        self._exp_visible = "exp" in state.values and state.values["exp"].visible
-        session = self.session
+        exp_now, session = state.values.get("exp"), self.session
+        # `visible` says only that it was read, also when the reading was not accepted (design 7.3). It is what is left without
+        # `picture_time`: when no picture arrives, where nothing is visible, or with an older LeafPeek. No EXP at all is not an old one,
+        # since the first one accepted is no gain.
+        self._old_exp = None
+        if exp_now is not None:
+            if not (exp_now.visible if state.picture_time is None else exp_now.read_at >= state.picture_time):
+                self._old_exp = exp_now
+            if session is not None:
+                session.exp_read(exp_now)
         if session is None:
             return [Row(Button("Start session", self.start)), *([Row(self.notice, colour=RED)] if self.notice else [])]
         running = session.running_since is not None
@@ -344,7 +367,7 @@ class Tracker:
 
 
 plugin, tracker = Plugin(), Tracker()
-for kind in ("exp_progress", "died", "death_updated", "mesos_gained", "item_gained", "capture_paused", "capture_resumed", "game_window_lost", "game_window_found"):
+for kind in ("stint_started", "exp_progress", "died", "death_updated", "mesos_gained", "item_gained", "capture_paused", "capture_resumed", "game_window_lost", "game_window_found"):
     plugin.on(kind)(tracker.add)
 plugin.on_start(lambda: tracker.open(plugin.data_folder))
 plugin.on_end(tracker.close)
