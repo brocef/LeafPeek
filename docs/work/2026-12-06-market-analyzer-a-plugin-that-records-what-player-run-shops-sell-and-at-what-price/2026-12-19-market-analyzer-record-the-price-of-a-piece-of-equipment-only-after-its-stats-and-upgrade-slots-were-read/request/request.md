@@ -31,3 +31,13 @@ shops. Items that are not equipment are not affected.
 - 2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a (at qa): reads the description over a row and ties it to the row.
 - 2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures: why few descriptions read in full on Windows.
 - 2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size: the rows from a browser.
+
+## Added 2026-12-19: the owner's answers to "Not decided by the owner"
+
+Given to the session on the Windows computer, which had proposed both:
+
+1. **Prices recorded before this without a hover.** Proposed: keep them, mark them as unchecked, and leave them out of the usual price. The owner: "Fine to keep for now". So they are kept. That they are marked and
+   left out of the usual price is taken from the proposal; the owner did not repeat it. "For now" means that it may change, so nothing is deleted.
+2. **Rows that were not hovered.** Proposed: a small "hover to check" in place of the percentage. The owner: "Agreed".
+
+Still an assumption: such a row is also kept in the records without a price, so that a sale can be noticed. The spec says whether that is needed.
