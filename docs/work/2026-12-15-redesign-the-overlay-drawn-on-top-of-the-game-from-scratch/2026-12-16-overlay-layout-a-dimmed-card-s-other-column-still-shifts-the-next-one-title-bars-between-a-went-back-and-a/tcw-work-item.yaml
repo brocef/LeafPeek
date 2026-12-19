@@ -2,6 +2,6 @@ tcw-version: 4.3.0
 title: 'Overlay layout: a dimmed card''s other column still shifts the next one, title
   bars between a went-back and a last-resort place are not held, and the dimmed path''s
   height follows each picture'
-stage: implement
+stage: completed
 priority: low
 parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
