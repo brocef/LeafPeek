@@ -63,8 +63,9 @@ def write(pixels, text, top, left, colour, width=None, start=0):
     pixels[top:top + player_shop.LINE, left:left + ink.shape[1]][ink] = colour
 
 
-def drawn(*rows, title=TITLE, seller=SELLER, thumb=0):
-    """A whole picture with a player's shop: its rows, title, seller and scroll bar, `thumb` None for a bar with none."""
+def drawn(*rows, title=TITLE, seller=SELLER, thumb=0, short=False):
+    """A whole picture with a player's shop: its rows, title, seller and scroll bar, `thumb` None for a bar with none, and with `short`
+    the bar of a list too short to scroll: grey arrows and no thumb."""
     pixels = players(*["Leaf"] * len(rows))
     window = pixels[AT[1]:AT[1] + 400, AT[0]:AT[0] + 512]
     window[129:153, 107:131] = cv2.imread(str(COIN))  # with what is around it, as a browser mixes neighbours' colours
@@ -91,8 +92,10 @@ def drawn(*rows, title=TITLE, seller=SELLER, thumb=0):
     left, top, width, height = player_shop.TRACK
     empty, knob = player_shop._bar()
     window[top:top + height, left:left + width] = empty
-    if thumb is not None:
+    if thumb is not None and not short:
         window[top + thumb:top + thumb + len(knob), left:left + width] = knob
+    for at, arrow in zip(player_shop.ARROWS, player_shop._arrows()[short]):
+        window[at:at + player_shop.ARROW, left:left + width] = arrow
     return pixels
 
 
@@ -167,9 +170,53 @@ def test_a_bundle_over_1_keeps_every_digit(system, start, sold):
 def test_the_scroll_bar_gives_its_place_or_nothing(system, start, shown, at):
     pixels = drawn(row("Leaf", 5), thumb=shown)
     assert read(pixels, system, start).scroll_position == at
-    left, top, width, _ = player_shop.TRACK
-    pixels[AT[1] + top + 120:AT[1] + top + 140, AT[0] + left + 4:AT[0] + left + 12] = (110, 62, 60)  # a description's corner over the track
+    over_bar(pixels, 120, 140)  # a description's corner over the track
+    assert read(pixels, system, start).scroll_position == at
+    over_bar(pixels, (shown or 0) + 20, (shown or 0) + 24)  # and over the thumb
     assert read(pixels, system, start).scroll_position is None
+
+
+def over_bar(pixels, first, last):
+    """A description's corner over these lines of the scroll bar, counted from its track's top."""
+    left, top = AT[0] + player_shop.TRACK[0], AT[1] + player_shop.TRACK[1]
+    pixels[top + first:top + last, left + 4:left + 12] = (110, 62, 60)
+
+
+@starts
+@systems
+@pytest.mark.parametrize("rows", [0, 2, 6])
+def test_a_list_too_short_to_scroll_is_known_by_its_grey_arrows(system, start, rows):
+    """Criterion 5, with the track free, then partly covered, then with the lower arrow covered too."""
+    pixels = drawn(*[row("Leaf", 5)] * rows, short=True)
+    for first, last in ((0, 0), (100, 211), (100, 230)):
+        over_bar(pixels, first, last)
+        found = read(pixels, system, start)
+        assert (len(found.rows), found.first_row_visible, found.last_row_visible, found.scroll_position) == (rows, True, True, 0)
+    over_bar(pixels, -14, 10)  # no arrow in sight
+    found = read(pixels, system, start)
+    assert (found.first_row_visible, found.scroll_position) == (None, None)
+
+
+@starts
+@systems
+def test_no_cover_gives_a_wrong_place_or_a_wrong_short_list(system, start):
+    """Criterion 6: the hand, or a box of the bar's own colours or a description's, somewhere over the bar."""
+    random, read_some = np.random.default_rng(STARTS.index(start)), 0
+    empty, knob = player_shop._bar()
+    for n in range(30):
+        at = None if n % 3 == 0 else int(random.integers(0, player_shop.SCROLL_END + 1))
+        pixels = drawn(row("Leaf", 5), thumb=at, short=at is None)
+        y, x = AT[1] + 150 + int(random.integers(0, 240)), AT[0] + int(random.integers(180, 232))
+        if n % 4 == 0:
+            pixels = fakes.pasted(pixels, *fakes.hand(FORMS[int(random.integers(len(FORMS)))]), y, x)
+        else:
+            colour = [(110, 62, 60), empty[0][int(random.integers(25))], knob[int(random.integers(25)), int(random.integers(5, 20))]][n % 4 - 1]
+            pixels[y:y + int(random.integers(1, 250)), x:x + 60] = colour
+        found = read(pixels, system, start, n)
+        seen = (found.first_row_visible, found.scroll_position)
+        assert seen in ((None, None), (at in (None, 0), at or 0)), n
+        read_some += seen != (None, None)
+    assert 0 < read_some < 30
 
 
 @starts
@@ -229,7 +276,7 @@ def test_nothing_over_a_shop_is_read_as_something_else(system, start):
         found = read(covers(pixels, random), system, start, seed)
         assert unlike(found, true) == [], seed
         unread += sum(r is None for r in found.rows) + (found.title is None) + (found.seller is None) + (found.scroll_position is None)
-    assert unread >= 12  # the covers covered something
+    assert unread >= 6  # the covers covered something
 
 
 @starts
@@ -283,6 +330,24 @@ def test_a_misread_picture_that_the_share_sends_again_never_enters_the_market_an
     assert [(r["name"], r["each"]) for r in plugin.game.store.listings()] == [("Elixir", 1449)]
 
 
+@pytest.mark.parametrize("cover", [False, True], ids=["in plain view", "the empty places covered"])
+def test_a_sale_in_a_short_own_shop_is_recorded_from_its_pictures(monkeypatch, cover):
+    """Criteria 7 and 8, from the picture to the store: the own shop has two rows and stays open, and one Elixir of five is sold."""
+    plugin = Messages(monkeypatch)
+    own = {"character_name_folded": {"value": "HeroA", "read_at": 0.0, "visible": True}}
+    for count, times in ((5, 3), (4, 2)):
+        for n in range(times):
+            pixels = drawn(row("Elixir", 1449, count), row("Leaf", 5, 2), seller="HeroA", short=True)
+            if cover and n % 2:  # a box over the empty places makes them look like rows that are not read
+                pixels[AT[1] + 250:AT[1] + 340, AT[0]:AT[0] + 190] = (110, 62, 60)
+            found = read(pixels, "windows")
+            assert len(found.rows) == (5 if cover and n % 2 else 2)
+            plugin.send(plugin.message(None, values={**own, "player_shop": {"value": json.loads(json.dumps(plain(found))), "read_at": plugin.game.now, "visible": True}}), 0.5)
+    assert plugin.game.analyzer.visits.open is not None
+    assert [(s["each"], s["items"]) for s in plugin.game.store.sales("Elixir")] == [(1449, 1)]
+    assert _visits(plugin.game.store) == 2  # before the sale, and since
+
+
 @pytest.mark.parametrize("price, wrong", [(1449, False), (144, True)])
 def test_the_command_compares_a_folder_with_own_captures_and_tells_no_player_s_words(tmp_path, letters, capsys, monkeypatch, price, wrong):
     """Criterion 11. The capture and the share agree, or differ in one price."""
@@ -304,6 +369,7 @@ def test_the_command_compares_a_folder_with_own_captures_and_tells_no_player_s_w
     out, said = (tmp_path / "out.jsonl").read_text(encoding="utf-8"), capsys.readouterr().out
     line = json.loads(out)
     assert (line["file"], line["time"], line["rows"][0], line["title_read"], line["seller_read"]) == ("1-share.png", 12.5, ["Elixir", 14, 1, 1449, False], True, True)
+    assert (line["scroll"], line["first_row_visible"], line["last_row_visible"]) == (0, True, True)  # two rows, then empty places
     assert ("row 1: ['Elixir', 14, 1, 1449, False], where the capture has ['Elixir', 14, 1, 144, False]" in said) is wrong
     assert not any(words in out + said for words in (TITLE, SELLER))
 

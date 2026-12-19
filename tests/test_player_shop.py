@@ -177,7 +177,8 @@ def test_the_scroll_bar_says_which_end_of_the_list_is_shown(name, first, last, p
 
 
 @pytest.mark.parametrize("down", range(0, 211 - 28 + 1, 30))
-def test_the_scroll_bar_under_the_pointer_is_not_read(down):
+def test_the_scroll_bar_is_read_unless_the_pointer_is_on_the_thumb(down):
+    """The thumb is at the top, 25 lines high, so only the first of these places of the pointer touches it."""
     pixels = capture("capture-20261208-123008").copy()
     place = (slice(152 + 117, 152 + 145), slice(422 + 127, 422 + 150))  # beside the buttons in -123018
     pointer, without = capture("capture-20261208-123018")[place], pixels[place]
@@ -186,7 +187,7 @@ def test_the_scroll_bar_under_the_pointer_is_not_read(down):
     under[mask] = pointer[mask]
     shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
     seen = (shop.first_row_visible, shop.last_row_visible, shop.scroll_position)
-    assert seen == (None, None, None)
+    assert seen == ((None, None, None) if down == 0 else (True, False, 0))
 
 
 def test_a_thumb_between_the_ends_shows_neither_end():
@@ -201,7 +202,7 @@ def test_a_thumb_between_the_ends_shows_neither_end():
 
 
 def test_a_bar_with_no_thumb_is_not_read():
-    """A list of six rows or fewer has not been captured; if its bar has no thumb, nothing is known from it."""
+    """Its arrows are blue, as those of a list that can scroll: the thumb is hidden or not drawn yet, and nothing is known."""
     pixels = capture("capture-20261208-123008").copy()
     _track(pixels)[:] = player_shop._bar()[0]
     shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
@@ -226,8 +227,9 @@ def test_a_reading_built_without_the_scroll_bar_knows_neither_end():
 
 # The thumb's position, from generated pictures (no file read but the repository's templates)
 
-def _bar_window(*thumbs):
-    """A grey window, the size the reader is given, with the empty track and a thumb at each position given."""
+def _bar_window(*thumbs, arrows=(None, None)):
+    """A grey window, the size the reader is given, with the empty track, a thumb at each position given, and the upper and the
+    lower arrow, each "blue", "grey" or None for neither in sight."""
     window = np.full((400, 512, 3), 120, np.uint8)
     left, top, width, height = player_shop.TRACK
     empty, thumb = player_shop._bar()
@@ -235,7 +237,102 @@ def _bar_window(*thumbs):
     track[:] = empty
     for at in thumbs:
         track[at:at + len(thumb)] = thumb
+    for n, colour in enumerate(arrows):
+        if colour:
+            at = player_shop.ARROWS[n]
+            window[at:at + player_shop.ARROW, left:left + width] = player_shop._arrows()[colour == "grey"][n]
     return window
+
+
+BLUE, GREY = ("blue", "blue"), ("grey", "grey")
+
+
+@pytest.fixture
+def grey_known(monkeypatch):
+    """The grey arrows taken as known exactly, whether or not they were cut from an own capture yet."""
+    monkeypatch.setattr(player_shop, "GREY_IS_EXACT", True)
+
+
+def _over_lines(window, first, last, colour=(40, 200, 40)):
+    """Something over these lines of the bar, counted from the track's top."""
+    left, top, width = player_shop.TRACK[:3]
+    window[top + first:top + last, left:left + width] = colour
+    return window
+
+
+def _bar(window):
+    shop = player_shop.read_window(window)
+    return shop.first_row_visible, shop.last_row_visible, shop.scroll_position
+
+
+@pytest.mark.parametrize("at", [0, 1, 93, 185, 186])
+@pytest.mark.parametrize("arrows", [BLUE, ("blue", None), (None, "blue")])
+def test_a_whole_thumb_is_read_whatever_covers_the_rest(at, arrows):
+    """Criterion 3: the track covered up to the thumb, from it on, or on both sides."""
+    for above, below in ((True, False), (False, True), (True, True)):
+        window = _bar_window(at, arrows=arrows)
+        if above:
+            _over_lines(window, 0, at)
+        if below:
+            _over_lines(window, at + 25, 211)
+        assert _bar(window) == (at == 0, at == 186, at)
+
+
+@pytest.mark.parametrize("change", ["two thumbs", "a pixel changed", "its first line covered", "its last line covered", "no arrow in sight", "a grey arrow",
+                                    "an empty track", "a covered track"])
+def test_a_doubtful_bar_gives_no_position(change, grey_known):
+    """Criterion 4. The lines 130 to 150 are covered in every one, so that today's rule for a free track decides none."""
+    window = {"two thumbs": lambda: _bar_window(0, 93, arrows=BLUE),
+              "a pixel changed": lambda: _bar_window(93, arrows=BLUE),
+              "its first line covered": lambda: _over_lines(_bar_window(93, arrows=BLUE), 80, 94),
+              "its last line covered": lambda: _over_lines(_bar_window(93, arrows=BLUE), 117, 140),
+              "no arrow in sight": lambda: _bar_window(93),
+              "a grey arrow": lambda: _bar_window(93, arrows=("blue", "grey")),
+              "an empty track": lambda: _bar_window(arrows=BLUE),
+              "a covered track": lambda: _bar_window()}[change]()
+    if change == "a pixel changed":
+        left, top = player_shop.TRACK[:2]
+        window[top + 93 + 12, left + 10] += 1
+    assert _bar(_over_lines(window, 130, 150)) == (None, None, None)
+
+
+def _six(window, rows):
+    """The window with this many rows that cannot be read, and the places after them empty."""
+    for row in range(rows, player_shop.ROWS):
+        top = player_shop.NAME_TOP + row * player_shop.PITCH
+        window[top:top + player_shop.PRICE_BELOW + player_shop.LINE, player_shop.TEXT_X:player_shop.TEXT_X + player_shop.TEXT_WIDTH] = player_shop.FOR_SALE[1]
+    return window
+
+
+@pytest.mark.parametrize("rows", [0, 2, 6])
+@pytest.mark.parametrize("arrows", [GREY, ("grey", None), (None, "grey")])
+def test_a_list_too_short_to_scroll_shows_its_start_and_its_end(rows, arrows, grey_known):
+    """Criterion 5. Exactly six rows are such a list too. One grey arrow is enough, with part of the track covered."""
+    for covered in (False, True):
+        window = _six(_bar_window(arrows=arrows), rows)
+        if covered:
+            _over_lines(window, 60, 211)
+        shop = player_shop.read_window(window)
+        assert (len(shop.rows), _bar(window)) == (rows, (True, True, 0))
+
+
+@pytest.mark.parametrize("arrows", [(None, None), ("grey", "blue"), ("blue", "grey"), ("blue", None)])
+def test_an_empty_track_is_no_short_list_without_its_grey_arrows(arrows, grey_known):
+    assert _bar(_bar_window(arrows=arrows)) == (None, None, None)
+
+
+def test_an_own_capture_never_calls_a_list_short_by_arrows_known_only_from_a_browser(monkeypatch):
+    monkeypatch.setattr(player_shop, "GREY_IS_EXACT", False)
+    assert _bar(_bar_window(arrows=GREY)) == (None, None, None)
+    assert _bar(_over_lines(_bar_window(93, arrows=BLUE), 0, 20)) == (False, False, 93)  # the thumb is read all the same
+
+
+def test_the_blue_arrows_are_the_ones_the_game_draws():
+    """In the owner's captures at both ends of the list, and in every Windows piece where one is in sight."""
+    for name in ("capture-20261208-123008", "capture-20261208-123018"):
+        pixels, left = capture(name), CORNER[0] + player_shop.TRACK[0]
+        for at, arrow in zip(player_shop.ARROWS, player_shop._arrows()[0]):
+            assert (pixels[CORNER[1] + at:CORNER[1] + at + player_shop.ARROW, left:left + 25] == arrow).all()
 
 
 def test_the_thumb_s_lowest_place_is_named():
@@ -294,16 +391,16 @@ def _fitting(track):
     return found
 
 
-@pytest.mark.parametrize("frame, at", [("000305.png", 93), ("000304.png", 186)])
-def test_a_thumb_between_the_ends_is_drawn_as_at_the_ends(frame, at):
+@pytest.mark.parametrize("frame, at, read", [("000305.png", 93, None), ("000304.png", 186, 186)])
+def test_a_thumb_between_the_ends_is_drawn_as_at_the_ends(frame, at, read):
     """Criterion 4, a guard against going backwards (it passes before the change). m0-p2-dell-2-2026-12-03: a 14-row list
     moved by clicks on its track, with the pointer over the track. Every line the pointer does not cover is the empty track
-    or the thumb at one place, and no other place fits. The bar is covered, so the reading gives no position."""
+    or the thumb at one place, and no other place fits. In 305 the pointer is on the thumb, so the reading gives no position."""
     window = _window("m0-p2-dell-2-2026-12-03", frame)
     left, top, width, height = player_shop.TRACK
     assert _fitting(window[top:top + height, left:left + width]) == {at: 21}
     position = player_shop.read_window(window).scroll_position
-    assert position is None
+    assert position == read
 
 
 def _emptied(pixels, from_row):
@@ -325,9 +422,9 @@ def test_an_empty_row_shows_the_end_and_the_scroll_bar_the_start():
     assert seen == (4, True, True)
 
 
-def test_an_empty_row_with_the_scroll_bar_covered_shows_only_the_end():
+def test_an_empty_row_with_the_scroll_bar_s_thumb_covered_shows_only_the_end():
     pixels = capture("capture-20261208-123000").copy()
-    _track(pixels)[100:120] = (40, 200, 40)  # something over the bar
+    _track(pixels)[190:] = (40, 200, 40)  # something over the thumb
     shop = _emptied(pixels, 4)
     seen = (len(shop.rows), shop.first_row_visible, shop.last_row_visible)
     assert seen == (4, None, True)
@@ -335,13 +432,13 @@ def test_an_empty_row_with_the_scroll_bar_covered_shows_only_the_end():
 
 def test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start():
     """m0-p2-dell-2-2026-12-03 frame 304: the owner's own shop scrolled to its end shows two rows of its list, then empty
-    ones; the pointer is over the scroll bar (and two rows), so the bar is not read and the start is not known."""
+    ones; the pointer is over the scroll bar (and two rows), but not over its thumb, which stands at the end."""
     path = data.recording_path("m0-p2-dell-2-2026-12-03") / "frames/000304.png"
     if not path.exists():
         pytest.skip("needs the owner's recording of their own shop")
     shop = analyse(cv2.imread(str(path)), [player_shop.EXTENSION])["player_shop"].value
     seen = (len(shop.rows), shop.rows[0] is not None, shop.rows[1] is not None, shop.first_row_visible, shop.last_row_visible)
-    assert seen == (4, True, True, None, True)
+    assert seen == (4, True, True, False, True)
 
 
 # The seller's name and the shop's title: each capture's reading is compared with its uncovered reading, never with a name.

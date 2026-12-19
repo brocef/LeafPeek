@@ -4,7 +4,8 @@
 Give it a folder of whole pictures (PNG) as a browser shared them. Each is read as the engine reads a browser's picture. For each it
 writes one line of JSON: the file, its time (from a `pictures.jsonl` in the folder with a "file" and a "time" on each line, else null),
 whether a player's shop was found, its rows (item, count, per bundle, price, sold; null for one not read), what is said of the unread
-ones, the scroll bar's place, whether the title and the seller were read, and whether the shop is the player's own. **No seller, title or
+ones, the scroll bar's place, whether the list's first and last rows are in sight (with the place at 0 and both in sight, the list is
+too short to scroll), whether the title and the seller were read, and whether the shop is the player's own. **No seller, title or
 character's name is ever written or printed**, since they are other players' names.
 
 With `--against`, a folder of LeafPeek's own captures of the same moments, it compares the two part by part: right, unread (only the
@@ -61,6 +62,7 @@ def told(name: str, time: float | None, shop: PlayerShop | None, own: bool | Non
     if shop is None:
         return {"file": name, "time": time, "shop": False}
     return {"file": name, "time": time, "shop": True, "rows": [row(r) for r in shop.rows], "covered": list(shop.covered), "scroll": shop.scroll_position,
+            "first_row_visible": shop.first_row_visible, "last_row_visible": shop.last_row_visible,
             "title_read": shop.title is not None, "seller_read": shop.seller is not None, "own": own}
 
 
