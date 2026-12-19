@@ -2,7 +2,7 @@
 # The capture goes to tasks/shop-selected-row-browser/ in the data folder. It is the game's own picture, to compare with. The pictures
 # the work needs are the browser's, which `leafpeek browser-check --shared` keeps in browser-check/ in the data folder.
 title: Selected shop row, through the browser
-work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-19-npc-shop-read-the-selected-row-on-the-shop-s-side-whose-text-is-white
+work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-19-npc-shop-read-the-selected-row-from-a-browser-s-screen-sharing
 kind: capture          # recording or capture
 platform: mac          # mac, windows or any
 amount: 1              # how many results finish the task
