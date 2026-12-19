@@ -22,7 +22,7 @@ Scroll: Intermediate" ends right against it.
 ### LeafPeek's own capture has the fault too
 
 - **Made boxes before white:** the same names are unread there, with the Mac's and with the Windows letters.
-- **Recorded captures:** none shows it. All 829 descriptions in 674 captures read. The longest name ends at column 240 of a box of 282, so none comes near the border.
+- **Recorded captures:** none shows it. All 829 names in 674 captures read. The longest ends at column 240 of a box of 282, so none comes near the border.
 
 ### How long names are
 

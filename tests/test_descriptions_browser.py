@@ -441,25 +441,30 @@ def test_a_letter_where_the_narrower_box_would_end_does_not_end_the_name():
 def test_something_white_and_wide_over_a_long_name_does_not_end_it():
     """Only a single column is the border. What is left of the name before a wider cover is a shorter text, and the Mac's letters would give it."""
     with extend._reading_as(False, "crossover"):
-        pixels = long_name(SCROLLS[0], 282, 40)
-        pixels[AT[1] - 4:AT[1] + 20, AT[0] + 226:AT[0] + 260] = 0
+        pixels = long_name("Shoes Speed Scroll: Intermediate", 282, 40)
+        filled = d._is(pixels[AT[1]:AT[1] + d.NAME_HEIGHT, AT[0]:AT[0] + 228], d.WHITE).any(0)
+        gap = int(np.flatnonzero(~filled)[-1])  # between two letters, so that only whole ones are left before the cover
+        assert 228 - gap < d.GAP
+        pixels[AT[1] - 4:AT[1] + 20, AT[0] + gap:AT[0] + 260] = 0
         pixels[AT[1] - 3:AT[1] + 19, AT[0] + 228:AT[0] + 259] = 255
         assert names(own(pixels, "crossover")) == [(None, None, None)]
 
 
 @pytest.mark.parametrize("form", sorted(fakes.HAND_FORMS))
 def test_a_hand_over_the_end_of_a_long_name_never_shortens_it(form):
-    """The whole name or nothing, before a white window and without one: never another tier of the scroll, and never a piece without its gender."""
+    """The whole name or nothing, before a white window and without one: never another tier of the scroll, and never a piece without its gender.
+    With the Mac's letters, where any text is taken for a name."""
     read, ways_ = {True: 0, False: 0}, iter(WAYS * 20)
-    for shown, width, *true in ((SCROLLS[0], 282, SCROLLS[0], 0, None), ("Dark Master Sergeant Kilt (M)", 230, "Dark Master Sergeant Kilt", 0, "M")):
-        for behind in (255, 40):
-            pixels = long_name(shown, width, behind)
-            for left, top in ((-40, -8), (-20, 2), (-6, -14), (-3, -2), (4, -24)):
-                covered = fakes.pasted(pixels, *fakes.hand(form), AT[1] + top, AT[0] + width + left)
-                for seen in (own(covered), shared(covered, *next(ways_))):
-                    (found,) = names(seen)
-                    assert found in (tuple(true), (None, None, None)), (shown, behind, left, top)
-                    read[found[0] is not None] += 1
+    with extend._reading_as(False, "crossover"):
+        for shown, width, *true in ((SCROLLS[0], 282, SCROLLS[0], 0, None), ("Orihalcon Master Sergeant (M)", 230, "Orihalcon Master Sergeant", 0, "M")):
+            for behind in (255, 40):
+                pixels = long_name(shown, width, behind)
+                for left, top in ((-40, -8), (-34, 2), (-20, 2), (-6, -14), (-3, -2), (4, -24)):
+                    covered = fakes.pasted(pixels, *fakes.hand(form), AT[1] + top, AT[0] + width + left)
+                    for seen in (own(covered, "crossover"), shared(covered, *next(ways_), letters="crossover")):
+                        (found,) = names(seen)
+                        assert found in (tuple(true), (None, None, None)), (shown, behind, left, top)
+                        read[found[0] is not None] += 1
     assert read[True] and read[False]
 
 
