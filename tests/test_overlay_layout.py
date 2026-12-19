@@ -1151,6 +1151,17 @@ def test_a_card_with_no_place_is_dimmed_in_the_column_it_is_held_in():
     assert moves == [(0.0, 316, 142), (0.1, 116, 174)], moves
 
 
+def test_the_cards_after_a_dimmed_card_go_on_from_its_column():
+    """Fault 1: "b" loses its place in the second column at 1 s and is dimmed there. "c", below it, stays below it: it does not go
+    back to the first column, where a card only 100 wide has room, 3 s later."""
+    def keep_at(now):
+        return [_wide_band(), KeepOut(Rect(109, 142, 6, 571), "inventory"), *([KeepOut(Rect(290, 150, 20, 563), "shop")] if now >= 1 else [])]
+
+    cards = lambda now: [_box("a", 100, width=100, units=3), _box("b", 600, width=300, units=3), _box("c", 100, width=100, units=3)]
+    moves, seen = _moves(Layout(), WIDE, _tenths(6), keep_at, cards, "c")
+    assert moves == [(0.0, 116, 174)], moves
+
+
 def test_a_title_bar_past_its_column_s_end_is_held_while_an_earlier_place_comes_and_goes():
     """Fault 2: the title bar of "b" has a place under "a", before the first column's end, on odd tenths until 2 s and always
     from then; otherwise only one under "m", past the second column's end (563). It went between them with every picture. It
