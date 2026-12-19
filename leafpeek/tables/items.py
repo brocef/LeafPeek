@@ -31,6 +31,7 @@ class Item:
     sub_category: str  # the first ID's, when several share the name
     cash: bool  # whether any of its IDs is sold in the Cash Shop
     sub_categories: frozenset[str] = frozenset()  # every ID's
+    one_item: bool = False  # whether OSMS's records of its several IDs agree in every field (docs/game-data.md); never for equipment
 
     @property
     def id(self) -> int | None:
@@ -69,7 +70,7 @@ def _index() -> _Index:
     for record in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"]:
         groups.setdefault((record["name"], record["category"]), []).append(record)
     by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found),
-                        frozenset(r["sub_category"] for r in found)) for key, found in groups.items()}
+                        frozenset(r["sub_category"] for r in found), all(r.get("one_item", False) for r in found)) for key, found in groups.items()}
     by_name: dict[str, tuple[Item, ...]] = {}
     names: dict[str, list[str]] = {}
     by_key = {(straight(name), category): item for (name, category), item in by_key.items()}

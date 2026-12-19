@@ -1648,7 +1648,8 @@ look wider.
 CC BY 4.0 (decided 2026-12-06; `docs/game-data.md`). The owner ruled out tables that grow as things are seen: a table
 that names only what one person happened to see makes LeafPeek unusable for anyone else.
 - `leafpeek/tables/items.json` and `maps.json` hold only facts: IDs, names, categories, streets and regions. They are
-  keyed by the game's own IDs, and an item's category comes from the first digit of its ID.
+  keyed by the game's own IDs, and an item's category comes from the first digit of its ID. An item's record also says when all
+  the IDs of its name agree in everything OSMS says of them (2026-12-19), without keeping what OSMS says.
 - `leafpeek tables update`, run by a developer, fetches OSMS's files, checks them against the sha256 OSMS publishes, and
   rewrites the tables. The client build and each file's date are recorded.
 - Several IDs can share a name, in one category (two Red Potions) or across categories (Leaf, an Etc item and a cash
@@ -1895,10 +1896,11 @@ name mix clean and scrolled items. A missing price gives no figure and is named.
 Shop item) gives no figure either, and the reason is said, since a shop row does not say which of them it is and the clean price
 could be another item's (decided 2026-12-19; `items.several`, which counts game IDs). The percent beside a shop row is left out
 less often: only for a name the tables show to be of different items, in two categories or sub-categories (12 names that are not
-equipment alone: Leaf is an Etc item and a hat), or a scroll whose IDs differ in effect (none today). A name whose IDs the tables do
-not tell apart, such as the two Red Potions, keeps it, since a buyer sees the same thing in every shop. The web page shows the prices
-of every shared name, and says that they can be of different items unless the tables show one item (ten Lesser scrolls; decided
-2026-12-19; `equipment.shared`). The description is paired with the shop
+equipment alone: Leaf is an Etc item and a hat), or a scroll whose IDs differ in effect (none today). A name that the tables do
+not show to be of different items, such as the two Lemons, keeps it, since a buyer sees the same thing in every shop. The web page shows
+the prices of every shared name, and says that they can be of different items unless the tables show one item (decided 2026-12-19;
+`equipment.shared`): ten Lesser scrolls, and 14 names whose IDs agree in every field of OSMS's files, such as the two Red Potions
+(`docs/game-data.md`, "Names whose IDs agree"). The description is paired with the shop
 row under the mouse at both points the mouse can be on (with and without a line naming the item's maker above the name,
 which the reader does not read), and a price is given only when they agree; a box at the picture's edge, a point near a row
 boundary beside a row of the same name or an unread one, a sold row of the name, and a remembered row unless the scroll bar
