@@ -63,3 +63,8 @@ whole frame in a browser picture, about 150 ms, is the shop's reader, not its se
 ## Left out
 
 The covered status bar, the item's first half, as the spec says.
+
+## Checks
+
+On 616e3451: the full Windows suite, 5040 passed, 321 skipped, 0 failed (17 minutes); `leafpeek check-rules leafpeek/` exits 0;
+`tcw validate` reports 0 errors, 0 warnings.
