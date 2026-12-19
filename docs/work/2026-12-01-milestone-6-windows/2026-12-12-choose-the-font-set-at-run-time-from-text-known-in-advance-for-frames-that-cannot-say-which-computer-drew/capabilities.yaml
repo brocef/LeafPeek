@@ -1,0 +1,9 @@
+new: []
+changed:
+  - leafpeek.capabilities/frames/push
+  - leafpeek.capabilities/host/process
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []
