@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'Progression Tracker: do not count EXP gained while the session was paused
   when the EXP was read but not accepted'
-stage: request
+stage: completed
 priority: medium
