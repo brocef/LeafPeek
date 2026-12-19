@@ -17,6 +17,7 @@ from __future__ import annotations
 import ntpath
 import os
 import shutil
+import socketserver
 import sys
 import tempfile
 import threading
@@ -29,6 +30,14 @@ import pytest
 
 from leafpeek.frames import data, keeping
 from leafpeek.platform.base import Frame, GameWindow, Rect, Size
+
+
+# How often, in seconds, a server a test starts in its own process looks whether it was asked to stop. Python's own default is
+# 0.5, so each `shutdown()` took up to half a second, and about 130 tests make one. This changes only how soon a stop is noticed:
+# a connection ends the wait at once, whatever the number, so requests are answered as before. Only the default changes, so a
+# `poll_interval` that a caller gives is used as given. Programs the tests start are not affected.
+STOP_LOOK = 0.02
+socketserver.BaseServer.serve_forever.__defaults__ = (STOP_LOOK,)
 
 
 def make_window(width=32, height=24, id=7):

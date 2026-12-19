@@ -8,9 +8,12 @@ import ntpath
 import os
 import posixpath
 import shutil
+import socketserver
 import sqlite3
 import tempfile
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import cv2
@@ -687,3 +690,28 @@ def test_a_write_through_a_volume_or_globalroot_spelling_of_a_protected_folder_i
         with pytest.raises(conftest.OwnerDataTouched):
             open(target, "w", encoding="utf-8")
     assert not (protected / "x.txt").exists()
+
+
+@pytest.mark.parametrize("given, used", [({}, conftest.STOP_LOOK), ({"poll_interval": 0.3}, 0.3)])
+def test_a_server_looks_for_its_stop_often_unless_told_otherwise(monkeypatch, given, used):
+    """conftest's STOP_LOOK reaches a server of the kind LeafPeek starts, and leaves alone an interval the caller gives."""
+    assert conftest.STOP_LOOK < 0.1
+    waits, looked = [], threading.Event()
+
+    class Recording(socketserver._ServerSelector):  # what `serve_forever` waits with
+        def select(self, timeout=None):
+            waits.append(timeout)
+            looked.set()
+            return super().select(timeout)
+
+    monkeypatch.setattr(socketserver, "_ServerSelector", Recording)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    serving = threading.Thread(target=server.serve_forever, kwargs=given)
+    serving.start()
+    try:
+        assert looked.wait(10), "the server did not begin to serve"
+    finally:
+        server.shutdown()
+        server.server_close()
+        waiting.held(serving, 10, "the server's thread ended")
+    assert set(waits) == {used}
