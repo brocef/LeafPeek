@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Overlay layout: a card with N more open over the chat box keeps its height
   while its lines change'
-stage: plan
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
