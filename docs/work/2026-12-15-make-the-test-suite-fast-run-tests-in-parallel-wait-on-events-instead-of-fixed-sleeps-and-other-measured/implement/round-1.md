@@ -778,6 +778,94 @@ waits it was, so the cause below is the likely one, not a proven one.
 - 30 runs of each under load (3 busy processes and two tests at once, beside another session's 8), and 30 more at
   background priority: all passed.
 
+## The second attempt at five pairs, and its causes (2026-12-18)
+
+Five pairs in a row on 7adcd04f, 22:00 to 22:14, with no other tests beside them. Two runs of the ten had one failure each:
+`pair-1-a` and `pair-5-b`. Both tests compared two things made at different moments as if they were made at one. Only tests
+changed; no fault in LeafPeek was found.
+
+### The two causes
+
+- **`test_the_line_changes_nothing_else`** (`tests/test_progression_tracker.py`).
+  - **Cause.** It starts two sessions one after the other and compares their data. The data holds `started`, the real clock's
+    time in whole seconds. The log shows 22:00:39 against 22:00:40, and nothing else different.
+  - **Evidence.** With a clock that moves on one second at each look, the old test fails every time, on `started` alone.
+  - **Fix.** The clock stands still in the test. All the data is still compared, `started` too.
+- **`test_the_example_web_page`** (`tests/test_host.py`).
+  - **Cause.** It fetched `/view`, then asked the host for a view and compared the two. The plugins draw in between. The log
+    shows only `plugins` different.
+  - **Evidence.** With a drawing that differs in each view, the old test fails every time, on `plugins` alone.
+  - **Fix.** `view_made_for` (`tests/test_web_page.py`) keeps the view the host made for that very request, and the answer is
+    compared with it. It also checks that one view was made.
+
+### What the search covered
+
+- **The real clock's time.** Every use of the clock in `leafpeek/`, `tools/` and `tests/` was listed, and the tests that reach
+  each one were read.
+- **Two looks at something that changes.** The tests that start a host, an engine, a plugin or another program were read for two
+  looks at a view, a snapshot or a file.
+- **Acting before a plugin is ready.** The same tests were read for a click or a message sent before a wait. No new one was found.
+- **Limits on real time.** The `grep` the task named, and the other comparisons with a clock. Tests marked `timing`, and those
+  that run only with `LEAFPEEK_LIVE=1`, were left out.
+
+### Found and changed
+
+"Seen failing" is the old test with the fault put in on purpose. Each changed test passes with the same fault.
+
+| Test | Fault | Seen failing with | Change |
+|---|---|---|---|
+| `test_web_page.py`, a server bound first answers the view | two views of a running host compared | a drawing that differs in each view | `view_made_for` |
+| `test_host_settings.py`, a damaged file is kept as a copy | the new file read as soon as the copy is there; the host writes it after | 1.2 s between the two steps: the file is missing | waits for the view to show the value, which comes after both |
+| `test_plugins.py`, three tests that read `hello.json` | the file read as soon as it exists, perhaps half written | the file written in two halves | the `collector` plugin puts the whole file in place |
+| `test_clips.py`, captures in one second | the real clock: three names could span three seconds | the moving clock | the clock stands still; the three exact names are checked |
+| `test_host.py`, a host without an overlay or a game | no picture sent while waiting for the Debugger; 3 s without one count as the game lost | the Debugger 4 s late | pictures go on until all is there |
+
+### Limits on real time
+
+The nine tests in this table failed with a delay of 1.2 s put in, and pass with it now. Each was also run with the defect it
+guards against, and fails then.
+
+| Test | Was | Now |
+|---|---|---|
+| `test_browser_share.py`, a reader waits for a newer picture | under 1.5 s | under 5 s, and the share is given exactly the 0.5 s wait |
+| `test_desktop.py`, a program that never ends | under 0.5 s | no clock: the wait for the program was not given up when the caller had its answer |
+| `test_host_process.py`, a message still being handled | under 1.5 s, held 10 s | under 4.5 s, held 30 s |
+| `test_subscriptions.py`, a function that never returns | under 1.5 s | under 5 s; the function is held until after the check |
+| `test_samples.py`, a slow disk | under 2 s, held 5 s | no clock: the four pictures were read before the first sample was written |
+| `test_win_capture.py`, the two `close` tests | under 1 s | under 4 s, against 10 s; and `CLOSE_WAIT` is under 1 s |
+| `test_win_overlay_logic.py`, messages without end | under 1 s | under 5 s; held by them, it would never return |
+| `test_win_overlay_logic.py`, an early return after a drag | under 1 s of 2 s | under 5 s of 10 s |
+
+**What the two `close` tests no longer show.** A close that took 1 to 4 s by its own work would pass here. The second itself is
+measured by the live tests in `tests/platform_contract`, with a real window.
+
+### Looked at and left
+
+| Test | Why |
+|---|---|
+| `test_host.py`, views of a host that was not started (829 onward) | nothing draws, so nothing changes between two looks |
+| `test_browser_share.py`, the app reads a shared Windows picture: two looks at the snapshot | passed with 4 s between them; the value stays |
+| `test_logs.py`, the window found and lost | passed with 4 s without a picture |
+| `test_debugger.py`, a setting applies without a restart | only a delay of about 3 s between the fixture and its first line could break it |
+| `test_host_process.py:104`, under 3 s | takes 0.14 to 0.19 s |
+| `test_host.py`, a flood of clicks, under 2.5 s | takes 0.05 to 0.08 s |
+| `test_host_settings.py`, a change in the file, under 3.5 s | takes 0.13 to 0.17 s |
+| `test_plugins.py`, a plugin that cannot be ended, under 1.8 s | passed with a delay of 1.2 s: about 0.3 s is its own |
+| `test_engine.py:97`, `test_host.py:712`, `test_web_page.py` (`< 8`) | 8 s, against something held far longer |
+| `test_browser_share.py`, the two limits of 3 s against a wait of 6 s; `test_win_capture.py:238`, 2.5 s of 5 s | more than 2 s to spare |
+
+Some waits that only guard against never ending are 2 or 3 s long (`test_subscriptions.py`, `test_engine.py`,
+`test_plugins.py`, `test_processes.py`, `test_debugger.py`). A delay of 1 s does not break them, so they were left.
+
+### Checks
+
+- The 20 changed tests, 30 times, two runs at once: all passed. 30 times more beside three busy processes: all passed. Other
+  test runs were going on this Mac both times.
+- Each changed file once in one process (`-n 0`), and `test_plugins.py`, `test_no_fixed_sleeps.py` and `test_os_boundary.py`:
+  all passed.
+- `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
+- The whole suite and the five pairs were not run again here, so criterion 3 is still open.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).
