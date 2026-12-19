@@ -5,6 +5,9 @@ the worktree. Every script runs as `PYTHONPATH=$W $P $S/<script>.py`. Results go
 
 Steps 1 and 2 change no code. They start when the orchestrator says the Mac is free. Times are estimates with 4 processes.
 
+**Amended 2026-12-18.** Step 2 left no candidate, so `slots.HAND` keeps its colours (the spec's amendment says what that changes).
+Step 4 only moves the lists. Step 1's browser sweep ran for today's list alone; its browser replay, and step 5, were not run.
+
 ## Steps
 
 ### 1. Before, and the candidates, in one pass

@@ -159,6 +159,21 @@ the finder's result and by the colour checks alone.
 8. The two capability gaps say what the sweep found.
 9. The full suite, `check-rules` and `tcw validate` pass.
 
+### Amended 2026-12-18: the list the colour checks count does not change
+
+The measurements ruled out all four candidates of Design 3 (the table is in `implement/round-1.md`), so the result is choice C for
+what the readers count, with Design 1's single place for the lists. `slots.HAND` keeps its six colours, and no reader's result
+changes. The criteria that assumed a changed list now mean:
+
+- **1.** The hand's colours are written out once, in `slots.HAND_CREAMS` and `slots.HAND_SHADES`, with the test as described.
+  (204, 204, 187) is in neither. It stays in `slots.HAND` only, with a comment that says why.
+- **3, 4 and 5.** Nothing is compared before and after. They hold because `slots.HAND`, `pointer.HAND_COLOURS` and the cutting
+  tool's creams have the same values as before, and no other code changed. The round shows that comparison.
+- **7.** No timing is taken, for the same reason.
+
+Criteria 2, 6, 8 and 9 stand as written. Goals 1 and 3 are met only in part: the colour checks still count one colour that is not
+the hand's, and read as many counts short as before.
+
 ## Risks
 
 - **A new short read.** Dropping a colour could let a blurred browser pixel escape a colour check. Criteria 2 and 3 look for it.
