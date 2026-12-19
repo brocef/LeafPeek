@@ -1457,6 +1457,17 @@ readings at every strength (work item 2026-12-19 on an item read only once).
 Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
 ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
 
+**A number with a digit that could be another one is not read** (`gain_messages._could_be_another`). An 8 has five pixels that a 3 lacks. What is
+behind a line can change their colour, most of all in a browser's pictures, where the ground's blue spreads into the ink. Then they are no ink by
+colour and a 3 is left: 85 mesos were read as 35. But they are still as bright as ink and cast its shadow. So the digit read is compared with each
+other digit, only in the pixels that one of the two has and the other lacks. When 80 % of them speak for the other digit, the line is not
+read. This holds for LeafPeek's own capture and for a browser's pictures.
+
+- On lines drawn over recorded ground it takes away nearly all wrong numbers and about 1 right line in 1,000. No recorded line is lost.
+- Asking for a wider gap between the best and the second-best digit was not taken: it loses far more right lines, and wrong numbers stay.
+- Taking the other digit instead of refusing was not taken either: it leaves more wrong numbers. The message can be read in the next picture.
+- A few wrong numbers stay where the line's strength is estimated much too high (work item 2026-12-19 on an 8 read as a 3).
+
 **How far the stack moved is judged by how fast its lines fade** (`gains._moved`). The same message often comes several times in a row, so its text
 does not tell whether a line is new. All lines fade at one speed. It differs between recordings, from 0.1 to 1.2 of a line's strength a second,
 but hardly changes from one picture to the next. `Gains` keeps the speed it saw last and forgets it when a stint starts. Two rules rest on it:
