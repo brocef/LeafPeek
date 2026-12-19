@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: The tests' browser pictures take a block's colour from both columns, but Chrome
   takes it from the left one
-stage: implement
+stage: completed
 priority: medium
