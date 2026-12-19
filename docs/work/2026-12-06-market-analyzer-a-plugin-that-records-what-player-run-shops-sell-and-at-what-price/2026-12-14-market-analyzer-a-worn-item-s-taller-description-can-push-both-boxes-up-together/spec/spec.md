@@ -11,7 +11,7 @@ None. No capability says what `at_edge` means.
 When the pair does not fit, the game moves both boxes. Only the worn item's box then reaches the picture's edge, so only that one says `at_edge`. The hovered one's place still counts
 as a sign of where the mouse is (`hovered_points`), and it is wrong.
 
-- Seen sideways in pictures shared from Chrome on Windows (2026-12-19). The counts are in the implement round.
+- Seen sideways in 47 of the 495 pictures shared from Chrome on Windows, and in 132 own captures from a Mac. The implement round has the counts.
 - The Market Analyzer's verdict (`_verdict`) asks only the hovered description, and the learning of letters (`_name_line`) measures only the hovered box.
 
 ## Goals
