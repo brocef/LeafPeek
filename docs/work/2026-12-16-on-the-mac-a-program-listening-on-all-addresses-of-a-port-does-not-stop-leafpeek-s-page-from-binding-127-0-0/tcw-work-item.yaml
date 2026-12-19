@@ -1,5 +1,5 @@
 tcw-version: 4.4.0
 title: On the Mac, a program listening on all addresses of a port does not stop LeafPeek's
   page from binding 127.0.0.1 on it
-stage: request
+stage: completed
 priority: medium

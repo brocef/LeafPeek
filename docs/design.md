@@ -569,7 +569,9 @@ seconds (section 7.4).
 
 **Security of the connection.** By default everything listens only on the same computer. `browser-share --network` and
 `browser-app --network` let in the home-network addresses the user typed, without a password (section 2, decided
-2026-12-17). **Planned, not built** (milestone 4): accepting frame streams and plugin connections from other addresses, which
+2026-12-17). On a Mac, the system lets one program hold 127.0.0.1 and another all addresses of the same port. So there a server
+first tries to connect to its port, at 127.0.0.1 and, with `--network`, at the computer's home-network address, and does not start
+when a program already serves it (decided 2026-12-19, the port-in-use item). On Windows the port is taken for one program alone. **Planned, not built** (milestone 4): accepting frame streams and plugin connections from other addresses, which
 must be turned on explicitly, then requires a shared
 secret (a token given to both sides) and can use encrypted connections (TLS, the encryption used by web sites).
 Anything beyond that, such as user accounts, deciding which player may send to which engine, and keeping or
@@ -2941,6 +2943,10 @@ to `read` (sections 6.1, 6.2, 6.4 and 12.6).
 taken until the morning of 2026-12-03 (section 5.1). The game dims the minimap only together with the whole screen, for 0.75 to 1.04 seconds at each of
 10 recorded map changes. Reading the dimmed title was measured and not built: no map change is missed, and the name would come at most
 0.35 seconds earlier (section 6.5).
+
+**The port-in-use item (2026-12-19)**: a review found that on a Mac LeafPeek started on a port that a program on all addresses already
+served. It now tries to connect to the port before it binds. Never setting `SO_REUSEADDR` was not taken: a restart would then fail for
+30 seconds. The decision is in section 5.5, "Security of the connection".
 
 **The job and name from a browser (2026-12-19)**: a share in which no job and no name was read turned out to differ in one column only, not in noise. Codex
 advised to keep refusing such shares and only add the checks on a name's edge and tint, since reading them lets in some names that were refused before. The

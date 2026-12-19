@@ -218,7 +218,7 @@ leafpeek run        # reads the game and starts the plugins, shown at http://127
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
 level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
-Each plugin can be turned on and off there, and its buttons work. `--port` picks another port.
+Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down

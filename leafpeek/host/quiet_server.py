@@ -6,6 +6,8 @@ A module of its own, importing neither the host nor the share, so that both can 
 
 from __future__ import annotations
 
+import errno
+import os
 import socket
 import sys
 from http.server import ThreadingHTTPServer
@@ -105,13 +107,37 @@ def own_post(host: str | None, origin: str | None, port: int, also: tuple[str, .
             and origin.removeprefix("http://").lower() == host.lower())
 
 
+ANSWERS_WITHIN = 1.0  # seconds `served` waits; only a port that a program bound without listening on it takes this long on a Mac
+
+
+def served(address: str, port: int) -> bool:
+    """Whether a program already serves `port` at `address`, found by trying to connect to it. A port that is only closing after an
+    earlier run refuses the connection. Taken are: a connection accepted; one reset, as a Mac does when a program listens but its queue
+    of waiting connections is full; and one not answered in time, as when a program has bound the port and does not listen. Any
+    other error says nothing about the port, and is left to the bind."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as asking:
+        asking.settimeout(ANSWERS_WITHIN)
+        try:
+            asking.connect((address, port))
+        except (ConnectionResetError, TimeoutError):
+            return True
+        except OSError:
+            return False
+        return True
+
+
 class QuietServer(ThreadingHTTPServer):
-    """Four things the standard library's server does not do:
+    """Five things the standard library's server does not do:
 
     - A reader that goes away mid-answer (a broken pipe, or on Windows a reset connection) is ordinary: nothing is printed for it.
     - On Windows, `SO_REUSEADDR` would let a second program bind a port another is already listening on, so that two of
       LeafPeek's servers would share it without a word: there the port is taken for this server alone (`platform.bind_alone`),
       and a port is reused only as the system allows (`platform.reuse_closing_ports`).
+    - On a Mac, `SO_REUSEADDR` lets one program hold 127.0.0.1 and another all addresses of the same port, and each address then
+      reaches only one of them. So where that option is set, a port that another program already serves is refused before it is
+      bound, with the error the bind gives for a taken port (the port-in-use item). It is asked at 127.0.0.1 and, for a server on
+      every address, at this computer's home-network address. Two servers that start at the same moment can still both find it
+      free, and a program on IPv6 addresses only is not looked for.
     - A connection that stops sending for `idle` seconds (a body shorter than its `Content-Length`, or nothing sent at all), or
       one answer that takes longer than that to write, is closed without an answer. The standard library's handler catches the
       `TimeoutError` and logs it through `log_message`, which LeafPeek's handlers silence. A server that waits more than
@@ -133,8 +159,18 @@ class QuietServer(ThreadingHTTPServer):
         return connection, address
 
     def server_bind(self) -> None:
+        if self.allow_reuse_address:  # never on Windows, which can take longer than `ANSWERS_WITHIN` to refuse a free port
+            self._refuse_a_served_port()
         platform.bind_alone(self.socket)
         super().server_bind()
+
+    def _refuse_a_served_port(self) -> None:
+        host, port = self.server_address[:2]
+        if port == 0:  # the system picks a free one
+            return
+        own = network_address() if host == EVERYWHERE else None
+        if served(HERE, port) or (own is not None and served(own, port)):
+            raise OSError(errno.EADDRINUSE, os.strerror(errno.EADDRINUSE))
 
     def handle_error(self, request, client_address):  # noqa: ANN001 - as the standard library names them
         if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
