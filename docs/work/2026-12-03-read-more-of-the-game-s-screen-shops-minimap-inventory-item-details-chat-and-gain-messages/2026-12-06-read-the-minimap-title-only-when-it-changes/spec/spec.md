@@ -1,7 +1,8 @@
 # Spec: read the minimap title only when it changes
 
-**Recommendation: close this item without a code change, and correct design 6.4.** The check would work, but it would save about 0.3% of one
-processor core with the full minimap and about 0.6% with the minimized one.
+**Decision (2026-12-19, by the orchestrator): no code change; the design is corrected so that it describes only the readers that exist.** The check
+would work, but it would save about 0.3% of one processor core with the full minimap and about 0.6% with the minimized one. Keeping the letters by
+their ink, the smaller change, is not built either, for the same reason.
 
 ## Capability changes
 
@@ -84,27 +85,31 @@ arrives sooner in a way a player could notice.
 ## Goals
 
 1. Decide, from numbers, whether the check is worth having.
-2. Design 6.4 describes only what exists.
+2. Wherever the design speaks of a reader's settings, it describes what `Reader` (leafpeek/extend.py:136) has, or says that the rest is not built: the
+   check for change, `interval`, `slow`, the display mode and the font set given to `read`.
+3. The other documents do not name those settings either.
 
 ## Non-goals
 
 - Making finding the minimap faster, or any other reader.
 - Reading the map's name from a browser's pictures, which has its own item.
-- Building `interval` or `slow`, which design 6.4 also lists and `Reader` does not have.
+- Building `interval` or `slow`, which the design listed and `Reader` does not have.
+- Other parts of the design that are not built: the display mode finder (6.2), the panel listing (6.3), the group check's listing (6.6), other analyzers
+  (6.7), drawn templates (10) and the planned files of section 15.
+- The interval between whole frames, which the design names in section 5.5 and later: that is something else.
 
 ## Design
 
 No code change.
 
-### The corrected text of design 6.4
+### What changes in docs/design.md
 
-The paragraph "Readers that run only when needed" is replaced by:
-
-> **Every reader runs on every pass.** There is no check that skips a reader whose area did not change, and `interval` and `slow` in the listing above are
-> not built either. A check was measured for the minimap's title on 2026-12-19 and left out: reading the title takes about 0.8 ms a pass (full) or 1.4 ms
-> (minimized), so skipping it would save at most about 0.6% of one processor core in usual play. A reader whose letters take long may keep the last texts by
-> their exact ink, as the NPC shop and the descriptions do: the same ink always gives the same text, so rule 4 holds (work item
-> 2026-12-06-read-the-minimap-title-only-when-it-changes).
+- **6.1:** every reader runs on the engine's own thread on every pass. Slow readers on a thread of their own, and the recorded time of each pass, go.
+- **6.2, last sentence:** readers are given the interface at its normal size, not the display mode.
+- **6.4:** the listing shows `Reader` as it is, and "Readers that run only when needed" becomes "Every reader runs on every pass", with the measured cost.
+- **6.7:** one reference to 6.1 goes, since the rule it pointed to is stated beside it.
+- **12.6:** "What exists now" is brought up to date, the example uses only what exists, and the worker processes, with `slow` in them, are called not built.
+- **15:** the line of `loop.py` no longer names slow work.
 
 ### If the saving is wanted after all
 
@@ -124,9 +129,12 @@ When the title is read from a browser's pictures and takes much longer there, or
 
 ## Acceptance criteria
 
-1. The paragraph "Readers that run only when needed" in docs/design.md section 6.4 is replaced by the text above.
-2. `grep -n "last_area" docs/design.md` finds nothing.
-3. No file outside docs/design.md and the item's folder changes.
+1. The listing of `Reader` in design 6.4 has exactly the fields and the method of `Reader` in leafpeek/extend.py.
+2. `grep -nE "last_area|interval = |interval: float|AreaView|FontSet" docs/design.md` finds nothing.
+3. Each place in docs/design.md that still names `slow` for a reader or an analyzer is in a passage called not built, or in 6.7.
+4. The example in 12.6 runs with today's `leafpeek.extend`, once its own pictures are supplied.
+5. docs/plugins.md, README.md, CONTRIBUTING.md, examples/ and guides/ name none of these settings.
+6. No file outside docs/design.md and the item's folder changes.
 
 ## Risks
 
