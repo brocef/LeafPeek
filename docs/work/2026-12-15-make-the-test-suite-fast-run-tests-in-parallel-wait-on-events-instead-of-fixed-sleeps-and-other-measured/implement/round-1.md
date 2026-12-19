@@ -7,7 +7,8 @@ The code, tests and Windows checks were done on the Windows PC. The Mac's number
 "The Mac's measurements" below says how. The Windows times are given for comparison only; the Windows PC is slower than the
 Mac on most files and was not kept quiet.
 
-**Criterion 2 is not met.** `tools/test.py` takes 165 s on the Mac (median of 3), not 120 s or less.
+**Criterion 2 is not met.** `tools/test.py` takes 147 s on the Mac (median of 3), not 120 s or less. It took 165 s before the shorter
+waits; see "The second measurement".
 
 ## The Mac's measurements (2026-12-18)
 
@@ -598,7 +599,7 @@ Only `CHOSEN`, its tests, CONTRIBUTING.md and this round changed. The Mac was sh
 ## Shorter waits, after the measurements (2026-12-18)
 
 Ideas 1 and 2 of "What would bring `tools/test.py` under 120 s", and the slower log test. No product code changed. The 165 s
-result above is from before this work; the new time of `tools/test.py` is not measured yet.
+result above is from before this work; the new time is in "The second measurement".
 
 ### What was built
 
@@ -670,6 +671,21 @@ A faster `Font.texts` (`leafpeek/engine/glyphs.py`), where the shop sweeps spend
   suite was **not** run, as the Mac was shared.
 - `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
 - **Not run on Windows:** none of these changes has been tried there yet.
+
+## The second measurement (2026-12-18)
+
+The same Mac, the branch at 75421655 with main at 15590391 merged in. Each run was timed from outside, one after another. No other test run was going,
+and the 1-minute load average was 1.0 before the first. Every run ended with exit code 0: 5,472 passed and 115 skipped in the parallel pass, 20 passed
+and 2 skipped in the timing pass.
+
+| Run | Seconds | Parallel pass | Timing pass |
+| --- | ---: | ---: | ---: |
+| `tools/test.py`, 6 workers, three times | 149, 147, 147 | 137, 134, 134 | 11, 12, 12 |
+| `tools/test.py`, 7 workers, once | 131 | 118 | 12 |
+
+- **The median is 147 s: 18 s less than before the shorter waits, although the suite has 48 more tests.** Criterion 2 is still not met.
+- **Against main:** 827 s in one process, measured the same day with fewer tests, so at least 5.6 times as fast.
+- **7 workers** save 16 s more. D1 gives 6 on this Mac, so that two runs at once still leave processors free. It was not changed.
 
 ## What the plan or spec got wrong
 
