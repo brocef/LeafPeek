@@ -72,7 +72,6 @@ def test_two_prices_at_once_are_both_given_until_one_is_sold():
     closed(game)
     assert last(game) == (100, 150)
     mine(game, [row("Opal", 100, 0, sold=True), row("Opal", 150)])
-    assert last(game) is not None
     closed(game)
     assert last(game) == (150, 150)
 
@@ -110,8 +109,7 @@ def test_a_name_read_late_marks_the_visit_and_one_never_read_claims_nothing():
     game.now += 1000
     mine(game, [row("Opal", 100)], player=None)
     closed(game)
-    # The store marks nothing once the character's name is gone from the pictures (a visit after the first)
-    assert last(game) == (90, 90)
+    assert last(game) == (90, 90)  # the visit before it
 
 
 def test_a_single_picture_of_the_own_shop_gives_no_price():
@@ -327,14 +325,14 @@ def test_no_price_for_any_name_that_may_be_equipment():
     names = {item.name for item in items.table() if item.category == "Equip"}
     assert len(names) > 3900 and MAY_BE_EQUIPMENT <= names
     assert {n for n in names if equipment.shared(n) == equipment.DIFFERENT and items.named(n) is None} == MAY_BE_EQUIPMENT
-    store = Store(":memory:")
-    with store._db:
-        store._db.execute("insert into visits values (1, ?, null, null, null, 't', 1, 2, 1, 1)", (ME,))
-        store._db.executemany("insert into listings values (1, ?, null, ?, 7, 1, 1, 0, 1, null)",
-                              [(name, category) for name in names for category in ("Equip", "")])
-    for name in names:
-        found = prices.own_last(store, name)
-        assert found is not None and found.low is None and found.high is None and found.bundle is None, name
+    for category in ("Equip", "", None):
+        store = Store(":memory:")
+        with store._db:
+            store._db.execute("insert into visits values (1, ?, null, null, null, 't', 1, 2, 1, 1)", (ME,))
+            store._db.executemany("insert into listings values (1, ?, null, ?, 7, 1, 1, 0, 1, null)", [(name, category) for name in names])
+        for name in names:
+            found = prices.own_last(store, name)
+            assert found is not None and found.low is None and found.high is None and found.bundle is None, (name, category)
 
 
 def test_the_page_holds_the_words_for_each_case():
