@@ -52,7 +52,8 @@ All three use the holding rules the layout has (design 12.8): a card keeps its c
   A title bar still goes to a last-resort place at once when it has no other, so a card is never dimmed for longer.
 - **(3) Cut only by what it would newly meet.** A dimmed card keeps its held height unless that height meets something its
   height now does not. It is then cut back to 8 u above the thing below, or to the picture's bottom, and never below its
-  height now.
+  height now. Only heights it needed while dimmed count: an earlier review of the layout item decided that a card that loses
+  its place keeps no height from while it had room, and a test holds that. (Added while implementing: the trial broke it.)
 
 ### What changes on the owner's screen
 

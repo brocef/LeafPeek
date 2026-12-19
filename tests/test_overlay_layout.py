@@ -1117,6 +1117,122 @@ def test_a_title_bar_never_sits_past_a_chat_box_column_s_end_below_the_card_abov
     assert full.rect == Rect(216, 571, 200, 24) and not full.dimmed, full
 
 
+# The item after that: a dimmed card's column and height, and title bars between a place before a column's end and one past it.
+
+def _dimmed_card_s_height(now):
+    """"b" needs 250 and 300 by turns until 2 s, then 250."""
+    return 300 if now < 2 and round(now * 10) % 2 else 250
+
+
+def _unfolded(height):
+    """A card the player unfolded where it has no room: it is drawn open, dimmed."""
+    return CardBox("b", 200, lambda cap: height, 3, unfold=True)
+
+
+def _sizes(seen):
+    """Each change of a card's height, as (time, height), from what `_moves` gives."""
+    return [(pytest.approx(now), placed.rect.height) for number, (now, placed) in enumerate(seen)
+            if not number or placed.rect.height != seen[number - 1][1].rect.height]
+
+
+def test_a_card_with_no_place_is_dimmed_in_the_column_it_is_held_in():
+    """Fault 1: only the title bar of "b" fits, in the second column, and a shop's edge there leaves it no place on even tenths.
+    It was then drawn dimmed in the first column, under "a", so it went between 8 and 116, and "c" between 316 and 116, with
+    every picture. It is now dimmed where it is held, so both stay after the first move."""
+    def keep_at(now):
+        return [_wide_band(), KeepOut(Rect(0, 250, 108, 463), "inventory"),
+                *([KeepOut(Rect(290, 150, 20, 563), "shop")] if round(now * 10) % 2 == 0 else [])]
+
+    cards = lambda now: [_box("a", 100, width=100, units=3), _box("b", 600, width=300, units=3), _box("c", 100, width=100, units=3)]
+    moves, seen = _moves(Layout(), WIDE, _tenths(2), keep_at, cards, "b")
+    assert moves == [(0.0, 8, 744), (0.1, 116, 142)], moves
+    assert [placed.dimmed for now, placed in seen[:4]] == [True, False, True, False], "b has no place on even tenths"
+    moves, seen = _moves(Layout(), WIDE, _tenths(2), keep_at, cards, "c")
+    assert moves == [(0.0, 316, 142), (0.1, 116, 174)], moves
+
+
+def test_a_title_bar_past_its_column_s_end_is_held_while_an_earlier_place_comes_and_goes():
+    """Fault 2: the title bar of "b" has a place under "a", before the first column's end, on odd tenths until 2 s and always
+    from then; otherwise only one under "m", past the second column's end (563). It went between them with every picture. It
+    now keeps the second column, and goes back once the first has had room for 3 s."""
+    def keep_at(now):
+        covered = now < 2 and round(now * 10) % 2 == 0
+        return [_wide_band(), *([KeepOut(Rect(0, 480, 200, 233), "inventory")] if covered else [])]
+
+    cards = lambda now: [_box("a", 330, units=3), _box("m", 421, units=3), _box("b", 600, units=3)]
+    moves, seen = _moves(Layout(), WIDE, _tenths(6), keep_at, cards, "b")
+    assert moves == [(0.0, 216, 571), (4.9, 8, 480)], moves
+    assert all(placed.folded and not placed.dimmed for now, placed in seen), seen
+
+
+def test_a_title_bar_past_its_column_s_end_is_held_while_a_later_place_comes_and_goes():
+    """Fault 2, the other way: the place before a column's end is in the later column."""
+    def keep_at(now):
+        covered = now < 2 and round(now * 10) % 2 == 0
+        return [_wide_band(), *([KeepOut(Rect(216, 100, 200, 613), "shop")] if covered else [])]
+
+    cards = lambda now: [_box("a", 421, units=3), CardBox("b", 200, lambda cap: 24, 5, folded=True)]
+    moves, seen = _moves(Layout(), WIDE, _tenths(6), keep_at, cards, "b")
+    assert moves == [(0.0, 8, 571), (4.9, 216, 142)], moves
+    assert not any(placed.dimmed for now, placed in seen), seen
+
+
+def test_a_title_bar_no_longer_past_its_column_s_end_keeps_the_cards_order_at_once():
+    """Only a title bar whose place is still past its column's end is held from a later column. At 1 s the cards above "b"
+    change: the first column has room before its end, but the card above "b" is in the second, so "b" follows it at once."""
+    def keep_at(now):
+        return [_wide_band(), *([KeepOut(Rect(216, 100, 200, 613), "shop")] if now < 1 else [])]
+
+    def cards(now):
+        above = [_box("a", 421, units=3)] if now < 1 else [_box("s", 100, units=3), _box("m", 400, units=3)]
+        return [*above, CardBox("b", 200, lambda cap: 24, 5, folded=True)]
+
+    moves, seen = _moves(Layout(), WIDE, _tenths(3), keep_at, cards, "b")
+    assert moves == [(0.0, 8, 571), (1.0, 216, 550)], moves
+
+
+def test_a_dimmed_card_keeps_its_height_while_its_lines_change():
+    """Fault 3: "b", which the player unfolded, has no room below an area (338 to 563) and is dimmed over it. Its height was
+    cut back to what it needed in each picture, so it and the title bar of "c" below it moved with every picture. It now
+    shrinks 3 s after it last needed more, like any other card."""
+    keep = [_band(713), _area(160, 330)]
+    cards = lambda now: [_unfolded(_dimmed_card_s_height(now)), CardBox("c", 200, lambda cap: 24, 5, folded=True)]
+    moves, seen = _moves(Layout(), NARROW, _tenths(6), lambda now: keep, cards, "b")
+    assert _sizes(seen) == [(0.0, 250), (0.1, 300), (5.0, 250)], _sizes(seen)
+    assert all(placed.dimmed and placed.rect.y == 142 for now, placed in seen), seen
+    moves, seen = _moves(Layout(), NARROW, _tenths(6), lambda now: keep, cards, "c")
+    assert moves == [(0.0, 8, 400), (0.1, 8, 450), (5.0, 8, 400)], moves
+
+
+def test_a_dimmed_card_keeps_no_height_from_while_it_had_a_place_or_from_before_n_more_was_closed():
+    """Only heights it needed while dimmed the same way are held. "b" is 450 tall with room; an area then leaves it none, and it
+    is dimmed at the 130 of its 4 lines at once. Its lines then take 50 more, which go at 2 s and are held; "N more" closed at
+    3 s, it is drawn at what it needs closed."""
+    def cards(now):
+        more = 50 if 1.5 <= now < 2 else 0
+        return [CardBox("b", 200, lambda cap: 120 + 20 * (cap - 4), 20, more_open=now < 3, unfold=True,
+                        open_height=lambda cap: 130 + more + 20 * (cap - 4))]
+
+    moves, seen = _moves(Layout(), NARROW, _tenths(4), _blocked((1, 9), bottom=760), cards, "b")
+    assert _sizes(seen)[1:] == [(1.0, 130), (1.5, 180), (3.0, 120)], _sizes(seen)
+
+
+def test_a_dimmed_card_s_held_height_ends_8_u_above_what_it_would_newly_meet():
+    """Fault 3: "b" needs 300 until 1 s, over both areas, and 250 from then, above the second (430). Its held height would keep
+    it on the second, so it is cut back to 8 u above it (280), not to 250; it shrinks to 250 3 s later."""
+    keep = [_band(713), _area(160, 330), _area(430, 470, "shop")]
+    moves, seen = _moves(Layout(), NARROW, _tenths(5), lambda now: keep, lambda now: [_unfolded(300 if now < 1 else 250)], "b")
+    assert _sizes(seen) == [(0.0, 300), (1.0, 280), (4.0, 250)], _sizes(seen)
+
+
+def test_a_dimmed_card_kept_inside_the_picture_keeps_its_height_and_its_place():
+    """Fault 3: below an area reaching to 660 there is no room for "b", which is moved up to end at the picture's bottom. With
+    its height following each picture, its top went between 518 and 468."""
+    keep = [_band(713), _area(100, 660)]
+    moves, seen = _moves(Layout(), NARROW, _tenths(6), lambda now: keep, lambda now: [_unfolded(_dimmed_card_s_height(now))], "b")
+    assert moves == [(0.0, 8, 518), (0.1, 8, 468), (5.0, 8, 518)], moves
+
+
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
     """Review finding 5, criterion 10 through the screen: two plugins of 25 buttons each draw 25 and 5 Buttons, the second's
     other 20 as text; folding the first gives the second all 25. LeafPeek's own buttons are drawn whatever the count."""
