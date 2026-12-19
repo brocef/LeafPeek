@@ -179,6 +179,37 @@ def _in_range_browser(pixels: np.ndarray, colour: np.ndarray, strength: float) -
     return ink & (blue <= light - BLUE_GAP if colour[0] < colour[1] / 2 else blue > light - BLUE_GAP)
 
 
+@per_set
+def _apart() -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """For each digit, each other one: the pixels that only one of the two has, how many they are, and the other one's ink."""
+    digits = _digits()
+    found = {}
+    for digit, ink in digits.items():
+        others = np.array([other for c, other in digits.items() if c != digit])
+        differ = others ^ ink
+        found[digit] = differ, differ.sum(axis=(1, 2)), others
+    return found
+
+
+DARKER = 40  # how much darker than ink at the line's strength a pixel may be and still look like ink: the strength is an estimate, often too high
+SHADOW = 0.3  # ink is brighter than its shadow by at least this share of its brightness
+FOR_ANOTHER = 0.8  # a digit is refused when this share of the pixels in which it differs from another one speaks for that one
+
+
+def _could_be_another(line: np.ndarray, columns: slice, digit: str, low: float) -> bool:
+    """Whether the digit read in these columns could be another one, by brightness and shadow alone. `low` is how bright the line's ink is
+    at least. What is behind a line can change the colour of its ink, most of all in a browser's pictures, and then the ink left over
+    can be that of a smaller digit: an 8 without its left side is a 3. Such ink is still bright and has its shadow.
+
+    Of 96,000 lines drawn over recorded ground and read in 1,429,000 pictures of them, 378 gave a wrong number, nearly always a 3 for an 8, and
+    6 with this check; about 1 right line in 1,000 is refused, and none of the 4,621 recorded ones (2026-12-19)."""
+    light = brightness(line[:, columns])
+    looks = np.zeros(light.shape, bool)
+    looks[:-1, :-1] = (light[:-1, :-1] >= low - DARKER) & (light[:-1, :-1] - light[1:, 1:] >= SHADOW * low)
+    differ, many, others = _apart()[digit]
+    return bool((((looks == others) & differ).sum(axis=(1, 2)) >= FOR_ANOTHER * many).any())
+
+
 def _phrase(line: np.ndarray) -> GainLine | None:
     light = line[..., 1:].min(axis=-1)
     best = None
@@ -198,6 +229,8 @@ def _phrase(line: np.ndarray) -> GainLine | None:
         cell = ink[:, layout.first_digit + i * wide:layout.first_digit + (i + 1) * wide]
         costs = sorted((2 * int((d & ~cell).sum()) + int((cell & ~d).sum()), c) for c, d in _digits().items())
         if len(costs) < 10 or costs[0][0] > 6 or costs[1][0] - costs[0][0] < 3:  # a digit the font set lacks could be any
+            return None
+        if _could_be_another(line, slice(layout.first_digit + i * wide, layout.first_digit + (i + 1) * wide), costs[0][1], strength * float(brightness(colour))):
             return None
         amount += costs[0][1]
     return GainLine(layout.kind, int(amount), strength=float(strength))
