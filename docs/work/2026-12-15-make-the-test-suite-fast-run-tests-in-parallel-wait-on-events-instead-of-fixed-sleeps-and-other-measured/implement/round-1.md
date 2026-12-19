@@ -921,6 +921,13 @@ connections included, and read one by one.
   then, as before `first-events`, `test_with_everything_off_the_debugger_draws_nothing_and_keeps_running` fails.
 - `test_debugger.py` and `test_plugins.py` passed in full, and the fixture's two tests 30 times.
 
+## The third attempt at five pairs, and its cause (2026-12-18)
+
+Five pairs on 2cfd6e80, 23:05 to 23:20. Every parallel pass failed on one test,
+`test_every_capture_the_repository_names_is_there_and_sorted`; no other test failed in those passes. The fix of the second attempt
+had written two made-up capture names out whole in `test_clips.py`, and that test takes such names for real captures. They are now
+built from parts.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).
