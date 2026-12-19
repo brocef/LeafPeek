@@ -406,8 +406,8 @@ def test_a_very_narrow_tall_picture_does_not_stop_reading(width):
 @pytest.mark.parametrize("name", EXPECTED)
 def test_a_normal_size_browser_picture_is_read_and_its_job_never_misread(name, down, across, seed):
     """A browser keeps brightness for every pixel but colour once per 2 x 2 block. At normal size nothing averages that away, so
-    the numbers and the level are told from the bar by brightness. Job and name are usually reported covered: telling a cover from
-    the browser's colour noise is its own work item."""
+    the numbers and the level are told from the bar by brightness. This noise is stronger than Chrome's, so the job may be reported
+    covered; `test_browser_names.py` has pictures as Chrome sends them."""
     pixels = browser_like(frame_with(name, 1280, 720).pixels, down=down, across=across, seed=seed)
     readings = analyse(pixels, [EXTENSION])
     numbers = ("level", "exp", "exp_percent", "exp_format", "hp", "hp_max", "mp", "mp_max")

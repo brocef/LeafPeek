@@ -10,19 +10,25 @@ import numpy as np
 import pytest
 
 from chrome_like import chrome_like, halved
+from conftest import owner_data_folder
 from leafpeek import extend
 from leafpeek.builtin import pointer
 from leafpeek.builtin.status_bar import BEHIND, EXTENSION, JOBS, FoldedName, Job, Name, StatusBar
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.glyphs import Font
+from leafpeek.frames import data
 from test_status_bar import frame_with
 
 NAMES = ("hana", "hero", "Roxy")  # h less its top two rows is n, and y less its bottom two rows is v
 STARTS = [(0, 0), (1, 0), (0, 1), (1, 1)]  # the row and column of its 2 x 2 block that the piece below begins at
 SIZES = [1, 2]
+DARK = (27, 27, 27)  # the column left of the bar, as recorded beside the name (27 to 34 beside the job)
 EDGE = (69, 62, 56)  # what the game draws directly above, below and beside a letter
 LEFT, ABOVE, ROWS = 8, 4, 18  # the piece sent: this much beside and above the area, an even number of rows
 GREYS = [(grey,) * 3 for grey in range(48, 68)]
+CHECKS = owner_data_folder(data.leafpeek_folder()) / "browser-check"  # Chrome 158 on the Mac, 1366 x 768, interface at normal size
+SHARES = {0: sorted((CHECKS / "20261205-210557").glob("*.png")), 1: sorted((CHECKS / "20261206-000030").glob("*.png"))}  # by `across`
+RECORDED = data.recording_path("auto-new-level-digit-20261211-113610") / "frames/000001.png"  # the same character and job
 
 
 @cache
@@ -33,6 +39,7 @@ def bar(which: str) -> np.ndarray:
     top, left = place.y + area.y - ABOVE, place.x + area.x - LEFT
     piece = pixels[top:top + ROWS, left:left + LEFT + area.width].copy()
     piece[ABOVE:ABOVE + area.height, LEFT:] = np.array(BEHIND[which], np.uint8)[:, None]
+    piece[ABOVE:ABOVE + area.height, :LEFT] = DARK  # beside the name this picture is painted over
     return piece
 
 
@@ -89,7 +96,8 @@ def test_a_name_whose_last_letters_are_under_a_greyer_cover_is_not_read_as_a_sho
         assert read(sent([piece], start, size)[0]) is None
 
 
-@pytest.mark.parametrize("size, start", [(1, (0, 0)), (1, (1, 0)), (2, (0, 0)), (2, (1, 0))])
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("start", STARTS)
 def test_a_name_in_plain_view_is_read(size, start):
     for name in (*NAMES, "Snowfox", "Quartz77", "wWmMgjpq"):
         assert read(sent([drawn(name)], start, size)[0]) == name
@@ -156,3 +164,39 @@ def test_a_job_hidden_from_the_left_is_never_read_as_another(start):
                 piece[ABOVE:ABOVE + 11, LEFT:LEFT + width][rows] = np.array(BEHIND["job"], np.uint8)[rows, None]
                 pieces.append(piece)
         assert {job(area) for area in sent(pieces, start, 1)} <= {None, name}
+
+
+@pytest.mark.parametrize("start", STARTS)
+def test_a_name_hidden_from_the_left_is_never_read_as_another(start):
+    """With the bar's own colours, the cover that is hardest to see. Text starts at column 4."""
+    for name in (*NAMES, "Snowfox", "Quartz77", "wWmMgjpq"):
+        pieces = []
+        for width in range(1, 40):
+            for rows in (slice(None), slice(0, 2), slice(-2, None), slice(0, 5), slice(5, None)):
+                piece = drawn(name)
+                piece[ABOVE:ABOVE + 11, LEFT:LEFT + width][rows] = np.array(BEHIND["name"], np.uint8)[rows, None]
+                pieces.append(piece)
+        assert {read(area) for area in sent(pieces, start, 1)} <= {None, name}
+
+
+@pytest.mark.owner_data
+@pytest.mark.skipif(not all(SHARES.values()), reason="needs the owner's two Chrome shares of a normal-size interface")
+def test_both_real_shares_give_the_same_job_and_name():
+    """The blocks start on another column in each. Before, every picture of the first was refused."""
+    found = [analyse(cv2.imread(str(path)), [EXTENSION], browser=True) for across in (0, 1) for path in SHARES[across]]
+    values = {(one["job"].value, one["character_name"].value, one["character_name_folded"].value) for one in found}
+    assert len(found) == 14 and len(values) == 1 and None not in values.pop()
+
+
+@pytest.mark.owner_data
+@pytest.mark.skipif(not all(SHARES.values()) or not RECORDED.exists(), reason="needs the owner's Chrome shares and a recording")
+@pytest.mark.parametrize("across", [0, 1])
+def test_the_helper_sends_what_chrome_sent(across):
+    """`chrome_like`, given a recorded picture of the same job and name, against the real share."""
+    real, exact = cv2.imread(str(SHARES[across][0])), cv2.imread(str(RECORDED))
+    for which in ("job", "name"):
+        pieces = []
+        for picture in (real, chrome_like(exact, 0, across)):
+            place, area = StatusBar().locate(picture), StatusBar.areas[which]
+            pieces.append(picture[place.y + area.y:place.y + area.y + area.height, place.x + area.x:place.x + area.x + area.width].astype(int))
+        assert np.abs(pieces[0] - pieces[1]).max() <= 2
