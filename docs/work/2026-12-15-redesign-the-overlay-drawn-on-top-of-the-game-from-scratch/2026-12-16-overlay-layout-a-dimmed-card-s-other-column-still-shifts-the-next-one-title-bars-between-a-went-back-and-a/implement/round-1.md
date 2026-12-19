@@ -80,3 +80,21 @@ A 1, B 0, C 18, D 9. The scenes traced are named.
 - `pytest` on the layout's and the overlay's five test files: 241 passed, 3 skipped.
 - `check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
 - Not run: the full suite (the orchestrator runs it), live tests, Windows.
+
+## After the code review (Codex, read-only)
+
+**Fixed.** What is remembered of a dimmed card (its held height) and of a title bar past its column's end outlived a picture in
+which the card was missing, or dragged by the player. A card dimmed at 300 tall that came back needing 250 was drawn 300 tall.
+`place` now forgets both for every card it does not place itself in that picture.
+
+**Tests.** Two new tests, six cases; all six fail without the fix:
+
+- A dimmed card back after a picture away, missing or dragged, has the height it needs now.
+- A title bar past its column's end, back after a picture away, missing or dragged, takes a place before another column's end at
+  once. The difference shows both ways, for an earlier and for a later column, so both are tested.
+
+**Left as they were.** `_columns`, `widths`, `heights` and `_for_room` also outlive a missing card. That is older than this
+branch and gets its own item. `_hold` is unchanged: the review's other finding was rejected, as the spec says the ordinary rule
+decides once a title bar's place is no longer past the end.
+
+**Checks.** The same five test files: 247 passed, 3 skipped. The sweep was not repeated: no card goes missing in it.

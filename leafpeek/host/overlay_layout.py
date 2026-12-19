@@ -1180,6 +1180,13 @@ class Layout:
         every = [k.rect for k in keep]
         taken: list[Rect] = []
         band = band_of(keep, picture)
+        # A card that is missing from this picture, or that the player dragged, is not placed here: when it comes back, nothing
+        # is remembered of it having been dimmed, or past its column's end.
+        placing = {card.name for card in cards if card.dragged is None}
+        self._past_end &= placing
+        for name in self._dimmed.keys() - placing:
+            del self._dimmed[name]
+            self.heights.forget((name, "dimmed"))
 
         def dimmed_by(rect: Rect, dragged: bool) -> bool:
             return any(rect.meets(r) for r in (every if dragged else dims_only))

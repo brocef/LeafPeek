@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
+from dataclasses import replace
 
 import pytest
 
@@ -1242,6 +1243,43 @@ def test_a_dimmed_card_kept_inside_the_picture_keeps_its_height_and_its_place():
     keep = [_band(713), _area(100, 660)]
     moves, seen = _moves(Layout(), NARROW, _tenths(6), lambda now: keep, lambda now: [_unfolded(_dimmed_card_s_height(now))], "b")
     assert moves == [(0.0, 8, 518), (0.1, 8, 468), (5.0, 8, 518)], moves
+
+
+def _after_a_picture_away(away, picture, keep_at, others, card_at):
+    """Places "b" at 0 s and at 0.2 s, after the cards `others`. At 0.1 s it is missing, or dragged by the player to
+    where it moves none of the others. Gives both places."""
+    room, places = Layout(), []
+    for now in (0, 0.1, 0.2):
+        card = card_at(now)
+        if now == 0.1:
+            card = replace(card, dragged=(400, 600)) if away == "dragged" else None
+        cards = [*others, *([card] if card else [])]
+        places.append(room.place(picture, keep_at(now), Sizes(1, 1), (60, 26), None, None, None, cards, None, now).cards.get("b"))
+    return places[0], places[2]
+
+
+@pytest.mark.parametrize("away", ["missing", "dragged"])
+def test_a_dimmed_card_back_after_a_picture_away_keeps_no_height_from_before(away):
+    """"b" is dimmed at 300 tall, is away for a picture, and comes back needing 250: it is dimmed anew, so it is 250 tall at once."""
+    keep = [_band(713), _area(160, 330)]
+    before, after = _after_a_picture_away(away, NARROW, lambda now: keep, [], lambda now: _unfolded(300 if now < 0.2 else 250))
+    assert before.dimmed and before.rect.height == 300, before
+    assert after.dimmed and after.rect.height == 250, after
+
+
+@pytest.mark.parametrize("away", ["missing", "dragged"])
+@pytest.mark.parametrize("covered, others, past, place", [
+    (Rect(0, 480, 200, 233), (330, 421), (216, 571), (8, 480)),  # the place before a column's end is in the earlier column
+    (Rect(216, 100, 200, 613), (421,), (8, 571), (216, 142)),  # and in the later one
+])
+def test_a_title_bar_back_after_a_picture_away_is_not_held_past_its_column_s_end(away, covered, others, past, place):
+    """The title bar of "b" is past its column's end, is away for a picture, and comes back when it has a place before the end of
+    another column: it takes that place at once."""
+    keep_at = lambda now: [_wide_band(), *([KeepOut(covered, "inventory")] if now < 0.2 else [])]
+    above = [_box(f"above {number}", height, units=3) for number, height in enumerate(others)]
+    before, after = _after_a_picture_away(away, WIDE, keep_at, above, lambda now: CardBox("b", 200, lambda cap: 24, 5, folded=True))
+    assert (before.rect.x, before.rect.y) == past and not before.dimmed, before
+    assert (after.rect.x, after.rect.y) == place and not after.dimmed, after
 
 
 def test_the_30_plugin_buttons_are_shared_through_the_screen():
