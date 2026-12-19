@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -396,6 +397,87 @@ def test_a_whole_picture_is_never_replaced_by_one_with_a_covered_corner(tmp_path
     look(learner, corner_covered(screen(in_inventory=art(3))), inventory=True, times=2 * OFTEN)
     learner.seen.save()
     assert [kept.tolist() for _, kept in SeenItems(tmp_path).pictures()] == [art(3).tolist()]
+
+
+# The four pictures that every equipment scroll of one tier shares. An item that is not a scroll can have one too: the owner's
+# Greater scrolls were all named "Blackbull's Deed to the Land".
+
+TIERS = ("lesser", "intermediate", "greater", "chaos")
+DEED = "Blackbull's Deed to the Land"
+
+
+def scroll(tier, count=None):
+    """A tier's kept part where the inventory draws it, with a count over it when one is given."""
+    from test_inventory import write_count
+
+    picture = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)
+    picture[4:20, 10:28] = pictures.read(items.TIER_ICONS / f"{tier}.png")
+    if count:
+        write_count(picture, count)
+    return picture
+
+
+def real_scroll():
+    """The Greater scroll as the game draws it (auto-session-20261204-105026 frame 351, a shop row cut as the inventory cuts)."""
+    return pictures.read(Path(__file__).parent / "fixtures" / "tier-icons" / "npc-own-dagger-greater.png")[2:34, 2:34]
+
+
+def kept_wrongly(folder):
+    """The owner's file as it was: the Greater scroll's picture with the deed's name."""
+    fingerprint = slots.fingerprint(real_scroll())
+    assert fingerprint == "405f01a9636901f0"
+    entry = {"name": DEED, "shared": False, "first_seen": "2026-12-05T11:02:35-05:00"}
+    (folder / "seen.json").write_text(json.dumps({"names": {}, "pictures": {fingerprint: entry}}), encoding="utf-8")
+    pictures.write(folder / f"{fingerprint}.png", real_scroll())
+    return fingerprint
+
+
+def entries(folder):
+    return json.loads((folder / "seen.json").read_text(encoding="utf-8"))["pictures"]
+
+
+@pytest.mark.parametrize("described_first", [True, False])
+@pytest.mark.parametrize("count", [None, "100"])
+@pytest.mark.parametrize("tier", TIERS)
+def test_a_scroll_s_picture_is_not_named_by_another_item_s_description(tmp_path, tier, count, described_first):
+    learner, slot = Learner(SeenItems(tmp_path)), scroll(tier, count)
+    if not described_first:
+        look(learner, screen(in_inventory=slot), inventory=True)
+    look(learner, screen(in_inventory=slot, described=scroll(tier)), inventory=True, described=DEED)
+    assert look(learner, screen(in_inventory=slot), inventory=True)[0] is None
+    learner.seen.save()
+    assert [(e["name"], e["shared"]) for e in entries(tmp_path).values()] == [(None, True)]
+
+
+@pytest.mark.parametrize("tier", TIERS)
+def test_a_scroll_s_picture_is_not_named_by_another_item_s_shop_row(tmp_path, tier):
+    learner = Learner(SeenItems(tmp_path))
+    look(learner, screen(in_shop=scroll(tier)), sold=DEED)
+    assert look(learner, screen(in_inventory=scroll(tier)), inventory=True)[0] is None
+
+
+def test_a_wrong_name_already_kept_for_a_scroll_s_picture_goes_away_by_itself(tmp_path):
+    fingerprint = kept_wrongly(tmp_path)
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, screen(in_inventory=real_scroll()), inventory=True, times=1)[0] is None
+    learner.seen.save()
+    assert entries(tmp_path)[fingerprint] == {"name": None, "shared": True, "first_seen": "2026-12-05T11:02:35-05:00"}
+
+
+def test_a_wrong_name_goes_away_when_its_picture_s_file_is_gone(tmp_path):
+    fingerprint = kept_wrongly(tmp_path)
+    (tmp_path / f"{fingerprint}.png").unlink()
+    learner = Learner(SeenItems(tmp_path))
+    assert look(learner, screen(in_inventory=real_scroll()), inventory=True)[0] is None
+
+
+def test_a_wrong_name_kept_for_a_scroll_s_picture_is_not_used_for_a_browser_s_pictures(tmp_path):
+    fingerprint = kept_wrongly(tmp_path)
+    before = (tmp_path / "seen.json").read_bytes()
+    learned = LearnedPictures(tmp_path)
+    learned.refresh()
+    assert learned.fingerprints == (fingerprint,) and learned.named(fingerprint) is None
+    assert (tmp_path / "seen.json").read_bytes() == before
 
 
 # Learned pictures used for a browser's pictures (`name_learned`). The items are made ones and shipped ones, sent as a browser sends them.

@@ -243,6 +243,17 @@ def icon_above(rows: np.ndarray) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+# Where a scroll's fingerprint part is in a slot cut as the inventory cuts it, and as the NPC shop's 32 x 32 picture is: 2 rows below
+# and 2 columns left of FINGERPRINT. Exact for all four tiers in the owner's learned pictures (2026-12-18). A count starts below it.
+SCROLL_PART = (slice(4, 20), slice(10, 28))
+
+
+def scroll_picture(slot: np.ndarray) -> bool:
+    """Whether this slot shows the picture that every equipment scroll of one tier shares. It names no item, whichever item it was
+    seen with: one that is not a scroll can have it too (docs/items.md)."""
+    return icon_above(slot[SCROLL_PART]) is not None
+
+
 @cache
 def _icons_for_sale() -> dict[str, np.ndarray]:
     tier_icons()  # it checks that each picture is the one its fingerprint is of

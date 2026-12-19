@@ -24,7 +24,7 @@ from leafpeek import own_tree
 from leafpeek.builtin import inventory, shop, slots
 from leafpeek.extend import PanelPlace
 from leafpeek.frames import data
-from leafpeek.tables import straight
+from leafpeek.tables import items, straight
 
 TABLE = Path(__file__).parent.parent / "leafpeek/tables/pictures.json"
 PICTURES = TABLE.with_name("item-pictures")
@@ -75,7 +75,7 @@ def main(names: list[str]) -> None:
                         pictures.setdefault(slots.fingerprint(picture), picture.copy())
     for name, prints in sorted(seen.items()):
         fingerprint, times = prints.most_common(1)[0]
-        if times < OFTEN or "Scroll: " in name:  # scrolls for equipment may share a picture
+        if times < OFTEN or "Scroll: " in name or items.scroll_picture(pictures[fingerprint]):  # every scroll of one tier shares a picture
             print("left out:", name, times)
         elif fingerprint not in table["pictures"]:
             table["pictures"][fingerprint] = name
