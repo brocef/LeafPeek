@@ -1,0 +1,115 @@
+"""The job and the character's name in a browser's pictures: read in plain view, and never another name under a cover. The names are
+drawn ones; the owner's real pictures stay in the data folder, and the tests that read them are skipped without it."""
+
+from __future__ import annotations
+
+from functools import cache
+
+import cv2
+import numpy as np
+import pytest
+
+from chrome_like import chrome_like, halved
+from leafpeek import extend
+from leafpeek.builtin import pointer
+from leafpeek.builtin.status_bar import FoldedName, Name, StatusBar
+from leafpeek.engine.glyphs import Font
+from test_status_bar import frame_with
+
+NAMES = ("hana", "hero", "Roxy")  # h less its top two rows is n, and y less its bottom two rows is v
+STARTS = [(0, 0), (1, 0), (0, 1), (1, 1)]  # the row and column of its 2 x 2 block that the piece below begins at
+SIZES = [1, 2]
+EDGE = (69, 62, 56)  # what the game draws directly above, below and beside a letter
+LEFT, ABOVE, ROWS = 8, 4, 18  # the piece sent: this much beside and above the area, an even number of rows
+GREYS = [(grey,) * 3 for grey in range(48, 68)]
+
+
+@cache
+def bar() -> np.ndarray:
+    """The bar around the name's area, which holds no name in this picture."""
+    pixels = frame_with("level-41").pixels
+    place, area = StatusBar().locate(pixels), StatusBar.areas["name"]
+    top, left = place.y + area.y - ABOVE, place.x + area.x - LEFT
+    return pixels[top:top + ROWS, left:left + LEFT + area.width].copy()
+
+
+def drawn(name: str) -> np.ndarray:
+    """The piece with a name in it, as the game draws one: white letters with a faint edge."""
+    piece = bar().copy()
+    ink = Font.load("names").draw(name, piece.shape[1] - LEFT, start=4)
+    area = piece[ABOVE:ABOVE + ink.shape[0], LEFT:]
+    area[cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))) > 0] = EDGE
+    area[ink] = 255
+    return piece
+
+
+def covered(name: str, rows: slice, columns: slice, colour: tuple[int, int, int]) -> np.ndarray:
+    piece = drawn(name)
+    piece[ABOVE:ABOVE + 11, LEFT:][rows, columns] = colour
+    return piece
+
+
+def sent(pieces: list[np.ndarray], start: tuple[int, int], size: int) -> list[np.ndarray]:
+    """The name's area of each piece, as the core gets it from Chrome. They are sent as one tall picture, which is quicker."""
+    tall = np.concatenate(pieces)
+    picture = chrome_like(tall.repeat(size, 0).repeat(size, 1), *start)
+    picture = halved(picture) if size == 2 else picture
+    return [picture[top + ABOVE:top + ABOVE + 11, LEFT:] for top in range(0, len(picture), ROWS)]
+
+
+def read(area: np.ndarray, browser: bool = True) -> str | None:
+    """The name as read, with I written as l; `character_name` must then be the same name or none."""
+    with extend._reading_as(browser):
+        folded, name = (reader.read(area)[value].value for reader, value in ((FoldedName(), "character_name_folded"), (Name(), "character_name")))
+    assert name in (None, folded)
+    return folded
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("start", STARTS)
+def test_a_name_under_a_cover_from_above_or_below_is_never_read_as_another(start, size):
+    """Greys about as bright as the bar, and colours near its own: Chrome halves the tint of what is a row high."""
+    colours = [*GREYS, (60, 50, 45), (0, 0, 0), (255, 255, 255), (62, 58, 52), (61, 58, 53), (60, 58, 54)]
+    for name in NAMES:
+        pieces = [covered(name, rows, slice(0, width), colour) for count in range(1, 10) for rows in (slice(0, count), slice(-count, None))
+                  for width in (30, 128) for colour in colours]
+        assert {read(area) for area in sent(pieces, start, size)} <= {None, name}
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("start", STARTS)
+def test_a_name_whose_last_letters_are_under_a_greyer_cover_is_not_read_as_a_shorter_one(start, size):
+    """It is as bright as the bar, and begins after the edge of the last letter left, so only the bar's tint tells it."""
+    for name in NAMES:
+        kept = np.flatnonzero(Font.load("names").draw(name[:-1], 128, start=4).any(axis=0))[-1]
+        piece = covered(name, slice(None), slice(int(kept) + 2, int(kept) + 12), (61, 58, 53))
+        assert read(sent([piece], start, size)[0]) is None
+
+
+@pytest.mark.parametrize("size, start", [(1, (0, 0)), (1, (1, 0)), (2, (0, 0)), (2, (1, 0))])
+def test_a_name_in_plain_view_is_read(size, start):
+    for name in (*NAMES, "Snowfox", "Quartz77", "wWmMgjpq"):
+        assert read(sent([drawn(name)], start, size)[0]) == name
+
+
+def test_a_name_in_a_picture_darker_as_a_whole_is_read():
+    """Some captures are darker; the edge and the bar are then darker alike."""
+    piece = drawn("hana")
+    darker = np.where(piece == 255, 252, np.round(piece * 0.87)).astype(np.uint8)
+    assert read(sent([darker], (0, 0), 1)[0]) == "hana"
+
+
+@pytest.mark.parametrize("name, start, size", [("hana", (0, 0), 1), ("hero", (1, 0), 1), ("Roxy", (0, 1), 1), ("hana", (1, 1), 1),
+                                               ("Roxy", (0, 0), 2), ("hero", (1, 1), 2)])
+def test_a_name_under_the_pointer_s_hand_is_never_read_as_another(name, start, size):
+    _, solid, colours, *_ = pointer._forms()[0][0]
+    rows, columns = np.nonzero(solid)
+    pieces = []
+    for top in range(-31, 11):
+        for left in range(-28, 34):
+            piece = drawn(name)
+            y, x = rows + top + ABOVE, columns + left + LEFT
+            inside = (y >= 0) & (y < ROWS) & (x >= 0) & (x < piece.shape[1])
+            piece[y[inside], x[inside]] = colours[rows[inside], columns[inside]]
+            pieces.append(piece)
+    assert {read(area) for area in sent(pieces, start, size)} <= {None, name}
