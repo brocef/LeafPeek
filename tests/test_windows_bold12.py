@@ -30,10 +30,14 @@ LINES = Path(__file__).parent / "fixtures" / "windows" / "bold12"
 LINE_TEXTS = json.loads((LINES / "lines.json").read_text(encoding="utf-8"))
 BOXES = LINES / "descriptions"
 CROPS = json.loads((BOXES / "descriptions.json").read_text(encoding="utf-8"))["crops"]
-# The letters learned so far (2026-12-16: the survey's 15 pictures): a run that loses one fails here
-LEARNED = set(" +0123456789DHaegrt")
+# The letters learned so far (2026-12-16: the survey's 15 pictures; 2026-12-19: player shops; "ve" touch): a run that loses one fails here
+LEARNED = set(" +0123456789BCDGHSTaeglmoprstw") | {"ve"}
+# Committed words that hold a letter with one witness so far (the h of Shoes, the b of Crossbow, the A of Average, the F of
+# Fast): they read as nothing, never as another word, until a second item or another word shows the letter too
+ONE_WITNESS = {"Shoes", "Crossbow", "Average", "Fast"}
 # The descriptions that read in full with them; every other one reads no equipment, never a wrong one
-READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer"}
+READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer", "Bronze Missel", "Silver Sylvia", "Green Napoleon", "Iron Knuckle",
+                "Nakamaki", "Silver Black Stealer", "Steel Pow"}
 SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
 ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
 
@@ -82,7 +86,7 @@ def test_each_value_line_holds_only_its_white_ink_in_two_colours():
 def test_with_the_windows_letters_each_value_line_reads_as_its_text(windows):
     for file, entry in LINE_TEXTS.items():
         ink = df.ink_of(LINES / file)
-        assert d._all(12, ink) == (entry["text"],), file
+        assert d._all(12, ink) == (() if entry["text"] in ONE_WITNESS else (entry["text"],)), file
 
 
 def test_with_the_shared_letters_no_value_line_reads_as_its_text(crossover):
@@ -139,6 +143,17 @@ def test_nothing_reads_wrong_and_these_read_in_full():
             assert got.enhancements == expected["enhancements"], crop["file"]
             full.add(found.name)
     assert full == READ_IN_FULL
+
+
+def test_a_scrolled_piece_whose_name_is_not_read_gives_its_stats_but_is_not_told_as_an_item(windows):
+    """Orange "(+2)" is not learned yet: the box's stats read, and without a name no description is given from it."""
+    arbion = next(c for c in CROPS if c["shows"] == "Gold Arbion (+2)")
+    picture = frame(arbion)
+    (x, y), = d._dot().places(picture)
+    got, _ = d._equipment(picture[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:])
+    assert (got.type, got.enhancements) == ("Gloves", 0)
+    assert [[s.name, s.total, s.added] for s in got.stats] == arbion["expected"]["stats"]
+    assert all(found.equipment is None for found in read(arbion))
 
 
 def test_requirements_and_changes_read_with_the_windows_letters(windows):
@@ -331,7 +346,7 @@ def test_a_dry_run_over_a_picture_says_what_each_line_teaches_and_writes_nothing
     assert run("--letters", "bold12", "--font-set", "windows", "--dry-run", str(picture)) == 0
     assert not (templates / "windows" / "bold12.json").exists()
     out = capsys.readouterr().out
-    assert "letters: 18" in out and "(Magical Destruction Bow) Type: several fit" in out  # its "+65" is a committed line's
+    assert "letters: 29" in out and "(Magical Destruction Bow) Type: taken: Bow" in out
     assert "(Magical Destruction Bow) Knockback Chance: no label for Knockback Chance" in out
 
 
@@ -488,7 +503,7 @@ def test_a_sample_that_clashes_is_named_by_its_file(templates, tmp_path, capsys)
 
 
 def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdict(windows):
-    """The three that read in full are clean (no (+N), as many slots as the table's): each gets the clean verdict. None of the
+    """Those that read in full are clean (no (+N), as many slots as the table's): each gets the clean verdict. None of the
     descriptions committed is a scrolled one that reads in full, so the verdict on a scrolled item is not shown here."""
     from leafpeek.plugins.market_analyzer import verdict
 
