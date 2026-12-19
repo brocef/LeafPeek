@@ -291,6 +291,98 @@ def test_a_box_at_the_picture_s_edge_is_told_as_in_the_own_capture(system, start
         assert true["at_edge"] == (1 in (right, below)) and seen["at_edge"] == true["at_edge"], (right, below)
 
 
+SCENERY = (150, 112, 110)  # near the box's colours, but outside them
+
+
+def edge_box(right, below, equipment=True):
+    """A box as wide as the game draws it (230 for equipment, 282 for another item), so far from the picture's right and bottom edges, and its height."""
+    ink = piece("Iron Knuckle")[:, :225]
+    if not equipment:  # the same name over lines of text
+        name, ink = ink[:d.NAME_HEIGHT], np.zeros((96, 277, 3), np.uint8)
+        ink[:d.NAME_HEIGHT, :225] = name
+        strokes = np.arange(8, 262) % 6 < 3
+        for top in range(23, 96, 16):  # the last line ends 6 rows above the box's end
+            ink[top:top + 9, 8:262][:, strokes] = d.WHITE
+    height, width = ink.shape[:2]
+    pixels = put(np.full((AT[1] + height + 6 + below, AT[0] + width + 5 + right, 3), SCENERY, np.uint8), ink)
+    last, end = AT[1] + height + 4, AT[0] + width + 3  # the border: the last row and column but one show what is behind the box
+    pixels[last, AT[0] - 5:end + 2] = pixels[AT[1] - 6:last + 2, end] = SCENERY
+    return pixels, height
+
+
+def under_hand(pixels, top, left, form="open"):
+    """With the hand's picture `top` rows below the name's top and `left` columns right of the box's left."""
+    return fakes.pasted(pixels, *fakes.hand(form), AT[1] + top, AT[0] + left)
+
+
+def told(pixels, way):
+    (found,) = parts(own(pixels) if way is None else shared(pixels, *way))
+    return found
+
+
+each = pytest.mark.parametrize("way", [None, *WAYS], ids=["own", *(f"{system}-{down}{across}" for system, (down, across) in WAYS)])
+
+
+@each
+def test_a_hand_beside_the_name_never_makes_a_box_at_the_right_edge_free(way):
+    """The name's top row is cut short there. With the stats read, the box's known width alone reaches the limit only up to 2 columns from the edge."""
+    for right in (1, 3, 8):
+        pixels, _ = edge_box(right, 40)
+        found = told(under_hand(pixels, -14, 212), way)
+        assert found["name"] and found["at_edge"], right
+        assert found["numbers"] or way and way[1] != LINED_UP, right  # off the blocks, the stats beside a hand are not always read
+        pixels, _ = edge_box(right, 40, equipment=False)
+        for left in (130, 200, 262):
+            found = told(under_hand(pixels, -10, left), way)
+            assert found["name"] and found["at_edge"], (right, left)
+
+
+@each
+def test_a_free_box_under_a_hand_stays_free(way):
+    for equipment, places in ((True, ((-14, 212), (100, 212), (100, -10))), (False, ((-10, 130), (-10, 262), (70, 262), (70, -10)))):
+        pixels, _ = edge_box(12, 12, equipment)
+        for top, left in places:
+            found = told(under_hand(pixels, top, left), way)
+            assert found["name"] and not found["at_edge"], (equipment, top, left)
+
+
+@each
+def test_scenery_in_the_box_s_colour_beside_its_foot_does_not_lengthen_it(way):
+    """Such scenery counts only where it is as tall as the box."""
+    pixels, height = edge_box(40, 40, equipment=False)
+    pixels[AT[1] + height - 8:AT[1] + height + 6, AT[0] + 282:] = (100, 45, 45)
+    assert not told(pixels, way)["at_edge"]
+
+
+@pytest.mark.parametrize("way", [None, *(way for way in WAYS if not way[1][1])])
+def test_tall_scenery_in_the_box_s_colour_does_not_lengthen_equipment(way):
+    """As in a real picture shared from Windows, where it began below the name and reached the picture's edge. With the stats read the width is known.
+    A column off the blocks, a Mac's picture does not give these stats."""
+    pixels, _ = edge_box(40, 40)
+    pixels[AT[1] + 16:, AT[0] + 230:] = (100, 45, 45)
+    found = told(pixels, way)
+    assert found["numbers"] and not found["at_edge"]
+
+
+@each
+def test_scenery_beside_a_hand_over_the_left_margin_does_not_make_a_box_at_the_bottom_free(way):
+    """The hand makes the box look shorter at its left than it is, so the row taken for its foot lies higher, between two lines and beside the scenery."""
+    pixels, _ = edge_box(40, 1, equipment=False)
+    pixels[AT[1] + 16:AT[1] + 80, AT[0] + 282:AT[0] + 296] = (100, 45, 45)
+    found = told(under_hand(pixels, 68, -12), way)
+    assert found["name"] and found["at_edge"]
+
+
+@each
+def test_a_box_whose_margins_do_not_show_how_low_it_goes_is_at_the_edge(way):
+    """As in a real piece: a light line behind the box breaks all its margins a little below the name, and a hand covers the name's row."""
+    pixels, _ = edge_box(1, 40, equipment=False)
+    for columns in (slice(AT[0], AT[0] + 8), slice(AT[0] + 222, AT[0] + 230), slice(AT[0] + 274, AT[0] + 282)):
+        pixels[AT[1] + 22:AT[1] + 26, columns] = (190, 190, 190)
+    found = told(under_hand(pixels, -10, 130), way)
+    assert found["name"] and found["at_edge"]
+
+
 # --- the limits, each a step inside and a step outside -------------------------------------------------------------------------------
 
 # The pixels below were found by looking for a colour whose distance from the ink is the one named, in brightness by Windows' weights.
