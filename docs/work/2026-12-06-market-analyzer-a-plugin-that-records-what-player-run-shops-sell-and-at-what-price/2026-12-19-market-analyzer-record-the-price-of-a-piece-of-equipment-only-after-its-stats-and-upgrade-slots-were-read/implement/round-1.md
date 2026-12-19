@@ -23,12 +23,32 @@ Branch `equipment-hover`, worktree `.claude/worktrees/equipment-hover`. The last
 
 The new tests were seen failing on the code before. Each of 19 new rules was broken once. For 18 a test failed; for the last, that a Type line must be there at all, a test was added and then failed too.
 
-Passed: the test files of the descriptions, the Windows letters, the samples, the Debugger, the privacy list, the web library, the rules, the plugins, the readings file and the Market Analyzer. `check-rules` exits 0 and `tcw validate` finds nothing. The full suite was not run.
+Passed: the test files of the descriptions, the Windows letters, the samples, the Debugger, the privacy list, the web library, the rules, the plugins, the readings file and the Market Analyzer. `check-rules` exits 0 and `tcw validate` finds nothing. The full suite is under "Review of this part".
 
-## Still to do for this part
+## The check on the Windows computer
 
-- **The Windows session's 48 descriptions.** At least 45 must give numbers that fit, and none a wrong one (spec section 10).
-- **The time it takes** was not measured. An equipment description whose name does not read now has its stats read too, which it did not before.
+Run by its session at eca5f268 over 169 of LeafPeek's own captures that show equipment, chosen for their readable descriptions. They hold 51 different descriptions with stats, the same pictures as the request's 48, told apart by their numbers too.
+
+| | |
+|---|---|
+| Read | 50 of 51; the goal was 45 of 48 |
+| Of these, fitting the item tables | 50 |
+| A wrong number | none: all 50 were compared with their pictures by eye, 31 with this output and 19 earlier that day with the same numbers |
+| Not read | 1, the bow Eagle Crow, whose "Knockback Chance: 30%" has the unlearned "%" |
+| Name not read | 18, all with their numbers right |
+
+**For the second part:**
+
+- Without a name, 16 of the 18 fit exactly one item. The two polearms Ascetic Path (+1) and The Nine Dragons (+1) fit 5 and 2.
+- Four pieces with a white name and no (+N) have fewer slots than the table gives. So only the slots say whether a piece is clean, as the spec has it.
+
+## Time
+
+Measured on the Mac with only LeafPeek and the usual programs running, main and this branch in turns, twice: the median for a picture with a description was 5.12 and 5.03 ms before, 5.03 and 5.23 after (12 Mac pictures), and 1.89 and 1.87 before, 1.95 and 1.96 after (28 Windows pictures).
+
+## Review of this part
+
+The orchestrator, who did not write it, read all of the code and the tests and found nothing to fix. Full test suite on the Mac at eca5f268, with main merged in: 7188 passed, 150 skipped, exit code 0. Nothing under `leafpeek/platform/` and no dependency changed. The item's own review round comes with the second part.
 
 ## What the spec and plan got wrong
 
