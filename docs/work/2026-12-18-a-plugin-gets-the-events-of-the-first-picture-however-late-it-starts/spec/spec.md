@@ -184,7 +184,8 @@ Both change what plugins are promised, so the orchestrator decides.
    tells authors to read the state instead. If an author needs the stint's number at once, a field in `state` would serve better than an
    event sent again, as an item of its own.
 
-The plan follows the recommendations.
+**Decided by the orchestrator on 2026-12-18 (autonomous run): yes to 1, no to 2,** for the reasons given under choices A and B. The plan follows
+this.
 
 ## QA plan (for the orchestrator to post)
 
