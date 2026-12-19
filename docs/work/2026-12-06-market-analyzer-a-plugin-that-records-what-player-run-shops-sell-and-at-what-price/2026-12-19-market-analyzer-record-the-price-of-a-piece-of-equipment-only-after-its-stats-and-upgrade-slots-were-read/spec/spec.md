@@ -1,6 +1,6 @@
 # Spec: record the price of a piece of equipment only after its stats and upgrade slots were read under the mouse
 
-**Waiting for an answer** to the choices in the table at the start of "Design". Nothing is built yet.
+**Accepted on 2026-12-19, except choices A, B and C**, which wait for the owner. D to H are decided as advised. The first part, the reader (section 5), is built first; nothing of the rule is built before the owner's answer.
 
 Words used here:
 
@@ -177,6 +177,9 @@ whole: the Debugger joins the name into its text, and the collecting of letters 
 
 The requirements and the jobs must still read. They show that nothing covers the box.
 
+**Built as `equipment_numbers`.** Each description keeps its place in the value, the item under the mouse first, also when its numbers do not read. So a worn item's numbers are never taken for those of the item under the mouse.
+**Not read on Windows: a bow's numbers.** Its "Knockback Chance: 20%" counts as a stat, and the "%" is not learned there.
+
 ### 6. Pieces without stats and slots
 
 The tables tell them apart, not a missing line. `equipment.json` holds every piece that has stats, and the rest come only from the Cash Shop:
@@ -234,7 +237,8 @@ asks for exact colours.
 
 - Equipment is kept as not checked, without a price. Cosmetic pieces and all other items are recorded as usual. The database used with the browser is empty today, so no price is lost.
 - The panel and the page must not ask for a hover that cannot work. They say "Equipment prices need LeafPeek's own capture for now".
-- **What is missing:** a plugin cannot tell where the pictures come from. `2026-12-19-market-analyzer-its-page-says-when-it-cannot-see-player-shops-…` already asks for that sign; this item needs the same one.
+- **What is missing:** a plugin cannot tell where the pictures come from. The sign is **part of this item's second part** (decided 2026-12-19). The item
+  `2026-12-19-market-analyzer-its-page-says-when-it-cannot-see-player-shops-…`, which asked for it too, is discarded as no longer needed once `player-shop-browser` is merged.
 - **Something better later:** an item for reading descriptions from a browser, with the method the branch `player-shop-browser` uses for rows. It is worth filing, since most players of a public server would come that way.
 
 ### 9. Sales

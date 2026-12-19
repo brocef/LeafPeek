@@ -13,7 +13,7 @@ import yaml
 import leafpeek
 from leafpeek.frames import data
 from leafpeek.host.plugins import Manifest, areas_for_plugins, plain
-from leafpeek.builtin.descriptions import Description, Equipment, Stat
+from leafpeek.builtin.descriptions import Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
@@ -55,6 +55,26 @@ def test_items_are_outlined_and_described():
         (100, 138, 64, 64), (244, 138, 64, 64), (508, 302, 398, 72), (200, 300, 448, 400), (676, 300, 120, 28)]
     assert not list(items(State(1.0, {n: Value(v, 1.0, False) for n, v in plain(values).items()}, {})))  # closed
     assert not list(items(State(9.0, {n: Value(v, 1.0, True) for n, v in plain(values).items()}, areas, 2)))  # not accepted for a while
+
+
+def test_numbers_are_listed_only_where_the_description_has_none():
+    """A name or word that does not read leaves `descriptions` without the stats: they are then shown from `equipment_numbers`."""
+    place = (0, 0, 224, 200)
+    kit = Equipment("Claw", "Fast", (("level", 40),), ("thief",), (Stat("Weapon Attack", 36, 7),), 0)
+    read = EquipmentNumbers(kit.stats, 0, "Claw", "Blood Avarice", 6, None, place, False)
+    nameless = EquipmentNumbers((Stat("STR", 4, 0), Stat("Weapon Def.", 49, -1)), 7, None, None, None, None, place, False)
+    nothing = EquipmentNumbers(None, None, None, "Meba", 0, None, place, False)
+    rows = ["worn: name not read, Type not read, 7 enhancements left", "     STR 4", "     Weapon Def. 49 (-1)"]
+
+    def texts(values, **settings):
+        return [r.parts[0] for r in main.numbers(_state(values, {}), **settings)]
+
+    whole = (Description("Blood Avarice", 6, None, None, kit, place), Description("Meba", place=place))
+    assert texts({"descriptions": whole, "equipment_numbers": (read, nothing)}) == []
+    assert texts({"descriptions": whole, "equipment_numbers": (read, nameless)}) == rows
+    assert texts({"equipment_numbers": (nothing, nameless)}) == rows  # `descriptions` did not read at all
+    assert texts({"equipment_numbers": (nothing, nameless)}, shown=frozenset()) == []
+    assert not list(main.numbers(State(9.0, {"equipment_numbers": Value(plain((nameless,)), 1.0, True)}, {}, 2, picture_time=9.0)))  # an older picture's
 
 
 @pytest.mark.parametrize("first, last, said", [

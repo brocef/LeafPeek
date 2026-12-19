@@ -13,7 +13,7 @@ import dataclasses
 import types
 import typing
 
-from leafpeek.builtin.descriptions import Description, Equipment, Stat
+from leafpeek.builtin.descriptions import Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.minimap import MapTitle
@@ -44,6 +44,9 @@ VALUES = {
         "name": OWN, "improved": OWN, "gender": OWN, "id": OWN, "place": OWN, "at_edge": OWN,
         "equipment": {Equipment: {"type": OWN, "attack_speed": OWN, "requirements": OWN, "jobs": OWN, "enhancements": OWN,
                                   "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}}}}},
+    "equipment_numbers": {EquipmentNumbers: {
+        "stats": {Stat: {"name": OWN, "total": OWN, "added": OWN}}, "enhancements": OWN, "type": OWN, "name": OWN, "improved": OWN,
+        "gender": OWN, "place": OWN, "at_edge": OWN}},
     "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
             MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
     "minimap_edge": OWN,
