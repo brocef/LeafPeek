@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from leafpeek.builtin import shop
+from leafpeek.engine import colours
 from leafpeek.engine.colours import snapped
 
 
@@ -33,3 +35,86 @@ def test_any_size_and_the_original_is_not_changed():
     area = np.full((3, 7, 3), 254, np.uint8)
     assert (snapped(area, [(255, 255, 255)], 2) == 255).all() and (area == 254).all()
     assert snapped(area, [(255, 255, 255)], 0).tolist() == area.tolist()
+
+
+# A faster `snapped` from FEWEST_PIXELS (work item 2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time): it must give
+# the copy this one, the function as it was before, gives.
+def snapped_before(area, colours, limit):
+    palette = np.array(list(colours), np.int16)
+    distance = np.abs(area[..., None, :].astype(np.int16) - palette).max(axis=-1)
+    order = np.argsort(distance, axis=-1, kind="stable")
+    nearest = np.take_along_axis(distance, order[..., :1], -1)[..., 0]
+    second = np.take_along_axis(distance, order[..., 1:2], -1)[..., 0] if len(palette) > 1 else np.full(nearest.shape, np.iinfo(np.int16).max)
+    chosen = (nearest <= limit) & (nearest < second)
+    result = area.copy()
+    result[chosen] = palette[order[..., 0][chosen]].astype(area.dtype)
+    return result
+
+
+def both_sizes(*pixels):
+    """The pixels as a small area, read the way small areas are, and repeated into one of FEWEST_PIXELS or more."""
+    small = picture(*pixels)
+    copies = -(-colours.FEWEST_PIXELS // len(pixels)) + 1
+    return [small, np.tile(small, (1, copies, 1))]
+
+
+def same(area, palette, limit):
+    got = snapped(area, palette, limit)
+    assert got.dtype == area.dtype and got.shape == area.shape
+    assert np.array_equal(got, snapped_before(area, palette, limit))
+    return got
+
+
+@pytest.mark.parametrize("big", [False, True])
+def test_the_close_cases_are_decided_as_before(big):
+    cases = [
+        ([(0, 0, 0), (20, 20, 20)], 12, [(10, 10, 10), (9, 10, 11)]),  # two colours equally near; one nearer in a channel
+        ([(100, 100, 100), (112, 100, 100)], 12, [(106, 100, 100), (105, 100, 100)]),  # equally near, then the second just inside
+        ([(100, 100, 100), (113, 100, 100)], 12, [(101, 100, 100), (100, 100, 100)]),  # the second nearest just outside the limit
+        ([(50, 60, 70), (50, 60, 70)], 12, [(52, 60, 70), (50, 60, 70)]),  # the same colour twice: always a tie, always kept
+        ([(50, 60, 70), (90, 90, 90), (50, 60, 70)], 12, [(52, 60, 70), (88, 90, 90)]),  # twice, with another between
+        ([(200, 200, 200)], 12, [(212, 200, 200), (213, 200, 200), (188, 200, 200), (187, 200, 200)]),  # at the limit, past it; one colour
+        ([(0, 0, 0)], 0, [(0, 0, 0), (1, 0, 0)]),  # a limit of 0
+        ([(255, 255, 255), (0, 0, 0)], 254, [(127, 127, 127), (128, 128, 128), (0, 0, 255)]),  # the largest limit the fast way takes
+    ]
+    for palette, limit, pixels in cases:
+        same(both_sizes(*pixels)[big], palette, limit)
+
+
+def test_random_areas_on_both_sides_of_the_size_are_as_before():
+    rng = np.random.default_rng(5)
+    for trial in range(400):
+        palette = [tuple(int(v) for v in rng.integers(0, 256, 3)) for _ in range(rng.integers(1, 14))]
+        if trial % 4 == 0:
+            palette.append(palette[0])
+        height, width = rng.integers(1, 40, 2)
+        area = rng.integers(0, 256, (height, width, 3), np.uint8)
+        if trial % 2:  # most pixels near a colour, as in the game's windows
+            base = np.array(palette[rng.integers(len(palette))], np.int16)
+            area = np.clip(base + rng.integers(-15, 16, area.shape), 0, 255).astype(np.uint8)
+        for limit in (0, 4, 12, 24, 254):
+            same(area, palette, int(limit))
+    sizes = {h * w for h in range(1, 40) for w in range(1, 40)}
+    assert min(sizes) < colours.FEWEST_PIXELS < max(sizes)
+
+
+def test_a_view_of_a_larger_picture_an_empty_area_and_one_pixel():
+    rng = np.random.default_rng(6)
+    larger = rng.integers(0, 256, (60, 80, 3), np.uint8)
+    palette = [tuple(int(v) for v in larger[3, 5]), tuple(int(v) for v in larger[40, 70]), (255, 255, 255)]
+    view = larger[5:55, 7:70:2]  # not contiguous
+    assert not view.flags.c_contiguous and view.shape[0] * view.shape[1] >= colours.FEWEST_PIXELS
+    same(view, palette, 30)
+    assert (larger == np.random.default_rng(6).integers(0, 256, (60, 80, 3), np.uint8)).all()  # the picture is not changed
+    same(np.zeros((0, 0, 3), np.uint8), palette, 12)
+    same(np.zeros((0, 300, 3), np.uint8), palette, 12)
+    same(np.array([[[250, 251, 252]]], np.uint8), palette, 12)
+
+
+def test_what_the_fast_way_cannot_hold_is_done_as_before():
+    rng = np.random.default_rng(7)
+    area = rng.integers(0, 256, (20, 20, 3), np.uint8)
+    palette = [(0, 0, 0), (255, 255, 255)]
+    same(area, palette, 255)  # a limit the 8-bit cap cannot hold
+    same(area, palette, 400)
+    same(area.astype(np.int16), palette, 12)  # not 8-bit

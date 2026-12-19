@@ -693,6 +693,12 @@ The tolerant search lists the places its first colour fits with OpenCV's `findNo
 with the status bar not found, a 3840 × 2160 browser picture's inventory and shop searches take 19 and 16 ms instead of 34 and 32
 (work item `2026-12-03-tell-a-covered-status-bar-from-an-unsupported-display-setting-and-search-large-frames-faster`, which
 also says why looking first where a window was, or searching a reduced picture first, were not taken).
+Putting near colours onto the game's (`leafpeek.engine.colours.snapped`) gives the same copy colour by colour on 8-bit values
+from 256 pixels, and keeps the way before on smaller areas, where it is quicker. An open shop's window of 376 × 461 with its 12
+colours takes 12 ms instead of 62, and a browser frame with a shop open about 99 ms instead of 147 at 2560 × 1440. Most of the
+rest is the search for the pointer's hand over the shop's pale background; the ways to make that cheaper that were measured
+would change which of two equally fitting hands is kept, or save nothing while the hand is over the shop (work item
+`2026-12-18-read-an-open-shop-in-a-browser-s-picture-in-less-time`).
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
@@ -2781,3 +2787,7 @@ names tests as well as templates.
 **The large-frames item (2026-12-18)**: the inventory's and shop's tolerant search was the part of a browser frame's reading
 that grows most with the picture's size. Listing its candidates with OpenCV halves it without changing any reading (section 6.2's
 paragraph on near colours). The covered status bar, the item's other half, is left for an item of its own.
+
+**The browser shop item (2026-12-18)**: an open NPC shop in a browser's picture took about 150 ms a frame, half of it putting near
+colours onto the shop's own and half the search for the pointer's hand. The first is now done the same way faster, from 256 pixels
+(section 6.2's paragraph on near colours); the hand search is left as it is, for the reasons that paragraph's work item gives.
