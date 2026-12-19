@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: Read an item message in a browser's pictures when only the name's own shortened
   form fits as well
-stage: request
+stage: implement
 priority: low
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing
