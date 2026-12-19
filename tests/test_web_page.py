@@ -390,7 +390,7 @@ def test_each_kind_of_setting_the_form_sends_reaches_its_file(served):
 
 def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
     """Criterion 19, the Python half (spec Decision 9): reading waits with no pictures; a stopped server refuses the
-    connection; a view held 3 seconds is not answered within the connection's 2 seconds."""
+    connection; a view that is held is not answered within the time the client waits (0.5 s here, 2 s in the web library)."""
     host = _fake_host(tmp_path, monkeypatch)
     host.start()
     server = web_page.serve(host, 0)
@@ -417,8 +417,8 @@ def test_what_the_server_gives_in_each_connection_state(tmp_path, monkeypatch):
     try:
         started = time.monotonic()
         with pytest.raises((TimeoutError, urllib.error.URLError)):
-            urllib.request.urlopen(f"http://127.0.0.1:{slow.server_port}/view", timeout=2)
-        assert time.monotonic() - started < 8  # the client's own 2 s, not the view's answer, which waits until it is released
+            urllib.request.urlopen(f"http://127.0.0.1:{slow.server_port}/view", timeout=0.5)
+        assert time.monotonic() - started < 8  # the client's own 0.5 s, not the view's answer, which waits until it is released
     finally:
         released.set()
         slow.shutdown()

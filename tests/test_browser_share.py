@@ -49,6 +49,13 @@ def share():
     one.stop()
 
 
+@pytest.fixture
+def short_questions(monkeypatch):
+    """A reader's question waits 0.1 s for a newer picture instead of 2 s. For tests that only wait such a question out: one asked
+    after the fact to show that nothing was taken, or the one a closed reader leaves behind, whose thread ends with it."""
+    monkeypatch.setattr(browser_share, "WAIT", 0.1)
+
+
 def ask(share, method, path, body=b"", host=None, **headers):
     connection = http.client.HTTPConnection(share.address, timeout=10)
     connection.putrequest(method, path, skip_host=True)
@@ -281,7 +288,7 @@ def test_the_page_has_no_colour_of_its_own():
 
 
 @pytest.mark.parametrize("change", ["host", "origin", "no_origin", "not_png", "reader_without_header", "options"])
-def test_what_is_not_its_own_is_refused(share, change):
+def test_what_is_not_its_own_is_refused(share, short_questions, change):
     if change in ("host", "origin", "no_origin"):  # refused before the body is read, so none is sent (it would race the close)
         status = refused_before_the_body(share.address, "/picture", "evil.example" if change == "host" else share.address,
                                          {"host": f"http://{share.address}", "origin": "http://evil.example", "no_origin": None}[change],
@@ -298,7 +305,7 @@ def test_what_is_not_its_own_is_refused(share, change):
         assert latest(share)[0] == 204  # nothing was taken
 
 
-def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, tmp_path):
+def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, short_questions, tmp_path):
     host = browser_app.host_for(tmp_path, tmp_path, share.address)
     host.start()
     try:
@@ -311,7 +318,7 @@ def test_the_app_reads_the_share_s_pictures_as_a_browser_s(share, tmp_path):
 
 
 @pytest.mark.parametrize("damaged", [False, True], ids=["whole", "damaged"])
-def test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_folder(share, tmp_path, damaged):
+def test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_folder(share, short_questions, tmp_path, damaged):
     from test_inventory import through_browser
     from test_learning import inventory_with, made
     from leafpeek.builtin import slots
@@ -339,10 +346,11 @@ def test_the_app_names_what_leafpeek_run_learned_and_changes_nothing_in_its_fold
     assert not list((tmp_path / "browser-app").rglob("*.png"))  # nothing is learned from a browser's picture
 
 
-def test_a_reader_follows_the_share_through_stops_and_restarts():
+def test_a_reader_follows_the_share_through_stops_and_restarts(short_questions, monkeypatch):
     clock = Clock()
     port = free_port()
     frames = SharedInput(f"127.0.0.1:{port}", clock=clock)
+    frames.retry = 0.05  # seconds between questions while the share is stopped: 1 outside the tests
     frames.open()  # before the share runs
     try:
         share = Share(port=port)
@@ -359,11 +367,16 @@ def test_a_reader_follows_the_share_through_stops_and_restarts():
         post(share, picture(9))
         seen = within(frames)
         assert seen is not None and seen.pixels is not None and int(seen.pixels[0, 0, 0]) == 9
-        share.stop()
-    finally:
+        monkeypatch.setattr(browser_share, "WAIT", 6.0)
+        _, came = readers(share)
+        assert came.wait(10), "the reader asked no further question"
         started = time.monotonic()
         frames.close()
-        assert time.monotonic() - started < (browser_share.WAIT + 2) / 2  # it did not wait out its reader's question
+        assert time.monotonic() - started < browser_share.WAIT / 2  # it did not wait out its reader's question
+        share.put(picture(10), {})  # ends that question, and with it the reader's thread
+        share.stop()
+    finally:
+        frames.close()
 
 
 def test_a_reader_stopped_or_killed_does_not_trouble_the_share(share, monkeypatch):
@@ -1063,7 +1076,7 @@ def test_the_reader_says_which_system_each_picture_comes_from(share):
                     "The shared pictures come from a browser on a system LeafPeek does not know (not told)."]
 
 
-def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share, monkeypatch):
+def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share, short_questions, monkeypatch):
     """Build instruction 3: Win32, a broken picture said to come from a Mac, then Win32 again."""
     broken = b"\x89PNG\r\n\x1a\nnot a picture"
     decoded = threading.Event()  # set once the reader has tried to unpack the broken picture
@@ -1079,6 +1092,7 @@ def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share, monkey
     monkeypatch.setattr(browser_share, "decode_png", decode_png)
     told, tell = told_lines()
     frames = SharedInput(share.address, tell=tell)
+    frames.retry = 0.05  # seconds before the question after the broken picture: 1 outside the tests
     frames.open()
     try:
         share.put(picture(1), {"browser": WINDOWS_CHROME})
@@ -1110,7 +1124,7 @@ def gain_picture():
 
 
 @pytest.mark.parametrize("setting, letters, read", [("auto", "windows", True), ("crossover", "crossover", False)])
-def test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_leads_to(share, setting, letters, read):
+def test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_leads_to(share, short_questions, setting, letters, read):
     """Criterion 3 and build instruction 2: a gain message only the Windows letters read, read through the engine."""
     from leafpeek.engine.loop import Engine
 
@@ -1128,7 +1142,7 @@ def test_the_engine_reads_a_shared_windows_picture_with_the_letters_the_setting_
     assert [(line.kind, line.amount) for line in lines] == ([("exp", 18)] if read else [])
 
 
-def test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_on_auto(share, tmp_path):
+def test_the_app_reads_a_shared_windows_picture_with_windows_letters_when_left_on_auto(share, short_questions, tmp_path):
     """Criterion 4: `browser-app`'s host, with its settings as they start."""
     host = browser_app.host_for(tmp_path, tmp_path, share.address)
     host.start()

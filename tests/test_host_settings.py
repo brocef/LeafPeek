@@ -228,7 +228,8 @@ def test_a_whole_number_too_long_to_write_in_the_core_s_file_does_not_stop_the_h
     assert settings_file(tmp_path, "core").read_text(encoding="utf-8") == text
 
 
-def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values(tmp_path, running):
+def test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values(tmp_path, running, monkeypatch):
+    monkeypatch.setattr(settings, "CHECKED", 0.05)  # seconds between two looks at the file: 1 outside the tests
     host = running(make(tmp_path, local=True))
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")
     write(tmp_path, "core", text.replace("text_size: 1.0", "text_size: 1.5"))
@@ -272,8 +273,9 @@ def test_a_change_in_the_file_reaches_the_plugin_once(tmp_path, running, monkeyp
     assert row(host, "settings", "told ") == "2"
 
 
-def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, running):
+def test_a_change_to_the_core_s_file_reaches_the_view_and_the_plugins(tmp_path, running, monkeypatch):
     """Criterion 8, the host's half."""
+    monkeypatch.setattr(settings, "CHECKED", 0.05)  # seconds between two looks at the file: 1 outside the tests
     host = running(make(tmp_path, "settings", local=True))
     until(lambda: row(host, "settings", "text size ") == "1.0")
     text = settings_file(tmp_path, "core").read_text(encoding="utf-8")

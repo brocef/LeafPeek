@@ -569,6 +569,7 @@ def test_a_folder_that_resists_removal_is_retried(reporter, tmp_path, monkeypatc
 
 def test_a_folder_never_removed_is_named_in_the_log_and_the_line(reporter, tmp_path, monkeypatch, caplog):
     from leafpeek.host import collecting
+    monkeypatch.setattr(collecting, "WAITS", (0.0,) * len(collecting.WAITS))  # as many tries, with no time between them
 
     def rmtree(path, *args, **kwargs):
         raise PermissionError("in use")
@@ -660,6 +661,7 @@ def test_each_report_adds_one_line_to_the_events_file(reporter, kept, tmp_path, 
 
 def test_a_report_s_long_text_is_cut(clips, kept, tmp_path, monkeypatch):
     from leafpeek.host import collecting
+    monkeypatch.setattr(collecting, "WAITS", (0.0,) * len(collecting.WAITS))  # as many tries, with no time between them
     deep = tmp_path / ("d" * 150) / ("e" * 150)
     collector = TaskCollector(clips, deep / "tasks")
     collector.read_from(FakeEngine(kept))

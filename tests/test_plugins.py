@@ -747,7 +747,7 @@ def test_the_same_traceback_again_is_counted_not_printed(start, tmp_path):
     repeats = plugins.all[0]
     until(plugins, lambda: row(repeats) == ["Fail"])
     for _ in range(50):
-        wait_for(lambda: repeats._process.waiting == 0)
+        wait_for(lambda: repeats._process.waiting < host.MOST_CLICKS)  # with that many waiting, a click is not taken
         repeats.click("Fail")
     wait_for(lambda: repeats._process.waiting == 0)
     plugins.close()

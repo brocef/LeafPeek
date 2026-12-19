@@ -26,10 +26,10 @@ from leafpeek.host import process as host_process
 from leafpeek.host.process import message, read_message
 
 
-def start(folder, stderr=subprocess.DEVNULL, more=()):
+def start(folder, stderr=subprocess.DEVNULL, more=(), program=("-m", "leafpeek")):
     """host-process, started as a program that can be asked to stop (Ctrl+Break on Windows, SIGTERM on POSIX)."""
     environment = {**os.environ, "LEAFPEEK_DATA": str(folder / "data")}
-    return platform.processes().start([sys.executable, "-m", "leafpeek", "host-process", str(folder / "player"), *more],
+    return platform.processes().start([sys.executable, *program, "host-process", str(folder / "player"), *more],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=environment, stoppable=True)
 
 
@@ -163,9 +163,19 @@ def test_input_that_cannot_be_answered_is_refused_and_it_goes_on(tmp_path):
         end(running.program)
 
 
+# `python -m leafpeek` (leafpeek/__main__.py), with the view written again every 0.2 s instead of every 2
+SOONER = """
+from leafpeek.cli import limit_threads, main
+limit_threads(["host-process"])  # before NumPy is imported, as `main` does
+from leafpeek.host import process
+process.KEEP_ALIVE = 0.2
+raise SystemExit(main())
+"""
+
+
 def test_it_ends_with_2_when_nobody_reads_its_output(tmp_path):
     """Even while its view does not change and its input stays open: the view is written again every KEEP_ALIVE seconds."""
-    program = start(tmp_path)
+    program = start(tmp_path, program=("-c", SOONER))
     try:
         repeated = []
 
