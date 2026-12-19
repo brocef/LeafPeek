@@ -31,6 +31,6 @@ Nothing changes for LeafPeek's own capture, a lined-up picture, or an interface 
 ## Verification
 
 - The test files changed, and those on inventory, items, learning, browser pictures, cooldowns and documents. The orchestrator runs the full suite.
-- The measuring scripts of the spec once more, with the real code in place of their copy of the rule: the 25 real pictures, and the recorded inventories.
+- The real code over the same material as the spec: the 25 real pictures, the recorded inventories, and the kept pictures under a band.
 - `python -m leafpeek check-rules leafpeek/` and `tcw validate`.
 - Not checked by any test: a real share that starts a column off, since none was recorded.

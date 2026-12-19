@@ -63,7 +63,7 @@ Real Chrome did this in 2 of 34 pictures at double size, both a row off.
 **The pictures as sent** are worked out from the kept ones the first time a start is met, and then kept. The same goes for their darkened copies, used under a band. Darkening a picture that is already
 as sent is near enough to sending a darkened one: all band numbers below were measured that way.
 
-**Learned pictures** (`leafpeek/tables/seen.py:239`) get the same treatment, and are worked out again when the list of learned items changes. Otherwise exact and as-sent pictures would be compared in one
+**Learned pictures** (`leafpeek/tables/seen.py:239`) get the same treatment. When more items are learned, only the new pictures are worked out. Otherwise exact and as-sent pictures would be compared in one
 contest.
 
 **The start reaches the naming** as an argument. The inventory's reader gets it from the engine's note about the picture being read (`leafpeek/extend.py:55`, not part of the plugin interface).
@@ -221,6 +221,7 @@ pictures it compares with replaced in memory.
 | The inventory's window, middle of 41 | 23.4 ms | 25.5 ms |
 | The whole picture, middle of 15 | 96.6 ms | 98.8 ms |
 
+- The times were not agreed with the other agent measuring that day, so they may have disturbed each other. They were not taken again: the code built compares the same number of pictures of the same size.
 - The comparison itself is the same work. I did not look into where the 2 ms come from; four more items are named, and their counts read.
 - **Once for each start:** 19 ms for the 100 shipped pictures, and 23 ms for 113 learned ones.
 - **Memory for one start:** 0.6 MB for the shipped pictures with their darkened copies, and 0.7 MB for 113 learned ones. All three starts that are off: 3.9 MB. All four, if lined up were added: 5.2 MB.
