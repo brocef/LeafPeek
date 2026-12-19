@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'NPC shop: read the selected row on the shop''s side, whose text is white'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages
