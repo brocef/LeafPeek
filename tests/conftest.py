@@ -371,7 +371,9 @@ def _worker(config) -> bool:
 
 # How many workers a run gets (`-n auto`, from pyproject.toml's addopts; any `-n` on the command line overrides it).
 
-CHOSEN: int | None = None  # MAC NUMBER: step 4. The count measured as best on the owner's Mac (spec D1); until then, the bound alone
+# The smallest count within 10% of the fastest, measured on the owner's Mac on 2026-12-18 (spec D1): the parallel pass took 141 s
+# with 7 workers, 151 s with 6, 182 s with 5 and 220 s with 4. None would leave the bound below alone.
+CHOSEN: int | None = 6
 PER_FILE = 4  # the most workers for each test file a command names, when it names only files or tests in files
 
 
@@ -380,9 +382,10 @@ def worker_count(processors: int | None, arguments: list[str], live: bool) -> in
     tests are asked for (spec D1). 0 means one process, as `-n 0`.
 
     - At most half of the logical processors less 4, so that two runs at once leave 4 free; none when that is 1 or less.
+    - Never more than CHOSEN.
     - None with live tests (LEAFPEEK_LIVE, or a path in tests/platform_contract): they share the game's window and the screen.
     - None for one or two single tests (`file::test`) and nothing else.
-    - At most PER_FILE for each file, when only files or tests in files are named; a folder anywhere gives the bound alone.
+    - At most PER_FILE for each file, when only files or tests in files are named; a folder anywhere means no limit per file.
     A path is a file when the part before any `::` ends in `.py`; anything else is a folder."""
     if processors is None:
         return 0
@@ -394,7 +397,7 @@ def worker_count(processors: int | None, arguments: list[str], live: bool) -> in
         return 0
     count = bound if CHOSEN is None else min(CHOSEN, bound)
     if not paths or any(not path.endswith(".py") for path in paths):
-        return count  # no path (only -k or -m), or a folder: the bound alone
+        return count  # no path (only -k or -m), or a folder: no limit per file
     if all("::" in argument for argument in arguments) and len(arguments) <= 2:
         return 0
     return min(count, PER_FILE * len({os.path.normcase(os.path.abspath(path)) for path in paths}))

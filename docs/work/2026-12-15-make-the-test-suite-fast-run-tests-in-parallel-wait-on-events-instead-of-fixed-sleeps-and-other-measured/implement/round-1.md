@@ -3,15 +3,139 @@
 Branch `test-speed`, worktree `.claude/worktrees/test-speed` on the Windows PC. Merging into main is left to whoever moves
 the item on.
 
-The code, tests and Windows checks were done on the Windows PC. Every number the plan asks for from the quiet Mac is left
-as **MAC NUMBER: step N**, for the Mac to measure and fill in: steps 1, 4, 5, 6 (each sub-step), 8 and 10. The Windows
-times below are given for comparison only; the Windows PC is slower than the Mac on most files and was not kept quiet.
+The code, tests and Windows checks were done on the Windows PC. The Mac's numbers were measured afterwards, on 2026-12-18;
+"The Mac's measurements" below says how. The Windows times are given for comparison only; the Windows PC is slower than the
+Mac on most files and was not kept quiet.
+
+**Criterion 2 is not met.** `tools/test.py` takes 165 s on the Mac (median of 3), not 120 s or less.
+
+## The Mac's measurements (2026-12-18)
+
+Mac with 18 logical processors; the branch at e4b6fd54, main at 6baa1f8d (which the branch contains). One run after another,
+each timed from outside. Every run ended with exit code 0.
+
+| Run | Seconds | Processors busy, on average | Result |
+| --- | ---: | ---: | --- |
+| main, one process (the baseline) | 827 | 0.77 | 5,232 passed, 117 skipped |
+| branch, parallel pass, 7 workers | 141 | 5.72 | 5,424 passed, 115 skipped |
+| branch, parallel pass, 6 workers | 151 | 5.01 | the same |
+| branch, parallel pass, 5 workers | 182 | 4.18 | the same |
+| branch, parallel pass, 4 workers | 220 | 3.36 | the same |
+| branch, 6 workers, `OPENBLAS_NUM_THREADS=18` | 159 | 4.96 | the same |
+| `tools/test.py`, 6 workers, three times | 165, 164, 165 | 4.65 | the same, and 20 passed, 2 skipped in the timing pass |
+
+- **How quiet it was.** No other test run was going when each began; that was not looked at again when each ended. The
+  system's own programs ran at times (file search used up to 2.9 processors at one look). The 1-minute load average was 3.6
+  to 7.7 before each run, partly from the run before it, and 1.5 after the last.
+- **Times per test.** The parallel runs list only their 60 longest phases (setup, call or teardown), so a file's total there
+  is **not measured**. Main's run lists every phase of 0.005 s or more.
+- **Tests run slower beside other workers.** The 21 tests that are both on main and in the 6-worker list took 12% longer
+  there than on main, in all. A parallel time is therefore not comparable with a one-process time as it stands.
+- **Memory.** The peak in those results is the controlling process's own for the parallel runs (97 MB), and the whole suite's
+  for main (2,593 MB). They cannot be compared.
+- **Runs of single files.** Where a time below says "shared Mac", it comes from a later one-process run of those files on the
+  branch, while other work was going on. It shows how long the tests wait, and is only a guide to how long they compute.
 
 ## What was done, step by step
 
 ### Step 1. Baseline
 
-MAC NUMBER: step 1 (total, the 50 slowest tests and the time per file on the quiet Mac, with `uptime` before and after).
+Main at 6baa1f8d in one process: 827.0 s from start to end, 826.6 s by pytest's own count. Load averages (1, 5 and 15 minutes)
+5.86, 6.45, 6.23 before, and 1.48, 2.41, 3.70 after.
+
+- The listed phases add up to 817 s: call 711 s, teardown 102 s, setup 5 s.
+- The run used 639 s of processor time, so for about 188 s it waited instead of computing.
+- The spec's run of 2026-12-15 took 707 s with 3,946 tests; main has 5,232 now.
+
+The 30 files that take the most time (767 s of it):
+
+| File | Seconds |
+| --- | ---: |
+| `test_shop_covers.py` | 114.4 |
+| `test_pointer_hand.py` | 107.0 |
+| `test_browser_share.py` | 69.5 |
+| `test_descriptions.py` | 45.3 |
+| `test_web_page.py` | 42.4 |
+| `test_inventory.py` | 36.2 |
+| `test_plugins.py` | 34.5 |
+| `test_gains.py` | 32.3 |
+| `test_learning.py` | 27.5 |
+| `test_minimap.py` | 27.0 |
+| `test_player_shop.py` | 24.1 |
+| `test_gain_messages.py` | 20.3 |
+| `test_player_shop_capital_i.py` | 19.1 |
+| `test_host_settings.py` | 19.0 |
+| `test_shop_capital_i.py` | 18.4 |
+| `test_browser_check.py` | 16.8 |
+| `test_status_bar_recordings.py` | 15.8 |
+| `test_host_process.py` | 15.5 |
+| `test_status_bar.py` | 12.2 |
+| `test_sizes_recording.py` | 10.3 |
+| `test_browser_recordings.py` | 8.4 |
+| `test_conftest.py` | 8.3 |
+| `test_quiet_server.py` | 7.5 |
+| `test_processes.py` | 7.0 |
+| `test_shop_recording.py` | 5.4 |
+| `test_run.py` | 5.1 |
+| `test_ui_parts_host.py` | 4.7 |
+| `test_win_capture.py` | 4.5 |
+| `test_investigate.py` | 4.5 |
+| `test_shop.py` | 4.4 |
+
+The 50 slowest tests (setup, call and teardown together):
+
+| # | Seconds | Test |
+| ---: | ---: | --- |
+| 1 | 30.98 | `test_shop_covers.py::test_real_covers_never_give_a_wrong_line[windows]` |
+| 2 | 30.93 | `test_shop_covers.py::test_real_covers_never_give_a_wrong_line[crossover]` |
+| 3 | 24.41 | `test_learning.py::test_no_item_of_a_recording_is_learned_wrongly` |
+| 4 | 13.20 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[closed-browser]` |
+| 5 | 12.83 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[pointing-browser]` |
+| 6 | 12.42 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[open-browser]` |
+| 7 | 11.98 | `test_descriptions.py::test_no_recorded_picture_without_a_dot_is_taken_for_a_covered_description[auto-session-20261204-105026]` |
+| 8 | 11.72 | `test_inventory.py::test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot[browser]` |
+| 9 | 11.64 | `test_inventory.py::test_covered_counts_are_not_read_shorter_and_moved_shops_are_read` |
+| 10 | 11.51 | `test_gains.py::test_the_messages_of_a_recording_are_counted_once[gameplay-2026-12-03]` |
+| 11 | 11.25 | `test_descriptions.py::test_every_recorded_description_has_a_name` |
+| 12 | 9.67 | `test_player_shop_capital_i.py::test_no_drawn_name_with_an_l_or_an_i_reads_as_another_item[windows]` |
+| 13 | 9.56 | `test_shop_covers.py::test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line[windows]` |
+| 14 | 9.37 | `test_player_shop_capital_i.py::test_no_drawn_name_with_an_l_or_an_i_reads_as_another_item[crossover]` |
+| 15 | 9.23 | `test_shop_capital_i.py::test_every_drawn_name_with_an_l_or_an_i_reads_as_itself[crossover]` |
+| 16 | 9.18 | `test_shop_capital_i.py::test_every_drawn_name_with_an_l_or_an_i_reads_as_itself[windows]` |
+| 17 | 8.27 | `test_shop_covers.py::test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line[crossover]` |
+| 18 | 7.75 | `test_minimap.py::test_recordings[auto-session-20261204-105026]` |
+| 19 | 7.30 | `test_gains.py::test_no_single_missing_picture_changes_the_total` |
+| 20 | 6.97 | `test_gains.py::test_the_messages_of_a_recording_are_counted_once[gains-bright-2]` |
+| 21 | 6.85 | `test_descriptions.py::test_no_recorded_picture_without_a_dot_is_taken_for_a_covered_description[sizes-lg-2026-12-03]` |
+| 22 | 6.80 | `test_status_bar_recordings.py::test_nothing_is_read_wrongly_when_part_of_the_status_bar_is_covered` |
+| 23 | 6.57 | `test_gains.py::test_the_messages_of_a_recording_are_counted_once[gains-bright]` |
+| 24 | 6.12 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[closed-mac]` |
+| 25 | 5.91 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[pointing-mac]` |
+| 26 | 5.78 | `test_inventory.py::test_a_count_whose_next_digit_the_hand_hides_is_never_read_short[browser]` |
+| 27 | 5.73 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[open-mac]` |
+| 28 | 5.08 | `test_plugins.py::test_a_run_turned_off_is_silenced_once_its_output_had_its_time` |
+| 29 | 5.07 | `test_plugins.py::test_a_program_outside_the_group_is_left_alone_and_silent` |
+| 30 | 5.07 | `test_plugins.py::test_a_closed_plugin_log_is_not_opened_again` |
+| 31 | 4.80 | `test_host_settings.py::test_a_change_in_the_file_reaches_the_plugin_once` |
+| 32 | 4.67 | `test_minimap.py::test_recordings[sizes-lg-2026-12-03]` |
+| 33 | 4.49 | `test_host_settings.py::test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values` |
+| 34 | 4.09 | `test_processes.py::test_a_program_that_leaves_the_group_on_purpose_is_not_ended` |
+| 35 | 4.07 | `test_browser_share.py::test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop` |
+| 36 | 4.05 | `test_host_settings.py::test_crashes_write_nothing_and_turning_on_is_always_acted_on` |
+| 37 | 3.72 | `test_debugger.py::test_what_is_read_in_a_recording_can_be_drawn` |
+| 38 | 3.64 | `test_host_process.py::test_it_ends_with_2_when_nobody_reads_its_output` |
+| 39 | 3.61 | `test_descriptions.py::test_no_recorded_picture_without_a_dot_is_taken_for_a_covered_description[m0-p2-dell-2-2026-12-03]` |
+| 40 | 3.57 | `test_descriptions.py::test_no_recorded_picture_without_a_dot_is_taken_for_a_covered_description[gameplay-2026-12-03]` |
+| 41 | 3.52 | `test_plugins.py::test_misbehaving_plugins_do_not_disturb_the_others` |
+| 42 | 3.50 | `test_inventory.py::test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot[mac]` |
+| 43 | 3.23 | `test_status_bar_recordings.py::test_the_level_reads_45_then_46_through_the_level_up` |
+| 44 | 3.22 | `test_conftest.py::test_a_thread_still_running_at_the_end_fails_the_run` |
+| 45 | 3.18 | `test_shop_recording.py::test_no_other_recording_shows_an_npc_shop` |
+| 46 | 3.18 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[leaning-far-browser]` |
+| 47 | 3.17 | `test_status_bar_recordings.py::test_the_level_reads_44_then_45_through_the_level_up` |
+| 48 | 3.15 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[leaning-browser]` |
+| 49 | 3.14 | `test_pointer_hand.py::test_a_count_is_never_read_short_with_the_hand_s_shape_given[closed-thumb-out-browser]` |
+| 50 | 3.12 | `test_host_process.py::test_the_view_is_written_again_when_it_has_not_changed` |
 
 ### Step 2. xdist, and the guard in workers
 
@@ -28,15 +152,29 @@ many, with the command for them. `tools/test.py` runs both passes (spec D13).
 ### Step 4. Worker count
 
 `tests/conftest.py`'s `worker_count` answers pytest-xdist's `-n auto` with spec D1's rules, and `addopts` runs every plain
-pytest with `-n auto --dist worksteal`. `CHOSEN` is `None` until the Mac measures it, so only the bound applies.
-MAC NUMBER: step 4 (the chosen count).
+pytest with `-n auto --dist worksteal`.
+
+- **The chosen count is 6** (`CHOSEN`). 7 workers were the fastest (141 s); 6 took 151 s, within 10% of that (155 s); 5 took
+  182 s. D1 takes the smallest count within 10%.
+- It is 5.5 times as fast as main in one process (827 s), over the factor of 4 the plan asks for.
+- The tests of the bound now leave the chosen count out, and new cases cover it.
+- **Not measured:** two parallel passes at once, and the timing pass during a parallel pass. The runs were made one at a time.
 
 ### Step 5. One OpenBLAS thread per worker
 
 The root conftest sets `OPENBLAS_NUM_THREADS=1` in a worker when it is unset. A probe in a throwaway run showed
 `PYTEST_XDIST_WORKER` set and NumPy not yet imported when the root conftest loads in gw0 and gw1, and the variable unset in
-the controller. `test_cli_openblas.py` and `test_conftest.py` pass with workers. MAC NUMBER: step 5 (time against step 4,
-and peak memory with `/usr/bin/time -l`). Keep it only if it is no slower.
+the controller. `test_cli_openblas.py` and `test_conftest.py` pass with workers.
+
+- **Time.** 151 s with the limit, and 159 s with `OPENBLAS_NUM_THREADS=18`, one run each. So the limit is no slower, which is
+  what the plan asks.
+- **What the run cannot tell: why.** On this Mac, NumPy and OpenCV both say they were built with Apple's Accelerate, and the
+  `.venv` holds no OpenBLAS file, so nothing was found for the variable to act on. The parallel pass of the three
+  `tools/test.py` runs took 151 to 152 s, so 8 s is more than those repeats differ, but it is one run, with other system
+  programs going than in the run it is compared with.
+- **Memory: not measured.** The peak recorded is the controlling process's own, not the workers'.
+- The limit stays, for Windows, where NumPy uses OpenBLAS (spec D12). The plan keeps it only if it saves memory, and that is
+  still to be shown there.
 
 ### Step 6. Fixed sleeps replaced
 
@@ -57,7 +195,9 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
 - **Decision.** The plan's break ("check takes a change on its first look") fails neither test, before or after: a save
   with the same values changes no value either way. The break that fits what they protect, `_changes` reporting every value
   on any save, fails both. The crashes test stays at 1.6 s (its plugins crash twice), over the plan's "under a second".
-- MAC NUMBER: step 6b (summed time against step 1).
+- Mac: 18.9 s on main; 12.1 s on the branch (shared Mac). The parallel list has one of its tests,
+  `test_a_whole_number_too_long_to_write_in_the_core_s_file_while_running_keeps_the_values`: 4.37 s, and 4.49 s on main, so
+  that one still waits as long as before. The file's total in the parallel run: not measured (under "The Mac's measurements").
 
 #### 6c. The view's keep-alive (spec D6)
 
@@ -66,7 +206,8 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
   time.
 - The stop-request sweep keeps its delays as a named exception: nothing outside the program signals each stage of
   stopping. 0.77 s.
-- MAC NUMBER: step 6c.
+- Mac: 15.5 s on main; 12.4 s on the branch (shared Mac). None of its tests is in the parallel list, so no phase took over
+  3.7 s there. The file's total in the parallel run: not measured.
 
 #### 6d. Plugins (kinds A to C, and D7)
 
@@ -88,7 +229,8 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
   publishes), the loud plugin (0.1 s between steps), forks crash (0.02 s). The stand-ins escapes, orphans, stubborn, deaf
   and forks keep their bounded sleeps (kind F).
 - Kept as they are: runs-well 1.44 s (the restart delay), traceback 1.24 s (50 clicks).
-- MAC NUMBER: step 6d.
+- Mac: 34.5 s on main, of which 6.4 s are tests that are timing tests now. The others took 28.1 s on main and 11.4 s on the
+  branch (shared Mac). None is in the parallel list; the file's total there: not measured.
 
 #### 6e. Browser tools and ports (spec D8)
 
@@ -112,7 +254,9 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
 - Breaking the share's wake-up (no notify on put) fails the reader-waits test.
 - Windows: the two files 38.2 s before, 34 s after (`-n 0`); 10 runs in a row, 50 passed each. The refused-origin cases
   (`[origin]`, `[host]`, 2 s each) are that item's.
-- MAC NUMBER: step 6e.
+- Mac, `test_browser_share.py`: 69.5 s on main, 58.1 s on the branch (shared Mac). `test_browser_check.py`: 16.8 s and 15.8 s
+  for the tests both have. None is in the parallel list; the files' totals there: not measured.
+- The no-share and ignores-port tests take 3.5 s each on the Mac, not the short time expected above.
 
 #### 6f. Programs that keep running until ended (kind F)
 
@@ -131,7 +275,8 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
   a plugin that starts a program outside its group and crashes at once may take that program with it.
 - Named exceptions in the stand-ins' strings: the stop-handler polls (`while not asked: time.sleep`), since a stop handler
   may take no lock; `released()` (a program outliving its group on purpose, bounded at 60 s).
-- MAC NUMBER: step 6f.
+- Mac: 7.0 s on main, 2.0 s on the branch (shared Mac), both for `test_processes.py`; `test_system_help.py` is under 0.1 s.
+  None is in the parallel list; the files' totals there: not measured.
 
 #### 6g. The guard's inner runs (kind E)
 
@@ -142,7 +287,8 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
 - Each check was removed once by hand (per-test still running, per-test refusal, end still running, end refusal): its
   one-process case and its worker case both fail. Restored.
 - `test_conftest.py`: 62 passed, 1 skipped, 15.7 s with `-n 0` on Windows.
-- MAC NUMBER: step 6g.
+- Mac: 8.3 s on main; the same tests take 2.2 s on the branch, and its new ones 5.5 s (shared Mac). None is in the parallel
+  list; the file's total there: not measured.
 
 #### 6h. The rest
 
@@ -165,7 +311,13 @@ cases; the inner run in `test_conftest.py` runs with `-n 0` and `-n 2`, and both
 - Named exceptions: the overlay's own `wait` (spec table), `win_wgc`'s real message loop and its grab padding,
   `wgc_logic`'s Timer (the keeper is the code under test), the two-grabs lock window.
 - **Not done:** 10 runs in a row of each file changed in 6h. Each ran once, and the full suite passed.
-- MAC NUMBER: step 6h.
+- Mac, one process, main and then the branch (shared Mac): `test_win_capture.py` 4.5 and 3.1 s, `test_desktop.py` 1.1 and 0.2 s.
+  `test_collecting.py`, `test_ui_parts_host.py`, `test_host.py`, `test_engine.py`, `test_subscriptions.py`,
+  `test_development.py` and `test_cli_openblas.py` changed by 0.3 s or less.
+- **`test_logs.py` became slower:** 2.9 s on main, 5.4 s on the branch. The cause is
+  `test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_line`, 0.95 s before and 3.45 s now.
+- The other files of this step take 0.4 s or less each on main and were not run alone on the branch. None of the step's tests
+  is in the parallel list; the files' totals there: not measured.
 
 ### Step 7. The check that keeps sleeps out
 
@@ -194,8 +346,26 @@ it passes on `clock.sleep`, a `def sleep`, a cleanup reap and a limit in a name.
   not in D9's table (8.97 s on the Mac), so it was not split; the Mac's criterion 9 run says whether it must be. The longest
   split parts take 10 to 11.6 s on Windows (capital I's windows parts, real covers' parts), which the Mac's
   2-to-3-times-quicker run should bring well under 10 s.
-- `capture_names` (8.2) and the ordering (8.3) are Mac measurements; not done here. MAC NUMBER: step 8 (criterion 9 on
-  the quiet Mac, and the parallel time against step 7).
+- **The split files on the Mac.** Seconds for the whole split test on main, and for its parts on the branch:
+
+  | Test | Main | Parts, in all (shared Mac) | Longest part beside other workers |
+  | --- | ---: | ---: | ---: |
+  | `test_real_covers_never_give_a_wrong_line` | 61.9 | 68.4 | 5.95 |
+  | `test_the_hand_round_a_shortened_name_s_dots_never_gives_a_wrong_line` | 17.8 | 20.6 | 6.61 |
+  | `test_a_count_is_never_read_short_with_the_hand_s_shape_given` | 90.1 | 95.5 | 4.10 |
+  | `test_a_count_is_never_read_short_wherever_the_hand_is_over_its_slot` | 15.2 | 16.6 | under 3.7 |
+  | `test_no_drawn_name_with_an_l_or_an_i_reads_as_another_item` | 19.0 | 26.4 | 4.78 |
+
+- **Splitting costs about 15 s of computing in all.** The parts take 23 s more than the whole tests did. The tests of the same
+  files that were not split took 4% longer in that run, which accounts for about 8 s.
+- **Criterion 9.** In one process, the longest call of these four files that does not read the owner's recordings is 5.9 s
+  (shared Mac). Of the tests not split, the longest on main is `test_shop_capital_i.py`'s, at 9.2 s: under the limit of 10 s,
+  though 10.6 s beside other workers. The whole branch in one process on the quiet Mac: not measured, as only main was run so.
+- The parallel time against step 7: not measured, as no run was made without the splits.
+- **8.2.** `test_every_capture_the_repository_names_is_there_and_sorted` takes 0.37 s on main now (19.5 s in the spec), so
+  nothing is left to change.
+- **8.3.** No ordering was built or timed. By calculation it saves less than the 5 s the plan asks for; see "Where the
+  151 s goes".
 
 ### Step 9. Windows
 
@@ -208,7 +378,56 @@ it passes on `clock.sleep`, a `def sleep`, a cleanup reap and a limit in a name.
 
 ### Step 10. Final measurement
 
-MAC NUMBER: step 10 (3 timed runs of `tools/test.py` on the quiet Mac, and 5 parallel passes each beside a second one).
+- `tools/test.py` with 6 workers: 165.0, 164.2 and 165.5 s. **The median is 165 s, so criterion 2 (120 s or less) is not met.**
+  The parallel pass takes 151 to 152 s of it and the timing pass 12.4 to 12.6 s.
+- The baseline in one process is 827 s, so both passes together are 5.0 times as fast.
+- **Not measured:** 5 parallel passes in a row, each beside a second one. The Mac half of criterion 3 is open. All 8 parallel
+  passes of the day passed, each on its own.
+
+### Where the 151 s goes
+
+6 workers for 151 s are 906 seconds of worker time. Divided by 6, they go to:
+
+| Part | Seconds of the 151 | How it was found |
+| --- | ---: | --- |
+| Starting the workers and collecting the tests | about 2 | Runs with 6 workers and no test selected: 1.7 and 2.3 s |
+| Workers with nothing left at the end | about 5 | Calculated, see below; no log says when a test ran |
+| Tests waiting, not computing | 20 to 28 | One-process runs of 28 files: time less processor time, 169 s in all. The processor time of the 151 s run allows only about 120 s |
+| Tests computing slower beside others | about 12 | 41 tests took 12% longer with 6 workers than in one process on the branch |
+| Computing, at one-process speed | 104 to 112 | The rest |
+
+**How the end was calculated.** A script plays how pytest-xdist 3.9.0 hands out tests, with each test's time. It gives 230,
+189, 158 and 133 s or so for 4, 5, 6 and 7 workers, where 220, 182, 151 and 141 s were measured. The times below are scaled to
+the measured ones. They are estimates, good to a few seconds at best.
+
+**How `worksteal` hands out tests.** Each worker first gets one unbroken run of the list, a sixth each. A worker with fewer
+than two tests left takes the last half of the longest remaining queue. So slow tests put first all go to the first worker,
+which runs them one after another until others take from the end of its queue.
+
+**The largest wait is a web server's stop.** Python's `serve_forever` looks for a request to stop every 0.5 s, so `shutdown()`
+takes up to 0.5 s, and about 130 tests pay it. With that interval at 0.02 s, the same 750 tests took 65 s instead of 147 s.
+
+### What would bring `tools/test.py` under 120 s
+
+None of this is built. Estimated time of both passes after each idea, added to the ones above it:
+
+| Idea | 6 workers | 7 workers | How sure | Cost |
+| --- | ---: | ---: | --- | --- |
+| As it is | 165 | 154 | measured (7: parallel pass only, plus 13 s) | |
+| 1. A shorter look for a stop request in the tests' web servers | 150 | 143 | high | A few lines in `tests/conftest.py`; no product change |
+| 2. Shorten the waits of the 63 other tests that wait over 0.3 s | 140 | 132 | medium | Careful work in several files, as in step 6; many are the share's `WAIT` of 2 s |
+| 3. Slow tests dealt to the front of each worker's share | 139 | 131 | low | A list of slow tests to keep, and an order that depends on the number of workers |
+
+- **4. A shorter timing pass:** perhaps 3 to 5 s. Three tests take 8.3 of its 11.5 s. Fewer repeats make them less reliable.
+- **5. Cheaper sweeps:** the capital I sweep reads the font's file again several times for every name (over a third of its
+  time under Python's profiler); keeping it would save about 1.5 s. `Font.texts` in `leafpeek/engine/glyphs.py` takes most of the time of the shop sweeps; a faster
+  one might save 5 to 10 s, but it is product code, needs an item of its own, and the gain is a guess.
+- **Not worth doing:** the slowest tests simply put first (under 1 s by calculation), splitting
+  `test_no_item_of_a_recording_is_learned_wrongly` (no gain by calculation: it starts early enough, and its parts would each
+  need the state the ones before it reach), and cheaper collecting (about 1 s at most).
+- **Conclusion.** With 6 workers, ideas 1 to 5 together come to about 122 to 130 s, or 132 to 135 s without a faster
+  `Font.texts`, so nothing found here is expected to reach 120 s. With 7 workers all five come to about 115 to 123 s. D1's rule
+  gives 6, so 7 would need the rule changed.
 
 ### Documentation Sync
 
@@ -365,6 +584,13 @@ Run on the Mac while another full run was going, so nothing was timed and the fu
 
 - The eight test files that changed or test what changed (`test_tools_test`, `test_no_fixed_sleeps`, `test_conftest`,
   `test_collecting`, `test_engine`, `test_host`, `test_browser_share`, `test_waiting`), with `-n 0`: 533 passed, 3 skipped.
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
+
+## Checks after the Mac's numbers (2026-12-18)
+
+Only `CHOSEN`, its tests, CONTRIBUTING.md and this round changed. The Mac was shared, so the full suite was **not** run again.
+
+- `test_conftest.py`, `test_tools_test.py`, `test_no_fixed_sleeps.py` and `test_waiting.py`, with `-n 0`: 188 passed, 2 skipped.
 - `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
 
 ## What the plan or spec got wrong
