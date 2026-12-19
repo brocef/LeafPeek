@@ -1,4 +1,9 @@
-"""Pictures as Chrome's screen sharing on a Mac sends them, made from exact ones, for tests.
+"""Pictures as Chrome's screen sharing sends them, made from exact ones, for tests: from a Mac, or with `system="windows"` from Windows.
+
+Chrome on Windows (`windows_like`), measured on 117,000 unchanging pixels of the owner's pictures of 2026-12-19 (work item
+2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size): BT.601 in the whole numbers of the libyuv library, the
+two colour values cut down and not rounded, and a block's colour the average of its four pixels. 99.2% of the pixels are within 1 of
+Chrome's. Only lined-up pictures were seen from Windows. The rest of this text is about the Mac.
 
 Chrome sends brightness for every pixel, in 219 steps, and one colour for each 2 x 2 block: that of the block's left column, its two
 rows averaged (NV12, BT.709's limited range). Each pixel then gets a colour blended between the blocks around it. Compared with the
@@ -28,6 +33,7 @@ from leafpeek.extend import Extension, Reading
 
 TO_YUV = np.array([[0.2126, 0.7152, 0.0722], [-0.1146, -0.3854, 0.5], [0.5, -0.4542, -0.0458]])  # BT.709, from red-green-blue
 FROM_YUV = np.linalg.inv(TO_YUV)
+FROM_YUV_601 = np.linalg.inv(np.array([[0.299, 0.587, 0.114], [-0.299 / 1.772, -0.587 / 1.772, 0.5], [0.5, -0.587 / 1.402, -0.114 / 1.402]]))
 STARTS = [(0, 0), (1, 0), (0, 1), (1, 1)]
 LINED_UP = STARTS[0]
 starts = pytest.mark.parametrize("start", STARTS, ids=["lined-up", "row-off", "column-off", "both-off"])
@@ -52,6 +58,27 @@ def chrome_like(bgr: np.ndarray, down: int = 0, across: int = 0, noise: float = 
     return np.ascontiguousarray(np.clip(np.round((np.stack(planes, -1) @ FROM_YUV.T) * 255), 0, 255).astype(np.uint8)[..., ::-1])
 
 
+def windows_like(bgr: np.ndarray, down: int = 0, across: int = 0, noise: float = 0.0, seed: int = 0) -> np.ndarray:
+    """The picture Chrome on Windows would send; the arguments are those of `chrome_like`."""
+    blue, green, red = (bgr[..., n].astype(np.int32) for n in range(3))
+    height, width = blue.shape
+    light = ((66 * red + 129 * green + 25 * blue + 0x1080) >> 8).astype(np.float64)
+    if noise:
+        light = np.clip(np.round(light + np.random.default_rng(seed).uniform(-noise, noise, light.shape)), 16, 235)
+    padded = [np.pad(c, ((down, (down + height) % 2), (across, (across + width) % 2)), mode="edge") for c in (blue, green, red)]
+    blue, green, red = ((p[::2, ::2] + p[1::2, ::2] + p[::2, 1::2] + p[1::2, 1::2] + 2) >> 2 for p in padded)
+    planes = [(light - 16) / 219]
+    for blocks in ((112 * blue - 74 * green - 38 * red + 0x8000) >> 8, (112 * red - 94 * green - 18 * blue + 0x8000) >> 8):
+        rows, columns = blocks.shape
+        spread = cv2.resize(blocks.astype(np.float64), (2 * columns, 2 * rows), interpolation=cv2.INTER_LINEAR)
+        planes.append((spread[down:down + height, across:across + width] - 128) / 224)
+    return np.ascontiguousarray(np.clip(np.round((np.stack(planes, -1) @ FROM_YUV_601.T) * 255), 0, 255).astype(np.uint8)[..., ::-1])
+
+
+SENDERS = {"mac": chrome_like, "windows": windows_like}
+systems = pytest.mark.parametrize("system", SENDERS)
+
+
 def halved(bgr: np.ndarray) -> np.ndarray:
     """A doubled picture as the core reads it: each 2 x 2 block averaged."""
     return cv2.resize(bgr, (bgr.shape[1] // 2, bgr.shape[0] // 2), interpolation=cv2.INTER_AREA)
@@ -62,10 +89,10 @@ def moved(doubled: np.ndarray, down: int, across: int) -> np.ndarray:
     return np.pad(doubled, ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
 
 
-def through_browser(pixels: np.ndarray, down: int = 0, across: int = 0, seed: int = 0, noise: float = 2.0) -> np.ndarray:
+def through_browser(pixels: np.ndarray, down: int = 0, across: int = 0, seed: int = 0, noise: float = 2.0, system: str = "mac") -> np.ndarray:
     """The game's pixels as Chrome sends a doubled interface that begins `down` rows and `across` columns from the corner of its
     picture, halved again from there as the core does. With noise, as a margin."""
-    sent = chrome_like(moved(pixels.repeat(2, 0).repeat(2, 1), down, across), noise=noise, seed=seed)
+    sent = SENDERS[system](moved(pixels.repeat(2, 0).repeat(2, 1), down, across), noise=noise, seed=seed)
     return halved(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]])
 
 
