@@ -1,5 +1,5 @@
 {
- "about": "The 19 Windows equipment descriptions of the bold12 item's survey (2026-12-15), each cut from a frame of LeafPeek's own lossless captures, at the interface's size (x, y and the frame's size in its pixels), keeping only the descriptions reader's exact colours (DOT, WHITE, ORANGE, CREAM, CAN, CANNOT, NOT_NEEDED, NOT_MET, MORE, LESS) and black elsewhere, since the box is see-through. No crop has a line naming who made or first owned the item, nor any player's name: `painted` is empty for each. Paste a crop at x, y into a black frame of that size and read it with the descriptions extension and the windows font set. `expected` was read by eye from the crop; a stat's `added` is what the line shows in brackets. 20.png to 25.png (2026-12-19) are cut the same way from exact captures of player shops, whose frames stay in the data folder.",
+ "about": "The 19 Windows equipment descriptions of the bold12 item's survey (2026-12-15), each cut from a frame of LeafPeek's own lossless captures, at the interface's size (x, y and the frame's size in its pixels), keeping only the descriptions reader's exact colours (DOT, WHITE, ORANGE, CREAM, CAN, CANNOT, NOT_NEEDED, NOT_MET, MORE, LESS) and black elsewhere, since the box is see-through. No crop has a line naming who made or first owned the item, nor any player's name: `painted` is empty for each. Paste a crop at x, y into a black frame of that size and read it with the descriptions extension and the windows font set. `expected` was read by eye from the crop; a stat's `added` is what the line shows in brackets. 20.png to 28.png (2026-12-19) are cut the same way from exact captures of player shops, whose frames stay in the data folder.",
  "crops": [
   {
    "file": "01.png",
@@ -1020,6 +1020,125 @@
      ]
     ],
     "enhancements": 5
+   }
+  },
+  {
+   "file": "26.png",
+   "source": "player-shops-20261219/20261219-123344-000476-own.png",
+   "x": 567,
+   "y": 378,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Green Sonata",
+   "painted": [],
+   "expected": {
+    "type": "Hat",
+    "attack_speed": null,
+    "requirements": [
+     50,
+     0,
+     40,
+     0,
+     90,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "DEX",
+      5,
+      0
+     ],
+     [
+      "Weapon Def.",
+      42,
+      3
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "27.png",
+   "source": "player-shops-20261219/20261219-123640-000826-own.png",
+   "x": 545,
+   "y": 350,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Ivory Shouldermail (F)",
+   "painted": [],
+   "expected": {
+    "type": "Top",
+    "attack_speed": null,
+    "requirements": [
+     50,
+     90,
+     40,
+     0,
+     0,
+     0
+    ],
+    "jobs": [
+     "warrior"
+    ],
+    "stats": [
+     [
+      "DEX",
+      5,
+      0
+     ],
+     [
+      "Weapon Def.",
+      74,
+      -1
+     ]
+    ],
+    "enhancements": 7
+   }
+  },
+  {
+   "file": "28.png",
+   "source": "player-shops-20261219/20261219-123806-000999-own.png",
+   "x": 549,
+   "y": 495,
+   "frame_width": 1280,
+   "frame_height": 720,
+   "shows": "Blue China Pants (M)",
+   "painted": [],
+   "expected": {
+    "type": "Bottom",
+    "attack_speed": null,
+    "requirements": [
+     50,
+     0,
+     40,
+     0,
+     90,
+     0
+    ],
+    "jobs": [
+     "thief"
+    ],
+    "stats": [
+     [
+      "LUK",
+      4,
+      1
+     ],
+     [
+      "MaxMP",
+      20,
+      0
+     ],
+     [
+      "Weapon Def.",
+      40,
+      -1
+     ]
+    ],
+    "enhancements": 7
    }
   }
  ]

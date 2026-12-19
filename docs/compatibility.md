@@ -138,7 +138,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
 | Player shops | Supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
-| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 16 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops and spears). Not yet: outfits, shields, shoes, most weapons, a piece with "(+N)" after its name, and one with a 9 in its requirements. | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
+| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes, most weapons, and a piece with "(+N)" after its name. | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
 
