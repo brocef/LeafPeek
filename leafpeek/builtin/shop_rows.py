@@ -2,7 +2,7 @@
 same layout.
 
 An unknown colour in a row's text is not enough to say so: the row itself may look in a way LeafPeek does not know, as the stock's
-selected row does, whose text is white (auto-session-20261204-105026 frame 640). What is certain is a change outside the row. The rows
+selected row did until its white text was read (auto-session-20261204-105026 frame 640). What is certain is a change outside the row. The rows
 are kept apart by a gap of one colour, which stays the same round a plain, a selected and a sold row (every picture of the owner's
 recordings, 2026-12-19: work item 2026-12-18-debugger-a-shop-row-says-whether-it-is-unreadable-or-covered-as-the-inventory-s-slots-will).
 """

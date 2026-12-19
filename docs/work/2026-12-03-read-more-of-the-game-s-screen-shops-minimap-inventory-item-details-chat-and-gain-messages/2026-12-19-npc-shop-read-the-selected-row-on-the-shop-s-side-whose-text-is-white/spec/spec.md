@@ -8,7 +8,7 @@
 ## Problem
 
 The row the player clicks in the left list of an NPC shop turns orange and its text white. The reader takes only dark pixels as text
-(`leafpeek/builtin/shop.py:108`, `_ink`), so white ones count as a cover (`_uncovered`, line 125) and the row is None.
+(`leafpeek/builtin/shop.py:111`, `_ink`), so white ones count as a cover (`_uncovered`, line 125) and the row is None.
 
 ### Measured on 2026-12-19
 
@@ -72,8 +72,8 @@ measured: the measured limits are for dark text. Such a row stays unread, and `c
    any shop window changes.
 2. On made pictures: a selected row with white text is read in the shop's list, with its name, price and ID, and with a count.
 3. White text on the plain background, white text on the player's side, and a row with one white and one dark line stay None.
-4. A white row under the hand (every form) or under a box of white, of the selected colour's edge or of another colour, at any place, gives None or the
-   right name and price, never another.
+4. A white row under the hand (every form), or with a box of white or of another window's colour over it or reaching into it, at any place, gives None
+   or the right name and price, never another.
 5. From a browser, a selected row with white text stays None.
 6. Reading a picture takes no measurably longer.
 

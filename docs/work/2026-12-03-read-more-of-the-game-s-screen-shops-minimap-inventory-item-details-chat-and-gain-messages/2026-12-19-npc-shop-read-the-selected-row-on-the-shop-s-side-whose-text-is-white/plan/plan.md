@@ -6,7 +6,7 @@ Decisions and criteria are those of `spec/spec.md`.
 
 - `tests/test_shop_selected_row.py` (new): made pictures of a selected row with white text; the rows that must stay unread; the hand and
   boxes at every place over the row; a browser's copy; the recorded row, where the owner's data is present.
-- `tests/fixtures/shop-selected/`: the recorded row alone, cut from frame 640, and the shop's coin that places the window (no other part of the frame).
+- `tests/fixtures/shop-selected/lemon.png`: the recorded row alone, cut from frame 640. The test puts it into a made window.
 - `tests/test_shop_row_covered.py`: the selected row with white text is no longer the example of an unreadable row. A white text that the font
   cannot read takes its place, on both sides of the shop. Frame 640 leaves the list of recorded unread rows.
 

@@ -1,6 +1,6 @@
 """An open NPC shop: the visible rows, the chosen tabs and the player's mesos (found on `sweatbottom-shop`).
 
-The player can move the window, so it is found by its coin. Its text is dark and not smoothed, on one colour, so any other colour in a row means that the mouse, a description or a
+The player can move the window, so it is found by its coin. Its text is dark (white in the row selected in the stock) and not smoothed, on one colour, so any other colour in a row means that the mouse, a description or a
 dialog covers it, and the row is not read. The exception is the game's own button for recharging throwing stars (found on `auto-session-20261204-105026`).
 """
 
@@ -30,6 +30,7 @@ STOCK, OWN = 46, 276  # where names begin
 ROWS, PITCH, FIRST, WIDTH = 6, 40, 131, 157  # the width to the end of the row's colour
 PICTURE = {STOCK: (4, 126), OWN: (234, 126)}  # the first row's slot
 INK = 51
+WHITE = (255, 255, 255)  # the text of the row selected in the stock; in the player's list, a selected row's text is dark
 M_GAP = 5  # the fewest empty columns between a price and the M of "Mesos"; digits are closer together
 PLAIN, SELECTED = (227, 217, 205), ((41, 153, 231), (63, 171, 245), (51, 140, 214))  # behind the text, as blue, green, red
 BUTTON = 127  # where the black edge of the button "Rech." is in a row; its shadow is 1 pixel before it
@@ -135,11 +136,20 @@ def _line(area: np.ndarray) -> str | None:
     return _text(ink.tobytes(), ink.shape[1]) if ink.any() else ""
 
 
-def _name_line(area: np.ndarray, among: frozenset[str] | None) -> str | None:
-    """A row's name, as `_line`, with its capital I's decided by the table of items: each l is tried both ways
+def _white_line(area: np.ndarray) -> str | None:
+    """The same for white text, which counts only on a selected row's colours. `area` has one more row of pixels above the text and
+    one below it: they hold no text, so white in them is something white that reaches into the line (it could make an i an l)."""
+    ink = (area == WHITE).all(axis=-1)
+    if ink[[0, -1]].any() or ink[:, -2:].any() or not _free(area, ink, *SELECTED):
+        return None
+    return _text(ink[1:-1].tobytes(), ink.shape[1]) if ink.any() else ""
+
+
+def _name_line(area: np.ndarray, among: frozenset[str] | None, white: bool = False) -> str | None:
+    """A row's name, as `_line` (or `_white_line`), with its capital I's decided by the table of items: each l is tried both ways
     (`gain_messages.item_name`) in the one category of `among` (the chosen tab's on the player's side; any, when None). None when
     the table has several of the readings; a name it has in none is kept with the word-start rule's guess."""
-    text = _line(area)
+    text = _white_line(area) if white else _line(area)
     return item_name(text, next(iter(among)) if among is not None and len(among) == 1 else None) if text else text
 
 
@@ -197,10 +207,14 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
         top = FIRST + row * PITCH
         line, below = window[top:top + 11, x:x + WIDTH], window[top + 18:top + 29, x + 15:x + WIDTH]
         recharge = _rechargeable(line)
-        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among)
+        # A line of dark text has no white pixel, so no other row is read differently. A browser's white was never measured.
+        white = x == STOCK and not from_browser() and bool((line == WHITE).all(axis=-1).any())
+        if white:
+            line, below = window[top - 1:top + 12, x:x + WIDTH], window[top + 17:top + 30, x + 15:x + WIDTH]
+        name = _name_line(line[:, :BUTTON - 1] if recharge else line, among, white)
         if name == "":
             break
-        price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _line(below)) or "")
+        price = re.fullmatch(r"(\d{1,3}(?:,\d{3})*)" + ("" if recharge else " Mesos"), (_price_before_recharge(below) if recharge else _white_line(below) if white else _line(below)) or "")
         if not name or not price:
             found.append(None)
             continue
@@ -212,7 +226,6 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
     return tuple(found)
 
 
-WHITE = (255, 255, 255)  # the text of the stock's selected row, which is not read
 NEAR_INK = 16  # in a browser's pictures, the text's dark pixels are at most 8 from its colour (67,523 of them); a dark box's are not near it
 COIN_PLACE = (slice(15, 28), slice(0, 13))  # a row's small coin, from the top and left of its name: no text, and not the row's one colour
 

@@ -160,10 +160,10 @@ def test_a_text_the_font_cannot_read_in_plain_view_is_not_covered(browser):
 
 
 @both
-def test_a_selected_row_with_white_text_is_not_covered(browser):
-    """As the game writes the stock's selected row (auto-session-20261204-105026), which the reader does not read. No browser's
-    picture of one was recorded, so there it is only not said to be covered."""
-    assert second(npc("Leaf", "Apple", behind=shop.SELECTED[0], ink=WHITE), browser) is (None if browser else False)
+def test_a_white_text_the_font_cannot_read_in_plain_view_is_not_covered(browser):
+    """In the stock's selected row, whose text the game writes in white. No browser's picture of one was recorded, so there it is only not
+    said to be covered."""
+    assert second(unreadable(npc("Leaf", "Apple", behind=shop.SELECTED[0], ink=WHITE), ink=WHITE), browser) is (None if browser else False)
 
 
 @both
@@ -233,8 +233,8 @@ def test_a_count_under_the_hand_is_covered():
 
 # The owner's recordings, each row looked at by eye: (recording, frame, side, row counted from 0): what is said of it
 
-SEEN = {("auto-session-20261204-105026", 640, "stock", 2): False,  # selected, with white text
-        ("auto-session-20261204-105026", 36, "own", 1): True,  # a dialog
+SEEN = {("auto-session-20261204-105026", 36, "own", 1): True,  # a dialog
+        ("auto-session-20261204-105026", 650, "stock", 2): True,  # selected, with white text, under the hand
         ("auto-session-20261204-105026", 76, "own", 4): True,  # two descriptions
         ("auto-session-20261204-105026", 144, "stock", 5): True,  # the red arrows of the scroll bar's pointer
         ("auto-session-20261204-105026", 302, "own", 5): True,  # the hand
