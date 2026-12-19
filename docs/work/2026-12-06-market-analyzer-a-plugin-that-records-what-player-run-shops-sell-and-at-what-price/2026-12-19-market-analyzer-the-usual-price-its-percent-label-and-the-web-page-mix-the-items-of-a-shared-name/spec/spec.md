@@ -1,11 +1,15 @@
-# Spec: no percent label for a name that can be several different items, and the web page says so
+# Spec: no percent label for a name the tables show to be different items, and the web page says so
 
-**Waiting for the orchestrator's decision** on the rule (Design, "The choices"). No code is changed yet.
+**Decision (2026-12-19, by the orchestrator): rule b for the label, and the sentence on the web page for all 105 names.**
+
+- **The label** is left out only when the tables show that the IDs of a name are different items: 12 names today. The 10 scrolls and
+  the 33 not known keep theirs.
+- **The web page** says, for every shared name that is not shown to be one item, that its prices can be of different items.
 
 ## Capability changes
 
-- `plugins/market-analyzer`: a shop row gets no percent label when its name can be several different items, and the web page says
-  that such a name's prices can be of different items.
+- `plugins/market-analyzer`: a shop row gets no percent label when the tables show that its name belongs to different items, and the
+  web page says when a name's prices can be of different items.
 
 No taxonomy term changes.
 
@@ -77,8 +81,8 @@ that the ID after the name is missing (`web/index.html:108`).
 
 ## Goals
 
-- No percent label rests on another item's prices.
-- A name whose IDs are shown to be one item keeps its label.
+- No percent label where the tables show that its price can be another item's.
+- Every other name keeps its label.
 - The web page says when its prices can be of different items.
 
 ## Non-goals
@@ -94,36 +98,40 @@ that the ID after the name is missing (`web/index.html:108`).
 
 | | Label kept | Label lost | What can still be wrong |
 |---|---|---|---|
-| **a. only where a table shows one item** (proposed) | the 10 scrolls | 45 names: 12 different, 33 not known | nothing the tables can show |
-| b. unless a table shows different items | the 10 scrolls and the 33 not known | the 12 different | a wrong percent for any of the 33 that is really two items |
+| a. only where a table shows one item | the 10 scrolls | 45 names: 12 different, 33 not known | nothing the tables can show |
+| **b. unless a table shows different items** (chosen) | the 10 scrolls and the 33 not known | the 12 different | a percent for any of the 33 that is really two items |
 | c. as a, with a list kept by hand of names the owner confirms | the 10 and those on the list | the rest | a mistake in the list |
 
-**Which error is worse.** A wrong label looks as certain as a right one, and the player can pay by it. A missing label looks like
-any item not yet seen in 3 shops. The item this one comes from was decided the same way: a wrong price shown as certain is worse
-than none.
+**For a (proposed first, not taken).** A wrong label looks as certain as a right one, and the player can pay by it. A missing label
+looks like any item not yet seen in 3 shops.
 
-**What a costs.** Red Potion, Blue Potion and Elixir lose a label that is right if their IDs are one potion. No label was lost in the
-recordings, since none of the 55 reached one.
+**For b (the decision).**
 
-**How they could get it back.** `leafpeek tables update` already reads OSMS's items.json, whose records have a price and stats for
-every item (`tests/osms/items.json` shows the form). It could keep whether the IDs of a name agree in them. That needs a fetch from
-the network, and nobody has looked at whether those fields tell the IDs apart, so it is a separate item, which would also
-widen this rule.
+- Red Potion, Blue Potion and Elixir are among the most traded names, and nothing shows that their IDs differ for a player.
+- The 33 have one name, one category and one sub-category, so a buyer sees the same thing in every shop.
+- Taking their label away is a loss that players notice today, against a fault that nobody has seen. For Leaf the tables do show two
+  items, and there the label is wrong by a factor of thousands.
+- The rule for the cost to make is no contradiction: there the tables show that the items differ, in sex, type or category.
 
-### The rule (a)
+### The rule (b)
 
-A name is **mixed** when several IDs have it (`items.several`) and they are not all equipment scrolls with the same effect.
+What the tables show of a name that several IDs have (`items.several`) is one of three things:
 
-- One new function in `leafpeek/tables/equipment.py`, which holds the scrolls. It is decided from the tables, with no list of names.
-- `Analyzer._label` gives no label for a mixed name. This also settles Hero's Gladius and the four Cash Shop names: a row without a
-  category always has a name in two categories, so it is always mixed.
+| Answer | When |
+|---|---|
+| one item | every ID is an equipment scroll, all with the same kind, success rate, destroy rate and effect |
+| different items | the IDs are in two categories or two sub-categories, or are scrolls that differ, or only some of them are equipment scrolls |
+| not known | everything else |
+
+- One new function in `leafpeek/tables/equipment.py`, which holds the scrolls, gives the answer. It is decided from the tables, with no
+  list of names. The item table's records gain every ID's sub-category, since they keep only the first one's today.
+- `Analyzer._label` gives no label for a name shown to be different items. This also settles Hero's Gladius and the four Cash Shop
+  names: a row gets no category only when its name is in two.
 - The panel's count of good and bad deals leaves such rows out, as it does every row without a label. It gives no reason.
-- `prices.item` says whether the name is mixed. The page then shows one sentence under "Usual price: ..." (`web/index.html:114`):
-  **"Several of the game's items have this name, and a shop's list does not say which one is sold, so these prices can be of
-  different items."**
-- The sentence shows for 105 names: these 45 and the 60 of equipment. The history, the numbers and "vs usual" stay.
-
-Estimated size: about 15 lines of code in 4 files (`equipment.py`, `main.py`, `prices.py`, `web/index.html`), and tests.
+- `prices.item` says whether the name is shared and not shown to be one item. The page then shows one sentence under "Usual price: ..."
+  (`web/index.html:114`): **"Several of the game's items have this name, and a shop's list does not say which one is sold, so these
+  prices can be of different items."**
+- The sentence shows for 105 names: the 12, the 33 and the 60 of equipment. The history, the numbers and "vs usual" stay.
 
 ### Documents
 
@@ -135,25 +143,25 @@ changes.
 
 With listings of the name at one price in 3 other shops, and a row for sale:
 
-1. Each of the 45 names gets no label. The test takes the names from the tables, and checks that Red Potion, Snowman, Leaf and
-   Hero's Gladius are among them.
-2. Each of the 10 scroll names still gets its label, and so does Opal, whose name no other item has.
+1. Each of the 12 names gets no label. The test takes the names from the tables, and checks that there are 12 and that Snowman, Leaf
+   and Hero's Gladius are among them.
+2. Each of the 10 scroll names and of the 33 not known still gets its label, Red Potion, Blue Potion and Elixir among them. So does
+   Opal, whose name no other item has.
 3. A drawn Hero's Gladius row, read by the reader, has no category and gets no label. Today it gets one.
 4. An item listed twice in the table with one ID keeps its label.
-5. A scroll name that an item which is not a scroll also has gets no label.
-6. The panel counts no good or bad deal for a row of a mixed name.
-7. The page's data says that Red Potion and Blue Moon are mixed, and that Opal and Gloves Attack Scroll: Lesser are not. Its usual
-   price, history and listings are the same as before for all four.
+5. A scroll name gets no label when its IDs differ in effect, or when an item that is not an equipment scroll also has it.
+6. The panel counts no good or bad deal for a row of one of the 12 names, and still counts one for Red Potion.
+7. The page's data says of Leaf, Red Potion and Blue Moon that their prices can be of different items, and not of Opal and Gloves
+   Attack Scroll: Lesser. It says so for 105 names in all. The usual price, history and listings are the same as before for all five.
 8. The page shows the sentence for Red Potion and not for Opal.
 9. The design and the capability record say the rule.
 
-One existing test expects a label on a Red Potion row and needs another item: `test_the_other_rows_labels_are_unchanged`
-(`tests/test_market_scroll_overlay.py`).
-
 ## Risks
 
-- **A right label is withheld** for any of the 33 that is one item. Accepted under a, for the reason above.
-- **A player may wonder why Red Potion has no label.** The web page says why; the overlay does not.
-- **"vs usual" on the page can still be far off for a mixed name.** The sentence stands above it. Leaving the column empty for
-  these names would be one more line, if wanted.
+- **A label for one of the 33 can be wrong** if its IDs turn out to differ. Accepted, for the reason above. The tables' source could
+  settle it: `leafpeek tables update` already reads OSMS's items.json, whose records have a price and stats for every item
+  (`tests/osms/items.json` shows the form). Nobody has looked at whether those fields tell the IDs apart. It needs a fetch from the
+  network, so it is a separate item, whose text is in the implement round.
+- **A player may wonder why Leaf has no label.** The web page says why; the overlay does not.
+- **"vs usual" on the page can still be far off for a name of different items.** The sentence stands above it.
 - **A new table version can add shared names.** The rule follows the tables.
