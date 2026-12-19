@@ -9,7 +9,8 @@ Built on one branch, `card-memory`, with 2026-12-18-overlay-layout-a-card-with-n
    Guards, passing before and after: missing for 0.1 s and 2.9 s keeps its height (criteria 1 and 4).
 2. **Code** (`leafpeek/host/overlay_layout.py`):
    - `Held.forget_card`;
-   - `Layout._last_placed` and `_dragged`, and `_forget_card` (width, heights, column, fold for room);
+   - `Layout._last_placed` and `_dragged` (`_last_seen` since implement round 2), and `_forget_card` (width, heights, column,
+     fold for room);
    - at the start of `place`, forget each card last placed 3 s ago or more, and each whose drag began or ended.
    Done when the layout's and the overlay's tests pass.
 3. **The sweep**, shared with the other item: its generator D has cards missing for 0.1 to 6 s and dragged now and then

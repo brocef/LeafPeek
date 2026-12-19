@@ -2211,3 +2211,23 @@ def test_a_card_dragged_and_given_back_takes_its_first_column_with_room_at_once(
     room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 200, dragged=(700, 300))], None, 0.1)
     back = room.place(PICTURE, [_band(713)], sizes, (60, 26), None, None, None, [_box("a", 200)], None, 0.2).cards["a"]
     assert back.rect.x == 8, back
+
+
+def _sizes_after(pictures):
+    """The width and height of card "a" at the last of `pictures`: (cards, time) pairs."""
+    room = Layout()
+    for cards, now in pictures:
+        placed = room.place(PICTURE, [_band(713)], Sizes(1, 1), (60, 26), None, None, None, cards, None, now).cards
+    return placed["a"].rect.width, placed["a"].rect.height
+
+
+def test_a_dragged_card_missing_for_three_seconds_comes_back_as_a_new_card():
+    gone = [([], step / 10) for step in range(1, 30)]
+    dragged = _box("a", 400, width=300, dragged=(700, 300))
+    assert _sizes_after([([dragged], 0.0), *gone, ([_box("a", 250, width=200)], 3.0)]) == (200, 250)
+    assert _sizes_after([([dragged], 0.0), *gone, ([_box("a", 250, width=200, dragged=(700, 300))], 3.0)]) == (200, 250)
+
+
+def test_a_card_whose_drag_ended_while_it_was_missing_comes_back_as_a_new_card():
+    pictures = [([_box("a", 100)], 0.0), ([_box("a", 400, dragged=(700, 300))], 0.1), ([], 0.2), ([_box("a", 250)], 0.3)]
+    assert _sizes_after(pictures)[1] == 250

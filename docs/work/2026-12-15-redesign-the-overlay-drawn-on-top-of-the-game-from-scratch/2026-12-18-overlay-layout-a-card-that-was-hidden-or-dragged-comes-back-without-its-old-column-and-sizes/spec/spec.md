@@ -38,11 +38,16 @@ held in an old column, or folded for room it no longer lacks.
 
 ## Design
 
-- `Layout` keeps `_last_placed`, by name: the time the layout last placed the card itself (not dragged). At each `place`, a
-  card in it that is not placed at this picture and was last placed 3 s ago or more is forgotten: its width, every height
-  held under its name, its column, its fold for room, and its entry.
-- A card dragged at this picture whose entry is in `_last_placed`, or that was dragged at the last picture and is placed by the
-  layout now, is forgotten too, at once. A second set, `_dragged`, holds the cards dragged at the last picture.
+- `Layout` keeps `_last_seen`, by name: the time of the card's last picture, placed or dragged, and whether it was dragged
+  there. At each `place`, a card whose last picture was 3 s ago or more is forgotten: its width, every height held under its
+  name, its column, its fold for room, and its entry. So is a card dragged now that was placed by the layout at its last
+  picture, or the other way round, even when it was missing between the two.
+- Times are the pictures'. A card on the picture now whose last picture was 3 s ago, because pictures stopped, is forgotten
+  too, as a card missing for that time would be.
+
+Amended in implement round 2, after the independent review: the first design kept the time of the last placing only, and the
+cards dragged at the last picture only. A dragged card that went missing was then never forgotten, and a drag that ended
+while the card was missing went unnoticed.
 - `Held.forget_card(name)` drops every key that is the name or a tuple starting with it.
 
 ## Acceptance criteria
