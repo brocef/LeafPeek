@@ -18,7 +18,7 @@ Branch `browser-descriptions`, worktree `.claude/worktrees/browser-descriptions`
 - The related test files and those that read the documents: 1561 passed, 36 skipped. The full suite was not run here.
 - `check-rules leafpeek/`: no forbidden names. `tcw validate`: 0 errors.
 - Before the code, 55 of the first 64 tests failed. The other 9 expect that nothing is read.
-- **Each rule broken once:** 71 changes, and each made a test fail. At first seven did not; tests were added or sharpened for them.
+- **Each rule broken once:** 71 changes, and each made a test fail. At first eight did not; tests were added or sharpened for them.
 
 ## Measurements with the built reader
 
@@ -41,8 +41,8 @@ Branch `browser-descriptions`, worktree `.claude/worktrees/browser-descriptions`
 
 ## Known limits
 
-- **`at_edge` under a hand.** With a hand over the box, a box at the edge was in a few made pictures given as free: 17 of about 2,170 from a browser,
-  and 4 of about 540 in own capture, so the rule had this before. In all of them the numbers were unread, so no verdict could follow.
+- **`at_edge` under a hand.** With a hand over the box, a box at the edge was in a few made pictures given as free: 17 of 2,145 from a browser,
+  and 4 of 538 in own capture, so the rule had this before. In all of them the numbers were unread, so no verdict could follow.
 - Names with a "(+N)" are unread with the Windows letters. For 88 real pieces `equipment_numbers` gives the numbers and `descriptions` nothing.
 - No real picture from Chrome on a Mac, or off the browser's blocks, has been seen.
 
