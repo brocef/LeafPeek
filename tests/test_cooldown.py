@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import fakes
 import numpy as np
 import pytest
+from kept_pictures import kept
+from test_inventory import write_count
 
-from leafpeek.builtin import inventory, slots
+from leafpeek.builtin import inventory, pointer, slots
 from leafpeek.tables import items
 
 KEPT = list(zip(*items._kept()))
@@ -63,3 +66,18 @@ def test_a_count_whose_next_digit_the_pointer_partly_covers_is_not_shortened_und
     second = slots._digits()["0"][0].shape[1]  # where the second digit begins, near enough
     two_digits[24:27, 1 + second + 2:1 + second + 4] = slots.HAND[0]  # 6 pixels of the pointer's hand
     assert inventory._slot(two_digits, "use").count is None
+
+
+# Places of the hand, its top left there from the slot's, where it hides the second digit of a count under the band and shows only its white
+# or its outline in that digit's place. Found by trying every place (work item 2026-12-19-inventory-a-count-under-a-cooldown-s-band-...).
+@pytest.mark.parametrize("text, top, form, y, x", [("96", 12, "closed-thumb-out", 12, 11), ("96", 12, "closed-thumb-out", 21, 5), ("96", 12, "open", 23, 9),
+                                                   ("554", 9, "pointing", 22, 11), ("554", 9, "leaning-mouse-red", 21, 14)])
+def test_a_count_whose_next_digit_the_hand_covers_is_not_read_short_under_the_band(text, top, form, y, x):
+    """Through the search for the hand, as the reader finds it: 96 was read as 9, and 554 as 5."""
+    art = kept("Red Potion")
+    write_count(art, text)
+    clean = np.full((96, 96, 3), slots.FRAME, np.uint8)
+    clean[32:64, 32:64] = banded(art, top)
+    for pixels, count in ((clean, int(text)), (fakes.pasted(clean, *fakes.hand(form), 32 + y, 32 + x), None)):
+        over = pointer.hand_over(pixels)
+        assert slots.count(pixels[32:64, 32:64], cooldown=True, hand=None if over is None else over[32:64, 32:64]) == count
