@@ -305,24 +305,29 @@ def test_the_settings_file_is_made_with_them_all_on(tmp_path, monkeypatch):
     assert list(on_disk) == ["started", "shown", *SETTINGS] and all(value is True for value in on_disk.values())
 
 
+STATUS_BAR = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+
+
 @pytest.fixture
 def host(tmp_path, monkeypatch):
-    """A host that is reading the status bar, with the Debugger drawing its EXP."""
+    """A host that is reading the status bar, with the Debugger drawing its EXP. The first picture comes only once the Debugger gets
+    events: those of the first picture (the window found, the stint started) are all its panel holds here, and an event that comes
+    before a plugin is told of events never reaches it."""
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
-    frames = PushInput()
-    host = leafpeek.Host(frames, tmp_path)
-    png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
-
-    def exp_drawn():
-        frames.submit(png)
-        return "244913 75.53%" in _host_texts(host)
-
+    host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
     try:
-        until(exp_drawn)
+        until(lambda: host._by_name["debugger"]._events is not None)
+        until(lambda: _exp_drawn(host))
         yield host
     finally:
         host.stop()
+
+
+def _exp_drawn(host):
+    """Whether the Debugger draws the EXP, after sending the picture again: 3 seconds without a picture count as the game lost."""
+    host.engine._frames.submit(STATUS_BAR)
+    return "244913 75.53%" in _host_texts(host)
 
 
 def _debugger(host):
@@ -365,6 +370,7 @@ def _with_handles(view):
 
 def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
     """Criterion 9: no shapes and an empty panel, so the overlay draws no panel or handle for it; it still gets states."""
+    until(lambda: has_handle(host.view(), "debugger"))  # its panel may come a drawing later than the EXP the fixture waits for
     pid, before = _pid(host), _with_handles(host.view())
     assert "debugger" in before
     for name in SETTINGS:
@@ -376,7 +382,7 @@ def test_with_everything_off_the_debugger_draws_nothing_and_keeps_running(host):
     assert _debugger(host)["on"] and "debugger" not in after and before - {"debugger"} <= after
     assert not [s for s in Display(view["plugins"]).now() if getattr(s, "text", None) == "244913 75.53%"]
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": True})
-    until(lambda: "244913 75.53%" in _host_texts(host), 3.0)
+    until(lambda: _exp_drawn(host))
     assert _pid(host) == pid
 
 

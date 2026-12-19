@@ -17,6 +17,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from test_host import buttons
 from test_status_bar import frame_with
 from test_web_page import MIXED, REFUSED_NAMES, as_peer, closed_without_answer, named, refused_before_the_body, short_post
 
@@ -96,8 +97,9 @@ def within(frames, seconds=10.0):
         timer.cancel()
 
 
-def until(condition, seconds=10.0):
-    waiting.until(condition, seconds, "the program answered as waited for (it signals nothing a test could wait on)")
+def until(condition, seconds=10.0, what="the program answered as waited for"):
+    """`what` says what is waited for, so that a failure of a test with several waits says which one it was."""
+    waiting.until(condition, seconds, f"{what} (it signals nothing a test could wait on)")
     return True
 
 
@@ -443,12 +445,17 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
             except OSError:
                 return False
 
-        until(lambda: (view() or {}).get("picture"), 20)
+        def tracker_buttons():
+            return next((buttons(p) for p in (view() or {}).get("plugins", ()) if p["name"] == "progression_tracker"), [])
+
+        until(lambda: (view() or {}).get("picture"), 20, "the app's page had the first picture")
+        # As a person would: a click on a button the plugin has not drawn yet is taken (204) and then does nothing.
+        until(lambda: tracker_buttons() == ["Start session"], 20, "the app's page showed the tracker's Start session button")
         connection = http.client.HTTPConnection(own, timeout=5)
         connection.request("POST", "/send", json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}),
                            {"Origin": f"http://{own}"})
         assert connection.getresponse().status == 204
-        until(lambda: "Pause" in json.dumps(view() or {}), 20)  # the plugin took the click: its session has started
+        until(lambda: tracker_buttons() == ["Pause", "End"], 20, "the tracker took the click and its session started")
         app.ask_to_stop()
         assert app.wait(10) == 0
     finally:

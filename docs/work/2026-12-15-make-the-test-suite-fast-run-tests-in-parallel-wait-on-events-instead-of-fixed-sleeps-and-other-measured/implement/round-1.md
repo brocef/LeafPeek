@@ -732,6 +732,52 @@ after them would have been taken for a path of tests. No test with the shorter w
 - With pytest-timeout still installed, `tools/test.py --timeout 600 tests/test_colours.py` runs both passes, exit 0.
 - `-k slto` and `-m timming` still exit 5.
 
+## Failures beside a second run, and their causes (2026-12-18)
+
+Two parallel passes side by side, five times: four pairs passed, and two tests failed in the fifth. Both tests acted before
+the plugin was ready. No product code changed.
+
+### The debugger test
+
+`test_with_everything_off_the_debugger_draws_nothing_and_keeps_running` failed in both runs at `assert "debugger" in before`.
+
+- **Cause.** The Debugger's panel holds only events here: `stint_started` and `game_window_found`, both from the first picture.
+  The fixture sent that picture at once. When the Debugger was told of events only after it, they never reached it, and its
+  panel never came. Waiting longer would not have helped.
+- **Evidence.** With 0.3 s put in before the Debugger's subscription, the events were published at 0.018 s and the
+  subscription came at 0.307 s. The test failed with the same message and the same two other plugins.
+- **A shorter window too.** The engine stores a picture's values before it publishes its events, so the EXP can be drawn before
+  the panel. With 0.4 s put in between, the old test failed.
+- **Another fault in the same test.** The pictures stopped after the fixture, and 3 s without one count as the game lost. With
+  4 s put in before the last step, its last wait failed.
+- **Fix.** The fixture sends the first picture once the Debugger is subscribed. The test waits for the Debugger's card, and
+  sends the picture again while it waits for the EXP at the end.
+
+The fixture's other test needs no panel. A search of the tests that read a started host's view or send a click found no other
+with this fault.
+
+### The browser app test
+
+`test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop` failed in one run. Its log does not say which of two
+waits it was, so the cause below is the likely one, not a proven one.
+
+- **Cause.** The test clicked "Start session" as soon as the first picture came, without looking whether the button was there. A
+  click goes to a plugin before a state that is still waiting. Before its first drawing a plugin has no buttons, so the click
+  does nothing, though `/send` answered 204.
+- **Evidence.** With the thread that writes to the tracker held for 0.5 s after `hello`, the click was written before the first
+  state, and the test failed with the same message after 20 s.
+- **It did not happen by itself** in 8 runs of the old test at background priority (`taskpolicy -b`).
+- **The first picture.** With the share's first three questions answered without a picture and two more failing, it still came
+  after about 2 s: the reader asks again.
+- **Fix.** The test waits for the "Start session" button before the click, as every other test that clicks it does. Each wait
+  has a message of its own.
+
+### Checks
+
+- Each fixed test passes with each delay above that made it fail.
+- 30 runs of each under load (3 busy processes and two tests at once, beside another session's 8), and 30 more at
+  background priority: all passed.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).
