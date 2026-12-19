@@ -137,8 +137,8 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
 | Player shops | Supported | | [player shops][cap-player-shops] |
-| Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
-| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes, most weapons, and a piece with "(+N)" after its name. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
+| Item names in descriptions | Supported | Only names whose letters are learned. An improved item's "(+N)" is read for 1, 2, 3, 4, 6 and 7; with any other N the whole name stays unread. | [item descriptions][cap-descriptions], [the "(+N)" on Windows][w-plus-n] |
+| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 19 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops, bottoms and spears). Not yet: outfits, shields, shoes and most weapons, and a piece whose "(+N)" is not one of 1, 2, 3, 4, 6 and 7. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 27 of the 28 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
 
@@ -151,7 +151,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | The web page: sidebar, Overview, plugin pages and Settings | Untested | Not yet opened on Windows; waits for the Windows session's qa. | [plugins' web page][cap-web-page] |
 | Scrolling a card with the wheel | Untested | Windows gives the wheel to the window with the keyboard focus, the game; whether it ever gives the overlay's window one over a scrolling card is measured at the Development panel item's qa. Up and Down scroll the card either way. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
-| Market Analyzer's verdict on a scrolled item | Untested | The descriptions that read in full so far are unscrolled ones. The stats of some scrolled ones read, but not their names, which end in an orange "(+N)". | [Market Analyzer][cap-market], [Windows stat letters][w-type-words] |
+| Market Analyzer's verdict on a scrolled item | Untested | The names of scrolled pieces read since 2026-12-19, for "(+1)", "(+2)", "(+3)", "(+4)", "(+6)" and "(+7)". Two different scrolled pieces have read in full so far (Dark Pilfer and Gold Arbion); the others' stats read too, but not yet their Type or speed. The verdict itself has not been tried. | [Market Analyzer][cap-market], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
 
 ## Linux
@@ -291,6 +291,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [w-platform]: work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
 [w-agent]: work/2026-12-01-milestone-6-windows/2026-12-12-a-capture-agent-on-windows-feeds-an-engine-on-another-computer
 [w-type-words]: work/2026-12-01-milestone-6-windows/2026-12-19-windows-learn-the-missing-words-after-type-and-attack-speed-so-that-more-equipment-descriptions-read-in-full
+[w-plus-n]: work/2026-12-01-milestone-6-windows/2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name
 [b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
 [b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size

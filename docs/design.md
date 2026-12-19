@@ -1638,6 +1638,12 @@ from artwork alone, so it never depends on the font set.
   from samples kept in play (section 12.5). The second run (2026-12-14, from the owner's first samples kept in play) took
   6 more lines and learned F, L, M, b and p: 25 letters, enough for 148 table names by their letters
   (work item 2026-12-14-windows-bold-letters-learn-f-l-m-b-and-p-from-the-name-samples-kept-in-play).
+  An improved item's name is orange and ends in "(+N)", which no row shows. So such a line is never taken in play, only as a
+  committed one whose N a person typed from the picture, checked against the item's slots; its name without the "(+N)" must be
+  in the table, and one item's name with two N counts as one name. On 2026-12-19 18 such lines taught `+ 1 2 3` and the touching
+  pairs `+4 +6 +7`. The N 5, 8, 9 and any with a 0 are not learned, nor a 4, 6 or 7 that does not follow the "+" (as in "+14"):
+  the whole name then stays unread, since a wrong N, or an improved piece given as a clean one, is worse than none (work item
+  2026-12-19-windows-read-the-n-behind-an-improved-item-s-name-so-that-scrolled-pieces-get-their-name).
   The small bold letters of equipment stat values (`windows/bold12.json`) are learned the same way with `--letters bold12`,
   each value labelled by its own line and, when the name reads, by `equipment.json` (the Type from the item's ID, an
   unchanged stat's standard, a changed stat's base checked against it); a letter is also kept when two different items show

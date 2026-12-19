@@ -1,6 +1,9 @@
 # Spec: the "(+N)" behind an improved item's name on Windows
 
-Status: waiting for the orchestrator's answer. No code has changed. Everything below was measured on 2026-12-19 with scripts outside the repository.
+Status: accepted on 2026-12-19, with the two-name rule kept. Everything below was measured that day with scripts outside the repository, before building.
+
+Changed while building: older captures (an NPC shop task and a recording) were read too, and show two more names: Bazlud (+7) and Blue Avenger (F) (+6). So 7 has its
+second name and is learned, as the pair "+7". `names.json` holds these names without "(F)", as it does the white ones. Names with the same item and another N count as one witness.
 
 ## Capability changes
 

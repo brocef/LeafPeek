@@ -361,7 +361,8 @@ does not have.
   picture by eye, then run it without `--dry-run`, and add the name line of each new picture taken to the committed crops
   (its white ink only, two colours, with its name in `names.json`). For equipment only one gender can wear, the line shows
   "(M)" or "(F)" after the name though the row does not; the tool tries the name that way (the item's ID says which), and
-  `names.json` holds the name without it. A source that is not found, or holds nothing that can be read (no samples, no
+  `names.json` holds the name without it. An improved item's orange line, with "(+N)" at its end, is never taken from a source, as no row
+  shows the N: commit its ink with the name and the "(+N)" typed from the picture, after checking that N is at most the slots used. A source that is not found, or holds nothing that can be read (no samples, no
   pictures, no frames; or single pictures, which these letters are not learned from), is named with why among the outcomes
   and the other sources are read; a `samples` folder not made yet (LeafPeek makes it at the first sample) is said as that.
   The run stops, writing nothing, only when every source gave nothing, or at a task's folder (`tasks/<id>/`), which is
