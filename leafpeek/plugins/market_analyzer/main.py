@@ -104,7 +104,9 @@ class Analyzer:
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
         # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts)
         self._kept: tuple[int, float, dict, dict, dict] = (-1, 0.0, {}, {}, {})
-        self._hover: tuple | None = None  # the description and the row it was paired with, in the last drawing
+        # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
+        # the first picture that paired them so
+        self._hover: tuple[tuple, tuple[float, float]] | None = None
         self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
@@ -234,7 +236,8 @@ class Analyzer:
                  bad: int) -> Iterator[Row | Text]:
         """The verdict on the scrolled item under the mouse, below its description, and its row on the panel; nothing when no
         description is read, it is not equipment, the box is at the picture's edge, or it cannot be paired with one row. It
-        is drawn only when the last drawing paired the same description with the same row (`hover`)."""
+        is drawn only once two pictures in a row paired the same description with the same row (`hover`); one picture is usually
+        drawn more than once, so a picture is known by when its description and its shop were read, and both must be new."""
         found = state.values.get("descriptions")
         box_area = state.areas.get("descriptions")
         hovered = found.value[0] if found is not None and found.visible and found.value and isinstance(found.value[0], Mapping) else None
@@ -261,8 +264,10 @@ class Analyzer:
         stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
         described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
         now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
-        confirmed, self._hover = hover == now, now  # the description follows the mouse one picture late
-        if paired is None or not confirmed:
+        read = (found.read_at, state.values["player_shop"].read_at)
+        first = hover[1] if hover is not None and hover[0] == now else read
+        self._hover = (now, first)
+        if paired is None or read[0] == first[0] or read[1] == first[1]:  # the description follows the mouse one picture late
             return
         verdicts = self._caches()[2]
         wanted = (described, paired.price, seller, days, good, bad)
