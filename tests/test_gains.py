@@ -482,13 +482,10 @@ def test_a_new_line_may_have_faded_by_more_than_one_in_a_second():
 
 
 def test_a_strong_line_that_looks_brighter_is_a_new_one():
-    """`gameplay-2026-12-03` at 210.90 s: a new pair with the same text, 0.035 brighter than the pair before it was."""
-    party, exp = GainLine("party_exp", 3), GainLine("exp", 9)
-    s = Screen()
-    s.frame()
-    assert s.lines_at((party, 0.949), (exp, 0.953)) == [(9, False), (3, True)]
-    assert s.lines_at((party, 0.741), (exp, 0.741)) == []
-    assert s.lines_at((party, 0.776), (exp, 0.780), (party, 0.537), (exp, 0.537)) == [(9, False), (3, True)]
+    """Three equal messages, the third just come: the line below it faded as it should, so only the newest line's strength shows that it is new."""
+    s = _fading(0.8, GainLine("exp", 20))
+    assert s.lines_at((EXP, 0.800), (EXP, 0.650)) == [(EXP.amount, False)] * 2
+    assert s.lines_at((EXP, 0.835), (EXP, 0.600)) == [(EXP.amount, False)]
 
 
 def test_a_stint_that_starts_forgets_how_fast_the_lines_faded():
