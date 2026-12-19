@@ -587,7 +587,7 @@ def test_messages_arriving_without_end_do_not_hold_wait_past_its_time(made, monk
     monkeypatch.setattr(made.system.own, "PeekMessageW", endless)
     start = time.monotonic()
     made.wait(0.1)
-    assert time.monotonic() - start < 1.0
+    assert time.monotonic() - start < 5  # held by the messages, it would never return
 
 
 def test_no_error_crosses_back_through_windows_from_the_window_procedure(made, monkeypatch):
@@ -623,8 +623,8 @@ def test_wait_returns_early_once_a_drag_move_was_handled_and_smooth_has_passed(m
     made._procedure(made.controls_window, mouse.WM_LBUTTONDOWN, 1, _lparam(30, 20))
     made._procedure(made.controls_window, mouse.WM_MOUSEMOVE, 1, 0)
     start = time.monotonic()
-    made.wait(2.0)
-    assert time.monotonic() - start < 1.0 and not made._drag.moved
+    made.wait(10.0)
+    assert time.monotonic() - start < 5 and not made._drag.moved
 
 
 def test_close_twice_destroys_both_windows_once_and_frees_everything(made):

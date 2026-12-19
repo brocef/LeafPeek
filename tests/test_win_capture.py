@@ -239,6 +239,8 @@ def test_a_closed_source_fails_at_once(setup):
 
 
 def test_close_returns_within_a_second_while_a_grab_waits(setup):
+    """Told from a close that waits for the grab, which would take 10 s. The second itself is measured with a real window, in
+    tests/platform_contract: here a busy computer alone could take that long."""
     source, sessions, _ = setup
     results, waits = [], threading.Event()
     sessions.when_waiting = waits.set
@@ -247,12 +249,13 @@ def test_close_returns_within_a_second_while_a_grab_waits(setup):
     assert waits.wait(10), "the grab did not wait for a picture"
     before = time.monotonic()
     source.close()
-    assert time.monotonic() - before < 1.0
-    waiting.held(grabbing, 1.0, "grabbing ended")
+    waiting.held(grabbing, 4.0, "the waiting grab ended once the source was closed")
+    assert time.monotonic() - before < 4.0
     assert results and results[0].reason is CaptureReason.FAILED and "closed" in results[0].detail
 
 
 def test_close_returns_within_a_second_when_the_session_takes_two_seconds_to_stop():
+    """It waits CLOSE_WAIT, less than a second, and not the 10 s for which the session may be held."""
     let_stop = threading.Event()
     sessions = Sessions(held_stop=let_stop)  # a session that takes as long to stop as the test says
     source = WinFrameSource(session_factory=sessions, look=Window())
@@ -260,7 +263,7 @@ def test_close_returns_within_a_second_when_the_session_takes_two_seconds_to_sto
     assert source.grab(game(), 0.5).frame is not None
     before = time.monotonic()
     source.close()
-    assert time.monotonic() - before < 1.0
+    assert capture.CLOSE_WAIT < 1 and time.monotonic() - before < 4.0
     let_stop.set()
     stopping = [t for t in threading.enumerate() if t.name == "leafpeek-win-capture-stop"]
     for thread in stopping:

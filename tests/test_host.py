@@ -22,7 +22,7 @@ import waiting
 import leafpeek
 from leafpeek import look
 from fakes import FakeClock, FakeGame, fake_platform
-from test_web_page import refused_before_the_body
+from test_web_page import refused_before_the_body, view_made_for
 from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import FAILING, StateView
 from leafpeek.engine.state import Accepted
@@ -213,13 +213,13 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
 
     def ready():
         inputs[0].submit(png)
-        return "exp" in one.engine.state.snapshot() and buttons(tracker(one)) == buttons(tracker(two)) == ["Start session"]
+        return "exp" in one.engine.state.snapshot() and buttons(tracker(one)) == buttons(tracker(two)) == ["Start session"] \
+            and any("244913 75.53%" == s.get("text") for s in one.view()["plugins"][0]["shapes"])  # the debugger's
 
     try:
         one.start()
         two.start()
-        until(ready)
-        until(lambda: any("244913 75.53%" == s.get("text") for s in one.view()["plugins"][0]["shapes"]))  # the debugger's
+        until(ready)  # all of it while pictures come: 3 seconds without one count as the game lost
         assert one.view()["picture"] == (1366, 768) and one.view()["status_bar"] and two.view()["picture"] is None
         one.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
         until(lambda: buttons(tracker(one)) == ["Pause", "End"])
@@ -486,7 +486,7 @@ def test_a_flood_of_clicks_does_not_keep_a_plugin_from_saving(tmp_path):
     assert time.monotonic() - before < hosting.STOP_WAIT / 2 and (tmp_path / "plugin-data/progression_tracker/current.json").exists()
 
 
-def test_the_example_web_page(tmp_path):
+def test_the_example_web_page(tmp_path, monkeypatch):
     serve = runpy.run_path(str(Path(__file__).parent.parent / "examples/web_page.py"))["serve"]
     host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
@@ -504,7 +504,9 @@ def test_the_example_web_page(tmp_path):
     try:
         until(lambda: buttons(tracker(host)))
         assert ask("/")[1] == (Path(web_page.__file__).with_name("web") / "app" / "index.html").read_bytes()
-        assert ask("/plugins/progression_tracker")[0] == 404 and json.loads(ask("/view")[1]) == json.loads(json.dumps(host.view()))
+        assert ask("/plugins/progression_tracker")[0] == 404
+        (status, body), view = view_made_for(host, monkeypatch, lambda: ask("/view"))
+        assert status == 200 and json.loads(body) == view and view["plugins"]
         assert [ask(p)[0] for p in ("/plugins/nobody", "/plugins/../../plugin.yaml", "/x")] == [404] * 3
         page = f"127.0.0.1:{server.server_port}"  # the refused posts send no body: it would race the server's close
         assert refused_before_the_body(page, "/send", page, None, len(click)) \

@@ -17,15 +17,31 @@ from leafpeek.engine.inputs import PushInput
 from leafpeek.host import web_page
 
 
-def test_a_server_bound_first_answers_the_view_once_started(tmp_path):
+def view_made_for(host, monkeypatch, ask):
+    """What `ask()` gives, a question for `/view`, and the view the host made to answer it, as JSON gives it back. A view asked of
+    the host before or after the question may differ: the plugins go on drawing."""
+    made, view = [], host.view
+
+    def kept():
+        seen = view()
+        made.append(json.loads(json.dumps(seen)))
+        return seen
+
+    with monkeypatch.context() as patched:
+        patched.setattr(host, "view", kept)
+        answer = ask()
+    assert len(made) == 1, "the host was asked for one view"
+    return answer, made[0]
+
+
+def test_a_server_bound_first_answers_the_view_once_started(tmp_path, monkeypatch):
     host = leafpeek.Host(PushInput(), tmp_path)
     host.start()
     server = web_page.listen(0)
     try:
         web_page.start(server, host)
-        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/view", timeout=10) as answer:
-            assert answer.status == 200
-            assert json.loads(answer.read()) == json.loads(json.dumps(host.view()))
+        (status, body, _), view = view_made_for(host, monkeypatch, lambda: ask(server.server_port, "/view"))
+        assert status == 200 and json.loads(body) == view and view["plugins"]
     finally:
         server.shutdown()
         server.server_close()

@@ -347,10 +347,12 @@ def test_a_message_for_a_damaged_file_keeps_it_as_a_copy(tmp_path, running):
     running(host)
     until(lambda: row(host, "settings", "hello ") == json.dumps(SETTINGS))
     host.send({"type": "setting", "owner": "settings", "name": "lookback_days", "value": 4})
-    until(lambda: list(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml")))
-    copy = next(settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml"))
+    # The host moves the damaged file aside, writes the new one, and only then shows the value: looking at the files before that
+    # could find the new one not there yet.
+    until(lambda: entry(host, "settings")["settings"]["lookback_days"] == 4)
+    (copy,) = settings_file(tmp_path, "settings").parent.glob("settings.broken-*.yaml")
     assert copy.read_text(encoding="utf-8") == "started: [\n"
-    until(lambda: on_disk(tmp_path, "settings")["lookback_days"] == 4)
+    assert on_disk(tmp_path, "settings")["lookback_days"] == 4
 
 
 def test_a_settings_folder_that_cannot_be_written_never_stops_the_host(tmp_path, running, caplog):

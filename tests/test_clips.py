@@ -190,12 +190,22 @@ def test_a_capture_is_a_recording_of_the_newest_picture(clips):
     assert (saved_pixels == clips.latest.pixels).all() and clips.captured[0] == f"saved {name}"
 
 
-def test_captures_in_one_second_have_names_of_their_own(clips):
+def test_captures_in_one_second_have_names_of_their_own(clips, monkeypatch):
+    from datetime import datetime
+
+    from leafpeek.frames import clips as module
+
+    class Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 7, 10, 10, 10, tzinfo=tz)
+
+    monkeypatch.setattr(module, "datetime", Fixed)
     clips.run(1)
     for _ in range(3):
         clips.capture()
     finish(clips)
-    assert len(captures()) == 3 and len({n[:len("capture-20261207-101010")] for n in captures()}) <= 2  # the same second, or the next
+    assert sorted(captures()) == ["capture-20261207-101010", "capture-20261207-101010-2", "capture-20261207-101010-3"]
 
 
 def test_with_no_picture_nothing_is_captured(clips):

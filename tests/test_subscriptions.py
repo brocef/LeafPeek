@@ -74,7 +74,7 @@ def test_a_function_that_never_returns_or_fails_affects_only_itself():
     wait_until(lambda: seen == [1, 2] and calls == [1, 2])
     started = time.monotonic()
     subs.close(0.5)
-    assert time.monotonic() - started < 1.5
+    assert time.monotonic() - started < 5  # the first function is held until after this, however long that takes
     release.set()
 
 

@@ -10,7 +10,8 @@ from pathlib import Path
 
 hello = json.loads(sys.stdin.readline())
 folder = Path(hello["data_folder"])
-(folder / "hello.json").write_text(json.dumps(hello), encoding="utf-8")
+(folder / "hello.json.new").write_text(json.dumps(hello), encoding="utf-8")
+(folder / "hello.json.new").replace(folder / "hello.json")  # so that a test that sees the file never reads half of it
 asked = marked = False
 for line in sys.stdin:
     message = json.loads(line)

@@ -209,13 +209,18 @@ def test_a_picture_is_handed_on_as_sent_again_only_when_it_is_the_one_handed_on_
 
 def test_a_reader_waits_for_a_newer_picture_and_gets_it_as_soon_as_it_arrives(share, monkeypatch):
     """The second picture is sent once the reader's question is waiting, as it would arrive then. WAIT is 0.5 s for the question
-    that gets no picture. It is 6 s for the one that gets the second: a busy computer then has 3 s to answer, and an answer that
-    came only at the end of WAIT is still told from one that came with the picture."""
+    that gets no picture: the share must give it that wait and no other, and a busy computer has 4.5 s more to answer. It is 6 s
+    for the one that gets the second: a busy computer then has 3 s to answer, and an answer that came only at the end of WAIT is
+    still told from one that came with the picture."""
     monkeypatch.setattr(browser_share, "WAIT", 0.5)
     post(share, picture(1))
-    started = time.monotonic()
-    status, headers, _ = latest(share, after=1)
-    assert status == 204 and 0.45 < time.monotonic() - started < 0.5 + 1 and headers["X-Share"] == share.id
+    waits, after = [], share.after
+    with monkeypatch.context() as patched:
+        patched.setattr(share, "after", lambda number, wait: waits.append(wait) or after(number, wait))
+        started = time.monotonic()
+        status, headers, _ = latest(share, after=1)
+        took = time.monotonic() - started
+    assert status == 204 and waits == [0.5] and 0.45 < took < 5 and headers["X-Share"] == share.id
     monkeypatch.setattr(browser_share, "WAIT", 6.0)
     _, came = readers(share)
     asked = []

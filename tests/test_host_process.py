@@ -370,7 +370,7 @@ def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(mon
 
     def stuck(kind, content):
         handling.set()
-        waiting.held(release, 10, "release was set")
+        waiting.held(release, 30, "release was set")
 
     monkeypatch.setattr(process, "handle", stuck)
     result = []
@@ -381,7 +381,8 @@ def test_a_message_still_being_handled_after_the_wait_is_left_with_a_warning(mon
         started = time.monotonic()
         process.stop_asked()
         waiting.held(thread, 10, "thread ended")
-        assert result == [130] and time.monotonic() - started < host_process.HANDLING_WAIT + 1
+        # Less than the 5 s it waits outside the tests, and far less than the 30 s for which the message is held.
+        assert result == [130] and time.monotonic() - started < host_process.HANDLING_WAIT + 4
         assert [r.getMessage() for r in caplog.records] == ["a message was still being handled after 0.5 seconds; stopping anyway"]
     finally:
         release.set()

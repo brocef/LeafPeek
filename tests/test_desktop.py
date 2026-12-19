@@ -7,7 +7,6 @@ import logging
 import os
 import subprocess
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -197,9 +196,8 @@ def test_a_folder_that_cannot_be_made_is_reported(started, tmp_path):
 def test_a_program_that_never_ends_does_not_hold_up_the_caller(started, files):
     blocked = threading.Event()
     started.process = Process(blocked=blocked)
-    before = time.monotonic()
-    said = opened(Target("folder", str(files)), "Darwin")
-    assert time.monotonic() - before < 0.5 and said == []
+    said = opened(Target("folder", str(files)), "Darwin")  # a caller that waited would do so until the wait for it is given up
+    assert not started.process.gave_up.is_set() and said == []
     blocked.set()
     assert wait_for_threads() and said == []
 
