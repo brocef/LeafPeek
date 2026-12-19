@@ -98,6 +98,7 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock, self.store, self.visits = clock, None, Visits()
+        self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         self.asked: str | None = None
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
@@ -126,8 +127,15 @@ class Analyzer:
         self.store.write(visit, finished, sales, was)
 
     def step(self, state: State) -> None:
+        """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
+        draws again after a click or typing, and a picture seen twice would confirm its own misreading (`Visits`). A picture is
+        known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values."""
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
+        if value is not None and value.get("seller"):  # without one, only time passes, which ends a visit with no new picture too
+            if shop.read_at == self._taken:
+                return
+            self._taken = shop.read_at
         context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
                    "character": _player(state)}
         for visit, finished in self.visits.see(value, context, self.clock()):
