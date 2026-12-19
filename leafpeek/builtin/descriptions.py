@@ -543,6 +543,10 @@ TINTED = ((50, 136), (0, 92), (0, 90))  # the box's colours: blue, green and red
 # ended 1 column from the right edge (a Mac recording) and 5 rows above the bottom (the owner's task picture
 # win-fonts-descriptions-10, with the mouse's hand on the box's corner), so the margin is wider than either.
 EDGE = 8
+# Why a name line is not paired: the two points the mouse can be on (`hovered_points`) give different texts, or one gives none,
+# so the row depends on whether the box has the line naming the item's owner, which is not read (work item
+# 2026-12-14-descriptions-pairing-a-description-with-its-shop-row-for-letter-learning-name-line-is-24-rows-off-when-the).
+ROW_DEPENDS_ON_OWNER = "the pointer's row depends on the owner's line"
 
 
 def hovered_points(description: Description) -> tuple[tuple[int, int], tuple[int, int]]:
@@ -655,7 +659,9 @@ def why_no_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapp
                 font_set: str = "crossover") -> tuple[np.ndarray, str] | str:
     """`name_line`'s line and text, or why there are none: no description (its dot may be under the mouse), a name that is not
     white (an improved item's is orange), another description's covered dot beside it, a box at the frame's edge (the game may
-    have pushed it away from the mouse), or not exactly one row or slot under the mouse that shows a text."""
+    have pushed it away from the mouse), not exactly one row or slot under the mouse that shows a text, or a row that depends
+    on whether the box has the line naming the item's owner (`ROW_DEPENDS_ON_OWNER`: the point `OWNER` rows higher, where the
+    mouse is then, does not give the same one text)."""
     token = extend._FONT_SET.set(font_set)
     try:
         return _name_line(pixels, readings, areas)
@@ -708,7 +714,12 @@ def _name_line(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mappi
     texts = [text for text in _row_text(picture, readings, areas, x + HOVERED[0], y + HOVERED[1]) if text]
     if not texts:
         return "no row or slot under the mouse shows its text"
-    return (ink, texts[0]) if len(texts) == 1 else "several rows or slots under the mouse"
+    if len(texts) > 1:
+        return "several rows or slots under the mouse"
+    # The point above, where the mouse is when the box has the owner's line: the same text there, whichever row it is on,
+    # names the same item; anything else could pair the ink with another item's name.
+    higher = [text for text in _row_text(picture, readings, areas, x + HOVERED[0], y + HOVERED[1] - OWNER) if text]
+    return (ink, texts[0]) if higher == texts else ROW_DEPENDS_ON_OWNER
 
 
 EXTENSION = Extension("descriptions", panels=[DescriptionPanel()], readers=[DescriptionReader()], values=[ValueDefinition("descriptions", announced=False)])
