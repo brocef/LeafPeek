@@ -13,8 +13,9 @@ Branch `dimmed-card`, worktree `.claude/worktrees/dimmed-card`. The code is `lea
 3. **A dimmed card's height: reproduced, fixed.** It is held while the card is dimmed, and cut back only by what it would
    newly meet. The test had it 300 and 250 tall by turns, with the title bar below at y 450 and 400.
 
-Nine tests are new. Six failed on the code as it was. The other three guard the limits of the fixes. With each of ten parts of
-the change taken out alone, at least one test fails.
+Nine tests are new. Eight fail on the code as it was. The ninth, a title bar no longer past its column's end, guards against
+holding too much: it passes there, and fails with that limit taken out. With each of ten parts of the change taken out alone,
+at least one test fails.
 
 ## What the spec and plan got wrong
 
