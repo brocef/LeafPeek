@@ -43,7 +43,7 @@ A level's **need** is the EXP it needs, worked out as EXP × 100 ÷ percentage.
 | 48 | 4 | 604,361–604,381 | 604,401–604,417 | 604,401–604,417 |
 | 49 | 3 | 655,145–655,163 | 655,185–655,205 | 655,185–655,205 |
 
-- **Cut off** fails at levels 41 to 46, and not narrowly. At level 42, 18 EXP is shown as 0.01%. Cut off, the level would need
+- **Cut off** fails at levels 41 to 46: by 2 EXP at level 41, and clearly at the others. At level 42, 18 EXP is shown as 0.01%. Cut off, the level would need
   at most 180,000, but the same level also shows 356,898 EXP.
 - **Plain rounding** fails only at level 43. 390,945 at 99.95% allows at most 391,160, and 391,159 at 99.99% asks for at least
   391,179. Both texts were checked by eye in the pictures and are read correctly.
@@ -148,8 +148,8 @@ What still passes is nearly all at 0.00% and 0.01%, or one or two levels away.
 
 - **A wrong accepted value just after a level-up.** If the accepted EXP itself was misread there, true readings without a level now
   wait until the level is read again. Today nearly any of them would pass. This is already the rule at 0.5% and above.
-- **Another rounding on Windows.** A cut-off percentage would move the need by at most one hundredth more than the range allows. At
-  0.01% that could make a true reading wait until the level is read. No recording shows it.
+- **Another rounding on Windows.** If the percentage were cut off there, the true need at 0.01% could be as low as half the computed
+  one, below the range's two thirds. A true reading could then wait until the level is read. No recording shows it.
 
 ## QA plan
 
