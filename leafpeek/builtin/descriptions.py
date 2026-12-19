@@ -37,6 +37,9 @@ CAN, CANNOT = (0, 102, 255), (85, 102, 119)  # the jobs that can wear it, and th
 DOT_AT = (3, 2)
 NAME, WIDTH, GAP = 9, 224, 12  # where the name begins, the width of a description of equipment, and the empty columns that end a name
 NAME_HEIGHT = 13  # the rows of the bold name letters, in every font set
+# The column of a box's border that shows what is behind it, in a box of equipment and in another item's, which is wider. The border is
+# this column between two of the box's colour, and a name can end right against it ("Overall Armor LUK Scroll: Intermediate").
+SEE_THROUGH = (228, 280)
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
 REQUIREMENTS, ROW, NUMBER = ("level", "str", "dex", "int", "luk", "fame"), (-96, 12), (142, 165)  # rows above the line, and where the numbers are
@@ -148,9 +151,17 @@ def _plain(ink: np.ndarray) -> str:
 
 
 def _first_line(area: np.ndarray, colour: tuple[int, int, int], height: int) -> np.ndarray | None:
-    """The name's ink in this colour, from where the name begins to the first `GAP` empty columns; None when there is none
-    near its beginning."""
+    """The name's ink in this colour, from where the name begins to the first `GAP` empty columns, or to the box's border where that
+    shows something of this colour behind the box; None when there is none near its beginning.
+
+    The border is known by a single column of the colour from top to bottom, at one of its two places. No letter fills a column, and
+    neither does the pointer's hand over the border, whose white has a dark outline: such a name stays unread."""
     ink = _is(area[:height, NAME:], colour)
+    for column in SEE_THROUGH:
+        border = ink[:, column - NAME:column - NAME + 2]
+        if border.shape[1] and border[:, 0].all() and not border[:, 1:].any():
+            ink = ink[:, :column - NAME]
+            break
     filled = np.flatnonzero(ink.any(axis=0))
     if not len(filled) or filled[0] > GAP:
         return None
