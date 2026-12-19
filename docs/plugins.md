@@ -140,6 +140,10 @@ plugin.run()
 - A value is current when it was accepted from the newest picture: `state.picture_time is not None and value.read_at >=
   state.picture_time`. `value.visible` says only that it was read there; a value that was read but refused is visible too, and what you
   get is then the older one. `picture_time` is `None` when no picture arrives, and from a LeafPeek from before it was added.
+- `state.looked_at("player_shop")` is when a value was last read in a new look at the game. A browser's share sends its last picture again
+  while the game stands still; the value is then read again and its `read_at` moves, but two such readings do not confirm each other. Use it
+  in place of `read_at` when a plugin believes a reading only once two pictures agree. It rests on `state.new_picture_time`, when the
+  newest picture was taken that was not sent again; from a LeafPeek from before it was added that is `None`, and `looked_at` gives `read_at`.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
 - `character_name_folded` is the value that identifies the character: a new stint starts when it changes. `character_name` is missing for a name with a capital I or a lowercase l, and so is the `character_name` of that stint's `stint_ended`. A plugin that keeps something for each character goes by the folded name in `state.values`. Two characters whose names differ only in those letters have the same one.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
@@ -446,7 +450,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
-| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time` |
+| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time` |
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |

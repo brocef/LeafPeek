@@ -198,7 +198,9 @@ of the 658 rows tried; 20, with 40 in colour, read 410. No limit tried gave a re
 ### 4. The tier of a scroll
 
 The exact fingerprint never fits. The row's picture is compared with the four tiers' pictures, or their sold forms. A pixel is off by
-more than 32, or 12 for a sold row. The nearest names the tier when at most 30 pixels are off and the next has at least 15 more.
+more than 32, or 12 for a sold row. The nearest names the tier when at most 72 of the 288 pixels are off and the next has at least 40 more.
+(This first said 30 and 15. While building, tiers were lost at starts a column off, where the own picture is up to 54 off, with the next at
+least 73 more.)
 
 On the 263 real scroll rows, 218 of them named only by their picture: own picture at most 25 pixels off, the next at least 129 more. All
 263 fit the tier in the row's text or, where the text is cut off, the picture's colour by eye.
