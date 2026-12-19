@@ -12,9 +12,9 @@ A title is given only when it is read exactly and is in the table of the game's 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
-from dataclasses import dataclass
-from functools import cache
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from functools import cache, cached_property
 from itertools import product
 
 import numpy as np
@@ -23,6 +23,7 @@ from leafpeek.frames import pictures
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES, columns, overlaid, per_set
+from leafpeek.engine.spacing import SPACES, Spacing, solve
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 from leafpeek.tables import maps, straight
 
@@ -152,11 +153,43 @@ def _minimized(area: np.ndarray, x: int, y: int) -> Reading:
 class TitleFont:
     """The full title's letters, each as on/off ink of LINE_ROWS rows. A letter can be several pieces at the INK level, such as the two
     strokes of an H, so letters are matched as the columns from their first piece to their last. The empty columns between two letters
-    of a word are one of `letter_gaps`, and between two words one of `space_gaps`; both are as measured, and may overlap."""
+    of a word are one of `letter_gaps`, and between two words one of `space_gaps`; both are as measured, and may overlap.
+
+    `pair_gaps` has the gap measured for each pair of letters of a word, and `word_pair_gaps` for the last letter of a word and the
+    first of the next. Two letters of a word are never read when they are further apart than expected (`expected_gap`): something that
+    is not ink can hide a narrow letter between them, and "VII" would read as "VI"."""
 
     letters: dict[str, np.ndarray]
     letter_gaps: frozenset[int]
     space_gaps: frozenset[int]
+    pair_gaps: Mapping[str, int] = field(default_factory=dict)
+    word_pair_gaps: Mapping[str, int] = field(default_factory=dict)
+
+    def spacings(self) -> dict[int, Spacing]:
+        """Each width of the space with which some spacing of the letters gives every gap measured, and that spacing."""
+        edges = [(a, b, gap, False) for (a, b), gap in self.pair_gaps.items()]
+        edges += [(a, b, gap, True) for (a, b), gap in self.word_pair_gaps.items()]
+        return {width: found for width in SPACES if (found := solve(edges, width)) is not None}
+
+    @cached_property
+    def _spacing(self) -> Spacing | None:
+        found = self.spacings()
+        if len(found) == 1:
+            return next(iter(found.values()))
+        # The space's width is not settled, so the gaps between words say nothing about those inside one.
+        return solve([(a, b, gap, False) for (a, b), gap in self.pair_gaps.items()], 0)
+
+    def expected_gap(self, a: str, b: str) -> int | None:
+        """The gap between a and b inside a word: the one measured, or the one the other pairs settle; None when they do not."""
+        if a + b in self.pair_gaps:
+            return self.pair_gaps[a + b]
+        return self._spacing.gap(a, b) if self._spacing is not None else None
+
+    def _joined(self, a: str, b: str, gap: int) -> bool:
+        """Whether a and b can be neighbours in a word with this gap. A narrower gap than expected is allowed, since something hidden
+        only widens one, and a gap of 1 always is, since it is the narrowest there is between two pieces of ink."""
+        expected = self.expected_gap(a, b)
+        return gap in self.letter_gaps and (expected is None or gap <= max(1, expected))
 
     def alike(self) -> dict[str, list[str]]:
         """Each letter that stands for others with the same ink, such as I for l, and all of them."""
@@ -207,7 +240,7 @@ class TitleFont:
 
     def fitting(self, readings: list[tuple[str, tuple[int | None, ...]]], texts: Iterable[str]) -> list[str]:
         """The texts that one of the readings can be: the same letters, a gap between words wherever a text has a space, and a gap
-        between letters everywhere else. The gap inside an entry of two letters (None) fits only where the text has no space."""
+        its two letters can have everywhere else. The gap inside an entry of two letters (None) fits only where the text has no space."""
         same = {c: group[0] for group in self.alike().values() for c in group}
 
         def letters_of(text: str) -> str:
@@ -219,18 +252,22 @@ class TitleFont:
         found = []
         for letters, gaps in readings:
             for text in by_letters.get(letters_of(letters), ()):
+                plain = text.replace(" ", "")
                 spaced = [text[i + 1] == " " for i, c in enumerate(text[:-1]) if c != " "]
-                if all(not space if g is None else g in (self.space_gaps if space else self.letter_gaps) for g, space in zip(gaps, spaced)):
+                if all(not space if g is None else (g in self.space_gaps if space else self._joined(a, b, g))
+                       for a, b, g, space in zip(plain, plain[1:], gaps, spaced)):
                     found.append(text)
         return found
 
     @staticmethod
     def parse(data: dict) -> TitleFont:
         letters = {c: np.array([[p == "#" for p in row] for row in rows]) for c, rows in data["letters"].items()}
-        return TitleFont(letters, frozenset(data["letter_gaps"]), frozenset(data["space_gaps"]))
+        return TitleFont(letters, frozenset(data["letter_gaps"]), frozenset(data["space_gaps"]),
+                         data.get("pair_gaps", {}), data.get("word_pair_gaps", {}))
 
     def dump(self) -> dict:
         return {"letter_gaps": sorted(self.letter_gaps), "space_gaps": sorted(self.space_gaps),
+                "pair_gaps": dict(sorted(self.pair_gaps.items())), "word_pair_gaps": dict(sorted(self.word_pair_gaps.items())),
                 "letters": {c: ["".join("#" if p else "." for p in row) for row in g] for c, g in sorted(self.letters.items())}}
 
 

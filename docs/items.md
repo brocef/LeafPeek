@@ -11,6 +11,12 @@ still learns in play is which **picture** is which item, because the inventory s
 - a description shows the name above the same picture at double size, so pointing at an unknown item once is enough.
 
 A picture that two items share gets no name, and a picture is only learned while nothing covers it. Some items reach over their slot's frame (Cranberry Sauce, The Green Relaxer): their black outline and their shadow there are not taken for a cover, and in the inventory neither are their own colours (the Maplemas Ham's plate), as long as each side of the frame is still at least half frame, black or shadow, the pointer's hand is not found there, and fewer than 20 pixels of the hand's colours are on the slot and its frame (since something else may still cover part of such a frame, a picture kept this way is marked `"spilled": true` in `seen.json`, and replaced by the first one seen with its whole frame); and their see-through edges, which darken whatever is behind them, are left out when the description's picture is compared with the slot's. Scrolls for equipment ("Dagger Attack Scroll: …") are left out, because every scroll of one tier shares one picture.
+
+Those four pictures (below) never get a name, whichever item they are seen with: an item that is not a scroll can have one too.
+Until 2026-12-19 the first such item named every scroll of that tier; "Blackbull's Deed to the Land" did so for the Greater ones. A
+name kept in `seen.json` that way is taken away when LeafPeek next starts, and the picture is marked `"shared": true`. So the deed
+has no name in the inventory either.
+
 A newly arrived item's slot has an orange frame while its tab flashes, so it is learned after the flashing ends; the other slots of a flashing tab are learned as usual.
 The pictures are kept in `~/LeafPeekData/items/`.
 

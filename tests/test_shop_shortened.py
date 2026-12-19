@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import cv2
@@ -219,3 +220,19 @@ def test_a_name_of_the_same_category_still_stops_the_tier(monkeypatch):
     write(pixels, OWN, 0, "Dagger Attack Scroll:...", 1)
     with_icon(pixels, OWN, 0, "greater")
     assert read(pixels).value.own[0].name == "Dagger Attack Scroll:..."
+
+
+def test_the_picture_tool_gives_a_scroll_s_picture_no_name(tmp_path, monkeypatch):
+    """An item that is not a scroll can have a tier's picture (docs/items.md); the shipped table must not name every scroll by it."""
+    from test_curly_apostrophe import learn_pictures
+
+    tool, pixels, table = learn_pictures(), empty_shop(), tmp_path / "pictures.json"
+    write(pixels, STOCK, 0, "Blackbull's Deed to the Land", 400)
+    write(pixels, STOCK, 1, "Screw", 400)
+    with_icon(pixels, STOCK, 0, "greater")
+    table.write_text('{"pictures": {}}', encoding="utf-8")
+    monkeypatch.setattr(tool, "TABLE", table)
+    monkeypatch.setattr(tool, "PICTURES", tmp_path / "item-pictures")
+    monkeypatch.setattr(tool, "frames", lambda recording: [(f"{i}.png", pixels) for i in range(tool.OFTEN)])
+    tool.main(["recording"])
+    assert list(json.loads(table.read_text(encoding="utf-8"))["pictures"].values()) == ["Screw"]
