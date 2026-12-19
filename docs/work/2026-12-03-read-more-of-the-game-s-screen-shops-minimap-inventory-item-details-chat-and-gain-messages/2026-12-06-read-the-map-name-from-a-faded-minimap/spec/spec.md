@@ -1,13 +1,13 @@
 # Spec: read the map name from a faded minimap
 
-**Recommendation (2026-12-19): change no code, correct four sentences that speak of a faded minimap, and close the item.** The recordings the request
+**Decision (2026-12-19, by the orchestrator): no code change; four sentences that speak of a faded minimap are corrected.** Reading the dimmed title is not
+built: it would bring the name 0.25 to 0.35 seconds earlier in 6 of 10 map changes, and nothing is missed today. The recordings the request
 names do not show a faded minimap. They were blurred by the way LeafPeek took pictures then, which was put right on 2026-12-03. The game does dim the
 minimap, but only together with the whole screen at a map change, and the map's name was read about a second after the dimming began in every recorded case.
 
 ## Capability changes
 
-None in what LeafPeek does. The text under "Gaps" of `reading/more-panels` says that "a faded minimap is not found"; it would say what is true
-instead (see Design).
+None in what LeafPeek does. `reading/more-panels` is declared as changed only because the words "a faded minimap is not found" leave its "Gaps".
 
 ## Problem
 
@@ -116,7 +116,7 @@ A trial outside the repository found the button by its shape, worked out the str
 - The 392 come from rounding: after the division, pixels that must be exactly equal no longer are. Reading them would mean loosening the checks that keep
   a covered title from giving a wrong name.
 
-### Recommended: leave it, and correct the sentences
+### Decided: leave it, and correct the sentences
 
 No code changes, so a fully drawn minimap reads exactly as today and a pass takes no longer. The corrections:
 
@@ -140,6 +140,7 @@ When a sharp picture shows the minimap dimmed while the rest of the screen is no
 ## Acceptance criteria
 
 1. The commit changes only docs/design.md, the capability's record, comments in tests/test_minimap.py, and this item's folder.
+   Merges of origin/main are not counted.
 2. `grep -rniE "faded? minimap" docs/design.md docs/capabilities leafpeek tests` finds nothing.
 3. tests/test_minimap.py passes as before, with the same number of tests.
 
