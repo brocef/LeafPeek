@@ -446,6 +446,19 @@ def test_a_worn_item_s_box_whose_dot_is_not_seen_is_not_trusted(way):
 
 
 @each
+def test_something_white_where_the_worn_item_s_box_would_stand_is_no_box(way):
+    """A window as white as the line that begins a few columns before that place, or ends a few after the line would."""
+    x = 40 + d.BESIDE
+    for begins, ends in ((x - 10, x + d.WIDTH), (x, x + d.WIDTH + 10)):
+        pixels = pair(40, worn=False)
+        pixels[60 + 140:60 + 180, begins:ends] = 255
+        assert edges(pixels, way) == [False], (begins, ends)
+    pixels = pair(40, worn=False)
+    pixels[60 + 140, x:x + d.WIDTH] = 255
+    assert edges(pixels, way) == [True]  # exactly as wide, it may be one
+
+
+@each
 def test_a_worn_item_s_box_that_the_picture_cuts_is_not_trusted(way):
     """The game was never seen to draw one. With 4 of its columns in the picture its dot does not show, and its white line reaches the picture's edge."""
     cut = 40 + d.BESIDE + 4

@@ -670,7 +670,7 @@ def _line_left(pixels: np.ndarray, x: int, y: int) -> bool:
 
 def _worn_box_at_edge(pixels: np.ndarray, x: int, y: int, others: Mapping[tuple[int, int], bool]) -> bool:
     """Whether the worn item's box stands beside the description whose dot is at (x, y) and touches the picture's edge, or may. The game then
-    moved both boxes (in 47 pictures shared from Windows, 2026-12-19, both to the left). `others` says of each other dot whether its box touches.
+    moved both boxes (seen to the left, in 47 pictures shared from Windows and 132 Mac captures, 2026-12-19). `others` says of each other dot whether its box touches.
 
     The worn item's dot is `BESIDE` columns to the right, at any height. Without it there, a white line tells that a box is there all the
     same; how far that box reaches is not known, so it counts as touching."""
