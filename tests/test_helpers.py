@@ -659,3 +659,148 @@ def test_the_exp_tracker_rate_is_right_after_a_gap(minutes_away):
                 tracker.handle(e)
             exp += minutes_away * 600
     assert tracker.rate.per_hour(p.time) == pytest.approx(36_000, rel=0.02)
+
+
+# A level worked out from the EXP gives way (2026-12-18-a-level-worked-out-from-the-exp-is-given-up-…). The request's case:
+# level 49 at 500,000 and 50.00% (it needs 1,000,000), then the EXP and percentage both misread twice as 400,000 and 32.00%
+# (a need of 1,250,000: the next level, by the need), then the true readings.
+
+def worked_out_level_up(level, misreads=2):
+    p = Played("exp_progress", "level_ups", level=level, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(misreads):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    return p
+
+
+def true_after(p, level, count, start=1):
+    for n in range(start, start + count):
+        p.see(level=level, exp=500_000 + 100 * n, exp_percent=round(50 + 0.01 * n, 2))
+
+
+@pytest.mark.parametrize("level", [49, None], ids=["the level read", "the level never read"])
+def test_a_level_worked_out_from_the_exp_gives_way_to_readings_that_agree_twice(level):
+    p = worked_out_level_up(level)
+    assert amounts(p) == [900_000]  # the false level-up, as on main
+    true_after(p, level, 1)
+    assert sum(amounts(p)) == 900_000  # one reading is not enough
+    true_after(p, level, 5, start=2)
+    now = p.state.snapshot()
+    assert (now.get("level") and now["level"].value, now["exp"].value) == (level, 500_600)
+    assert sum(amounts(p)) == 600  # the false gain is taken back; what was truly gained since is counted
+    assert of(p.events, "exp_progress")[-1].data["net"] == 600
+
+
+def test_the_false_gain_taken_back_is_no_death():
+    p = Played("exp_progress", "deaths", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(2):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    true_after(p, 49, 4)
+    assert of(p.events, "died") == []
+
+
+def test_a_worked_out_level_read_afterwards_keeps_today_s_rule():
+    """A level-up told from the EXP, then the new level read: it is a level that was read, and a lower one never replaces it."""
+    p = worked_out_level_up(49)
+    for n in range(2):
+        p.see(level=50, exp=400_100 + 100 * n, exp_percent=32.01 + 0.01 * n)
+    true_after(p, 49, 6)
+    assert p.state.snapshot()["level"].value == 50
+
+
+def test_a_level_read_once_does_not_unmake_a_worked_out_level():
+    """The true reading must agree twice, as any held change: once, between readings of the worked-out level, changes nothing."""
+    p = worked_out_level_up(49)
+    true_after(p, 49, 1)
+    for n in range(3):
+        p.see(level=None, exp=400_100 + 100 * n, exp_percent=round(32.01 + 0.01 * n, 2))
+    assert p.state.snapshot()["level"].value == 50 and sum(amounts(p)) == 900_300
+
+
+def test_one_misread_sent_again_is_no_level_up():
+    """The request's case with one misread whose picture is sent again (the repeated-picture item): nothing is counted."""
+    p = worked_out_level_up(49, misreads=1)
+    p.events += p.running.run(p.time, p.again())
+    true_after(p, 49, 3)
+    assert of(p.events, "level_up") == [] and sum(amounts(p)) == 300
+
+
+# HP out of sight between frames that arrive far apart (2026-12-13-the-deaths-helper-measures-hp-out-of-sight-…).
+
+@pytest.mark.parametrize("seconds, died", [(1.5, False), (2.0, False), (2.5, True), (6.0, True)])
+def test_frames_far_apart_count_as_hp_out_of_sight_after_two_seconds(seconds, died):
+    """Two frames with HP above 0 and nothing between them: a death and its revival take more than 2 seconds (8.3), so a
+    longer gap may hide one, and the EXP fall in it is a death; a shorter one is still a misread."""
+    p = Played("deaths")
+    p.see()
+    p.see(seconds=seconds, exp=900, exp_percent=45.0)
+    p.settle()
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
+
+
+@pytest.mark.parametrize("before, died", [(0.25, False), (1.5, True)])
+def test_a_short_check_after_frames_far_apart_is_measured_from_the_last_frame_with_hp(before, died):
+    """A check of 1 second that finds the same character: at the usual rate it hides no death (8.3); after a gap of 1.5
+    seconds with no frame, HP was out of sight for 2.5 seconds, which may hide one."""
+    p = Played("deaths")
+    p.see()
+    assert "identity_check_started" in kinds(p.see(seconds=before, character_name="Snov"))
+    p.values["character_name"] = None
+    for _ in range(3):
+        p.see()
+    p.values["character_name"] = "Snow"
+    fall(p)
+    assert deaths_of(p) == ([("died", 100, True), ("revived", None, None)] if died else [])
+
+
+def test_a_level_up_confirmed_by_a_full_reading_is_not_undone():
+    """Review round 1, finding 2: the level-up's first reading had the level unread, the confirming one read it. It is a
+    level that was read, so two misreads of the old level after it change nothing."""
+    p = Played("exp_progress", "level_ups", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    p.see(level=None, exp=400_000, exp_percent=32.0)
+    p.see(level=50, exp=400_100, exp_percent=32.01)
+    assert p.state.snapshot()["level"].value == 50
+    true_after(p, 49, 2)  # two misreads of the old level
+    p.see(level=50, exp=400_200, exp_percent=32.02)
+    assert p.state.snapshot()["level"].value == 50 and min(amounts(p)) > 0
+
+
+@pytest.mark.parametrize("hide", ["covered", "far apart"])
+def test_taking_back_a_false_level_up_while_hp_was_out_of_sight_is_no_death(hide):
+    """Review round 1, finding 3: the correction's negative amount is no death, even with HP out of sight before it."""
+    p = Played("exp_progress", "level_ups", "deaths", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(2):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    if hide == "covered":
+        p.see(hp=None)
+        p.values["hp"] = 100
+    true_after(p, 49, 1)
+    p.see(seconds=3.0 if hide == "far apart" else 0.25, level=49, exp=500_200, exp_percent=50.02)
+    true_after(p, 49, 2, start=3)
+    assert p.state.snapshot()["level"].value == 49 and sum(amounts(p)) == 400
+    assert deaths_of(p) == []
+
+
+def test_a_real_death_waiting_for_its_loss_keeps_waiting_through_a_correction():
+    """Review round 1, finding 3: a death announced without its loss still gets it after a correction in between."""
+    p = Played("exp_progress", "level_ups", "deaths", level=49, exp=500_000, exp_percent=50.0)
+    for _ in range(3):
+        p.see()
+    for _ in range(2):
+        p.see(level=None, exp=400_000, exp_percent=32.0)
+    for _ in range(6):
+        p.see(hp=0)  # dead, with no loss seen yet
+    p.values["hp"] = 100
+    for _ in range(2):  # revived; two true readings take the level-up back, with no gain (which would end the wait, 8.3)
+        p.see(level=49, exp=500_100, exp_percent=50.01)
+    assert p.state.snapshot()["level"].value == 49
+    p.settle(exp=450_000, exp_percent=45.0)  # the death's loss, seen now
+    assert [k for k, *_ in deaths_of(p)] == ["died", "revived", "death_updated"]
+    assert deaths_of(p)[-1][1] == 50_100

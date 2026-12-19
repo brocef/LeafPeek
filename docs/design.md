@@ -953,6 +953,13 @@ would not stop a template defect that gives the same wrong value every time.)
   the held change, then judge the later reading normally), **back** (throw the held change away, with nothing
   announced) or **undecided**. After 3 undecided observations the held change is thrown away. The default rule
   confirms when the later reading equals the held value and goes back when it equals the old one.
+- **Only a new picture is a later reading.** The browser share sends its last picture again, about once a second, while the
+  game's window does not change, and marks it `again`. Such a picture still keeps the values it shows current, as any picture
+  does, but it neither confirms a held change (or a different name, 7.4) nor counts among the undecided: it is the misread
+  itself once more. A picture counts as sent again only when the page marks it so and it is the very PNG the reader handed on
+  last, and `PushInput` hands the mark on only when the engine took the picture it repeats: a repeat that replaced or
+  overtook a new picture the engine never read is new to it. Two real pictures that happen to be alike,
+  pixel for pixel, still confirm each other: a game that truly stands still can draw the same picture twice.
 - **Values in one group are accepted or held together.** If any value in a group makes an unusual change, the
   whole group's change is held as one, and accepted or thrown away as one. A group never ends up half-updated.
 - The real protection against wrong values is the readers' strictness and the group checks. The holding rule
@@ -1015,7 +1022,8 @@ most 0.5% of the level, is not counted. With a level read on both sides, the tab
 
 A confirmed **unexplained** change is accepted with no amount (8.2), so counting goes on from it; holding it until a
 second reading agrees keeps a one-frame misread out. A wrong value can still be accepted while no level is: from two readings
-that agree on a misread, from one misread whose picture is sent again, or from one misread that is the stint's first reading.
+that agree on a misread, or from one misread that is the stint's first reading (a misread whose picture is sent again is no
+longer read twice: see above).
 True readings then have a need that fell. A level read twice replaces such a value: a first level read whose need
 fell is confirmed by a later reading of the same level whose need agrees with the held one's too, with no amount, and
 counting goes on. The level alone is not enough: a first level read with its EXP misread once also has a need that fell, and
@@ -1026,6 +1034,28 @@ nothing was counted in such a stint.
 A level-up while the game was hidden, after which the EXP is higher than before, is "unexplained". With the old level accepted,
 the EXP waits until the new level is read, and the level-up is then counted as an estimate. If the level is not read again, the
 EXP waits until the next level-up.
+
+**A value only worked out gives way.** A level-up told from the need, with the level not read, may be two misreads of the
+EXP and percentage that agree (the need rising by 3% to 35% while the EXP falls). Every true reading after it would then be
+thrown away, a lower level or a need that fell, and the count would stop for the rest of the stint. So when a held change is
+confirmed with some of its values worked out by `complete` rather than read, both in the reading that was held and in the
+one that confirms it, the state keeps the values before it. A level-up confirmed by a reading of the level is one that was
+read. Each later
+reading is first put to the group's `resolve` rule as if that change were still held, with those earlier values as the old
+ones. A reading it would take the change back with waits; a second one, from a new picture, that confirms the change from
+the earlier values to the first replaces the accepted values (`value_changed`, which can show the level falling). Anything
+else lets the readings be judged as usual, and a reading with every value read that is not against the change ends the
+doubt: the change holds as if it had been read. With the level read on both sides nothing changes, so a level that was read
+keeps the rule that levels never go down (open question 12 is about such a level, and is not changed by this).
+
+The EXP progress helper (8.2) then takes back what it counted since the level-up: the amount of that `value_changed` is the
+EXP from the earlier values to the new reading less what was counted since, which is negative. The Progression Tracker adds
+it to its total as it adds any corrected misread, and the deaths helper never takes it for a death (8.3). The `level_up`
+already sent stays: the `value_changed` with the lower level undoes it (8.1).
+
+When the level is never read in the stint, the same rule corrects it by the needs alone: the true readings have the old
+level's need, two of them agree, and they replace the worked-out level-up. When the name is not read either, a need that fell
+starts an identity check (7.4) before the readings are judged, so the check decides instead.
 
 After a level-up below 0.5% the EXP waits, and is then counted in one lump. Two level-ups in that time can count as one until
 the level is read again. While the EXP waits with the level unread, the Progression Tracker says so. The percentage-only bar
@@ -1232,6 +1262,11 @@ as readers (section 12.6).
 `old` and `new` are the levels where known, one apart when only one is known, and both `None` when neither is. A program
 that does arithmetic on them must allow for `None`.
 
+A level-up told from the need can give way later (7.2, "A value only worked out gives way"). Its `level_up` is not taken
+back: a later `value_changed` of the group with a lower level, or with a need that fell, undoes it, and a program that counts
+level-ups takes one off then (docs/plugins.md says so). Nothing that ships with LeafPeek keeps a count from `level_up`. A
+separate event for it would add to the plugin interface, and is an item of its own.
+
 ### 8.2 EXP progress
 
 Produces `exp_progress` for each accepted change of the level-and-EXP group:
@@ -1246,6 +1281,9 @@ Produces `exp_progress` for each accepted change of the level-and-EXP group:
 - With the level unread on either side, the relation of section 7.2 decides: the same level counts the EXP's rise
   exactly, the next level counts the rest of the old level as an estimate, as above. A change it cannot explain has
   `amount = None` with the reason **`level_unknown`**; `table_missing` stays for two or more read levels at once.
+- When a level-up told from the EXP gives way (7.2, "A value only worked out gives way"), the change back to the old level
+  takes back what was counted since the level-up: its amount is the EXP from the values before the level-up to the new
+  reading, less what was counted since, as an estimate. It is negative, and counts among **lost**.
 
 The helper also keeps running totals for the stint: **net progress**, **gained** (the sum of the positive
 steps) and **lost** (the sum of the negative steps). A program chooses which to show. The EXP tracker example
@@ -1275,6 +1313,18 @@ anything being announced, and returns to alive without `revived`.
   reading, after which a change counts as crossing a gap, 7.3): a fall after a check of 1 to 2 seconds is marked
   `across_gap`, but is still taken as a misread. Given up: a death and its revival inside 2 seconds, and a level-up and a
   death in the same check or gap, where only the net gain is seen.
+- **Frames that arrive far apart** count the same way. More than 2 seconds between two frames that show HP, with no frame
+  between them, counts as HP out of sight, so a fall in that time is a death (`across_gap` is then true, since it is more than
+  `GAP`); 1 to 2 seconds is still a misread, as for a check. A check is measured from its first frame, as above, when the
+  frame before it showed HP within `GAP`. After a longer time with no frame, it is measured from the last frame that showed
+  HP instead, since nothing was seen in between either. The helper takes these times from HP's `read_at`, as it is given no
+  clock. `GAP` was not taken as the limit for the gap, as first suggested: a fall after 1 to 2 seconds is a misread for a
+  check on purpose, and the browser share sends a picture about once a second while the game stands still, so many of its
+  pictures would be more than `GAP` apart.
+- **A correction is no death.** The negative `exp_progress` that takes back a level-up that gave way (8.2) comes in the same
+  observation as a `value_changed` with a lower level or a need that fell, which a death never gives. The helper then takes it
+  neither for a death nor for the loss a death still waits for, and leaves what it knows of HP out of sight as it was.
+  Given up: a real death in that same observation, whose loss is then lost in the correction.
 - `died` carries the EXP lost, when the fall was seen (the size of the negative `exp_progress` step). The
   helper does not need the game's death-penalty rules: it measures the fall.
 - Otherwise `exp_lost` is `None`, and an EXP fall accepted later, while dead or after the revival and before any EXP gain, belongs to the same death and is
@@ -2701,6 +2751,29 @@ result (7.2, 6.6):
 - Who may connect with `--network` is a list of addresses the user types, not every private address, so that the rule on
   where pictures go (section 2, "Sending pictures and results elsewhere") holds. The check runs on the address the system
   gives for each connection, before any of its request is read, and a computer not on the list gets a closed connection.
+
+**The deaths helper's gaps item (2026-12-18)**: the deaths helper counted HP as out of sight only in observations that did
+not show it, so a death and its revival between two frames several seconds apart, or before a short check, were taken for a
+misread. A time of more than `SHORT_CHECK` between two frames showing HP now counts as HP out of sight, and a check after more
+than `GAP` with no frame is measured from the last frame showing HP (8.3). The item's suggestion, `GAP` for both, was not
+taken for the first: it would make the falls after 1 to 2 seconds, which 8.3 keeps as misreads, into deaths. Measuring every
+check from the last frame showing HP was not taken either: at the usual rate it would add one frame to each check, and the
+2-second boundary of 8.3 would move.
+
+**The worked-out level item (2026-12-18)**: a level-up told from the EXP, with the level unread, could not be corrected, as
+every true reading after it was lower. The state now remembers the values before a held change it confirmed with values
+worked out rather than read, and lets two agreeing readings that the group's own `resolve` rule would take the change back
+with replace it (7.2, "A value only worked out gives way"). The rule is in the state, not in `LevelAndExp`, because only the
+state knows which values were read; it asks the group's existing rules, so no extension changes. The EXP helper takes the gain
+back with a negative amount, which plugins already receive for corrected misreads; the `level_up` sent cannot be taken back
+without a new event, which is left to its own item.
+
+**The repeated-picture item (2026-12-18)**: a picture the browser share sends again confirmed a held value, so one misread
+was accepted as two readings. It is now known by the page's own `again` mark, carried from `SharedInput` through
+`PushInput.submit(..., again=True)` to `Observation.again` and `GameState.observe`, and only when it is the same PNG the reader
+handed on last. "Read exactly alike", the gain messages' answer (8.4), was not taken: two real pictures of a character
+standing still read alike and must confirm. Pixel for pixel alike was not taken either: a still game can draw the same
+picture twice (the engine's own tests do), and a picture the reader skipped would make the next look new or old by chance.
 
 **The JPEG item (2026-12-18)**: section 14.1 allowed the game's own JPEG screenshots as an extra check in tests, while
 section 10, AGENTS.md and CONTRIBUTING.md forbade them. No test used one (the only `.jpg` in the tests is a blank picture

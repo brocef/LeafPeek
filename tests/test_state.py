@@ -8,7 +8,7 @@ import pytest
 
 from conftest import make_window
 from leafpeek.builtin.status_bar import EXTENSION
-from leafpeek.engine.state import GameState
+from leafpeek.engine.state import UNDECIDED, GameState
 from leafpeek.extend import Extension, GroupCheck, Reader, Reading, ValueDefinition
 from leafpeek.platform.base import CaptureReason
 
@@ -30,6 +30,14 @@ class Player:
         self.values.update(values)
         readings = {n: Reading.none("covered") if v is None else Reading.of(v) for n, v in self.values.items()}
         new = self.state.observe(self.time, window, readings)
+        self.events += new
+        return new
+
+    def again(self, seconds=1.0):
+        """The last picture once more, as the browser share sends it while the game stands still: the same readings."""
+        self.time += seconds
+        readings = {n: Reading.none("covered") if v is None else Reading.of(v) for n, v in self.values.items()}
+        new = self.state.observe(self.time, WINDOW, readings, again=True)
         self.events += new
         return new
 
@@ -106,6 +114,48 @@ def test_a_held_change_is_thrown_away_after_three_undecided_observations():
     assert p.state.snapshot()["level"].value == 41
     assert p.see(exp=60) == []  # a new held change, not the old one confirmed
     assert changes(p.see(exp=60))[0][1]["exp"] == 60
+
+
+# A picture sent again (the repeated-picture item): it neither confirms a held change nor counts against it.
+
+@pytest.mark.parametrize("held, later", [
+    (dict(exp=900, exp_percent=45.0), dict(exp=910, exp_percent=45.5)),  # EXP falls
+    (dict(level=42, exp=5, exp_percent=0.1), dict(level=42, exp=9, exp_percent=0.2)),  # the level rises
+])
+def test_a_picture_sent_again_never_confirms_a_held_change(held, later):
+    p = Player()
+    p.see()
+    assert p.see(**held) == []
+    for _ in range(5):
+        assert p.again() == []  # the misread, sent again, is not a second reading
+    assert p.state.snapshot()["exp"].value == 1000
+    assert [new["exp"] for _, new in changes(p.see(**later))] == [held["exp"], later["exp"]]  # a new picture still confirms
+
+
+def test_pictures_sent_again_do_not_count_as_undecided():
+    p = Player()
+    p.see()
+    p.see(level=42, exp=50, exp_percent=1.0)
+    for _ in range(UNDECIDED + 2):
+        p.again()
+    assert changes(p.see(level=42, exp=60, exp_percent=1.2))[0][1]["exp"] == 50  # still held, and now confirmed
+
+
+def test_a_picture_sent_again_keeps_the_values_current():
+    p = Player()
+    p.see()
+    p.again(seconds=3.0)
+    assert p.state.snapshot()["exp"].read_at == p.time and p.state.snapshot()["exp"].visible
+
+
+def test_a_different_name_sent_again_is_not_read_twice():
+    p = Player()
+    p.see()
+    p.see(character_name="Snaw")
+    for _ in range(3):
+        assert "stint_started" not in kinds(p.again())
+    assert p.state.snapshot()["character_name"].value == "Snow"
+    assert "stint_started" in kinds(p.see(character_name="Snaw"))  # a new picture with the same name is a second reading
 
 
 def test_a_group_is_accepted_whole_or_not_at_all():

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from leafpeek.builtin.exp_need import JUMP, LOWER, NEXT, SAME, need, relation
+from leafpeek.builtin.exp_need import JUMP, LOWER, NEED_FELL, NEXT, SAME, need, relation
 from leafpeek.helpers import Helper
 
 
@@ -37,12 +37,26 @@ class ExpProgress(Helper):
 
     def __init__(self) -> None:
         self._gained = self._lost = 0
+        # The values before the last level-up counted, and the EXP counted since them. A level worked out from the EXP can give
+        # way to the old level read twice (design 7.2): the change back to it then takes back what was counted for nothing.
+        self._up: tuple[dict, int] | None = None
 
     def on_observation(self, events, state, emit) -> None:
         if any(e.kind == "stint_started" for e in events):
             self._gained = self._lost = 0
+            self._up = None
         for e in _changes(events):
-            amount, estimated, reason = self._amount(e.data["old"], e.data["new"])
+            old, new = e.data["old"], e.data["new"]
+            amount, estimated, reason = self._amount(old, new)
+            told = relation(old, new)
+            if told in (LOWER, NEED_FELL) and self._up is not None and relation(self._up[0], new) == SAME:
+                before, counted = self._up
+                amount, estimated, reason = new["exp"] - before["exp"] - counted, True, None
+                self._up = None
+            elif told in (NEXT, JUMP):
+                self._up = None if amount is None else (dict(old), amount)
+            elif self._up is not None:
+                self._up = None if amount is None else (self._up[0], self._up[1] + amount)
             if amount == 0:
                 continue
             if amount is not None:

@@ -17,6 +17,7 @@ host = leafpeek.Host(frames, "players/17")     # everything it writes goes in th
 host.start()
 
 frames.submit(png)                               # about 4 times a second, from any thread
+frames.submit(png, again=True)                   # the same picture once more: keeps values current, confirms nothing
 host.view()                                      # what every display shows now
 host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
 host.stop()                                      # plugins have 2 seconds to save

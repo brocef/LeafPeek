@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from leafpeek.builtin.exp_need import LOWER, NEED_FELL, relation
+from leafpeek.engine.state import GAP
 from leafpeek.helpers import Helper
 from leafpeek.helpers.exp import ExpProgress
 
@@ -28,13 +30,17 @@ class Deaths(Helper):
         self._loss_to_come = False  # the last death was announced without its EXP loss
         self._hp_unseen = False  # HP was out of sight at some time since the EXP last changed
         self._check_began = None
+        self._hp_seen_at: float | None = None  # when HP was last read (its `read_at`), in the last observation that showed it
 
     def on_observation(self, events, state, emit) -> None:
         for e in events:
             if e.kind == "stint_started":
                 self._start()
             elif e.kind == "identity_check_started":
-                self._check_began = (e.time, self._hp_unseen)
+                # Measured from the check's first frame, as at the usual rate the frame before it showed HP (8.3); after frames
+                # far apart, from the last frame that showed HP, since nothing was seen in between either.
+                seen_at = self._hp_seen_at
+                self._check_began = (e.time if seen_at is None or e.time - seen_at <= GAP else seen_at, self._hp_unseen)
             elif e.kind == "identity_check_ended":
                 began = self._check_began
                 if e.data["outcome"] == "same_character" and began is not None and e.time - began[0] <= SHORT_CHECK:
@@ -46,9 +52,21 @@ class Deaths(Helper):
         hp = state.get("hp")
         seen = hp.value if hp is not None and hp.visible else None
         self._hp_unseen = self._hp_unseen or seen is None
+        if seen is not None:
+            # Frames that arrive far apart with nothing between: a death and its revival take more than SHORT_CHECK (8.3),
+            # so a longer time between two frames showing HP may hide one. A check that ended in this observation has
+            # already decided for its own frames.
+            ended = any(e.kind == "identity_check_ended" for e in events)
+            if self._hp_seen_at is not None and hp.read_at - self._hp_seen_at > SHORT_CHECK and not ended:
+                self._hp_unseen = True
+            self._hp_seen_at = hp.read_at
         self._follow_hp(seen, emit)
+        # A death never lowers the level: a fall that comes with a lower level, or a need that fell, takes back EXP counted for
+        # a level-up that gave way (7.2). It is no death, and leaves a death that still waits for its loss waiting.
+        undone = any(e.kind == "value_changed" and "level" in e.data["new"] and not e.data["first"]
+                     and relation(e.data["old"], e.data["new"]) in (LOWER, NEED_FELL) for e in events)
         for e in events:
-            if e.kind == "exp_progress":
+            if e.kind == "exp_progress" and not undone:
                 if (e.data["amount"] or 0) < 0:
                     self._fall(e, emit)
                 self._loss_to_come = self._hp_unseen = False
