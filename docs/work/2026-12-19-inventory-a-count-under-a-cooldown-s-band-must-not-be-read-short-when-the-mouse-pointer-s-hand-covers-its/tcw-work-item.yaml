@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'Inventory: a count under a cooldown''s band must not be read short when the
   mouse pointer''s hand covers its next digit'
-stage: implement
+stage: completed
 priority: medium
