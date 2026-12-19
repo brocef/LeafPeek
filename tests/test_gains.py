@@ -484,7 +484,7 @@ def test_a_new_line_may_have_faded_by_more_than_one_in_a_second():
 def test_a_strong_line_that_looks_brighter_is_a_new_one():
     """Three equal messages, the third just come: the line below it faded as it should, so only the newest line's strength shows that it is new."""
     s = _fading(0.8, GainLine("exp", 20))
-    assert s.lines_at((EXP, 0.800), (EXP, 0.650)) == [(EXP.amount, False)] * 2
+    assert s.lines_at((EXP, 0.800), (EXP, 0.700)) == [(EXP.amount, False)] * 2
     assert s.lines_at((EXP, 0.835), (EXP, 0.600)) == [(EXP.amount, False)]
 
 
