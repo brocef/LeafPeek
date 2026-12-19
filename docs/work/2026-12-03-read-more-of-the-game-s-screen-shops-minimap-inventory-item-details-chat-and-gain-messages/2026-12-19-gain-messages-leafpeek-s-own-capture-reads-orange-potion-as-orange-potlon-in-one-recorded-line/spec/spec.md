@@ -1,13 +1,19 @@
-# Spec: a letter that the background changed is put right when its shadow is missing and exactly one item fits
+# Spec: a letter that the background changed is put right, and two different items are never taken for one message
 
-**Decision asked for:** option C below (advised), or option A, change nothing. No event or total is wrong today.
+**Decision (2026-12-19, by the orchestrator): option C, and the names rule, both in this item.**
+
+- **Option C:** a name that no item has is corrected when the letter's missing shadow proves it and exactly one item fits.
+- **The names rule:** when `Gains` follows the lines from picture to picture, two item lines are one message only if their names are
+  alike.
+- **Why together:** only both count the lost potion. Picking up two different items one after the other, with the same count, is
+  ordinary play, and today the second can be taken for the first.
 
 ## Capability changes
 
-- `helpers/gain-messages` (with option C): a name in which bright background made one letter look like another is read as the item it
-  shows, when the letter's missing shadow proves it and exactly one item fits.
+- `helpers/gain-messages`: a name in which bright background made one letter look like another is read as the item it shows, when the
+  letter's missing shadow proves it and exactly one item fits. Two different items picked up one after the other are told apart.
 
-No taxonomy term changes. With option A nothing changes.
+No taxonomy term changes.
 
 ## Problem
 
@@ -24,7 +30,17 @@ Measured on 2026-12-19 on all 86 recordings: 7,028 pictures with 489 readings of
 - **Totals:** no wrong item is counted. The Progression Tracker counts only `item_gained`. The Market Analyzer takes no events, so its
   records are not affected.
 
-This Orange Potion is in fact never counted, but the wrong letter is not the only cause (see "Found on the way").
+### Why this Orange Potion is never counted
+
+| Picture | The potion's line | The Pie Flour's line |
+|---|---|---|
+| 526 | Orange Potion, 0.949: waits for a second reading | not there yet |
+| 527 | not read: something bright covers its letters | Pie Flour, 0.835 |
+| 528 | "Orange Potlon", 0.569 | not read |
+
+- `_same` (`gains.py:93`) compares two item lines by kind and count, not by name. So in picture 527 the new Pie Flour is taken for the
+  potion, and the whole stack is followed one line wrong.
+- Followed rightly, picture 528 would be the second reading, but its name differs. So both faults must go for the potion to count.
 
 ### Why the "i" is read as an "l"
 
@@ -60,11 +76,12 @@ Codex Page and Red-Nose Gift.... All four are real items that the tables lacked 
 
 - A name changed by background light is never given as a name that no item has, when the picture proves what it is.
 - An item that the tables lack is still told as `item_not_in_table`, under the name read.
+- Two different items picked up one after the other are both followed, and each is told once.
 - No line that is read right today is lost or changed.
 
 ## Non-goals
 
-- How `Gains` follows lines from picture to picture (see "Found on the way").
+- Believing a name below 0.95 that was read only once.
 - Reading a browser's pictures, the counts, and EXP and meso lines.
 - Item lines that are not read at all today.
 
@@ -72,12 +89,15 @@ Codex Page and Red-Nose Gift.... All four are real items that the tables lacked 
 
 ### Which letters can be confused
 
-Background light can only add ink. So a letter can only be taken for one of the same width whose ink contains its own. With at most 3
-pixels added, the font has these:
+Background light can only add ink. So a letter can only be taken for one that moves the pen as far and whose ink, drawn at the same
+place, contains its own. The table is worked out from the font in use, never written down. Today the Mac's and the Windows letters give
+the same one. With at most 3 pixels added:
 
 | True | Read as | Pixels added |
 |---|---|---|
 | i, ! | l | 1 |
+| i | j | 2 |
+| l | t | 3 |
 | n | h | 2 |
 | v | y | 2 |
 | C | O | 3 |
@@ -87,19 +107,21 @@ pixels added, the font has these:
 
 ### The options
 
+Measured without the names rule:
+
 | | The two wrong names | Right readings lost, of 487 | An item missing from the tables | Events on the recordings |
 |---|---|---|---|---|
 | A. Change nothing | stay in `gain_lines` | 0 | told, as now | 125 items, none wrong |
 | B. Refuse a name no item has | no name | 0 | **disappears**: all 84 live pictures | the same |
-| **C. Correct it, with the shadow as proof** (advised) | both right | 0 | told, as now | the same |
+| **C. Correct it, with the shadow as proof** (chosen) | both right | 0 | told, as now | the same |
 | D. Refuse a letter without its shadow | no name | 0 to 9, by the limit | lost where the ground is bright | not run |
 
-- **B** breaks the second limit of the brief.
+- **B** makes a real item that the tables lack disappear, which must not happen.
 - **D:** a shadow may be somewhat brighter than worked out, as the strength is an estimate. Allowing 8 more loses 9 right readings, 16
   loses 1, and 30 loses none. The two wrong names are over by 60 and 205. The letter's own brightness cannot decide: the false pixel
   is as bright as the ink around it.
 
-### The rule (C)
+### The correction (C)
 
 Only for a name that the tables do not have, whole or shortened, in its category:
 
@@ -115,33 +137,47 @@ Two equal readings are still needed below 0.95.
 - A name in the tables is never touched.
 - Among the whole names of the tables, none turns into another of its category by these changes. So if any one of them were missing
   from the tables, it would not be taken for another.
-- Among the shortened forms, two do: "Mint Snow O..." and "Cherry Snow O..." could be "Mint Snow C..." and "Cherry Snow C...". The shadow
-  still has to be missing for that.
+- Among the 16,000 shortened forms, eight do, all equipment, such as "Mint Snow O..." from "Mint Snow C...". The shadow still has to be
+  missing for that.
 - The four live names give no correction.
 
-### What it is worth
+### The names rule
 
-Little: the raw value and the Debugger become right in two pictures, and a name misread twice in a row would no longer cost the item.
-No total on the recordings changes. If that is not worth about 30 lines of code, option A is sound.
+Two item lines with the same count can be one message when their categories and their names are alike. Two names are alike when one of
+these holds:
 
-### Found on the way: needs its own item
+1. **They are equal.** A capital I and an l count as one letter, since they look the same. So do the two kinds of apostrophe.
+2. **One is a shortened form of the other:** "Horny Mushroo..." and "Horny Mushroom Cap". Two shortened forms are alike when one begins
+   with the letters of the other.
+3. **One letter was misread:** at least one of the two names is in no table, they have the same number of letters, and wherever they
+   differ, background light could have made both letters from one. This is the table above, without the limit of 3 pixels. A shortened
+   name is compared as far as it goes.
 
-`_same` in `gains.py:93` compares two item lines by kind and count, not by name. In pictures 526 and 527 it takes the new "Pie Flour"
-line for the "Orange Potion" line before it. Both messages are then lost.
+What follows from it:
 
-Tried on all recordings with a rule that the names must be alike:
+- **Two known names that differ, even in one letter, are never one message.** Rule 3 asks that one of them is in no table. No two whole
+  names differ only by letters that light can change, so nothing is lost by it. For the eight shortened forms, a line misread as the
+  other item would be taken for a new message.
+- **No number of differences is allowed freely.** "Orange Potlon" and "Orange Potion" are alike; "Orange Potxon" and "Orange Potion"
+  are not.
+- **Two items whose shortened forms are the same** ("Dagger Attac..." of two scrolls) still look like one message, as today.
 
-| | Items told |
-|---|---|
-| today | 125 |
-| names alike | 125 |
-| names alike, and option C | 126: this Orange Potion |
+The helper needs the letters of the picture it follows. The engine therefore runs the helpers with the same font set as the readers.
 
-EXP, mesos and every other item stayed the same. So the potion is counted only with both changes.
+### What both give on all recordings
+
+| | Items told | EXP | Mesos |
+|---|---|---|---|
+| today | 125 | 11,332 | 7,196 |
+| option C alone | 125 | 11,332 | 7,196 |
+| names rule alone | 125 | 11,332 | 7,196 |
+| both | 126: this Orange Potion is the only event added | 11,332 | 7,196 |
+
+Tried with a free likeness of names before the rule above was written; criterion 6 repeats it with the rule.
 
 ## Acceptance criteria
 
-For option C:
+The correction:
 
 1. `gameplay-2026-12-03/000528`, fourth place from the bottom, is read as Orange Potion, and `gains-bright-2/000035`, newest line, as
    "Bronze Aroa Bo...". Both tests fail without the change.
@@ -149,13 +185,30 @@ For option C:
 3. A drawn line that really says "Orange Potlon", with its shadow on dark ground, keeps that name and is told as `item_not_in_table`.
 4. A drawn unknown name that no correction fits, over the same bright ground, keeps its name.
 5. When two known names fit, the name read is kept.
-6. Over all recordings, the other 487 item readings and every event are the same as before.
-7. No browser reading changes.
+
+On everything recorded:
+
+6. The other 487 item readings and every EXP and meso reading are the same as before. The Orange Potion of picture 528 is the only event
+   added, and none is lost.
+7. No browser reading changes, and the events from a browser's pictures are compared.
+
+The names rule:
+
+8. Orange Potion read once and then out of sight, with Pie Flour of the same count new above it: each is told once when it is read
+   for the second time.
+9. One message read as "Orange Potlon" in one picture and "Orange Potion" in others is told once.
+10. One message read whole in one picture and shortened in another is told once.
+11. Two known names that differ in one letter are two messages.
+
+Both:
+
+12. The letter table and the correction hold with the Mac's and with the Windows letters, and the helper uses the set of the picture.
 
 ## Risks
 
 - **Few examples.** Two wrong readings set the limit of 30. If it is too strict somewhere, the name stays as it is read today.
 - **A new item whose name differs from a known one only by these letters,** met over bright ground before the tables have it, would be
   read as the known one. No two whole names of the tables are that near.
-- **The Windows letters** were not measured: all 86 recordings are from the Mac. The letter table must be worked out from the font in
-  use, not written down.
+- **The Windows letters** are tested on drawn lines only: all 86 recordings are from the Mac.
+- **A message told twice:** if one message were read under two names that are not alike, it could be told again. Every picture recorded is
+  compared for this.
