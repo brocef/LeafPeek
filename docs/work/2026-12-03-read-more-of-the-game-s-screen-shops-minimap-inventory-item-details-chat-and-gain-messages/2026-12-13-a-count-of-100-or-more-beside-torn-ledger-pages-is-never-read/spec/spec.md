@@ -46,14 +46,15 @@ Not known for this item, and it no longer decides anything.
 ### 3. Which other known pictures have the trouble?
 
 All 100 shipped and 121 learned pictures were tried, with 14 counts that cover each place a next digit can stand (one to four digits).
+For the last four rows every count from 1 to 999 was then drawn.
 
 | Picture | Where | Counts refused | Cause |
 | --- | --- | --- | --- |
 | Torn Ledger Pages (shipped) | both | three digits or more | the hand in the picture |
-| `aedf72506fb91f63` (learned, no name) | both | nearly all | the hand in the picture |
-| White Bandana (learned) | game's colours | three digits with at most one "1", and some of four | equipment, so it has no such count |
-| Processed Cloth (learned) | browser only | 10 to 99 except 11, and 111 to 119 and others with two "1"s | its own colours are near the hand's |
-| White Dye (learned) | browser only | 10 to 19 | its own colours are near the hand's, beside dark pixels |
+| `aedf72506fb91f63` (learned, no name) | both | 351 of the 999 in the game's colours | the hand in the picture |
+| White Bandana (learned) | game's colours | three digits, except those with two or three "1"s | equipment, so it has no such count |
+| Processed Cloth (learned) | browser only | 10 to 99 except 11, and those of three digits with two or three "1"s | its own colours are near the hand's |
+| White Dye (learned) | browser only | 10 to 19, and 21, 31 and so on to 91 | its own colours are near the hand's, beside dark pixels |
 
 Processed Cloth and White Dye are the fault the request describes: an item's own colours taken for the hand. They are only in the owner's learned
 pictures and in no recording. The browser's copies are simulated (`tests/browser_like.py`), not Chrome's own.
