@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: Read the minimap title only when it changes
-stage: implement
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages
