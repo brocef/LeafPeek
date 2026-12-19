@@ -6,7 +6,11 @@ visit record of its own, compared with the part before it. The visit keeps a top
 places as two pictures in a row showing the first row read them alike, place by place. A cut happens only when that
 view changes: a picture at the top shows a change, and the next such picture shows the same change, with every changed
 place read in both. No reading from a single picture enters the view or the rows a part is compared by (work item
-2026-12-08-market-analyzer-compare-the-player-s-own-shop-while-it-stays-open-so-its-sales-are-recorded)."""
+2026-12-08-market-analyzer-compare-the-player-s-own-shop-while-it-stays-open-so-its-sales-are-recorded).
+
+A list too short to scroll is in sight whole, so its places after the last row are known to be empty (`PAST_END`). A row put in
+there joins the visit and ends nothing. A row taken out moves the rows below it up, which can look like a sale when some of them
+are covered; what a row taken out explains as well is never counted as a sale (`rows_moved_up`)."""
 
 from __future__ import annotations
 
@@ -15,6 +19,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
 
 GONE = 2.0  # seconds without the shop window that end a visit
@@ -72,19 +77,28 @@ def rows_of(value: Mapping[str, Any]) -> list[Row]:
 
 
 Picture = list  # the rows of one picture place by place, each a Row or None where it is not read
+PAST_END = Row("", None, "", 0, 1, 0, False)  # in a picture's place: known to be empty, past the last row of a list in sight whole
+
+
+def places_of(value: Mapping[str, Any]) -> Picture:
+    """The places of a picture that shows the list's first row. When it shows the last one too, the list is in sight whole, and the
+    places after its rows were read as empty. Otherwise nothing is said of them."""
+    picture: Picture = [row_of(raw) for raw in value.get("rows") or ()]
+    return picture + [PAST_END] * (ROWS - len(picture)) if value.get("last_row_visible") is True else picture
 
 
 def change(before: Picture | None, now: Picture) -> str:
     """How a picture showing the list's first row differs from an earlier one, over the places read in both: SAME, IN_PLACE
     (every place the same item at the same price and bundle, and as many places, but a count or sold mark differs) or
-    OTHERWISE (another item, price or bundle at a place, or another number of places). Nothing before is the same."""
+    OTHERWISE (another item, price or bundle at a place, or another number of places). Nothing before is the same, and a row
+    put in at an empty place past the end changes nothing that was there."""
     if before is None:
         return SAME
     if len(before) != len(now):
         return OTHERWISE
     found = SAME
     for old, new in zip(before, now):
-        if old is None or new is None:
+        if old is None or new is None or old is PAST_END:
             continue
         if (old.name, old.price, old.per_bundle) != (new.name, new.price, new.per_bundle):
             return OTHERWISE
@@ -95,6 +109,19 @@ def change(before: Picture | None, now: Picture) -> str:
 
 def _shows(row: Row) -> tuple:
     return row.name, row.price, row.per_bundle, row.count, row.sold
+
+
+def rows_moved_up(before: Picture, now: Picture) -> bool:
+    """Whether rows taken out of the list, with the rows below them moved up, explain every place that shows something else than
+    before. A place not read, then or now, rules nothing out, but a change is explained only by a row known to have been below."""
+    for first in range(len(before)):
+        for gone in range(1, len(before) - first):
+            pairs = [(old, new, before[at + gone] if at >= first and at + gone < len(before) else None if at >= first else old)
+                     for at, (old, new) in enumerate(zip(before, now)) if new is not None]
+            if all((below is not None or old is None or _shows(old) == _shows(new)) and (below is None or _shows(below) == _shows(new))
+                   for old, new, below in pairs):
+                return True
+    return False
 
 
 def news(top: Picture | None, now: Picture) -> bool:
@@ -222,7 +249,7 @@ class Visits:
                 if not visit.parted:  # from now on a row joins only once read alike in two pictures in a row, so the
                     visit.parted, visit.rows = True, Counter(visit.steady)  # rows gathered before are kept only if they were
                 if value.get("first_row_visible") is True:
-                    visit, rows = self._at_top(visit, picture, now, out)
+                    visit, rows = self._at_top(visit, places_of(value), now, out)
                 else:  # not at the top (scrolled, or the scroll bar not read)
                     rows = twice
             visit.last = read
@@ -248,6 +275,8 @@ class Visits:
         began, held = visit.held
         visit.held = None
         found = SAME if visit.top is None else change(visit.top, view)
+        if found == IN_PLACE and rows_moved_up(visit.top, [old if new is None else new for old, new in zip(held, picture)]):
+            found = OTHERWISE  # perhaps no sale at all: a row may have been taken out
         if found == SAME:  # only places never read before are taken
             visit.top = view
             return visit, self._rows(view)
@@ -262,7 +291,7 @@ class Visits:
 
     @staticmethod
     def _rows(view: Picture | None) -> Counter:
-        return Counter(row for row in view or () if row is not None)
+        return Counter(row for row in view or () if row is not None and row is not PAST_END)
 
 
 def _stock(rows: Counter, name: str, each: float) -> int:

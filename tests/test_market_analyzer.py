@@ -23,11 +23,13 @@ def row(name, price, count=1, per_bundle=1, sold=False, category="Etc", place=(0
     return {"name": name, "id": None, "category": category, "count": count, "per_bundle": per_bundle, "price": price, "sold": sold, "place": list(place)}
 
 
-def shop(rows, seller="Seller A", title="Made-up wares", top=None):
-    """`top` is whether the list's first row is shown (`first_row_visible`); left out when None."""
+def shop(rows, seller="Seller A", title="Made-up wares", top=None, bottom=None):
+    """`top` is whether the list's first row is shown (`first_row_visible`), `bottom` its last one; each is left out when None."""
     value = {"title": title, "seller": seller, "rows": rows}
     if top is not None:
         value["first_row_visible"] = top
+    if bottom is not None:
+        value["last_row_visible"] = bottom
     return value
 
 
@@ -1276,3 +1278,164 @@ def test_the_data_folder_can_be_found_without_being_made(tmp_path, monkeypatch):
     (settings / "core.yaml").write_text(f"data_folder: {tmp_path / 'elsewhere'}\n", encoding="utf-8")
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "home"))
     assert data.data_folder(make=False) == tmp_path / "elsewhere" and not (tmp_path / "elsewhere").exists()
+
+
+# The player's own shop with a list too short to scroll (work item 2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-...):
+# its whole list is in sight, so a place past its last row is known to be empty.
+
+
+def _short(game, *rows, times=2):
+    """Pictures of the own shop that show its whole list."""
+    for _ in range(times):
+        game.show(shop(list(rows), "Hero A", top=True, bottom=True), player="Hero A")
+
+
+def _close(game):
+    game.show(None, GONE + 1)
+    game.show(None)
+
+
+def _sold(game):
+    """Every sale in the store: its item and how many."""
+    return sorted(game.store._db.execute("select name, items from sales").fetchall())
+
+
+OPAL, GARNET, RUBY = row("Opal", 800, 5), row("Garnet", 900, 2), row("Ruby", 700, 4)
+
+
+def test_a_sale_in_a_short_own_shop_is_recorded_while_it_is_open():
+    game = Game()
+    _short(game, OPAL, GARNET, times=20)
+    _short(game, row("Opal", 800, 4), GARNET)
+    assert game.analyzer.visits.open is not None and _sold(game) == [("Opal", 1)]
+    _close(game)
+    assert _sold(game) == [("Opal", 1)]
+
+
+@pytest.mark.parametrize("covered", [1, 2, 4])
+def test_a_cover_over_the_empty_places_of_a_short_list_ends_nothing(covered):
+    """The reader gives a covered empty place as a row that is not read, so the list looks longer."""
+    game = Game()
+    _short(game, OPAL, GARNET)
+    _short(game, OPAL, GARNET, *[None] * covered, times=4)
+    _short(game, OPAL, None, None)
+    _short(game, OPAL, GARNET)
+    assert _visits(game.store) == 1 and _sold(game) == []
+    _short(game, row("Opal", 800, 3), GARNET, *[None] * covered)  # a sale under the same cover is seen
+    assert _sold(game) == [("Opal", 2)]
+
+
+def test_items_put_into_a_short_shop_one_after_another_make_one_visit():
+    game, items = Game(), [row(name, 100 * n, n) for n, name in enumerate(("Opal", "Garnet", "Ruby", "Topaz", "Amethyst", "Diamond"), 1)]
+    for n in range(7):
+        _short(game, *items[:n])
+        _short(game, *[None] * min(6, n + 2))  # the window to put in the next one lies over the list
+    _close(game)
+    assert _visits(game.store) == 1 and _sold(game) == []
+    assert [name for name, _, _ in _newest(game.store)] == sorted(i["name"] for i in items)
+
+
+def test_a_second_stack_put_in_at_the_end_and_then_one_item_sold():
+    for at in (0, 1):  # from the first stack, or from the second
+        game = Game()
+        _short(game, OPAL)
+        _short(game, OPAL, OPAL)
+        assert _visits(game.store) == 1 and _sold(game) == []
+        _short(game, *[row("Opal", 800, 4) if n == at else OPAL for n in range(2)])
+        _close(game)
+        assert _sold(game) == [("Opal", 1)]
+
+
+def test_a_row_put_in_while_another_row_sells():
+    game = Game()
+    _short(game, OPAL)
+    _short(game, row("Opal", 800, 3), GARNET)
+    assert _sold(game) == [("Opal", 2)]
+    _short(game, row("Opal", 800, 3), row("Garnet", 900, 1))  # the new row's own sales count from then on
+    assert _sold(game) == [("Garnet", 1), ("Opal", 2)]
+
+
+def test_a_second_stack_put_in_while_the_first_sells_never_counts_too_much():
+    """The stock of the item at that price went from 5 to 4 + 3, so nothing shows how many were sold: none is counted."""
+    game = Game()
+    _short(game, OPAL)
+    _short(game, row("Opal", 800, 4), row("Opal", 800, 3))
+    _close(game)
+    assert _sold(game) == []
+
+
+@pytest.mark.parametrize("taken", [0, 1, 2])
+def test_a_row_taken_out_is_no_sale(taken):
+    """The rows below move up, also where they show the same item at the same price as the row taken out."""
+    for rows in ([OPAL, GARNET, RUBY], [OPAL, row("Opal", 800, 3), row("Opal", 800, 1)]):
+        game = Game()
+        _short(game, *rows)
+        _short(game, *rows[:taken], *rows[taken + 1:])
+        _short(game, *rows[:taken], *rows[taken + 1:])
+        _close(game)
+        assert _sold(game) == []
+
+
+@pytest.mark.parametrize("whole", [True, False], ids=["short", "six places"])
+def test_a_row_taken_out_while_the_places_below_are_covered_is_no_sale(whole):
+    """Opal 5, 3 and 1: with the first taken out and the rest covered, the first place goes from 5 to 3, as when 2 are sold."""
+    game, rest = Game(), [row("Topaz", 600, 1), row("Amethyst", 500, 1), row("Diamond", 400, 1)] if not whole else []
+    rows = [OPAL, row("Opal", 800, 3), row("Opal", 800, 1), *rest]
+    show = lambda *rows: _short(game, *rows) if whole else _see(game, list(rows), times=2)
+    show(*rows)
+    show(rows[1], *[None] * (len(rows) - 1))
+    show(*rows[1:], *([] if whole else [row("Emerald", 300, 1)]))
+    _close(game)
+    assert _sold(game) == []
+
+
+def test_a_sale_in_the_last_place_of_six_is_still_a_sale():
+    """The row below the sixth place is not known, so it does not make the sale doubtful."""
+    game, rows = Game(), [row("Opal", 100 * n, 5) for n in range(1, 7)]
+    _see(game, rows, times=2)
+    _see(game, rows[:5] + [row("Opal", 600, 4)], times=2)
+    assert _sold(game) == [("Opal", 1)]
+
+
+def test_a_short_list_that_grows_to_seven_rows_and_shrinks_back_makes_up_no_sale():
+    game = Game()
+    six = [row(name, 100 * n, 5) for n, name in enumerate(("Opal", "Garnet", "Ruby", "Topaz", "Amethyst", "Opal"), 1)]
+    seventh = row("Opal", 100, 2)  # the same item at the same price as the first row
+    _short(game, *six)
+    for _ in range(2):
+        game.show(shop([seventh], "Hero A", top=False, bottom=True), player="Hero A")  # the game shows the new row, on a page of its own
+    _see(game, six, times=2)  # scrolled up: the list goes on
+    assert _visits(game.store) == 1 and _sold(game) == []
+    _see(game, [row("Opal", 100, 4), *six[1:]], times=2)  # one sold while there are seven
+    for _ in range(2):
+        game.show(shop([seventh], "Hero A", top=False, bottom=True), player="Hero A")
+    _short(game, row("Opal", 100, 4), *six[1:])  # the seventh taken out
+    _short(game, row("Opal", 100, 4), *six[2:], seventh)  # or put back, and the second taken out
+    _short(game, row("Opal", 100, 4), *six[2:])
+    _close(game)
+    found = _sold(game)
+    assert sum(items for _, items in found) <= 1 and {name for name, _ in found} <= {"Opal"}
+
+
+def test_a_place_past_the_rows_is_known_to_be_empty_only_when_the_whole_list_is_in_sight():
+    """With the last row not known to show, or not showing, fewer places are another list, as before."""
+    for bottom in (None, False):
+        game = Game()
+        for rows in ([OPAL], [OPAL], [OPAL, GARNET], [OPAL, GARNET]):
+            game.show(shop(rows, "Hero A", top=True, bottom=bottom), player="Hero A")
+        assert _visits(game.store) == 2
+
+
+def test_the_last_row_taken_out_is_listed_no_more():
+    game = Game()
+    _short(game, OPAL, GARNET)
+    _short(game, OPAL)
+    assert _sold(game) == [] and _newest(game.store) == [("Opal", 5, 0)]
+
+
+def test_a_sale_above_a_place_that_was_never_read_is_a_sale():
+    """Nothing is known of the row below, so nothing says that it moved up."""
+    game = Game()
+    _short(game, OPAL, None)
+    _short(game, row("Opal", 800, 4), None)
+    assert _sold(game) == [("Opal", 1)]
