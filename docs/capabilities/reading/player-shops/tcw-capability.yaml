@@ -14,7 +14,14 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   covered it is not known. No list short enough to need no scrolling has been recorded:
   a shop with exactly six rows, if the game draws a thumb at the top there, would
   wrongly read its last row as not visible. A thumb that stops a pixel short of an
-  end reads as that end not visible. Only the game''s own pictures, not yet a browser''s.
+  end reads as that end not visible. From a browser''s pictures it is read only with
+  the interface at double size, and was measured on real pictures from Chrome on Windows
+  alone, all of them lined up with the browser''s blocks of colour; Chrome on a Mac, and
+  a start a row or a column off, rest on recorded windows sent as Chrome sends them.
+  There a row right beside the pointer''s hand is left unread more often, a row with
+  the hand over its name alone is not said to be covered but not known, and a cover
+  of nearly the background''s brightness and colour, not only of exactly its colour,
+  cannot be seen.
   The window is found by its coin alone, which no other window captured shows, but
   not every window in the game has been checked. A capital I looks like a lowercase
   l, so in the title and seller words are taken to begin with a capital; a row''s

@@ -1,7 +1,9 @@
 tcw-version: 4.3.0
 name: Record player shops' prices and see good and bad deals
 Status: Partial
-Gaps: 'The server and channel are kept as unknown until they are read. Equipment rows
+Gaps: 'While the game is shared from a browser, shops are recorded only with the interface
+  at double size, and covered rows lose their labels more often, since the scroll bar
+  is read less often there. The server and channel are kept as unknown until they are read. Equipment rows
   still get no percent, and neither do the 12 other names that the game''s tables show
   to be of different items (such as Leaf, an Etc item and a hat), since the market price
   can be the other item''s; a name of which the tables do not show it (such as the

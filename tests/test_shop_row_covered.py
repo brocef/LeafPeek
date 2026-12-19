@@ -196,42 +196,49 @@ def test_an_unreadable_row_with_its_picture_under_a_box_is_not_said_to_be_in_pla
     assert second(pixels, browser) is None
 
 
-# Player shops, which are not read from a browser
+# Player shops
 
-def test_a_player_shop_s_rows_that_were_read():
-    found = read(players("Leaf", "Apple"))
+@each_way
+def test_a_player_shop_s_rows_that_were_read(browser):
+    found = read(players("Leaf", "Apple"), browser)
     assert [r.name for r in found.rows] == ["Leaf", "Apple"] and found.covered == (None, None)
 
 
-def test_a_name_no_item_has_in_plain_view_is_not_covered():
-    assert second(players("Leaf", UNKNOWN)) is False
+@each_way
+def test_a_name_no_item_has_in_plain_view_is_not_covered(browser):
+    assert second(players("Leaf", UNKNOWN), browser) is False
 
 
-def test_a_sold_row_with_a_name_no_item_has_is_not_said_to_be_covered():
-    assert second(players("Leaf", UNKNOWN, sold=True)) is not True
+@each_way
+def test_a_sold_row_with_a_name_no_item_has_is_not_said_to_be_covered(browser):
+    assert second(players("Leaf", UNKNOWN, sold=True), browser) is not True
 
 
+@each_way
 @pytest.mark.parametrize("colour", [DIALOG, BOX])
-def test_a_name_no_item_has_is_not_said_to_be_covered_past_its_end(colour):
+def test_a_name_no_item_has_is_not_said_to_be_covered_past_its_end(browser, colour):
     """Its line was read in spite of the cover, so the cover is not why the row was not."""
     x, y = row_at("player")
     pixels = players("Leaf", UNKNOWN)
     pixels[y - 5:y + 33, x + 140:x + 167] = colour
-    assert second(pixels) is None
+    assert second(pixels, browser) is None
 
 
+@each_way
 @pytest.mark.parametrize("line", [0, 17], ids=["name", "price"])
-def test_a_player_shop_s_line_under_something_is_covered(line):
+def test_a_player_shop_s_line_under_something_is_covered(browser, line):
+    """In a browser's picture the hand is looked for only beside the counts, so over the name alone it is not told from what is never seen."""
     x, y = row_at("player")
-    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y - 4 if line == 0 else y + 5, x + 15)) is True
+    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y - 4 if line == 0 else y + 5, x + 15), browser) is (None if browser and line == 0 else True)
     pixels = players("Leaf", "Apple")
     pixels[(y - 8 if line == 0 else y + 18):(y + 9 if line == 0 else y + 33), x + 12:x + 160] = DIALOG
-    assert second(pixels) is True
+    assert second(pixels, browser) is True
 
 
-def test_a_count_under_the_hand_is_covered():
+@each_way
+def test_a_count_under_the_hand_is_covered(browser):
     x, y = row_at("player")
-    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y + 12, x - 33)) is True
+    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y + 12, x - 33), browser) is True
 
 
 # The owner's recordings, each row looked at by eye: (recording, frame, side, row counted from 0): what is said of it

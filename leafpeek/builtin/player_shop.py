@@ -46,6 +46,14 @@ are one kind's equipment scrolls of the four tiers: the row's picture shows the 
 sale or sold, and names it when exactly one of them has that tier. A cover over the picture changes its fingerprint, and the
 row stays unread.
 
+In a browser's pictures (`from_browser`, at double size, halved) colours are near the game's, never exact, but brightness comes through
+almost exactly: on 1,935 lines of text in the owner's pictures from Chrome on Windows the background was at most 0.7 of 255 off, and
+99.9% of the ink at most 1.2. So each line is read by the rules above on a copy in which a pixel near one of the line's own colours, in
+brightness and in colour, has exactly that colour, and any other pixel a colour nothing has (`colours.restored`). What else differs
+there: the coin has a limit of its own, as the NPC shop's coin looks like it; the pointer's hand is looked for only beside the counts;
+a scroll's tier is the one whose picture is clearly the nearest; and the scroll bar's lines may be near their colours. Work item
+2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size.
+
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
 or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None, "covered": [bool |
@@ -65,6 +73,7 @@ import numpy as np
 
 from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name, with_capital_i
+from leafpeek.engine import colours
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
@@ -106,6 +115,24 @@ TEXT_GAP = 7
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
+
+# In a browser's pictures (`from_browser`), measured on 495 of Chrome's from Windows and on recorded windows sent as Chrome sends them
+# from Windows and from a Mac, at the four starts of a doubled interface:
+# The coin's mean squared difference per value: 30.1 in every real picture, at most 144.2 in the made ones. The NPC shop's coin, which is
+# much like it, has 300.8 or more, so the NPC shop's own limit (`shop.NEAR_COIN`, 400) would take that shop for a player's.
+NEAR_COIN = 220
+NEAR_LIGHT = 4  # how far a text's ink and background may be from their brightness. With 1.5 to 8 as many rows are read; with 20, 7% fewer
+NEAR_INK, NEAR_GROUND, NEAR_SOLD_INK = 24, 12, 12  # and from their colour, in each channel; the seller's two colours are far apart
+NEAR_SELLER, NEAR_SELLER_LIGHT = 40, 6
+NEAR_BAR, NEAR_BAR_LIGHT = 24, 6  # the scroll bar's lines and thumb
+# The part of the window where a count can be, and so the only one searched for the pointer's hand there: the whole window takes 119 to
+# 183 ms, this 8 to 10, and 2,493 real rows read the same.
+COUNTS = np.s_[150:, :48]
+# A scroll's tier by its picture: a pixel is off by more than TIER_OFF (TIER_OFF_SOLD in a sold row, whose four pictures are paler and so
+# more alike); the nearest of the four, at most TIER_SAME of 288 off, names it when the next has TIER_GAP more. On 263 real rows its own
+# picture was at most 25 off and the next at least 129 more; sent as Chrome does from a start that is a column off, at most 54 and 73.
+TIER_OFF, TIER_OFF_SOLD, TIER_SAME, TIER_GAP = 32, 12, 72, 40
+
 PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
 
 
@@ -188,17 +215,25 @@ def _bar() -> tuple[np.ndarray, np.ndarray]:
     return pictures.read(str(TEMPLATES / "player-shop-track.png")), pictures.read(str(TEMPLATES / "player-shop-thumb.png"))
 
 
+def _lines_like(track: np.ndarray, drawn: np.ndarray) -> np.ndarray:
+    """Which lines of this part of the scroll bar's track look as drawn: exactly in the game's own pictures, nearly in a browser's."""
+    if from_browser():
+        off = track.astype(np.int16) - drawn
+        return ((np.abs(off @ colours.LIGHT) <= NEAR_BAR_LIGHT) & (np.abs(off).max(axis=-1) <= NEAR_BAR)).all(axis=-1)
+    return (track == drawn).all(axis=-1).all(axis=-1)
+
+
 def _scrolled(window: np.ndarray) -> int | None:
-    """How far down the track the thumb is, 0 at the top, or None unless the track is exactly the empty track and one thumb."""
+    """How far down the track the thumb is, 0 at the top, or None unless the track is only the empty track and one thumb."""
     left, top, width, height = TRACK
     track = window[top:top + height, left:left + width]
     empty, thumb = _bar()
     if track.shape != (height, width, 3):
         return None
-    plain = (track == empty).all(axis=-1).all(axis=-1)  # each line of the track that is empty
+    plain = _lines_like(track, empty)  # each line of the track that is empty
     for at in range(height - len(thumb) + 1):
         if (plain[:at].all() and plain[at + len(thumb):].all()
-                and (track[at:at + len(thumb)] == thumb).all()):
+                and _lines_like(track[at:at + len(thumb)], thumb).all()):
             return at
     return None
 
@@ -208,12 +243,64 @@ class PlayerShopWindow(PanelDefinition):
     areas = {"window": AreaSpec(0, 0, 512, 400)}
 
     def locate(self, pixels: np.ndarray) -> PanelPlace | Reading:
-        if from_browser():  # not measured on a browser's pictures yet
-            return Reading.none("not_open")
         found = _coin().places(pixels)
+        if not found and from_browser():
+            found = _coin().near(pixels, NEAR_COIN)
         if len(found) != 1:
             return Reading.none("not_open")
         return PanelPlace(found[0][0] - COIN[0], found[0][1] - COIN[1])
+
+
+def _restored_lines(window: np.ndarray) -> np.ndarray:
+    """A copy of a browser's window in which the lines of text have exactly their own colours, and `colours.NO_COLOUR` wherever something
+    else is (`colours.restored`). The rest of the window, the items' pictures and counts among it, is as given."""
+    copy = window.copy()
+
+    def line(top: int, left: int, width: int, its: list[tuple[object, int]], light: float = NEAR_LIGHT) -> np.ndarray:
+        place = np.s_[top:top + LINE, left:left + width]
+        copy[place] = colours.restored(window[place], its, light)
+        return copy[place]
+
+    for top in range(NAME_TOP, NAME_TOP + ROWS * PITCH, PITCH):
+        sold = bool((line(top, TEXT_X, TEXT_WIDTH, _row_colours(True)) == SOLD[1]).all(axis=-1).any())
+        for down in (0, PRICE_BELOW):
+            line(top + down, TEXT_X, TEXT_WIDTH, _row_colours(sold))
+    line(*TITLE, [((0, 0, 0), NEAR_INK), ((255, 255, 255), NEAR_GROUND)])
+    top, left, width = SELLER
+    if window.shape[0] >= top + LINE:  # else the screen's edge cuts it off, and it is not read (`_seller`)
+        line(top, left, width, [((255, 255, 255), NEAR_SELLER), (np.array(SELLER_BLUE)[:, None], NEAR_SELLER)], NEAR_SELLER_LIGHT)
+    return copy
+
+
+def _row_colours(sold: bool) -> list[tuple[object, int]]:
+    """A row's ink and background, each with how far a browser's pixel may be from it."""
+    ink, behind = SOLD if sold else FOR_SALE
+    return [(ink, NEAR_SOLD_INK if sold else NEAR_INK), (behind, NEAR_GROUND)]
+
+
+def _hand_over(window: np.ndarray) -> np.ndarray | None:
+    """Where the pointer's hand is over the window, or None; in a browser's pictures, only the part of it that lies in `COUNTS`."""
+    if not from_browser():
+        return pointer.hand_over(window)
+    part = pointer.hand_over(window[COUNTS])
+    if part is None:
+        return None
+    over = np.zeros(window.shape[:2], bool)
+    over[COUNTS] = part
+    return over
+
+
+def _icon(slot: np.ndarray, sold: bool) -> str | None:
+    """The fingerprint of the row's picture. In a browser's picture, which never has it exactly, that of the scroll tier's picture it is
+    clearly nearest to, or None: a fingerprint is only asked for the tier (`items.shown_anywhere`)."""
+    if not from_browser():
+        return slots.fingerprint(slot)
+    part, limit = slot[items.FINGERPRINT].astype(np.int16), TIER_OFF_SOLD if sold else TIER_OFF
+    if part.shape != (16, 18, 3):  # cut off by the screen's edge
+        return None
+    off = sorted((int((np.abs(part - (items.sold_icon(icon) if sold else icon)).max(axis=-1) > limit).sum()), stated)
+                 for stated, icon in items._icons_for_sale().items())
+    return off[0][1] if off[0][0] <= TIER_SAME and off[1][0] - off[0][0] >= TIER_GAP else None
 
 
 def _text(ink: np.ndarray) -> tuple[str, int] | None:
@@ -330,8 +417,8 @@ def _texts(window: np.ndarray, row: int) -> _Texts:
     top = NAME_TOP + row * PITCH
     line, below = window[top:top + LINE, TEXT_X:TEXT_X + TEXT_WIDTH], window[top + PRICE_BELOW:top + PRICE_BELOW + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
     sold = bool((line == SOLD[1]).all(axis=-1).any())
-    colours = SOLD if sold else FOR_SALE
-    return _Texts(sold, _row_text(line, *colours, price=False), _row_text(below, *colours, price=True))
+    look = SOLD if sold else FOR_SALE
+    return _Texts(sold, _row_text(line, *look, price=False), _row_text(below, *look, price=True))
 
 
 def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _Texts | None = None) -> PlayerShopRow | str | None:
@@ -346,7 +433,7 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
     x, y = SLOT[0], SLOT[1] + row * PITCH
     slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
     # several items may share the name: then the row has no ID. The picture settles a shortened name of one kind's scrolls.
-    named = items.shown_anywhere(name, slots.fingerprint(slot)) if name else None
+    named = items.shown_anywhere(name, _icon(slot, sold)) if name else None
     if not found or named is None:
         return None
     full, item = named
@@ -366,7 +453,10 @@ def _row_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _
     if over is not None and _only_count_missing(window, row, texts, over):
         return True
     area, lines = window[shop_rows.part(*box)], ((0, 0), (PRICE_BELOW, 0))
-    known = np.any([(area == colour).all(axis=-1) for colour in (SOLD if texts.sold else FOR_SALE)], axis=0)
+    if from_browser():
+        known = (colours.restored(area, _row_colours(texts.sold), NEAR_LIGHT) != colours.NO_COLOUR).any(axis=-1)
+    else:
+        known = np.any([(area == colour).all(axis=-1) for colour in (SOLD if texts.sold else FOR_SALE)], axis=0)
     unread = [at for at, text in zip(lines, (texts.name, texts.price)) if text is None]
     return shop_rows.covered(window, box, known, lines, unread, place, over)
 
@@ -378,7 +468,7 @@ def _only_count_missing(window: np.ndarray, row: int, texts: _Texts, over: np.nd
     if texts.sold or not texts.name or not PRICE.fullmatch(texts.price or "") or not over[inside].any():
         return False
     name = _decided(texts.name, price=False)
-    return bool(name and items.shown_anywhere(name, slots.fingerprint(window[inside])))
+    return bool(name and items.shown_anywhere(name, _icon(window[inside], sold=False)))
 
 
 def _title(window: np.ndarray) -> str | None:
@@ -398,7 +488,9 @@ def _seller(window: np.ndarray) -> str | None:
 def read_window(window: np.ndarray) -> PlayerShop:
     rows: list[PlayerShopRow | None] = []
     covered: list[bool | None] = []
-    over = pointer.hand_over(window)  # once for the window; each row's count gets its part
+    over = _hand_over(window)  # once for the window; each row's count gets its part
+    if from_browser():
+        window = _restored_lines(window)
     for row in range(ROWS):
         texts = _texts(window, row)
         found = _row(window, row, over, texts)

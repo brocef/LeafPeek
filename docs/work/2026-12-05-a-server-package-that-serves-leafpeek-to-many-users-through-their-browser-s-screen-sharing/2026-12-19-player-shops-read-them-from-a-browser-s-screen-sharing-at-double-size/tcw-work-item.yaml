@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'Player shops: read them from a browser''s screen sharing at double size'
-stage: request
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing
