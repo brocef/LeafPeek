@@ -2,7 +2,7 @@
 
 No code changes. Sentences and comments only.
 
-1. **docs/design.md, the Minimap entry of section 6.4's list of values** (line 828): say that the minimap is not found for about a second while the screen is dark
+1. **docs/design.md, the Minimap entry of section 6.5** (line 828): say that the minimap is not found for about a second while the screen is dark
    between two maps, and that the last map is kept. Done when criterion 2 of the spec holds for this file.
 2. **docs/design.md, the history at the end**: a dated paragraph with what was measured and decided.
 3. **docs/capabilities/reading/more-panels/tcw-capability.yaml**: "a faded minimap is not found" leaves the Gaps. Done when criterion 2 holds for it.
