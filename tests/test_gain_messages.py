@@ -393,7 +393,10 @@ def table(monkeypatch):
     """A made table of names for one category, with the drawings made from it and dropped again afterwards."""
 
     def use(names):
-        monkeypatch.setattr(gain_messages.items, "names", lambda category: tuple(sorted(names)) if category == "Equip" else ())
+        made = {(name, "Equip"): items.Item(name, "Equip", (number,), "", False) for number, name in enumerate(sorted(names), 1)}
+        index = items._Index(made, {item.name: (item,) for item in made.values()}, {item.ids[0]: item for item in made.values()},
+                             {"Equip": tuple(sorted(names))})
+        monkeypatch.setattr(items, "_index", lambda: index)
         gain_messages._names.cache_clear()
 
     yield use
@@ -429,6 +432,48 @@ def test_without_the_longer_name_the_same_picture_reads_the_shorter_one(table):
     assert lines_browser(blue_axe_with_its_beginning_under_sky())[0].item == "Axe"
 
 
+# Several forms that fit one line (the 2026-12-18 work item on a name whose own shortened form fits as well)
+
+@pytest.mark.parametrize("name", ["Blue Seraphis", "Green Seraphis", "Red Seraphis", "White Seraphis", "Summer Capris"])
+@pytest.mark.parametrize("behind", ["dark", "grey"])
+def test_a_name_whose_own_shortened_form_fits_as_well_is_read_whole(name, behind):
+    """The dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis": both fit, and both can only be that item."""
+    line = item_lines([f"{name} x1 earned. (Equip)"], behind)[0]
+    assert line and (line.item, line.amount, line.category, line.drawn) == (name, 1, "Equip", True)
+
+
+@pytest.mark.parametrize("font_set", ["crossover", "windows"])
+def test_a_shortened_name_that_its_own_whole_name_fits_as_well_is_read_whole(font_set):
+    with letters(font_set):
+        line = item_lines(["Battle Crossbo... x1 earned. (Equip)"])[0]
+    assert line and line.item == "Battle Crossbow"
+
+
+@pytest.mark.parametrize("name, other", [("Bloody Mantis", "Bloody Mantis Pants"), ("Umber Mantis", "Umber Mantis Pants"), ("Dark Seraphis", "Dark Seraphim")])
+def test_a_name_whose_shortened_form_could_be_another_item_is_not_read(name, other):
+    assert {name, other} <= set(items.names("Equip"))
+    assert item_lines([f"{name} x1 earned. (Equip)"]) == [None]
+
+
+def seraphis_beside_sky():
+    """"Blue Seraphis x1 earned." on pale sky that goes on left of it, where a word before it would be hidden."""
+    text = "Blue Seraphis x1 earned. (Equip)"
+    return write(sky_behind(background("dark"), 0, slice(0, AREA.width - font().advance(" x1 earned. (Equip)"))), 0, text, WHITE, 0.95)
+
+
+def test_a_longer_name_hidden_before_any_form_that_fits_leaves_the_line_unread(table):
+    """No name ends with "Blue Seraphis", but "My Blue Seraph..." ends with its shortened form, and "My" could be hidden."""
+    table(["Blue Seraphis", "My Blue Seraphim Hat"])
+    assert "My Blue Seraph..." in {d.text for d in gain_messages._names("Equip").longer["Blue Seraph..."]}
+    assert "Blue Seraphis" not in gain_messages._names("Equip").longer
+    assert lines_browser(seraphis_beside_sky())[0] is None
+
+
+def test_without_that_longer_name_the_same_picture_is_read(table):
+    table(["Blue Seraphis"])
+    assert lines_browser(seraphis_beside_sky())[0].item == "Blue Seraphis"
+
+
 def test_letters_on_pale_sky_do_not_fit_a_name_with_more_ink_where_they_cast_no_shadow(table):
     """Pale sky is bright under any drawing: a B's ink over a P is bright there too, and only its missing shadow tells it is not."""
     table(["BBBBBB"])
@@ -460,7 +505,7 @@ PART = 600  # names to a test, so that the Equip names' tests can run side by si
 @pytest.mark.parametrize("category, part", [(c, p) for c in CATEGORIES for p in range(0, len(items.names(c)), PART)])
 def test_every_name_in_the_table_is_read_as_itself_or_not_at_all(category, part):
     """Code review of round 1, C: each name the letters can draw, whole at x1, raises no error and is never read as another name.
-    About 1 in 25 is not read (178 with the Mac's letters, 205 with the Windows letters): 81 and 111 because another name fits
+    About 1 in 25 is not read (173 with the Mac's letters, 205 with the Windows letters): 76 and 111 because another name fits
     the line as well (AP and SP Reset Scroll, 2x and 3x EXP Coupon (15 min), Mushroom and Mushmom Spore), and the rest because
     they are wider than the area or end a longer name (implement round 3)."""
     names = [name for name in items.names(category)[part:part + PART]
@@ -468,6 +513,18 @@ def test_every_name_in_the_table_is_read_as_itself_or_not_at_all(category, part)
     lines = item_lines([f"{name} x1 earned. ({category})" for name in names], browser=False)
     wrong = [(name, line.item) for name, line in zip(names, lines) if line is not None and (line.item, line.amount) != (name, 1)]
     assert wrong == [] and sum(line is not None for line in lines) >= 0.75 * len(names)
+
+
+@pytest.mark.parametrize("category, part", [(c, p) for c in CATEGORIES for p in range(0, len(items.names(c)), PART)])
+def test_a_name_shortened_by_up_to_three_letters_is_never_read_as_another_item(category, part):
+    """The shortened forms nearest to a whole name. Each is read as shown, as the only item it can be, or not at all."""
+    shown = {d.text for d in gain_messages._names(category).shown}
+    forms = sorted({form for name in items.names(category)[part:part + PART] for cut in range(3, len(name))
+                    if cut >= len(name) - 3 and (form := name[:cut].rstrip() + "...") in shown})
+    lines = item_lines([f"{form} x1 earned. ({category})" for form in forms], browser=False)
+    wrong = [(form, line.item) for form, line in zip(forms, lines) if line is not None and line.item != form
+             and ((item := items.identify(form, category)) is None or item.name != line.item)]
+    assert wrong == [] and sum(line is not None for line in lines) >= 0.75 * len(forms)
 
 
 def test_star_word_bubble_ring_raises_no_error():
