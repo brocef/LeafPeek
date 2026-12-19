@@ -1,7 +1,7 @@
 # Implement round 1
 
 Branch `name-noise`, worktree `.claude/worktrees/name-noise`. Merging into main is left to whoever moves the item on. **Not to be merged before**
-the trial on the 240 pictures from Windows (below) and an independent review of commit 2c75891d.
+the trial on the 240 pictures from Windows (below). The independent review says to keep 2c75891d, and to merge it only together with 3118d614.
 
 ## What was done
 
@@ -13,6 +13,8 @@ the trial on the 240 pictures from Windows (below) and an independent review of 
 
 5. **3118d614, the bar on Windows.** The Windows session found the same edge there, and a bar that mixes two colours a step apart. On such a bar the first
    version refused about a quarter of drawn names at double size. How dark the picture is now comes from the bar's average brightness.
+6. **After the independent review:** a test for a second grey colour, the numbers measured again with the final code, the two comments at the limits, and the
+   release note (see "The independent review").
 
 All of it is in `_text_ink` and `_off_the_bar` in `leafpeek/builtin/status_bar.py`, and only when the pictures come from a browser.
 
@@ -20,20 +22,35 @@ All of it is in `_text_ink` and `_off_the_bar` in `leafpeek/builtin/status_bar.p
 
 - **Choice A, steps 1 to 3** (the orchestrator, 2026-12-19). Codex advised B. Both positions, the reason, and a limit of that reason found afterwards are in
   the spec under "Decision".
-- **The limits stay at 2.0 in brightness and 3 in tint** (the builder). A tint limit of 4 was measured: about 40% more wrong names. Real pictures go up to
-  1.46 in brightness, and the nearest cover that makes an "i" of an "l" is at 2.58 without
-  added noise. A lower limit would refuse real pictures.
+- **The limits stay at 2.0 in brightness and 3 in tint** (the builder). Measured with the final code: a tint limit of 4 gives about 40% more wrong names. Real pictures
+  go up to 1.46 in brightness, and the nearest cover that makes an "i" of an "l" is at 2.16 without added noise. A lower limit would refuse real pictures.
+- **A tint limit of 3.1 is proposed, not made** (the builder). It ends refusals that come from rounding alone, for 6% more wrong names (spec, "Risks"). The trial on
+  Windows should decide.
+
+## The independent review
+
+It advised to keep 2c75891d and to merge it only together with 3118d614. Its four findings were all accepted:
+
+1. **A missing test.** The greyer cover had one colour, (61, 58, 53), which an older check also refuses at normal size on odd starts. (62, 58, 52) was added. With the
+   tint check off, "hana" is now read as "han" at all four starts and both sizes, and 8 tests fail.
+2. **Old numbers.** The cover table, the paired count, the aimed search and the nearest cover were measured again with the code of 3118d614. The nearest cover is at 2.16,
+   not 2.58.
+3. **The release note** and `docs/design.md` said more than was shown. They now say "far less often" and "most covers". The capability's text made no such claim.
+4. **The comment at `NEAR_TINT`** now gives -14 to -13.
+
+Its numbers for the mixed bar with noise were checked: at half a step about the same, at 0.1 and 0.4 steps worse (spec, "Risks").
 
 ## Numbers
 
 - **LeafPeek's own capture:** 7,028 recorded pictures, old code against new. Every status bar value and reason is the same. The name is read in 6,078.
 - **The 51 pictures in `browser-check`:** 7 changed, all of share `20261205-210557`, only in job and name: refused before, read now.
-- **Wrong names under 794,540 covers,** half of them on the Windows bar: 17,820 before, 678 now. Refused before and wrong now: 232 (210 at normal size, 22 at
-  double). By block start in the spec. The covers were chosen to leave a readable wrong name, so this is no rate for real play.
+- **Wrong names under 794,540 covers,** half of them on the Windows bar, with the code of 3118d614: 17,910 before, 747 now. Refused before and wrong now: 257 (235 at
+  normal size, 22 at double). By block start in the spec. The covers were chosen to leave a readable wrong name, so this is no rate for real play.
 - **The first letter hidden from the left:** no wrong name or job.
-- **Drawn names in plain view:** all read without added noise. With half a step of noise 567 to 573 of 582, where the first version read all.
-- **Time to read one name** (the two quieter of three runs; others were using the computer): 0.63 to 0.64 ms before, 0.63 to 0.65 ms now for the own capture,
-  0.67 to 0.68 ms from a browser at best. The job takes about as long as before.
+- **Drawn names in plain view:** all read without added noise. With half a step of noise 565 to 573 of 582, where the first version read all.
+- **On the Windows bar:** all read without added noise, with up to 1.72 of the 2.0 in brightness and 2.89 of the 3 in tint used. With noise see the spec's risks.
+- **Time to read one name,** measured again after the full test run had ended (best of 15 goes; other programs were still using the computer): 0.63 to 0.64 ms before,
+  0.64 to 0.65 ms now for the own capture, 0.68 ms from a browser. The job takes about as long as before.
 
 ## Tests
 
@@ -50,7 +67,7 @@ tests (3118d614).
 | What was broken | Tests that failed |
 |---|---|
 | the letters' edge not checked | 8: a cover from above or below ("nana") |
-| the bar's tint not checked | 6: the last letters under a greyer cover ("han") |
+| the bar's tint not checked | 8: the last letters under a greyer cover ("han"); 6 before the second colour was added |
 | step 1 taken out | 7: names and jobs in plain view on odd starts, the job in a whole picture, the real shares |
 | column 0 not judged at all | 4: something brighter or darker over the first column |
 
@@ -59,8 +76,8 @@ even starts, and the helper against the real shares.
 
 ## What the plan or spec got wrong
 
-- **The spec said every wrong name left hides whole letters at the end.** Not so: one row hidden in an "l" can leave an "i". Found 4 times in 407,022 pictures
-  aimed at such covers, all with half a step of added noise. The spec now says so.
+- **The spec said every wrong name left hides whole letters at the end.** Not so: one row hidden in an "l" can leave an "i", in pictures with added noise. The
+  spec now says so.
 - **The first measurement used `browser_like`,** which does not send what Chrome sends. The numbers in the spec are from the fitted model.
 - **Two of the new tests proved nothing as first written:** the greyer cover was refused by an older check, and the fixture has no dark column beside the name,
   since its name is painted over. Both were corrected and then seen failing.
@@ -76,7 +93,7 @@ even starts, and the helper against the real shares.
 
 - **Windows, the edge: answered.** Measured there on 33 pictures from 11 recordings: all 10,593 side pixels are (69, 62, 56), none of the 2,640 corner pixels is,
   and the bar mixes (62, 57, 49) and (63, 58, 49).
-- **Windows, real browser pictures: not yet tried.** See the trial below.
+- **Windows, real browser pictures: not yet tried.** What is open is how much of the two limits they use. See the trial below.
 - **A browser's picture that is darker as a whole** can have a name refused that is read today (spec, "Risks"). None was recorded.
 - **Few real pictures:** two shares at normal size, one character, one version of Chrome.
 - **The QA plan is not posted,** since the builder may not comment. Its text is below.
@@ -102,7 +119,7 @@ Title: "The tests' browser pictures take a block's colour from both columns, but
 > 2. Move the mouse over the name, then open a window over part of it. Expected: the name is never another name.
 > 3. Share again after moving the game window a little. Expected: the same as in 1.
 >
-> Needed: Chrome on the Mac and the game at 1366 x 768. Not tested: other browsers, and Chrome on Windows until the edge of the letters is checked there.
+> Needed: Chrome on the Mac and the game at 1366 x 768. Not tested: other browsers, and Chrome on Windows with the interface at normal size.
 
 ## Trial on the 240 pictures from Windows
 
@@ -110,14 +127,14 @@ Save the script below outside the repository as `name_trial.py`. Run it from the
 it is not):
 
 ```
-.venv\Scripts\python <folder>\name_trial.py <folder with the pictures> windows
+.venv\Scripts\python -B <folder>\name_trial.py <folder with the pictures> windows
 ```
 
 In a Git worktree, use the main tree's Python in place of `.venv\Scripts\python`. The font set has to be `windows`, as `browser-app` uses for a share from a
 Windows browser; with `crossover` the job is unreadable there. The script only reads, and prints no name.
 
 **What to look for:** `character_name_folded` read in as many pictures as "with the check before the branch", one name, and the largest brightness difference
-clearly under 2.0. On this computer's `browser-check` with `crossover`: 49 read where 42 were, brightness 1.46, tint 1.07.
+clearly under 2.0 and the largest tint difference clearly under 3. On this computer's `browser-check` with `crossover`: 49 read where 42 were, brightness 1.46, tint 1.07.
 
 ```python
 """Reads name and job in a folder of whole browser pictures, and says how close the new checks were. Prints no name and writes nothing.

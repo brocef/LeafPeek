@@ -72,7 +72,7 @@ So the item is worth doing: it is rare as a kind of share, but total where it oc
 
 ## Non-goals
 
-- The inventory and shops at normal size; other browsers; Chrome on Windows (no picture of it is in the data folder here).
+- The inventory and shops at normal size, and other browsers.
 - Names covered by something of nearly the bar's own colour (see "What is left").
 - Correcting `browser_like` for the other readers' tests. That needs an item of its own.
 
@@ -99,6 +99,8 @@ The edge was the same in all 16 recorded status bars, and beside the job's lette
 - None of the 2,640 pixels that only touch a corner has that colour; all are plain bar.
 - The plain bar mixes (62, 57, 49) and (63, 58, 49) in every row. With the first version of step 2 about a quarter of drawn names were refused on such a bar
   at double size: one step of colour made the picture count as 1.6% darker, so the edge was expected a step too dark. With the average, all are read.
+- With the final code, 90 drawn names in six mixes of the two colours, at all four block starts, use up to 1.58 of the 2.0 in brightness at normal size and
+  1.72 at double size, and up to 2.89 of the 3 in tint at both. A test covers the same mixes, starts and sizes.
 
 **The job needs only step 1.** No rectangle that hides or adds ink turns one of the 23 jobs into another. Other shapes were not tried, apart from the
 pointer's hand over names.
@@ -112,11 +114,14 @@ does on an even one.
 
 ## Measurements
 
+Every number on the new rule in this section was measured again on 2026-12-19 with the code of commit 3118d614, which is the final code. "Today" is the
+check before the branch. Half of the covers in the table lie on a bar that mixes two colours as on Windows.
+
 ### Names gained
 
 - All 7 refused real pictures are read, job and name. No real picture that is read today is lost.
 - Of 582 drawn names (3 to 12 letters), today's check reads none on an odd start at normal size. The new rule reads all 582 at each start without added
-  noise, which is how the real pictures look, and 567 to 573 with half a step of noise.
+  noise, which is how the real pictures look, and 565 to 573 with half a step of noise.
 
 ### Wrong names
 
@@ -130,23 +135,22 @@ The last column is the paired count: the same picture is refused by today's chec
 
 | Size | Blocks start on | Covers tried | Wrong today | Wrong with steps 1 to 3 | Refused today, wrong with steps 1 to 3 |
 |---|---|---|---|---|---|
-| normal | even column, even row | 136,635 | 4,332 | 101 | 0 |
-| normal | even column, odd row | 136,635 | 4,286 | 119 | 2 |
-| normal | odd column, even row | 136,635 | 19 | 109 | 109 |
-| normal | odd column, odd row | 136,635 | 15 | 99 | 99 |
-| double | even column, even row | 64,000 | 2,360 | 62 | 1 |
-| double | even column, odd row | 60,000 | 2,396 | 60 | 0 |
-| double | odd column, even row | 64,000 | 2,228 | 59 | 8 |
-| double | odd column, odd row | 60,000 | 2,184 | 69 | 13 |
-| all | | 794,540 | 17,820 | 678 | 232 |
+| normal | even column, even row | 136,635 | 4,404 | 120 | 4 |
+| normal | even column, odd row | 136,635 | 4,338 | 134 | 0 |
+| normal | odd column, even row | 136,635 | 11 | 106 | 106 |
+| normal | odd column, odd row | 136,635 | 18 | 125 | 125 |
+| double | even column, even row | 64,000 | 2,384 | 83 | 0 |
+| double | even column, odd row | 60,000 | 2,382 | 49 | 0 |
+| double | odd column, even row | 64,000 | 2,216 | 80 | 17 |
+| double | odd column, odd row | 60,000 | 2,157 | 50 | 5 |
+| all | | 794,540 | 17,910 | 747 | 257 |
 
-Counted again on 2026-12-19 with the final code, half of the pictures on a bar that mixes two colours as on Windows. With the first version of step 2
-it was 1,060 wrong names and 311 refused before, in 794,104 pictures on the Mac's bar alone.
+The same code with other random covers gave 678 wrong names, 232 of them refused before, so these counts move by about a tenth from run to run.
 
 - **Today's check already gives wrong names in a browser's pictures** when the blocks start on an even column: a thin grey cover loses half its colour
   difference. With the top 2 rows under a plain grey (56, 56, 56), "hana" is read as "nana" today, and "hero" as "nero".
 - **The pointer's hand,** a sample of its forms at every place over the name (226,800 placements at normal size, 45,360 at double): no wrong name, today or
-  with steps 1 and 2. Step 3 can only refuse more.
+  with steps 1 to 3.
 - **The first letter hidden from the left,** by covers from column 0 over 1 to 39 columns: over the full height none leaves the ink of another name or job.
   Of 120,920 covered pictures, some of them covered over part of the height only, 10,803 give a wrong name today, 21,089 with step 1 alone, and none with
   steps 1 to 3.
@@ -155,13 +159,16 @@ it was 1,060 wrong names and 311 refused before, in 794,104 pictures on the Mac'
 ### What is left
 
 Nearly every wrong name left is of one kind: whole letters at the end of the name hidden by a cover whose colour is within 5 steps of the bar's own.
-LeafPeek's own capture accepts all but 11 of the 678, because such a cover looks like an empty bar.
+LeafPeek's own capture accepts all but 17 of the 747, because such a cover looks like an empty bar.
 
-**"l" read as "i" can still happen.** One pixel, the gap under the dot, tells the two apart when one row is hidden. A search over only the covers that
-change a letter other than by hiding the end found 4 such names among 407,022 pictures at normal size, 3 of them refused today, and none among
-100,434 at double size. All 4 had half a step of noise added. Without added noise, which is how the real Chrome pictures look, none of 16,144 covers aimed
-at this pair passed. The nearest was 2.58 off, against the limit of 2.0. With the final code the same search found 2 among 294,254 pictures at normal size, both read with that
-wrong name before as well.
+**"l" read as "i" can still happen, in a picture with noise.** One pixel, the gap under the dot, tells the two apart when one row is hidden. All with the code of
+commit 3118d614:
+
+- One of the 747 wrong names above is such a case, with half a step of noise added.
+- A search over only the covers that change a letter other than by hiding the end found none among 70,480 pictures at normal size and 44,050 at double size. An
+  earlier one found 2 among 294,254 at normal size, both read with that wrong name before as well.
+- Without added noise, which is how the real Chrome pictures look, none of 116,961 covers aimed at this pair passed. The nearest was 2.27 off at normal size
+  and 2.16 at double size, against the limit of 2.0.
 
 What was tried is plain rectangles and the pointer's hand. Covers of other shapes and patterned covers were not.
 
@@ -180,10 +187,10 @@ The choices were:
 - **The orchestrator's reason for A:** the condition was meant to keep out new kinds of wrong names. What is left needs a cover that matches the bar within 2
   steps of brightness and 3 of tint, which is stricter than what LeafPeek's own capture accepts.
 - **A limit of that reason, found afterwards:** the 2 and 3 steps hold for the picture Chrome sends. A cover one row high loses about half of its tint on the
-  way, so in the game it can differ by up to about twice as much, and the own capture refuses a few such covers (11 of the 678 above).
+  way, so in the game it can differ by up to about twice as much, and the own capture refuses a few such covers (17 of the 747 above).
 
-Step 1 for the names is a commit of its own, so that it can be left out without the rest (choice B, with the job read). An independent reviewer judges it
-before any merge.
+Step 1 for the names is a commit of its own, so that it can be left out without the rest (choice B, with the job read). An independent reviewer judged it on
+2026-12-19: keep it, and merge it only together with commit 3118d614.
 
 ## Acceptance criteria
 
@@ -199,12 +206,25 @@ before any merge.
 
 ## Risks
 
-- **The margin in brightness is small.** The real pictures are off by up to 1.46 against the limit of 2.0, drawn names on a mixed bar by up to 1.72. A noisier browser would have names refused that
-  are read today. At a simulated noise of 1.0, 58% to 60% of names are read at normal size, where today's check reads nearly all of them
-  on an even start. With a higher limit more covers pass.
+- **The margins are small, and smallest on Windows.** Real pictures from the Mac use up to 1.46 of the 2.0 in brightness and 1.07 of the 3 in tint. Drawn names on
+  the mixed bar of Windows use up to 1.72 and 2.89. A noisier browser would have names refused that are read today.
+- **On the mixed bar a little noise is enough.** 90 drawn names, each in three random mixes, at normal size, the range over the four block starts:
+
+  | Added noise, in steps | 0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | Read, mixed bar | 100% | 75 to 94% | 95 to 97% | 96 to 99% | 68 to 91% | 43 to 74% | 1 to 6% |
+  | Read, one colour as on the Mac | 100% | 83 to 88% | 80 to 84% | 80 to 83% | 87 to 92% | 97 to 99% | 43 to 58% |
+
+  On an even start today's check reads all of them up to half a step. At double size 87% or more are read on the mixed bar up to half a step. The independent review
+  found 37 to 58 of 90 read at half a step, and 82 or more up to 0.4; here 0.1 and 0.4 steps are worse than that. The order is uneven because what counts is which
+  way a value is rounded. No picture of a normal-size interface from Chrome on Windows exists yet.
+- **The tint limit of 3 is just under what rounding gives.** The names refused on the bar of one colour up to half a step are at most 3.04 off in tint. A limit of 3.1
+  reads all of them up to half a step, and lets through 791 wrong names in place of 747 in the table above (274 refused before, in place of 257). On the mixed bar
+  it changes little, since the brightness refuses most there. Not changed; the trial on Windows should decide.
 - **Few real pictures.** Two shares at normal size, one character, one computer, one version of Chrome.
 - **A browser's picture that is darker as a whole** can have a name refused that is read today: rounding moves the tint by up to 3.5 there, against the limit
-  of 3. None was recorded from a browser. A limit of 4 was measured and let through about 40% more wrong names.
-- **Real browser pictures from Windows** have not been through the new code yet. A trial on 240 of them is to come (implement round).
+  of 3. None was recorded from a browser. A limit of 4 was measured and lets through about 40% more wrong names (1,050 in place of 747).
+- **Real browser pictures from Windows** have not been through the new code yet. The edge of the letters there is known to be the same; what is open is how much
+  of the limits Chrome's pictures use there. A trial on 240 of them is to come (implement round).
 - **The covers are drawn, not recorded.**
 - The branch `covered-bar-mac` changes other parts of `status_bar.py`.
