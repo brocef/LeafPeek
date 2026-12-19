@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: Remember where a browser picture's doubled blocks start, so each frame is not
   searched four times
-stage: spec
+stage: discarded
 priority: medium
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing
