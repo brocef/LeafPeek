@@ -125,7 +125,8 @@ What still passes is nearly all at 0.00% and 0.01%, or one or two levels away.
 
 - All 86 recordings, through the real state and helpers, with the level as read, never read, read only in the first picture or the
   first 3 pictures of each level, and read in 1 picture of 4: every event is the same as today, at the same time.
-- The recordings alone do not prove much here: none goes from below 0.5% to above it in one piece. So two more checks:
+- Only two of them go from below 0.5% to above it at one level (level 45 from 0.49% to 0.51%, level 46 from 0.02% to 1.50%), so
+  there are two more checks:
   - Every pair of recorded readings of one level, the second without its level: all 73,431 keep the level, 1,673 of them from below
     0.5%.
   - 2,000 made-up runs of play over level-ups, with the percentage shown by the rule of part 1: every event is the same as today.
