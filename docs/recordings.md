@@ -351,8 +351,10 @@ does not have.
   ```
 
   It prints the letters learned and, for each picture, the name taken or why not (no description, touching letters,
-  several fit, none fits, not in the table, no row under the mouse shows its text, not in the frame before too, or an
-  unreadable sample). Two letters that touch (the tt of Attack) are learned as one entry, as minimap-font learns them, when
+  several fit, none fits, not in the table, no row under the mouse shows its text, the pointer's row depends on the owner's
+  line, not in the frame before too, or an unreadable sample). A description is paired with a row only when the row is the
+  same with and without a line naming the item's owner above the name, which begins the box 24 rows higher: the point the
+  mouse is on then and the one without it must give the same text. Two letters that touch (the tt of Attack) are learned as one entry, as minimap-font learns them, when
   no name fits the line without them; it prints each such pair learned, and sets aside a line taken that way when what it
   teaches would change what the other lines teach (it says so). In a recording a line counts only when the frame before showed it over the same row's text. It also
   prints the letters the overlay would lose; then it writes nothing unless given `--allow-fewer`. Check each name taken against its
@@ -365,7 +367,8 @@ does not have.
   The run stops, writing nothing, only when every source gave nothing, or at a task's folder (`tasks/<id>/`), which is
   refused with its results named, since each result is a recording of its own: give those.
 - **Samples kept in play.** In development mode on Windows, LeafPeek keeps in `samples/bold14/` in the data folder the name
-  line of each description it could not read whose item the row under the mouse names: a black-and-white picture of the
+  line of each description it could not read whose item the row under the mouse names, with the same rule for the owner's
+  line as above: a black-and-white picture of the
   name's white ink and a JSON file with the row's text and the names it can be (at most 500; they stay until deleted). The
   owner does nothing; after the owner plays, an agent runs `description-font` over that folder as above. When a sample
   cannot be written (the data folder is full or cannot be written), LeafPeek says so once in its log and tries no more

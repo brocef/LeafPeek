@@ -46,13 +46,20 @@ def test_a_box_the_game_pushed_against_the_edge_gives_no_line(number):
     assert d.why_no_line(pixels, *read(pixels), "crossover") == "the box is at the frame's edge"
 
 
-def test_a_box_away_from_the_edges_gives_its_own_item():
+def test_a_box_away_from_the_edges_gives_its_own_item(monkeypatch):
+    """The mouse is 19 rows into the last row, so the point `OWNER` rows higher, where it would be if the box had a line naming
+    the item's owner, is on the row above: the pairing depends on that line and is not taken. Without that second point (an
+    `OWNER` of 0), the box gives its own item."""
     pixels = frame(129)
+    assert d.why_no_line(pixels, *read(pixels), "crossover") == d.ROW_DEPENDS_ON_OWNER
+    monkeypatch.setattr(d, "OWNER", 0)
     assert d.why_no_line(pixels, *read(pixels), "crossover")[1] == "Pure Water"
 
 
-def test_the_frame_after_shows_the_last_row_s_description_and_counts_for_nothing(tmp_path):
-    """In 130 the shop scrolled: the row under the mouse says Unagi, but the description still shows Pure Water."""
+def test_the_frame_after_shows_the_last_row_s_description_and_counts_for_nothing(tmp_path, monkeypatch):
+    """In 130 the shop scrolled: the row under the mouse says Unagi, but the description still shows Pure Water. Without the
+    owner's line's second point (an `OWNER` of 0, as in the test above), so that the two frames' lag is what is tested."""
+    monkeypatch.setattr(d, "OWNER", 0)
     pixels = frame(130)
     assert d.why_no_line(pixels, *read(pixels), "crossover")[1] == "Unagi"  # what one frame alone would take
     folder = tmp_path / "frames"
@@ -66,6 +73,7 @@ def test_the_frame_after_shows_the_last_row_s_description_and_counts_for_nothing
 
 def test_no_sample_is_kept_of_the_lagging_frame(tmp_path, monkeypatch):
     monkeypatch.setattr(samples, "FONT_SET", "crossover")  # these are Mac frames; the rule is the same on every set
+    monkeypatch.setattr(d, "OWNER", 0)  # so that the lag, not the owner's line, is what keeps no sample
     kept = samples.Samples(tmp_path / "samples")
     for number in (129, 130):
         pixels = frame(number)
