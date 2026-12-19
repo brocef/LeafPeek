@@ -139,7 +139,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Player shops | Supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
 | Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 3 of the 19 seen so far (Hats). | [item descriptions][cap-descriptions], [Windows stat letters][w-bold12] |
-| EXP, meso and item messages | Supported | Shown in one recording. | [gain messages][cap-gains] |
+| EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
 
 ### Learning items, the overlay and plugins

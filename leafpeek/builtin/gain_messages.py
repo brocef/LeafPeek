@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 
 import numpy as np
@@ -336,7 +336,8 @@ def _doubtful(line: np.ndarray, name: str, rest: str, digits: int, category: str
 def _item(line: np.ndarray) -> GainLine | None:
     """An item line, read letter by letter. Every pixel of its ink must be explained. A name that no item has is put right when a letter
     of it turns out to be a smaller one with something bright behind it (`_put_right`), and is otherwise given as it is. A line with a
-    known name that could really say something else is not read (`_doubtful`)."""
+    known name that could really say something else is not read (`_doubtful`). When no text is found, as over pale ground, whose colour
+    passes as ink, the line is tried by its shadows (`_item_by_shadow`)."""
     if not font().can_draw(")"):
         return None
     bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
@@ -359,6 +360,52 @@ def _item(line: np.ndarray) -> GainLine | None:
                         return None
                     strength = np.percentile(line[:, start:][ink[:, start:]][:, 1:].min(axis=-1), 5) / 255
                     return GainLine("item", int(found[2]), name, found[3], float(strength))
+    return _item_by_shadow(line)
+
+
+SHARP = 0.7  # a pixel of ink's colour is letter-like when it is this share of the line's strength brighter than the pixel down-right of it
+
+
+def _item_by_shadow(line: np.ndarray) -> GainLine | None:
+    """The second try for a line of LeafPeek's own capture that could not be taken apart by colour: over almost white ground the ground
+    passes as ink, but only ink casts a shadow. The line is read by drawing, as in a browser's pictures (`_item_drawn`), and then has to
+    say exactly that (`_says`), since a name is told at its first reading. A name that ends a longer known one ("Leaf" of "Maple Leaf") is
+    never read here: a window over its beginning can look just like ground."""
+    bracket = font().draw(")", width=WIDTH, start=WIDTH - font().advance(")"))
+    if _cast(line, bracket) < FAINTEST:  # most places hold no message, and this is quick to see
+        return None
+    found = _item_drawn(line)
+    if found is None:
+        return None
+    name, rest = _letters(found.item), f" x{found.amount} earned. ({found.category})"
+    strength = _says(line, name, rest)
+    if strength is None or _longer(name, found.category) or _doubtful(line, name, rest, len(str(found.amount)), found.category, strength, proved=False):
+        return None
+    return replace(found, strength=strength)
+
+
+def _cast(line: np.ndarray, ink: np.ndarray) -> float:
+    """The strength of this ink, judged by how much brighter it is than its own shadow: what is behind a line adds about the same to both."""
+    rows, columns = np.nonzero(ink[:-1, :-1] & ~ink[1:, 1:])
+    light = line[..., 1:].min(axis=-1)
+    return min(1.0, float(np.median(light[rows, columns] - light[rows + 1, columns + 1])) / 255)
+
+
+def _says(line: np.ndarray, name: str, rest: str) -> float | None:
+    """The strength at which a line says exactly `name` and `rest`, the rest of the line from its count on, or None. All of the text's ink
+    must have the colour, and the columns of the name and the count may hold nothing else that looks like ink beside its shadow: that would
+    be another letter, such as the g of a name the tables lack where the known one has an a."""
+    text, pen = name + rest, WIDTH - font().advance(name + rest)
+    ink = font().draw(text, width=WIDTH, start=pen)
+    strength = _cast(line, ink)
+    light = line[..., 1:].min(axis=-1)
+    sharp = np.zeros_like(ink)
+    sharp[:-1, :-1] = light[:-1, :-1] - light[1:, 1:] >= SHARP * strength * 255
+    shown = slice(int(np.flatnonzero(ink.any(axis=0))[0]), WIDTH - font().advance(rest[rest.index(" earned"):]))
+    for colour in COLOURS:
+        passes = _in_range(line, colour, strength)
+        if passes[ink].all() and not (passes & sharp & ~ink)[:, shown].any():
+            return strength
     return None
 
 
@@ -388,6 +435,7 @@ class _Drawing:
     last: int
 
 
+@per_set(maxsize=4096)
 def _drawing(text: str) -> _Drawing | None:
     """The text drawn as the letters can, a capital I as an l and a curly apostrophe as a straight one; None when they cannot
     draw it."""
@@ -456,29 +504,37 @@ def _endings() -> dict[str, _Drawing]:
 
 @dataclass(frozen=True)
 class _Names:
-    shown: tuple[_Drawing, ...]  # every way the category's names can be shown, whole and shortened
+    shown: tuple[str, ...]  # every way the category's names can be shown, whole and shortened
     reach: np.ndarray  # for each, how far left of its pen's end its first ink is
-    longer: dict[str, tuple[_Drawing, ...]]  # for each shown text, the others that end with a space and it ("Blue Axe" for "Axe")
+    longer: dict[str, tuple[str, ...]]  # for each shown text, the others that end with a space and it ("Blue Axe" for "Axe")
 
 
 @per_set
 def _names(category: str) -> _Names:
-    """The category's names as drawings. Made the first time a line of the category is seen: about 1.4 s for Equip's 16,000 shown
-    forms on a 2024 Windows computer, 0.3 s or less for each other category (2026-12-18). A beginning hidden behind something would
-    leave a longer name that ends with a space and a shorter one looking like the shorter one, so those are kept too."""
-    shown: dict[str, _Drawing] = {}
+    """The category's names as the game can show them. Made the first time a line of the category is seen, so nothing is drawn here: Equip
+    has 16,000 shown forms, and only those that begin where a line does are ever drawn. A beginning hidden behind something would leave a
+    longer name that ends with a space and a shorter one looking like the shorter one, so those are kept too."""
+    glyphs, dots = font().glyphs, font().advance("...") if font().can_draw(".") else None
+    shown: dict[str, int] = {}
     for name in items.names(category):
-        forms = [name] + [name[:cut].rstrip() + "..." for cut in range(3, len(name))]
-        for text in forms:
-            if text not in shown and (drawing := _drawing(text)) is not None and (text == name or SHORT[0] <= drawing.advance <= SHORT[1]):
-                shown[text] = drawing
-    longer: dict[str, list[_Drawing]] = {}
-    for text, drawing in shown.items():
+        ends, letters = [0], straight(name).replace("I", "l")  # where the pen is after each letter, up to the first that cannot be drawn
+        for letter in letters:
+            if letter != " " and letter not in glyphs:
+                break
+            ends.append(ends[-1] + font().advance(letter))
+        first = glyphs[letters[0]].before if len(ends) > 1 else 0  # the column of the first ink
+        if len(ends) > len(letters) and name not in shown:
+            shown[name] = ends[-1] - first
+        for cut in range(3, len(name)) if dots is not None else ():
+            stem = name[:cut].rstrip()
+            if len(stem) < len(ends) and SHORT[0] <= ends[len(stem)] + dots <= SHORT[1] and stem + "..." not in shown:
+                shown[stem + "..."] = ends[len(stem)] + dots - first
+    longer: dict[str, list[str]] = {}
+    for text in shown:
         for space in (i for i, c in enumerate(text) if c == " "):
             if text[space + 1:] in shown:
-                longer.setdefault(text[space + 1:], []).append(drawing)
-    drawings = tuple(shown.values())
-    return _Names(drawings, np.array([d.advance + PAD - d.first for d in drawings], int), {text: tuple(found) for text, found in longer.items()})
+                longer.setdefault(text[space + 1:], []).append(text)
+    return _Names(tuple(shown), np.array(list(shown.values()), int), {text: tuple(found) for text, found in longer.items()})
 
 
 @dataclass(frozen=True)
@@ -568,11 +624,11 @@ def _item_drawn(line: np.ndarray) -> GainLine | None:
         begins[:WIDTH] = free[:WIDTH] & letters_near
         lefts = count_pen - names.reach
         candidates = np.flatnonzero((lefts >= 8) & begins[np.clip(lefts, 0, WIDTH)])
-        named = [names.shown[i] for i in candidates if _fits(lit, names.shown[i], count_pen - names.shown[i].advance)]
+        named = [shown for i in candidates if _fits(lit, shown := _drawing(names.shown[i]), count_pen - shown.advance)]
         drawing = _the_one(named, category)
         if drawing is None:
             return None
-        if any(not _clearly_absent(lit, other, shown, count_pen) for shown in named for other in names.longer.get(shown.text, ())):
+        if any(not _clearly_absent(lit, _drawing(other), shown, count_pen) for shown in named for other in names.longer.get(shown.text, ())):
             return None
         ink = np.zeros((ROWS, WIDTH + 2 * PAD), bool)  # with PAD columns on each side
         for d, pen in ((drawing, count_pen - drawing.advance), (count, count_pen), (end, end_pen)):

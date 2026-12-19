@@ -1456,6 +1456,14 @@ readings at every strength (work item 2026-12-19 on an item read only once).
 Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
 ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
 
+**Over almost white ground an item line is read by its shadows.** There the ground has ink's own colour, so the line cannot be taken apart by
+colour, but only ink casts a shadow. When no text is found, the line gets a second try (`gain_messages._item_by_shadow`): it is read by drawing,
+as in a browser's pictures (below), and then has to say exactly that. All of its ink must have the colour at the line's true strength (ink less its
+shadow), and nothing else in the columns of the name and the count may look like ink beside a shadow. `_doubtful` is asked as well, and a line it
+refused gets no second try. A name that ends a longer known one is never read here: "Leaf" may be the end of "Maple Leaf". Looking whether
+letters show where the longer name would begin was not taken, as a solid window shows none and looks like ground. On the Windows recording this
+tells 20 of 22 item messages instead of 16 (work item 2026-12-12 on gain messages over bright ground).
+
 **How far the stack moved is judged by how fast its lines fade** (`gains._moved`). The same message often comes several times in a row, so its text
 does not tell whether a line is new. All lines fade at one speed. It differs between recordings, from 0.1 to 1.2 of a line's strength a second,
 but hardly changes from one picture to the next. `Gains` keeps the speed it saw last and forgets it when a stint starts. Two rules rest on it:
