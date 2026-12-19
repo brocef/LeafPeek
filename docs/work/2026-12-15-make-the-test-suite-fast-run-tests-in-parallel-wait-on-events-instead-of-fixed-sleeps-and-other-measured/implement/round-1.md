@@ -846,7 +846,6 @@ measured by the live tests in `tests/platform_contract`, with a real window.
 | `test_host.py`, views of a host that was not started (829 onward) | nothing draws, so nothing changes between two looks |
 | `test_browser_share.py`, the app reads a shared Windows picture: two looks at the snapshot | passed with 4 s between them; the value stays |
 | `test_logs.py`, the window found and lost | passed with 4 s without a picture |
-| `test_debugger.py`, a setting applies without a restart | only a delay of about 3 s between the fixture and its first line could break it |
 | `test_host_process.py:104`, under 3 s | takes 0.14 to 0.19 s |
 | `test_host.py`, a flood of clicks, under 2.5 s | takes 0.05 to 0.08 s |
 | `test_host_settings.py`, a change in the file, under 3.5 s | takes 0.13 to 0.17 s |
@@ -854,8 +853,7 @@ measured by the live tests in `tests/platform_contract`, with a real window.
 | `test_engine.py:97`, `test_host.py:712`, `test_web_page.py` (`< 8`) | 8 s, against something held far longer |
 | `test_browser_share.py`, the two limits of 3 s against a wait of 6 s; `test_win_capture.py:238`, 2.5 s of 5 s | more than 2 s to spare |
 
-Some waits that only guard against never ending are 2 or 3 s long (`test_subscriptions.py`, `test_engine.py`,
-`test_plugins.py`, `test_processes.py`, `test_debugger.py`). A delay of 1 s does not break them, so they were left.
+Some waits that only guard against never ending were 2 or 3 s long. They were lengthened afterwards: see the next section.
 
 ### Checks
 
@@ -865,6 +863,51 @@ Some waits that only guard against never ending are 2 or 3 s long (`test_subscri
   all passed.
 - `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
 - The whole suite and the five pairs were not run again here, so criterion 3 is still open.
+
+## Longer guarding waits (2026-12-18)
+
+A wait that only guards against never ending now lasts 10 s or more, so that a stall of a few seconds fails no test. A test that
+passes does not wait that long. The waits were found with a search of the calls in `tests/`, defaults and time limits of
+connections included, and read one by one.
+
+### Raised
+
+- **22 test files** have longer waits. Where a test holds a thread while it waits for something else, the hold is now 30 s.
+- **The grabs in `test_win_capture.py` that must give a picture** wait up to 10 s for it, not 0.2 to 2 s.
+- **`test_web_page.py`, a refusal before the body is read:** 15 s, longer than the 10 s after which the server closes a silent
+  connection. A server that waits for the body then closes without an answer, and the test fails on that (seen).
+- **The `escapes` test plugin's program** now ends by itself after 30 s, not 5 s. The test of the line about a crash waited less
+  than those 5 s, so both were raised. With a delay of 6 s the old test failed and the new one passes. With a line that waits
+  for the program's output to end, it fails.
+
+### The Debugger's tests
+
+- **Fault.** `test_a_setting_applies_without_a_restart` sent no picture after the fixture, and 3 s without one count as the game
+  lost.
+- **Evidence.** With 4 s put in at its start, the old test failed, because no area was left.
+- **Fix.** Each wait in the two tests that use the `host` fixture sends the picture again (`_drawn`). Both pass with 4 s at the
+  start and with 4 s after the first setting is sent. With a setting that never reaches the plugin, the first one fails.
+
+### Left, and why
+
+| Wait | Why |
+|---|---|
+| 5 s in `conftest.py` for a test's threads to end | a rule of the project, written in `CLAUDE.md` and `CONTRIBUTING.md` |
+| 5 s in `test_desktop.py` and `test_settings_window_tools.py` for the opener's threads to end | LeafPeek gives up on a program after 10 s, and a longer wait would reach that |
+| 5 s in `closed_without_answer` (`test_web_page.py`) | the server closes any silent connection after 10 s; the tests that lower that to 0.5 s must be told from it |
+| `child.wait(5)` and the like in a `finally` | cleaning up: the result is not looked at |
+| short waits and grabs that must run out, the 0.3 s `join`, the second for which a detached program must go on | their length is what the test needs |
+| `join(1)` in `test_collecting.py` | no thread was started, so it returns at once |
+| the two `close` tests, 4 s, and `test_win_capture.py:237`, 5 s | their length is what the test proves |
+| `test_win_wgc.py` and `tests/platform_contract` | run only with `LEAFPEEK_LIVE=1`, so they could not be checked here |
+
+### Checks
+
+- Each changed test file once in one process: all passed.
+- The eight tests whose meaning changed, 30 times, two runs at once: all passed. They are the two of the Debugger, the three with
+  the outside program, the two about a connection's limit, and two grabs at once.
+- `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
+- The whole suite and the five pairs were not run here.
 
 ## What the plan or spec got wrong
 
