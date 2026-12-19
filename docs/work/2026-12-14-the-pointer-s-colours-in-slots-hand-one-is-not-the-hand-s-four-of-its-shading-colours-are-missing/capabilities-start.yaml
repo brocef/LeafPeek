@@ -1,0 +1,4 @@
+schema: 1
+revisions:
+  leafpeek.capabilities/reading/inventory: c7b0489f8c2064b3
+  leafpeek.capabilities/reading/shops: 599dfee1654d0fe6

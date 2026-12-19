@@ -22,9 +22,10 @@ from leafpeek.frames import data, pictures
 
 FOLDER = Path(slots.__file__).parent / "templates" / "pointer-hand"
 FORMS = sorted(path.stem for path in FOLDER.glob("*.png"))
-# The hand's shading colours, which slots.HAND does not list (blue, green, red).
+# The hand's own colours (blue, green, red), written out here so that a change to the lists in `slots` is noticed.
+CREAMS = [(255, 255, 221), (238, 238, 221), (221, 221, 187), (204, 187, 153), (204, 187, 170)]
 SHADES = [(170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102)]
-ALLOWED = {(0, 0, 0), (255, 255, 255), *map(tuple, slots.HAND[:5].tolist()), *SHADES}
+ALLOWED = {(0, 0, 0), (255, 255, 255), *CREAMS, *SHADES}
 # The small picture of a computer mouse the game sometimes draws over the hand's lower right (work item
 # 2026-12-14-find-the-pointer-s-hand-when-the-small-mouse-picture-covers-part-of-it-by-cutting-those-sightings-as-their): its
 # greys, and the reds of its left button in the form that shows it red. Only the forms named "...-mouse..." may have them.
@@ -69,6 +70,22 @@ def test_each_form_is_a_whole_hand(name):
     assert ((filled[1:-1, 1:-1] == 2) | solid).all()
     beside = cv2.dilate(outside, np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], np.uint8)).astype(bool) & solid
     assert (picture[..., :3][beside] == 0).all()  # every solid pixel next to a see-through one is the outline
+
+
+def test_the_hand_s_colours_are_those_of_its_pictures():
+    """The two lists in `slots` are the hand's true colours: together, every colour of the forms' pictures but black, white and
+    the mouse picture's, and no other."""
+    drawn = {tuple(c) for name in FORMS for c in form(name)[..., :3][form(name)[..., 3] > 0].tolist()}
+    assert drawn - MOUSE - {(0, 0, 0), (255, 255, 255)} == {*CREAMS, *SHADES}
+    assert [tuple(c) for c in slots.HAND_CREAMS.tolist()] == CREAMS
+    assert [tuple(c) for c in slots.HAND_SHADES.tolist()] == SHADES
+    assert pointer.HAND_COLOURS == {*CREAMS, *SHADES}
+
+
+def test_the_colour_checks_count_the_creams_and_one_colour_the_hand_does_not_have():
+    """(204, 204, 187) is in no form; `slots.HAND` keeps it because without it more counts are read short (its comment)."""
+    assert not any((form(name)[..., :3][form(name)[..., 3] > 0] == (204, 204, 187)).all(-1).any() for name in FORMS)
+    assert [tuple(c) for c in slots.HAND.tolist()] == [*CREAMS, (204, 204, 187)]
 
 
 @pytest.mark.owner_data

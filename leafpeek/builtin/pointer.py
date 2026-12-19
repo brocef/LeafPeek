@@ -29,21 +29,19 @@ OUT = SIZE - 1  # how far a placement's top left may lie outside the area
 HAND_SEEN = 8  # the fewest of a form's own pixels (the hand's colours, below) inside the area for a find
 # In a browser's pictures (`from_browser`) colours are near, not exact. Measured on Chrome's own pictures (51, the inventory and
 # shops): where the hand is, 0.992 to 1.000 of a form's pixels inside a window are within NEAR_HAND_PICTURE of its colour in each
-# channel; anywhere else at most 0.500.
+# channel; anywhere else at most 0.500. The distance can be wider than `slots.NEAR_HAND` (12), which judges single pixels: here
+# most of a whole shape must agree, so single pixels of background near the hand's colours do not make a find.
 HAND_SHARE, NEAR_HAND_PICTURE = 0.75, 24
 # A flat pale area (grey about 231 to 247) is near enough to the hand's light colours to pass HAND_SHARE with no outline at all,
 # so in a browser's pictures a placement also needs this share of its black outline pixels inside the area to be near black.
 # Measured on browser copies of the forms pasted over a slot: at least 0.33 where the hand is; 0.0 for the pale area's finds.
 OUTLINE_SHARE = 0.25
 DARK_LIMIT = 2 * NEAR_HAND_PICTURE  # a browser's outline pixels: every channel at most this (the first, rough test)
-# The hand's shading colours, which `slots.HAND` does not list (blue, green, red); `closed`'s last one is its own.
-HAND_SHADES = ((170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102))
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
-# A form's own pixels are those of the hand's own colours (its creams, `slots.HAND[:5]`, and shades). Other colours, such as the
-# greys and reds of the mouse picture drawn over two forms, are common in the game's windows (its greys are the interface's), so
-# they only count in the full comparison: finding candidates by them would make nearly every place a candidate.
-#
-HAND_COLOURS = frozenset({*map(tuple, slots.HAND[:5].tolist()), *HAND_SHADES})
+# A form's own pixels are those of the hand's own colours (`slots.HAND_CREAMS` and `slots.HAND_SHADES`). Other colours, such as
+# the greys and reds of the mouse picture drawn over two forms, are common in the game's windows (its greys are the interface's),
+# so they only count in the full comparison: finding candidates by them would make nearly every place a candidate.
+HAND_COLOURS = frozenset(map(tuple, [*slots.HAND_CREAMS.tolist(), *slots.HAND_SHADES.tolist()]))
 # Whether, in a browser's pictures, only the forms with nothing drawn over them are searched (a form has something drawn over
 # it when it has pixels that are not its own, black or white). A share of a form's pixels is enough there, so the uncovered
 # form already finds that hand (about 0.84 of its pixels), and no count beside it was read short in the sweeps (work item

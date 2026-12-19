@@ -23,11 +23,21 @@ SHADOW = (0.4, 1.0)  # how much a see-through edge or shadow darkens what is beh
 DIGITS_TOP = 21
 # The digits' colour in each of their rows, as blue, green, red. Their outline is black.
 FILL = np.array([(255, 255, 255)] * 4 + [(255, 255, 238), (255, 238, 221), (255, 221, 187), (255, 204, 170), (255, 204, 153)], np.uint8)
-# The mouse pointer's hand, and how many pixels of its colours mean that it hides the next digit (a hidden digit has at least
-# 26). An item's picture may have more than that there too: the Lesser scroll's has 23 (Windows, a shop row), all of them
-# (204, 187, 170) or (204, 204, 187). HAND_BODY tells them apart.
-HAND, HIDES = np.array([(255, 255, 221), (238, 238, 221), (221, 221, 187), (204, 187, 153), (204, 187, 170), (204, 204, 187)], np.uint8), 20
-# The fewest pixels of the hand's other four colours (HAND[:4]) among them when it is the hand. The game's open hand has at least
+# The colours of the mouse pointer's hand, as its pictures have them (pointer.FOLDER): its creams, and its shading colours, the
+# last of which only the closed hand has. The search for the hand (`pointer.HAND_COLOURS`) uses both lists.
+HAND_CREAMS = np.array([(255, 255, 221), (238, 238, 221), (221, 221, 187), (204, 187, 153), (204, 187, 170)], np.uint8)
+HAND_SHADES = np.array([(170, 153, 136), (119, 102, 85), (221, 204, 170), (153, 136, 102), (136, 119, 102)], np.uint8)
+# What the colour checks below count as the hand, for a cover the search does not know: the creams, and (204, 204, 187), which
+# is in no form of the hand. It stays because it makes the checks leave more counts unread. Measured on the game's pictures
+# (work item 2026-12-14-the-pointer-s-colours-in-slots-hand-one-is-not-the-hand-s-four-of-its-shading-colours-are-missing),
+# by the colour checks alone, in 892,080 places of the hand: 734 counts read short with it and 902 without. With the creams and
+# the shades instead, 690, but 504 of the recordings' 42,377 counts were no longer read.
+HAND = np.concatenate([HAND_CREAMS, np.array([(204, 204, 187)], np.uint8)])
+# How many pixels of HAND mean that it hides the next digit (a hidden digit has at least 26). An item's picture may have more
+# than that there too: the Lesser scroll's has 23 (Windows, a shop row), all of them (204, 187, 170) or (204, 204, 187).
+# HAND_BODY tells them apart.
+HIDES = 20
+# The fewest pixels of HAND's other four colours (HAND[:4]) among them when it is the hand. The game's open hand has at least
 # 7 wherever 20 or more of its pixels fall in a digit's place (439 places), each of its other forms at least 4 (pointer.FOLDER,
 # tests/test_shop_covers.py); the Lesser scroll's picture has none. On the Mac's
 # recordings, at the 10 places beside a count where this rule decides the count, the real hand has 21 or more. Some item
@@ -40,7 +50,9 @@ HAND_BODY = 4
 # In a browser's pictures (`from_browser`) colours are near, not exact; measured on Chrome's pictures of a doubled interface, halved.
 NEAR_EMPTY = 8  # largest channel difference from EMPTY of an empty slot's pixels: 1 there; a filled slot's differ by 225
 BRIGHT, DARK = 150, 60  # a count's digits are at least 197 bright there (the darkest fill, 255/204/153, is 197), their outline at most 6
-NEAR_HAND = 12  # the pointer's hand: its colours, within this
+# A pixel this near one of HAND's colours counts as the hand. Less than the search's NEAR_HAND_PICTURE (24, `pointer`), which
+# compares a whole shape: here each pixel is judged alone, and within 24 lie a shop slot's background (FRAME) and two of FILL's rows.
+NEAR_HAND = 12
 TINTED, PLACE, MIN_TINTED = 5, 8, 2  # FILL's rows from 5 on are clearly tinted; 2 such pixels anywhere in a digit's place (8 columns) show a digit (the Mac)
 EXACT_SHOWN = 3  # a digit beside the hand (the Mac): at least this many of its pixels show, all exactly right
 SHOWN_SHARE = 0.8  # a digit beside the hand (a browser): this share of its pixels left showing right
