@@ -906,6 +906,9 @@ connections included, and read one by one.
 - Each changed test file once in one process: all passed.
 - The eight tests whose meaning changed, 30 times, two runs at once: all passed. They are the two of the Debugger, the three with
   the outside program, the two about a connection's limit, and two grabs at once.
+- The first of the Debugger's tests was changed twice more after that. Its first new form looked for the areas before it sent the
+  picture, and failed with the 4 s put in. In its final form it passes with them, and both of the Debugger's tests passed 30 times
+  again.
 - `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` reports 0 errors.
 - The whole suite and the five pairs were not run here.
 

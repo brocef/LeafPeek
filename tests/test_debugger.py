@@ -353,9 +353,10 @@ def test_a_setting_applies_without_a_restart(host, tmp_path):
     beside = set()  # the areas of the other settings, kept from the look that found everything drawn
 
     def all_drawn():
+        exp = _exp_drawn(host)  # first, since it sends the picture: with the game lost there are no areas until it has
         beside.clear()
         beside.update((a.x, a.y) for name, a in host.engine.state.areas().items() if setting_for(name) != "show_read_areas")
-        return beside and _exp_drawn(host) and not outlines() <= beside  # the status bar's boxes
+        return exp and beside and not outlines() <= beside  # the status bar's boxes
 
     until(all_drawn)
     host.send({"type": "setting", "owner": "debugger", "name": "show_read_areas", "value": False})
