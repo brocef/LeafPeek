@@ -35,9 +35,14 @@ is drawn tall and cut short by turns, and the card below it moves each time.
 
 ## Design
 
-In `place`, the cut at the column's end is skipped for `box.more_open`, the player's choice, rather than for `opened`, how it
-is drawn at this picture. The rest of the cut, 8 u above anything the held height would meet, stays as it is. A card folded
-for want of room (`box` is then folded, with `more_open` off) is cut as before.
+In `place`, a card whose "N more" the player opened (`box.more_open`), drawn closed at this picture, has its held height cut
+at the later of the column's end and the band (`end_at_band`), not at the column's end alone. Over the chat box that is the
+band, where its open drawing reaches; right of it, the column's end, as before. Drawn open, it is not cut there, as before.
+The rest of the cut, 8 u above anything the held height would meet, stays as it is. A card folded for want of room (`box` is
+then folded, with `more_open` off) is cut as before.
+
+Amended in implement round 1: the first design skipped the cut for `box.more_open` altogether. The sweep found that this made
+new flips below the chat box and right of it (the round says how).
 
 ## Acceptance criteria
 
