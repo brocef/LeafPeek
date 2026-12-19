@@ -301,8 +301,7 @@ The rest of 7.4 stays. These places change with it:
 ## Acceptance criteria
 
 Criteria 1 to 8 and 13 to 18 are tests with made-up readings through `GameState([EXTENSION])`, 0.25 s apart unless they say otherwise,
-as `Player` in
-`tests/test_state.py` does. "Wlllow" and "lvy" are folded names with `character_name` unread.
+as `Player` in `tests/test_state.py` does. "Wlllow" and "lvy" are folded names with `character_name` unread.
 
 1. **Quick switch.** "Wlllow" at level 41; status bar away for 5 s; then "lvy" with other EXP, HP, MP and job. The first picture
    gives only `identity_check_started`, and no value in the snapshot is visible. The second gives `stint_ended`
@@ -368,8 +367,11 @@ names and the job are unread.
 
 **Tried already**, in a scratch folder only: both rules laid over today's code, with the folded name filled in as criterion 10 says.
 Of 733 tests in 14 test files (state, helpers, status bar, engine, subscriptions, extensions, host, plugins, replay) 731 passed. Only
-the two of criterion 9 failed. The sequences of criteria 13 to 18 were run too and gave the results above. The tables were worked out again with the limit of one wait and
-did not change. The full suite was not run with the trial.
+the two of criterion 9 failed. The sequences of criteria 13 to 18 were run too and gave the results above.
+
+With the limit of one wait, A's false checks, the pictures held in the recordings and the table of pictures without a name were worked out
+again and did not change. The table of missed switches was not: the name is read in every picture there, so no wait begins. The full suite was
+not run with the trial.
 
 ## Risks
 
