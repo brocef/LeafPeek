@@ -207,7 +207,7 @@ Untested from Chrome on Windows.
 
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
+| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines, but none in which a digit could be another one (an 8 that looks like a 3); an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 
 ### Learning items, the overlay and plugins
 
