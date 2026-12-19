@@ -2,7 +2,7 @@ tcw-version: 4.3.0
 title: 'The pointer''s hand colours and browser distance: one list (correct slots.HAND,
   merge pointer.HAND_SHADES), one distance (NEAR_HAND with NEAR_HAND_PICTURE), and
   no count read short in browser pictures'
-stage: request
+stage: plan
 priority: medium
 blocked-by:
 - leafpeek.work/2026-12-13-the-test-picture-of-the-pointer-s-hand-is-see-through-where-the-real-hand-is-white-check-counts-under-the
