@@ -37,7 +37,8 @@ LEARNED = set(" +0123456789BCDGHSTaeglmoprstw") | {"ve"}
 ONE_WITNESS = {"Shoes", "Crossbow", "Average", "Fast"}
 # The descriptions that read in full with them; every other one reads no equipment, never a wrong one
 READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer", "Bronze Missel", "Silver Sylvia", "Green Napoleon", "Iron Knuckle",
-                "Nakamaki", "Silver Black Stealer", "Steel Pow", "Green Sonata", "Ivory Shouldermail", "Blue China Pants"}
+                "Nakamaki", "Silver Black Stealer", "Steel Pow", "Green Sonata", "Ivory Shouldermail", "Blue China Pants",
+                "Gold Arbion"}
 SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
 ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
 
@@ -159,14 +160,21 @@ def test_a_requirement_of_90_is_read_in_white_and_in_red(windows, shows, row, co
 
 
 def test_a_scrolled_piece_whose_name_is_not_read_gives_its_stats_but_is_not_told_as_an_item(windows):
-    """Orange "(+2)" is not learned yet: the box's stats read, and without a name no description is given from it."""
+    """With the end of its "(+2)" covered the box's stats read, and without a name no description is given from it, least of all
+    a clean piece's."""
     arbion = next(c for c in CROPS if c["shows"] == "Gold Arbion (+2)")
     picture = frame(arbion)
+    whole, = analyse(picture, [d.EXTENSION], font_set="windows")["descriptions"].value
+    assert (whole.name, whole.improved, whole.equipment.enhancements) == ("Gold Arbion", 2, 0)
     (x, y), = d._dot().places(picture)
     got, _ = d._equipment(picture[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:])
     assert (got.type, got.enhancements) == ("Gloves", 0)
     assert [[s.name, s.total, s.added] for s in got.stats] == arbion["expected"]["stats"]
-    assert all(found.equipment is None for found in read(arbion))
+    name = picture[y - d.DOT_AT[1]:, x - d.DOT_AT[0] + d.NAME:][:d.NAME_HEIGHT, :d.WIDTH - d.NAME]
+    end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
+    name[:, end - 8:end] = 0
+    covered = analyse(picture, [d.EXTENSION], font_set="windows")["descriptions"]
+    assert covered.value is None and covered.reason == "unreadable"
 
 
 def test_requirements_and_changes_read_with_the_windows_letters(windows):
@@ -516,15 +524,24 @@ def test_a_sample_that_clashes_is_named_by_its_file(templates, tmp_path, capsys)
 
 
 def test_a_description_read_in_full_on_windows_gets_the_market_analyzer_s_verdict(windows):
-    """Those that read in full are clean (no (+N), as many slots as the table's): each gets the clean verdict. None of the
-    descriptions committed is a scrolled one that reads in full, so the verdict on a scrolled item is not shown here."""
+    """Those that read in full without a (+N) are clean, with as many slots as the table's: each gets the clean verdict. The one
+    scrolled piece among them, Gold Arbion (+2), is priced once the prices of its scrolls and of a clean one are known."""
     from leafpeek.plugins.market_analyzer import verdict
+    from leafpeek.plugins.market_analyzer.prices import Usual
 
+    scrolled = []
     for crop in CROPS:
         for found in read(crop):
             if found.equipment is None:
                 continue
             got = found.equipment
-            judged = verdict.judge(found.name, found.gender, got.type, found.improved, [(s.name, s.total, s.added) for s in got.stats],
-                                   got.enhancements, None, lambda name: None, lambda name: None, -10, 10)
-            assert isinstance(judged, verdict.Clean), found.name
+
+            def judge(price):
+                return verdict.judge(found.name, found.gender, got.type, found.improved, [(s.name, s.total, s.added) for s in got.stats],
+                                     got.enhancements, None, lambda name: price, lambda name: price, -10, 10)
+            if found.improved:
+                assert isinstance(judge(None), verdict.Missing) and isinstance(judge(Usual(1000, "sold")), verdict.Priced), found.name
+                scrolled.append(found.name)
+            else:
+                assert isinstance(judge(None), verdict.Clean), found.name
+    assert scrolled == ["Gold Arbion"]

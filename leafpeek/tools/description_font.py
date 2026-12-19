@@ -22,6 +22,9 @@ on it. What the lines taken so teach is kept only when it changes nothing learne
 disagreement, the same ink for every letter, the same gap between any two letters whose sides the gaps linked, and the
 space's width when a word gap settled it); otherwise they are set aside, saying so.
 
+An improved item's name is orange and ends in "(+N)". No row shows the N, so such a line is never learned from in play: only a
+committed one, whose N was typed from its picture, teaches (`Line.improved`). One item's name with two N counts as one name.
+
 The description follows the pointer one frame late, so in a recording a line counts only when the frame before showed the same
 line over the same row's text; a single picture (a report's, a task's) was checked by eye and counts alone. A run never drops
 letters the overlay has unless `--allow-fewer` is given, since each run learns from nothing again.
@@ -70,6 +73,12 @@ class Line:
     # rather than from the line's own ink, and the IDs of the item the description names
     table: bool = False
     item: tuple[int, ...] = ()
+    # bold14 only: whether the name may end in "(+N)", as an improved item's does. No table and no list shows the N, so only a
+    # committed line, whose N was typed from its picture, may have one; a line kept in play never does
+    improved: bool = False
+
+
+IMPROVED = re.compile(r" \(\+\d+\)$")  # what an improved item's name ends in
 
 
 class Clash(Exception):
@@ -130,11 +139,15 @@ def _settle(line: Line, known: Mapping[str, np.ndarray], pairs: bool = False, si
         if not names:
             return "no label"
     else:
-        names = [name for name in dict.fromkeys(line.candidates) if items.known(name) and not name.endswith("...")]
+        # an improved item's name is checked, and its gender found, without the "(+N)", which is put back after both
+        ends = {name: found[0] for name in line.candidates if line.improved and (found := IMPROVED.search(name))}
+        names = [name for name in dict.fromkeys(line.candidates)
+                 if items.known(name.removesuffix(ends.get(name, ""))) and not name.endswith("...")]
         if not names:
             return "not in the table"
         # the line shows "(M)" or "(F)" after the name of equipment only one gender can wear, though the row does not
-        names = list(dict.fromkeys(form for name in names for form in descriptions.shown_forms(name)))
+        names = list(dict.fromkeys(form + ends.get(name, "") for name in names
+                                   for form in descriptions.shown_forms(name.removesuffix(ends.get(name, "")))))
     fits = {name: _fits(line.ink, name, known) for name in names}
     fitting = {name: found for name, found in fits.items() if found}
     if not fitting and pairs:
@@ -284,7 +297,7 @@ def _agreed(lines: Sequence[Line], taken: Mapping[int, tuple[str, list[list[Plac
             ink = lines[i].ink[:, a:b]
             key = ink.tobytes() + bytes(str(ink.shape), "ascii")
             entry = shown[c].setdefault(key, (ink, set(), []))
-            entry[1].add(name)
+            entry[1].add(IMPROVED.sub("", name))  # one item's name with two N is one witness, not two
             if lines[i].label not in entry[2]:
                 entry[2].append(lines[i].label)
             if size == 12 and lines[i].table and lines[i].item:
@@ -388,7 +401,7 @@ def committed(font_set: str, letters: str = "bold14") -> list[Line]:
         if ink is None:
             raise SystemExit(f"description-font: the committed line {folder / file} cannot be read; nothing was written")
         if letters == "bold14":
-            found.append(Line(ink, (entry,), f"committed {file}"))
+            found.append(Line(ink, (entry,), f"committed {file}", improved=IMPROVED.search(entry) is not None))
         else:
             found.append(Line(ink, (entry["text"],), f"committed {file}", entry["table"], tuple(entry["item"])))
     return found

@@ -4,7 +4,8 @@ Status: Partial
 Gaps: 'While the game is shared from a browser, shops are recorded only with the interface
   at double size, and covered rows lose their labels more often, since the scroll bar
   is read less often there. The verdict on a hovered scrolled item can appear there
-  too, but seldom: on Windows a name with a (+N) is not read, and the mouse must rest
+  too, but seldom: on Windows a name with a (+N) is read only for 1, 2, 3, 4, 6 and 7, one row of the shop must be certain,
+  the seller''s name must be read, and the mouse must rest
   on one row for two pictures; in 495 real pictures it would have appeared in none.
   The server and channel are kept as unknown until they are read. Equipment rows
   still get no percent, and neither do the 12 other names that the game''s tables show
@@ -16,8 +17,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   of different items unless the tables show one item (ten Lesser scrolls, and 14 names
   whose IDs agree in all the data, such as Red Potion and Elixir; their pictures were
   not compared). On Windows a hovered item is judged only where its description''s
-  stat letters are learned (3 of the 19 descriptions seen so far, all clean), so a verdict
-  on a scrolled item there is untested; the clean price includes scrolled listings of the
+  stat letters are learned (19 of 51 descriptions seen in player shops), and a scrolled one only when its N is
+  1, 2, 3, 4, 6 or 7; a verdict on a scrolled item there was given in a test, not yet in play; the clean price includes scrolled listings of the
   name, so it is a low figure taken as the lower quartile; equipment whose name several
   of the game''s items share (18 names, such as Blue Moon, a top and an earring) gets
   no figure, and the reason is shown, since a shop row does not say which of them it
