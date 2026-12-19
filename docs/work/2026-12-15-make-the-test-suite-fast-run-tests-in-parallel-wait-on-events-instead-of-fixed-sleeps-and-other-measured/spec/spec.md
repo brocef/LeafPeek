@@ -655,8 +655,12 @@ People run single files and the plain command; there is no CI here to catch what
   current folder for both passes is the tree that holds this `tools/test.py`, so a worktree's copy tests the worktree (the
   root `conftest.py` then makes sure its code is the one imported).
 - **What is a path of tests.** The script splits the command line as pytest does, so an option's value is never taken for a
-  path, even when a file or folder has that name (`tests -k web`). It holds a list of the options that take a value; a test
-  fails when the installed pytest or a plugin has one that is not in it.
+  path, even when a file or folder has that name (`tests -k web`). It learns which options take a value, and how many, from
+  the installed pytest's own parser, read in a process of its own with the Python, folder and environment of the run, so the
+  plugins the run loads count: installed ones, `-p name`, `-p no:name`, PYTEST_ADDOPTS and the ini file's `addopts`. When the
+  parser cannot be read it stops with pytest's reason and exit code 4, and never guesses. Which options' values are paths
+  stays a list in the script, since the parser does not say. (At first it held a fixed list of the options that take a value,
+  and a test failed when an installed plugin had another: on Windows, pytest-timeout's; implement round 1.)
 - **Paths keep their meaning.** Before changing folder, paths of tests that exist, and options' values that are paths
   (`--ignore`, `--junitxml`, `-c` and the like), are made absolute from the caller's folder. `--deselect` takes the start of a
   test's name, which pytest writes from the tree's folder, so a path inside the tree is written from there instead.
