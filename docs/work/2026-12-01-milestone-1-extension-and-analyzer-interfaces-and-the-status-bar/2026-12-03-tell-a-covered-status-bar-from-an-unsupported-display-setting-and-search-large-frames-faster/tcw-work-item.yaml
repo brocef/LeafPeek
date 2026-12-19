@@ -1,6 +1,6 @@
 tcw-version: 4.3.0
 title: Tell a covered status bar from an unsupported display setting, and search large
   frames faster
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-1-extension-and-analyzer-interfaces-and-the-status-bar
