@@ -579,18 +579,15 @@ One background thread in each engine runs a loop:
 2. Get the next frame from the frame input. If there is no frame, pass the reason to the game state (it starts or
    continues a gap) and go to the next pass. All readers work on pieces cut from one frame, so every reading in
    one pass describes the same instant.
-3. Work out the display mode (section 6.2).
+3. Work out the interface's size (section 6.2).
 4. Ask the panel finder where the panels are (section 6.3).
-5. Run every reader that is due.
+5. Run every reader whose panel was found.
 6. Build the observation (section 6.6) and hand it to the game state.
 
 The target is about 4 passes per second, configurable. If a pass overruns, the next one starts late rather than
-piling up. Each pass's timing is recorded for the health report.
+piling up.
 
-Slow readers (those that say `slow = True`, such as optional Tesseract-based ones) run on a separate worker
-thread with their own copy of the area, so they never delay the loop. Their results join the next observation
-and keep the time of the frame they came from. The game state accepts a reading only if no newer reading of the
-same value has been accepted already.
+Every reader runs on this thread, on every pass. A worker for slow readers or analyzers is not built.
 
 ### 6.2 Display mode: how the game draws its interface
 
@@ -703,7 +700,7 @@ Learning is left out for such pictures, but items learned from the game's own pi
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
 
-Every reader is given the display mode and draws its templates with it.
+Readers are not given the display mode: they always see the interface at its normal size.
 
 ### 6.3 Panels and the panel finder
 
@@ -743,15 +740,13 @@ class Reader(ABC):
     name: str                         # "exp_text", "level_badge", "hp_text", ...
     panel: str                        # which panel it reads from
     area: str                         # which area of that panel
-    produces: list[str]               # the values it reads, each with a value definition (section 7.1)
-    interval: float                   # how often it needs to run, in seconds
-    slow: bool = False                # True: runs on the worker thread (section 6.1)
+    produces: Sequence[str]           # the values it reads (section 7.1)
 
-    def read(self, area: AreaView, mode: DisplayMode, fonts: FontSet) -> Reading: ...
+    def read(self, area: np.ndarray) -> dict[str, Reading]: ...   # every value in `produces`
 ```
 
-`AreaView` is the area's pixels (a read-only numpy array, so one reader cannot spoil the frame for another),
-its frame position, and a helper for drawing and matching the reader's templates in the current display mode.
+`area` is the area's pixels, blue-green-red, with the interface at its normal size. The array is read-only, so one reader cannot
+spoil the frame for another. While it reads, a reader may ask `from_browser()` and `font_set()` (`leafpeek/extend.py`).
 
 Rules every reader follows, built-in or from an extension:
 
@@ -763,10 +758,9 @@ Rules every reader follows, built-in or from an extension:
 4. **No memory of earlier frames.** Comparing with earlier values is the game state's job.
 5. **Pure function of its inputs**, so it can be tested on saved frames without a running game (section 13).
 
-Characters are recognised by comparing against templates of the game's own lettering drawn in the current display
-mode, the same idea as the reference project. General-purpose text recognition (Tesseract) is allowed only for
-free text that can be checked against a known list, such as map names (section 11). It is optional, and any
-result not in the list is `None`.
+Characters are recognised by comparing against templates of the game's own lettering at its normal size, the same
+idea as the reference project. General-purpose text recognition (Tesseract) is allowed only for free text that can
+be checked against a known list, such as map names (section 11). It is optional, and any result not in the list is `None`.
 
 **Work shared within one pass.** The built-in readers share some work within one pass: while `analyse` runs the readers,
 `leafpeek.extend._frame()` gives the picture their areas are cut from (the interface at its normal size, read-only) and notes
@@ -785,10 +779,11 @@ whole hand picture that is not the pointer, in a window searched first, would hi
 known to draw one, and the replay of every Mac recording changed no reading (work item
 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader).
 
-**Readers that run only when needed.** A reader can supply a cheap `changed(area, last_area)` check. The loop then
-runs the full reader only when that check says the area changed, plus at its `interval` as a safety net. The map
-name reader is meant to use this: it would compare the minimap title area with the last pass, and read the name only when that
-area changes, or every 30 seconds. Not built yet: no reader has the check, and the minimap's reader takes under 5 ms a pass.
+**Every reader runs on every pass.** No check skips a reader whose area did not change. One was measured for the minimap's title
+on 2026-12-19 and left out: reading the title usually takes about 0.8 ms a pass (full) or 1.4 ms (minimized), so skipping it would
+save about 0.6% of one processor core at most in usual play. A reader whose letters take long may keep the last texts by their exact
+ink, as the NPC shop and the descriptions do: the same ink always gives the same text, so rule 4 holds (work item
+2026-12-06-read-the-minimap-title-only-when-it-changes).
 
 ### 6.5 Built-in panels and readers
 
@@ -904,7 +899,7 @@ places), which an analyzer may use or ignore. An analyzer that reads one area ca
   Only the chosen analyzer's readings reach the game state. **All the values of one group check (section 6.6)
   must come from the same analyzer**, so a group is never put together from different frames.
 - **Slow analyzers** run at their own rate. Their readings keep the time of the frame they came from, and are
-  used only if no newer reading of the same value has been accepted already (section 6.1). Events from them may
+  used only if no newer reading of the same value has been accepted already. Events from them may
   therefore carry a frame time earlier than the event just before them; programs order events by sequence
   number, never by time.
 - **Shadowing.** Any other analyzer can run **alongside** in shadow mode: its readings are logged and compared
@@ -1988,41 +1983,45 @@ templates, helpers or analyzers to an engine. It is registered by an embedding a
 (`engine.add_extension(...)`), or installed and turned on in the host, before or while the engine runs. The
 framework's own panels, readers, group checks and helpers are registered through exactly this interface.
 
-**What exists now** (milestone 1 part 1, `leafpeek/extend.py`) is a smaller version that runs inside the engine's process and works
-only at 1×. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
+**What exists now** (`leafpeek/extend.py`) is smaller: extensions run inside the engine's process and see the interface at its normal
+size. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
 produces. Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
 the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
-part of the cache's key. Group checks get the values read from one frame. Value definitions, display modes, font sets, template tools and worker
-processes, all used below, come later. An extension that reads the character's name gives `character_name_folded` with it, or it
+part of the cache's key. Group checks get the values read from one frame. Display modes, template tools, analyzers in an extension and
+worker processes are not built. An extension that reads the character's name gives `character_name_folded` with it, or it
 takes no part in telling characters apart (7.1).
 
+In this example `EDGE` and `ICONS` find the extension's own pictures, and `clear` is its own check that nothing covers the area:
+
 ```python
-from leafpeek.extend import Extension, PanelDefinition, Reader, ValueDefinition, Reading
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
 
 class BuffBar(PanelDefinition):
     name = "mybuffs.bar"
-    movable = False
-    anchors = [template("mybuffs/bar_edge")]
     areas = {"icons": AreaSpec(x=0, y=0, width=240, height=32)}
+
+    def locate(self, pixels):
+        found = EDGE.places(pixels)
+        return PanelPlace(*found[0]) if len(found) == 1 else Reading.none("not_open")
 
 class ActiveBuffs(Reader):
     name, panel, area = "mybuffs.icons", "mybuffs.bar", "icons"
     produces = ["mybuffs.active"]
-    interval = 1.0
 
-    def read(self, area, mode, fonts) -> Reading:
-        found = area.find_all(templates("mybuffs/icons/*"))   # matching drawn in the current display mode
-        return Reading.value(frozenset(found)) if area.is_clear() else Reading.none("covered")
+    def read(self, area):
+        if not clear(area):
+            return {"mybuffs.active": Reading.none("covered")}
+        return {"mybuffs.active": Reading.of(frozenset(name for name, icon in ICONS.items() if icon.places(area)))}
 
 extension = Extension(
     name="mybuffs",
     panels=[BuffBar()],
     readers=[ActiveBuffs()],
-    values=[ValueDefinition("mybuffs.active", frozenset, frequent=False)],
+    values=[ValueDefinition("mybuffs.active")],
 )
 ```
 
-**Each third-party extension runs in its own worker process.** Every piece of extension code the engine calls
+**Planned, not built: each third-party extension runs in its own worker process.** Every piece of extension code the engine calls
 runs there: panel `locate`, readers, analyzers, group checks and their rules, value-definition rules, and
 helpers. The engine shares the pictures each one needs with that process (through shared memory, so nothing
 large is copied; `locate` and analyzers get the whole frame) and waits for the answer, up to a time limit:
@@ -2069,8 +2068,7 @@ large is copied; `locate` and analyzers get the whole frame) and waits for the a
 
 What an extension can and cannot do:
 
-- It receives pictures of its own areas (read-only), the display mode, the font sets and the template tools; an
-  analyzer receives whole frames.
+- Its readers receive pictures of their own areas, and its panels' `locate` the whole frame (both read-only).
 - Its values go through the same acceptance rules, stints, gaps and events as built-in ones.
 - It never receives the window handle or any way to act on the game (section 2).
 
@@ -2328,7 +2326,7 @@ LeafPeek/
       state.py             # accepted values, gaps, stints and events
       inputs.py            # pictures from the running game or a recording
       subscriptions.py     # how programs receive events
-      loop.py              # engine loop and slow-work collection
+      loop.py              # engine loop
       display.py           # display mode detection
       panels.py            # panel finder
       glyphs.py            # drawing templates in a display mode and matching them
@@ -2878,3 +2876,7 @@ check are held and judged afterwards; the code throws them away, and the text no
 of another level or character was counted as EXP gained. Ranges of needs are compared instead, with the game's rounding measured
 first (section 7.2). Ranges without the flat 0.5% were not taken: they refuse hardly more, and one EXP misread slightly too low then
 starts an identity check, which can cost true EXP.
+
+**The minimap title item (2026-12-19)**: a check that reads the minimap's title only when it changes was measured and not built. The
+design no longer gives readers settings that were never built: the check, `interval`, `slow`, and the display mode and font set handed
+to `read` (sections 6.1, 6.2, 6.4 and 12.6).
