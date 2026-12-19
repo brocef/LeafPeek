@@ -96,7 +96,11 @@ The change, in how two pictures of the top of the own shop are compared (`change
 1. A place past the list's end is known to be empty. An unread place is not known, and is compared with nothing.
 2. Rows put in at the end join the visit and do not end it.
 
-Lists of six places or more behave as today: in 400 made-up shops every figure was the same. `verdict.py` is not touched.
+3. A change in place that a row taken out explains as well is a change of the list, and is not compared.
+
+**Amended while it was built (2026-12-19).** Point 3 was not in the first spec, which said that lists of six places or more behave as today. Point 3 applies to them too. In 400 made-up long
+shops every figure stayed the same when each item is at one price once. When several stacks show the same item at the same price and the owner also puts in and takes out, 4,791 items
+are recorded where it was 5,177, of 9,868 sold, and 46 too many where it was 66. `verdict.py` is not touched.
 
 ### 4. The docstring
 
@@ -155,6 +159,9 @@ What remains possible:
 | The owner also puts items in and takes them out | about 8,400 | 0 | 4,010 | 5,646 |
 
 "Today" is 0 because each shop stayed open to the end. No shop recorded more than it sold in these runs.
+
+**With the code as built,** in new runs that also cover places and hide the bar more often: 4,046 of 5,632 items (only sales) and 5,452 of 8,429 (also put in and taken out). In 3 and 1 of the 400
+shops, 4 items too many were recorded each time, all by the old fault below, which has an item of its own now.
 
 ### Is anything counted twice?
 

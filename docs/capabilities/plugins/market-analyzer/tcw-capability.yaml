@@ -52,8 +52,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   or the number of rows does (a row replaced, or the list closing up), the new part
   is not compared at all, so a sale elsewhere in the list at that moment is missed,
   and every sale is missed if a sold row closes up rather than staying greyed at its
-  place (not yet seen in a recording); and a list whose scroll bar is not read, a
-  short list or one with the pointer over the bar, is not cut while it is not read.
+  place (not yet seen in a recording); and a list whose scroll bar is not read, one
+  with something over its thumb, is not cut while it is not read.
   Other players'' shops are not compared while open. A sale is dated when its visit,
   or its part of the player''s own shop, began, so it can be earlier than the sale
   by as long as a long or rejoined visit lasted. When two visits each missed a different

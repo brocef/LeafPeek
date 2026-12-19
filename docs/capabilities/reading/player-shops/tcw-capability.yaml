@@ -8,12 +8,11 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   is. The thumb''s position is given in pixels, which maps to rows only for a known
   length. A 14-row list clicked on its track moved by pages of six, with the thumb
   at 0, 93 and 186; how the mouse wheel and the arrow buttons move the list and the
-  thumb is not recorded. A thumb between the ends was seen once, under the pointer,
-  drawn as at the ends wherever it was not covered. An empty row shows that the list''s
-  end is visible; the start still comes from the scroll bar alone, so with the bar
-  covered it is not known. No list short enough to need no scrolling has been recorded:
-  a shop with exactly six rows, if the game draws a thumb at the top there, would
-  wrongly read its last row as not visible. A thumb that stops a pixel short of an
+  thumb is not recorded. No other place of the thumb was seen. The grey arrows of a
+  list too short to scroll were seen on Windows only, in LeafPeek''s own captures and from a browser;
+  the blue ones are the same on both systems. An empty row shows that the list''s
+  end is visible; the start still comes from the scroll bar alone, so with its thumb
+  covered it is not known. A thumb that stops a pixel short of an
   end reads as that end not visible. From a browser''s pictures it is read only with
   the interface at double size, and was measured on real pictures from Chrome on Windows
   alone, all of them lined up with the browser''s blocks of colour; Chrome on a Mac, and

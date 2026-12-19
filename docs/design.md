@@ -867,6 +867,7 @@ These ship with the framework and are added through the same extension interface
   A row that is None says whether it is covered in the value's `covered`, as an inventory slot does (one entry for each row, `stock` before `own`; `leafpeek/builtin/shop_rows.py`, shared by both kinds of shop). An unknown colour in the text is not enough to call a row covered, since the row itself may look in a way LeafPeek does not know, as a selected row of the stock did before its white text was read. Covered therefore means that a line that could not be read has the hand over it, or a patch of unknown colours that reaches into the gap round the row, which keeps its colour round plain, selected and sold rows. In plain view means that the gap, both lines and the frame of the item's picture show nothing unknown. Of the 1,806 rows in the owner's recordings that were unread when this was built, 1,787 are covered and 19 were in plain view: the selected row with white text, read since (work item 2026-12-18-debugger-a-shop-row-says-whether-it-is-unreadable-or-covered-as-the-inventory-s-slots-will).
 - **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
   From a browser's pictures at double size the same rules read each line on a copy (`colours.restored`): a pixel near one of the line's own colours, closely in brightness (4 of 255) and less closely in colour, takes exactly that colour, and any other pixel a colour nothing has, so it counts as a cover. The coin has a limit of its own, below what the NPC shop's coin scores; a scroll's tier is the one whose picture is clearly the nearest; the scroll bar's lines may be near their colours; and the pointer's hand is looked for only beside the counts, for speed, so a row with the hand over its name alone is "not known" instead of "covered" (2026-12-19).
+  The scroll bar's place is read from its one whole thumb, whatever covers the rest of the track, when at least one of the bar's blue arrows is in sight and none is grey; the arrow is asked for because other windows draw the same thumb. Two thumbs, or one that something cuts, give no place. A list of six rows or fewer cannot scroll: it has no thumb and grey arrows, so one grey arrow with no thumb and no blue arrow says that the whole list is in sight (its first and last row are visible, and its place is 0). An empty track alone says nothing, since its thumb may be covered or not drawn yet (2026-12-19, work item `2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-though-something-covers-the-rest-and-know-a-list`).
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1532,7 +1533,7 @@ can show a scroll: when the bar is unread in either picture (common on Windows),
 happen to match is not caught. What the relaxed rule keeps must therefore be shown as remembered, with its age: the Debugger draws
 it in violet. The Market Analyzer draws its price labels unmarked, so it passes `unknown_differs=True`, and a key field unread in
 one picture only counts as a move; what it keeps then needs the bar read and unchanged in both pictures, the case the scroll bar
-thumb's rule (a later item) addresses.
+thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
 ## 9. Two kinds of text in the game
 
@@ -1972,6 +1973,11 @@ was read and unchanged in both pictures, all give none. Prices are kept a minute
 STAT+N ...` gives the same verdict by hand; it reads the Market Analyzer's database read-only, only in SQLite's rollback mode
 (a read-only connection to a database in WAL mode makes files), and changes nothing in its folder. Work item
 2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a.
+
+**Empty places and rows taken out in the player's own shop** (decided 2026-12-19). The own shop is cut into parts when the top of its list changes, and a change in place is compared, so its sales are
+recorded while it is open. When the whole list is in sight, the places after its last row are known to be empty, while a covered one is only not known: so a cover over empty places changes nothing,
+and a row put in at the end joins the visit. A row taken out moves the rows below it up. With those covered, that can look like a sale, so a change that a row taken out explains as well is never
+counted as one, in a list of any length (`visits.rows_moved_up`). Some sales are missed for it, when a stack falls to exactly what the one below it shows.
 
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all

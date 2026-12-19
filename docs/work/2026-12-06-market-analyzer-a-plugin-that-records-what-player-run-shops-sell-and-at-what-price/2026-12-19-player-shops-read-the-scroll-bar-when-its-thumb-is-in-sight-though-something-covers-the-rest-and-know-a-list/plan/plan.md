@@ -41,6 +41,8 @@ Files: `tools/measure_browser_player_shops.py`, `tests/test_player_shop_browser.
 Files: `leafpeek/builtin/templates/player-shop-arrows-grey.png`, `leafpeek/builtin/player_shop.py`, `tests/test_player_shop.py`. The exact pieces replace the browser's, and the guard goes. This waits for the
 name of the branch that has them.
 
+Done from `origin/shop-bar-arrows` (527ac457): the exact pieces equal, in every pixel, the ones worked out from the browser's, so only the guard went and the pieces became a test's evidence.
+
 ## 5. Measure again
 
 With the built code, over all 1,890 pictures: criteria 1 and 2, and the Market Analyzer's records. Also made-up own shops. The reading time waits until the computer is quiet.
