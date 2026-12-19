@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Windows letters: the j stands one column off, and $ ] ~ [ are missing, so
   some item names, sellers and shop titles are not read'
-stage: request
+stage: spec
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows
