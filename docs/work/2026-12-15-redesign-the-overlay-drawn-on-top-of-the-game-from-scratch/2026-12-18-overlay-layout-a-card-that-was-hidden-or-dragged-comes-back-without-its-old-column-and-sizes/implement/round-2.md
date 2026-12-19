@@ -24,9 +24,9 @@ remembered" and for each end of a drag.
 ## The sweep, after the fix
 
 Kind D again, seeds 0 to 999, 8d23b6d1 / this branch, on the code of this round (`sweep2.py` and `sweep4.py`, the
-session's scratchpad). The fix changes nothing in it: every count is as in round 1. The only difference is two counts
-inside the 3 s after a comeback that round 1 wrote down wrong: height changes there are 18895 / 12822, not 12816, and moves up
-or down are 6948 / 6987, not 6981. Outside the 3 s: height changes 29369 / 17575, moves to another x 14765 / 14636, moves
+session's scratchpad). Outside the 3 s after a comeback the fix changes nothing: every count is as in round 1. Inside them
+it changes two counts a little, as cards dragged and gone for 3 s now come back placed afresh: height changes there are
+18895 / 12822 (12816 in round 1), and moves up or down 6948 / 6987 (6981). Outside the 3 s: height changes 29369 / 17575, moves to another x 14765 / 14636, moves
 up or down 9129 / 8900, x back within three pictures 353 / 358, y back 430 / 259. The scenes that are worse are the same
 (18, 9, 14, 5 and 3 outside 3 s; 8, 3, 6, 1 and 0 outside 4 s), with the same causes as round 1 traces.
 
