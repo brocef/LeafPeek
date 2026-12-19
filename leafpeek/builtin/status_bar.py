@@ -11,7 +11,7 @@ from functools import cache
 import cv2
 import numpy as np
 
-from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, compare_needs, need, relation
+from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, may_be_same, need, relation
 from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition
@@ -293,15 +293,14 @@ class LevelAndExp(GroupCheck):
             return None
         if old is None:  # nothing accepted yet: the reading starts the group without a level, if its need can be told
             return {**read, "level": None} if need(read) is not None else None
-        if old["level"] is not None and (not old["exp"] or not old["exp_percent"]):  # just after a level-up that was read
+        if old["level"] is not None and not old["exp"]:
+            # Known and left so: an EXP of 0 says nothing about the need, so any reading passes. Only a table of needs could tell.
             return {**read, "level": old["level"]}
         if old["level"] is not None and old["exp_percent"] < EXACT:
-            # Soon after it, the accepted need is not exact, so relation cannot tell. The needs are compared as before this
-            # item, with the wide allowance of the percentage's last digit; anything else waits, as it did then.
-            told = compare_needs(old, read) if read["exp"] else None
-            if told == SAME:
-                return {**read, "level": old["level"]}
-            return {**read, "level": old["level"] + 1} if told == NEXT else None
+            # Just after a level-up that was read, the accepted need is known only as a range, so relation does not tell. The
+            # reading is of the same level if its own range meets that one; otherwise it waits. It cannot be told as the next
+            # level here: from a lower percentage to a higher one, a need that grows means an EXP that grows.
+            return {**read, "level": old["level"]} if may_be_same(old, read) else None
         told = relation(old, read)  # the level is not read, so the needs decide
         if told == NOT_TOLD:
             return None

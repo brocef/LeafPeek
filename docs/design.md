@@ -1008,10 +1008,19 @@ progress helper (8.2) ask it, so the two never disagree:
 | both read | next level | the new one is the old one + 1 |
 | both read | as the table above | anything else (lower: thrown away and an identity signal; two or more up: held, then counted as `table_missing`) |
 | either unread | not told yet | either percentage is below 0.5% (at 0.01% the last digit alone could double the need), or the old EXP or the new EXP is 0 |
-| either unread | same level | the needs agree within the percentages' rounding (0.5%, plus 0.01 ÷ each percentage) |
+| either unread | same level | the ranges of needs that the two percentages allow meet, each widened by 0.5% (below) |
 | either unread | next level | the new need is 1.03 to 1.35 times the old one, and the new EXP is below the old EXP (a level-up takes it back towards 0; the same EXP with a lower percentage is a misread) |
-| either unread | need fell | the new need is lower than the old one beyond that rounding |
+| either unread | need fell | the new need is lower than the old one and the ranges do not meet |
 | either unread | unexplained | anything else |
+
+**How the game rounds.** It rounds the percentage to the nearest hundredth, and never shows more than 99.99%: 391,159 EXP of
+391,160 reads 99.99%. This was measured on 562 different readings of level, EXP and percentage at 11 levels (22 and 40 to 49), all
+from recordings made on a Mac; that Windows does the same is assumed. Cutting the percentage off does not fit: at level 42, 18 EXP
+reads 0.01%, which would mean a need of at most 180,000, while the same level also shows 356,898 EXP.
+
+**Comparing ranges.** So one reading allows a range of needs, from EXP × 100 ÷ (percentage + 0.005) to EXP × 100 ÷ (percentage −
+0.005), with no upper end at 0.00%. Two readings can be of the same level when their ranges meet, each widened by a flat 0.5%. The
+0.5% covers the limit of 99.99%, and keeps an EXP misread slightly too low from being taken for a need that fell.
 
 The group's `complete` rule gives a reading without a level the accepted level when it is the same level, and the
 accepted level + 1 when it is the next. Anything else depends on whether a level is accepted:
@@ -1020,9 +1029,10 @@ accepted level + 1 when it is the next. Anything else depends on whether a level
   accepted values or throw away a held level-up. Either it is a misread, or the level has to be read to tell what happened.
 - **No level is accepted:** the reading is judged with its level as `None`.
 
-Right after a level-up that was read (the accepted EXP or percentage is 0), a reading without a level keeps the accepted
-level. While the accepted level was read and its percentage is still below 0.5%, the needs are compared as before, with the
-wide allowance of that percentage's last digit: the same level keeps it, the next level adds 1, and anything else waits.
+Right after a level-up that was read, while the accepted percentage is below 0.5% (0.00% included), only the ranges are compared: a
+reading without a level keeps the accepted level when they meet, and waits otherwise. At 0.01% the range goes from two thirds of the
+computed need to twice it, so a level close by can still pass; only a table of needs (section 11) could tell it apart. An accepted
+EXP of 0 says nothing about the need, so any reading keeps the level.
 
 The group is accepted without a level from the first reading whose percentage is at least 0.5%; the EXP gained before that, at
 most 0.5% of the level, is not counted. With a level read on both sides, the table above is unchanged. Otherwise:
@@ -2852,3 +2862,8 @@ seconds. The folded name does it now (section 7.4). Over all recordings, a short
 identity check was worse on both counts, false checks and missed switches. Holding values until the name is read after the status bar
 was away is left for an item of its own, as no recording shows a real switch. Section 7.4 also said that values read during an identity
 check are held and judged afterwards; the code throws them away, and the text now says so.
+
+**The EXP need item (2026-12-19)**: just after a level-up the last digit of a tiny percentage let nearly any need pass, so a reading
+of another level or character was counted as EXP gained. Ranges of needs are compared instead, with the game's rounding measured
+first (section 7.2). Ranges without the flat 0.5% were not taken: they refuse hardly more, and one EXP misread slightly too low then
+starts an identity check, which can cost true EXP.
