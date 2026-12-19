@@ -231,9 +231,9 @@ Tried with today's state and visit rules, on an own shop with one row at 1,449, 
 
 The rule that the own shop needs two pictures is therefore worth nothing in a browser when the game stands still.
 
-**Advice:** the state keeps a second time beside `read_at`, which a repeated picture does not move, and the Market Analyzer goes by that
-one. `read_at` itself must stay as it is, since it says that a value is still current. This changes `engine/state.py` and what plugins
-are given, so it needs your answer.
+**So the state says when the newest picture was taken that was not sent again** (`new_picture_time`, beside `picture_time`), and the
+Market Analyzer takes a shop as read at that time at the latest. `read_at` stays as it is, since it says that a value is still current.
+(The plan says why this is not a field of each value, as first advised.)
 
 The other rules that rest on exact readings need no change:
 
