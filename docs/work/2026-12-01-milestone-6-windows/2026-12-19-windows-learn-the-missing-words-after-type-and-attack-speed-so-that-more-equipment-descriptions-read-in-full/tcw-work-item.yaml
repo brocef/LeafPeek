@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Windows: learn the missing words after Type and Attack Speed, so that more
   equipment descriptions read in full'
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-6-windows

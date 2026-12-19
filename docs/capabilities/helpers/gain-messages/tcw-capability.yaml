@@ -2,7 +2,11 @@ tcw-version: 4.3.0
 name: Be told about each EXP, meso and item message
 Status: Partial
 Gaps: 'Only with UI Size Ideal or an unenlarged interface, and only the messages seen
-  so far. Long item names are shortened by the game; a shortened name that begins
+  so far. An EXP, party bonus or meso message is not read when one of its digits could be another one, by the brightness and
+  shadow of the pixels in which the two differ: something behind the message can change the colour of an 8 so that it looks like
+  a 3. On lines drawn over recorded ground 378 of 789,000 readings were wrong before and 6 are now; those that stay have a
+  strength that was estimated too high or a 3 that looks like a 0. About 1 right line in 1,000 is refused, and none of the
+  4,621 recorded ones. Long item names are shortened by the game; a shortened name that begins
   several names of its category is told as shown. A name several items share is told
   without a single ID. A name the item table does not have is taken as a misreading:
   it is told as item_not_in_table and not counted. When something bright behind a letter
