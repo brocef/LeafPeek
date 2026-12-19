@@ -20,10 +20,15 @@ from leafpeek.frames import data
 from test_status_bar import frame_with
 
 NAMES = ("hana", "hero", "Roxy")  # h less its top two rows is n, and y less its bottom two rows is v
+PLAIN = (*NAMES, "Snowfox", "Quartz77", "wWmMgjpq")
 STARTS = [(0, 0), (1, 0), (0, 1), (1, 1)]  # the row and column of its 2 x 2 block that the piece below begins at
 SIZES = [1, 2]
 DARK = (27, 27, 27)  # the column left of the bar, as recorded beside the name (27 to 34 beside the job)
 EDGE = (69, 62, 56)  # what the game draws directly above, below and beside a letter
+WINDOWS_BAR = ((62, 57, 49), (63, 58, 49))  # both in every row, in 33 pictures from Windows
+_DOWN, _ACROSS = np.mgrid[:11, :128]
+MIXES = {"chequered": (_DOWN + _ACROSS) % 2 == 0, "columns": _ACROSS % 2 == 0, "pairs": _ACROSS // 2 % 2 == 0, "halves": _ACROSS < 64,
+         "random": np.random.default_rng(0).random((11, 128)) < 0.5, "mostly one": np.random.default_rng(1).random((11, 128)) < 0.9}
 LEFT, ABOVE, ROWS = 8, 4, 18  # the piece sent: this much beside and above the area, an even number of rows
 GREYS = [(grey,) * 3 for grey in range(48, 68)]
 CHECKS = owner_data_folder(data.leafpeek_folder()) / "browser-check"  # Chrome 158 on the Mac, 1366 x 768, interface at normal size
@@ -43,11 +48,14 @@ def bar(which: str) -> np.ndarray:
     return piece
 
 
-def drawn(text: str, which: str = "name") -> np.ndarray:
-    """The piece with a name or job in it, as the game draws one: white letters with a faint edge."""
+def drawn(text: str, which: str = "name", font_set: str = "crossover", mixed: np.ndarray | None = None) -> np.ndarray:
+    """The piece with a name or job in it, as the game draws one: white letters with a faint edge. `mixed` says where the bar has the
+    first of the two colours it mixes in pictures from Windows; the rest has the second."""
     piece = bar(which).copy()
-    ink = Font.load("names").draw(text, piece.shape[1] - LEFT, start=4)
+    ink = Font.load("names", font_set).draw(text, piece.shape[1] - LEFT, start=4)
     area = piece[ABOVE:ABOVE + ink.shape[0], LEFT:]
+    if mixed is not None:
+        area[:] = np.where(mixed[..., None], *np.array(WINDOWS_BAR, np.uint8))
     area[cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))) > 0] = EDGE
     area[ink] = 255
     return piece
@@ -67,9 +75,9 @@ def sent(pieces: list[np.ndarray], start: tuple[int, int], size: int) -> list[np
     return [picture[top + ABOVE:top + ABOVE + 11, LEFT:] for top in range(0, len(picture), ROWS)]
 
 
-def read(area: np.ndarray, browser: bool = True) -> str | None:
+def read(area: np.ndarray, browser: bool = True, font_set: str = "crossover") -> str | None:
     """The name as read, with I written as l; `character_name` must then be the same name or none."""
-    with extend._reading_as(browser):
+    with extend._reading_as(browser, font_set):
         folded, name = (reader.read(area)[value].value for reader, value in ((FoldedName(), "character_name_folded"), (Name(), "character_name")))
     assert name in (None, folded)
     return folded
@@ -99,15 +107,40 @@ def test_a_name_whose_last_letters_are_under_a_greyer_cover_is_not_read_as_a_sho
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("start", STARTS)
 def test_a_name_in_plain_view_is_read(size, start):
-    for name in (*NAMES, "Snowfox", "Quartz77", "wWmMgjpq"):
+    for name in PLAIN:
         assert read(sent([drawn(name)], start, size)[0]) == name
 
 
-def test_a_name_in_a_picture_darker_as_a_whole_is_read():
+@pytest.mark.parametrize("font_set", ["crossover", "windows"])
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("start", STARTS)
+def test_a_name_on_a_bar_of_two_mixed_colours_is_read(start, size, font_set):
+    """As Windows draws the bar. One step between its colours must not count as a picture darker as a whole."""
+    for mixed in MIXES.values():
+        areas = sent([drawn(name, "name", font_set, mixed) for name in PLAIN], start, size)
+        assert [read(area, font_set=font_set) for area in areas] == list(PLAIN)
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("start", STARTS)
+def test_a_covered_name_on_a_mixed_bar_is_never_read_as_another(start, size):
+    for name in NAMES:
+        pieces = []
+        for count in range(1, 10):
+            for rows in (slice(0, count), slice(-count, None)):
+                for colour in [*GREYS, *WINDOWS_BAR, (62, 58, 52), (60, 58, 54)]:
+                    piece = drawn(name, "name", "windows", MIXES["random"])
+                    piece[ABOVE:ABOVE + 11, LEFT:LEFT + 30][rows] = colour
+                    pieces.append(piece)
+        assert {read(area, font_set="windows") for area in sent(pieces, start, size)} <= {None, name}
+
+
+@pytest.mark.parametrize("darker", [0.98, 0.95, 0.9, 0.87])
+def test_a_name_in_a_picture_darker_as_a_whole_is_read(darker):
     """Some captures are darker; the edge and the bar are then darker alike."""
     piece = drawn("hana")
-    darker = np.where(piece == 255, 252, np.round(piece * 0.87)).astype(np.uint8)
-    assert read(sent([darker], (0, 0), 1)[0]) == "hana"
+    piece = np.where(piece == 255, 252, np.round(piece * darker)).astype(np.uint8)
+    assert read(sent([piece], (0, 0), 1)[0]) == "hana"
 
 
 @pytest.mark.parametrize("name, start, size", [("hana", (0, 0), 1), ("hero", (1, 0), 1), ("Roxy", (0, 1), 1), ("hana", (1, 1), 1),
@@ -169,7 +202,7 @@ def test_a_job_hidden_from_the_left_is_never_read_as_another(start):
 @pytest.mark.parametrize("start", STARTS)
 def test_a_name_hidden_from_the_left_is_never_read_as_another(start):
     """With the bar's own colours, the cover that is hardest to see. Text starts at column 4."""
-    for name in (*NAMES, "Snowfox", "Quartz77", "wWmMgjpq"):
+    for name in PLAIN:
         pieces = []
         for width in range(1, 40):
             for rows in (slice(None), slice(0, 2), slice(-2, None), slice(0, 5), slice(5, None)):
