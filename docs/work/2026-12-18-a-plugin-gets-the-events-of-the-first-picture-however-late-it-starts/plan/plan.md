@@ -35,8 +35,8 @@ The `start` fixture needs a way to change a manifest and to keep the subscriptio
   the Debugger's panel lists `stint_started` and `game_window_found`, each once. Nothing depends on which thread is faster.
 
 Done when the tests for criteria 1, 2 and 6 fail for the reason the spec gives, and the result is written in the implement round. The
-test for criterion 5 fails at its first half only if the subscription is made before the process, so it is seen failing in step 2 with
-the ending left out.
+test for criterion 5 fails today only because a failed start makes no subscription at all. So it, and the first test of criterion 4,
+are also seen failing in step 2 with `_unsubscribe` left out of `crashed` and `turn`.
 
 ## 2. The code: `leafpeek/host/plugins.py`
 
