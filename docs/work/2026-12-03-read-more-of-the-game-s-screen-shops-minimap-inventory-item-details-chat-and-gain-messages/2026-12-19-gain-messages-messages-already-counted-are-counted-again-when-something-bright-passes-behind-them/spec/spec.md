@@ -2,9 +2,12 @@
 
 **Advice: option F.** Three small changes in `_moved`. On the recordings no message is counted twice any more, and 3 are lost instead of 9.
 
-**The orchestrator took F on 2026-12-19, on a condition:** on sequences not used before, F is better than today and no recording gets clearly
-worse. F is better, but one blurred recording gets clearly worse (see "Sequences not used before"). Waiting for the orchestrator's answer; no
-code is changed.
+**Decision (2026-12-19, by the orchestrator): option F, with the numbers as they are.** It was taken on the condition that on sequences not used before
+F is better than today and no recording gets clearly worse. F is better, but one blurred recording gets clearly worse (see "Sequences not used
+before"). The orchestrator went ahead all the same:
+
+- The condition was there to catch numbers that fit only the seven moments, and on the unused sequences F loses 401 messages where today's rule loses 717.
+- The capture that blurred that recording is no longer in LeafPeek, and the cause is known.
 
 ## Capability changes
 
@@ -130,6 +133,20 @@ recordings are apart.
 - **`game-restart`, a blurred recording, does,** in one group: with a third left out, 11 / 32 becomes 11 / 43, 42 EXP more lost. In the other groups it
   is equal or better. E does the same, so the cause is the part that E and F share: a line may look brighter when it is too weak to be new.
   In that recording no line is stronger than 0.581, so every new line counts as too weak.
+
+### Lines that never look strong
+
+F does worse where no line looks strong, as in the blurred recordings (0.581 at most). Can today's captures give that?
+
+- **LeafPeek's own capture on the Mac:** in each sharp recording the strongest new line is at 0.94 or more.
+- **A browser's pictures** (made with `chrome_like`, four starts): at 0.88 or more.
+- **Windows and a real browser share:** there is no such recording on this computer, so this was not measured. The Windows capture gives the game's own
+  pixels (design 5.1), as the Mac's does now.
+- **A window drawn smaller or enlarged by smoothing:** its messages are not read at all (`docs/compatibility.md`).
+- **The game dims its whole picture** for about a second at a map change (design 6.5). Lines are weak then, but only for that moment.
+
+The sharp recordings were also followed with every strength made smaller, as if the whole game were dimmer. With every picture, F has fewer faults than
+today at every brightness tried. With every second picture it has more once the strongest line is at 0.8 or less (121 against 111).
 
 ### Two equal messages right after each other
 
