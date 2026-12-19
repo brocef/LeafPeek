@@ -709,7 +709,9 @@ behind them has a known colour, and a pixel that differs from it counts as a cov
   from the bar's average: on Windows the bar mixes two colours a step apart, and a ratio of single steps was 1.6% off.
 - **The bar's tint must show around a name,** red less blue within 3, because a cover one or two rows high loses about half of its own.
 
-The last two refuse covers that the check before let through, such as "hana" read as "nana" under a thin grey cover. What can still give a wrong name is a
+Drawn names on the bar of Windows use up to 1.7 of the 2.0 and 2.9 of the 3, so in a picture with even a little noise some names there are not read.
+
+The last two refuse most covers that the check before let through, such as "hana" read as "nana" under a thin grey cover. What can still give a wrong name is a
 cover of nearly the bar's own colour over whole letters at the end, which looks like an empty bar, and, if the picture is noisier than Chrome's were, one
 row hidden in an "l", which leaves an "i".
 

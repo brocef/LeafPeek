@@ -191,10 +191,11 @@ BEHIND = {"job": ((90, 86, 78), (86, 80, 72), (83, 77, 68), (79, 74, 66), (76, 7
 # below or beside a letter (the same in all recorded names, on the Mac and on Windows), and the plain bar at the corners.
 EDGE = (69, 62, 56)
 BESIDE = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
-# How far a pixel's brightness may be from the edge's or the bar's, which are 4.8 apart. Chrome's own pictures: up to 1.46. The
-# nearest cover over an "l" that leaves an "i": 2.58, in pictures without added noise.
+# How far a pixel's brightness may be from the edge's or the bar's, which are 4.8 apart. Chrome's own pictures: up to 1.46; drawn names
+# on the bar of Windows, which mixes two colours: 1.72. The nearest cover over an "l" that leaves an "i", without added noise: 2.16.
 NEAR_EDGE = 2.0
-NEAR_TINT = 3  # how far red less blue may be from the bar's own (-13 to -12); Chrome's own pictures: 1
+# How far red less blue may be from the bar's own (-14 to -13). Chrome's own pictures: up to 1.07; drawn names on the bar of Windows: 2.89.
+NEAR_TINT = 3
 
 
 def _off_the_bar(area: np.ndarray, ink: np.ndarray, near: np.ndarray) -> tuple[float, float]:

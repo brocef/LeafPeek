@@ -97,11 +97,12 @@ def test_a_name_under_a_cover_from_above_or_below_is_never_read_as_another(start
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("start", STARTS)
 def test_a_name_whose_last_letters_are_under_a_greyer_cover_is_not_read_as_a_shorter_one(start, size):
-    """It is as bright as the bar, and begins after the edge of the last letter left, so only the bar's tint tells it."""
+    """It is as bright as the bar, and begins after the edge of the last letter left, so only the bar's tint tells it. At normal size
+    with blocks that start on an odd column, an older check refuses the first colour as well, but not the second."""
     for name in NAMES:
         kept = np.flatnonzero(Font.load("names").draw(name[:-1], 128, start=4).any(axis=0))[-1]
-        piece = covered(name, slice(None), slice(int(kept) + 2, int(kept) + 12), (61, 58, 53))
-        assert read(sent([piece], start, size)[0]) is None
+        pieces = [covered(name, slice(None), slice(int(kept) + 2, int(kept) + 12), colour) for colour in ((61, 58, 53), (62, 58, 52))]
+        assert [read(area) for area in sent(pieces, start, size)] == [None, None]
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -115,7 +116,8 @@ def test_a_name_in_plain_view_is_read(size, start):
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("start", STARTS)
 def test_a_name_on_a_bar_of_two_mixed_colours_is_read(start, size, font_set):
-    """As Windows draws the bar. One step between its colours must not count as a picture darker as a whole."""
+    """As Windows draws the bar. One step between its colours must not count as a picture darker as a whole. Such names use up to 1.7
+    of the 2.0 in brightness and 2.9 of the 3 in tint, so a small change to either limit or to the bar's colours fails here."""
     for mixed in MIXES.values():
         areas = sent([drawn(name, "name", font_set, mixed) for name in PLAIN], start, size)
         assert [read(area, font_set=font_set) for area in areas] == list(PLAIN)
