@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
+HALF = 0.005  # percent: the game rounds the percentage to the nearest hundredth, so the true one is this far from it at most
+MARGIN = 1.005  # how much wider a range of needs is taken to be. It covers the game never showing more than 99.99%, and small misreads
 EXACT = 0.5  # percent from which the EXP and its percentage tell well enough how much EXP the level needs
 
 SAME = "same"  # the same level
@@ -31,6 +33,19 @@ def need(values: dict[str, Any]) -> float | None:
     return exp * 100 / percent
 
 
+def _needs(values: dict[str, Any]) -> tuple[float, float]:
+    """The lowest and the highest need that the reading's percentage, as the game rounds it, allows for its EXP."""
+    exp, percent = values["exp"], values["exp_percent"]
+    return exp * 100 / (percent + HALF), exp * 100 / (percent - HALF) if percent > HALF else float("inf")
+
+
+def may_be_same(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether one need fits both readings, whatever their percentages. Just after a level-up the old range is wide (at 0.01%
+    from two thirds of the computed need to twice it), so a level close by can still fit."""
+    (old_low, old_high), (new_low, new_high) = _needs(old), _needs(new)
+    return new_low <= old_high * MARGIN and old_low <= new_high * MARGIN
+
+
 def relation(old: dict[str, Any], new: dict[str, Any]) -> str:
     """How a new reading stands to an old one: by the levels when both are read, otherwise by the needs. Both percentages must
     be at least EXACT: below it, the last digit alone can move the need too far to tell anything."""
@@ -43,16 +58,9 @@ def relation(old: dict[str, Any], new: dict[str, Any]) -> str:
     values = (old.get("exp"), old.get("exp_percent"), new.get("exp"), new.get("exp_percent"))
     if None in values or new["exp_percent"] < EXACT or old["exp_percent"] < EXACT or not old["exp"] or not new["exp"]:
         return NOT_TOLD
-    return compare_needs(old, new)
-
-
-def compare_needs(old: dict[str, Any], new: dict[str, Any]) -> str:
-    """SAME, NEXT, NEED_FELL or UNEXPLAINED from the two needs alone, whatever the percentages. Callers other than relation
-    use it only where the old percentage is known to be inexact and they want the comparison as it was before the item."""
-    more = need(new) / need(old)
-    rounded = 0.01 / old["exp_percent"] + 0.01 / new["exp_percent"]  # how far the percentages' last digit can move it
-    if abs(more - 1) < 0.005 + rounded:
+    if may_be_same(old, new):
         return SAME
+    more = need(new) / need(old)
     if 1.03 < more < 1.35 and new["exp"] < old["exp"]:  # a level-up takes the EXP back towards 0
         return NEXT
     return NEED_FELL if more < 1 else UNEXPLAINED

@@ -804,3 +804,44 @@ def test_a_real_death_waiting_for_its_loss_keeps_waiting_through_a_correction():
     p.settle(exp=450_000, exp_percent=45.0)  # the death's loss, seen now
     assert [k for k, *_ in deaths_of(p)] == ["died", "revived", "death_updated"]
     assert deaths_of(p)[-1][1] == 50_100
+
+
+def just_after_a_level_up(level, exp, percent, *readings):
+    """The amounts counted from an accepted level, EXP and percentage, then readings with the level and the name not read."""
+    p = Played("exp_progress", level=level, exp=exp, exp_percent=percent)
+    p.see()
+    for exp, percent in readings:
+        p.see(level=None, character_name=None, exp=exp, exp_percent=percent)
+    return p, [e.data["amount"] for e in of(p.events, "exp_progress")]
+
+
+@pytest.mark.parametrize("level, exp, percent", [(50, 50, 0.01), (46, 2, 0.0)])
+def test_another_level_s_exp_is_not_counted_just_after_a_level_up(level, exp, percent):
+    """Criteria 1 and 2 of 2026-12-17-narrow-the-exp-need-check-…: the level of the new readings needs 10,000. 50 EXP shown as
+    0.01% needs 333,333 or more, and 2 EXP shown as 0.00% needs 40,000 or more."""
+    p, amounts = just_after_a_level_up(level, exp, percent, (1_000, 10.0), (1_010, 10.1))
+    assert amounts == []
+    now = p.state.snapshot()
+    assert (now["level"].value, now["exp"].value) == (level, exp)
+
+
+@pytest.mark.parametrize("exp, percent", [(18, 0.01), (8, 0.0)])
+def test_the_same_level_s_exp_is_counted_just_after_a_level_up(exp, percent):
+    """Criterion 3: level 42 needs 356,916, which both percentages allow."""
+    p, amounts = just_after_a_level_up(42, exp, percent, (1_900, 0.53), (2_000, 0.56))
+    assert amounts == [1_900 - exp, 100]
+    assert p.state.snapshot()["level"].value == 42
+
+
+def test_an_exp_of_0_after_a_level_up_tells_nothing_about_the_level():
+    """Criterion 4, a limit: any reading without a level keeps the accepted one."""
+    p, amounts = just_after_a_level_up(46, 0, 0.0, (1_000, 10.0))
+    assert amounts == [1_000]
+    assert p.state.snapshot()["level"].value == 46
+
+
+def test_counting_goes_on_when_the_level_is_read_again():
+    """Criterion 5: the readings that waited changed nothing."""
+    p, _ = just_after_a_level_up(50, 50, 0.01, (1_000, 10.0), (1_010, 10.1))
+    p.see(level=50, character_name="Snow", exp=60, exp_percent=0.01)
+    assert [e.data["amount"] for e in of(p.events, "exp_progress")] == [10]
