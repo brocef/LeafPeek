@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import cv2
@@ -17,7 +18,7 @@ from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
 from leafpeek.builtin.shop import Shop, ShopItem
-from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.overlay import Button
 from leafpeek.plugin import Area, Box, Event, Row, State, Text, Value
@@ -331,6 +332,33 @@ def _debugger(host):
 
 def _host_texts(host):
     return [s.get("text") for s in _debugger(host)["shapes"]]
+
+
+def test_the_first_picture_s_events_are_listed_however_late_the_debugger_starts(tmp_path, monkeypatch):
+    """First events, criterion 2: the engine handles the picture before any plugin's program is started."""
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host, frame = leafpeek.Host(PushInput(), tmp_path), frame_with("level-41")
+    host.engine.process(Observation(time.monotonic(), frame.window, frame.pixels, None))
+
+    def listed(kind):
+        texts = [piece.get("text", "") for part in _debugger(host)["panel"] for piece in part.get("pieces", ())]
+        return sum(f"  {kind}  " in text for text in texts)
+
+    host.start()
+    try:
+        until(lambda: listed("stint_started") and listed("game_window_found"))
+        assert listed("stint_started") == listed("game_window_found") == 1
+    finally:
+        host.stop()
+
+
+def test_a_host_stopped_before_it_started_leaves_no_subscription(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "unused"))
+    host, frame = leafpeek.Host(PushInput(), tmp_path), frame_with("level-41")
+    events = host._by_name["debugger"]._events
+    host.stop()
+    host.engine.process(Observation(time.monotonic(), frame.window, frame.pixels, None))
+    assert events.poll() == []
 
 
 def _pid(host):
