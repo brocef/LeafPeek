@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Overlay layout: a card that was hidden or dragged comes back without its old
   column and sizes'
-stage: spec
+stage: plan
 priority: medium
 parent: leafpeek.work/2026-12-15-redesign-the-overlay-drawn-on-top-of-the-game-from-scratch
