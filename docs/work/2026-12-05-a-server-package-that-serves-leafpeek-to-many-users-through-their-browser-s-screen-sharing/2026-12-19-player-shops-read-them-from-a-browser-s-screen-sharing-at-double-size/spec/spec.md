@@ -16,12 +16,14 @@ records nothing while the game is shared. Every rule behind it compares exact co
 ### The pictures measured
 
 - **Real ones:** 495 whole pictures of 2560 x 1440 from Chrome 159 on Windows, taken on 2026-12-19 from 12:33 to 12:44. They are in
-  `browser-check/player-shops-20261219-*` in the data folder. They show about 60 shops, then the owner's own shop in the last 142.
-- The trial reader was written on the first 353. The last 142 were read afterwards with nothing changed, but show one shop only.
+  `browser-check/player-shops-20261219-*` in the data folder. 334 show other players' shops, with 58 different sellers. The last 161
+  show the owner's own shop, also while it was being filled.
+- The trial reader was written on the first 353. The last 142 were read afterwards with nothing changed, but show the own shop only.
 - **Made ones:** 210 windows, every fourth of the 838 different ones in the owner's recordings. They were sent as Chrome on Windows and
   as Chrome on a Mac would send them, at the four starts, with noise of 1 step.
-- **What is true in the real ones** was told by eye. Each different row (502), count over 1 (70 of the first 353 pictures), title and
-  seller read was compared once with its picture. A row read wrongly as another row that really exists would not be noticed so.
+- **What is true in the real ones** was told in two ways. By eye, each different row (502), count over 1 (70 of the first 353
+  pictures), title and seller was compared once with its picture. And 43 lists read by LeafPeek's exact reader on the Windows computer
+  at the same time were compared place by place (below). The two clocks agree within about a second.
 
 ## Findings
 
@@ -29,7 +31,8 @@ records nothing while the game is shared. Every rule behind it compares exact co
 
 The helper in `tests/chrome_like.py` uses BT.709 and takes a block's colour from its left column. Chrome on Windows does neither:
 
-- **Matrix:** BT.601, in the whole-number form of the libyuv library, with the two colour values cut down, not rounded.
+- **Matrix:** BT.601, in the whole-number form of the libyuv library, with the two colour values cut down, not rounded. The Windows
+  session found the same matrix by its own measurement on 8 pairs: 99.1% of pixels within 2 with it, 94.2% with BT.709.
 - **Place:** a block's colour is the average of its four pixels. The share that comes from the second column was measured as 0.50, 0.47
   and 0.51 in three pictures. A made picture gave 0.48 with both columns and 0.22 with the left one; Chrome on a Mac gave 0.12.
 
@@ -43,15 +46,19 @@ How near each model comes to the real pictures, on 117,000 halved pixels of the 
 **So the helper is near enough for flat colours and for lined-up pictures, and wrong one column off.** Lined up or a row off, the two
 models differ by at most 13 in the part of an item's picture that is compared. One or both off by a column, they differ by up to 63.
 
-**`as_sent` (now on main) has the same limit.** It is made for the Mac. On the 100 kept item pictures, sent as Windows sends them:
+**The helper should learn to send as Windows does:** a setting for the sender, which chooses the matrix, the rounding and the place of a
+block's colour together. The matrix alone is not enough, since the place matters one column off.
 
-| Start (down, across) | Named by its rule | Most pixels more than 32 off |
-|---|---|---|
-| (0, 0), (1, 0) | 98 and 98 | 0 and 0 |
-| (0, 1), (1, 1) | 97 and 98 | 31 and 26 (30 are allowed) |
+**`as_sent` on main is safe for Windows.** The 100 kept item pictures, named by main's own rule (`items.nearest`):
 
-No wrong name came from it: the one picture nearest to another item's is so at every start. All 495 real pictures start at (0, 0),
-where it fits. A Windows variant would be a small item of its own, and is not needed for this one.
+| Start (down, across) | Sent by Windows | Sent by a Mac | Wrong |
+|---|---|---|---|
+| (0, 0) | 96 | 96 | 0 |
+| (1, 0) | 98 | 98 | 0 |
+| (0, 1) | 96 | 98 | 0 |
+| (1, 1) | 98 | 98 | 0 |
+
+It costs two names at one start that Windows has never shown: all 495 real pictures start at (0, 0). A Windows form of it is not needed.
 
 ### 2. Finding the window
 
@@ -64,7 +71,12 @@ The two shops' coins are alike, so the limit matters. Mean squared difference pe
 | Its next best place in a player's shop | 2,537 | |
 | The NPC shop's coin in a player's shop | not found | not found |
 
+The Windows session measured the same in root mean squares: 5.5 for the real coin (30.1 here), 5.6 through the helper, and 50.4 for the
+next best place. It had no NPC shop among its pictures. The NPC coin is much nearer than that: 17.4 in the real pictures.
+
 **The NPC shop's limit of 400 (`shop.py:43`) must not be copied:** most NPC shops would then be taken for a player's shop.
+
+The own shop has the same coin, rows, colours and bar. Its buttons differ and its places for visitors are empty, so nothing rests on them.
 
 ### 3. Text comes through almost exactly in brightness
 
@@ -103,6 +115,21 @@ The colours that must be told apart are far from each other: 0 and 215 for a row
 **Why the bar is unread.** A description or the hand covers it, except in 27 of the first 353 pictures, which show an empty bar with no
 thumb. Those are short lists: see "Found beside this".
 
+### Against the exact readings from the Windows computer
+
+36 of the 43 lists are in the Mac's pictures, in 101 of them. At the same places:
+
+| | Right | Unread | Wrong |
+|---|---|---|---|
+| Rows | 479 | 115 | 0 |
+| Scroll bar | 15 | 26 | 0 |
+
+Five of the 479 are one row in five pictures, where the list sent to me leaves out the bundle. It says "Tobi Throwing Stars x690 3999999"
+under the note that every bundle is 1; the picture shows "690 for 3,999,999 mesos", and the trial reader read that.
+
+The own shop's six rows that were sent (Emerald Earrings, Steel Missel, Forked Dagger, Brown Legolia Pants, Meba, Stolen Fence) are read
+with the same counts and prices too.
+
 ### Made pictures
 
 | | Rows right | Unread | Wrong |
@@ -114,6 +141,10 @@ thumb. Those are short lists: see "Found beside this".
 
 Every title (209), seller (210) and bar (206) that the exact reader reads was read right at every start, in both models. Under the
 hand, 32 bars were unread. None was wrong.
+
+**Bundles over 1.** No recording has them, so price lines were drawn into recorded windows: bundles of 2 to 999 and prices of 11 to
+29,999,999, sent in both models at the four starts. Plain, 960 of 960 were read right. With a hand over a price line or near it, 1,529
+were right, 391 unread and 0 wrong.
 
 **The count is the part most easily read short**, as 1 for 119. So the hand was put 12 times over each of the 44 different real rows
 with a count over 9, at two starts: 157 right, 899 unread, 0 wrong.
@@ -129,7 +160,8 @@ with a count over 9, at two starts: 157 right, 899 unread, 0 wrong.
 - The interface at normal size. It has its own item.
 - The verdict on a scrolled item under the mouse. It needs item descriptions, which were never measured from a browser.
 - The letters and the short list below, which own capture shares.
-- A Windows variant of `as_sent`.
+- A Windows form of `as_sent`.
+- Any change to the exact reader, its docstring included.
 
 ## Design
 
@@ -173,8 +205,12 @@ On the 263 real scroll rows, 218 of them named only by their picture: own pictur
 
 ### 5. The scroll bar
 
-Each line of the track must be near the empty track or the thumb: within 6 in brightness and 24 in colour. The thumb's place is then
-known to the pixel, as today.
+Two questions are asked of the picture: which lines of the track are empty, and at which places the whole thumb is in plain sight. A
+pixel fits within 6 in brightness and 24 in colour; in own capture it must be equal, as today. **One rule, shared with own capture,
+then decides** from the two answers. On this branch it is today's rule: a place counts only when the rest of the track is empty.
+
+Reading the place from the thumb alone is an item of its own, for the exact reader. When it changes the shared rule, the browser follows
+by itself. Tried here, it would read the bar in 303 of 495 pictures instead of 124: at 0, 93 or 186, and never at two places at once.
 
 ### 6. Covered rows
 
@@ -182,16 +218,40 @@ known to the pixel, as today.
 
 ## What the Market Analyzer needs
 
-Its code needs no change to work. These are the rules that rest on exact readings:
+**One change is needed: a picture that the share sends again must not confirm itself.** While the game stands still, the share sends its
+last picture once more, marked as such. The state still moves the value's `read_at` then (`engine/state.py:302`; `tests/test_engine.py:413`
+asserts it). The Market Analyzer knows a new picture by exactly that time (`main.py:139`), so it takes the repeat for a second picture.
+
+Tried with today's state and visit rules, on an own shop with one row at 1,449, misread once as 144:
+
+| Pictures | What is kept |
+|---|---|
+| right, right, misread, right | 1,449 |
+| right, right, misread, the misread one sent again, right | the visit at 1,449 is ended, and a new one at 144 is begun |
+
+The rule that the own shop needs two pictures is therefore worth nothing in a browser when the game stands still.
+
+**Advice:** the state keeps a second time beside `read_at`, which a repeated picture does not move, and the Market Analyzer goes by that
+one. `read_at` itself must stay as it is, since it says that a value is still current. This changes `engine/state.py` and what plugins
+are given, so it needs your answer.
+
+The other rules that rest on exact readings need no change:
 
 | Rule | With near colours |
 |---|---|
 | Sellers are compared letter by letter (`visits.py:190`) | Safe. The letters must fit the font exactly after design 2. No seller had two readings or two titles. |
 | A row of another player's shop is kept from a single picture (`visits.py:214`) | **The greatest danger:** one misreading would be stored. None was seen. |
-| A picture seen twice must not confirm itself (`main.py:139`) | It goes by when the shop was read. The build must check that a picture the share sends again does not count as new. |
 | The own shop is cut into parts only when the bar shows the list's first row (`visits.py:219`) | Works less often: the bar was read in 124 of 495 pictures. |
 | A covered row keeps its label only while the bar is read and unchanged (`main.py:218`) | Labels of covered rows vanish more often. None is wrong. |
-| The own shop is known by the character's name | If the name is not read from the share, the own shop counts as another player's, and its prices enter the market price. To be checked in the build. |
+| The own shop is known by the character's name | It held in every picture tried (below). While the name is not known, the own shop counts as another player's. |
+
+**The own shop, with both names from the browser.** The seller and the character's name are each read letter by letter, then compared with
+every capital I taken as an l (`plugin.py:112`), so the one pair of letters that look alike cannot part them.
+
+- The character's name was read in all 213 pictures tried, always the same.
+- All 146 pictures of the own shop among them were taken for the own shop.
+- Of the 67 of other shops, 61 were taken for another player's. In 6 the seller was covered, so the answer was "not known".
+- The owner's name has neither an I nor an l, so that rule itself was not tried on a real picture.
 
 The visit rules were run over the 495 readings in order: 74 visits, 608 rows kept, and one sale, of a Sapphire Ore at 80. That row was
 seen for sale and later as sold.
@@ -225,14 +285,16 @@ What can follow, each as an item of its own: the verdict on a scrolled item, nor
 
 1. **The number on a row's picture may be items, not bundles.** The reader calls it "bundles in stock" (`player_shop.py:157`), and the
    Market Analyzer multiplies it by the bundle's size (`visits.py:264` and `284`). In all 5 different rows for sale with a bundle over
-   1, the number equals the bundle's size: 800 and "800 for 999,999 mesos", then 690, 329, 11 and 3. That is one bundle, but is counted
-   as 640,000 items of the first. The price for each item is not affected; sales and stock are. One picture of a shop that sells
-   several bundles of one item would settle what the number means.
-2. **A short list has no thumb.** The bar is then empty, so the first row is "not known". An own shop with a short list is therefore
-   never cut into parts, and its sales are not recorded while it stays open. 27 pictures show this, with 0 to 6 rows.
+   1, the number equals the bundle's size: 800 and "800 for 999,999 mesos", then 690, 329, 11 and 3. The Windows
+   session found the same in all of at least 17 listings, with bundles of 3 to 1000. The price for each item is not affected; sales and
+   stock are. It has its own item now, which waits for the owner's answer. The browser's reader gives the same number as own capture.
+2. **A short list has no thumb.** The bar is empty from end to end, so the first row is "not known". An own shop with a short list is
+   therefore never cut into parts, and its sales are not recorded while it stays open. 54 of the 495 pictures show this, with 0 to 6
+   rows; the exact captures on Windows show it too. The scroll bar's item covers this.
 3. **The Windows letter "j" stands one column too near the letter before it.** "Blue Polka-Dot Pajama P..." is unread for it. The
    seller whose name begins with "j" probably is too, since the centring check uses the same number.
-4. **The Windows letters lack "$", "]", "~" and "[".** Titles with them are unread.
+4. **The Windows letters lack "$", "]", "~" and "[".** Titles with them are unread. These and the "j" have an item of their own.
+5. **The docstring is out of date:** it says that every bundle was 1 and that no short list was recorded. The scroll bar's item covers it.
 
 ## Acceptance criteria
 
@@ -249,16 +311,22 @@ What can follow, each as an item of its own: the verdict on a scrolled item, nor
 7. Tests that need no data folder cover criteria 3, 4 and 6 with the pictures already in the repository.
 8. Own capture: `tests/test_player_shop.py` and the other player shop tests pass unchanged, and the 838 different recorded windows read
    the same before and after.
-9. A picture that the share sends again is not taken in twice by the Market Analyzer.
-10. `docs/design.md`, `docs/compatibility.md` and the two capabilities say what is read from a browser, and from which system it was
+9. A picture that the share sends again is not taken in twice by the Market Analyzer: the own shop of the table above keeps 1,449. The
+   test is seen to fail before the change. `read_at` still moves for a repeated picture.
+10. A bundle over 1 is read right or not at all, for sale and sold, plain and under the hand.
+11. One command reads every picture of a folder and writes its rows, bar and time, without a seller or a title, so that the Windows session
+    can compare all its pairs. It tells whether the seller and the title were read, and whether the shop is the own one.
+12. `docs/design.md`, `docs/compatibility.md` and the two capabilities say what is read from a browser, and from which system it was
     measured.
 
 ## Risks
 
 - **All real pictures start at (0, 0), and the window was always in one place.** Other starts rest on made pictures.
 - **No real player's shop from Chrome on a Mac was measured.** The Mac rests on made pictures, whose model was checked on other windows.
-- **A list in the middle of scrolling** was seen at one place of the thumb only (93), always with something over the bar.
-- **What was true was told by eye.** An exact capture of the same moment from the Windows computer would be better evidence.
+- **A list in the middle of scrolling** was seen at one place of the thumb only (93). In these pictures something always covered the bar
+  there. The exact reader has read 93 with a free track in 34 captures on Windows.
+- **The exact readings cover 101 of the 495 pictures.** The others rest on the check by eye, which would miss a row read as another row
+  that really exists. The run over all 428 pairs on the Windows computer is the final check.
 - **A cover of exactly the background's brightness and nearly its colour** cannot be seen. In own capture only exactly its colour
   passes. The line around a row, (247, 246, 245), is such a colour on a sold row. Nothing drawn over a shop is known to be so.
 
@@ -268,7 +336,7 @@ What can follow, each as an item of its own: the verdict on a scrolled item, nor
 - a player's shop from Chrome on a Mac;
 - a long list scrolled step by step, with the mouse away from the bar;
 - a shop window at another place, and partly outside the picture;
-- a shop that sells several bundles of one item.
+- a shop that sells several bundles of one item (the owner is asked about this in its own item).
 
 ## QA plan (for the orchestrator to post)
 
