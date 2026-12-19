@@ -692,6 +692,46 @@ and 2 skipped in the timing pass.
   10%. D1's bound for this Mac is also 7, and already leaves 4 logical processors free with two runs at once.
 - **The 7-worker time is from one run.** It is measured again next.
 
+## Windows, 2026-12-18: the whole run, and options learned from pytest
+
+The branch at 75421655, on the Windows PC, run as `.venv\Scripts\python tools\test.py -q -rf` from its own worktree with
+nothing else running beside it.
+- 248 s from start to end, with 6 workers: D1's bound on this PC is (16 - 4) // 2 = 6, measured as "created: 6/6 workers".
+- The parallel pass: `1 failed, 5253 passed, 317 skipped in 223.42s (0:03:43)`.
+- The timing pass: `18 passed, 5 skipped, 5570 deselected in 18.83s`.
+- For comparison, the whole suite in one process took 1,016 s the same day (another branch, 5,045 passed).
+
+The failure was `test_tools_test.py::test_every_installed_option_that_takes_a_value_is_known`, 10 times out of 10 alone. Its
+cause was pytest-timeout 2.4.0, installed in that `.venv` though nothing requires it. Its options `--timeout`,
+`--timeout-method`, `--timeout_method` and `--session-timeout` take a value but were not in the script's fixed list, so a value
+after them would have been taken for a path of tests. No test with the shorter waits failed, in either pass.
+
+**The change** (branch `test-speed-options`).
+- `tools/test.py` reads each option's `nargs` from the installed pytest's own parser instead of `TAKES_A_VALUE` and
+  `MAY_TAKE_A_VALUE`, which are removed (spec D13).
+- `read_options` starts `sys.executable -c` in the tree's folder with the run's arguments and environment. pytest's own start
+  (`_prepareconfig`) loads the plugins the run loads: installed ones, `-p name`, `-p no:name`, PYTEST_ADDOPTS and the ini
+  file's `addopts`.
+- An option with several values (`nargs` a number, `*` or `+`) is split as argparse splits it.
+- A command line pytest cannot use stops the script with pytest's reason and exit code 4. Examples:
+  `-c: error: unrecognized arguments: --no-such-option`, and with `-p no:xdist`, `unrecognized arguments: -n --dist` (the ini
+  file's).
+- Reading adds 0.35 s to the start (7 runs, 0.35 to 0.37 s), against about 0.43 s for a separate Python started by hand.
+
+**Tests** (`tests/test_tools_test.py`).
+- The unit tests get the options from the running session's own parser.
+- New:
+  - the options read equal the running session's, with its own arguments;
+  - `-p no:cacheprovider` leaves out `--cache-show`;
+  - a command line that cannot be read gives exit code 4 and pytest's reason;
+  - options with 2, `+` and `?` values, and a short option among others (`-xw`);
+  - a plugin made in the test, loaded by `-p` or by PYTEST_ADDOPTS, whose `--extra-wait` value names a test file that does
+    not exist: both passes run. With the fixed list, the value would have been taken for a path, and the timing pass would
+    have failed on it.
+- `--cache-show`'s case is skipped when the run leaves the cache plugin out: its value is then a path, as pytest takes it.
+- With pytest-timeout still installed, `tools/test.py --timeout 600 tests/test_colours.py` runs both passes, exit 0.
+- `-k slto` and `-m timming` still exit 5.
+
 ## What the plan or spec got wrong
 
 - Spec D8 and the plan's [User-Visible] row: `browser-app` already printed its address and took `--port 0` (6e).

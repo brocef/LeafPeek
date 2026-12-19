@@ -41,14 +41,49 @@ def _marks(arguments, where):
     return tool.passes(arguments, where)[1][1]
 
 
-def test_every_installed_option_that_takes_a_value_is_known(pytestconfig):
-    """Otherwise its value would be taken for a path of tests, and the timing pass would run only that."""
-    actions = [action for action in pytestconfig._parser.optparser._actions if action.option_strings]
-    takes = {name for action in actions if action.nargs is None for name in action.option_strings}
-    may = {name for action in actions if action.nargs == "?" for name in action.option_strings}
-    assert {"-k", "--deselect", "--numprocesses"} <= takes  # the parser was read
-    assert takes - tool.TAKES_A_VALUE == set() and may - tool.MAY_TAKE_A_VALUE == set()
-    assert {action.nargs for action in actions} <= {None, 0, "?"}
+def _table(config):
+    return {name: action.nargs for action in config._parser.optparser._actions for name in action.option_strings}
+
+
+READ_OPTIONS = tool.read_options  # the real one, before the fixture below stands in for it
+
+
+@pytest.fixture(autouse=True)
+def options_of_this_run(pytestconfig, monkeypatch):
+    """`passes` asks pytest for its options in a process of its own; these unit tests give it this run's instead, read once."""
+    table = _table(pytestconfig)
+    monkeypatch.setattr(tool, "read_options", lambda arguments: table)
+    return table
+
+
+def test_the_options_read_are_this_run_s_own(pytestconfig, options_of_this_run):
+    """What `read_options` learns from the installed pytest is what this run's own parser holds, plugins included."""
+    read = READ_OPTIONS(list(pytestconfig.invocation_params.args))  # the same plugins: `-p no:cacheprovider`, for example
+    assert {"-k", "--deselect", "--numprocesses", "-p"} <= read.keys()  # the parser was read, xdist included
+    assert read == options_of_this_run, (set(read) ^ set(options_of_this_run))
+
+
+def test_a_plugin_left_out_with_no_has_no_options():
+    assert "--cache-show" in READ_OPTIONS([]) and "--cache-show" not in READ_OPTIONS(["-p", "no:cacheprovider"])
+
+
+def test_options_that_cannot_be_read_stop_the_script_with_a_reason(capsys, monkeypatch):
+    monkeypatch.setattr(tool, "read_options", READ_OPTIONS)
+    assert tool.main(["--no-such-option-anywhere"], Path.cwd()) == 4
+    said = capsys.readouterr().err
+    assert "could not learn pytest's options" in said and "--no-such-option-anywhere" in said
+
+
+@pytest.mark.parametrize("given, split", [
+    (["--two", "a", "b", "tests"], [("--two", None), ("", "tests")]),
+    (["--many", "a", "b", "-x", "tests"], [("--many", None), ("-x", None), ("", "tests")]),
+    (["--maybe", "tests"], [("--maybe", "tests")]),
+    (["--maybe", "-x", "tests"], [("--maybe", None), ("-x", None), ("", "tests")]),
+    (["-xw", "tests"], [("-w", "tests")]),
+])
+def test_options_with_other_numbers_of_values_are_split_as_argparse_splits_them(given, split):
+    table = {"--two": 2, "--many": "+", "--maybe": "?", "-x": 0, "-w": None}
+    assert [(part.option, part.value) for part in tool.parts(given, table)] == split
 
 
 def test_paths_are_made_absolute_and_everything_else_is_kept(tree):
@@ -116,7 +151,9 @@ def test_another_option_s_path_is_made_absolute_and_goes_to_the_parallel_pass_on
 
 
 @pytest.mark.parametrize("given", [["-p", "tests"], ["--tb", "tests"], ["-W", "tests"], ["--durations", "tests"], ["--cache-show", "tests"]])
-def test_an_option_s_value_is_never_a_path_of_tests(tree, given):
+def test_an_option_s_value_is_never_a_path_of_tests(tree, given, options_of_this_run):
+    if given[0] not in options_of_this_run:
+        pytest.skip(f"{given[0]} belongs to a plugin this run left out; its value is then a path, as pytest takes it")
     assert tool.passes(given, tree)[0] == given and _chosen(given, tree) == []
 
 
@@ -204,3 +241,26 @@ def test_the_script_succeeds_only_when_a_test_asked_for_ran(tmp_path, arguments,
 def test_one_process_asked_for_runs_one_pass(tmp_path):
     ran = _run(_small_tree(tmp_path / "small", conftest=LEAVES_OUT), "-n", "0")
     assert ran.returncode == 0 and "2 passed" in ran.stdout and "The timing tests" not in ran.stdout, ran.stdout + ran.stderr
+
+
+EXTRA = """
+def pytest_addoption(parser):
+    parser.addoption("--extra-wait", help="a value that is not a path of tests")
+"""
+
+
+@pytest.mark.parametrize("how", ["-p", "PYTEST_ADDOPTS"])
+def test_an_extra_plugin_s_option_with_a_value_is_split_from_the_paths(tmp_path, how, monkeypatch):
+    """A plugin loaded for the run, by `-p` or PYTEST_ADDOPTS, has an option whose value names a test file that does not exist.
+    Taken for a path, the timing pass would be given that file and fail; taken as the option's value, both passes run."""
+    tree = _small_tree(tmp_path / "small")
+    (tree / "extra_plugin.py").write_text(EXTRA, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tree))
+    assert "--extra-wait" not in READ_OPTIONS([])  # not one of this run's plugins: only what the run is given loads it
+    loading = ["-p", "extra_plugin"] if how == "-p" else []
+    if how == "PYTEST_ADDOPTS":
+        monkeypatch.setenv("PYTEST_ADDOPTS", "-p extra_plugin")
+        assert "--extra-wait" in READ_OPTIONS([])
+    ran = _run(tree, *loading, "--extra-wait", "tests/test_none.py")
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert "2 passed" in ran.stdout and "1 passed, 1 deselected" in ran.stdout
