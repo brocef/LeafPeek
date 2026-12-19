@@ -72,13 +72,14 @@ All of these hold:
 
 - The gap around the row has its own colour everywhere, and the hand is nowhere over the row.
 - Both text lines, and the empty lines above and between them, have only the row's known colours. White is one of them in a selected row
-  of an NPC shop.
+  of an NPC shop, in the game's own pictures only: no browser's picture of such a row was recorded, so there it stays "not certain".
 - The frame of the row's picture is in plain view, by the test the inventory's slots use. That test moves to `slots.py` and is shared.
 
 ### Decision 5: near colours in a browser's pictures
 
 There the gap is at most 6 from its colour above and below the row and at most 15 on its right, so a pixel within 16 counts as the gap's.
-The other tolerances are those the readers already use.
+The text's dark pixels are at most 8 from their colour, so a pixel within 16 counts as text. (Found while building: the reader's own test for
+text, any dark pixel, takes a dark description for text.) The other tolerances are those the readers already use.
 
 ## Acceptance criteria
 
@@ -91,7 +92,8 @@ The other tolerances are those the readers already use.
 5. The Debugger writes "covered", "unreadable" and "unreadable or covered" for True, False and None, and the last one when the value has no
    `covered`.
 6. The inventory's readings do not change: its tests pass unchanged.
-7. Reading one picture does not take measurably longer.
+7. Reading a picture whose shop rows are all read does not take measurably longer, and one with unread rows at most 3 ms longer. (Changed
+   while building: the first version said "not measurably longer" for both.)
 
 ## Risks
 

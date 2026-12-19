@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from leafpeek.frames import pictures
-from leafpeek.builtin import pointer, slots
+from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name
 from leafpeek.engine.colours import brightness, near, snapped
 from leafpeek.engine.find import Finder
@@ -72,6 +72,10 @@ class Shop:
     own_tab: str | None  # "equip", "use", "setup" or "etc"
     buy_back: bool | None  # the left side lists what was sold, not the stock
     mesos: int | None
+    # One entry for each row of `stock`, then of `own`. For a row that could not be read: True when something certainly lies over it, False
+    # when it is certainly in plain view, None when neither is certain (`shop_rows`). None for every row that was read. Compared, since
+    # the game state keeps the older of two equal values.
+    covered: tuple[bool | None, ...] = ()
 
 
 @cache
@@ -208,6 +212,40 @@ def _rows(window: np.ndarray, x: int, among: frozenset[str] | None = None, over:
     return tuple(found)
 
 
+WHITE = (255, 255, 255)  # the text of the stock's selected row, which is not read
+NEAR_INK = 16  # in a browser's pictures, the text's dark pixels are at most 8 from its colour (67,523 of them); a dark box's are not near it
+COIN_PLACE = (slice(15, 28), slice(0, 13))  # a row's small coin, from the top and left of its name: no text, and not the row's one colour
+
+
+def _known(window: np.ndarray, x: int, top: int) -> np.ndarray:
+    """Which pixels of a row's `shop_rows.part` have a colour the row itself can have: its text's, its background's, and the coin."""
+    area = window[shop_rows.part(x, top, WIDTH)]
+    selected = bool((window[top - 2, x:x + WIDTH] == SELECTED[0]).all(axis=-1).any())
+    backgrounds = SELECTED if selected else (PLAIN,)
+    if from_browser():  # beside the text, a pixel takes some of its colour; white text was never recorded there, so it is not known
+        text = near(area, [(INK, INK, INK)], NEAR_INK)
+        known = cv2.dilate(text.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) | near(area, backgrounds, NEAR_BACKGROUND)
+    else:
+        texts = ((INK, INK, INK), WHITE) if selected else ((INK, INK, INK),)
+        known = np.any([(area == colour).all(axis=-1) for colour in (*texts, *backgrounds)], axis=0)
+    known[-shop_rows.ABOVE:][COIN_PLACE] = True
+    return known
+
+
+def _covered(window: np.ndarray, given: np.ndarray, x: int, rows: tuple[ShopItem | None, ...], over: np.ndarray | None) -> tuple[bool | None, ...]:
+    """What `Shop.covered` says of one side's rows. `given` is the window before its near colours were put onto the exact ones."""
+    found: list[bool | None] = []
+    for row, item in enumerate(rows):
+        if item is not None:
+            found.append(None)
+            continue
+        top, (left, first) = FIRST + row * PITCH, PICTURE[x]
+        lines = ((0, 0), (18, 15))  # any unknown colour in either leaves the row unread
+        place = (left, first + row * PITCH, x + WIDTH - left, 36)
+        found.append(shop_rows.covered(given, (x, top, WIDTH), _known(window, x, top), lines, lines, place, over))
+    return tuple(found)
+
+
 def _is(window: np.ndarray, x: int, colour: tuple[int, int, int]) -> bool:
     return tuple(window[TAB_ROW, x].tolist()) == colour
 
@@ -241,12 +279,13 @@ class ShopReader(Reader):
     name, panel, area, produces = "shop", "shop", "window", ("shop",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        over = pointer.hand_over(area)  # in the picture as given; the snapped copy below has its size, so the mask fits it too
+        given, over = area, pointer.hand_over(area)  # in the picture as given; the snapped copy below has its size, so the mask fits it too
         if from_browser():  # then the exact colours below are found in a copy with the near ones put onto them
             area = snapped(area, COLOURS, NEAR)
         own_tab = _own_tab(area)  # what the player can sell is of that tab's category; the stock may be of any
-        return {"shop": Reading.of(Shop(_rows(area, STOCK, over=over), _rows(area, OWN, items.in_tab(own_tab), over), own_tab, _buy_back(area),
-                                        _mesos(area)))}
+        stock, own = _rows(area, STOCK, over=over), _rows(area, OWN, items.in_tab(own_tab), over)
+        covered = _covered(area, given, STOCK, stock, over) + _covered(area, given, OWN, own, over)
+        return {"shop": Reading.of(Shop(stock, own, own_tab, _buy_back(area), _mesos(area), covered))}
 
 
 EXTENSION = Extension("shop", panels=[ShopWindow()], readers=[ShopReader()], values=[ValueDefinition("shop", announced=False)])

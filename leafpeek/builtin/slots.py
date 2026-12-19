@@ -49,6 +49,12 @@ HAND_BODY = 4
 
 # In a browser's pictures (`from_browser`) colours are near, not exact; measured on Chrome's pictures of a doubled interface, halved.
 NEAR_EMPTY = 8  # largest channel difference from EMPTY of an empty slot's pixels: 1 there; a filled slot's differ by 225
+# When a picture is in plain view (`in_plain_view`). In a browser's pictures colours are near: in the owner's of 2026-12-18 the
+# frame of a slot in plain view is at most 2 from its colour, while white, which other windows have, is 8 to 10 from it.
+NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW = 5, 40, 8
+FRAME_SHOWN = 0.5  # the smallest share of each visible side of the frame in its own colour: a dark or grey box passes for an outline or a shadow
+BACKGROUND_SHOWN = 40  # the fewest pixels of an empty slot's colour around the item: a box of the frame's own colour has none. Of the
+# 221 pictures known on 2026-12-18, 5 have fewer, whose items fill their slot; such an item is only not said to be in plain view.
 BRIGHT, DARK = 150, 60  # a count's digits are at least 197 bright there (the darkest fill, 255/204/153, is 197), their outline at most 6
 # A pixel this near one of HAND's colours counts as the hand. Less than the search's NEAR_HAND_PICTURE (24, `pointer`), which
 # compares a whole shape: here each pixel is judged alone, and within 24 lie a shop slot's background (FRAME) and two of FILL's rows.
@@ -154,6 +160,27 @@ def hand_hides(area: np.ndarray) -> bool:
     if from_browser():
         area = snapped(area, [tuple(c) for c in HAND.tolist()], NEAR_HAND)
     return int((area[:, :, None] == HAND[:4]).all(-1).any(-1).sum()) >= HAND_BODY
+
+
+def in_plain_view(window: np.ndarray, x: int, y: int, frame: tuple[int, int, int], left: bool = True) -> bool:
+    """Whether the item's picture at (x, y) of the window is certainly covered by nothing, apart from the hand where its search finds it
+    (`pointer.hand_over`): the hand is not there by its colours, every pixel of the one-pixel frame inside the window is the frame's
+    colour, black or a shadow (an item's outline and shadow reach over it), at least FRAME_SHOWN of each side is the frame's own colour,
+    and the empty slot's colour shows around the item. `frame` is the frame's colour: `FRAME` in the inventory, `EMPTY` in shops. Without
+    `left`, the left side is not looked at: in shops the count is there."""
+    end, picture, (height, width) = SIZE, window[y:y + SIZE, x:x + SIZE], window.shape[:2]
+    near, black, dim, around = (NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW, NEAR_EMPTY) if from_browser() else (0, 0, 1.5, 0)
+    if hand_hides(picture) or int((np.abs(picture.astype(np.int16) - EMPTY).max(axis=-1) <= around).sum()) < BACKGROUND_SHOWN:
+        return False
+    for row, column, inside in ((y - 1, np.s_[x:x + end], y > 0), (y + end, np.s_[x:x + end], y + end < height),
+                                (np.s_[y:y + end], x - 1, left and x > 0), (np.s_[y:y + end], x + end, x + end < width)):
+        if not inside:
+            continue
+        side = window[row, column]
+        own = (np.abs(side.astype(np.int16) - frame) <= near).all(axis=-1)
+        if own.mean() < FRAME_SHOWN or not (own | (side <= black).all(axis=-1) | shadow(side, frame, dim)).all():
+            return False
+    return True
 
 
 def fingerprint(slot: np.ndarray) -> str:

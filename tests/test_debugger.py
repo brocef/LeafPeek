@@ -564,6 +564,22 @@ def test_a_slot_without_a_name_says_whether_it_is_covered(covered, said):
     assert [(r.parts[0], r.colour) for r in drawn if isinstance(r, Row)][1:] == [(f"  1. {said}", main.RED)]
 
 
+@pytest.mark.parametrize("covered, said", [(True, "covered"), (False, "unreadable"), (None, "unreadable or covered")])
+def test_a_shop_row_that_was_not_read_says_whether_it_is_covered(covered, said):
+    """In an NPC shop the stock's rows come first in `covered`, then the player's, as the Debugger numbers them."""
+    leaf = ShopItem("Leaf", 11, place=(4, 126, 199, 36))
+    row = PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36))
+    for name, value, number in (("shop", Shop((leaf, leaf), (leaf, None), "etc", False, None, covered=(None, None, None, covered)), 4),
+                                ("shop", Shop((leaf, None), (leaf,), "etc", False, None, covered=(None, covered, None)), 2),
+                                ("player_shop", PlayerShop("Shop", "Seller", (row, None), covered=(None, covered)), 2)):
+        value = plain(value)
+        drawn = list(items(State(1.0, {name: Value(value, 1.0, True)}, {name: NPC_AREA}, 2)))
+        assert [(r.parts[0], r.colour) for r in drawn if isinstance(r, Row) and r.colour == main.RED] == [(f"{number:3}. {said}", main.RED)]
+        del value["covered"]  # from a LeafPeek from before it was added
+        older = list(items(State(1.0, {name: Value(value, 1.0, True)}, {name: NPC_AREA}, 2)))
+        assert (f"{number:3}. unreadable or covered", main.RED) in [(r.parts[0], r.colour) for r in older if isinstance(r, Row)]
+
+
 SLOTS = [_slot(0, "Red Potion", 44), _slot(1, "Blue Potion", 3), _slot(2, empty=True), _slot(3, "Leaf", 2), _slot(4, "Opal", 7),
          *[_slot(n, empty=True) for n in range(5, 30)]]
 
