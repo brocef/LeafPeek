@@ -13,7 +13,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from leafpeek.tables import check_generation
+from leafpeek.tables import check_generation, items
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,7 @@ class _Table:
     by_id: dict[int, Equipment]
     scrolls: dict[int, tuple[Scroll, ...]]
     stat_names: frozenset[str]
+    effects: dict[int, tuple]  # each scroll ID's kind, chances and what it adds
 
 
 @cache
@@ -79,7 +80,8 @@ def _table() -> _Table:
         scrolls.setdefault(r["kind"], {}).setdefault(r["name"], Scroll(r["name"], r["kind"], r["tier"], r["success"], r["destroy"],
                                                                      MappingProxyType(dict(r["adds"]))))
     names = {name for e in doc["equipment"] for name in e["stats"]} | {name for s in doc["scrolls"] for name in s["adds"]}
-    return _Table(by_name, {e.id: e for found in by_name.values() for e in found}, {k: tuple(v.values()) for k, v in scrolls.items()}, frozenset(names))
+    return _Table(by_name, {e.id: e for found in by_name.values() for e in found}, {k: tuple(v.values()) for k, v in scrolls.items()}, frozenset(names),
+                  {r["id"]: (r["kind"], r["success"], r["destroy"], frozenset(r["adds"].items())) for r in doc["scrolls"]})
 
 
 def of(name: str, gender: str | None = None, kind: int | None = None) -> tuple[Equipment, ...]:
@@ -101,6 +103,29 @@ def named(text: str) -> str | None:
 def scrolls_for(kind: int) -> tuple[Scroll, ...]:
     """The equipment scrolls for this kind, one per name."""
     return _table().scrolls.get(kind, ())
+
+
+ONE_ITEM, DIFFERENT, NOT_KNOWN = "one item", "different items", "not known"
+
+
+def shared(name: str) -> str | None:
+    """What the tables show of a name that several of the game's IDs have (`items.several`), or None when only one has it:
+
+    - ONE_ITEM: every ID is an equipment scroll, all with the same effect, so a player cannot tell them apart; or OSMS's records of
+      the IDs agree in every field (the two Red Potions; `items.Item.one_item`);
+    - DIFFERENT: the IDs are in two categories or sub-categories (Leaf is an Etc item and a hat), or are scrolls that differ, or
+      only some of them are equipment scrolls;
+    - NOT_KNOWN: the IDs' records differ in something that does not show two items (one of the two Lemons is limited in time). Pieces
+      of equipment are not compared here."""
+    if not items.several(name):
+        return None
+    found = items.all_named(name)
+    effects = {_table().effects.get(i) for item in found for i in item.ids}
+    if effects != {None}:
+        return ONE_ITEM if len(effects) == 1 else DIFFERENT
+    if len(found) > 1 or len(found[0].sub_categories) > 1:
+        return DIFFERENT
+    return ONE_ITEM if found[0].one_item else NOT_KNOWN
 
 
 def stat_names() -> frozenset[str]:

@@ -88,6 +88,15 @@ class SeenItems:
         for fingerprint in self._pictures:
             if (art := pictures.read(str(folder / f"{fingerprint}.png"))) is not None:
                 self._art[fingerprint] = art
+                self._share_scroll(fingerprint, art)
+
+    def _share_scroll(self, fingerprint: str, art: np.ndarray) -> None:
+        """Marks a kept picture that every equipment scroll of one tier shares, so that it has no name, also when one was kept: the
+        learner leaves scrolls' names out, so the first other item with the picture would name every scroll of the tier."""
+        entry = self._pictures[fingerprint]
+        if (entry["name"] is not None or not entry["shared"]) and items.scroll_picture(art):
+            entry.update({"name": None, "shared": True})
+            self._changed = True
 
     def add(self, name: str, category: str | None, where: str) -> bool:
         """Records a name. Whether it was new."""
@@ -114,7 +123,8 @@ class SeenItems:
         yield from self._art.items()
 
     def picture(self, fingerprint: str, art: np.ndarray | None, name: str | None, spilled: bool = False) -> bool:
-        """Records a picture, or its name. A picture that two items have gets no name. Whether the picture was new.
+        """Records a picture, or its name. A picture that two items have gets no name, and neither does one that
+        equipment scrolls share. Whether the picture was new.
 
         `spilled` says the picture was kept while its slot's frame was not wholly seen (learning's `_spilled`): something may cover
         a corner of it outside the part the fingerprint covers, so the fingerprint is the clean picture's. The entry says so
@@ -127,7 +137,10 @@ class SeenItems:
             self._art[fingerprint] = art.copy()
             self._unsaved.add(fingerprint)
             self._changed = True
+            self._share_scroll(fingerprint, art)
             return True
+        if art is not None:
+            self._share_scroll(fingerprint, art)
         if art is not None and not spilled and entry.get("spilled") is True:
             del entry["spilled"]
             self._art[fingerprint] = art.copy()
@@ -227,4 +240,6 @@ class LearnedPictures:
         held = {f: art for f in entries if (art := self._art.get(f)) is not None}
         self.fingerprints = tuple(held)
         self.pictures = np.array(list(held.values()), np.uint8).reshape(len(held), slots.SIZE, slots.SIZE, 3)
-        self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] else entries[f]["name"] for f in held}
+        self.cooled = slots.cooled(self.pictures).astype(np.uint8)  # as a cooldown's band darkens them, worked out once for every slot
+        self._names = {f: items.pictured(f) if items.has_picture(f) else None if entries[f]["shared"] or items.scroll_picture(art) else entries[f]["name"]
+                       for f, art in held.items()}  # a scroll's: a file that `SeenItems` has not corrected yet

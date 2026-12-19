@@ -5,8 +5,8 @@ Subject:
 - leafpeek.taxonomy/status-bar-reading
 - leafpeek.taxonomy/panel-finding
 Gaps: Only where the interface is drawn at 1x, or doubled (exactly, or as near copies). From a browser's
-  screen sharing (tested with Chrome on Mac only) everything is read doubled; at normal size the name and job
-  are reported covered (or now and then read right, never wrong). Levels of one or three digits,
+  screen sharing (tested with Chrome on Mac only) everything is read too, doubled and at normal size; there, whole
+  letters at the end of a name hidden by something of nearly the bar's own colour can leave a shorter name. Levels of one or three digits,
   the percentage-only EXP bar, an EXP text too long to end before the EXP bar's frame (eight digits with a two-digit
   percentage, or more; by the EXP table and the level-57 boundary players reported, no level that shows the number reaches
   it), and names with a capital I or a lowercase l are not

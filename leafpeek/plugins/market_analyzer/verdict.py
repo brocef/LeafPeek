@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 from leafpeek.plugins.market_analyzer import scrolling
 from leafpeek.plugins.market_analyzer.prices import Usual, percent
-from leafpeek.tables import equipment
+from leafpeek.tables import equipment, items
 
 Price = Callable[[str], "Usual | None"]
 
@@ -48,7 +48,7 @@ class Missing:
 
 @dataclass(frozen=True)
 class CannotMake:
-    why: str  # UNKNOWN_SCROLLS, NOT_STANDARD or NO_SCROLL_WORKED
+    why: str  # UNKNOWN_SCROLLS, NOT_STANDARD, NO_SCROLL_WORKED or SHARED_NAME
     lucky: scrolling.Cost | None = None  # the lucky end, as information, when it can be made
 
 
@@ -75,6 +75,7 @@ NO_SLOTS = "its slots are not known"
 UNKNOWN_SCROLLS = "can't be made from a clean one with known scrolls"
 NOT_STANDARD = "can't be made from a clean one of standard stats"
 NO_SCROLL_WORKED = "it shows (+0), but its stats are beyond what a clean one can have"
+SHARED_NAME = "can't be priced, since several items share its name"
 # Description lines that the equipment table leaves out on purpose (`NOT_STATS` in leafpeek/tools/tables.py), as the game
 # names them: a bow's "Knockback Chance: 20%". No scroll changes them, so `judge` skips them when nothing was added; with
 # something added they still don't match. "Attack Speed" never reaches `judge` (the descriptions reader keeps it apart).
@@ -145,6 +146,8 @@ def judge(name: str, gender: str | None, type: str | None, improved: int | None,
         return Clean()  # nothing to scroll: every stat is at or below its standard
     if enhancements > found.slots:
         return Unmatched(NO_MATCH)
+    if items.several(found.name):  # a shop row shows only a name, so the clean price could be another item's (Blue Moon, a top and an earring)
+        return CannotMake(SHARED_NAME)
     slots = found.slots - enhancements
     order = [stat for stat, _ in wanted]
     target = tuple(amount for _, amount in wanted)

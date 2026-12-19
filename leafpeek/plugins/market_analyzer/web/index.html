@@ -112,6 +112,9 @@ function drawFound() {
     const box = el("div", label, "small"); box.append(el("b", value)); numbers.append(box);
   }
   found.append(numbers, el("p", `Usual price: ${s.usual_how}. Last 7 days, price of one item.`, "dim small"));
+  if (item.several_items) {
+    found.append(el("p", "Several of the game's items have this name, and a shop's list does not say which one is sold, so these prices can be of different items.", "small"));
+  }
   const spans = el("div");
   for (const [label, seconds] of [["Week", 7 * 86400], ["3 days", 3 * 86400], ["24h", 86400]]) {
     const b = el("button", label, seconds === span ? "chosen" : ""); b.onclick = () => { span = seconds; drawFound(); }; spans.append(b);

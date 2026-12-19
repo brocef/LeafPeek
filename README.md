@@ -218,7 +218,7 @@ leafpeek run        # reads the game and starts the plugins, shown at http://127
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
 level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed.
-Each plugin can be turned on and off there, and its buttons work. `--port` picks another port.
+Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**) and shuts LeafPeek down
@@ -248,7 +248,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 the market's, green for a good deal and red for a bad one, once it has recorded that item's price in other players' shops.
-Equipment gets no mark, as its price depends on its stats. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
+Equipment gets no mark, as its price depends on its stats, and neither does a name that different items share, such as Leaf. On `leafpeek run`'s web page it looks up an item's usual price; the green and red marks need `--overlay`.
 
 ### Your own
 
@@ -367,7 +367,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | Value | |
 |---|---|
 | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name` | The status bar. |
-| `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. |
+| `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. It is what tells characters apart. Not announced. |
 | `map` | From the minimap: the map's game ID, name and street. |
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |

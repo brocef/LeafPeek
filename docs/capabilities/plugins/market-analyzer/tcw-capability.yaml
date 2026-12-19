@@ -2,10 +2,21 @@ tcw-version: 4.3.0
 name: Record player shops' prices and see good and bad deals
 Status: Partial
 Gaps: 'The server and channel are kept as unknown until they are read. Equipment rows
-  still get no percent. On Windows a hovered item is judged only where its description''s
+  still get no percent, and neither do the 12 other names that the game''s tables show
+  to be of different items (such as Leaf, an Etc item and a hat), since the market price
+  can be the other item''s; a name of which the tables do not show it (such as the
+  two Lemons, one of them limited in time) keeps its percent, which would be wrong if
+  players price its items differently.
+  The page shows the prices of every shared name together, and says that they can be
+  of different items unless the tables show one item (ten Lesser scrolls, and 14 names
+  whose IDs agree in all the data, such as Red Potion and Elixir; their pictures were
+  not compared). On Windows a hovered item is judged only where its description''s
   stat letters are learned (3 of the 19 descriptions seen so far, all clean), so a verdict
   on a scrolled item there is untested; the clean price includes scrolled listings of the
-  name, so it is a low figure taken as the lower quartile; overall stat scrolls are
+  name, so it is a low figure taken as the lower quartile; equipment whose name several
+  of the game''s items share (18 names, such as Blue Moon, a top and an earring) gets
+  no figure, and the reason is shown, since a shop row does not say which of them it
+  is; overall stat scrolls are
   priced only once their shortened rows have been recorded; the range shown beside
   the figure rests on an assumed rule for how clean stats vary; a price below the
   figure is not called a good deal; the verdict is left out when the two points the

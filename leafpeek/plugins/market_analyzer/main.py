@@ -15,7 +15,8 @@ covers a row, the row keeps its last label as long as the list has surely not mo
 rule the Debugger shares). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
-Equipment rows get no label, since a piece of equipment's price depends on its stats. While the mouse is on a scrolled piece
+Equipment rows get no label, since a piece of equipment's price depends on its stats. Nor does a row whose name the tables show to
+be of different items (`equipment.shared`: Leaf is an Etc item and a hat), since the market price can be the other item's. While the mouse is on a scrolled piece
 of equipment in another player's shop and its description is read (`descriptions`), the description is paired with the row
 under the mouse (`verdict.pair`, checking both points the mouse can be on) and a verdict is drawn below the description: what
 it would cost on average to buy a clean one and scroll it to the same stats (`scrolling`, `verdict`), the clean price used,
@@ -98,12 +99,15 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock, self.store, self.visits = clock, None, Visits()
+        self._taken: float | None = None  # when the shop last taken in was read, which is its picture's own time
         self.asked: str | None = None
         self._data: tuple[tuple[int, str | None], dict[str, Any]] | None = None  # built once per write or search
         # the prices worked out, and the verdicts built on them, kept until the store's next write and for `KEPT` seconds at
         # most: (the store's write count, when they began to be kept, the usual prices, the clean prices, the verdicts)
         self._kept: tuple[int, float, dict, dict, dict] = (-1, 0.0, {}, {}, {})
-        self._hover: tuple | None = None  # the description and the row it was paired with, in the last drawing
+        # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
+        # the first picture that paired them so
+        self._hover: tuple[tuple, tuple[float, float]] | None = None
         self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no labels are drawn, so no other shop takes it
@@ -126,8 +130,15 @@ class Analyzer:
         self.store.write(visit, finished, sales, was)
 
     def step(self, state: State) -> None:
+        """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
+        draws again after a click or typing, and a picture seen twice would confirm its own misreading (`Visits`). A picture is
+        known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values."""
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
+        if value is not None and value.get("seller"):  # without one, only time passes, which ends a visit with no new picture too
+            if shop.read_at == self._taken:
+                return
+            self._taken = shop.read_at
         context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
                    "character": _player(state)}
         for visit, finished in self.visits.see(value, context, self.clock()):
@@ -226,7 +237,8 @@ class Analyzer:
                  bad: int) -> Iterator[Row | Text]:
         """The verdict on the scrolled item under the mouse, below its description, and its row on the panel; nothing when no
         description is read, it is not equipment, the box is at the picture's edge, or it cannot be paired with one row. It
-        is drawn only when the last drawing paired the same description with the same row (`hover`)."""
+        is drawn only once two pictures in a row paired the same description with the same row (`hover`); one picture is usually
+        drawn more than once, so a picture is known by when its description and its shop were read, and both must be new."""
         found = state.values.get("descriptions")
         box_area = state.areas.get("descriptions")
         hovered = found.value[0] if found is not None and found.visible and found.value and isinstance(found.value[0], Mapping) else None
@@ -253,8 +265,10 @@ class Analyzer:
         stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
         described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
         now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
-        confirmed, self._hover = hover == now, now  # the description follows the mouse one picture late
-        if paired is None or not confirmed:
+        read = (found.read_at, state.values["player_shop"].read_at)
+        first = hover[1] if hover is not None and hover[0] == now else read
+        self._hover = (now, first)
+        if paired is None or read[0] == first[0] or read[1] == first[1]:  # the description follows the mouse one picture late
             return
         verdicts = self._caches()[2]
         wanted = (described, paired.price, seller, days, good, bad)
@@ -290,7 +304,7 @@ class Analyzer:
         """The label beside a row, and its percent: in the chat box, level with the row, when it fits inside the window's area."""
         if row is None or not place or row.sold or row.category == "Equip":  # an equip's price depends on its stats, which are not read
             return None
-        if (market := self.usual(row.name, seller, days)) is None:
+        if (market := self.usual(row.name, seller, days)) is None or equipment.shared(row.name) == equipment.DIFFERENT:
             return None
         p = prices.percent(row.each, market.price)
         text = f"{p:+d}%" if p else "0%"

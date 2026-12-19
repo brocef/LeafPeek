@@ -1,7 +1,7 @@
 tcw-version: 4.3.0
 title: 'Gain messages over bright ground: find out why fresh lines go unread there,
   on the Mac and on Windows'
-stage: request
+stage: spec
 priority: low
 effort: medium
 parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages

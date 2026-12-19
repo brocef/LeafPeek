@@ -11,3 +11,16 @@ The shop rows item's `HAND_BODY` check does not change this: all of the art's pi
 
 Close this item if the item's stack limit in the game is under 100, since such a count could then never be shown. The
 repository does not record stack limits (`items.json` has only id, name and category), so that has to be found out first.
+
+## Added 2026-12-19
+
+The cause given above is wrong (measured in the spec). The 64 pixels are not the item's. They are the mouse pointer's hand, which
+lay over the slot's corner in picture 473 of `auto-session-20261204-105026`, the one LeafPeek ships as the item's picture. Beside the
+item in plain view, a count of 100 or more is read today, so the item's stack limit decides nothing.
+
+Asked for instead, approved by the orchestrator on 2026-12-19:
+
+- Replace the shipped picture with the same slot without the hand, and add no rule to `slots.count`.
+- `tools/learn_pictures.py` keeps no picture with the hand over it. When every picture of an item has the hand in it, the tool does not stop
+  with an error, and prints a line that says the picture was left out because of the hand.
+- Remove the test's exceptions (`REFUSED`), and test that no kept picture shows the hand.

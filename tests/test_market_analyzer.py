@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 from collections import Counter
@@ -9,7 +10,7 @@ from collections import Counter
 import pytest
 
 from leafpeek.plugin import Area, Box, State, Text, Value
-from leafpeek.plugins.market_analyzer import prices
+from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import SCHEMA as STORE_SCHEMA
 from leafpeek.plugins.market_analyzer.store import Store
@@ -791,6 +792,120 @@ def test_rows_seen_once_before_the_character_s_name_was_known_are_dropped_once_i
     game.show(None, GONE + 1)
     game.show(None)
     assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
+
+
+# One picture is taken in once, however often the plugin draws it: the host sends its state every 0.1 seconds, more often than
+# a new picture is taken, and the plugin draws again after each click, typed text and table page.
+
+
+AGAIN = {"click": {"type": "click", "id": "a button that is gone"}, "input": {"type": "input", "id": "a field", "text": "o"},
+         "page": {"type": "page", "id": "a table", "offset": 20}, "state": None}  # None: the same state message once more
+
+
+class Messages:
+    """The plugin as `main` wires it, given the host's messages as `Plugin.run` gives them, with an analyzer and clock of its own."""
+
+    def __init__(self, monkeypatch, picture_times=True):
+        self.game, self.out, self.picture_times = Game(), io.StringIO(), picture_times
+        self.plugin = main.plugin
+        monkeypatch.setattr(main, "analyzer", self.game.analyzer)
+        for name, value in (("_out", self.out), ("_state", None), ("_data", self.game.analyzer.data), ("_clicked", self.game.analyzer.clicked),
+                            ("_actions", {"click": {}, "input": {}, "page": {}})):
+            monkeypatch.setattr(self.plugin, name, value)
+
+    def send(self, message, seconds=0.1):
+        self.plugin.receive(message)
+        self.game.now += seconds
+
+    def message(self, rows, top=True, **kept):
+        """The state after a new picture of the player's own shop, or with `rows` None of no shop. `kept` replaces fields of the message."""
+        values = {"character_name_folded": {"value": "Hero A", "read_at": self.game.now, "visible": True}}
+        if rows is not None:
+            values["player_shop"] = {"value": shop(rows, "Hero A", top=top), "read_at": self.game.now, "visible": True}
+        return {"type": "state", "time": self.game.now, "values": values, "areas": {}, "scale": 1, "text_size": 1.0,
+                "picture_time": self.game.now if self.picture_times else None, **kept}
+
+    def picture(self, rows, top=True, again=()):
+        """A new picture, then the messages `again` names before the next one."""
+        message = self.message(rows, top)
+        self.send(message)
+        for kind in again:
+            self.send(AGAIN[kind] or message)
+
+    def drawn(self):
+        return [json.loads(line) for line in self.out.getvalue().splitlines()]
+
+
+@pytest.mark.parametrize("picture_times", [True, False])  # False: an older LeafPeek, whose messages have no picture's time
+@pytest.mark.parametrize("again", list(AGAIN))
+def test_one_misread_picture_drawn_again_does_not_cut_the_visit(monkeypatch, again, picture_times):
+    host = Messages(monkeypatch, picture_times)
+    for _ in range(3):
+        host.picture([row("Opal", 800, 5)])
+    host.picture([row("Opal", 800, 4)], again=[again, again])  # misread once
+    for _ in range(3):
+        host.picture([row("Opal", 800, 5)])
+    assert (_sales(host.game.store, "Opal"), _visits(host.game.store)) == ([], 1)
+    assert host.game.analyzer.visits.open.rows == Counter({_row("Opal", 800, 5): 1})
+
+
+@pytest.mark.parametrize("again", list(AGAIN))
+def test_a_row_misread_in_one_picture_drawn_again_is_not_kept(monkeypatch, again):
+    host = Messages(monkeypatch)
+    for _ in range(2):
+        host.picture([row("Opal", 800, 5)])
+    host.picture([row("Ruby", 700, 4)], top=False, again=[again])  # scrolled down, and misread once
+    for _ in range(2):
+        host.picture([row("Ruby", 700, 3)], top=False)
+    assert host.game.analyzer.visits.open.rows == Counter({_row("Opal", 800, 5): 1, _row("Ruby", 700, 3): 1})
+
+
+def test_two_pictures_that_show_the_same_rows_still_confirm_each_other(monkeypatch):
+    host = Messages(monkeypatch)
+    for count in (5, 5, 4, 4):
+        host.picture([row("Opal", 800, count)], again=["click", "state"])
+    assert (_sales(host.game.store, "Opal"), _visits(host.game.store)) == ([(800, 1)], 2)
+
+
+def test_values_sent_ahead_of_their_picture_s_time_are_one_picture(monkeypatch):
+    """The host reads the newest picture's time before the values, so a message can hold a new picture's values with the time of
+    the one before; the next message holds the same values with their own time."""
+    host = Messages(monkeypatch)
+    for _ in range(2):
+        host.picture([row("Opal", 800, 5)])
+    misread = host.message([row("Opal", 800, 4)])
+    host.send({**misread, "picture_time": misread["picture_time"] - 0.25})
+    host.send(misread)
+    for _ in range(2):
+        host.picture([row("Opal", 800, 5)])
+    assert (_sales(host.game.store, "Opal"), _visits(host.game.store)) == ([], 1)
+
+
+@pytest.mark.parametrize("gone", ["not visible, no new picture", "not visible, no pictures at all", "seller covered, no new picture"])
+def test_a_shop_gone_ends_its_visit_also_when_no_new_picture_arrives(monkeypatch, gone):
+    host = Messages(monkeypatch)
+    host.picture([row("Opal", 800, 5)])
+    last = host.message([row("Opal", 800, 5)])
+    host.send(last)
+    shown = last["values"]["player_shop"]
+    after = {**shown, "visible": False} if gone.startswith("not visible") else {**shown, "value": {**shown["value"], "seller": None}}
+    message = {**last, "values": {**last["values"], "player_shop": after}}
+    if gone == "not visible, no pictures at all":
+        message["picture_time"] = None
+    host.send(message, GONE - 0.2)
+    assert host.game.analyzer.visits.open is not None
+    host.send(message, 0.2)
+    host.send(message)
+    assert host.game.analyzer.visits.open is None
+
+
+def test_the_panel_changes_at_once_after_a_click(monkeypatch):
+    host = Messages(monkeypatch)
+    host.picture([row("Opal", 800, 5)])
+    host.send({"type": "click", "id": "search Opal"})
+    before, after = host.drawn()
+    assert before["data"]["search"] is None and after["data"]["search"]["asked"] == "Opal"
+    assert after["panel"] == before["panel"] and after["panel"]
 
 
 def damaged(path, how):

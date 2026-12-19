@@ -30,6 +30,8 @@ class Item:
     ids: tuple[int, ...]
     sub_category: str  # the first ID's, when several share the name
     cash: bool  # whether any of its IDs is sold in the Cash Shop
+    sub_categories: frozenset[str] = frozenset()  # every ID's
+    one_item: bool = False  # whether OSMS's records of its several IDs agree in every field (docs/game-data.md); never for equipment
 
     @property
     def id(self) -> int | None:
@@ -67,7 +69,8 @@ def _index() -> _Index:
     groups: dict[tuple[str, str], list[dict]] = {}
     for record in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"]:
         groups.setdefault((record["name"], record["category"]), []).append(record)
-    by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found)) for key, found in groups.items()}
+    by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found),
+                        frozenset(r["sub_category"] for r in found), all(r.get("one_item", False) for r in found)) for key, found in groups.items()}
     by_name: dict[str, tuple[Item, ...]] = {}
     names: dict[str, list[str]] = {}
     by_key = {(straight(name), category): item for (name, category), item in by_key.items()}
@@ -101,6 +104,17 @@ def named(name: str, among: Collection[str] | None = None) -> Item | None:
     is in several of them."""
     found = [item for item in _index().by_name.get(straight(name), ()) if among is None or item.category in among]
     return found[0] if len(found) == 1 else None
+
+
+def all_named(name: str) -> tuple[Item, ...]:
+    """The items with this full name, one for each category that has it."""
+    return _index().by_name.get(straight(name), ())
+
+
+def several(name: str) -> bool:
+    """Whether more than one of the game's items has this full name, in any category and the Cash Shop's included, so that a list
+    that shows only names does not say which it is. Items are counted by ID: one entered twice is one item."""
+    return len({i for item in all_named(name) for i in item.ids}) > 1
 
 
 def names(category: str) -> tuple[str, ...]:
@@ -243,6 +257,17 @@ def icon_above(rows: np.ndarray) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+# Where a scroll's fingerprint part is in a slot cut as the inventory cuts it, and as the NPC shop's 32 x 32 picture is: 2 rows below
+# and 2 columns left of FINGERPRINT. Exact for all four tiers in the owner's learned pictures (2026-12-18). A count starts below it.
+SCROLL_PART = (slice(4, 20), slice(10, 28))
+
+
+def scroll_picture(slot: np.ndarray) -> bool:
+    """Whether this slot shows the picture that every equipment scroll of one tier shares. It names no item, whichever item it was
+    seen with: one that is not a scroll can have it too (docs/items.md)."""
+    return icon_above(slot[SCROLL_PART]) is not None
+
+
 @cache
 def _icons_for_sale() -> dict[str, np.ndarray]:
     tier_icons()  # it checks that each picture is the one its fingerprint is of
@@ -266,10 +291,15 @@ def has_picture(fingerprint: str) -> bool:
 
 
 # Naming an item in a browser's picture, whose colours are near the game's, never exact (docs/items.md). Measured on Chrome's
-# pictures of a doubled interface, halved: an item's own picture differs in at most 13 pixels by more than 32, any other in at least 21
-# more; in the simulation of them (tests/browser_like.py, recorded frames) a thin dagger's own differs in 21.
+# pictures of a doubled interface, halved, where each doubled pixel of the game fills one of the picture's 2 x 2 blocks of colour: an
+# item's own picture differs in at most 13 pixels by more than 32 (a thin dagger's in 20), any other in at least 21 more. In a share that
+# was a row off those blocks, an item's own differed in up to 39, and 4 of its 15 items got no name (2026-12-19; tests/test_chrome_like.py).
 FINGERPRINT = (slice(2, 18), slice(12, 30))  # the part of a slot that `leafpeek.builtin.slots.fingerprint` covers
 OFF, SAME, GAP = 32, 30, 15  # a pixel is off by more than OFF; named when the nearest has at most SAME off, and the next at least GAP more
+# The same under a cooldown's band, which halves every difference. With 30 pixels allowed, as without a band, an unknown Green Hawkeye was
+# named Blue Hawkeye, and an unknown Iron Ore Silver Ore; with 20 nothing new was (work item
+# 2026-12-18-name-an-item-under-a-cooldown-in-a-browser-s-pictures-such-as-return-scroll-to-my-home).
+OFF_UNDER, SAME_UNDER = 15, 20
 
 
 @cache
@@ -292,10 +322,10 @@ def shipped(fingerprint: str) -> bool:
     return fingerprint in _kept()[0]
 
 
-def _off(pictures: np.ndarray, slot: np.ndarray) -> np.ndarray:
-    """How many pixels of the part compared are off in this slot, for each picture."""
-    part, mine = pictures[:, FINGERPRINT[0], FINGERPRINT[1]], slot[FINGERPRINT]
-    differs = np.maximum(part, mine) - np.minimum(part, mine) > OFF  # in bytes, which are never negative here: quicker than wider numbers
+def _off(pictures: np.ndarray, slot: np.ndarray, rows: slice = FINGERPRINT[0], limit: int = OFF) -> np.ndarray:
+    """How many pixels of the part compared, in these rows of it, are off by more than `limit` in this slot, for each picture."""
+    part, mine = pictures[:, rows, FINGERPRINT[1]], slot[rows, FINGERPRINT[1]]
+    differs = np.maximum(part, mine) - np.minimum(part, mine) > limit  # in bytes, which are never negative here: quicker than wider numbers
     return (differs[..., 0] | differs[..., 1] | differs[..., 2]).sum(axis=(1, 2))
 
 
@@ -304,14 +334,48 @@ def nearest(slot: np.ndarray, learned: LearnedPictures | None = None) -> tuple[s
     two items whose pictures differ less than a browser's colours do (Fire Boar's Tooth and Wild Boar Tooth) are both left out, but an
     item whose picture is not kept and is that near to a kept one would be taken for it (docs/items.md). With `learned`, the pictures
     learned in play on this computer are compared together with the shipped ones, so that one of either kind can leave a slot in doubt."""
-    fingerprints, pictures = _kept()
-    off = _off(pictures, slot)
+    off = _off(_kept()[1], slot)
     if learned is not None and learned.fingerprints:
         off = np.concatenate([off, _off(learned.pictures, slot)])
+    return _clearly_nearest(off, SAME, learned)
+
+
+def nearest_cooled(slot: np.ndarray, top: int, learned: LearnedPictures | None = None) -> tuple[str, np.ndarray] | None:
+    """As `nearest`, for a slot under a cooldown's band from row `top`: each picture is compared as the band would show it, without the two
+    rows of the band's soft edge. The picture returned is as the band shows it too."""
+    from leafpeek.builtin import slots  # the builtin readers import this table
+    rows, (first, last) = FINGERPRINT[0], (max(top, FINGERPRINT[0].start), max(top - slots.EDGE, FINGERPRINT[0].start))
+    above, below = slice(rows.start, min(last, rows.stop)), slice(min(first, rows.stop), rows.stop)
+
+    def off(pictures: np.ndarray, dark: np.ndarray) -> np.ndarray:
+        return _off(pictures, slot, above) + _off(dark, slot, below, OFF_UNDER)
+
+    found = off(_kept()[1], _kept_cooled())
+    if learned is not None and learned.fingerprints:
+        found = np.concatenate([found, off(learned.pictures, learned.cooled)])
+    if (nearest_one := _clearly_nearest(found, SAME_UNDER, learned)) is None:
+        return None
+    fingerprint, art = nearest_one
+    shown = art.copy()
+    shown[top:] = slots.cooled(art[top:])
+    return fingerprint, shown
+
+
+@cache
+def _kept_cooled() -> np.ndarray:
+    """The kept pictures, darkened as a cooldown's band darkens them."""
+    from leafpeek.builtin import slots  # the builtin readers import this table
+    return slots.cooled(_kept()[1]).astype(np.uint8)
+
+
+def _clearly_nearest(off: np.ndarray, same: int, learned: LearnedPictures | None) -> tuple[str, np.ndarray] | None:
+    """The fingerprint and picture with the fewest pixels off, at most `same`, when every other has at least GAP more. `off`: of each kept
+    picture, then of each learned one."""
     if len(off) < 2:
         return None
+    fingerprints, pictures = _kept()
     first, second = np.argsort(off, kind="stable")[:2]
-    if off[first] > SAME or off[second] - off[first] < GAP:
+    if off[first] > same or off[second] - off[first] < GAP:
         return None
     if first < len(fingerprints):
         return fingerprints[first], pictures[first]

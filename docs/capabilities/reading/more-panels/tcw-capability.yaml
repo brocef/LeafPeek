@@ -3,8 +3,8 @@ name: Read the minimap and party list
 Status: Partial
 Subject:
 - leafpeek.taxonomy/panel-finding
-Gaps: The party size is not read. The compact minimap shows no name, and a faded minimap
-  is not found. The full minimap's title is read only where its letters were recorded
+Gaps: The party size is not read. The compact minimap shows no name.
+  The full minimap's title is read only where its letters were recorded
   (60 letters, enough for 356 of the 359 titles; the two Yellow Mushroom House titles
   need a Y, but that map's minimap cannot be expanded, and one title has *); the minimized
   bar reads all but the one title with *. The two titles with a curly apostrophe (Zelya's

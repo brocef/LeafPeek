@@ -7,8 +7,8 @@
   "credit": "Data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0",
   "changes": "Only equipment's IDs, names, genders, slot counts (OSMS's tuc) and standard stats, and equipment scrolls' IDs, names, tiers, success and destroy rates and effects are kept, from items.json. Stats are named as the game's descriptions name them, and stats of 0 are left out. A scroll's kind is its ID without its last two digits, less 20300: the first three digits of the IDs of the equipment it is for. Names have spaces and line breaks at their ends removed, and records with no name are left out. Made with `leafpeek tables update` (docs/game-data.md).",
   "names": "The game's names are (c) Nexon. No licence here covers them.",
-  "client_build": "02576acaad3c1500e01ac72bb0418b0f2f822b36",
-  "generation": "fee9af63346a64a473592ac6cc6299b3f78dca780643cebb4731779561ac4ba9",
+  "client_build": "fc4e96e4b9c33ffa29f31f0ef4214fc7748bf162",
+  "generation": "a8fcc99f60fba47cf99497870696606c21ea0a27c566dcc99e85ae12a7057bc5",
   "files": {
    "items.json": {
     "sha256": "d4c60f2bc88f452427f7ac04c668e8bd8e91d4e317050a718114a755b9fbd059",

@@ -32,12 +32,12 @@ VALUES = {
     "character_name": OWN, "character_name_folded": OWN, "job": OWN,
     "gain_lines": {GainLine: {"kind": OWN, "amount": OWN, "item": OWN, "category": OWN, "strength": OWN, "drawn": OWN}},
     "gain_unread": OWN,
-    "shop": {Shop: {"stock": SHOP_ITEM, "own": SHOP_ITEM, "own_tab": OWN, "buy_back": OWN, "mesos": OWN}},
+    "shop": {Shop: {"stock": SHOP_ITEM, "own": SHOP_ITEM, "own_tab": OWN, "buy_back": OWN, "mesos": OWN, "covered": OWN}},
     "player_shop": {PlayerShop: {
         "title": WITHHELD_HERE, "seller": WITHHELD_HERE,
         "rows": {PlayerShopRow: {"name": OWN, "id": OWN, "category": OWN, "count": OWN, "per_bundle": OWN, "price": OWN,
                                  "sold": OWN, "place": OWN}},
-        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN}},
+        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN}},
     "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
                                                                           "place": OWN, "covered": OWN}}}},
     "descriptions": {Description: {

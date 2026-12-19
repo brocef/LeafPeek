@@ -1,0 +1,70 @@
+"""The simulated browser pictures are as hard to read as Chrome's own (spec criterion 8 of the inventory and shops item), and their four
+starts are four different pictures."""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+import pytest
+from chrome_like import STARTS, through_browser
+from conftest import owner_data_folder
+from kept_pictures import kept
+
+from leafpeek.builtin import slots
+from leafpeek.engine.analysis import analyse, corner, interface
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
+from leafpeek.frames import data
+from leafpeek.tables import items
+
+FINGERPRINT = (slice(2, 18), slice(12, 30))  # the part of a slot that `slots.fingerprint` covers
+# In Chrome's pictures of 2026-12-05 21:11 (double size, lined up with the colour blocks, halved by the core): how many pixels of each
+# item differed from its own picture by more than 32 in some channel, at most.
+CHROME = {"Mokbi Throwing Stars": 0, "Kumbi Throwing Stars": 0, "Red Potion": 3, "Orange Potion": 4, "White Potion": 0, "Blue Potion": 10,
+          "Warrior Potion": 8, "Magic Potion": 13, "Dexterity Potion": 13, "Pumpkin Pie": 8, "Pet Food": 3,
+          "Return Scroll - Nearest Town": 0, "Return Scroll to Lith Harbor": 0}
+SHARE = owner_data_folder(data.leafpeek_folder()) / "browser-check/20261206-101629"  # 001 is a row off, 005 lined up, of one inventory
+
+
+def off(seen, name):
+    """How many of the pixels compared are further from the item's own picture than a browser's may be."""
+    return int((np.abs(seen.astype(int) - kept(name))[FINGERPRINT].max(-1) > items.OFF).sum())
+
+
+def worst(name):
+    return max(off(through_browser(kept(name), seed=seed), name) for seed in range(4))
+
+
+@pytest.mark.parametrize("name", CHROME)
+def test_a_simulated_item_differs_from_its_picture_about_as_much_as_in_chrome(name):
+    assert abs(worst(name) - CHROME[name]) <= 2
+
+
+def test_the_hardest_simulated_item_is_as_hard_as_chrome_s_hardest():
+    assert max(CHROME.values()) - 1 <= max(worst(name) for name in CHROME) <= 20
+
+
+def test_the_four_starts_are_four_different_pictures():
+    """Until 2026-12-19 the tests moved the colour blocks together with the game's pixels, so that all four were the lined-up one."""
+    sent = [through_browser(kept("Pumpkin Pie"), *start, noise=0) for start in STARTS]
+    for n, one in enumerate(sent):
+        for other in sent[:n]:
+            assert (np.abs(one.astype(int) - other).max(-1) > 10).sum() >= 50  # of 1,024 pixels
+
+
+@pytest.mark.owner_data
+@pytest.mark.skipif(not (SHARE / "001.png").exists(), reason="needs the owner's Chrome share of 2026-12-06 10:16")
+def test_a_row_off_the_simulated_items_differ_as_much_as_in_chrome_s_own_picture():
+    """The one share of an inventory that was a row off. Four of its names are lost there (the work item on item names lost a row or column off)."""
+    seen = {}
+    for number in ("001", "005"):
+        pixels, areas = cv2.imread(str(SHARE / f"{number}.png")), {}
+        found = analyse(pixels, BUILT_IN_EXTENSIONS, areas, browser=True)["inventory"].value
+        halved, (x, y) = interface(pixels, areas["inventory"]), corner(areas["inventory"])
+        seen[number] = [(slot.name, halved[y + 44 + 34 * (n // 5):, x + 36 * (n % 5):][:slots.SIZE, :slots.SIZE]) for n, slot in enumerate(found.slots)]
+        assert areas["inventory"].down == (number == "001")
+    named = [(name, picture) for (name, _), (_, picture) in zip(seen["005"], seen["001"]) if name]
+    assert len(named) == 15
+    for name, picture in named:
+        page = np.full((48, 48, 3), slots.FRAME, np.uint8)
+        page[8:40, 8:40] = kept(name)
+        assert abs(off(picture, name) - off(through_browser(page, 1, 0, noise=0)[8:40, 8:40], name)) <= 2, name

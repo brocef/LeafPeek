@@ -13,7 +13,7 @@ from kept_pictures import FOLDER, cleared, recorded_digits, tinted_left
 from test_inventory import write_count
 
 from leafpeek import cli, extend
-from leafpeek.builtin import slots
+from leafpeek.builtin import pointer, slots
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import debug
 from leafpeek.tables import items
@@ -25,6 +25,19 @@ def test_the_table_is_sound():
     assert len({(i.name, i.category) for i in table}) == len(table)
     assert len({i for item in table for i in item.ids}) == sum(len(item.ids) for item in table)
     assert all(item.category in ("Equip", "Use", "Etc", "Setup", "Cash") for item in table)
+
+
+def test_several_items_share_a_name_only_when_their_ids_differ(tmp_path, monkeypatch):
+    """The shared-name item, criterion 7: what counts is the game's IDs, not the table's entries."""
+    entries = [(1, "Listed Twice", "Equip"), (1, "Listed Twice", "Equip"), (2, "In Two Categories", "Equip"), (2, "In Two Categories", "Etc"),
+               (3, "One", "Equip"), (4, "Two", "Equip"), (5, "Two", "Equip"), (6, "Hero's", "Equip"), (7, "Hero's", "Etc")]
+    (tmp_path / "items.json").write_text(json.dumps({"items": [
+        {"id": i, "name": name, "category": category, "sub_category": "", "cash": False} for i, name, category in entries]}), encoding="utf-8")
+    monkeypatch.setattr(items, "__file__", str(tmp_path / "items.py"))
+    index = items._index.__wrapped__()  # not through the cache, which keeps the game's own table for the other tests
+    monkeypatch.setattr(items, "_index", lambda: index)
+    assert [name for name in ("Listed Twice", "In Two Categories", "One", "Two", "Hero's", "Hero\u2019s", "Not There") if items.several(name)] == [
+        "Two", "Hero's", "Hero\u2019s"]
 
 
 @pytest.mark.parametrize("shown, category, expected", [
@@ -51,7 +64,7 @@ def test_each_unknown_item_is_listed_once_until_it_is_in_the_table(tmp_path, mon
     assert cli.main(["items"]) == 0
     shown = capsys.readouterr().out
     assert "not in the tables: 2" in shown and "OSMS Data Explorer" in shown and "CC BY 4.0" in shown and "Nexon" in shown
-    assert "Maps: 396" in shown and "5386 IDs" in shown
+    assert "Maps: 397" in shown and "5386 IDs" in shown
 
 
 def test_items_and_maps_are_found_by_part_of_their_name(capsys):
@@ -336,18 +349,17 @@ def test_a_kept_picture_once_its_recorded_count_is_cleared_shows_no_digit():
     assert showing == 69  # a helper that found no count could not pass
 
 
-# Torn Ledger Pages' art has 23 to 45 pixels of the pointer's colours (slots.HAND) in the 8 columns after a three-digit count,
-# at least slots.HIDES, so a count of 100 or more beside it is taken for one the pointer covers, and refused. The separate item
-# 2026-12-13-a-count-of-100-or-more-beside-torn-ledger-pages-is-never-read is about that; these are pinned until it is done.
-REFUSED = {("88249035e047f61c", 100), ("88249035e047f61c", 589), ("88249035e047f61c", 999)}
+def test_no_kept_picture_shows_the_pointer_s_hand():
+    """The picture of Torn Ledger Pages had the hand over its corner until 2026-12-19, which looked like a fault in reading counts."""
+    shown = [items.pictured(path.stem) for path in sorted(FOLDER.glob("*.png")) if pointer.search(cv2.imread(str(path)))]
+    assert shown == []
 
 
 def test_a_count_drawn_over_a_cleared_kept_picture_is_read():
-    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn (except REFUSED)."""
+    """Each count drawn over each kept picture, its recorded count cleared, is read as drawn."""
     for path in sorted(FOLDER.glob("*.png")):
         picture = cleared(cv2.imread(str(path)))
         for number in [*range(1, 100), 100, 589, 999]:
             slot = picture.copy()
             write_count(slot, str(number))
-            expected = None if (path.stem, number) in REFUSED else number
-            assert slots.count(slot) == expected, (items.pictured(path.stem), number)
+            assert slots.count(slot) == number, (items.pictured(path.stem), number)

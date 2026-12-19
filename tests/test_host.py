@@ -1040,32 +1040,27 @@ FOLDED = ["character_name"]  # what is not read when the name has an I or an l
 
 
 def test_a_character_with_a_lower_level_leaves_no_old_value_looking_current(pictures):
-    """Neither name can be read but for its folded form, so the engine checks for 30 seconds before it forgets the old values."""
+    """Only the folded names can be read, and they tell the two characters apart: one picture shows the old values, with their
+    age, and the next only the new ones."""
     pictures.picture(0.0, without=FOLDED, character_name_folded="lvy")
     new = {"level": 12, "exp": 300, "exp_percent": 9.5, "hp": 210, "hp_max": 300, "mp": 80, "mp_max": 90, "job": "Magician",
            "character_name_folded": "Willow"}
-    for i in range(1, 25):
-        values = pictures.picture(i * APART, without=FOLDED, **new)
-        assert {n: e["value"] for n, e in values.items()} == {n: {**SEEN, "character_name_folded": "lvy"}[n] for n in SHOWN - {"character_name"}}
-        assert set(ages(values).values()) == {int(i * APART + APART - 0.01)}
-    assert i * APART > 25
-    for i in range(i + 1, 31):
-        values = pictures.picture(i * APART, without=FOLDED, **new)
+    values = pictures.picture(APART, without=FOLDED, **new)
+    assert {n: e["value"] for n, e in values.items()} == {n: {**SEEN, "character_name_folded": "lvy"}[n] for n in SHOWN - {"character_name"}}
+    assert set(ages(values).values()) == {2}
+    values = pictures.picture(2 * APART, without=FOLDED, **new)
     assert values == {n: {"value": new[n], "age": None} for n in SHOWN - {"character_name"}}
 
 
 def test_a_character_with_a_higher_level_replaces_the_old_values_without_an_old_one_looking_current(pictures):
-    """No check starts. The old character's name could be read and the new one's only folded, so the old name stays, with an age."""
+    """The old character's name could be read and the new one's only folded. No value of the old one stays, not even its name or
+    its job, which is covered in the new one's pictures."""
     pictures.picture(0.0)
-    new = {"level": 60, "exp": 5000, "exp_percent": 1.25, "hp": 2000, "hp_max": 2100, "character_name_folded": "Willow"}
+    new = {"level": 60, "exp": 5000, "exp_percent": 1.25, "hp": 2000, "hp_max": 2100, "mp": 300, "mp_max": 310, "character_name_folded": "Willow"}
     values = pictures.picture(APART, without=[*FOLDED, "job"], **new)
-    assert values["level"] == {"value": 41, "age": 2} and values["exp"] == {"value": 244913, "age": 2}
+    assert values == {n: {"value": SEEN[n], "age": 2} for n in SHOWN}
     values = pictures.picture(2 * APART, without=[*FOLDED, "job"], **new)
-    assert values["level"] == {"value": 60, "age": None} and values["exp"] == {"value": 5000, "age": None}
-    assert values["hp"] == {"value": 2000, "age": None}
-    assert values["job"] == {"value": "Bandit", "age": 3}  # covered, so still the old character's
-    assert values["character_name"] == {"value": "Fernmoss", "age": 3}
-    assert values["character_name_folded"] == {"value": "Willow", "age": None}
+    assert values == {n: {"value": new[n], "age": None} for n in SHOWN - {"character_name", "job"}}
 
 
 def test_a_short_failure_makes_no_value_old_but_a_longer_one_does(pictures):

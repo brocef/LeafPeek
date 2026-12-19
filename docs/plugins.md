@@ -15,6 +15,9 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
+Neither it nor the Market Analyzer prices equipment whose name several of the game's items share (Blue Moon is a top and an earring),
+because a shop's list does not say which one is sold. For the same reason the Market Analyzer shows no percent beside a row whose name is
+known to be of different items (Leaf is an Etc item and a hat), and its web page says when a name's prices can be of different items.
 
 Your own plugins go in `~/LeafPeekData/plugins`. Each plugin's files are in `plugin-data/<name>` in the data folder (`~/LeafPeekData` unless the core's `data_folder` setting names another), and its log is `logs/plugins/<name>.log` there (see "Logs" below).
 
@@ -138,6 +141,7 @@ plugin.run()
   state.picture_time`. `value.visible` says only that it was read there; a value that was read but refused is visible too, and what you
   get is then the older one. `picture_time` is `None` when no picture arrives, and from a LeafPeek from before it was added.
 - `state.values["level"].value` is a value, and `state.areas` says where each is read. `plugin.data_folder` is for the plugin's own files, and `@plugin.on_start` and `@plugin.on_end` are for reading and saving them.
+- `character_name_folded` is the value that identifies the character: a new stint starts when it changes. `character_name` is missing for a name with a capital I or a lowercase l, and so is the `character_name` of that stint's `stint_ended`. A plugin that keeps something for each character goes by the folded name in `state.values`. Two characters whose names differ only in those letters have the same one.
 - `same_name(name, folded)` tells whether a name read with capital I and lowercase l told apart, such as a player shop's seller, is the same as `character_name_folded`, which writes every capital I as a lowercase l. It is how the built-in plugins tell the player's own shop; it gives None when either name is missing.
 - `leafpeek.helpers.covered` keeps a plugin's own memory of a list it is given, such as a shop's rows, so that a place the mouse covers
   now can be shown as it was read before: `remember(memory, key, places, read_at, same)` gives each place, with when it was last read
@@ -150,6 +154,10 @@ plugin.run()
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
   item: in a browser's pictures, a known item can also stay unnamed under a cooldown's dark band, or when it looks too much like another item.
+- In `state.values["shop"].value` and `state.values["player_shop"].value`, a row that could not be read is `None`, and `covered` says why. It has
+  one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
+  (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
+  could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts

@@ -48,7 +48,8 @@ row stays unread.
 
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
-or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
+or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None, "covered": [bool |
+None, ...]}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
 """
 
 from __future__ import annotations
@@ -62,7 +63,7 @@ from functools import cache
 
 import numpy as np
 
-from leafpeek.builtin import pointer, slots
+from leafpeek.builtin import pointer, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name, with_capital_i
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
@@ -170,6 +171,10 @@ class PlayerShop:
     # How far the scroll bar's thumb is below the top of its track, in the window's pixels: 0 at the top, `SCROLL_END` at the
     # bottom; None when the bar is not read
     scroll_position: int | None = None
+    # One entry for each of `rows`. For a row that could not be read: True when something certainly lies over it, False when it is
+    # certainly in plain view, None when neither is certain (`shop_rows`). None for every row that was read. Compared, since the game
+    # state keeps the older of two equal values.
+    covered: tuple[bool | None, ...] = ()
 
 
 @cache
@@ -312,14 +317,29 @@ def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
     return text if text.endswith("...") or edge - last - 1 > TEXT_GAP else None
 
 
-def _row(window: np.ndarray, row: int, over: np.ndarray | None = None) -> PlayerShopRow | str | None:
-    """A row's reading, "" past the last row, or None when it cannot be read for certain. `over`: where the pointer's hand is
-    over the window (`pointer.hand_over`), or None."""
+@dataclass(frozen=True)
+class _Texts:
+    """A row's two lines as `_row_text` gives them, and whether it is drawn as sold."""
+
+    sold: bool
+    name: str | None
+    price: str | None
+
+
+def _texts(window: np.ndarray, row: int) -> _Texts:
     top = NAME_TOP + row * PITCH
     line, below = window[top:top + LINE, TEXT_X:TEXT_X + TEXT_WIDTH], window[top + PRICE_BELOW:top + PRICE_BELOW + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
     sold = bool((line == SOLD[1]).all(axis=-1).any())
     colours = SOLD if sold else FOR_SALE
-    name, price = _row_line(line, *colours, price=False), _row_line(below, *colours, price=True)
+    return _Texts(sold, _row_text(line, *colours, price=False), _row_text(below, *colours, price=True))
+
+
+def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _Texts | None = None) -> PlayerShopRow | str | None:
+    """A row's reading, "" past the last row, or None when it cannot be read for certain. `over`: where the pointer's hand is
+    over the window (`pointer.hand_over`), or None. `texts`: its lines, when they were read already."""
+    texts = texts or _texts(window, row)
+    sold, price = texts.sold, texts.price
+    name = _decided(texts.name, price=False) if texts.name else texts.name
     if name == "" and price == "":
         return ""
     found = PRICE.fullmatch(price or "")
@@ -339,6 +359,28 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None) -> Player
                          int(found[2].replace(",", "")), sold, (left, first + row * PITCH, width, height))
 
 
+def _row_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
+    """What `PlayerShop.covered` says of a row that `_row` could not read, whose lines are `texts`."""
+    top, (x, y, width, height) = NAME_TOP + row * PITCH, ROW_PLACE
+    place, box = (x, y + row * PITCH, width, height), (TEXT_X, top, TEXT_WIDTH)
+    if over is not None and _only_count_missing(window, row, texts, over):
+        return True
+    area, lines = window[shop_rows.part(*box)], ((0, 0), (PRICE_BELOW, 0))
+    known = np.any([(area == colour).all(axis=-1) for colour in (SOLD if texts.sold else FOR_SALE)], axis=0)
+    unread = [at for at, text in zip(lines, (texts.name, texts.price)) if text is None]
+    return shop_rows.covered(window, box, known, lines, unread, place, over)
+
+
+def _only_count_missing(window: np.ndarray, row: int, texts: _Texts, over: np.ndarray) -> bool:
+    """Whether the row for sale has an item and a price, so that it was not read for its count alone, and the hand is over its picture."""
+    x, y = SLOT[0], SLOT[1] + row * PITCH
+    inside = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
+    if texts.sold or not texts.name or not PRICE.fullmatch(texts.price or "") or not over[inside].any():
+        return False
+    name = _decided(texts.name, price=False)
+    return bool(name and items.shown_anywhere(name, slots.fingerprint(window[inside])))
+
+
 def _title(window: np.ndarray) -> str | None:
     top, left, width = TITLE
     return _line(window[top:top + LINE, left:left + width], (0, 0, 0), (255, 255, 255), end=TITLE_END, start=TITLE_PEN) or None
@@ -355,12 +397,15 @@ def _seller(window: np.ndarray) -> str | None:
 
 def read_window(window: np.ndarray) -> PlayerShop:
     rows: list[PlayerShopRow | None] = []
+    covered: list[bool | None] = []
     over = pointer.hand_over(window)  # once for the window; each row's count gets its part
     for row in range(ROWS):
-        found = _row(window, row, over)
+        texts = _texts(window, row)
+        found = _row(window, row, over, texts)
         if found == "":
             break
         rows.append(found or None)
+        covered.append(None if found else _row_covered(window, row, over, texts))
     title, seller = _title(window), _seller(window)
     _refusals.write_due()
     at = _scrolled(window)
@@ -368,7 +413,7 @@ def read_window(window: np.ndarray) -> PlayerShop:
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
     # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
     last = True if len(rows) < ROWS else None if at is None else at == SCROLL_END
-    return PlayerShop(title, seller, tuple(rows), first, last, at)
+    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered))
 
 
 class PlayerShopReader(Reader):

@@ -4,7 +4,8 @@ one item begins so, or, for an equipment scroll shortened so that its four tiers
 sale or sold), the bundles in stock, the items per bundle, the price per bundle, and whether the row is sold. A
 row's line that something covers is read when the cover begins only where that line's text can no longer be: after a name
 shortened with "...", after a whole "N for P mesos", or 8 or more empty columns after a whole name; otherwise the row is
-left unread. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
+left unread. Of each unread row the program is told whether something covers it, whether it is in plain view (its item's
+name is not in the tables, say), or that neither is certain. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
 of its box; the
 title's white box goes on past the part read, so a title with ink in that part's last 8 columns, wider than any space
 between words in the font, is left unread too. A cover of exactly the background's colour cannot be seen, so the title is

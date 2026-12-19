@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -11,12 +12,12 @@ import pytest
 from leafpeek.builtin import minimap
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse
-from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.glyphs import FONT_SETS, TEMPLATES, overlaid
 from leafpeek.frames import data
-from leafpeek.tables import maps
+from leafpeek.tables import maps, straight
 
 WORLD = cv2.imread(str(TEMPLATES / "minimap-world.png"))
-LETTER_GAP, SPACE_GAP = 2, 5  # as the game leaves them, in the full title
+LETTER_GAP, SPACE_GAP = 2, 5  # in the full title: between most letters, and most words
 
 
 def buttons(pixels, x, y, minus, plus):
@@ -48,18 +49,26 @@ def bar(street, name, plus=minimap.GREY, spaced=False, colon_gap=None):
     return pixels
 
 
-def line(text, letter_gap=LETTER_GAP, space_gap=SPACE_GAP):
-    letters = minimap.title_font().letters
+def placed(text, letter_gap=LETTER_GAP, space_gap=SPACE_GAP, font=None):
+    """A full title's line and each letter's columns in it. Two letters of a word are as far apart as the font expects them, at
+    least 1 column, or `letter_gap` where it expects nothing."""
+    font = font or minimap.title_font()
     ink = np.zeros((minimap.LINE_ROWS, 600), bool)
-    pen = 0
-    for i, c in enumerate(text):
-        if c == " ":
-            pen += space_gap - letter_gap
-            continue
-        g = letters[c]
-        ink[:, pen:pen + g.shape[1]] = g
-        pen += g.shape[1] + letter_gap
-    return ink[:, :pen - letter_gap]
+    places, last = [], None
+    for c in text:
+        if c != " ":
+            start = 0
+            if last is not None:
+                expected = None if last == " " else font.expected_gap(last, c)
+                start = places[-1][1] + (space_gap if last == " " else letter_gap if expected is None else max(1, expected))
+            places.append((start, start + font.letters[c].shape[1]))
+            ink[:, start:places[-1][1]] = font.letters[c]
+        last = c
+    return ink[:, :places[-1][1]], places
+
+
+def line(text, letter_gap=LETTER_GAP, space_gap=SPACE_GAP):
+    return placed(text, letter_gap, space_gap)[0]
 
 
 def full(street, name, panel=153, gaps=(LETTER_GAP, SPACE_GAP)):
@@ -102,9 +111,12 @@ def test_every_title_the_full_letters_cover_reads_back():
         assert found is not None and (found.street, found.name) == (street, name), (street, name)
 
 
-def test_titles_read_back_when_every_gap_is_one_that_letters_and_words_share():
-    """A gap of 3 can be between two letters or two words, so each one doubles the readings; the table still settles them."""
-    letters = minimap.title_font().letters
+def test_titles_read_back_when_every_gap_is_one_that_letters_and_words_share(monkeypatch):
+    """A gap of 3 can be between two letters or two words, so each one doubles the readings; the table still settles them. With no
+    pair's gap known, as for letters no picture showed side by side, all of them are allowed."""
+    unmeasured = replace(minimap.title_font(), pair_gaps={}, word_pair_gaps={})
+    monkeypatch.setattr(minimap, "title_font", lambda: unmeasured)
+    letters = unmeasured.letters
     titles = sorted({(m.street, m.name) for m in maps.table() if drawable(letters, m.street + m.name)})
     start = time.perf_counter()
     for street, name in titles:
@@ -174,6 +186,89 @@ def test_a_covered_beginning_gives_no_map(street, name, kept):
         assert read(pixels).value is None, cover
 
 
+@pytest.mark.parametrize("name, shorter", [("East Rocky Mountain VII", "East Rocky Mountain VI"),
+                                           ("Tree Dungeon, Forest Up North VII", "Tree Dungeon, Forest Up North VI"),
+                                           ("Tree Dungeon, Forest Up North VIII", "Tree Dungeon, Forest Up North VII")])
+def test_a_hidden_i_after_a_v_gives_no_map(name, shorter):
+    """V and I are 1 column apart, so hiding the first I leaves 4 columns: a gap the digit 1 also has, but V and I do not."""
+    assert maps.titled("Victoria Road", shorter)
+    pixels = full("Victoria Road", name)
+    assert read(pixels).value.name == name
+    start, end = placed(name)[1][name.replace(" ", "").index("V") + 1]
+    for cover in (153, 150, 120):  # the panel's own colour, and darker ones that are not ink either
+        covered = pixels.copy()
+        covered[7 + minimap.LINES[1]:7 + minimap.LINES[1] + minimap.LINE_ROWS, 51 + start:51 + end] = cover
+        assert read(covered).value is None, cover
+
+
+@pytest.mark.parametrize("font_set", FONT_SETS)
+def test_no_name_with_letters_hidden_inside_it_reads_as_another(font_set):
+    """Every run of letters inside every name of the table, hidden by something that is not ink."""
+    font = minimap.TitleFont.parse(overlaid("minimap", font_set))
+    names = {straight(m.name) for m in maps.table()}
+    letters_only = {n.replace(" ", "").replace("l", "I") for n in names}
+    tried = 0
+    for name in sorted(names):
+        letters = name.replace(" ", "")
+        if not set(letters) <= set(font.letters):
+            continue
+        ink, places = placed(name, min(font.letter_gaps), max(font.space_gaps), font)
+        for i in range(1, len(letters)):
+            for j in range(i + 1, len(letters)):
+                if (letters[:i] + letters[j:]).replace("l", "I") not in letters_only:
+                    continue  # what is left is no name, whatever the gaps
+                hidden = ink.copy()
+                hidden[:, places[i][0]:places[j - 1][1]] = False
+                assert set(font.fitting(font.readings(hidden) or [], names)) <= {name}, (name, letters[i:j])
+                tried += 1
+    assert tried >= {"crossover": 100, "windows": 1}[font_set]
+
+
+def stroke_font(pair_gaps, word_pair_gaps=None):
+    """Four letters, each one column wide and unlike the others, that may be 1 to 4 columns apart."""
+    letters = {c: np.arange(minimap.LINE_ROWS)[:, None] <= n for n, c in enumerate("abcd")}
+    return minimap.TitleFont(letters, frozenset({1, 2, 3, 4}), frozenset({5, 6}), pair_gaps, word_pair_gaps or {})
+
+
+def apart(font, first, second, gap):
+    return np.hstack([font.letters[first], np.zeros((minimap.LINE_ROWS, gap), bool), font.letters[second]])
+
+
+def widest_read(font, first, second):
+    return max(g for g in (1, 2, 3, 4) if font.fitting(font.readings(apart(font, first, second, g)), [first + second]))
+
+
+def test_a_measured_pair_is_read_up_to_its_gap_and_no_wider():
+    font = stroke_font({"ab": 2})
+    assert widest_read(font, "a", "b") == 2
+    assert font.fitting(font.readings(apart(font, "a", "b", 1)), ["ab"]) == ["ab"]  # something hidden only ever widens a gap
+
+
+def test_a_pair_never_measured_is_held_to_the_gap_the_others_settle():
+    """a-d is a-b less c-b plus c-d; b-a is settled by nothing, so any gap letters can have is allowed."""
+    font = stroke_font({"ab": 3, "cb": 2, "cd": 1})
+    assert font.expected_gap("a", "d") == 2 and widest_read(font, "a", "d") == 2
+    assert font.expected_gap("b", "a") is None and widest_read(font, "b", "a") == 4
+    apart_groups = stroke_font({"ab": 3, "cd": 1})  # nothing links the two pairs
+    assert apart_groups.expected_gap("a", "d") is None and widest_read(apart_groups, "a", "d") == 4
+
+
+def test_gaps_between_words_settle_pairs_only_when_they_settle_the_space():
+    font = stroke_font({"ab": 2, "cb": 2, "cd": 2}, {"ad": 5})
+    assert font.expected_gap("a", "d") == 2  # so the space is 3 wide
+    linked = stroke_font({"ab": 2, "cb": 2, "cd": 2, "da": 1}, {"ad": 5, "bd": 6})
+    assert linked.expected_gap("b", "d") == 3 and linked.expected_gap("b", "a") is None
+    unsettled = stroke_font({"ab": 2}, {"cb": 5})  # the space can be any width, so c-b inside a word is not known
+    assert unsettled.expected_gap("c", "b") is None and unsettled.expected_gap("a", "b") == 2
+
+
+def test_the_mac_s_measured_gaps_settle_v_before_i():
+    font = minimap.TitleFont.parse(overlaid("minimap", "crossover"))
+    assert "VI" not in font.pair_gaps and font.expected_gap("V", "I") == 1
+    assert len(font.pair_gaps) >= 170 and set(font.pair_gaps.values()) <= font.letter_gaps
+    assert all(font.expected_gap(*pair) == gap for pair, gap in font.pair_gaps.items())
+
+
 # The project owner's recordings, and what each shows: (frames, title), with None for the street and name when no name is shown
 RECORDED = {
     "sweatbottom-shop": [(None, ("Dungeon", "Regular Sauna"))],
@@ -189,7 +284,7 @@ RECORDED = {
     "gameplay-2026-12-03": [((1, 166), ("Dungeon", "Ant Tunnel IV")), ((167, 2000), None)],
     "level-up-41-to-42": [(None, ("Hidden Street", "Land of Wild Boar"))],
     "m0-p2-1366-sharp-2026-12-03": [(None, ("Hidden Street", "Free Market <3>"))],
-    "own-shop-open": [(None, ("Hidden Street", "Free Market <3>"))],  # a faded minimap: nothing is read, and nothing wrong
+    "own-shop-open": [(None, ("Hidden Street", "Free Market <3>"))],  # a blurred recording: nothing is read, and nothing wrong
     # Single pictures saved with the overlay's Capture button (2026-12-07), full and minimized; None is the compact minimap.
     "capture-20261207-102234": [(None, ('Hidden Street', 'Free Market <1>'))],
     "capture-20261207-102237": [(None, None)],
@@ -244,7 +339,7 @@ def test_recordings(name):
         elif found.value is not None:
             assert (found.value.street, found.value.name) == expected, path
             read_any = True
-    if name not in ("own-shop-open", "m0-kill-2026-12-02") and any(t is not None for _, t in RECORDED[name]):  # a compact minimap shows no name
+    if name not in ("own-shop-open", "m0-kill-2026-12-02") and any(t is not None for _, t in RECORDED[name]):  # blurred; a compact one has no name
         assert read_any
 
 

@@ -193,9 +193,9 @@ more). **1× interface**: the interface at its normal size.
 
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| Status bar | Supported | Supported | At 1×, name and job are reported covered. | [status bar][cap-bar], [name and job][b-namejob] |
-| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [normal size][b-normal-shops] |
-| NPC shops | Not supported | Supported | | [shops][cap-shops], [normal size][b-normal-shops] |
+| Status bar | Supported | Supported | Name and job are read too, shown with two shares at 1× from one character. | [status bar][cap-bar], [name and job][b-namejob], [test_browser_names.py][t-browser-names] |
+| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
+| NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
 | Equipment stats in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
@@ -207,7 +207,7 @@ Untested from Chrome on Windows.
 
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when its count up to 999 is clear and exactly one known name fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
+| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 
 ### Learning items, the overlay and plugins
 
@@ -251,7 +251,10 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [platform]: ../leafpeek/platform/__init__.py
 [contract]: ../tests/platform_contract/test_contract.py
 [t-browser]: ../tests/test_browser_recordings.py
+[t-browser-names]: ../tests/test_browser_names.py
 [t-inventory]: ../tests/test_inventory.py
+[t-cooldown]: ../tests/test_browser_cooldown.py
+[task-cooldown]: ../tasks/cooldown-browser.yaml
 [t-replay]: ../tests/test_replay.py
 [t-sizes]: ../tests/test_sizes_recording.py
 [t-bar-rec]: ../tests/test_status_bar_recordings.py
