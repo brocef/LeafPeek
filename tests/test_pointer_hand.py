@@ -12,8 +12,9 @@ import cv2
 import kept_pictures
 import numpy as np
 import pytest
+from chrome_like import LINED_UP, as_shown, each_way, starts, through_browser
 from fakes import pasted
-from test_inventory import PICTURE, through_browser, window, write_count
+from test_inventory import PICTURE, window, write_count
 
 from leafpeek import extend
 from leafpeek.builtin import pointer, slots
@@ -128,14 +129,14 @@ def own_inside(name, top, left, size):
 
 @contextmanager
 def browser_pictures(browser):
-    token = extend._BROWSER.set(browser)
+    token = extend._BROWSER.set(bool(browser))
     try:
         yield
     finally:
         extend._BROWSER.reset(token)
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@each_way
 @pytest.mark.parametrize("name", FORMS)
 def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
     clean, picture, step = canvas("63"), form(name), 6 if browser else 3
@@ -144,13 +145,13 @@ def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
     covered_in_browser = browser and "mouse" in name
     size = clean.shape[0]
     with browser_pictures(browser):
-        assert pointer.hand_over(through_browser(clean) if browser else clean) is None
+        assert pointer.hand_over(as_shown(clean, browser)) is None
         missed, counts = [], []
         for y in range(-31, 32, step):
             for x in range(-31, 32, step):
                 top, left = MARGIN + y, MARGIN + x
                 pixels = pasted(clean, picture[..., :3], picture[..., 3] > 0, top, left)
-                seen = through_browser(pixels) if browser else pixels
+                seen = as_shown(pixels, browser)
                 found = pointer.hand_over(seen)
                 if covered_in_browser:  # found as the uncovered form, where enough of it is inside; whole, at least
                     if (y, x) == (-1, -1) and found is None:
@@ -166,39 +167,40 @@ def test_the_hand_is_found_wherever_it_is_over_a_slot(name, browser):
         assert any(got == 63 for *_, got in counts)
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@each_way
 def test_nothing_is_found_in_the_kept_item_pictures(browser):
     with browser_pictures(browser):
         for path in sorted(kept_pictures.FOLDER.glob("*.png")):
             picture = np.full((32 + 2 * MARGIN, 32 + 2 * MARGIN, 3), 221, np.uint8)
             picture[MARGIN:MARGIN + 32, MARGIN:MARGIN + 32] = pictures.read(path)
-            assert pointer.hand_over(through_browser(picture) if browser else picture) is None, path.name
+            assert pointer.hand_over(as_shown(picture, browser)) is None, path.name
 
 
-def test_in_a_browser_s_pictures_only_the_best_fitting_of_overlapping_placements_is_kept():
+@starts
+def test_in_a_browser_s_pictures_only_the_best_fitting_of_overlapping_placements_is_kept(start):
     """The closed hand pasted below a slot of 14 (Codex's case): other forms fit the blurred hand nearly as well at the same
     place, and their outlines together reached into the slot's next digit's place, so the count was left unread."""
     picture = np.full((80, 80, 3), 221, np.uint8)
     write_count(picture[:32, :32], "14")
     closed = form("closed")
     with browser_pictures(True):
-        seen = through_browser(pasted(picture, closed[..., :3], closed[..., 3] > 0, 23, 1))
+        seen = through_browser(pasted(picture, closed[..., :3], closed[..., 3] > 0, 23, 1), *start)
         assert pointer.finds(seen) == [("closed", 23, 1)]
         found = pointer.hand_over(seen)
         assert found is not None
         assert slots.count(seen[:32, :32], hand=found[:32, :32]) == 14
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@each_way
 def test_a_flat_pale_area_is_not_the_hand(browser):
     """A flat grey of 240 is near the hand's light colours, but has none of its black outline."""
     flat = np.full((80, 80, 3), 240, np.uint8)
     with browser_pictures(browser):
         assert pointer.hand_over(flat) is None
-        assert pointer.hand_over(through_browser(flat)) is None
+        assert pointer.hand_over(through_browser(flat, *browser or LINED_UP)) is None
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@each_way
 @pytest.mark.parametrize("name", ["pointing-thumb-mouse", "leaning-mouse-red"])
 def test_the_mouse_picture_alone_is_not_the_hand(name, browser):
     """Only the hand's own colours make a find: the mouse picture's greys and reds, with its outline, are common in windows.
@@ -209,11 +211,12 @@ def test_the_mouse_picture_alone_is_not_the_hand(name, browser):
     inside = picture[24:, 21:]
     assert not any(tuple(c) in pointer.HAND_COLOURS for c in inside[..., :3][inside[..., 3] > 0].tolist())
     with browser_pictures(browser):
-        assert pointer.hand_over(through_browser(pixels) if browser else pixels) is None
+        assert pointer.hand_over(as_shown(pixels, browser)) is None
 
 
-def test_an_empty_inventory_from_a_browser_has_no_hand():
-    pixels = through_browser(window({}), seed=0)
+@starts
+def test_an_empty_inventory_from_a_browser_has_no_hand(start):
+    pixels = through_browser(window({}), *start)
     with browser_pictures(True):
         assert pointer.hand_over(pixels[50:326, 100:274]) is None
 
@@ -226,15 +229,16 @@ COUNTS = {False: (("13", "14", "17", "41", "63", "100", "552"), ("14", "63", "55
 
 def readings(name, text, browser, given=True):
     """The count read with the form at every place over the slot, its shape over the slot given (widened by a pixel in a
-    browser's pictures), or not given."""
+    browser's pictures), or not given. At the starts that are off, at every third place, for the suite's time."""
     clean, picture = canvas(text), form(name)
+    places = range(-31, 32, 3 if browser and browser != LINED_UP else 1)
     size, found = clean.shape[0], []
     with browser_pictures(browser):
-        for y in range(-31, 32):
-            for x in range(-31, 32):
+        for y in places:
+            for x in places:
                 top, left = MARGIN + y, MARGIN + x
                 pixels = pasted(clean, picture[..., :3], picture[..., 3] > 0, top, left)
-                seen = through_browser(pixels) if browser else pixels
+                seen = as_shown(pixels, browser)
                 shape = shape_at(name, top, left, size)
                 if browser:
                     shape = cv2.dilate(shape.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
@@ -243,10 +247,10 @@ def readings(name, text, browser, given=True):
     return found
 
 
-@pytest.mark.parametrize("browser", [False, True], ids=["mac", "browser"])
+@each_way
 @pytest.mark.parametrize("name", FORMS)
 def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser):
-    many, few = COUNTS[browser]
+    many, few = COUNTS[bool(browser)]
     for text in many if name in THREE else few:
         found = readings(name, text, browser)
         wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]

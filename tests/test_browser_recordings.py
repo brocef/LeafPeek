@@ -6,7 +6,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import pytest
-from browser_like import browser_like
+from chrome_like import STARTS, chrome_like, moved
 from conftest import owner_data_folder
 
 from leafpeek.engine.analysis import analyse
@@ -52,10 +52,10 @@ def test_the_owner_s_learned_items_change_nothing_that_chrome_s_pictures_already
 
 
 def as_browser(pixels, down, across, seed):
-    """As a browser would send this frame: doubled first when its interface is at normal size."""
+    """As a browser would send this frame: doubled first when its interface is at normal size, and beginning as many rows and columns from
+    the picture's corner, as in Chrome's own pictures that are off."""
     big = pixels.repeat(2, 0).repeat(2, 1) if pixels.shape[0] < 1440 else pixels
-    big = np.pad(big, ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
-    return np.ascontiguousarray(browser_like(big, down, across, noise=2.0, seed=seed, smooth=True)[down:down + big.shape[0] - 2, across:across + big.shape[1] - 2])
+    return np.ascontiguousarray(chrome_like(moved(big, down, across), noise=2.0, seed=seed)[:big.shape[0], :big.shape[1]])
 
 
 SAMPLE = [("sweatbottom-shop", name) for name in ("000020.png", "000060.png")] + \
@@ -70,7 +70,7 @@ def test_a_recorded_frame_sent_by_a_browser_reads_as_the_frame_itself(recording,
     pixels = cv2.imread(str(path))
     exact = analyse(pixels, BUILT_IN_EXTENSIONS)
     assert exact["shop"].value is not None or exact["inventory"].value is not None  # a frame that tests something
-    for seed, start in enumerate([(0, 0), (1, 0), (0, 1), (1, 1)]):
+    for seed, start in enumerate(STARTS):
         got = analyse(as_browser(pixels, *start, seed), BUILT_IN_EXTENSIONS, browser=True)
         if exact["shop"].value is not None:
             assert got["shop"].value is not None

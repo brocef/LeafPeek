@@ -5,15 +5,15 @@
   "licence": "CC BY 4.0",
   "licence_url": "https://creativecommons.org/licenses/by/4.0/",
   "credit": "Data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0",
-  "changes": "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records with no name are left out. An item's category is taken from the first digit of its ID. Made with `leafpeek tables update` (docs/game-data.md).",
+  "changes": "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line breaks at their ends removed, and records with no name are left out. An item's category is taken from the first digit of its ID. An item is marked `one_item` when several IDs have its name and their records agree in every field but the ID and the picture's address; equipment is never marked. Made with `leafpeek tables update` (docs/game-data.md).",
   "names": "The game's names are (c) Nexon. No licence here covers them.",
-  "client_build": "02576acaad3c1500e01ac72bb0418b0f2f822b36",
-  "generation": "fee9af63346a64a473592ac6cc6299b3f78dca780643cebb4731779561ac4ba9",
+  "client_build": "fc4e96e4b9c33ffa29f31f0ef4214fc7748bf162",
+  "generation": "a8fcc99f60fba47cf99497870696606c21ea0a27c566dcc99e85ae12a7057bc5",
   "files": {
    "maps.json": {
-    "sha256": "596e1953f1c42bd7cccf2d02f884da71c23d076de7a9a4f28e1ce2cb76e95820",
-    "records": 396,
-    "updated_at": "2026-12-09T19:02:58Z",
+    "sha256": "569eede12d6ccc378edbbd18cf85f5b21360be76f0502572096bb65864fb3b54",
+    "records": 397,
+    "updated_at": "2026-12-17T17:41:38Z",
     "left_out": 0
    }
   }
@@ -369,6 +369,7 @@
   {"id": 80004600, "name": "Zelya’s Home", "street": "Hidden Street", "region": "Other", "town": false},
   {"id": 80004700, "name": "Road’s End", "street": "Hidden Street", "region": "Other", "town": false},
   {"id": 80004800, "name": "The Hidden Hollow", "street": "Hidden Street", "region": "Other", "town": false},
+  {"id": 80004900, "name": "Lightless Hollow", "street": "Hidden Street", "region": "Other", "town": false},
   {"id": 88000000, "name": "Yellow Mushroom House", "street": "Victoria Road", "region": "Other", "town": true},
   {"id": 88001000, "name": "Backalley Semi-Basement", "street": "Victoria Road", "region": "Other", "town": true},
   {"id": 89000000, "name": "Truth Booth", "street": "Truth Booth", "region": "Other", "town": true},

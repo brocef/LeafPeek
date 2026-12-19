@@ -31,6 +31,7 @@ class Item:
     sub_category: str  # the first ID's, when several share the name
     cash: bool  # whether any of its IDs is sold in the Cash Shop
     sub_categories: frozenset[str] = frozenset()  # every ID's
+    one_item: bool = False  # whether OSMS's records of its several IDs agree in every field (docs/game-data.md); never for equipment
 
     @property
     def id(self) -> int | None:
@@ -69,7 +70,7 @@ def _index() -> _Index:
     for record in json.loads(Path(__file__).with_name("items.json").read_text(encoding="utf-8"))["items"]:
         groups.setdefault((record["name"], record["category"]), []).append(record)
     by_key = {key: Item(*key, tuple(r["id"] for r in found), found[0]["sub_category"], any(r["cash"] for r in found),
-                        frozenset(r["sub_category"] for r in found)) for key, found in groups.items()}
+                        frozenset(r["sub_category"] for r in found), all(r.get("one_item", False) for r in found)) for key, found in groups.items()}
     by_name: dict[str, tuple[Item, ...]] = {}
     names: dict[str, list[str]] = {}
     by_key = {(straight(name), category): item for (name, category), item in by_key.items()}
@@ -290,8 +291,9 @@ def has_picture(fingerprint: str) -> bool:
 
 
 # Naming an item in a browser's picture, whose colours are near the game's, never exact (docs/items.md). Measured on Chrome's
-# pictures of a doubled interface, halved: an item's own picture differs in at most 13 pixels by more than 32, any other in at least 21
-# more; in the simulation of them (tests/browser_like.py, recorded frames) a thin dagger's own differs in 21.
+# pictures of a doubled interface, halved, where each doubled pixel of the game fills one of the picture's 2 x 2 blocks of colour: an
+# item's own picture differs in at most 13 pixels by more than 32 (a thin dagger's in 20), any other in at least 21 more. In a share that
+# was a row off those blocks, an item's own differed in up to 39, and 4 of its 15 items got no name (2026-12-19; tests/test_chrome_like.py).
 FINGERPRINT = (slice(2, 18), slice(12, 30))  # the part of a slot that `leafpeek.builtin.slots.fingerprint` covers
 OFF, SAME, GAP = 32, 30, 15  # a pixel is off by more than OFF; named when the nearest has at most SAME off, and the next at least GAP more
 # The same under a cooldown's band, which halves every difference. With 30 pixels allowed, as without a band, an unknown Green Hawkeye was

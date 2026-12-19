@@ -107,7 +107,7 @@ def test_pictures_in_views_out_and_a_clean_end(tmp_path):
 
 def test_a_player_s_host_never_uses_the_items_learned_on_the_computer_it_runs_on(tmp_path):
     """Nor another player's: a server starts one such process for each. The computer's own are in `data/items`."""
-    from test_inventory import through_browser
+    from chrome_like import through_browser
     from test_learning import inventory_with, made
     from leafpeek.builtin import slots
     from leafpeek.tables.seen import SeenItems

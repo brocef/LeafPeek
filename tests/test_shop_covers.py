@@ -15,7 +15,8 @@ from leafpeek import extend
 from leafpeek.builtin import player_shop, slots
 from leafpeek.engine import glyphs
 from fakes import HAND_FORMS, hand, pasted
-from test_inventory import through_browser, write_count
+from chrome_like import starts, through_browser
+from test_inventory import write_count
 
 COVERS = Path(__file__).parent / "fixtures" / "windows" / "shop-covers"
 LESSER = "row-0-lesser-scroll-count-1-icon-in-hand-colours.png"
@@ -63,10 +64,11 @@ def test_the_scroll_s_count_is_read():
     assert reading("windows", slots.count, slot_of(LESSER)) == 1
 
 
-def test_the_scroll_s_count_is_read_in_a_browser_s_copy():
+@starts
+def test_the_scroll_s_count_is_read_in_a_browser_s_copy(start):
     """The same row as a browser sends it, where the hand's colours are only near."""
     with extend._reading_as(True, "windows"):
-        row = through_browser(crop(LESSER))
+        row = through_browser(crop(LESSER), *start)
         assert slots.count(row[3:3 + slots.SIZE, 0:slots.SIZE]) == 1
 
 

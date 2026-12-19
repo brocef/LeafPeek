@@ -4,10 +4,13 @@ Status: Partial
 Gaps: 'The server and channel are kept as unknown until they are read. Equipment rows
   still get no percent, and neither do the 12 other names that the game''s tables show
   to be of different items (such as Leaf, an Etc item and a hat), since the market price
-  can be the other item''s; a name whose IDs the tables do not tell apart (such as the
-  two Red Potions) keeps its percent, which would be wrong if they turned out to differ.
+  can be the other item''s; a name of which the tables do not show it (such as the
+  two Lemons, one of them limited in time) keeps its percent, which would be wrong if
+  players price its items differently.
   The page shows the prices of every shared name together, and says that they can be
-  of different items unless the tables show one item. On Windows a hovered item is judged only where its description''s
+  of different items unless the tables show one item (ten Lesser scrolls, and 14 names
+  whose IDs agree in all the data, such as Red Potion and Elixir; their pictures were
+  not compared). On Windows a hovered item is judged only where its description''s
   stat letters are learned (3 of the 19 descriptions seen so far, all clean), so a verdict
   on a scrolled item there is untested; the clean price includes scrolled listings of the
   name, so it is a low figure taken as the lower quartile; equipment whose name several

@@ -3,7 +3,8 @@ Explorer (docs/game-data.md). A developer runs it; LeafPeek never fetches anythi
 
 Only facts are kept: IDs, names, categories, streets and regions; and, in their own table (`equipment.json`), each piece of
 equipment's gender, standard stats and slot count, and each equipment scroll's effect, success and destroy rates. Descriptions,
-prices, pictures and links are left out. The meowdb link table (`meowdb.json`) is never touched here.
+prices, pictures and links are left out; of them an item keeps one answer, whether they agree for every ID of its name
+(`_agreeing`). The meowdb link table (`meowdb.json`) is never touched here.
 
 The three tables one run writes carry one generation id, made from every OSMS file the run reads, and `leafpeek.tables` refuses
 to use them unless all three have the same one: three files cannot be replaced at once, so a run stopped between two moves
@@ -40,7 +41,9 @@ ABOUT = {
     "credit": "Data from OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0",
     "changes": "Only IDs, names, categories, streets, regions and whether a map is a town are kept. Names have spaces and line "
                "breaks at their ends removed, and records with no name are left out. An item's category is taken from the first "
-               "digit of its ID. Made with `leafpeek tables update` (docs/game-data.md).",
+               "digit of its ID. An item is marked `one_item` when several IDs have its name and their records agree in every "
+               "field but the ID and the picture's address; equipment is never marked. Made with `leafpeek tables update` "
+               "(docs/game-data.md).",
     "names": "The game's names are (c) Nexon. No licence here covers them.",
 }
 EQUIPMENT_CHANGES = ("Only equipment's IDs, names, genders, slot counts (OSMS's tuc) and standard stats, and equipment scrolls' IDs, "
@@ -184,6 +187,21 @@ def _equipment(records: list[dict]) -> tuple[list[dict], list[dict]]:
     return [equipment[i] for i in sorted(equipment)], [scrolls[i] for i in sorted(scrolls)]
 
 
+def _agreeing(named: dict[str, dict[int, dict]]) -> set[int]:
+    """The IDs of every name that several IDs have and whose records, as OSMS gives them, agree in every field but the ID and the
+    picture's address, so that nothing OSMS says tells them apart. `named` holds each name's records by ID. Every field counts, one
+    not known here too. A name with a piece of equipment is left out: the Cash Shop's records of equipment say so little (a name, a
+    kind and mostly no description) that they agree for items that differ."""
+    found: set[int] = set()
+    for records in named.values():
+        if len(records) < 2 or any(CATEGORIES[str(i)[0]] == "Equip" for i in records):
+            continue
+        first, *others = ({k: v for k, v in r.items() if k not in ("id", "item_id", "icon_url")} for r in records.values())
+        if all(other == first for other in others):
+            found |= records.keys()
+    return found
+
+
 def build(folder: Path) -> tuple[dict, dict, dict]:
     """The items, maps and equipment tables, from OSMS's files in `folder`, checked first. All three carry the generation id
     of the files read."""
@@ -197,6 +215,7 @@ def build(folder: Path) -> tuple[dict, dict, dict]:
     made = generation(raw)
     files = {name: json.loads(raw[name]) for name in FILES}
     found, left_out = {}, {}
+    named: dict[str, dict[int, dict]] = {}
     for name, key, sub, cash in (("items.json", "id", "sub_category", False), ("cash_shop.json", "item_id", "category", True)):
         for record in files[name]:
             item_id, item_name = int(record[key]), _clean(record["name"])
@@ -206,6 +225,9 @@ def build(folder: Path) -> tuple[dict, dict, dict]:
             if item_id in found:
                 raise ValueError(f"item {item_id} is in OSMS's files twice")
             found[item_id] = {"id": item_id, "name": item_name, "category": _category(item_id, name), "sub_category": _clean(record[sub]), "cash": cash}
+            named.setdefault(item_name, {})[item_id] = record
+    for item_id in _agreeing(named):
+        found[item_id]["one_item"] = True
     maps = {}
     for record in files["maps.json"]:
         map_id, map_name = int(record["id"]), _clean(record["name"])

@@ -64,7 +64,7 @@ def test_each_unknown_item_is_listed_once_until_it_is_in_the_table(tmp_path, mon
     assert cli.main(["items"]) == 0
     shown = capsys.readouterr().out
     assert "not in the tables: 2" in shown and "OSMS Data Explorer" in shown and "CC BY 4.0" in shown and "Nexon" in shown
-    assert "Maps: 396" in shown and "5386 IDs" in shown
+    assert "Maps: 397" in shown and "5386 IDs" in shown
 
 
 def test_items_and_maps_are_found_by_part_of_their_name(capsys):
