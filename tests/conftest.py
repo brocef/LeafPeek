@@ -380,9 +380,9 @@ def _worker(config) -> bool:
 
 # How many workers a run gets (`-n auto`, from pyproject.toml's addopts; any `-n` on the command line overrides it).
 
-# The smallest count within 10% of the fastest, measured on the owner's Mac on 2026-12-18 (spec D1): the parallel pass took 141 s
-# with 7 workers, 151 s with 6, 182 s with 5 and 220 s with 4. None would leave the bound below alone.
-CHOSEN: int | None = 6
+# The smallest count within 10% of the fastest, measured on the owner's Mac on 2026-12-18 (spec D1): the parallel pass took 118 s
+# with 7 workers, the most the bound below allows there, and 134 s with 6. None would leave the bound alone.
+CHOSEN: int | None = 7
 PER_FILE = 4  # the most workers for each test file a command names, when it names only files or tests in files
 
 

@@ -2195,7 +2195,7 @@ display.
 - **Rules test** (section 2) runs everywhere.
 - **How the suite runs.** `tools/test.py` runs it in two passes, and fails if either does (CONTRIBUTING.md, "Running the tests"):
   - **The parallel pass** runs the tests in several processes at once, the workers (pytest-xdist). A run takes at most half of
-    the logical processors less 4, so that two runs at once leave 4 free for the game and other work, and never more than 6,
+    the logical processors less 4, so that two runs at once leave 4 free for the game and other work, and never more than 7,
     the count measured as best on the owner's Mac. It has no workers on a computer with 7 logical processors or fewer, and
     none with live tests, which share one game window.
   - **The timing pass** runs the tests whose result depends on how fast the computer is (the `timing` marker), in one process,

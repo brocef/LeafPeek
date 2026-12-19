@@ -504,18 +504,18 @@ def test_the_worker_count_follows_its_rules(processors, arguments, live, expecte
 
 
 @pytest.mark.parametrize("processors, arguments, live, expected", [
-    (18, ["tests"], False, 6),  # the bound is 7
-    (64, ["tests"], False, 6),  # the bound is 30
-    (16, ["tests"], False, 6),  # the bound is 6
+    (18, ["tests"], False, 7),  # the bound is 7 too
+    (64, ["tests"], False, 7),  # the bound is 30
+    (16, ["tests"], False, 6),  # the bound is lower
     (8, ["tests"], False, 2),  # the bound is lower
     (7, ["tests"], False, 0),
     (18, ["tests/test_a.py"], False, 4),  # the limit for one file is lower
-    (18, ["tests/test_a.py", "tests/test_b.py"], False, 6),
+    (18, ["tests/test_a.py", "tests/test_b.py"], False, 7),
     (18, ["tests/test_a.py::test_one"], False, 0),
     (18, ["tests"], True, 0),
 ])
 def test_the_measured_worker_count_is_never_passed(processors, arguments, live, expected):
-    """Spec D1: the count chosen from the measurements (6), or less where another rule gives less."""
+    """Spec D1: the count chosen from the measurements (7), or less where another rule gives less."""
     assert conftest.worker_count(processors, arguments, live) == expected
 
 

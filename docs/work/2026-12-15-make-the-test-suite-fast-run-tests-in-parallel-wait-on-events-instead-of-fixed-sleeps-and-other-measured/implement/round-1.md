@@ -155,7 +155,7 @@ many, with the command for them. `tools/test.py` runs both passes (spec D13).
 `tests/conftest.py`'s `worker_count` answers pytest-xdist's `-n auto` with spec D1's rules, and `addopts` runs every plain
 pytest with `-n auto --dist worksteal`.
 
-- **The chosen count is 6** (`CHOSEN`). 7 workers were the fastest (141 s); 6 took 151 s, within 10% of that (155 s); 5 took
+- **The chosen count is 6** (`CHOSEN`; 7 since "The second measurement"). 7 workers were the fastest (141 s); 6 took 151 s, within 10% of that (155 s); 5 took
   182 s. D1 takes the smallest count within 10%.
 - It is 5.5 times as fast as main in one process (827 s), over the factor of 4 the plan asks for.
 - The tests of the bound now leave the chosen count out, and new cases cover it.
@@ -429,6 +429,8 @@ Ideas 1 and 2 were built afterwards: see "Shorter waits, after the measurements"
 - **Conclusion.** With 6 workers, ideas 1 to 5 together come to about 122 to 130 s, or 132 to 135 s without a faster
   `Font.texts`, so nothing found here is expected to reach 120 s. With 7 workers all five come to about 115 to 123 s. D1's rule
   gives 6, so 7 would need the rule changed.
+- **Note, after the second measurement:** the new times changed this. D1's rule now gives 7, with no change to the rule. See
+  "The second measurement".
 
 ### Documentation Sync
 
@@ -685,7 +687,10 @@ and 2 skipped in the timing pass.
 
 - **The median is 147 s: 18 s less than before the shorter waits, although the suite has 48 more tests.** Criterion 2 is still not met.
 - **Against main:** 827 s in one process, measured the same day with fewer tests, so at least 5.6 times as fast.
-- **7 workers** save 16 s more. D1 gives 6 on this Mac, so that two runs at once still leave processors free. It was not changed.
+- **7 workers** save 16 s more, and are now the chosen count (`CHOSEN`). D1 takes the smallest count within 10% of the fastest:
+  the parallel pass took 118 s with 7 workers, so up to 130 s, and 6 workers took 134 s. Before the shorter waits 6 were within
+  10%. D1's bound for this Mac is also 7, and already leaves 4 logical processors free with two runs at once.
+- **The 7-worker time is from one run.** It is measured again next.
 
 ## What the plan or spec got wrong
 

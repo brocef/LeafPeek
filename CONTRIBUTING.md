@@ -97,7 +97,7 @@ Other ways to run them:
   Naming one or two single tests (`file.py::test`) already runs in one process.
 
 The number of workers is chosen by `tests/conftest.py` (`worker_count`): at most half of the logical processors less 4, so
-that two runs at once still leave 4 free, and never more than 6, the count measured as best on the owner's Mac; none (one process) on a computer with 7 logical processors or fewer, and none for
+that two runs at once still leave 4 free, and never more than 7, the count measured as best on the owner's Mac; none (one process) on a computer with 7 logical processors or fewer, and none for
 live tests; at most 4 for each file when the command names only files. Do not start more than two full runs at once.
 
 Tests never pause for a fixed time. They wait on what the code signals (an Event, a queue, a line from a program,
