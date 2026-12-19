@@ -98,8 +98,8 @@ of this kind when the bar is read again.
   other searches do.
 - A best score at or above `OTHER_SCALE` gives the reason `another_scale` for that picture. This reason is internal: D2 turns it
   into one of the two public reasons before any reading leaves the caller.
-- `OTHER_SCALE` is set from the measurements (Risks): between the badge at its right scale on real Default pictures and the best
-  wrong score on everything else. The build waits until both are known and clearly apart.
+- `OTHER_SCALE` is 0.79, midway between the lowest score at the right scale on real Default pictures (0.973) and the best
+  wrong score on everything else (0.611); see "The measurements" below.
 
 **D2. The count (`DisplayModeCount`, in the same file).**
 - `seen(readings)` replaces `another_scale` with `display_mode_unknown` or `unsupported_display_mode` by Goal 3's rule.
@@ -165,16 +165,47 @@ of this kind when the bar is read again.
     `docs/release-notes/upcoming/<item-folder>.md`.
 12. The full Windows suite, `leafpeek check-rules leafpeek/` and `tcw validate` pass.
 
+## The measurements
+
+**Method** (a script, not kept, run on both computers on 2026-12-18).
+- Each PNG picture of the data folders was sorted as today's code sorts it: bar read, covered, or nothing found.
+- The LV. badge was enlarged with smoothing, plain and with the filter drawn as design 6.2 says, to every scale UI Size Default
+  can give at the picture's size: windowed at height ÷ 768, and each game resolution stretched to the picture and centred.
+- At each scale it was matched within a few pixels of the place the interface would put it, and the best score kept.
+- Also scored:
+  - a copy of each bar-read picture with its bottom rows replaced by the rows above, so the bar is gone and the world remains;
+  - on Windows, 1× pictures enlarged smoothly to 1080 and 1200 tall, as a stand-in.
+
+**The right scale, real Default pictures on the Mac** (208, all "nothing found" today):
+- `m0-p2-dell-2-2026-12-03`, 1920 × 1080, 60 pictures: 0.989 to 0.990, at 1.4062× smoothed;
+- `m0-p2-settings-2026-12-03`, 1800 × 1168, 58: 0.982, at 1.3177× filtered;
+- `m0-p2-sizes-2026-12-03`, 1800 × 1168, 90: 0.973 to 0.990, best at 1.9467× smoothed.
+
+The Windows stand-ins: 0.957 to 0.976 (209 pictures).
+
+**Wrong, the best of each kind:**
+- Mac, 6,488 pictures with the bar read and 540 with nothing found:
+  - bar read, scored at other scales: 0.609 (1366 × 768, at 1.28×);
+  - bar painted over: 0.609;
+  - nothing found, the other 332 pictures: 0.397.
+- Windows, 1,661 game pictures:
+  - bar painted over: 0.611; bar read: 0.568; nothing found (67): 0.126.
+- Windows, 720 browser pictures, read as a browser's: at most 0.430.
+
+No picture of any kind scored between 0.611 and 0.957. `m0-p2-dell-2026-12-03` has 87 pictures scoring 0 with a bar visible, since
+an early capture drew the game into a quarter of the picture. `display_mode_unknown` is right there.
+
+**Cost:** 0.60 ms a picture (median), 1.11 ms at most, at 2560 × 1440, only on pictures with nothing found.
+
+A test holds the bound: the badge drawn at 1.4062×, 1.3177× filtered and 1.9467× is found, and a picture whose bar at normal
+size is painted over is not. The collection task `tasks/ui-size-default-windows.yaml` confirms the bound on Windows later; the
+item does not wait for it.
+
 ## Risks
 
 - **A wrong match at another scale.** A smoothed badge found at a looser bound could match something else: a covered bar's
-  remains, the world, a window. Measured so far, on 1,661 Windows game pictures and 720 browser pictures:
-  - the stand-in for Default (1× pictures enlarged smoothly to 1080 and 1200 tall) scores 0.957 to 0.976;
-  - everything else scores at most 0.611 (the bar painted over by the rows above it); bar read 0.568; nothing found 0.126;
-    browser pictures at most 0.430.
-  The stand-in is not the game's own drawing. The bound waits for real Default pictures: the Mac runs
-  `tools/measure_status_bar_scales.py` on `sizes-lg-2026-12-03`, and the collection task `tasks/ui-size-default-windows.yaml`
-  asks for Windows ones. If the two are not clearly apart, this stops and way B is taken (the design changes instead).
+  remains, the world, a window. The measurements above put 0.36 between the two (0.611 and 0.973), with the bound in the
+  middle.
 - **A wrong notice.** A wrong match on 20 pictures in a row, with no normal-size badge between them, would tell a player with a
   supported setting to change it. The count's rule makes one stray match harmless, and the bound is set with a margin.
 - **Cost.** Measured at 0.60 ms a picture (median), 1.11 ms at most, at 2560 × 1440, only on pictures where nothing is found.

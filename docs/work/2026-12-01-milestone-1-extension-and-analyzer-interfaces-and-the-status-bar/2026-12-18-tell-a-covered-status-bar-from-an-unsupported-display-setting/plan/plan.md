@@ -3,15 +3,10 @@
 Each step is seen failing first, and the tests pass after it. Python commands run with the main tree's `.venv` and
 `PYTHONPATH=<worktree>`.
 
-## 0. The bound (before any code)
+## 0. The bound
 
-- Collect the Mac's output of `tools/measure_status_bar_scales.py` on `sizes-lg-2026-12-03` (and other recordings it has), and
-  the Windows task `ui-size-default-windows` if it has arrived.
-- Set `OTHER_SCALE` midway between:
-  - the lowest right-scale score on real Default pictures;
-  - the highest wrong score on everything else.
-- If the gap is under 0.15, stop and tell the orchestrator (way B; the spec returns to spec).
-- **Done when:** both figures and `OTHER_SCALE` are written in `implement/round-1.md`'s first section.
+Done in the spec ("The measurements"): `OTHER_SCALE` is 0.79, midway between 0.973 and 0.611. The measuring script is not kept;
+a test holds the bound (step 1).
 
 ## 1. The check at other scales
 
@@ -20,11 +15,12 @@ Each step is seen failing first, and the tests pass after it. Python commands ru
   `unsupported_display_mode`, otherwise `display_mode_unknown`); `tests/test_status_bar.py`.
 - The game sizes are copied from the measuring script (the same reference list as `leafpeek/platform/mac/windows.py:35`, which a
   reader must not import).
-- `tools/measure_status_bar_scales.py` then imports `default_scales` and `drawn_badge` from the reader instead of its copies.
 - **Tests:**
   - a made 1× frame drawn smoothly to 1920 × 1080 gives `another_scale` from `locate`;
   - a black frame and a frame with the bar painted over give `display_mode_unknown`;
   - a frame with one label shows `covered`;
+  - the bound: the badge drawn at 1.4062×, 1.3177× filtered and 1.9467× in its place in a frame of 1920 × 1080 or 1800 × 1168
+    is found, and a picture whose bar at normal size is painted over is not;
   - the existing frames read as before.
 - **Done when:** these pass, and the files that use `unsupported_display_mode` from one picture (tests included) are updated to
   the new reasons.
@@ -46,7 +42,8 @@ Each step is seen failing first, and the tests pass after it. Python commands ru
   - `advice(system, size, windowed) -> str`.
   `leafpeek/platform/` already says which system it is. The engine passes that answer in; the reader does not ask `sys.platform`.
   If no existing name gives it, stop and ask the orchestrator before touching `leafpeek/platform/`.
-- **Tests:** "Set" for Windows full screen 2560 × 1440 and Mac windowed 1920 × 1080; "Try setting" for Windows windowed
+- **Tests:** the table equals docs/compatibility.md's Ideal column (the test reads the page's tables, so the two cannot drift
+  apart); "Set" for Windows full screen 2560 × 1440 and Mac windowed 1920 × 1080; "Try setting" for Windows windowed
   1920 × 1080 (criterion 7).
 
 ## 4. The engine and the host
@@ -92,5 +89,5 @@ Each step is seen failing first, and the tests pass after it. Python commands ru
 
 ## Verification beyond the tests
 
-- Criterion 9 (step 0): real Default pictures from the Mac, and Windows' when the task's result arrives.
+- Criterion 9: measured in the spec; on Windows again when the collection task's result arrives.
 - QA by the owner, as the QA plan says: the notice in play at UI Size Default, and none with the bar covered.
