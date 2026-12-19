@@ -137,5 +137,9 @@ step), not this item's.
 
 ## Checks
 
-On 70b4e6f6: the full Windows suite, `5089 passed, 321 skipped in 1009.62s (0:16:49)`; `leafpeek check-rules leafpeek/` exits 0; `tcw validate` reports only the
-other item's error named above.
+On 848dfe10, the review's fixes with origin/main (5694f3e4, the descriptions fix) merged in:
+- the full Windows suite: 5105 passed, 320 skipped;
+- `leafpeek check-rules leafpeek/` exits 0;
+- `tcw validate` reports only the other item's error named above.
+
+An earlier run on 70b4e6f6, before the reviews, gave 5089 passed and 321 skipped.
