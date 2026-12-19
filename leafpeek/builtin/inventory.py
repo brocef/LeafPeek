@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 from functools import cache
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -16,6 +17,9 @@ from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 from leafpeek.tables import items
+
+if TYPE_CHECKING:
+    from leafpeek.tables.seen import LearnedPictures  # it imports the slots' reading
 
 # Everything is relative to the window's title.
 COLUMNS, ROWS, FIRST, PITCH = 5, 6, (0, 44), (36, 34)
@@ -42,8 +46,8 @@ class Slot:
     empty: bool = False
     place: tuple[int, int, int, int] | None = field(default=None, compare=False)  # x, y, width and height in the window, in pixels of the interface
     # Only for a slot that is neither empty nor named: True when the pointer's hand is over it, False when it is in plain view but its
-    # item could not be named (it is not known or, in a browser's pictures, is under a cooldown's band or looks too much like another
-    # item), None when neither is certain (`unnamed`). Compared, since the game state keeps the older of two equal values.
+    # item could not be named (it is not known or, in a browser's pictures, looks too much like another item, which a cooldown's band makes
+    # more likely), None when neither is certain (`unnamed`). Compared, since the game state keeps the older of two equal values.
     covered: bool | None = None
 
 
@@ -78,23 +82,31 @@ def under_hand(picture: np.ndarray, kept: np.ndarray) -> bool:
     return slots.hand_pixels(picture[part]) - slots.hand_pixels(kept[part]) >= slots.HIDES
 
 
+def nearest(picture: np.ndarray, learned: LearnedPictures | None = None) -> tuple[tuple[str, np.ndarray] | None, int | None]:
+    """For a slot of a browser's picture: the item picture it is clearly nearest to (`items.nearest`, or under a cooldown's band
+    `items.nearest_cooled`), or None; and the row the band begins at, or None. Without regard to the mouse (`under_hand`)."""
+    top = slots.cooldown_top(picture)
+    found = items.nearest(picture, learned)
+    if found is None and top is not None:
+        found = items.nearest_cooled(picture, top, learned)
+    return found, top
+
+
 def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None) -> Slot:
     """`hand`: where the pointer's hand is over the slot (`slots.count`)."""
     if slots.is_empty(picture):
         return Slot(empty=True)
-    known = items.pictured(slots.fingerprint(picture))
-    if known is None and from_browser() and (found := items.nearest(picture)):
-        fingerprint, kept = found
-        if not under_hand(picture, kept):
-            known = items.pictured(fingerprint)
-    cooldown = slots.cooldown_top(picture) if known is None else None
-    if cooldown is not None:
+    known, cooldown = items.pictured(slots.fingerprint(picture)), None
+    if known is None and from_browser():
+        found, cooldown = nearest(picture)
+        if found and not under_hand(picture, found[1]):
+            known = items.pictured(found[0])
+    elif known is None and (cooldown := slots.cooldown_top(picture)) is not None:
         known = items.cooled(picture, cooldown)
     if known is None:
         return Slot()
     item = items.named(known, among=items.in_tab(tab))
-    under = cooldown is not None and cooldown <= slots.DIGITS_TOP - 1 - slots.EDGE  # the count wholly under the band
-    return Slot(known, slots.count(picture, cooldown=under, hand=hand), item.id if item else None)
+    return Slot(known, slots.count(picture, cooldown=slots.count_covered(cooldown), hand=hand), item.id if item else None)
 
 
 def unnamed(window: np.ndarray, x: int, y: int, over: np.ndarray | None) -> Slot:

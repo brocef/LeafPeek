@@ -281,6 +281,10 @@ def has_picture(fingerprint: str) -> bool:
 # more; in the simulation of them (tests/browser_like.py, recorded frames) a thin dagger's own differs in 21.
 FINGERPRINT = (slice(2, 18), slice(12, 30))  # the part of a slot that `leafpeek.builtin.slots.fingerprint` covers
 OFF, SAME, GAP = 32, 30, 15  # a pixel is off by more than OFF; named when the nearest has at most SAME off, and the next at least GAP more
+# The same under a cooldown's band, which halves every difference. With 30 pixels allowed, as without a band, an unknown Green Hawkeye was
+# named Blue Hawkeye, and an unknown Iron Ore Silver Ore; with 20 nothing new was (work item
+# 2026-12-18-name-an-item-under-a-cooldown-in-a-browser-s-pictures-such-as-return-scroll-to-my-home).
+OFF_UNDER, SAME_UNDER = 15, 20
 
 
 @cache
@@ -303,10 +307,10 @@ def shipped(fingerprint: str) -> bool:
     return fingerprint in _kept()[0]
 
 
-def _off(pictures: np.ndarray, slot: np.ndarray) -> np.ndarray:
-    """How many pixels of the part compared are off in this slot, for each picture."""
-    part, mine = pictures[:, FINGERPRINT[0], FINGERPRINT[1]], slot[FINGERPRINT]
-    differs = np.maximum(part, mine) - np.minimum(part, mine) > OFF  # in bytes, which are never negative here: quicker than wider numbers
+def _off(pictures: np.ndarray, slot: np.ndarray, rows: slice = FINGERPRINT[0], limit: int = OFF) -> np.ndarray:
+    """How many pixels of the part compared, in these rows of it, are off by more than `limit` in this slot, for each picture."""
+    part, mine = pictures[:, rows, FINGERPRINT[1]], slot[rows, FINGERPRINT[1]]
+    differs = np.maximum(part, mine) - np.minimum(part, mine) > limit  # in bytes, which are never negative here: quicker than wider numbers
     return (differs[..., 0] | differs[..., 1] | differs[..., 2]).sum(axis=(1, 2))
 
 
@@ -315,14 +319,48 @@ def nearest(slot: np.ndarray, learned: LearnedPictures | None = None) -> tuple[s
     two items whose pictures differ less than a browser's colours do (Fire Boar's Tooth and Wild Boar Tooth) are both left out, but an
     item whose picture is not kept and is that near to a kept one would be taken for it (docs/items.md). With `learned`, the pictures
     learned in play on this computer are compared together with the shipped ones, so that one of either kind can leave a slot in doubt."""
-    fingerprints, pictures = _kept()
-    off = _off(pictures, slot)
+    off = _off(_kept()[1], slot)
     if learned is not None and learned.fingerprints:
         off = np.concatenate([off, _off(learned.pictures, slot)])
+    return _clearly_nearest(off, SAME, learned)
+
+
+def nearest_cooled(slot: np.ndarray, top: int, learned: LearnedPictures | None = None) -> tuple[str, np.ndarray] | None:
+    """As `nearest`, for a slot under a cooldown's band from row `top`: each picture is compared as the band would show it, without the two
+    rows of the band's soft edge. The picture returned is as the band shows it too."""
+    from leafpeek.builtin import slots  # the builtin readers import this table
+    rows, (first, last) = FINGERPRINT[0], (max(top, FINGERPRINT[0].start), max(top - slots.EDGE, FINGERPRINT[0].start))
+    above, below = slice(rows.start, min(last, rows.stop)), slice(min(first, rows.stop), rows.stop)
+
+    def off(pictures: np.ndarray, dark: np.ndarray) -> np.ndarray:
+        return _off(pictures, slot, above) + _off(dark, slot, below, OFF_UNDER)
+
+    found = off(_kept()[1], _kept_cooled())
+    if learned is not None and learned.fingerprints:
+        found = np.concatenate([found, off(learned.pictures, learned.cooled)])
+    if (nearest_one := _clearly_nearest(found, SAME_UNDER, learned)) is None:
+        return None
+    fingerprint, art = nearest_one
+    shown = art.copy()
+    shown[top:] = slots.cooled(art[top:])
+    return fingerprint, shown
+
+
+@cache
+def _kept_cooled() -> np.ndarray:
+    """The kept pictures, darkened as a cooldown's band darkens them."""
+    from leafpeek.builtin import slots  # the builtin readers import this table
+    return slots.cooled(_kept()[1]).astype(np.uint8)
+
+
+def _clearly_nearest(off: np.ndarray, same: int, learned: LearnedPictures | None) -> tuple[str, np.ndarray] | None:
+    """The fingerprint and picture with the fewest pixels off, at most `same`, when every other has at least GAP more. `off`: of each kept
+    picture, then of each learned one."""
     if len(off) < 2:
         return None
+    fingerprints, pictures = _kept()
     first, second = np.argsort(off, kind="stable")[:2]
-    if off[first] > SAME or off[second] - off[first] < GAP:
+    if off[first] > same or off[second] - off[first] < GAP:
         return None
     if first < len(fingerprints):
         return fingerprints[first], pictures[first]
