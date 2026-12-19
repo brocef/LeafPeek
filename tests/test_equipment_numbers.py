@@ -129,6 +129,15 @@ def test_one_hidden_part_gives_no_numbers(part):
     assert nothing_read(spoiled(crop, *where))
 
 
+def test_a_description_without_a_type_line_gives_no_numbers():
+    """Every piece of equipment with stats shows one first, so without it a part of the box is missing."""
+    crop = CROPS_BY_NAME["Bone Helm"]
+    pixels, first = frame(crop), line_tops(crop)[0]
+    pixels[first:-d.PITCH] = pixels[first + d.PITCH:].copy()  # the lines below it, moved up over it
+    assert len(d._stat_tops(pixels[corner(crop)[1]:, corner(crop)[0]:])[1]) == 5
+    assert nothing_read(pixels)
+
+
 def test_a_description_that_shows_only_a_type_has_no_numbers():
     crop = CROPS_BY_NAME["Bone Helm"]
     x, y = corner(crop)
