@@ -694,10 +694,21 @@ exact test turns down (blocks that start on an odd row or column, an odd width o
 were not read before. The status bar's
 readers accept the slightly fainter white digits, bracket corners and bar that this leaves. At normal size nothing averages
 the blocks, so the numbers and the level's tiles are told from the bar by brightness, which a browser keeps for every pixel;
-a level digit is a pixel that is white or very bright. Name and job are reported covered in such pictures (or now and then read right, never wrong), because the check
-that nothing covers them cannot yet tell a grey cover from the browser's colour noise (work item
-`2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise`). Found with Chrome on Mac
+a level digit is a pixel that is white or very bright. Found with Chrome on Mac
 (work item `2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing`); other browsers are untested.
+
+**Job and name in a browser's pictures** (work item `2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise`, only with the flag below). The bar
+behind them has a known colour, and a pixel that differs from it counts as a cover. Three things are different there:
+
+- **The first column is judged by brightness alone.** Chrome gives each 2 × 2 block the colour of its left column. Where that is the dark column beside the
+  bar, the area's first column loses part of the bar's tint. Before this, such a share showed no job and no name at all.
+- **A name's edge must show.** The game draws one colour, (69, 62, 56), directly above, below and beside each letter. Each of those pixels must be within 2.0
+  in brightness of it, and every other pixel within 2.0 of the bar's.
+- **The bar's tint must show around a name,** red less blue within 3, because a cover one or two rows high loses about half of its own.
+
+The last two refuse covers that the check before let through, such as "hana" read as "nana" under a thin grey cover. What can still give a wrong name is a
+cover of nearly the bar's own colour over whole letters at the end, which looks like an empty bar, and, if the picture is noisier than Chrome's were, one
+row hidden in an "l", which leaves an "i".
 
 The program that supplies the pictures says whether they come from a browser: `analyse(..., browser=True)`, `Engine(browser=True)`,
 `Host(browser=True)` and `leafpeek host-process --browser`, which the server passes for browser players; `leafpeek browser-check` always
@@ -1202,8 +1213,8 @@ the name is read clearly. To stop the new character's values being accepted into
 The stint's name is filled in by the first name reading of the stint without any identity check.
 
 **What is not noticed.** Pictures of a new character that come before its name is read can enter the old stint, when no check
-is running: HP and MP at once, level and EXP by the rules of 7.2. If no name can be read at all (it is covered, or a browser's
-picture is at normal size), stints still work, but a switch is noticed only by the other causes. A switch in under 10 seconds to
+is running: HP and MP at once, level and EXP by the rules of 7.2. If no name can be read at all (it stays covered),
+stints still work, but a switch is noticed only by the other causes. A switch in under 10 seconds to
 a character with the same or a higher level is then not noticed, and one misread lower level silences every value for up to 30
 seconds. These are accepted limits.
 
@@ -2626,7 +2637,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 13. **Pictures from browsers are video frames.** On 2026-12-05 Chrome on a Mac delivered shared windows and screens
     as NV12 (colour once per 2 × 2 block, in a reduced range), which the readers of that day could not read; the Mac's
     own capture of the same window could be read. Since then the status bar is read from them, doubled and at normal
-    size, except name and job at normal size ("Near copies from a browser"); the inventory, shops and item names at double
+    size (section 6.2, "Near copies from a browser"); the inventory, shops and item names at double
     size, but not yet at normal size. Either the readers learn to tolerate the rest, or players run a small capture program, or browsers on other
     systems turn out to deliver exact pictures. Measured in the LeafPeek
     server's work item (`spec/browser-capture-findings.md`); the owner has not chosen yet.
@@ -2929,3 +2940,7 @@ to `read` (sections 6.1, 6.2, 6.4 and 12.6).
 taken until the morning of 2026-12-03 (section 5.1). The game dims the minimap only together with the whole screen, for 0.75 to 1.04 seconds at each of
 10 recorded map changes. Reading the dimmed title was measured and not built: no map change is missed, and the name would come at most
 0.35 seconds earlier (section 6.5).
+
+**The job and name from a browser (2026-12-19)**: a share in which no job and no name was read turned out to differ in one column only, not in noise. Codex
+advised to keep refusing such shares and only add the checks on a name's edge and tint, since reading them lets in some names that were refused before. The
+orchestrator chose to read them: what is left needs a cover of nearly the bar's own colour (section 6.2).
