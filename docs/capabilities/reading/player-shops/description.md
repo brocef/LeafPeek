@@ -16,8 +16,9 @@ the names font (a character the font lacks, say); a count still waiting is writt
 reading of a shop window a minute or more after the last line, so only a count made in the last minute before the last
 shop window LeafPeek reads can go unwritten. The window stays found while the pointer lights its buttons. From the window's
 scroll bar it also says whether the first row and the last row of the shop's whole list are among the visible ones, or
-that this is not known (when anything covers the bar), and where the bar's thumb is, in pixels down its track (0 at the
-top to 186 at the bottom), or that this is not known, so a plugin can see any scroll the thumb shows; an empty row below the last one also shows that the list's last
+that this is not known (when something covers the bar's thumb, or both of its arrows and more of it), and where the bar's thumb is, in pixels down its track (0 at the
+top to 186 at the bottom), or that this is not known. A list too short to scroll, of six rows or fewer, is known by its grey arrows: its first and last rows
+are visible and its place is 0. So a plugin can see any scroll the thumb shows. An empty row below the last one also shows that the list's last
 row is visible, though not whether its first is. The Market Analyzer plugin takes this value as it is, and tells
 the player's own shop by its seller's name. A capital I looks like a lowercase l; a seller's name in which one cannot
 be told from the other (a capital followed only by l's, such as "Vl") is read with l, and the same name always reads the

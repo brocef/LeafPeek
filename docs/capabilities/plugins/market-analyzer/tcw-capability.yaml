@@ -34,8 +34,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   from its start, so a sale made in that time is missed (but not in the player''s
   own shop seen at the top of its list, below); a visit that sees an item''s stock
   change keeps both counts as rows, so the next comparison of that item may be skipped,
-  except in the player''s own shop seen at the top of its list: there a change seen
-  twice at the same place (every changed place read the same in two pictures in a
+  except in the player''s own shop, where a row is listed once,
+  at the count first seen in that part of the visit. When the top of its list is seen, a change seen twice at the same place (every changed place read the same in two pictures in a
   row) ends the visit''s part and begins another, compared with it, so its sales are
   recorded while it stays open. In the player''s own shop a row is kept only once
   two pictures in a row read it the same (two pictures at the top for a place at the
@@ -45,20 +45,24 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   misreading cannot). A change made while the list is scrolled away from its top is
   counted once the list is seen at its top again. What is still missed there: a change
   at the top while the changed place is covered in one of each two pictures in a row
-  (the pointer moving over it) waits until two pictures in a row read it; rows never
-  shown at the top of the list keep every count seen within a part, so their listings
-  can be stale, and a sale among them is counted only when a cut falls between two
+  (the pointer moving over it) waits until two pictures in a row read it; rows never shown at the top of the list keep the first count seen within a part,
+  so their listings can be stale, and a sale among them is counted only when a cut falls between two
   sightings of them; when an item, price or bundle at a place at the top changes,
   or the number of rows does (a row replaced, or the list closing up), the new part
   is not compared at all, so a sale elsewhere in the list at that moment is missed,
   and every sale is missed if a sold row closes up rather than staying greyed at its
-  place (not yet seen in a recording); and a list whose scroll bar is not read, a
-  short list or one with the pointer over the bar, is not cut while it is not read.
+  place (not yet seen in a recording); and a list whose scroll bar is not read, one
+  with something over its thumb, is not cut while it is not read.
+  In the player''s own shop a second stack of an item at the same price with fewer left, never in one picture with the first, is taken
+  for the first one sold from until the first is seen again, and no sale of the item is counted in a part that holds more of its rows than any one
+  picture showed. A sale in the last of the six rows in view is missed when the item has several stacks at that price, since a stack taken out looks
+  the same. Stock is believed only to fall: adding to a stack of an open shop can list it twice and hide a sale.
   Other players'' shops are not compared while open. A sale is dated when its visit,
   or its part of the player''s own shop, began, so it can be earlier than the sale
   by as long as a long or rejoined visit lasted. When two visits each missed a different
   row of the same item at the same price, or the seller took stock back, a sale that
-  did not happen can still be counted. Visits recorded before the player''s own shop
+  did not happen can still be counted; in the player''s own shop this is rarer, since a change there that a row taken out explains is not counted. A record of the player''s own shop made before
+  2026-12-19 can still hold one row at two counts, and the first comparison with it can be too high. Visits recorded before the player''s own shop
   was marked stay not known (no mark). A visit is marked as the player''s own when
   the shop''s seller and the character''s name in the status bar are read the same,
   with a capital I and a lowercase l taken as one letter (they look alike), so another

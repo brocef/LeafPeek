@@ -29,16 +29,21 @@ is fixed by the pixels, so the same name always reads the same, and only names t
 
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
 means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
-not tell the list's length. Anything on the bar but the empty track and one thumb (the pointer, say) leaves both unknown (None).
+not tell the list's length. One whole thumb is enough, whatever covers the rest of the track, when at least one of the bar's
+arrows is in sight too: other windows draw the same thumb, on another track, and one could lie over this bar. Two thumbs, or one that
+something cuts, leave both unknown (None).
 An empty row below the last one read shows that the list's end is visible, whatever the bar shows, but says nothing about its
-start: scrolled to its end, a list shows its last rows and then empty ones. No list short enough to need no scrolling has been
-recorded, so what the bar shows then is not known.
+start: scrolled to its end, a list shows its last rows and then empty ones.
+
+A list of six rows or fewer cannot scroll: its track has no thumb, and its arrows are grey, where those of every other list are blue, also
+at its two ends (115 of Chrome's pictures from Windows, with 0 to 6 rows). One grey arrow says that the whole list is in sight, so both
+of its ends are, and its place is 0. An empty track says nothing by itself: its thumb may be covered, or not drawn yet.
 
 The reading also passes on where the thumb is: how many pixels its top is below the track's top, 0 to `SCROLL_END` (186), or
 None when the bar is not read. Plugins can see any scroll the thumb shows from it, in the middle of a long list too. It maps to
 rows only for a known length. In m0-p2-dell-2-2026-12-03 a 14-row list (the owner's own shop) was moved by clicks on its track
 a page of six at a time, and its thumb stood at 0, 93 and 186 (frames 300, 305 and 304; in 305 and 304 the pointer covers
-part of the track, and every line it does not cover is the empty track or the thumb, as at the ends). How the mouse wheel and
+part of the track, in 305 of the thumb too, and every line it does not cover is the empty track or the thumb, as at the ends). How the mouse wheel and
 the arrow buttons move the list and the thumb has not been recorded.
 
 A name the game shortens ("Overall Armor DEX Scroll:...") that could be several items leaves the row unread, except when they
@@ -57,7 +62,7 @@ a scroll's tier is the one whose picture is clearly the nearest; and the scroll 
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
 or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None, "covered": [bool |
-None, ...]}`. Every row in these shops was 1 per bundle; a larger bundle is read from its "N for" the same way.
+None, ...]}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
 """
 
 from __future__ import annotations
@@ -114,6 +119,7 @@ LINE = 11  # the font's rows
 TEXT_GAP = 7
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
+ARROWS, ARROW = (154, 380), 13  # the tops of the upper and the lower arrow, as wide as the track and at its x, and their height
 FOR_SALE, SOLD = ((0, 0, 0), (227, 217, 205)), ((187, 187, 187), (248, 245, 242))  # ink and background, as blue, green, red
 
 # In a browser's pictures (`from_browser`), measured on 495 of Chrome's from Windows and on recorded windows sent as Chrome sends them
@@ -125,6 +131,8 @@ NEAR_LIGHT = 4  # how far a text's ink and background may be from their brightne
 NEAR_INK, NEAR_GROUND, NEAR_SOLD_INK = 24, 12, 12  # and from their colour, in each channel; the seller's two colours are far apart
 NEAR_SELLER, NEAR_SELLER_LIGHT = 40, 6
 NEAR_BAR, NEAR_BAR_LIGHT = 24, 6  # the scroll bar's lines and thumb
+# Its arrows: at most 45 and 6.3 off at a start that is a column off; the arrow of the other colour is at least 112 and 64 off.
+NEAR_ARROW, NEAR_ARROW_LIGHT = 60, 10
 # The part of the window where a count can be, and so the only one searched for the pointer's hand there: the whole window takes 119 to
 # 183 ms, this 8 to 10, and 2,493 real rows read the same.
 COUNTS = np.s_[150:, :48]
@@ -215,27 +223,48 @@ def _bar() -> tuple[np.ndarray, np.ndarray]:
     return pictures.read(str(TEMPLATES / "player-shop-track.png")), pictures.read(str(TEMPLATES / "player-shop-thumb.png"))
 
 
-def _lines_like(track: np.ndarray, drawn: np.ndarray) -> np.ndarray:
-    """Which lines of this part of the scroll bar's track look as drawn: exactly in the game's own pictures, nearly in a browser's."""
+@cache
+def _arrows() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """The upper and the lower arrow of a list that can scroll (blue, cut from capture-20261208-123008), then those of one that cannot (grey,
+    equal to the pieces cut from own captures on Windows, `tests/fixtures/windows/shop-bar-arrow-*-grey.png`)."""
+    blue, grey = (pictures.read(str(TEMPLATES / name)) for name in ("player-shop-arrows.png", "player-shop-arrows-grey.png"))
+    return (blue[:ARROW], blue[ARROW:]), (grey[:ARROW], grey[ARROW:])
+
+
+def _lines_like(part: np.ndarray, drawn: np.ndarray, near: int = NEAR_BAR, light: float = NEAR_BAR_LIGHT) -> np.ndarray:
+    """Which lines of this part of the scroll bar look as drawn: exactly in the game's own pictures, nearly in a browser's."""
     if from_browser():
-        off = track.astype(np.int16) - drawn
-        return ((np.abs(off @ colours.LIGHT) <= NEAR_BAR_LIGHT) & (np.abs(off).max(axis=-1) <= NEAR_BAR)).all(axis=-1)
-    return (track == drawn).all(axis=-1).all(axis=-1)
+        off = part.astype(np.int16) - drawn
+        return ((np.abs(off @ colours.LIGHT) <= light) & (np.abs(off).max(axis=-1) <= near)).all(axis=-1)
+    return (part == drawn).all(axis=-1).all(axis=-1)
 
 
-def _scrolled(window: np.ndarray) -> int | None:
-    """How far down the track the thumb is, 0 at the top, or None unless the track is only the empty track and one thumb."""
+def _arrow_in_sight(window: np.ndarray, grey: bool) -> bool:
+    """Whether either arrow of the scroll bar is whole and has this colour."""
+    left, width = TRACK[0], TRACK[2]
+    return any(bool(_lines_like(window[top:top + ARROW, left:left + width], drawn, NEAR_ARROW, NEAR_ARROW_LIGHT).all())
+               for top, drawn in zip(ARROWS, _arrows()[grey]))
+
+
+def _scrolled(window: np.ndarray) -> tuple[int | None, bool]:
+    """How far down its track the scroll bar's thumb is, 0 at the top, and whether the list is too short to scroll (its place is then 0).
+    The place is None when neither is certain."""
     left, top, width, height = TRACK
     track = window[top:top + height, left:left + width]
     empty, thumb = _bar()
-    if track.shape != (height, width, 3):
-        return None
-    plain = _lines_like(track, empty)  # each line of the track that is empty
-    for at in range(height - len(thumb) + 1):
-        if (plain[:at].all() and plain[at + len(thumb):].all()
-                and _lines_like(track[at:at + len(thumb)], thumb).all()):
-            return at
-    return None
+    if window.shape[0] < ARROWS[1] + ARROW or track.shape != (height, width, 3):
+        return None, False
+    begins = np.flatnonzero(_lines_like(track[:SCROLL_END + 1], thumb[:1]))  # only there can a thumb be
+    found = [int(at) for at in begins if _lines_like(track[at:at + len(thumb)], thumb).all()]
+    if len(found) > 1:
+        return None, False
+    if found:
+        plain = _lines_like(track, empty)  # each line of the track that is empty
+        plain[found[0]:found[0] + len(thumb)] = True
+        sure = plain.all() or (_arrow_in_sight(window, grey=False) and not _arrow_in_sight(window, grey=True))
+        return (found[0] if sure else None), False
+    short = _arrow_in_sight(window, grey=True) and not _arrow_in_sight(window, grey=False)
+    return (0 if short else None), short
 
 
 class PlayerShopWindow(PanelDefinition):
@@ -500,11 +529,11 @@ def read_window(window: np.ndarray) -> PlayerShop:
         covered.append(None if found else _row_covered(window, row, over, texts))
     title, seller = _title(window), _seller(window)
     _refusals.write_due()
-    at = _scrolled(window)
+    at, short = _scrolled(window)
     first = None if at is None else at == 0
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
     # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
-    last = True if len(rows) < ROWS else None if at is None else at == SCROLL_END
+    last = True if short or len(rows) < ROWS else None if at is None else at == SCROLL_END
     return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered))
 
 

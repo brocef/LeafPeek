@@ -4729,9 +4729,9 @@
       ]
      }
     ],
-    "first_row_visible": null,
-    "last_row_visible": null,
-    "scroll_position": null
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
    },
    "not_read": [
     2,
@@ -5073,9 +5073,9 @@
       ]
      }
     ],
-    "first_row_visible": null,
-    "last_row_visible": null,
-    "scroll_position": null
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
    },
    "not_read": [
     2,
@@ -5196,9 +5196,9 @@
       ]
      }
     ],
-    "first_row_visible": null,
-    "last_row_visible": null,
-    "scroll_position": null
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
    },
    "not_read": [],
    "painted": [],
@@ -5309,9 +5309,9 @@
       ]
      }
     ],
-    "first_row_visible": null,
-    "last_row_visible": null,
-    "scroll_position": null
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
    },
    "not_read": [],
    "painted": [],
@@ -5424,9 +5424,9 @@
       ]
      }
     ],
-    "first_row_visible": null,
-    "last_row_visible": null,
-    "scroll_position": null
+    "first_row_visible": true,
+    "last_row_visible": false,
+    "scroll_position": 0
    },
    "not_read": [],
    "painted": [],
