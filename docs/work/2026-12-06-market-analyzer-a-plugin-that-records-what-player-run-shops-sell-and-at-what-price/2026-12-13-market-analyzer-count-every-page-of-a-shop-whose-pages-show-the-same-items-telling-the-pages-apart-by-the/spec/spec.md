@@ -1,5 +1,9 @@
 # Spec: count every page of a shop whose pages show the same items
 
+**Decided on 2026-12-19 (orchestrator, autonomous run): not built yet. The item waits for two recordings**, `tasks/shop-identical-pages.yaml` and
+`tasks/shop-scrolling.yaml`. The rule below rests on one list that was recorded moving, and would not help a shop with one item on every place. If the recordings show that
+every move is a whole page, the test for shared rows can go, and the rule becomes simpler and covers such shops too.
+
 Status: a proposal. No code has changed. The measurements were made on 2026-12-19, on every picture in the data folder.
 
 ## Capability changes
