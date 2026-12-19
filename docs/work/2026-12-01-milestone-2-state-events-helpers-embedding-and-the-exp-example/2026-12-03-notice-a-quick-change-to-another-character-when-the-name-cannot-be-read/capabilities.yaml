@@ -4,5 +4,6 @@ changed:
 removed: []
 taxonomy:
   new: []
-  changed: []
+  changed:
+    - leafpeek.taxonomy/game-state/identity-check
   removed: []

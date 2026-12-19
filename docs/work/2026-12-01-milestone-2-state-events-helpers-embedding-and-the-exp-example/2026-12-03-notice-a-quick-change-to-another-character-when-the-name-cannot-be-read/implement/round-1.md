@@ -63,8 +63,9 @@ The 45 made-up switches to a higher level, 0.5 to 9 s away:
 
 ## Records changed
 
-- `state/sessions`: description and Gaps. The taxonomy is unchanged.
-- **Left as it is:** the term `game-state/identity-check` says "every value is held", in the same loose sense the design had. The spec declares no change of a term.
+- `state/sessions`: description and Gaps.
+- The term `game-state/identity-check` said that every value is held; it now says that none is accepted or kept. Added by the
+  orchestrator after the build.
 
 ## Not done here
 
