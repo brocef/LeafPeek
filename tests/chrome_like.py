@@ -96,13 +96,13 @@ def through_browser(pixels: np.ndarray, down: int = 0, across: int = 0, seed: in
     return halved(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]])
 
 
-def analysed(seen: np.ndarray, extensions: Iterable[Extension], start: tuple[int, int]) -> tuple[np.ndarray, dict[str, Reading], dict[str, ReadArea]]:
+def analysed(seen: np.ndarray, extensions: Iterable[Extension], start: tuple[int, int], font_set: str = "crossover") -> tuple[np.ndarray, dict[str, Reading], dict[str, ReadArea]]:
     """A halved picture (`through_browser`) read as the engine reads the double-size one it comes from, where it finds this start: that
     double-size picture, the readings, and the areas in it. Far quicker than sending a whole picture 1,440 pixels tall, which the engine needs to
     look for a start; `test_inventory.test_the_engine_finds_the_start_and_names_every_item_there` does that."""
     (down, across), frame, areas = start, extend.Frame, {}
     with mock.patch.object(extend, "Frame", lambda pixels, start=None: frame(pixels, start=(down, across))):
-        readings = analyse(seen, extensions, areas, browser=True)
+        readings = analyse(seen, extensions, areas, browser=True, font_set=font_set)
     areas = {name: replace(area, x=2 * area.x + across, y=2 * area.y + down, width=2 * area.width, height=2 * area.height, scale=2, down=down, across=across)
              for name, area in areas.items()}
     return moved(seen.repeat(2, 0).repeat(2, 1), down, across), readings, areas
