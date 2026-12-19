@@ -87,6 +87,20 @@ def variation(standard: int) -> int:
     return min(math.ceil(standard / 10), 5) if standard > 0 else 0
 
 
+def misfit(record: equipment.Equipment, stats: Iterable[tuple[str, int, int]], left: int) -> str | None:
+    """Why a description's numbers, its stats as (name, total, added) and its remaining slots, cannot be this piece of equipment's; None
+    when they can (the equipment hover item's spec, section 2, rule 5). Each stat less what was added is the standard one, and a
+    standard stat may be missing only when a clean one's can have fallen to 0, as `variation` assumes."""
+    shown = {stat: total - added for stat, total, added in stats if not (stat in LEFT_OUT and added == 0)}
+    for stat, standard in shown.items():
+        if standard != record.stats.get(stat, 0):
+            return f"{stat} is not the item's"
+    for stat, standard in record.stats.items():
+        if stat not in shown and variation(standard) < standard:
+            return f"{stat} is missing"
+    return "more slots than the item has" if record.slots is not None and left > record.slots else None
+
+
 def scrolled(added: int, standard: int, scrollable: bool) -> tuple[int, int, int] | None:
     """The scrolled amount of one stat: for the figure, and for the lucky and unlucky ends of the range. A stat no scroll can
     add has 0 in each, and must lie within the variation; beyond it, None (the item can't come from a clean one and the

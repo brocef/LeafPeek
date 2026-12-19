@@ -260,6 +260,22 @@ def items(state: State, *, shown: frozenset[str] = frozenset(SETTINGS), memory: 
         yield from drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at))
 
 
+def numbers(state: State, *, shown: frozenset[str] = frozenset(SETTINGS)) -> Iterator[Row]:
+    """The stats and slots of equipment that `descriptions` gives without them, since a name or a word did not read
+    (`equipment_numbers`). Only what was read in the newest picture."""
+    found, whole = state.values.get("equipment_numbers"), state.values.get("descriptions")
+    if "show_descriptions" not in shown or found is None or not found.visible or not _current(state, found):
+        return
+    told = whole.value if whole is not None and whole.visible and _current(state, whole) else ()
+    for place, item in enumerate(found.value):
+        if item["stats"] is None or (place < len(told) and told[place]["equipment"]):
+            continue
+        yield Row(f"{'worn' if place else 'under the mouse'}: {item['name'] or 'name not read'}, {item['type'] or 'Type not read'}, "
+                  f"{item['enhancements']} enhancements left", colour=GREEN)
+        for stat in item["stats"]:
+            yield Row(f"     {stat['name']} {stat['total']}" + (f" ({stat['added']:+})" if stat["added"] else ""), colour=GREEN)
+
+
 def _all_remembered(drawn: Iterable[Box | Text | Row], age: str) -> Iterator[Box | Text | Row]:
     """A whole value that was not read in the last picture: everything known of it in `REMEMBERED`, each row with its age. What
     was not known stays red."""
@@ -332,7 +348,8 @@ for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "s
 def draw(state: State) -> list[Box | Text | Row]:
     """Read where it is drawn, so that a changed setting shows at the next drawing. The events are kept also while their list is hidden."""
     shown = chosen(plugin.settings)
-    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown, memory=seen)]
+    return [*boxes(state, shown=shown), *(noticed(last, state.time) if "show_recent_events" in shown else ()), *items(state, shown=shown, memory=seen),
+            *numbers(state, shown=shown)]
 
 
 if __name__ == "__main__":
