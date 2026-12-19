@@ -37,7 +37,7 @@ LEARNED = set(" +0123456789BCDGHSTaeglmoprstw") | {"ve"}
 ONE_WITNESS = {"Shoes", "Crossbow", "Average", "Fast"}
 # The descriptions that read in full with them; every other one reads no equipment, never a wrong one
 READ_IN_FULL = {"Bone Helm", "Green Hawkeye", "Dark Pilfer", "Bronze Missel", "Silver Sylvia", "Green Napoleon", "Iron Knuckle",
-                "Nakamaki", "Silver Black Stealer", "Steel Pow"}
+                "Nakamaki", "Silver Black Stealer", "Steel Pow", "Green Sonata", "Ivory Shouldermail", "Blue China Pants"}
 SHARED_SHA256 = "35f5690953fe43cb422dbb2849b353e46bccb0395ae9b9f580bf728a49dc0cc0"  # bold12.json before this item
 ALLOWED = {d.DOT, d.WHITE, d.ORANGE, d.CREAM, d.CAN, d.CANNOT, d.NOT_NEEDED, d.NOT_MET, d.MORE, d.LESS, (0, 0, 0)}
 
@@ -143,6 +143,19 @@ def test_nothing_reads_wrong_and_these_read_in_full():
             assert got.enhancements == expected["enhancements"], crop["file"]
             full.add(found.name)
     assert full == READ_IN_FULL
+
+
+@pytest.mark.parametrize(("shows", "row", "colour"), [("Green Sonata", 4, d.MET), ("Blue China Pants (M)", 4, d.MET),
+                                                      ("Ivory Shouldermail (F)", 1, d.NOT_MET)])
+def test_a_requirement_of_90_is_read_in_white_and_in_red(windows, shows, row, colour):
+    """Three items show the same 9, pixel for pixel: white where the character meets the requirement, red where not."""
+    picture = frame(next(c for c in CROPS if c["shows"] == shows))
+    (x, y), = d._dot().places(picture)
+    one = picture[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
+    top = d._stat_tops(one)[0] + d.ROW[0] + d.ROW[1] * row
+    number = one[top:top + 7, d.NUMBER[0]:d.NUMBER[1]]
+    assert d._is(number, colour).any()
+    assert d._requirement(number) == 90
 
 
 def test_a_scrolled_piece_whose_name_is_not_read_gives_its_stats_but_is_not_told_as_an_item(windows):

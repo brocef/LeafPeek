@@ -163,6 +163,17 @@ def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
     assert (reading.value, reading.reason) == (None, "covered")
 
 
+def test_a_requirement_s_digit_is_never_read_as_another():
+    """All ten are learned, and no digit is another one with some of its pixels hidden, so a partly covered digit is not read
+    as a different one."""
+    shapes = {digit: np.frombuffer(key, bool).reshape(7, -1) for key, digit in d._digits().items()}
+    assert sorted(shapes) == list("0123456789")
+    for a, whole in shapes.items():
+        for b, other in shapes.items():
+            if a != b and whole.shape == other.shape:
+                assert (other & ~whole).any(), f"{b} is a part of {a}"
+
+
 def test_lines_without_a_jobs_row_do_not_hide_a_moved_up_box():
     """Codex's case in review round 2: the picture of the test above, plus seven white lines with a mark below them but no jobs
     row. They are not boxes, so they must not count towards MOST_BOXES; round 2 counted them, took nothing, and read the worn
