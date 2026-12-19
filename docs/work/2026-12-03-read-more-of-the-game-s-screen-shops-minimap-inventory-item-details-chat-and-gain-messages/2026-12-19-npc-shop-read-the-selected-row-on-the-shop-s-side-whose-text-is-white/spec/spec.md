@@ -48,6 +48,9 @@ Every picture in the data folder was read: 2,155 shop windows.
 A line of text is read with white as its text only when every other pixel of the line has one of the colours of `SELECTED`. This is today's rule
 for dark text, with another text colour. The plain background with white pixels stays unread.
 
+The row of pixels just above the line and the one just below it must have only those colours too, and no white. They never hold text. (Added while
+building: without it, a thin white line from above turned "Slime Bubble" into "Sllme Bubble" on a made picture.)
+
 ### Decision 2: one colour for the whole row
 
 Both lines must be white. A row with one white and one dark line was never seen, and stays unread.

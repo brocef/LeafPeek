@@ -70,10 +70,13 @@ def test_white_text_on_the_plain_background_is_not_read():
 
 def test_white_text_on_the_player_s_side_is_not_read():
     """The game writes the player's selected row with dark text (133 recorded rows)."""
-    pixels = npc("Leaf")
-    for line, text in enumerate(("Leaf", "50 Mesos")):
-        rewrite(pixels, shop.OWN, line, text, WHITE, ORANGE)
-    assert read(pixels).own == (None,)
+    x, y = AT[0] + shop.OWN, AT[1] + shop.FIRST
+    for ink in ((51, 51, 51), WHITE):
+        pixels = npc("Leaf")
+        pixels[y - 5:y + 30, x - 2:x + shop.WIDTH] = ORANGE
+        for line, text in enumerate(("Leaf", "50 Mesos")):
+            rewrite(pixels, shop.OWN, line, text, ink, ORANGE)
+        assert [row and row.name for row in read(pixels).own] == [None if ink == WHITE else "Leaf"]
 
 
 @pytest.mark.parametrize("dark", [0, 1], ids=["name", "price"])
@@ -83,9 +86,11 @@ def test_a_row_with_one_white_and_one_dark_line_is_not_read(dark):
     assert read(pixels).stock == (None,)
 
 
-def test_a_selected_row_from_a_browser_is_not_read():
-    """None was recorded there, so how its colours arrive is not known."""
-    found = read(selected("Leaf", "Apple"), browser=True)
+@pytest.mark.parametrize("sent", [True, False], ids=["near colours", "the game's own colours"])
+def test_a_selected_row_from_a_browser_is_not_read(sent):
+    """None was recorded there, so how its colours arrive is not known. Not even when they are exact."""
+    pixels = selected("Leaf", "Apple")
+    found = read(pixels, browser=True) if sent else analyse(pixels, [shop.EXTENSION], browser=True)["shop"].value
     assert found.stock[0].name == "Leaf" and found.stock[1] is None and found.covered[1] is None
 
 

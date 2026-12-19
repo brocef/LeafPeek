@@ -1,0 +1,18 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The capture goes to tasks/shop-selected-row-browser/ in the data folder. It is the game's own picture, to compare with. The pictures
+# the work needs are the browser's, which `leafpeek browser-check --shared` keeps in browser-check/ in the data folder.
+title: Selected shop row, through the browser
+work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-19-npc-shop-read-the-selected-row-on-the-shop-s-side-whose-text-is-white
+kind: capture          # recording or capture
+platform: mac          # mac, windows or any
+amount: 1              # how many results finish the task
+delay: 5               # seconds counted down before the picture
+instructions: |
+  The game's interface must be at double size (UI Size Ideal, 1440 pixels tall or more).
+  1. In a terminal, run: .venv/bin/leafpeek browser-share. Share the game's window on the page it opens, and keep that page open.
+  2. Open an NPC shop and click an item in the left list, so that its row turns orange with white text.
+  3. Move the mouse off the shop.
+  4. In a second terminal, run: .venv/bin/leafpeek browser-check --shared --seconds 10
+  5. Click an item with a longer name and a higher price, move the mouse off the shop, and run the command of step 4 again.
+  6. Click an item in the right list, move the mouse off the shop, and run it once more.
+  7. Press Capture here, and move the mouse off the shop before the picture is taken.
