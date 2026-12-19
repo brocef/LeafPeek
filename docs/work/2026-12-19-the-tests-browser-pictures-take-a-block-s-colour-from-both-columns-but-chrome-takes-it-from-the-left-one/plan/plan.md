@@ -16,8 +16,8 @@ Only tests change, and comments that were shown to be wrong. The tests pass afte
    - Fewer readings than asked: the number for that start is what was measured, with a small margin. The lined-up number stays.
    - A wrong reading: the check stays, and the case is marked as a strict expected failure with the reason.
    - A sweep over every place of the hand may use wider steps at the starts that are off, for the suite's time. Its lined-up places stay.
-5. **The status bar** (`tests/test_status_bar.py`): Chrome's colours; the two "doubled" pictures, which become the same, are one lined up and one off. The lost job is a strict expected failure of its own,
-   apart from the other values.
+5. **The status bar** (`tests/test_status_bar.py`): Chrome's colours; the two "doubled" pictures, which become the same, are one lined up and one off. The test a column to the right tells the reader that
+   the picture comes from a browser, as the engine does.
 6. **Comments:** above `items.OFF, SAME, GAP` (`leafpeek/tables/items.py`), and in `tools/measure_tolerant_reading.py`, why its copy keeps the average.
 
 ## Documentation Sync

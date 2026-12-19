@@ -46,6 +46,8 @@ def from_yuv(yuv: np.ndarray) -> np.ndarray:
 
 def browser_like(bgr: np.ndarray, down: int = 0, across: int = 0) -> np.ndarray:
     """As NV12 in BT.709 limited range: brightness kept per pixel in 219 steps, colour averaged over 2 x 2 blocks that start `down` and `across` pixels in."""
+    # Chrome takes the colour of a block's left column only, as `tests/chrome_like.py` does. The average stays here because the numbers in
+    # docs/findings-browser-pictures.md were measured with it; new measurements should use the tests' helper.
     yuv = to_yuv(bgr)
     y = np.round(16 + 219 * yuv[..., 0])
     height, width = y.shape

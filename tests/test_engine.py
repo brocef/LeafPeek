@@ -233,7 +233,7 @@ def test_host_process_passes_browser_to_its_host_and_engine(tmp_path):
 
 def _unknown_item_from_a_browser(at=0.0):
     """An inventory with one item LeafPeek does not know, as a browser sends it; and the item's picture."""
-    from test_inventory import through_browser
+    from chrome_like import through_browser
     from test_learning import inventory_with, made
     return Observation(at, frame_with("level-41").window, through_browser(inventory_with(made(1))), None), made(1)
 

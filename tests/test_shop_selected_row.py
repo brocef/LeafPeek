@@ -9,6 +9,7 @@ import cv2
 import pytest
 
 import fakes
+from chrome_like import each_way
 from leafpeek.builtin import shop, slots
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
@@ -86,11 +87,11 @@ def test_a_row_with_one_white_and_one_dark_line_is_not_read(dark):
     assert read(pixels).stock == (None,)
 
 
-@pytest.mark.parametrize("sent", [True, False], ids=["near colours", "the game's own colours"])
-def test_a_selected_row_from_a_browser_is_not_read(sent):
+@each_way
+def test_a_selected_row_from_a_browser_is_not_read(browser):
     """None was recorded there, so how its colours arrive is not known. Not even when they are exact."""
     pixels = selected("Leaf", "Apple")
-    found = read(pixels, browser=True) if sent else analyse(pixels, [shop.EXTENSION], browser=True)["shop"].value
+    found = read(pixels, browser) if browser else analyse(pixels, [shop.EXTENSION], browser=True)["shop"].value
     assert found.stock[0].name == "Leaf" and found.stock[1] is None and found.covered[1] is None
 
 

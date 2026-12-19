@@ -1,25 +1,39 @@
 """Pictures as Chrome's screen sharing on a Mac sends them, made from exact ones, for tests.
 
-Chrome keeps one colour for each 2 x 2 block: that of the block's left column, its two rows averaged. Each pixel then gets a colour
-blended between the blocks around it, and its own brightness, in 219 steps. Measured on the owner's two shares of a normal-size
-interface: no pixel of the job's and name's areas is more than 2 steps away, and about 90% are exact
-(`test_browser_names.test_the_helper_sends_what_chrome_sent`). `browser_like` averages both columns of a block instead.
+Chrome sends brightness for every pixel, in 219 steps, and one colour for each 2 x 2 block: that of the block's left column, its two
+rows averaged (NV12, BT.709's limited range). Each pixel then gets a colour blended between the blocks around it. Compared with the
+owner's shares (work item
+2026-12-19-the-tests-browser-pictures-take-a-block-s-colour-from-both-columns-but-chrome-takes-it-from-the-left-one), at most 2
+steps away are every pixel of the status bar's job and name at normal size (`test_browser_names.test_the_helper_sends_what_chrome_sent`),
+and at least 99.99% of the pixels of an inventory's item pictures at normal size, and of inventories and shops at double size.
+
+The blocks always begin at the corner of the picture that Chrome sends. Where the game's pixels lie against them is the start, (down,
+across): (0, 0) is lined up, where each doubled pixel of the game fills one block; (1, 0) is a row off, as Chrome has sent it; (0, 1)
+is a column off and (1, 1) both, which no share of a doubled interface has shown yet.
 """
 
 from __future__ import annotations
 
 import cv2
 import numpy as np
+import pytest
 
-from browser_like import FROM_YUV, TO_YUV
+TO_YUV = np.array([[0.2126, 0.7152, 0.0722], [-0.1146, -0.3854, 0.5], [0.5, -0.4542, -0.0458]])  # BT.709, from red-green-blue
+FROM_YUV = np.linalg.inv(TO_YUV)
+STARTS = [(0, 0), (1, 0), (0, 1), (1, 1)]
+LINED_UP = STARTS[0]
+starts = pytest.mark.parametrize("start", STARTS, ids=["lined-up", "row-off", "column-off", "both-off"])
+# For tests of the game's exact pixels and of a browser's: `browser` is False, or the start of the browser's picture (always true).
+each_way = pytest.mark.parametrize("browser", [False, *STARTS], ids=["exact", "lined-up", "row-off", "column-off", "both-off"])
 
 
-def chrome_like(bgr: np.ndarray, down: int = 0, across: int = 0) -> np.ndarray:
-    """The picture Chrome would send. `down` and `across` (0 or 1) say where the blocks start: with 1, the first row or column is
-    the second of its block."""
+def chrome_like(bgr: np.ndarray, down: int = 0, across: int = 0, noise: float = 0.0, seed: int = 0) -> np.ndarray:
+    """The picture Chrome would send. With `down` or `across` 1, the first row or column is the second of its block. `noise` adds up
+    to so many of the 219 steps of brightness to each pixel at random: more than Chrome does, as a margin."""
     yuv = (bgr[..., ::-1].astype(np.float64) / 255) @ TO_YUV.T
     height, width = yuv.shape[:2]
-    planes = [(np.round(16 + 219 * yuv[..., 0]) - 16) / 219]
+    jitter = np.random.default_rng(seed).uniform(-noise, noise, (height, width)) if noise else 0
+    planes = [(np.clip(np.round(16 + 219 * yuv[..., 0] + jitter), 16, 235) - 16) / 219]
     for plane in (yuv[..., 1], yuv[..., 2]):
         padded = np.pad(128 + 224 * plane, ((down, (down + height) % 2), (across, (across + width) % 2)), mode="edge")
         left = padded[:, ::2]
@@ -33,3 +47,20 @@ def chrome_like(bgr: np.ndarray, down: int = 0, across: int = 0) -> np.ndarray:
 def halved(bgr: np.ndarray) -> np.ndarray:
     """A doubled picture as the core reads it: each 2 x 2 block averaged."""
     return cv2.resize(bgr, (bgr.shape[1] // 2, bgr.shape[0] // 2), interpolation=cv2.INTER_AREA)
+
+
+def moved(doubled: np.ndarray, down: int, across: int) -> np.ndarray:
+    """The picture with its content `down` rows and `across` columns further from the corner, and an edge up to 2 pixels wide around it."""
+    return np.pad(doubled, ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
+
+
+def through_browser(pixels: np.ndarray, down: int = 0, across: int = 0, seed: int = 0, noise: float = 2.0) -> np.ndarray:
+    """The game's pixels as Chrome sends a doubled interface that begins `down` rows and `across` columns from the corner of its
+    picture, halved again from there as the core does. With noise, as a margin."""
+    sent = chrome_like(moved(pixels.repeat(2, 0).repeat(2, 1), down, across), noise=noise, seed=seed)
+    return halved(sent[down:down + 2 * pixels.shape[0], across:across + 2 * pixels.shape[1]])
+
+
+def as_shown(pixels: np.ndarray, browser: bool | tuple[int, int], seed: int = 0) -> np.ndarray:
+    """The pixels themselves, or as a browser sends them, for the tests that run `each_way`."""
+    return through_browser(pixels, *browser, seed=seed) if browser else pixels

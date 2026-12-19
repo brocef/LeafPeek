@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import pytest
 
-from browser_like import browser_like
+from chrome_like import chrome_like
 from conftest import owner_data_folder
 from leafpeek import extend
 from leafpeek.frames import data
@@ -62,7 +62,7 @@ def shared_picture(text, colour, seed):
         pixels[y:y + AREA.height, x:x + AREA.width] = write(pixels[y:y + AREA.height, x:x + AREA.width], 0, text, colour, 0.95)
     finally:
         extend._FONT_SET.reset(token)
-    return browser_like(np.repeat(np.repeat(pixels, 2, 0), 2, 1), smooth=True, seed=seed)
+    return chrome_like(np.repeat(np.repeat(pixels, 2, 0), 2, 1), noise=1.0, seed=seed)
 
 
 def test_the_tool_reads_kept_pictures_and_writes_only_where_it_is_told(tmp_path):

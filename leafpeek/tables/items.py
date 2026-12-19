@@ -291,8 +291,9 @@ def has_picture(fingerprint: str) -> bool:
 
 
 # Naming an item in a browser's picture, whose colours are near the game's, never exact (docs/items.md). Measured on Chrome's
-# pictures of a doubled interface, halved: an item's own picture differs in at most 13 pixels by more than 32, any other in at least 21
-# more; in the simulation of them (tests/browser_like.py, recorded frames) a thin dagger's own differs in 21.
+# pictures of a doubled interface, halved, where each doubled pixel of the game fills one of the picture's 2 x 2 blocks of colour: an
+# item's own picture differs in at most 13 pixels by more than 32 (a thin dagger's in 20), any other in at least 21 more. In a share that
+# was a row off those blocks, an item's own differed in up to 39, and 4 of its 15 items got no name (2026-12-19; tests/test_chrome_like.py).
 FINGERPRINT = (slice(2, 18), slice(12, 30))  # the part of a slot that `leafpeek.builtin.slots.fingerprint` covers
 OFF, SAME, GAP = 32, 30, 15  # a pixel is off by more than OFF; named when the nearest has at most SAME off, and the next at least GAP more
 # The same under a cooldown's band, which halves every difference. With 30 pixels allowed, as without a band, an unknown Green Hawkeye was

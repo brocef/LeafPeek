@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import pytest
 
-from browser_like import browser_like
+from chrome_like import chrome_like
 from conftest import make_window
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.builtin.status_bar import EXTENSION, INK, Level, StatusBar, brightness, level_tiles, number_ink
@@ -163,11 +163,13 @@ def _doubled(text, font_set):
 
 
 # At width 1366 the area's columns 101 and 102 share one 2 x 2 block, so the frame's colour reaches column 101; one column in,
-# column 101 shares its block with 100 and 102 with 103. Smoothing spreads colour past its own block.
-BROWSER_PICTURES = {"normal": lambda text, font_set: browser_like(exp_on_the_bar(text, font_set)),
-                    "normal, one column in": lambda text, font_set: browser_like(exp_on_the_bar(text, font_set), across=1),
-                    "doubled": lambda text, font_set: browser_like(_doubled(text, font_set)),
-                    "doubled, smoothed": lambda text, font_set: browser_like(_doubled(text, font_set), smooth=True)}
+# column 101 shares its block with 100 and 102 with 103. Chrome blends colour between blocks, so it spreads past its own block too.
+BROWSER_PICTURES = {"normal": lambda text, font_set: chrome_like(exp_on_the_bar(text, font_set), noise=1.0),
+                    "normal, one column in": lambda text, font_set: chrome_like(exp_on_the_bar(text, font_set), across=1, noise=1.0),
+                    "doubled": lambda text, font_set: chrome_like(_doubled(text, font_set), noise=1.0),
+                    "doubled, a row off": lambda text, font_set: chrome_like(_doubled(text, font_set), down=1, noise=1.0),
+                    "doubled, a column off": lambda text, font_set: chrome_like(_doubled(text, font_set), across=1, noise=1.0),
+                    "doubled, both off": lambda text, font_set: chrome_like(_doubled(text, font_set), 1, 1, noise=1.0)}
 
 
 @pytest.mark.parametrize("kind", BROWSER_PICTURES)
@@ -329,7 +331,7 @@ def doubled_over_a_map(name, lower=0):
 @pytest.mark.parametrize("name", EXPECTED)
 def test_a_doubled_interface_is_read_from_a_browser_s_picture(name, lower):
     """A browser's pictures are near copies; one sent by Chrome during the owner's check was one row lower than the rest."""
-    pixels = browser_like(doubled_over_a_map(name, lower))
+    pixels = chrome_like(doubled_over_a_map(name, lower), noise=1.0)
     areas = {}
     readings = analyse(pixels, [EXTENSION], areas)
     assert {k: r.value for k, r in readings.items()} == EXPECTED[name]
@@ -339,7 +341,7 @@ def test_a_doubled_interface_is_read_from_a_browser_s_picture(name, lower):
 def test_the_areas_of_a_lower_doubled_picture_are_where_it_shows_them():
     exact, lower = {}, {}
     analyse(doubled_over_a_map("level-42"), [EXTENSION], exact)
-    analyse(browser_like(doubled_over_a_map("level-42", 1)), [EXTENSION], lower)
+    analyse(chrome_like(doubled_over_a_map("level-42", 1), noise=1.0), [EXTENSION], lower)
     assert (lower["level_badge"].x, lower["level_badge"].y) == (exact["level_badge"].x, exact["level_badge"].y + 1)
 
 
@@ -363,8 +365,8 @@ def test_a_doubled_browser_picture_one_column_to_the_right_is_read_where_it_show
     exact, moved = {}, {}
     analyse(doubled_over_a_map("level-42"), [EXTENSION], exact)
     pixels = doubled_over_a_map("level-42", lower)
-    pixels = browser_like(np.concatenate([pixels[:, :right], pixels[:, :pixels.shape[1] - right]], axis=1))
-    readings = analyse(pixels, [EXTENSION], moved)
+    pixels = chrome_like(np.concatenate([pixels[:, :right], pixels[:, :pixels.shape[1] - right]], axis=1), noise=1.0)
+    readings = analyse(pixels, [EXTENSION], moved, browser=True)  # as the engine tells it; without, the job is called covered
     assert {k: r.value for k, r in readings.items()} == EXPECTED["level-42"]
     assert (moved["level_badge"].x, moved["level_badge"].y) == (exact["level_badge"].x + right, exact["level_badge"].y + lower)
 
@@ -374,19 +376,19 @@ def test_a_doubled_browser_picture_with_black_bars_is_read(lower):
     """Full screen on a taller screen: the game with black bars above and below, so the picture's bottom rows tell nothing."""
     pixels = np.zeros((1600, 2560, 3), np.uint8)
     pixels[80:1520] = doubled_over_a_map("level-42", lower)
-    readings = analyse(browser_like(pixels), [EXTENSION])
+    readings = analyse(chrome_like(pixels, noise=1.0), [EXTENSION])
     assert {k: r.value for k, r in readings.items()} == EXPECTED["level-42"]
 
 
 def test_another_extension_s_panel_does_not_stop_a_doubled_browser_picture_being_read():
     extensions = [EXTENSION, Extension("test", panels=[Corner()], readers=[Brightness()])]
-    readings = analyse(browser_like(doubled_over_a_map("level-42", 1)), extensions)
+    readings = analyse(chrome_like(doubled_over_a_map("level-42", 1), noise=1.0), extensions)
     assert readings["level"].value == 42 and readings["test.limit"].value is not None
 
 
 def test_the_interface_is_given_as_the_readers_saw_it():
     """What learning cuts from a frame must be what the readers read, also when the blocks start a row lower."""
-    pixels = browser_like(doubled_over_a_map("level-42", 1))
+    pixels = chrome_like(doubled_over_a_map("level-42", 1), noise=1.0)
     areas = {}
     analyse(pixels, [EXTENSION], areas)
     badge = areas["level_badge"]
@@ -408,7 +410,7 @@ def test_a_normal_size_browser_picture_is_read_and_its_job_never_misread(name, d
     """A browser keeps brightness for every pixel but colour once per 2 x 2 block. At normal size nothing averages that away, so
     the numbers and the level are told from the bar by brightness. This noise is stronger than Chrome's, so the job may be reported
     covered; `test_browser_names.py` has pictures as Chrome sends them."""
-    pixels = browser_like(frame_with(name, 1280, 720).pixels, down=down, across=across, seed=seed)
+    pixels = chrome_like(frame_with(name, 1280, 720).pixels, down=down, across=across, noise=1.0, seed=seed)
     readings = analyse(pixels, [EXTENSION])
     numbers = ("level", "exp", "exp_percent", "exp_format", "hp", "hp_max", "mp", "mp_max")
     assert {k: readings[k].value for k in numbers} == {k: EXPECTED[name][k] for k in numbers}

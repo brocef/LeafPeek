@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import itertools
 
 import numpy as np
 import pytest
@@ -13,7 +14,7 @@ from leafpeek.builtin.gain_messages import CATEGORIES, EXTENSION, LINES, GainLin
 from leafpeek.engine.analysis import _halved, analyse
 from leafpeek.extend import PanelPlace
 from leafpeek.tables import items
-from browser_like import browser_like
+from chrome_like import LINED_UP, chrome_like, starts
 from test_status_bar import frame_with
 
 AREA = GainMessages.areas["lines"]
@@ -207,7 +208,7 @@ def test_an_item_line_is_read_only_with_8_empty_columns_before_it_in_the_area(fi
 
 
 # Browser pictures (the 2026-12-18 work item on gain messages from a browser's pictures). A made area is drawn at double size,
-# sent through `browser_like` with colour spread as Chrome spreads it, and halved as the engine halves a doubled interface.
+# sent through `chrome_like`, with some noise as a margin, and halved as the engine halves a doubled interface.
 
 @contextlib.contextmanager
 def from_a_browser():
@@ -218,18 +219,18 @@ def from_a_browser():
         extend._BROWSER.reset(token)
 
 
-def browser_area(picture):
+def browser_area(picture, start=LINED_UP):
     doubled = np.repeat(np.repeat(picture, 2, axis=0), 2, axis=1)
-    return _halved(browser_like(doubled, smooth=True), 0, 0)
+    return _halved(chrome_like(doubled, *start, noise=1.0), 0, 0)
 
 
-def read_browser(picture):
+def read_browser(picture, start=LINED_UP):
     with from_a_browser():
-        return GainLines().read(browser_area(picture))
+        return GainLines().read(browser_area(picture, start))
 
 
-def lines_browser(picture):
-    return read_browser(picture)["gain_lines"].value
+def lines_browser(picture, start=LINED_UP):
+    return read_browser(picture, start)["gain_lines"].value
 
 
 PHRASES = MESSAGES[:4]
@@ -244,24 +245,46 @@ def test_a_message_in_a_browser_s_picture_is_read(text, expected, behind, colour
     assert line and (line.kind, line.amount) == (expected.kind, expected.amount)
 
 
+# Where the picture is a row or a column off the colour blocks, part of the ink's colour falls in the ground's blocks, and fewer messages are
+# read. The numbers for those starts are a little under what was measured on 2026-12-19 (work item
+# 2026-12-19-the-tests-browser-pictures-take-a-block-s-colour-from-both-columns-but-chrome-takes-it-from-the-left-one).
+
+@pytest.mark.parametrize("start, least", [((1, 0), 57), ((0, 1), 50), ((1, 1), 49)], ids=["row-off", "column-off", "both-off"])
+def test_the_same_messages_off_the_colour_blocks_are_read_right_or_not_at_all(start, least):
+    """The 72 messages of the test above; 60, 53 and 52 were read. Most of the others are at strength 0.6."""
+    right = 0
+    for (text, expected), behind, colour, strength in itertools.product(PHRASES, ["dark", "grey", "noisy"], [YELLOW, WHITE], [1.0, 0.8, 0.6]):
+        line = lines_browser(write(background(behind), 0, text, colour, strength), start)[0]
+        assert line is None or (line.kind, line.amount) == (expected.kind, expected.amount), (text, behind, colour, strength)
+        right += line is not None
+    assert right >= least
+
+
+# Of 40 numbers on each ground; "bright" has no number. Measured on 2026-12-19: 16, 22, 22; 16, 20, 22; and 10, 19, 14.
+FADED = {(0, 0): {"dark": 20, "grey": 20, "noisy": 20}, (1, 0): {"dark": 14, "grey": 20, "noisy": 20},
+         (0, 1): {"dark": 14, "grey": 18, "noisy": 20}, (1, 1): {"dark": 8, "grey": 17, "noisy": 12}}
+
+
+@starts
 @pytest.mark.parametrize("behind", ["dark", "grey", "bright", "noisy"])
-def test_a_faded_number_in_a_browser_s_picture_is_never_read_wrongly(behind):
+def test_a_faded_number_in_a_browser_s_picture_is_never_read_wrongly(behind, start):
     right = 0
     for seed in range(40):
         amount = int(np.random.default_rng(seed).integers(1, 99_999))
         strength = 0.35 + seed % 7 * 0.1
-        line = lines_browser(write(background(behind, seed), 1, f"You received EXP (+{amount})", YELLOW, strength))[1]
+        line = lines_browser(write(background(behind, seed), 1, f"You received EXP (+{amount})", YELLOW, strength), start=start)[1]
         assert line is None or line.amount == amount
         right += line is not None
-    assert behind == "bright" or right >= 20  # on noisy ground 22 of the 40 are read (2026-12-18); the game's own capture reads 25 or more
+    assert right >= FADED[start].get(behind, 0)  # lined up, 22 of the 40 are read on noisy ground (2026-12-18); the game's own capture reads 25 or more
 
 
-def test_a_3_that_the_background_nearly_makes_an_8_is_not_guessed_in_a_browser_s_picture():
+@starts
+def test_a_3_that_the_background_nearly_makes_an_8_is_not_guessed_in_a_browser_s_picture(start):
     three, eight = (write(background("dark"), 0, f"You received EXP (+{n})") for n in (3, 8))
     places = np.argwhere((eight[..., 1] > 200) & (three[..., 1] < 200))
     for y, x in places[:-1]:
         three[y, x] = YELLOW
-    line = lines_browser(three)[0]
+    line = lines_browser(three, start=start)[0]
     assert line is None or line.amount == 3
 
 
@@ -272,12 +295,16 @@ def test_outside_a_browser_ink_is_still_the_exact_colour():
     assert (gain_messages._in_range(pixels, colour, 0.8) == exact).all()
 
 
-@pytest.mark.parametrize("behind", ["dark", "grey", "noisy"])
-@pytest.mark.parametrize("colour", [YELLOW, WHITE])
-def test_a_fresh_line_of_another_kind_in_a_browser_s_picture_is_told_as_unread(behind, colour):
-    picture = write(write(background(behind), 0, "You received EXP (+11)", colour, 0.97), 1, "Your pet earned a reward. (Etc)", colour, 0.97)
-    found = read_browser(picture)
-    assert found["gain_lines"].value[0].amount == 11 and found["gain_lines"].value[1] is None and found["gain_unread"].value == (1,)
+@starts
+def test_a_fresh_line_of_another_kind_in_a_browser_s_picture_is_told_as_unread(start):
+    told = []
+    for behind, colour in itertools.product(["dark", "grey", "noisy"], [YELLOW, WHITE]):
+        picture = write(write(background(behind), 0, "You received EXP (+11)", colour, 0.97), 1, "Your pet earned a reward. (Etc)", colour, 0.97)
+        found = read_browser(picture, start)
+        assert found["gain_lines"].value[0].amount == 11 and found["gain_lines"].value[1] is None
+        told.append(found["gain_unread"].value)
+    assert set(told) <= {(1,), ()}
+    assert told.count((1,)) >= (2 if start == (1, 1) else 6)  # both a row and a column off, 3 of the 6 are told (2026-12-19)
 
 
 SKY = (235, 240, 225)  # pale sky, as behind the names in the measured pictures: bright, with no shadow
@@ -291,43 +318,45 @@ def sky_behind(picture, slot, columns):
     return picture
 
 
+@starts
 @pytest.mark.parametrize("text, name, count, category", [
     ("Orange Potion x1 earned. (Use)", "Orange Potion", 1, "Use"),
     ("Horny Mushroo... x12 earned. (Etc)", "Horny Mushroo...", 12, "Etc"),
     ("Red Potion x100 earned. (Use)", "Red Potion", 100, "Use")])
 @pytest.mark.parametrize("sky", [False, True])
-def test_an_item_in_a_browser_s_picture_is_read_by_drawing_its_name(text, name, count, category, sky):
+def test_an_item_in_a_browser_s_picture_is_read_by_drawing_its_name(text, name, count, category, sky, start):
     picture = background("dark")
     if sky:
         picture = sky_behind(picture, 0, slice(0, AREA.width - font().advance(" x1 earned. (Etc)")))
-    line = lines_browser(write(picture, 0, text, WHITE, 0.95))[0]
+    line = lines_browser(write(picture, 0, text, WHITE, 0.95), start=start)[0]
     if sky and line is None and count == 12:  # over sky, 12 leads by fewer than LEAD pixels (code review of round 2): unread, never wrong
         return
     assert line and (line.kind, line.item, line.amount, line.category, line.drawn) == ("item", name, count, category, True)
 
 
-def test_an_item_s_count_hidden_by_something_bright_is_not_read():
+@starts
+def test_an_item_s_count_hidden_by_something_bright_is_not_read(start):
     picture = write(background("dark"), 0, "Orange Potion x12 earned. (Use)", WHITE, 0.95)
     end = AREA.width - font().advance(" earned. (Use)")
     picture[AREA.height - 13:AREA.height, end - font().advance(" x12"):end] = SKY
-    assert lines_browser(picture)[0] is None
+    assert lines_browser(picture, start=start)[0] is None
 
 
-def item_lines(texts, behind="dark", seed=1, browser=True):
+def item_lines(texts, behind="dark", seed=1, browser=True, start=LINED_UP):
     """Each text as an item line, six to a picture, read from a browser's picture (or, without `browser`, from the made picture
     itself as a browser's): the lines read, in the order of the texts."""
     found = []
-    for start in range(0, len(texts), LINES):
-        picture = background("dark" if behind == "sky" else behind, seed + start)
+    for first in range(0, len(texts), LINES):
+        picture = background("dark" if behind == "sky" else behind, seed + first)
         if behind == "sky":
             picture[:, :AREA.width - font().advance(" x1 earned. (Etc)") - 30] = SKY
-        for slot, text in enumerate(texts[start:start + LINES]):
+        for slot, text in enumerate(texts[first:first + LINES]):
             picture = write(picture, slot, text.replace("I", "l"), WHITE, 0.95)  # the letters draw a capital I as an l
         if browser:
-            found += lines_browser(picture)[:len(texts) - start]
+            found += lines_browser(picture, start)[:len(texts) - first]
         else:
             with from_a_browser():
-                found += GainLines().read(picture)["gain_lines"].value[:len(texts) - start]
+                found += GainLines().read(picture)["gain_lines"].value[:len(texts) - first]
     return found
 
 
@@ -340,51 +369,57 @@ def letters(font_set):
         extend._FONT_SET.reset(token)
 
 
+@starts
 @pytest.mark.parametrize("font_set", ["crossover", "windows"])
-def test_every_count_from_1_to_999_is_read_on_dark_ground(font_set):
+def test_every_count_from_1_to_999_is_read_on_dark_ground(font_set, start):
     """Code review of round 1, A and B: a drawn 3 also fits an 8, and a 0 a 3, so the count is the one that differs least."""
     with letters(font_set):
-        lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in range(1, 1000)])
+        lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in range(1, 1000)], start=start)
     assert [line and (line.item, line.amount) for line in lines] == [("Orange Potion", n) for n in range(1, 1000)]
 
 
+@starts
 @pytest.mark.parametrize("behind", ["dark", "grey"])
 @pytest.mark.parametrize("shown, other", [(32, 82), (380, 880)])
-def test_a_count_that_bright_ground_takes_most_of_the_way_to_another_is_not_read_as_it(behind, shown, other):
+def test_a_count_that_bright_ground_takes_most_of_the_way_to_another_is_not_read_as_it(behind, shown, other, start):
     """Code review of round 2: ground that brings 4 of the 5 pixels an 8 has and a 3 lacks, with their shadow, leaves the other count
     only 3 pixels ahead (LEAD)."""
     picture, theirs = (write(background(behind), 0, f"Orange Potion x{n} earned. (Use)", WHITE, 0.95) for n in (shown, other))
     places = np.argwhere((theirs[..., 1] > 200) & (picture[..., 1] < 200))
     for y, x in places[np.random.default_rng(0).permutation(len(places))[:4]]:
         picture[y, x], picture[y + 1, x + 1] = theirs[y, x], theirs[y + 1, x + 1]  # the pixel and its shadow
-    line = lines_browser(picture)[0]
+    line = lines_browser(picture, start=start)[0]
     assert line is None or line.amount == shown
 
 
+@starts
 @pytest.mark.parametrize("behind", ["grey", "noisy", "sky"])
-def test_counts_on_other_ground_are_read_and_never_wrongly(behind):
+def test_counts_on_other_ground_are_read_and_never_wrongly(behind, start):
     numbers = [*range(1, 1000, 7), 100, 103, 108, 130, 150, 199, 500]
-    lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in numbers], behind)
+    lines = item_lines([f"Orange Potion x{n} earned. (Use)" for n in numbers], behind, start=start)
     assert all(line is None or (line.item, line.amount) == ("Orange Potion", n) for n, line in zip(numbers, lines))
     assert sum(line is not None for line in lines) >= 0.9 * len(numbers)
 
 
-def test_a_count_over_999_is_not_read():
-    assert item_lines(["Orange Potion x1000 earned. (Use)", "Orange Potion x1234 earned. (Use)"]) == [None, None]
+@starts
+def test_a_count_over_999_is_not_read(start):
+    assert item_lines(["Orange Potion x1000 earned. (Use)", "Orange Potion x1234 earned. (Use)"], start=start) == [None, None]
 
 
+@starts
 @pytest.mark.parametrize("hidden", [1, 2, 3])
-def test_a_count_between_two_counts_is_not_read(hidden):
+def test_a_count_between_two_counts_is_not_read(hidden, start):
     """An 8 with some of the pixels that a 3 lacks lost in the dark: as near a 3 as an 8, it is not read as a 3."""
     eight, three = (write(background("dark"), 0, f"Orange Potion x{n} earned. (Use)", WHITE, 0.95) for n in (8, 3))
     for y, x in np.argwhere((eight[..., 1] > 200) & (three[..., 1] < 200))[:hidden]:
         eight[y, x] = 8
-    line = lines_browser(eight)[0]
+    line = lines_browser(eight, start=start)[0]
     assert line is None or line.amount == 8
 
 
-def test_a_name_the_table_lacks_is_not_read_in_a_browser_s_picture():
-    found = read_browser(write(background("dark"), 0, "Orange Pition x1 earned. (Use)", WHITE, 0.95))
+@starts
+def test_a_name_the_table_lacks_is_not_read_in_a_browser_s_picture(start):
+    found = read_browser(write(background("dark"), 0, "Orange Pition x1 earned. (Use)", WHITE, 0.95), start=start)
     assert found["gain_lines"].value[0] is None
 
 
@@ -403,10 +438,11 @@ def table(monkeypatch):
     gain_messages._names.cache_clear()
 
 
-def test_a_name_that_ends_another_is_read_as_the_one_shown(table):
+@starts
+def test_a_name_that_ends_another_is_read_as_the_one_shown(table, start):
     table(["Axe", "Blue Axe"])
-    assert lines_browser(write(background("dark"), 0, "Blue Axe x1 earned. (Equip)", WHITE, 0.95))[0].item == "Blue Axe"
-    assert lines_browser(write(background("dark"), 0, "Axe x1 earned. (Equip)", WHITE, 0.95))[0].item == "Axe"
+    assert lines_browser(write(background("dark"), 0, "Blue Axe x1 earned. (Equip)", WHITE, 0.95), start=start)[0].item == "Blue Axe"
+    assert lines_browser(write(background("dark"), 0, "Axe x1 earned. (Equip)", WHITE, 0.95), start=start)[0].item == "Axe"
 
 
 def blue_axe_with_its_beginning_under_sky():
@@ -420,39 +456,44 @@ def blue_axe_with_its_beginning_under_sky():
     return picture
 
 
-def test_a_longer_name_whose_beginning_is_hidden_does_not_give_the_shorter_one(table):
+@starts
+def test_a_longer_name_whose_beginning_is_hidden_does_not_give_the_shorter_one(table, start):
     """"Blue Axe" with "Blue" behind something bright must not be read as "Axe"."""
     table(["Axe", "Blue Axe"])
-    assert lines_browser(blue_axe_with_its_beginning_under_sky())[0] is None
+    assert lines_browser(blue_axe_with_its_beginning_under_sky(), start=start)[0] is None
 
 
-def test_without_the_longer_name_the_same_picture_reads_the_shorter_one(table):
+@starts
+def test_without_the_longer_name_the_same_picture_reads_the_shorter_one(table, start):
     """The picture above shows "Axe" plainly: it is the longer name that keeps it from being read."""
     table(["Axe"])
-    assert lines_browser(blue_axe_with_its_beginning_under_sky())[0].item == "Axe"
+    assert lines_browser(blue_axe_with_its_beginning_under_sky(), start=start)[0].item == "Axe"
 
 
 # Several forms that fit one line (the 2026-12-18 work item on a name whose own shortened form fits as well)
 
+@starts
 @pytest.mark.parametrize("name", ["Blue Seraphis", "Green Seraphis", "Red Seraphis", "White Seraphis", "Summer Capris"])
 @pytest.mark.parametrize("behind", ["dark", "grey"])
-def test_a_name_whose_own_shortened_form_fits_as_well_is_read_whole(name, behind):
+def test_a_name_whose_own_shortened_form_fits_as_well_is_read_whole(name, behind, start):
     """The dots of "Blue Seraph..." lie inside the "is" of "Blue Seraphis": both fit, and both can only be that item."""
-    line = item_lines([f"{name} x1 earned. (Equip)"], behind)[0]
+    line = item_lines([f"{name} x1 earned. (Equip)"], behind, start=start)[0]
     assert line and (line.item, line.amount, line.category, line.drawn) == (name, 1, "Equip", True)
 
 
+@starts
 @pytest.mark.parametrize("font_set", ["crossover", "windows"])
-def test_a_shortened_name_that_its_own_whole_name_fits_as_well_is_read_whole(font_set):
+def test_a_shortened_name_that_its_own_whole_name_fits_as_well_is_read_whole(font_set, start):
     with letters(font_set):
-        line = item_lines(["Battle Crossbo... x1 earned. (Equip)"])[0]
+        line = item_lines(["Battle Crossbo... x1 earned. (Equip)"], start=start)[0]
     assert line and line.item == "Battle Crossbow"
 
 
+@starts
 @pytest.mark.parametrize("name, other", [("Bloody Mantis", "Bloody Mantis Pants"), ("Umber Mantis", "Umber Mantis Pants"), ("Dark Seraphis", "Dark Seraphim")])
-def test_a_name_whose_shortened_form_could_be_another_item_is_not_read(name, other):
+def test_a_name_whose_shortened_form_could_be_another_item_is_not_read(name, other, start):
     assert {name, other} <= set(items.names("Equip"))
-    assert item_lines([f"{name} x1 earned. (Equip)"]) == [None]
+    assert item_lines([f"{name} x1 earned. (Equip)"], start=start) == [None]
 
 
 def seraphis_beside_sky():
@@ -461,42 +502,58 @@ def seraphis_beside_sky():
     return write(sky_behind(background("dark"), 0, slice(0, AREA.width - font().advance(" x1 earned. (Equip)"))), 0, text, WHITE, 0.95)
 
 
-def test_a_longer_name_hidden_before_any_form_that_fits_leaves_the_line_unread(table):
+@starts
+def test_a_longer_name_hidden_before_any_form_that_fits_leaves_the_line_unread(table, start):
     """No name ends with "Blue Seraphis", but "My Blue Seraph..." ends with its shortened form, and "My" could be hidden."""
     table(["Blue Seraphis", "My Blue Seraphim Hat"])
     assert "My Blue Seraph..." in {d.text for d in gain_messages._names("Equip").longer["Blue Seraph..."]}
     assert "Blue Seraphis" not in gain_messages._names("Equip").longer
-    assert lines_browser(seraphis_beside_sky())[0] is None
+    assert lines_browser(seraphis_beside_sky(), start=start)[0] is None
 
 
-def test_without_that_longer_name_the_same_picture_is_read(table):
+@starts
+def test_without_that_longer_name_the_same_picture_is_read(table, start):
     table(["Blue Seraphis"])
-    assert lines_browser(seraphis_beside_sky())[0].item == "Blue Seraphis"
+    assert lines_browser(seraphis_beside_sky(), start=start)[0].item == "Blue Seraphis"
 
 
-def test_letters_on_pale_sky_do_not_fit_a_name_with_more_ink_where_they_cast_no_shadow(table):
+@starts
+def test_letters_on_pale_sky_do_not_fit_a_name_with_more_ink_where_they_cast_no_shadow(table, start):
     """Pale sky is bright under any drawing: a B's ink over a P is bright there too, and only its missing shadow tells it is not."""
     table(["BBBBBB"])
     shown = "PPPPPP x1 earned. (Equip)"
     picture = sky_behind(background("dark"), 0, slice(0, AREA.width - font().advance(" x1 earned. (Equip)") + 3))
-    assert lines_browser(write(picture, 0, shown, WHITE, 0.95))[0] is None
+    assert lines_browser(write(picture, 0, shown, WHITE, 0.95), start=start)[0] is None
 
 
+@starts
 @pytest.mark.parametrize("behind", ["dark", "grey"])
-def test_a_name_with_less_ink_does_not_fit_letters_with_more(table, behind):
+def test_a_name_with_less_ink_does_not_fit_letters_with_more(table, behind, start):
     """A P's ink is all bright in a B, so only the B's other letter-like pixels (EXTRA) tell it is not a P."""
     table(["PPPPPP"])
-    assert lines_browser(write(background(behind), 0, "BBBBBB x1 earned. (Equip)", WHITE, 0.95))[0] is None
+    assert lines_browser(write(background(behind), 0, "BBBBBB x1 earned. (Equip)", WHITE, 0.95), start=start)[0] is None
+
+
+def yellow_over_sky(behind, amount, start=LINED_UP):
+    picture = background(behind)
+    picture[AREA.height - 14:AREA.height + 1] = SKY
+    return lines_browser(write(picture, 0, f"You received EXP (+{amount})", YELLOW, 0.95), start)[0]
 
 
 @pytest.mark.parametrize("behind", ["dark", "grey", "noisy"])
 @pytest.mark.parametrize("amount", [18, 33, 80])
 def test_a_yellow_amount_over_pale_sky_is_read(behind, amount):
     """Pale sky is as bright as yellow ink: its blue tells it from the ink."""
-    picture = background(behind)
-    picture[AREA.height - 14:AREA.height + 1] = SKY
-    line = lines_browser(write(picture, 0, f"You received EXP (+{amount})", YELLOW, 0.95))[0]
+    line = yellow_over_sky(behind, amount)
     assert line and (line.kind, line.amount) == ("exp", amount)
+
+
+@pytest.mark.parametrize("start, least", [((1, 0), 2), ((0, 1), 0), ((1, 1), 0)], ids=["row-off", "column-off", "both-off"])
+def test_a_yellow_amount_over_pale_sky_off_the_colour_blocks_is_read_right_or_not_at_all(start, least):
+    """There the sky's blue falls in the ink's blocks: 3 of these 9 were read a row off, and none a column off (2026-12-19)."""
+    found = [(amount, yellow_over_sky(behind, amount, start)) for behind in ("dark", "grey", "noisy") for amount in (18, 33, 80)]
+    assert all(line is None or (line.kind, line.amount) == ("exp", amount) for amount, line in found)
+    assert sum(line is not None for _, line in found) >= least
 
 
 PART = 600  # names to a test, so that the Equip names' tests can run side by side
@@ -527,14 +584,16 @@ def test_a_name_shortened_by_up_to_three_letters_is_never_read_as_another_item(c
     assert wrong == [] and sum(line is not None for line in lines) >= 0.75 * len(forms)
 
 
-def test_star_word_bubble_ring_raises_no_error():
+@starts
+def test_star_word_bubble_ring_raises_no_error(start):
     """Its longer names' beginnings would lie left of the line."""
-    item_lines(["Star Word Bubble Ring x1 earned. (Equip)"])
+    item_lines(["Star Word Bubble Ring x1 earned. (Equip)"], start=start)
 
 
-def test_two_names_that_are_drawn_alike_are_not_read(table):
+@starts
+def test_two_names_that_are_drawn_alike_are_not_read(table, start):
     table(["Vl Hat", "VI Hat"])  # the letters draw a capital I as an l
-    assert lines_browser(write(background("dark"), 0, "Vl Hat x1 earned. (Equip)", WHITE, 0.95))[0] is None
+    assert lines_browser(write(background("dark"), 0, "Vl Hat x1 earned. (Equip)", WHITE, 0.95), start=start)[0] is None
 
 
 def test_the_same_picture_given_again_through_the_engine_tells_each_message_once():

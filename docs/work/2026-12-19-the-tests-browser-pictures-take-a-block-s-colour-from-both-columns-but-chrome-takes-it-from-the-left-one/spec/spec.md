@@ -9,6 +9,13 @@ Measured on 2026-12-19 from commit 6e204bfb. The commits merged since then (b362
 - **Chrome helper:** `tests/chrome_like.py`. A block gets the colour of its left column, the two rows averaged.
 - **Lined up:** at double size, each game pixel fills exactly one colour block. "A row off" and "a column off" mean that it does not.
 
+## Decided by the orchestrator (2026-12-19)
+
+- This item is the one helper with real starts, in the tests only.
+- Names lost a row or a column off, and an 8 read as a 3, have items of their own: `2026-12-19-item-names-are-lost-when-a-browser-s-picture-starts-one-row-or-column-off-the-game-s-doubled-pixels` and
+  `2026-12-19-gain-messages-an-8-over-uneven-ground-is-read-as-a-3-in-a-browser-s-pictures`.
+- A wrong reading is marked as a strict expected failure. Where fewer are read, the number for that start is the measured one with a small margin.
+
 ## Capability changes
 
 None. Only tests and their helpers change, so `capabilities.yaml` is empty.
@@ -21,9 +28,7 @@ None. Only tests and their helpers change, so `capabilities.yaml` is empty.
    `tests/test_browser_recordings.py:58` does the same. All four starts give the same picture, pixel for pixel. So no test of the
    inventory, shops, cooldowns, hand or messages has a double-size picture that is not lined up. The status bar's tests do, since they move the pixels themselves.
 3. **Real Chrome sends such pictures.** 2 of 34 real pictures at double size are a row off. In the one with an open inventory, 4 of 15 item names are lost that the next picture gives.
-4. **The average helper hides a lost job.** At double size and a column off, the job "Bandit" is called covered with Chrome's colours, in 9 of 10 made pictures (5 recorded status bars,
-   with and without a row off). With the average helper it is read in all 10. No real picture a column off is known, so this is simulated only.
-5. **At normal size the average helper shows shops as readable** that are never found with Chrome's colours.
+4. **At normal size the average helper shows shops as readable** that are never found with Chrome's colours.
 
 **What this does not show:** wrong readings. In recorded material at double size there are none with Chrome's way, at any start. The limits hold in that sense. What they cost is readings.
 
@@ -40,7 +45,6 @@ Each of these needs an item of its own:
 
 - **Reading more names when the picture is a row or a column off.** Real Chrome loses names there. One way to try: compare a slot with the kept pictures as Chrome would send them at the
   start already found. Raising `items.SAME` alone is not advised before its wrong names are measured.
-- **The job called covered** when the picture is a column off.
 - **An 8 read as a 3** in messages over uneven ground (`leafpeek/builtin/gain_messages.py:191` decides it).
 - **The inventory and shops at normal size.** That work should measure with Chrome's colours. A shop fails at `ROUGH` (`leafpeek/engine/find.py:10`).
 - **Windows and other browsers.** No pictures of them were at hand.
@@ -79,7 +83,9 @@ The tests of section "Measurement 2" that test the readers (12 files) were run t
 
 3 tests were skipped in each run. **In none of the failures looked at is a value wrong:** what was asked for is not read.
 
-**With Chrome's colours alone:** `test_a_doubled_browser_picture_one_column_to_the_right_is_read_where_it_shows` (`tests/test_status_bar.py:362`), both cases. The job is not read and is called covered.
+**With Chrome's colours alone:** `test_a_doubled_browser_picture_one_column_to_the_right_is_read_where_it_shows` (`tests/test_status_bar.py:362`), both cases. The job is not read and is called
+covered. **This was the test's own mistake, found while building:** it did not tell the reader that the picture comes from a browser (`browser=True`), as the engine does. Told so, the reader gives the
+job in all 20 made pictures, at every start and with noise 0, 1 and 2. An earlier version of this spec called it a fault of LeafPeek.
 
 **With real starts too:**
 
@@ -101,8 +107,7 @@ tests to take a start.
 4. For the inventory, shops, cooldowns, the hand and messages, each test that checks that nothing is read wrongly from a browser's picture runs at all four starts. The hand's and messages'
    tests take no start today. None allows a wrong name, count, price or amount that it refuses today.
 5. Where a test asks for a share of readings, the number for each start is in the test, with the share measured.
-6. A reading that is lost at a start because of a defect outside this item, such as the job, has a test that says so and names that item.
-7. Nothing under `leafpeek/` changes except comments, and the full test suite passes.
+6. Nothing under `leafpeek/` changes except comments, and the full test suite passes.
 
 ## Risks
 
