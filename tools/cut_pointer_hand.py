@@ -17,7 +17,7 @@ How the hand is found (spec of work item 2026-12-13-the-test-picture-of-the-poin
    not doubled, for a game known to be set to UI Size Ideal, which never smooths.
 2. In each frame, every region of pixels that are not black, joined side by side (so closed all round by black, as the hand's
    outline closes it), of 60 to 700 pixels, at most 30 by 30, at least 2 pixels from the frame's edge, holding white and at
-   least 30 pixels of the hand's cream colours (`slots.HAND[:5]`). Its picture is the region and the black ring beside it.
+   least 30 pixels of the hand's cream colours (`slots.HAND_CREAMS`). Its picture is the region and the black ring beside it.
 3. The pictures are grouped by exact equality. A group is a form when it was seen at 3 or more places (a recording and a place
    in the frame), so that nothing under the pointer is part of it. Groups known not to be the hand (`NOT_THE_HAND`) are left
    out. A group whose inside lies, colours and all, within another form's at a shift of up to 3 pixels, with at least 10 fewer
@@ -79,7 +79,7 @@ NOT_THE_HAND = {
     "b15249785710b3d8": "an item's picture, a white top, cut by something beside it",
     "52d9f1b6bcaa97e3": "an item's picture, a white curled item",
 }
-CREAM = slots.HAND[:5]
+CREAM = slots.HAND_CREAMS
 
 
 def _key(pixels: np.ndarray) -> np.ndarray:
