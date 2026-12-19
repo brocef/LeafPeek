@@ -183,7 +183,7 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
                 (pixels, (down, across)), scale, known = doubled, 2, {}
     places = located(pixels, known)
     readings: dict[str, Reading] = {}
-    shared = extend._FRAME.set(extend.Frame(pixels))  # what readers work out from this picture, once (`leafpeek.extend._frame`)
+    shared = extend._FRAME.set(extend.Frame(pixels, start=(down, across) if scale == 2 else None))  # what readers work out from this picture, once (`leafpeek.extend._frame`)
     try:
         for extension in extensions:
             for reader in extension.readers:

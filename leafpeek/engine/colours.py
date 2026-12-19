@@ -61,6 +61,37 @@ def brightness(area: np.ndarray) -> np.ndarray:
     return 0.0722 * area[..., 0] + 0.7152 * area[..., 1] + 0.2126 * area[..., 2]
 
 
+# Brightness and the two values of colour that video has, from blue, green and red (BT.709), and back.
+_TO_VIDEO = np.array([[0.0722, 0.7152, 0.2126], [0.5, -0.3854, -0.1146], [-0.0458, -0.4542, 0.5]])
+_FROM_VIDEO = np.linalg.inv(_TO_VIDEO)
+_AROUND = 2  # pixels repeated around each picture in `as_sent`, so that none takes colour from the next one
+
+
+def as_sent(pictures: np.ndarray, down: int, across: int) -> np.ndarray:
+    """Pictures of one size (number, height, width, colour), in the game's exact colours, as Chrome on a Mac would send them in a doubled
+    interface that begins `down` rows and `across` columns (0 or 1) into its 2 x 2 blocks of colour, halved again as the engine does.
+
+    Chrome sends brightness for every pixel, in 219 steps, and one colour for each block: that of its left column, the two rows averaged.
+    Each pixel then gets a colour blended between the blocks around it. Measured on Chrome's own pictures, as is the tests' helper, which is
+    written apart from this one on purpose (tests/chrome_like.py; work item 2026-12-19-item-names-are-lost-when-a-browser-s-picture-starts-
+    one-row-or-column-off-the-game-s-doubled-pixels)."""
+    many, height, width = pictures.shape[:3]
+    if not many:
+        return pictures.copy()
+    tall, wide = height + 2 * _AROUND, width + 2 * _AROUND
+    page = np.pad(pictures, ((0, 0), (_AROUND, _AROUND), (_AROUND, _AROUND), (0, 0)), mode="edge").reshape(many * tall, wide, 3)  # one below the other
+    doubled = np.pad(page.repeat(2, 0).repeat(2, 1), ((down, 2 - down), (across, 2 - across), (0, 0)), mode="edge")
+    video = doubled.astype(float) / 255 @ _TO_VIDEO.T
+    video[..., 0] = np.round(219 * video[..., 0]) / 219
+    for n in (1, 2):
+        left = 224 * video[:, ::2, n]
+        blocks = np.round((left[::2] + left[1::2]) / 2)
+        video[..., n] = cv2.resize(blocks, video.shape[1::-1], interpolation=cv2.INTER_LINEAR) / 224
+    sent = np.clip(np.round(video @ _FROM_VIDEO.T * 255), 0, 255).astype(np.uint8)
+    halved = cv2.resize(sent[down:down + 2 * many * tall, across:across + 2 * wide], (wide, many * tall), interpolation=cv2.INTER_AREA)
+    return halved.reshape(many, tall, wide, 3)[:, _AROUND:_AROUND + height, _AROUND:_AROUND + width].copy()
+
+
 def near(area: np.ndarray, colours: Iterable[tuple[int, int, int]], limit: int) -> np.ndarray:
     """Where a pixel's largest channel difference from one of `colours` is at most `limit`."""
     palette = np.array(list(colours), np.int16)

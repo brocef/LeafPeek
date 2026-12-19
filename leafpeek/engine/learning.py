@@ -187,6 +187,7 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
                 masks.append(pointer.hand_over(window))
             return masks[0]
 
+        start = (area.down, area.across) if area.scale == 2 else None
         done = []
         for slot in value.slots:
             x, y = slot.place[:2]
@@ -194,7 +195,7 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
             if slot.empty or slot.name is not None and items.pictured(slots.fingerprint(picture)) == slot.name:  # exact, so in no doubt
                 done.append(slot)
                 continue
-            found, top = inventory.nearest(picture, learned)
+            found, top = inventory.nearest(picture, learned, start)
             fingerprint, kept = found or (None, None)
             if fingerprint is not None and items.shipped(fingerprint):
                 done.append(slot)  # as the reader has it, which left it unnamed when the mouse covers it

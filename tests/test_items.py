@@ -14,9 +14,11 @@ from test_inventory import write_count
 
 from leafpeek import cli, extend
 from leafpeek.builtin import pointer, slots
+from leafpeek.engine.colours import as_sent
 from leafpeek.engine.inputs import Observation
 from leafpeek.frames import debug
 from leafpeek.tables import items
+from leafpeek.tables import seen as seen_module
 from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 
@@ -209,6 +211,62 @@ def test_what_is_learned_later_is_read_and_an_unchanged_list_is_not_read_again(t
     assert list(held(learned).values()) == ["Odd Leaf", "Other Leaf"]
     monkeypatch.setattr(Path, "read_text", lambda *_, **__: pytest.fail("read again though nothing changed"))
     learned.refresh()
+
+
+def test_learned_pictures_as_sent_are_made_once_for_each_start_and_only_new_ones_when_more_are_learned(tmp_path, monkeypatch):
+    one, other, made = learned_art(1), learned_art(2), []
+    monkeypatch.setattr(seen_module, "as_sent", lambda pictures, *start: made.append((len(pictures), start)) or as_sent(pictures, *start))
+    learned, seen = LearnedPictures(tmp_path), taught(tmp_path, (one, "Odd Leaf"))
+    learned.refresh()
+    for _ in range(3):
+        learned.refresh()
+        assert (learned.sent((1, 0))[0] == as_sent(one[None], 1, 0)).all() and len(learned.sent((0, 1))[0]) == 1
+    assert made == [(1, (1, 0)), (1, (0, 1))]
+    seen.picture(slots.fingerprint(other), other, None)
+    seen.save()
+    learned.refresh()
+    pictures, dark = learned.sent((1, 0))
+    assert (pictures == as_sent(np.array([one, other]), 1, 0)).all() and (dark == slots.cooled(pictures)).all()
+    seen.picture(slots.fingerprint(other), None, "Other Leaf")  # a name alone needs no picture made
+    seen.save()
+    learned.refresh()
+    assert len(learned.sent((1, 0))[0]) == 2 and made == [(1, (1, 0)), (1, (0, 1)), (1, (1, 0))]
+
+
+@pytest.mark.parametrize("start", [None, (0, 0)], ids=["not known", "lined up"])
+@pytest.mark.parametrize("top", [None, 9], ids=["in plain view", "under a band"])
+def test_no_picture_as_sent_is_made_or_used_unless_the_start_is_off(tmp_path, monkeypatch, start, top):
+    """LeafPeek's own capture never gets this far: only a browser's pictures are compared with the nearest one."""
+    learned = LearnedPictures(tmp_path)
+    taught(tmp_path, (learned_art(1), "Odd Leaf"))
+    learned.refresh()
+    for module in (items, seen_module):
+        monkeypatch.setattr(module, "as_sent", lambda *_: pytest.fail("a picture was made as sent"))
+    items._kept_sent.cache_clear()
+    for pictures in (items._kept()[1][::10], learned.pictures):
+        for picture in pictures:
+            slot = picture.copy()
+            if top is not None:
+                slot[top:] = slots.cooled(slot[top:])
+            found = items.nearest(slot, learned, start) if top is None else items.nearest_cooled(slot, top, learned, start)
+            assert found is None or (found[1][:2] == picture[:2]).all()
+    assert items.nearest(learned_art(1), learned, start)[0] == slots.fingerprint(learned_art(1))
+
+
+@pytest.mark.parametrize("start", [None, (0, 0), (1, 0), (0, 1), (1, 1)])
+def test_the_limits_are_those_of_the_start(monkeypatch, start):
+    """An item's own picture with ever more pixels clearly different: named up to 30 lined up or where the start is not known, 26 where it is off."""
+    own = next(art for f, art in zip(*items._kept()) if items.pictured(f) == "Screw")
+    shown = own if start in (None, (0, 0)) else as_sent(own[None], *start)[0]
+    most = 0
+    for many in range(1, 60):
+        slot = shown.copy()
+        part = slot[items.FINGERPRINT].reshape(-1, 3)
+        part[:many] = np.where(part[:many] > 127, 0, 255)
+        slot[items.FINGERPRINT] = part.reshape(16, 18, 3)
+        found = items.nearest(slot, None, start)
+        most = many if found is not None and items.pictured(found[0]) == "Screw" else most
+    assert most == (30 if start in (None, (0, 0)) else 26)
 
 
 @pytest.mark.parametrize("damage", ['{"names": {"Half', "[" * 200_000 + "]" * 200_000, '{"names": {}, "pictures": {"../x": {}}}', "\udcff"],

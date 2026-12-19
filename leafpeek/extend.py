@@ -61,6 +61,7 @@ class Frame:
 
     pixels: np.ndarray
     notes: dict[object, Any] = field(default_factory=dict)
+    start: tuple[int, int] | None = None  # at double size, the row and column where the 2 x 2 blocks of the interface begin; None at normal size
 
     def place(self, area: np.ndarray) -> tuple[int, int] | None:
         """Where an area lies in the picture (its top and left) when it is a piece cut from it, as a reader is given its
