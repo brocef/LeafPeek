@@ -1,6 +1,6 @@
 # Spec: follow the stack of gain messages by how fast its lines fade
 
-**Advice: option F.** Three small changes in `_moved`. On the recordings no message is counted twice any more, and 3 are lost instead of 9.
+**Advice: option F.** Four small changes to how the stack is followed. On the recordings no message is counted twice any more, and 3 are lost instead of 9.
 
 **Decision (2026-12-19, by the orchestrator): option F, with the numbers as they are.** It was taken on the condition that on sequences not used before
 F is better than today and no recording gets clearly worse. F is better, but one blurred recording gets clearly worse (see "Sequences not used

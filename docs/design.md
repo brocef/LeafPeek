@@ -1456,6 +1456,21 @@ readings at every strength (work item 2026-12-19 on an item read only once).
 Three limits stay. Below strength 0.58 a shadow can be as bright as ink, so light behind a letter is found there only over clearly bright
 ground. A longer name that the tables lack cannot be looked for. A beginning under a window or the mouse pointer leaves no trace.
 
+**How far the stack moved is judged by how fast its lines fade** (`gains._moved`). The same message often comes several times in a row, so its text
+does not tell whether a line is new. All lines fade at one speed. It differs between recordings, from 0.1 to 1.2 of a line's strength a second,
+but hardly changes from one picture to the next. `Gains` keeps the speed it saw last and forgets it when a stint starts. Two rules rest on it:
+
+- **A line may look a little brighter than before** (0.06), as when something bright passes behind it, but only when it is too weak to be a
+  new one. Before, one such line made the whole stack look new, and its messages were counted again.
+- **Lines that hardly fade while play goes on are new ones** with the same text. This counts once against a number of new lines, not once for each
+  line, because all lines fade together: when the game stands still for a moment, they all stop and are still the same.
+
+On the 86 recordings this removed all 5 messages that were counted too often (189 EXP, 72 mesos, one item) and lowered the lost ones in the
+sharp recordings from 9 to 3; the status bar's EXP was the check. Allowing a brighter line everywhere was not taken: it loses up to five times as many
+equal messages. Waiting for a second picture was not taken either: it loses more than it saves. The numbers suit pictures in which new lines look strong
+(0.94 or more from LeafPeek's own capture, 0.88 as a browser sends them). They do worse in pictures blurred as those before 2026-12-03 were
+(section 5.1), where no line passes 0.581 (work item 2026-12-19 on messages counted again).
+
 To follow the stack, `Gains` must say whether a line is the one it saw before. Two item lines can be one message only when their count is
 the same and their names are alike (`gain_messages.alike`): equal, one a shortened form of the other, or, when the tables lack one of
 them, with letters that light could have changed. Two known names that differ are two items, even by one letter. Before, only the count
