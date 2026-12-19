@@ -383,6 +383,101 @@ def test_a_box_whose_margins_do_not_show_how_low_it_goes_is_at_the_edge(way):
     assert found["name"] and found["at_edge"]
 
 
+# --- long names before something white ------------------------------------------------------------------------------------------------
+
+SCROLLS = ("Overall Armor LUK Scroll: Intermediate", "Gloves Crit. Rate Scroll: Intermediate")  # with the Windows letters the first ends right against the border
+PAST = {"windows": ("Shoes Evasion Scroll: Intermediate", "Gloves Crit. Rate Scroll: Greater"), "crossover": ("Earring Evasion Scroll: Intermediate", "Shoes Speed Scroll: Intermediate")}
+
+
+def long_name(shown, width, behind=255, at=AT, pixels=None, colour=d.WHITE):
+    """A box of this width with this name, before an even ground, with the border as the game draws it: the box's colour, one pixel of what is
+    behind, and the box's colour again."""
+    pixels = np.full((200, 620, 3), behind, np.uint8) if pixels is None else pixels
+    x, y = at
+    box = pixels[y - 9:y + 110, x - 6:x + width]
+    ground = box.copy()
+    box[:] = np.clip(0.3 * ground + TINT, 0, 255)
+    for line in (np.s_[1], np.s_[-2], np.s_[:, 1], np.s_[:, -2]):
+        box[line] = ground[line]
+    box[[0, -1]], box[:, [0, -1]] = box[2, 2], box[2, 2]
+    pixels[y + d.DOT_AT[1]:y + d.DOT_AT[1] + 5, x + d.DOT_AT[0]:x + d.DOT_AT[0] + 5][d.DOT_SHAPE] = d.DOT
+    ink = d._bold(14).draw(shown, width - 2 - d.NAME, start=2)
+    pixels[y:y + d.NAME_HEIGHT, x + d.NAME:x + width - 2][ink] = colour
+    return pixels
+
+
+def names(readings):
+    return [(n.name, n.improved, n.gender) for n in readings["equipment_numbers"].value or ()]
+
+
+@each
+def test_a_long_name_before_a_white_window_is_read(way):
+    """The border's see-through column is white there, like the letters, and stands close behind the name."""
+    for shown, width, *true in (*((name, 282, name, 0, None) for name in SCROLLS), ("Pink Celebration Hanbok Dress", 230, "Pink Celebration Hanbok Dress", 0, None),
+                                ("Dark Master Sergeant Kilt (M)", 230, "Dark Master Sergeant Kilt", 0, "M")):
+        pixels = long_name(shown, width)
+        assert names(own(pixels) if way is None else shared(pixels, *way)) == [tuple(true)], shown
+
+
+def test_a_long_name_before_a_white_window_is_read_with_the_mac_s_letters():
+    """There any text is taken for a name, so nothing but the letters may be in the line."""
+    with extend._reading_as(False, "crossover"):
+        for shown, width in ((SCROLLS[0], 282), ("Earmuffs and Pom Pom Beanie", 230), ("Return Scroll to Forgotten Hollow", 282)):
+            assert names(own(long_name(shown, width), "crossover")) == [(shown, 0, None)]
+
+
+def test_a_letter_where_the_narrower_box_would_end_does_not_end_the_name():
+    """In the wider box, names go on past the place of the narrower one's border. This one has a letter there and an empty column after it."""
+    for letters in ("windows", "crossover"):
+        with extend._reading_as(False, letters):
+            for behind in (255, 40):
+                for shown in PAST[letters]:
+                    pixels = long_name(shown, 282, behind)
+                    ink = d._is(pixels[AT[1]:AT[1] + d.NAME_HEIGHT, AT[0]:], d.WHITE)
+                    assert ink[:, 228].any() and not ink[:, 229].any()
+                    assert names(own(pixels, letters)) == [(shown, 0, None)]
+
+
+def test_something_white_and_wide_over_a_long_name_does_not_end_it():
+    """Only a single column is the border. What is left of the name before a wider cover is a shorter text, and the Mac's letters would give it."""
+    with extend._reading_as(False, "crossover"):
+        pixels = long_name(SCROLLS[0], 282, 40)
+        pixels[AT[1] - 4:AT[1] + 20, AT[0] + 226:AT[0] + 260] = 0
+        pixels[AT[1] - 3:AT[1] + 19, AT[0] + 228:AT[0] + 259] = 255
+        assert names(own(pixels, "crossover")) == [(None, None, None)]
+
+
+@pytest.mark.parametrize("form", sorted(fakes.HAND_FORMS))
+def test_a_hand_over_the_end_of_a_long_name_never_shortens_it(form):
+    """The whole name or nothing, before a white window and without one: never another tier of the scroll, and never a piece without its gender."""
+    read, ways_ = {True: 0, False: 0}, iter(WAYS * 20)
+    for shown, width, *true in ((SCROLLS[0], 282, SCROLLS[0], 0, None), ("Dark Master Sergeant Kilt (M)", 230, "Dark Master Sergeant Kilt", 0, "M")):
+        for behind in (255, 40):
+            pixels = long_name(shown, width, behind)
+            for left, top in ((-40, -8), (-20, 2), (-6, -14), (-3, -2), (4, -24)):
+                covered = fakes.pasted(pixels, *fakes.hand(form), AT[1] + top, AT[0] + width + left)
+                for seen in (own(covered), shared(covered, *next(ways_))):
+                    (found,) = names(seen)
+                    assert found in (tuple(true), (None, None, None)), (shown, behind, left, top)
+                    read[found[0] is not None] += 1
+    assert read[True] and read[False]
+
+
+@each
+def test_two_boxes_side_by_side_before_white_keep_their_names(way):
+    """The second box's border and name begin a few columns after the first one's."""
+    first = "Pink Celebration Hanbok Dress"
+    pixels = long_name("Dark Master Sergeant Kilt (M)", 230, at=(AT[0] + d.BESIDE, AT[1]), pixels=long_name(first, 230))
+    assert names(own(pixels) if way is None else shared(pixels, *way)) == [(first, 0, None), ("Dark Master Sergeant Kilt", 0, "M")]
+
+
+def test_the_line_kept_for_learning_letters_has_no_border_in_it():
+    for shown, width in ((SCROLLS[0], 282), ("Pink Celebration Hanbok Dress", 230)):
+        line = d._first_line(long_name(shown, width)[AT[1]:, AT[0]:], d.WHITE, d.NAME_HEIGHT)
+        drawn = d._bold(14).draw(shown, 271, start=2)
+        assert np.array_equal(line, drawn[:, :int(np.flatnonzero(drawn.any(0))[-1]) + 1])
+
+
 # --- the limits, each a step inside and a step outside -------------------------------------------------------------------------------
 
 # The pixels below were found by looking for a colour whose distance from the ink is the one named, in brightness by Windows' weights.
