@@ -1,0 +1,33 @@
+# Market Analyzer: record the price of a piece of equipment only after its stats and upgrade slots were read under the mouse
+
+Requested by the project owner on 2026-12-19, through the session on the Windows computer, in two messages:
+
+> All equipment items should require a hover to see if the stats are not the clean, average stats and also scroll slots
+
+> before a price is recorded. This applies to both your own items in your shop and shops of other players.
+
+## What and why
+
+A shop row shows only an item's name. A scrolled piece of equipment and a clean one look the same there, so their prices are mixed today: the Market Analyzer records every row it can read. From now on the price
+of a piece of equipment is recorded only after the player held the mouse on that listing and LeafPeek read its stats and its remaining upgrade slots. It holds for the player's own shop and for other players'
+shops. Items that are not equipment are not affected.
+
+## Not decided by the owner
+
+1. Equipment prices recorded before this without a hover: kept as they are, marked as not checked, or left out of the prices.
+2. Whether a row that was not hovered is still kept without a price, so that sales can be followed, and what is shown beside it.
+
+## For the spec
+
+3. **A description that cannot be read in full.** By the owner's words no price is recorded then. On Windows only 3 of the 19 descriptions seen had stats that read in full, and from a browser descriptions are
+   untested (`docs/compatibility.md`). Until that is better, nearly no equipment price would be recorded there. Measure it first, and say in what order the two are to be released.
+4. **Which row a hover belongs to** when two rows have the same name and price. `verdict.pair` ties a description to the row under the mouse today.
+5. **What is kept:** the stats and slots with the price, so that clean and scrolled pieces can be told apart later. Nothing already recorded may be lost.
+6. **What the player sees:** that a piece was not checked yet and that holding the mouse on it checks it; and that it was tried and could not be read.
+
+## References
+
+- 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-…: its part for equipment builds on this.
+- 2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a (at qa): reads the description over a row and ties it to the row.
+- 2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures: why few descriptions read in full on Windows.
+- 2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size: the rows from a browser.

@@ -49,3 +49,6 @@ read" there today. Say what the player sees then.
 
 **Pictures of the owner's own shop** exist now, taken on 2026-12-19 from 12:39:31 to 12:45:53 (Windows clock), more than 107 pairs of a browser's picture and LeafPeek's own capture, in the Windows computer's
 data folder. In all of them the seller's name is read and equals the character's name. They include the shop being filled, row by row, from 12:41:19 to 12:44:10.
+
+**Settled by the owner later the same day; this replaces the assumption and the "Not settled" part above:** the rule is about recording, and it holds in every shop, the player's own and other players'. It has an
+item of its own: 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read. The last own price of a piece of equipment builds on that one. Items that are not equipment do not wait for it.
