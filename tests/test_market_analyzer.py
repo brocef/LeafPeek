@@ -927,7 +927,9 @@ def test_a_shop_s_first_picture_whose_time_comes_a_message_later_is_one_picture(
     host.send({**ahead, "new_picture_time": ahead["picture_time"]})
     for _ in range(2):
         host.picture([row("Opal", 1449, 15)])
-    assert host.game.analyzer.visits.open.rows == Counter({_row("Opal", 1449, 15): 1})
+    host.send(host.message(None), GONE + 0.1)
+    host.send(host.message(None))
+    assert _visits(host.game.store) == 1  # the misreading, confirmed, would have been a visit of its own
 
 
 def test_values_sent_ahead_of_their_picture_s_time_are_one_picture(monkeypatch):
