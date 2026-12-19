@@ -1,5 +1,5 @@
 tcw-version: 4.3.0
 title: Notice a quick change to another character when the name cannot be read
-stage: implement
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-2-state-events-helpers-embedding-and-the-exp-example
