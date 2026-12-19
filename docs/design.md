@@ -1968,6 +1968,16 @@ STAT+N ...` gives the same verdict by hand; it reads the Market Analyzer's datab
 (a read-only connection to a database in WAL mode makes files), and changes nothing in its folder. Work item
 2026-12-14-market-analyzer-prices-a-scrolled-item-against-the-cost-of-scrolling-a-clean-one-in-the-overlay-and-as-a.
 
+**The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
+with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all
+are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
+at once are both given, the lowest and the highest; a price changed below the list's first six rows looks the same until the shop is
+recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
+players' rows after the percent, which never gives way to it, in the look's colour for the player's own, with its age; the setting
+`show_own_prices` turns it off. What may be equipment by the item table gets none, since a shop row does not show stats, and on the game
+neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
+2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
 **The Development plugin** (decided 2026-12-10) is for LeafPeek's developers, not players. `leafpeek run` finds it only when started
 with `LEAFPEEK_DEVELOPMENT=1` (read once, at start; another value is warned about in the core's log) and only in a copy of the
 repository, whose `tasks/` folder beside the package it needs; it lives in `leafpeek/devtools/development/`, outside
