@@ -195,7 +195,7 @@ more). **1× interface**: the interface at its normal size.
 |---|---|---|---|---|
 | Status bar | Supported | Supported | At 1×, name and job are reported covered. | [status bar][cap-bar], [name and job][b-namejob] |
 | Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [normal size][b-normal-shops] |
-| NPC shops | Not supported | Supported | | [shops][cap-shops], [normal size][b-normal-shops] |
+| NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
 | Equipment stats in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |

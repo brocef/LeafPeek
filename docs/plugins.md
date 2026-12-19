@@ -151,6 +151,10 @@ plugin.run()
   the pointer's hand is over it, `False` when it is in plain view but LeafPeek could not name its item, and `None` when neither is
   certain (under a description's box, for example). For every other slot it is `None`. `False` does not mean that LeafPeek does not know the
   item: in a browser's pictures, a known item can also stay unnamed under a cooldown's dark band, or when it looks too much like another item.
+- In `state.values["shop"].value` and `state.values["player_shop"].value`, a row that could not be read is `None`, and `covered` says why. It has
+  one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
+  (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
+  could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went; `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## UI parts

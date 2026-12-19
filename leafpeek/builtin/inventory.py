@@ -28,12 +28,6 @@ FLASHING = ((154, 132, 238), (179, 163, 242), (221, 214, 249))
 TOTAL = (60, 265, 98, 10)  # x, y, width, height of the mesos
 NEAR_TITLE = 400  # the title's mean squared difference per value in a browser's pictures: 0 where it is (black and white come through
 # exactly in Chrome's), 8,959 at least anywhere else
-# When a slot without a name is in plain view (`unnamed`). In a browser's pictures colours are near: in the owner's of 2026-12-18 the
-# frame of a slot in plain view is at most 2 from its colour, while white, which other windows have, is 8 to 10 from it.
-NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW = 5, 40, 8
-FRAME_SHOWN = 0.5  # the smallest share of each visible side of the frame in its own colour: a dark or grey box passes for an outline or a shadow
-BACKGROUND_SHOWN = 40  # the fewest pixels of an empty slot's colour around the item: a box of the frame's own colour has none. Of the
-# 221 pictures known on 2026-12-18, 5 have fewer, whose items fill their slot; such an item is only not said to be in plain view.
 NEAR = 12  # in a browser's pictures, colours within this of the game's are taken as the game's (`leafpeek.engine.colours`)
 
 
@@ -105,26 +99,11 @@ def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None) 
 
 def unnamed(window: np.ndarray, x: int, y: int, over: np.ndarray | None) -> Slot:
     """The slot at (x, y) of the window, which has an item and no name: whether it is covered. `over`: where the pointer's hand is over
-    the window (`pointer.hand_over`), or None. It is in plain view only when the hand is not there by its colours either, every pixel
-    of its one-pixel frame inside the window is the frame's colour, black or a shadow (an item's outline and shadow reach over it), at
-    least FRAME_SHOWN of each side is the frame's own colour, and the empty slot's colour shows around the item."""
+    the window (`pointer.hand_over`), or None. Whether it is in plain view: `slots.in_plain_view`."""
     end, place = slots.SIZE, (x, y, slots.SIZE, slots.SIZE)
     if over is not None and over[y:y + end, x:x + end].any():
         return Slot(place=place, covered=True)
-    picture, (height, width) = window[y:y + end, x:x + end], window.shape[:2]
-    near, black, shadow = (NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW) if from_browser() else (0, 0, 1.5)
-    around = slots.NEAR_EMPTY if from_browser() else 0
-    if slots.hand_hides(picture) or int((np.abs(picture.astype(np.int16) - slots.EMPTY).max(axis=-1) <= around).sum()) < BACKGROUND_SHOWN:
-        return Slot(place=place)
-    for row, column, inside in ((y - 1, np.s_[x:x + end], y > 0), (y + end, np.s_[x:x + end], y + end < height),
-                                (np.s_[y:y + end], x - 1, x > 0), (np.s_[y:y + end], x + end, x + end < width)):
-        if not inside:
-            continue
-        side = window[row, column]
-        own = (np.abs(side.astype(np.int16) - slots.FRAME) <= near).all(axis=-1)
-        if own.mean() < FRAME_SHOWN or not (own | (side <= black).all(axis=-1) | slots.shadow(side, slots.FRAME, shadow)).all():
-            return Slot(place=place)
-    return Slot(place=place, covered=False)
+    return Slot(place=place, covered=False if slots.in_plain_view(window, x, y, slots.FRAME) else None)
 
 
 def _tab(window: np.ndarray) -> str | None:
