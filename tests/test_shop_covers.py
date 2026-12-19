@@ -15,7 +15,7 @@ from leafpeek import extend
 from leafpeek.builtin import player_shop, slots
 from leafpeek.engine import glyphs
 from fakes import HAND_FORMS, hand, pasted
-from test_inventory import write_count
+from test_inventory import through_browser, write_count
 
 COVERS = Path(__file__).parent / "fixtures" / "windows" / "shop-covers"
 LESSER = "row-0-lesser-scroll-count-1-icon-in-hand-colours.png"
@@ -58,12 +58,19 @@ def hand_fragment():
 # Step 1: the hand beside a count needs some of its body colours (spec Design 2)
 
 def test_the_scroll_s_count_is_read():
-    """Criterion 5: the Lesser scroll's picture has 23 pixels of the hand's two shared colours beside its count, and none of
-    the other four."""
+    """Criterion 5: the Lesser scroll's picture has 23 pixels of the last two of `slots.HAND`'s colours beside its count
+    ((204, 204, 187), the second of them, is in no form of the hand), and none of the other four."""
     assert reading("windows", slots.count, slot_of(LESSER)) == 1
 
 
-# Where 20 or more of a form's pixels fall in a digit's place, with the fewest of the hand's other four colours there.
+def test_the_scroll_s_count_is_read_in_a_browser_s_copy():
+    """The same row as a browser sends it, where the hand's colours are only near."""
+    with extend._reading_as(True, "windows"):
+        row = through_browser(crop(LESSER))
+        assert slots.count(row[3:3 + slots.SIZE, 0:slots.SIZE]) == 1
+
+
+# Where 20 or more of a form's pixels fall in a digit's place, with the fewest of `slots.HAND[:4]` among them.
 HIDING = {"open": (439, 7), "pointing": (406, 4), "pointing-thumb": (403, 4), "closed": (363, 4), "closed-thumb-out": (388, 4),
           "leaning": (394, 4), "leaning-far": (378, 4), "pointing-thumb-mouse": (356, 14), "leaning-mouse-red": (347, 14)}
 
@@ -71,7 +78,7 @@ HIDING = {"open": (439, 7), "pointing": (406, 4), "pointing-thumb": (403, 4), "c
 @pytest.mark.parametrize("form", sorted(HAND_FORMS))
 def test_the_hand_hides_a_digit_s_place_wherever_it_could(form):
     """Criterion 3: each form of the hand at every place where 20 or more of its pixels fall in a digit's place; `HAND_BODY` (4)
-    of them are always of the other four colours."""
+    of them are always of `slots.HAND[:4]`."""
     colours, shown = hand(form)
     place = np.empty((*PLACE, 3), np.uint8)
     place[:] = slots.EMPTY
@@ -94,7 +101,7 @@ MARGIN = 8  # the row's background round the slot
 @pytest.mark.parametrize("text", ["11", "15"])
 @pytest.mark.parametrize("cover", [*sorted(HAND_FORMS), "row-2's piece"])
 def test_a_count_beside_a_scroll_is_never_read_short_under_the_hand(picture, text, cover):
-    """Criterion 3: a hand over a count beside a picture that has two of the hand's colours. Each form of the hand is placed
+    """Criterion 3: a hand over a count beside a picture that has two of `slots.HAND`'s colours. Each form of the hand is placed
     1 pixel apart wherever it overlaps the slot, its shape over the slot given as the reader gives it; the real hand's piece
     in row-2's crop, which is no whole form, wherever it overlaps the digits' rows, for the colour checks alone. Each reading
     is None or the true count."""

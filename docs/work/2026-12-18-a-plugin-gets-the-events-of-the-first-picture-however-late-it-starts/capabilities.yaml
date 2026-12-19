@@ -1,0 +1,9 @@
+# The record gains what a plugin can rely on when it starts; nothing it says now becomes untrue.
+new: []
+changed:
+  - leafpeek.capabilities/apps/connect
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

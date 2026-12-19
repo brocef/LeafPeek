@@ -15,7 +15,7 @@ import pytest
 
 import leafpeek
 from leafpeek.engine.state import Event
-from leafpeek.engine.subscriptions import Subscriptions
+from leafpeek.engine.subscriptions import MOST, Subscriptions
 from leafpeek.host import plugins as host
 from leafpeek.overlay import Text
 from leafpeek.plugin import same_name, set_aside
@@ -31,12 +31,20 @@ STATE = {"time": 1.0, "values": {"level": {"value": 41, "read_at": 1.0, "visible
 def start(tmp_path):
     started = []
 
-    def start(*names, sizes=None, collector=None, collects=()):
-        """`collects` names the plugins given leave to collect, as the host gives it to those in the development folder."""
+    def start(*names, sizes=None, collector=None, collects=(), changed=None, made=None):
+        """`collects` names the plugins given leave to collect, as the host gives it to those in the development folder. `changed` are
+        fields of every manifest to change. Each subscription a plugin makes is added to the list `made`."""
         events = Subscriptions()
-        manifests = [host.Manifest.read(FOLDER / n) for n in names]
+        manifests = [replace(host.Manifest.read(FOLDER / n), **(changed or {})) for n in names]
         manifests = [replace(m, collects=True) if m.name in collects else m for m in manifests]
-        plugins = host.Plugins(manifests, tmp_path, events.subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes, collector=collector)
+
+        def subscribe(kinds):
+            subscription = events.subscribe(kinds)
+            if made is not None:
+                made.append(subscription)
+            return subscription
+
+        plugins = host.Plugins(manifests, tmp_path, subscribe, logs=tmp_path / "logs" / "plugins", sizes=sizes, collector=collector)
         started.append(plugins)
         return plugins, events
 
@@ -572,6 +580,83 @@ def test_a_plugin_is_told_the_stint_of_each_event(start):
     until(plugins, lambda: plugins.all[0].drawing.shapes == (label(1, 2, "none"),))  # started, and so subscribed
     events.publish([Event("level_up", 3, 1.0, 1, {"old": 41, "new": 42, "across_gap": False})])
     until(plugins, lambda: plugins.all[0].drawing.shapes == (label(1, 2, "3"),))
+
+
+def level_up(stint, sequence=1):
+    return Event("level_up", stint, 1.0, sequence, {"old": 41, "new": 42, "across_gap": False})
+
+
+def test_a_plugin_on_at_the_start_gets_the_events_from_before_its_program_ran(start):
+    """First events, criterion 1: the event comes before its first drawing, so no drawing is without it."""
+    plugins, events = start("stints")
+    events.publish([level_up(3)])
+    until(plugins, lambda: plugins.all[0].drawing.shapes)
+    assert plugins.all[0].drawing.shapes == (label(1, 2, "3"),)
+
+
+def test_a_plugin_turned_on_later_gets_the_events_from_its_start_on(start):
+    """First events, criterion 3."""
+    made = []
+    plugins, events = start("stints", changed={"on": False}, made=made)
+    stints = plugins.all[0]
+    plugins.step(time.monotonic(), STATE)
+    assert made == []
+    events.publish([level_up(3)])
+    stints.turn(True)
+    until(plugins, lambda: stints.drawing.shapes)
+    assert stints.drawing.shapes == (label(1, 2, "none"),)
+    events.publish([level_up(4, 2)])
+    until(plugins, lambda: stints.drawing.shapes == (label(1, 2, "4"),))
+
+
+@pytest.mark.parametrize("ran", [False, True], ids=["before its first step", "while it runs"])
+def test_a_plugin_turned_off_and_on_gets_no_event_from_before(start, ran):
+    """First events, criterion 4."""
+    plugins, events = start("good")
+    good = plugins.all[0]
+    events.publish([exp(5)])
+    if ran:
+        until(plugins, lambda: row(good) == ["seen 5", "Clear"])
+    good.turn(False)
+    events.publish([exp(7, 2)])
+    good.turn(True)
+    until(plugins, lambda: row(good))
+    assert row(good) == ["seen 0", "Clear"]
+    events.publish([exp(9, 3)])
+    until(plugins, lambda: row(good) == ["seen 9", "Clear"])
+
+
+def test_a_start_that_fails_leaves_no_subscription_behind(start):
+    """First events, criterion 5."""
+    made = []
+    plugins, events = start("stints", changed={"command": ("a\0b",)}, made=made)
+    now = time.monotonic()
+    plugins.step(now, STATE)
+    assert "could not start" in plugins.all[0].problem
+    events.publish([level_up(3)])
+    assert len(made) == 1 and made[0].poll() == []
+    plugins.step(now + 1.5, STATE)  # past the wait of 1 second after the first crash
+    events.publish([level_up(4, 2)])
+    assert len(made) == 2 and made[1].poll() == []
+
+
+def test_too_many_events_before_the_first_step_count_as_a_crash_and_it_starts_again(start):
+    """First events, criterion 6: publishing waits for nothing, and what waits is bounded."""
+    plugins, events = start("stints")
+    events.publish([level_up(3, n) for n in range(MOST + 1)])
+    stints = plugins.all[0]
+    plugins.step(time.monotonic() - 5.0, STATE)  # so that the steps below are past its wait
+    assert "is too slow for its events" in stints.problem
+    until(plugins, lambda: stints.drawing.shapes)
+    assert stints.drawing.shapes == (label(1, 2, "none"),)
+
+
+def test_closing_before_the_first_step_ends_the_subscriptions(start):
+    made = []
+    plugins, events = start("stints", "good", made=made)
+    plugins.close()
+    events.publish([level_up(3), exp(5, 2)])
+    assert len(made) == 2 and [s.poll() for s in made] == [[], []]
 
 
 def test_a_plugin_asking_for_an_old_event_name_is_told_the_new_one(tmp_path, caplog):

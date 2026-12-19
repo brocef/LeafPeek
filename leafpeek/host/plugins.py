@@ -533,7 +533,11 @@ class _Process:
 
 class Running:
     """A plugin that can be turned on and off, and is started again after a crash. Only the player turns it on or off for good
-    (the host writes `started`); a crash, or turning it off after too many, writes nothing."""
+    (the host writes `started`); a crash, or turning it off after too many, writes nothing.
+
+    Its subscription to events is made here when it is on, so before the engine can read a picture: the first picture's events wait
+    for its program, however late that starts. Every later start subscribes just before its program is started. The subscription ends
+    when the plugin is turned off, at every crash, also when no program ever ran, and when LeafPeek stops (design section 7.6)."""
 
     def __init__(self, manifest: Manifest, data_folder: Path, subscribe: Callable[[Iterable[str]], Subscription],
                  settings: Callable[[], Mapping[str, Any]] = dict, log_file: logs.LogFile | None = None, collector: Any = None) -> None:
@@ -547,10 +551,10 @@ class Running:
         self._said: threading.Thread | None = None  # the last thread that writes LeafPeek's lines into its log; the next waits for it
         self.manifest, self.on, self.problem = manifest, bool(settings().get("started", manifest.on)), ""
         self._subscribe = subscribe
-        self._events: Subscription | None = None
+        self._events: Subscription | None = subscribe(manifest.events) if self.on else None
         self._folder = data_folder
         self._process: _Process | None = None
-        self.closed = False  # set by Plugins.close: from then on `step` touches nothing
+        self.closed = False  # set by `close`: from then on `step` touches nothing
         self._crashes: deque[float] = deque()
         self._start_at = self._started_at = 0.0
 
@@ -624,6 +628,7 @@ class Running:
         if not self.on:
             log.info("the plugin %s was turned off by the player", self.manifest.name)
             self._say("stopped (turned off by the player)")
+            self._unsubscribe()  # also when its program never ran
         if not self.on and self._process:
             process = self._forget()
             process.ask_to_end()
@@ -661,14 +666,25 @@ class Running:
         if process and process.waiting < MOST_CLICKS:  # otherwise the goodbye would come too late
             process.send(message)
 
+    def _unsubscribe(self) -> None:
+        if self._events is not None:
+            self._events.end()
+        self._events = None
+
+    def close(self) -> None:
+        """From now on `step` touches nothing, and no more events wait for it. The subscription is only ended, not forgotten, since a
+        step that the host stopped waiting for may still be using it."""
+        self.closed = True
+        events = self._events
+        if events is not None:
+            events.end()
+
     def _forget(self) -> _Process:
         """Every run that ends while LeafPeek runs (turned off, or crashed) is forgotten here. A task recording ends with the
         Development plugin's run, so that none goes on to its longest with no panel to stop it. (When LeafPeek stops, Clips ends
         it as it closes.)"""
         process, self._process = self._process, None
-        if self._events:
-            self._events.end()
-        self._events = None
+        self._unsubscribe()
         if self.manifest.collects and self._collector is not None:
             self._collector.end()
         return process
@@ -685,11 +701,12 @@ class Running:
             if not self.on or now < self._start_at:
                 return
             try:
+                if self._events is None:  # before its program is started, so that what comes meanwhile waits for it
+                    self._events = self._subscribe(self.manifest.events)
                 allowed = self.manifest.collects and self._collector is not None
                 self._process = _Process(self.manifest, self._folder, self.own_settings(), self._log, self._started,
                                          self._collector.folder if allowed else None, self._collect,
                                          pictures_from=getattr(self._collector, "pictures_from", None) if allowed else None)
-                self._events = self._subscribe(self.manifest.events)
                 self._started_at = now
             except Exception as error:  # whatever is wrong with its command must not end the host
                 self.crashed(now, f"could not start: {error}")
@@ -726,6 +743,7 @@ class Running:
         """`why` is what the player is shown after its title; `told`, what its log says, when that is not the same. `told` may be a
         function, called after the run was ended and reaped (its exit code is known only then)."""
         process = self._forget() if self._process else None
+        self._unsubscribe()  # also when its program could not be started: the next try subscribes anew
         if process is not None:
             process.end(0.0)
         if callable(told):
@@ -779,7 +797,7 @@ class Plugins:
             return
         self._closed = True
         for plugin in self.all:  # first, so that a step still going on starts and ends nothing from here on
-            plugin.closed = True
+            plugin.close()
         running = [(p, p._process) for p in self.all if p._process]
         for _, process in running:
             process.ask_to_end()
