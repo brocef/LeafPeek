@@ -138,7 +138,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
 | Player shops | Supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Supported | Only names whose letters are learned. | [item descriptions][cap-descriptions] |
-| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 3 of the 19 seen so far (Hats). | [item descriptions][cap-descriptions], [Windows stat letters][w-bold12] |
+| Equipment stats in descriptions | Supported | Only descriptions whose stat letters are learned: 16 of the 51 different ones seen in player shops on 2026-12-19 (hats, gloves, capes, and some tops and spears). Not yet: outfits, shields, shoes, most weapons, a piece with "(+N)" after its name, and one with a 9 in its requirements. | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Only titles whose letters are learned. | [minimap][cap-minimap] |
 
@@ -151,7 +151,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | The web page: sidebar, Overview, plugin pages and Settings | Untested | Not yet opened on Windows; waits for the Windows session's qa. | [plugins' web page][cap-web-page] |
 | Scrolling a card with the wheel | Untested | Windows gives the wheel to the window with the keyboard focus, the game; whether it ever gives the overlay's window one over a scrolling card is measured at the Development panel item's qa. Up and Down scroll the card either way. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
-| Market Analyzer's verdict on a scrolled item | Untested | The descriptions whose stats read in full so far are clean ones, which get the clean verdict; no scrolled one reads yet. | [Market Analyzer][cap-market], [Windows stat letters][w-bold12] |
+| Market Analyzer's verdict on a scrolled item | Untested | The descriptions that read in full so far are unscrolled ones. The stats of some scrolled ones read, but not their names, which end in an orange "(+N)". | [Market Analyzer][cap-market], [Windows stat letters][w-type-words] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
 
 ## Linux
@@ -194,7 +194,7 @@ more). **1× interface**: the interface at its normal size.
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Status bar | Supported | Supported | Name and job are read too, shown with two shares at 1× from one character. | [status bar][cap-bar], [name and job][b-namejob], [test_browser_names.py][t-browser-names] |
-| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
+| Inventory | Not supported | Supported | `browser-app` also names the items that `leafpeek run` learned on the same computer. Items on cooldown are named too, as far as simulated pictures show; none was recorded from a real browser yet ([task][task-cooldown]). Items are named also when the picture starts a row or a column off the browser's blocks of colour; one real picture a row off shows it, and a column off only simulated pictures do. | [inventory][cap-inventory], [test_browser_recordings.py][t-browser], [test_inventory.py][t-inventory], [test_browser_cooldown.py][t-cooldown], [normal size][b-normal-shops] |
 | NPC shops | Not supported | Supported | The row selected in the shop's own list, whose text is white, is left unread. | [shops][cap-shops], [normal size][b-normal-shops] |
 | Player shops | Not supported | Not supported | | [player shops][cap-player-shops] |
 | Item names in descriptions | Untested | Untested | | [item descriptions][cap-descriptions] |
@@ -207,7 +207,7 @@ Untested from Chrome on Windows.
 
 | Reader | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
-| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines; an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
+| EXP, meso and item messages | Untested | Supported | Measured on 240 pictures from Chrome 159 at 2560 × 1440. Read: most EXP and meso lines, but none in which a digit could be another one (an 8 that looks like a 3); an item line only when its count up to 999 is clear and only one known item fits it, and none was read wrongly. The share sends about two pictures a second, and a message stays readable there for about a second; at one a second some came and went between two pictures ([picture rate][b-rate]). | [gain messages][cap-gains], [from a browser][b-gains] |
 
 ### Learning items, the overlay and plugins
 
@@ -287,7 +287,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [w-tests]: work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
 [w-platform]: work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
 [w-agent]: work/2026-12-01-milestone-6-windows/2026-12-12-a-capture-agent-on-windows-feeds-an-engine-on-another-computer
-[w-bold12]: work/2026-12-01-milestone-6-windows/2026-12-13-learn-the-small-bold-letters-bold12-of-equipment-stat-values-from-windows-pictures
+[w-type-words]: work/2026-12-01-milestone-6-windows/2026-12-19-windows-learn-the-missing-words-after-type-and-attack-speed-so-that-more-equipment-descriptions-read-in-full
 [b-double]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-read-double-size-interface-pictures-from-a-browser-s-screen-sharing
 [b-namejob]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-tell-a-covered-job-or-name-from-a-browser-s-colour-noise
 [b-normal-shops]: work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-06-read-the-inventory-and-shops-from-a-browser-s-screen-sharing-at-normal-size

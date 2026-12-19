@@ -164,7 +164,7 @@ def test_what_counts_as_served(monkeypatch, outcome, taken):
     assert asking.closed
 
 
-@pytest.mark.parametrize("option, port", [(False, None), (True, 0)], ids=["as on Windows", "port 0"])
+@pytest.mark.parametrize("option, port", [pytest.param(False, None, id="as on Windows"), pytest.param(True, 0, id="port 0", marks=checked_here)])
 def test_no_connection_is_tried_where_it_says_nothing(monkeypatch, option, port):
     """Criterion 6."""
     asked = []

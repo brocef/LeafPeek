@@ -286,5 +286,439 @@
    1332008
   ],
   "from": "win-fonts-npc-shop-2/000001 at 596,518 (Forked Dagger) Weapon Attack"
+ },
+ "40.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1102004
+  ],
+  "from": "player-shops-20261219/20261219-123304-000397-own at 533,324 (Green Napoleon) Type"
+ },
+ "41.png": {
+  "text": "+22",
+  "table": true,
+  "item": [
+   1102004
+  ],
+  "from": "player-shops-20261219/20261219-123304-000397-own at 533,324 (Green Napoleon) Weapon Def."
+ },
+ "42.png": {
+  "text": "Slow",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123313-000414-own at 578,393 (name not read) Attack Speed"
+ },
+ "43.png": {
+  "text": "+77",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123313-000414-own at 578,393 (name not read) Weapon Attack"
+ },
+ "44.png": {
+  "text": "+47",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123313-000415-own at 537,340 (Pan Lid) Weapon Def."
+ },
+ "45.png": {
+  "text": "+46",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123316-000421-own at 540,412 (name not read) Weapon Def."
+ },
+ "46.png": {
+  "text": "+7",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123316-000421-own at 540,412 (name not read) Accuracy"
+ },
+ "47.png": {
+  "text": "Shoes",
+  "table": true,
+  "item": [
+   1077153
+  ],
+  "from": "player-shops-20261219/20261219-123320-000429-own at 521,487 (Chained Princess Shoes) Type"
+ },
+ "48.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1007146
+  ],
+  "from": "player-shops-20261219/20261219-123321-000430-own at 510,446 (Sky Blue Cat Beanie) Type"
+ },
+ "49.png": {
+  "text": "Top",
+  "table": true,
+  "item": [
+   1047271
+  ],
+  "from": "player-shops-20261219/20261219-123337-000463-own at 554,391 (Bat Costume Sweater) Type"
+ },
+ "50.png": {
+  "text": "Top",
+  "table": true,
+  "item": [
+   1047032
+  ],
+  "from": "player-shops-20261219/20261219-123341-000470-own at 588,461 (Snowman Padded Jacket) Type"
+ },
+ "51.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002178
+  ],
+  "from": "player-shops-20261219/20261219-123344-000476-own at 574,384 (Green Sonata) Type"
+ },
+ "52.png": {
+  "text": "+42",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123344-000476-own at 574,384 (Green Sonata) Weapon Def."
+ },
+ "53.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002139
+  ],
+  "from": "player-shops-20261219/20261219-123350-000488-own at 522,422 (Steel Nordic Helm) Type"
+ },
+ "54.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1087051
+  ],
+  "from": "player-shops-20261219/20261219-123351-000490-own at 533,430 (Neon Amulet) Type"
+ },
+ "55.png": {
+  "text": "+84",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123413-000534-own at 554,383 (Blue Avenger) Weapon Def."
+ },
+ "56.png": {
+  "text": "+78",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123414-000535-own at 557,414 (name not read) Weapon Attack"
+ },
+ "57.png": {
+  "text": "+118",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123415-000538-own at 549,378 (Sapphire Fitted Mail) Weapon Def."
+ },
+ "58.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002159
+  ],
+  "from": "player-shops-20261219/20261219-123420-000547-own at 561,428 (Blue Duke) Type"
+ },
+ "59.png": {
+  "text": "+48",
+  "table": true,
+  "item": [
+   1002159
+  ],
+  "from": "player-shops-20261219/20261219-123420-000547-own at 561,428 (Blue Duke) Weapon Def."
+ },
+ "60.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1082052
+  ],
+  "from": "player-shops-20261219/20261219-123437-000582-own at 546,486 (Iron Knuckle) Type"
+ },
+ "61.png": {
+  "text": "+27",
+  "table": true,
+  "item": [
+   1082052
+  ],
+  "from": "player-shops-20261219/20261219-123437-000582-own at 546,486 (Iron Knuckle) Weapon Def."
+ },
+ "62.png": {
+  "text": "Average",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123439-000586-own at 535,488 (Blade of Harmony) Attack Speed"
+ },
+ "63.png": {
+  "text": "+67",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123439-000586-own at 535,488 (Blade of Harmony) Weapon Attack"
+ },
+ "64.png": {
+  "text": "Spear",
+  "table": true,
+  "item": [
+   1432004
+  ],
+  "from": "player-shops-20261219/20261219-123454-000616-own at 570,414 (Nakamaki) Type"
+ },
+ "65.png": {
+  "text": "+58",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123454-000616-own at 570,414 (Nakamaki) Weapon Attack"
+ },
+ "66.png": {
+  "text": "+76",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123514-000656-own at 526,405 (Blue Calas) Magic Def."
+ },
+ "67.png": {
+  "text": "Bottom",
+  "table": true,
+  "item": [
+   1067029
+  ],
+  "from": "player-shops-20261219/20261219-123525-000678-own at 554,444 (Denim Cargos) Type"
+ },
+ "68.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1107007
+  ],
+  "from": "player-shops-20261219/20261219-123527-000681-own at 564,343 (Michael Wings) Type"
+ },
+ "69.png": {
+  "text": "+80",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123536-000700-own at 519,360 (Purple Avenger) Weapon Def."
+ },
+ "70.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002213
+  ],
+  "from": "player-shops-20261219/20261219-123538-000704-own at 511,421 (Blossom Antennae) Type"
+ },
+ "71.png": {
+  "text": "+8",
+  "table": true,
+  "item": [
+   1002213
+  ],
+  "from": "player-shops-20261219/20261219-123538-000704-own at 511,421 (Blossom Antennae) MaxMP"
+ },
+ "72.png": {
+  "text": "+16",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123538-000704-own at 511,421 (Blossom Antennae) Weapon Def."
+ },
+ "73.png": {
+  "text": "+17",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123606-000760-own at 553,340 (name not read) LUK"
+ },
+ "74.png": {
+  "text": "+87",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123606-000760-own at 553,340 (name not read) Weapon Def."
+ },
+ "75.png": {
+  "text": "+35",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123629-000804-own at 508,390 (name not read) Weapon Def."
+ },
+ "76.png": {
+  "text": "Fast",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123630-000807-own at 532,427 (name not read) Attack Speed"
+ },
+ "77.png": {
+  "text": "+37",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123630-000807-own at 532,427 (name not read) Weapon Attack"
+ },
+ "78.png": {
+  "text": "Top",
+  "table": true,
+  "item": [
+   1041075
+  ],
+  "from": "player-shops-20261219/20261219-123640-000826-own at 552,356 (Ivory Shouldermail) Type"
+ },
+ "79.png": {
+  "text": "+74",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123640-000826-own at 552,356 (Ivory Shouldermail) Weapon Def."
+ },
+ "80.png": {
+  "text": "Top",
+  "table": true,
+  "item": [
+   1040049
+  ],
+  "from": "player-shops-20261219/20261219-123643-000832-own at 554,413 (Silver Black Stealer) Type"
+ },
+ "81.png": {
+  "text": "+39",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123643-000832-own at 554,413 (Silver Black Stealer) Weapon Def."
+ },
+ "82.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1087045
+  ],
+  "from": "player-shops-20261219/20261219-123658-000863-own at 557,347 (Tania Gloves) Type"
+ },
+ "83.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002214
+  ],
+  "from": "player-shops-20261219/20261219-123706-000878-own at 485,336 (Moonlight Antennae) Type"
+ },
+ "84.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002215
+  ],
+  "from": "player-shops-20261219/20261219-123708-000883-own at 507,427 (Sprout Antennae) Type"
+ },
+ "85.png": {
+  "text": "+33",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123708-000883-own at 507,427 (Sprout Antennae) Magic Def."
+ },
+ "86.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1002216
+  ],
+  "from": "player-shops-20261219/20261219-123709-000884-own at 509,427 (Moss Antennae) Type"
+ },
+ "87.png": {
+  "text": "Hat",
+  "table": true,
+  "item": [
+   1007075
+  ],
+  "from": "player-shops-20261219/20261219-123713-000893-own at 541,396 (Red Festive Gumball) Type"
+ },
+ "88.png": {
+  "text": "+75",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123715-000897-own at 583,381 (name not read) Weapon Attack"
+ },
+ "89.png": {
+  "text": "Cape",
+  "table": true,
+  "item": [
+   1102010
+  ],
+  "from": "player-shops-20261219/20261219-123732-000930-own at 550,399 (Red Justice Cape) Type"
+ },
+ "90.png": {
+  "text": "Bottom",
+  "table": true,
+  "item": [
+   1060064
+  ],
+  "from": "player-shops-20261219/20261219-123806-000999-own at 556,501 (Blue China Pants) Type"
+ },
+ "91.png": {
+  "text": "+20",
+  "table": true,
+  "item": [
+   1060064
+  ],
+  "from": "player-shops-20261219/20261219-123806-000999-own at 556,501 (Blue China Pants) MaxMP"
+ },
+ "92.png": {
+  "text": "+40",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-123806-000999-own at 556,501 (Blue China Pants) Weapon Def."
+ },
+ "93.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1082086
+  ],
+  "from": "player-shops-20261219/20261219-123807-001001-own at 509,423 (Steel Pow) Type"
+ },
+ "94.png": {
+  "text": "+26",
+  "table": true,
+  "item": [
+   1082086
+  ],
+  "from": "player-shops-20261219/20261219-123807-001001-own at 509,423 (Steel Pow) Weapon Def."
+ },
+ "95.png": {
+  "text": "Top",
+  "table": true,
+  "item": [
+   1047164
+  ],
+  "from": "player-shops-20261219/20261219-123809-001005-own at 546,424 (Skull Shirt) Type"
+ },
+ "96.png": {
+  "text": "Gloves",
+  "table": true,
+  "item": [
+   1082000
+  ],
+  "from": "player-shops-20261219/20261219-123901-001108-own at 559,483 (Work Gloves) Type"
+ },
+ "97.png": {
+  "text": "Claw",
+  "table": true,
+  "item": [
+   1472018
+  ],
+  "from": "player-shops-20261219/20261219-123904-001115-own at 563,353 (Steel Slain) Type"
+ },
+ "98.png": {
+  "text": "+54",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-124216-001496-own at 814,322 (Scimitar) Weapon Attack"
+ },
+ "99.png": {
+  "text": "Crossbow",
+  "table": true,
+  "item": [
+   1462004
+  ],
+  "from": "player-shops-20261219/20261219-124528-001880-own at 490,482 (Eagle Crow) Type"
+ },
+ "100.png": {
+  "text": "+53",
+  "table": false,
+  "item": [],
+  "from": "player-shops-20261219/20261219-124528-001880-own at 490,482 (Eagle Crow) Weapon Attack"
  }
 }

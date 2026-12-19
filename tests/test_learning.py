@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from chrome_like import LINED_UP, starts, through_browser
+from chrome_like import analysed, starts, through_browser
 
 from leafpeek.builtin import descriptions, inventory, pointer, shop, slots
 from leafpeek.builtin.descriptions import Description
@@ -519,8 +519,7 @@ def taught(folder, *named):
 
 def read_from_browser(pixels, learned, start):
     """The slots from slot 12 on, as the readers alone give them and with the learned pictures."""
-    pixels, areas = through_browser(pixels, *start), {}
-    readings = analyse(pixels, [inventory.EXTENSION], areas, browser=True)
+    pixels, readings, areas = analysed(through_browser(pixels, *start), [inventory.EXTENSION], start)
     before = readings["inventory"]
     after = name_learned(pixels, readings, areas, learned)
     assert readings["inventory"] is before  # what the readers read is left for a report
@@ -545,10 +544,17 @@ def test_a_learned_item_is_named_in_a_browser_s_picture(tmp_path, start):
     learned = taught(tmp_path, (made(1), "Leaf"), (made(2), "Odd Leaf"))
     (before, *_), (after, *rest) = read_from_browser(inventory_with(shown), learned, start)
     assert (before.name, before.covered) == (None, False)
-    named = ("Leaf", 37, 4000011, None, before.place)  # the Etc item, not the cash hat
-    # Off the colour blocks, this made item of random colours is further from its own picture than `items.SAME` allows (2026-12-19).
-    assert (after.name, after.count, after.id, after.covered, after.place) == named or (start != LINED_UP and after == before)
+    assert (after.name, after.count, after.id, after.covered, after.place) == ("Leaf", 37, 4000011, None, before.place)  # the Etc item, not the cash hat
     assert all(slot.empty for slot in rest)
+
+
+@starts
+def test_an_item_learned_while_a_browser_s_pictures_are_read_is_named_in_the_next_one(tmp_path, start):
+    learned, pixels = taught(tmp_path, (made(1), "Leaf")), inventory_with(made(1), made(2))
+    assert [slot.name for slot in read_from_browser(pixels, learned, start)[1][:2]] == ["Leaf", None]
+    taught(tmp_path, (made(2), "Odd Leaf"))  # by the other program
+    learned.refresh()
+    assert [slot.name for slot in read_from_browser(pixels, learned, start)[1][:2]] == ["Leaf", "Odd Leaf"]
 
 
 @starts
@@ -611,11 +617,10 @@ def test_a_learned_item_mostly_under_the_hand_is_not_named(tmp_path, start):
 
     colours, where = hand("open")
     x, y = slot_at(SLOT)
-    item = made(1)
-    item[2:18, 12:30] = slots.EMPTY
+    item = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)  # nothing beside the part compared, whose colours would blend into it
     item[4:9, 13:17] = 60
     covered = item.copy()
-    covered[8:13, 18:23] = slots.HAND[0]  # 25 pixels of the hand's colour, fewer than would make another picture of it
+    covered[8:13, 18:23] = slots.HAND[0]  # 25 pixels of the hand's colour, fewer than would make another picture of it; at least 20 of them keep it at every start
     learned = taught(tmp_path, (item, "Odd Leaf"))
     (_, *_), (clean, *_) = read_from_browser(inventory_with(item), learned, start)
     (_, *_), (after, *_) = read_from_browser(inventory_with(covered), learned, start)
@@ -627,7 +632,7 @@ def test_a_learned_item_mostly_under_the_hand_is_not_named(tmp_path, start):
 @starts
 def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path, start):
     """The hand at two places where a browser's 552 is read as 55 without the hand's shape (tests/test_inventory.py, SHORT), and at
-    every sixth place over the slot and its count. Off the colour blocks the made item is not named, so there no count is given at all."""
+    every sixth place over the slot and its count."""
     from fakes import hand, pasted
     from test_inventory import slot_at, write_count
 
@@ -642,7 +647,7 @@ def test_a_learned_item_s_count_is_never_read_short_under_the_hand(tmp_path, sta
         colours, where = hand(form)
         _, (slot, *_) = read_from_browser(pasted(inventory_with(item), colours, where, y + down, x + right), learned, start)
         read.add((slot.name, slot.count))
-    assert (("Odd Leaf", None) in read or start != LINED_UP) and read <= {("Odd Leaf", 552), ("Odd Leaf", None), (None, None)}
+    assert ("Odd Leaf", None) in read and read <= {("Odd Leaf", 552), ("Odd Leaf", None), (None, None)}
 
 
 def test_learned_pictures_are_used_for_a_browser_s_pictures_only(tmp_path):
