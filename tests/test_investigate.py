@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -11,6 +12,7 @@ import pytest
 
 from conftest import make_frame, make_window
 from leafpeek.frames.recording import RecordingWriter
+from leafpeek.platform.base import Frame
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools" / "investigate"))
 import filter_measure  # noqa: E402
@@ -39,6 +41,48 @@ def test_the_layout_is_measured_where_the_design_predicts(width, height, ui_size
     assert want.scale == scale
     assert found.scale == pytest.approx(want.scale, abs=0.005)
     assert (found.x, found.y) == (pytest.approx(want.x, abs=3), pytest.approx(want.y, abs=4))
+
+
+def full_screen_frame(one_x, width, height, resolution, ui_size="default"):
+    """The interface in full screen: the game's picture stretched to the screen's shape, with black where it does not reach."""
+    area = layout_measure.predicted(width, height, ui_size, resolution)
+    frame = filter_measure.draw(one_x, area, (0, 0, width, height)).round().astype(np.uint8)
+    bar = round((height - resolution[1] * min(width / resolution[0], height / resolution[1])) / 2)
+    frame[:bar] = frame[height - bar:] = 0
+    return frame
+
+
+def test_full_screen_is_predicted_from_the_resolution_and_not_from_the_screens_height():
+    # m0-p2-settings-2026-12-03 and m0-p2-sizes-2026-12-03, 1366 x 768 on a screen of 1800 x 1168: 1.3175 at (225.4, 78.4), and
+    # 1.0000 at (388, 322) under Ideal. The screen's own height would give 1.5208.
+    default = layout_measure.predicted(1800, 1168, "default", (1366, 768))
+    assert (default.scale, default.x, default.y) == (pytest.approx(1.3177, abs=1e-4), pytest.approx(225.4, abs=1), pytest.approx(78.4, abs=1))
+    ideal = layout_measure.predicted(1800, 1168, "ideal", (1366, 768))
+    assert (ideal.scale, ideal.x, ideal.y) == (1, 388, pytest.approx(322, abs=1))
+    assert layout_measure.predicted(2560, 1440, "ideal", (1024, 768)).scale == 2  # sizes-lg-2026-12-03: the stretched height counts
+
+
+def test_every_resolution_that_fits_is_named():
+    one_x = one_x_frame()
+    found = layout_measure.measure(full_screen_frame(one_x, 1800, 1168, (1366, 768)), one_x)
+    assert layout_measure.fitting(found, 1800, 1168) == ["1366 × 768 full screen, Default: 1.3177"]
+    # Too near each other to tell apart, so both are named.
+    both = layout_measure.fitting(layout_measure.predicted(1920, 1080, "default"), 1920, 1080)
+    assert "1920 × 1080, Default: 1.4062" in both and "1366 × 768 full screen, Default: 1.4056" in both
+
+
+def test_every_layout_at_one_frame_size_is_printed(tmp_path, monkeypatch, capsys):
+    one_x = one_x_frame()
+    with RecordingWriter(tmp_path / "r") as writer:
+        for resolution in ((1024, 768), (1366, 768)):
+            pixels = full_screen_frame(one_x, 1800, 1168, resolution)
+            for _ in range(4):
+                writer.frame(Frame(pixels=pixels.copy(), time=time.monotonic(), window=make_window(1800, 1168)))
+    monkeypatch.setattr(layout_measure, "read_frame", lambda text: one_x)
+    monkeypatch.setattr(sys, "argv", ["layout_measure.py", str(tmp_path / "r"), "--one-x", "any:000001"])
+    assert layout_measure.main() == 0
+    lines = capsys.readouterr().out.splitlines()[1:]
+    assert [("1024 × 768 full screen" in line, "1366 × 768 full screen" in line) for line in lines] == [(True, False), (False, True)]
 
 
 def test_no_layout_without_a_status_bar():
