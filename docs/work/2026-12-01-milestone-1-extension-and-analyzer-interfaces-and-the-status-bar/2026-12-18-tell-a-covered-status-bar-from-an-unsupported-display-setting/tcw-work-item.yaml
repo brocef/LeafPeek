@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: Tell a covered status bar from an unsupported display setting
-stage: plan
+stage: implement
 priority: medium
 parent: leafpeek.work/2026-12-01-milestone-1-extension-and-analyzer-interfaces-and-the-status-bar
