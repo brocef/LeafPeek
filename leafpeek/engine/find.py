@@ -23,6 +23,17 @@ def _packed(pixels: np.ndarray) -> np.ndarray:
     return packed
 
 
+def _listed(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The rows and columns where a mask of 0 and 255 is not 0, as `np.nonzero` gives them: row by row, left to right. OpenCV's
+    listing is several times faster on a large mask (the large-frames item), but gives (x, y) points, None for an empty mask, and
+    another integer type."""
+    points = cv2.findNonZero(np.ascontiguousarray(mask))
+    if points is None:
+        return np.zeros(0, np.intp), np.zeros(0, np.intp)
+    points = points.reshape(-1, 2)
+    return points[:, 1].astype(np.intp), points[:, 0].astype(np.intp)
+
+
 class Finder:
     def __init__(self, picture: np.ndarray, only: np.ndarray | None = None) -> None:
         """`only` says which of its pixels count, when the others show what is behind it."""
@@ -72,7 +83,7 @@ class Finder:
             colour = self._bgr[y, x].astype(int)
             fits = cv2.inRange(pixels[y:y + rows, x:x + columns], np.clip(colour - ROUGH, 0, 255), np.clip(colour + ROUGH, 0, 255))
             possible = fits if possible is None else possible & fits
-        tops, lefts = np.nonzero(possible)
+        tops, lefts = _listed(possible)
         for y, x in self._points:
             fits = (np.abs(pixels[tops + y, lefts + x].astype(np.int16) - self._bgr[y, x]) <= ROUGH).all(axis=-1)
             tops, lefts = tops[fits], lefts[fits]
