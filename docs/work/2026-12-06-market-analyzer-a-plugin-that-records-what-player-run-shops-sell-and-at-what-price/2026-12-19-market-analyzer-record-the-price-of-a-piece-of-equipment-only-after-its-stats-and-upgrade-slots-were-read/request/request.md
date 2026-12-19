@@ -41,3 +41,12 @@ Given to the session on the Windows computer, which had proposed both:
 2. **Rows that were not hovered.** Proposed: a small "hover to check" in place of the percentage. The owner: "Agreed".
 
 Still an assumption: such a row is also kept in the records without a price, so that a sale can be noticed. The spec says whether that is needed.
+
+## Added 2026-12-19: how descriptions read on Windows today
+
+Counted in 533 exact captures of the day, which replaces "3 of the 19" above: of 48 different descriptions with stats, all numbers and remaining slots read in all 48, and 10 read in full. What is missing in
+nearly all others is the word after "Type:". Learning those words is an item of its own: 2026-12-19-windows-learn-the-missing-words-after-type-and-attack-speed-so-that-more-equipment-descriptions-read-in-full. For the spec:
+
+- **The rule needs only the numbers.** Say whether a piece may count as checked when its numbers and slots read but a word does not. The Type also follows from the item's ID.
+- **16 of 64 descriptions show only a Type,** no stats and no slots (cosmetic pieces, it seems). They can never be checked by this rule. Say what happens to their price; this may be a question for the owner.
+- **The name did not read in 15 of the 48,** mostly with 0 or 1 slots left. The shop row under the mouse still gives the name.
