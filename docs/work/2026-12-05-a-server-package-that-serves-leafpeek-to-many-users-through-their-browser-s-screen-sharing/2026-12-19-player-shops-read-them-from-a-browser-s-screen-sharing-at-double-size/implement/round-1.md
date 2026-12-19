@@ -20,7 +20,7 @@ Branch `player-shop-browser`, worktree `.claude/worktrees/player-shop-browser`. 
 | Own capture, 838 different recorded windows with both sets of letters (criterion 8) | all 1,676 readings the same before and after |
 | Own capture's time for one window, before and after | median 14.3 ms before, 14.2 after (1,050 readings each, taken twice) |
 | A browser's picture at 2560 × 1440, status bar alone and with player shops | median 7.4 ms and 34.7 ms (40 pictures). LeafPeek and other programs were running (load about 5) |
-| The related test files | 2,293 passed, 82 skipped |
+| The related test files | 2,293 passed, 82 skipped. After origin/main was merged in, the shop, Market Analyzer and engine tests again: 1,229 passed, 79 skipped; own capture still the same |
 
 ## Broken on purpose
 
@@ -44,7 +44,8 @@ shop's, as the player's own do anyway; no row is judged against its own shop's p
 ## Not checked
 
 - A real share that starts a row or a column off, and a real player's shop from Chrome on a Mac.
-- The 428 pairs on the Windows computer. The command for it is in the report.
+- The 428 pairs on the Windows computer:
+  `python tools/measure_browser_player_shops.py SHARED --against EXACT --out readings.jsonl`, with `--names` and `--replace` where a capture has another name than its picture.
 - The full test suite, which the orchestrator runs.
 
 ## Records changed
