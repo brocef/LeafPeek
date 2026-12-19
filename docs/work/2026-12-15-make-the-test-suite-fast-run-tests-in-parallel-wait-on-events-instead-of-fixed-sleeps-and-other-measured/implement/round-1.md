@@ -409,7 +409,7 @@ takes up to 0.5 s, and about 130 tests pay it. With that interval at 0.02 s, the
 
 ### What would bring `tools/test.py` under 120 s
 
-None of this is built. Estimated time of both passes after each idea, added to the ones above it:
+Ideas 1 and 2 were built afterwards: see "Shorter waits, after the measurements". The estimates were made before that. Estimated time of both passes after each idea, added to the ones above it:
 
 | Idea | 6 workers | 7 workers | How sure | Cost |
 | --- | ---: | ---: | --- | --- |
@@ -440,8 +440,10 @@ None of this is built. Estimated time of both passes after each idea, added to t
   two full runs at once, and never a fixed sleep.
 - `.tcw/tcw-config.yaml`: the implement rule's test command is `tools/test.py`, by the main tree's `.venv` from a worktree.
 - `docs/game-data.md`: run `tools/test.py`, whose timing pass checks the tables' lookups.
-- **Not done here:** `docs/design.md` section 14.4 and its review history (the plan does this block after step 10, with
-  the Mac's numbers). No release note: 6e made no product change.
+- `docs/design.md`: section 14.4 says how the suite runs (two passes, the bound on workers, no fixed waits), and the review
+  history has an entry. Section 2 keeps no list of packages, so nothing changes there.
+- No release note: 6e made no product change. Every row of the plan's table was checked again after the Mac's numbers; nothing
+  else was missing.
 
 ## Test result
 
@@ -592,6 +594,82 @@ Only `CHOSEN`, its tests, CONTRIBUTING.md and this round changed. The Mac was sh
 
 - `test_conftest.py`, `test_tools_test.py`, `test_no_fixed_sleeps.py` and `test_waiting.py`, with `-n 0`: 188 passed, 2 skipped.
 - `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
+
+## Shorter waits, after the measurements (2026-12-18)
+
+Ideas 1 and 2 of "What would bring `tools/test.py` under 120 s", and the slower log test. No product code changed. The 165 s
+result above is from before this work; the new time of `tools/test.py` is not measured yet.
+
+### What was built
+
+- **Idea 1.** `tests/conftest.py` lowers the default of `serve_forever`'s `poll_interval` from 0.5 to 0.02 s (`STOP_LOOK`). It
+  reaches every server the tests start in their own process. An interval that a caller gives is used as given.
+- **The log test.** `test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_line` was slower because of this
+  branch. It waited for the engine to ask for another picture, but looked at the count only after the engine had often asked
+  already. It then waited 3 s for the engine's "no picture came". It now counts the pictures the engine finished.
+- **Idea 2**, 17 tests (24 cases):
+
+| Tests | Change |
+| --- | --- |
+| `test_browser_share.py`: refused requests, the app's and the engine's readings, the picture that cannot be read | A reader's question waits 0.1 s (`WAIT`), not 2 s |
+| `test_browser_share.py`: a share stopped and started again | The same, and 0.05 s between questions to a stopped share. Closing is now checked with a question of 6 s surely waiting |
+| `test_browser_check.py`: no share running, the port ignored | The question gives up after 0.3 s, not 3.5 s |
+| `test_browser_check.py`: a refusal after pictures | The pause of 1 s is recorded and checked, not waited out |
+| `test_host_settings.py`: two changes in the core's file | The file is looked at every 0.05 s (`CHECKED`) |
+| `test_host_process.py`: nobody reads its output | The program writes its view again every 0.2 s (`KEEP_ALIVE`) |
+| `test_collecting.py`: a folder never removed, a long text | As many tries, with no time between them (`WAITS`) |
+| `test_web_page.py`: each connection state | The client gives up after 0.5 s, not 2 s |
+| `test_plugins.py`: the same traceback again | Waits only while a click would not be taken |
+
+### One-process times, in seconds (shared Mac)
+
+| File | Before | With idea 1 | Now |
+| --- | ---: | ---: | ---: |
+| `test_browser_share.py` | 58.1 | 33.0 | 8.7 |
+| `test_web_page.py` | 41.9 | 7.0 | 5.6 |
+| `test_browser_check.py` | 22.8 | 10.5 | 3.0 |
+| `test_host_settings.py` | 12.1 | | 7.0 |
+| `test_host_process.py` | 12.4 | | 11.6 |
+| `test_quiet_server.py` | 7.6 | 0.4 | 0.4 |
+| `test_logs.py` | 5.4 | | 3.0 |
+| `test_run.py` | 5.0 | 3.5 | 3.5 |
+| `test_collecting.py` | 4.3 | | 1.5 |
+
+Over nine files of servers and hosts, idea 1 took 147 s to 65 s. The log test itself went from 3.45 to 0.58 s.
+
+### Each changed test still fails with its defect
+
+23 defects were put into the code one at a time, and the tests written for each were run. With 22 of them the tests failed. With
+the other, a share that is not running taken as running, they passed: those two tests looked for words that the check's first line always holds. They now look
+for "Nothing answers at", and fail with it. The 48 cases changed or near them then passed 10 times in a row with 2 workers.
+
+### Waits left, and why
+
+In the files run again, 36 cases still wait 0.3 s or more, 20 s in all. Seven more, in files that did not change, waited 4 s in
+all before. Those that could still be shortened would save less than 3 s together.
+
+- **The limit is what the test shows, and is already short (0.2 to 0.8 s):** stopping the engine, the host, a subscription or
+  a window's capture while something is stuck; a plugin that does not end or whose output does not; a thread left running.
+- **A connection that stops sending (0.5 s, four tests):** with a shorter limit, a busy computer could close the connection
+  before the short body came, and the test would pass without showing anything.
+- **Programs starting again after crashes (about 1 s, four tests):** the programs' own start, and a restart delay. A test's
+  clock that runs faster would make a slow start look like a plugin that hangs.
+- **Product waits of 1 s:** `browser-share` looks for a stop request once a second, since a stop handler may take no lock; and
+  a check runs for at least 1 s.
+- **Many short steps:** the refused drawings (0.6 s in each of four tests) and the detached program's 1 s window, which
+  nothing can signal.
+
+### A possible item of its own
+
+A faster `Font.texts` (`leafpeek/engine/glyphs.py`), where the shop sweeps spend most of their time. It is product code, and the
+5 to 10 s it might save is a guess, so it would begin with a measurement.
+
+### Checks
+
+- The 16 test files that changed or start such servers, and `test_waiting.py`, with `-n 0`: 1,159 passed, 3 skipped. The full
+  suite was **not** run, as the Mac was shared.
+- `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors, 0 warnings.
+- **Not run on Windows:** none of these changes has been tried there yet.
 
 ## What the plan or spec got wrong
 
