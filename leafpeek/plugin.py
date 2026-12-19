@@ -107,6 +107,15 @@ class State:
     # When the newest picture was taken, on the clock of `Value.read_at`: a value is current when its `read_at` is at or after it, as it
     # was then accepted from that picture (`visible` says only that it was read). None when no picture arrives, or from an older host.
     picture_time: float | None = None
+    # When the newest picture was taken that was not the last one sent again, as a browser's share does while the game stands still. Use
+    # `looked_at` for when a value was last read in such a picture. None before the first picture, or from an older host.
+    new_picture_time: float | None = None
+
+    def looked_at(self, name: str) -> float:
+        """When this value was last read in a new look at the game: its `read_at`, or the newest new picture's time when that is earlier,
+        as it is while a browser's share sends its last picture again. For a plugin that believes a reading only when two pictures agree."""
+        read_at = self.values[name].read_at
+        return read_at if self.new_picture_time is None else min(read_at, self.new_picture_time)
 
 
 def same_name(name: str | None, folded: str | None) -> bool | None:
@@ -268,7 +277,7 @@ class Plugin:
                 _safely(function, self.settings)
         elif kind == "state":
             self._state = State(message["time"], {n: Value(**v) for n, v in message["values"].items()}, {n: Area(**a) for n, a in message["areas"].items()},
-                                message["scale"], message["text_size"], message.get("picture_time"))
+                                message["scale"], message["text_size"], message.get("picture_time"), message.get("new_picture_time"))
             self._send_drawing()
 
     def _send_drawing(self) -> None:

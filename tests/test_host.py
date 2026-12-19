@@ -805,6 +805,7 @@ class _State:
 
     def __init__(self, areas, values=None, picture=(1366, 768), picture_time=None):
         self._areas, self._values, self.picture, self.picture_time = areas, values or {}, picture, picture_time
+        self.new_picture_time = picture_time
         self.reading = WAITING
 
     def areas(self):

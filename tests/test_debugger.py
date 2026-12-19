@@ -756,26 +756,26 @@ def test_the_newest_picture_s_time_reaches_a_plugin(tmp_path, monkeypatch):
     from leafpeek.plugin import Plugin
     host = leafpeek.Host(PushInput(), tmp_path / "player")
     engine = host.engine.state
-    engine._values, engine.picture_time = MappingProxyType({"hp": Accepted(5, 10.0, True)}), 10.0
+    engine._values, engine.picture_time, engine.new_picture_time = MappingProxyType({"hp": Accepted(5, 10.0, True)}), 10.0, 9.0
     values = engine.snapshot
 
     def snapshot():  # the engine handles the picture at 11.1 just before the values are read
-        engine._values, engine.picture_time = MappingProxyType({"hp": Accepted(6, 11.1, True)}), 11.1
+        engine._values, engine.picture_time, engine.new_picture_time = MappingProxyType({"hp": Accepted(6, 11.1, True)}), 11.1, 11.1
         return values()
 
     monkeypatch.setattr(engine, "snapshot", snapshot)
     sent = []
     monkeypatch.setattr(host._plugins, "step", lambda now, state: sent.append(state))
     host._step(12.0)
-    assert sent[0]["picture_time"] == 10.0 and sent[0]["values"]["hp"].value == 6
+    assert (sent[0]["picture_time"], sent[0]["new_picture_time"]) == (10.0, 9.0) and sent[0]["values"]["hp"].value == 6
 
     seen, kit = [], Plugin()
-    kit.draw(lambda state: seen.append(state.picture_time) or [])
+    kit.draw(lambda state: seen.append((state.picture_time, state.new_picture_time)) or [])
     message = {"type": "state", "time": 12.0, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0}
     kit._out = open(tmp_path / "out", "w", encoding="utf-8")
     try:
-        kit.receive({**message, "picture_time": 10.0})
+        kit.receive({**message, "picture_time": 10.0, "new_picture_time": 9.0})
         kit.receive(message)
     finally:
         kit._out.close()
-    assert seen == [10.0, None]
+    assert seen == [(10.0, 9.0), (None, None)]

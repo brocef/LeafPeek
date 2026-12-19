@@ -187,6 +187,11 @@ class Visits:
         self.ended[(self.open.seller, self.open.server)] = self.open
         self.open = None
 
+    def still(self, now: float) -> None:
+        """The last picture was sent again: the open visit's shop is still in view, and nothing new was read."""
+        if self.open is not None:
+            self.open.seen = now
+
     def see(self, value: Mapping[str, Any] | None, context: Mapping[str, Any], now: float) -> list[tuple[Visit, bool]]:
         """The visits to write now, each with whether it has ended. `value` is `player_shop` when its window is seen; `context`
         has the `server`, `channel`, `map` and `character` (the character's name) where they are known."""

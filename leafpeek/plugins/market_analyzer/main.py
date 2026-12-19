@@ -132,11 +132,15 @@ class Analyzer:
     def step(self, state: State) -> None:
         """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
         draws again after a click or typing, and a picture seen twice would confirm its own misreading (`Visits`). A picture is
-        known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values."""
+        known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values.
+        A picture that a browser's share sends again is read again, with a new `read_at`, but is no second look (`State.looked_at`):
+        it only shows that the shop is still open."""
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
         if value is not None and value.get("seller"):  # without one, only time passes, which ends a visit with no new picture too
-            if shop.read_at == self._taken:
+            if self._taken is not None and state.looked_at("player_shop") <= self._taken <= shop.read_at:
+                if shop.read_at > self._taken:
+                    self.visits.still(self.clock())
                 return
             self._taken = shop.read_at
         context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
@@ -265,10 +269,10 @@ class Analyzer:
         stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
         described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
         now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
-        read = (found.read_at, state.values["player_shop"].read_at)
-        first = hover[1] if hover is not None and hover[0] == now else read
+        first = hover[1] if hover is not None and hover[0] == now else (found.read_at, state.values["player_shop"].read_at)
         self._hover = (now, first)
-        if paired is None or read[0] == first[0] or read[1] == first[1]:  # the description follows the mouse one picture late
+        looked = (state.looked_at("descriptions"), state.looked_at("player_shop"))
+        if paired is None or looked[0] <= first[0] or looked[1] <= first[1]:  # the description follows the mouse one picture late
             return
         verdicts = self._caches()[2]
         wanted = (described, paired.price, seller, days, good, bad)

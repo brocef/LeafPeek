@@ -299,6 +299,16 @@ def test_a_description_one_picture_late_gives_no_verdict_at_the_wrong_row(monkey
     assert set(host.show(host.hovering(two_avengers(), other, box_area(3, 30)), again)) == {OTHER}
 
 
+def test_a_picture_the_browser_share_sends_again_gives_no_verdict(monkeypatch):
+    """It is read again, at its own new time, but it is the same look at the game (`State.new_picture_time`)."""
+    host = Hovered(monkeypatch)
+    rows, place, first = two_avengers(), box_area(1, 30), host.game.now
+    for _ in range(3):
+        assert host.show({**host.hovering(rows, described(), place), "new_picture_time": first}) == [None]
+    new = host.hovering(rows, described(), place)
+    assert host.show({**new, "new_picture_time": new["picture_time"]}) == [FIRST]
+
+
 @pytest.mark.parametrize("old", ["player_shop", "descriptions"])
 def test_both_the_shop_and_the_description_must_come_from_the_new_picture(monkeypatch, old):
     host = Hovered(monkeypatch)
