@@ -385,13 +385,21 @@ def test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_li
     from test_status_bar import frame_with
 
     frames = PushInput()
-    asked, real_next = [0], frames.next
+    submitted, handed, finished, real_next = [0], [0], [0], frames.next
 
     def counted_next(stopped):  # the engine asks for the next picture only once it has finished the one before
-        asked[0] += 1
-        return real_next(stopped)
+        finished[0] = handed[0]
+        found = real_next(stopped)
+        if found is not None and found.pixels is not None:
+            handed[0] += 1
+        return found
 
     frames.next = counted_next
+
+    def submit():
+        submitted[0] += 1
+        frames.submit(png)
+
     host = Host(frames, tmp_path / "player")
     host.start()
     try:
@@ -405,18 +413,17 @@ def test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_li
         def submitted_and_logged():
             if logged("at scale 1", "window was found"):
                 return True
-            frames.submit(png)
+            if finished[0] == submitted[0]:  # one at a time, so that none is dropped and each can be counted
+                submit()
             return False
 
         waiting.until(submitted_and_logged, 15, "lines about the window and its picture in the core's log")
         host.engine._subscriptions.publish([Event("game_window_lost", 1, 2.0, 10_000, MappingProxyType({}))])
         waiting.until(lambda: logged("window was lost"), 15, "a line about the window being lost")
-        frames.submit(png)
-        # Ordering markers instead of a pause: the engine asks for another picture once it has finished this one, and the
-        # host logs two problems in order, the second on a step after the one that would have logged this picture again.
-        waiting.until(frames._waiting.empty, 15, "the engine took the picture")
-        before = asked[0]
-        waiting.until(lambda: asked[0] > before, 15, "the engine finished the picture")
+        submit()
+        # Ordering markers instead of a pause: the engine has finished every picture submitted, this one last, and the host logs two
+        # problems in order, the second on a step after the one that would have logged this picture again.
+        waiting.until(lambda: finished[0] == submitted[0], 15, "the engine finished the picture")
         for number, text in enumerate(("first marker", "second marker")):
             host.engine._subscriptions.publish([Event("problem", 1, 3.0, 20_000 + number, MappingProxyType({"text": text}))])
             waiting.until(lambda: logged(text), 15, f"the host logged the {text}")
