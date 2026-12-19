@@ -50,14 +50,14 @@ def banded(art, row):
     return np.round(picture).astype(np.uint8)
 
 
-def sent(arts, start=(0, 0), seed=0):
+def sent(arts, start=(0, 0), seed=0, noise=2.0):
     """Each slot as a browser sends it, halved again as the core does: all on one sheet, which is far quicker than one by one."""
     cell, wide = 48, 20
     sheet = np.full((-(-len(arts) // wide) * cell, wide * cell, 3), slots.FRAME, np.uint8)
     places = [(i // wide * cell + 8, i % wide * cell + 8) for i in range(len(arts))]
     for (y, x), art in zip(places, arts):
         sheet[y:y + slots.SIZE, x:x + slots.SIZE] = art
-    seen = through_browser(sheet, *start, seed=seed)
+    seen = through_browser(sheet, *start, seed=seed, noise=noise)
     return [seen[y:y + slots.SIZE, x:x + slots.SIZE] for y, x in places]
 
 
@@ -105,14 +105,28 @@ def test_an_item_that_is_not_known_gets_no_other_item_s_name_under_a_band(browse
 
 @starts
 def test_a_kept_item_in_plain_view_is_named_as_itself_or_not_at_all(browser, start):
-    """Two of the 100 are the boar teeth, which are never named. Lined up, two more are not: their colours change too much."""
+    """Once without noise and six times with it. Two of the 100 are the boar teeth, which are never named. Lined up, two more are not: their
+    colours change too much."""
     named = 0
-    for seed in range(3):
-        for (name, _), slot in zip(KEPT, sent([art for _, art in KEPT], start, seed=seed)):
+    for seed in range(7):
+        for (name, _), slot in zip(KEPT, sent([art for _, art in KEPT], start, seed=seed, noise=2.0 if seed else 0.0)):
             found = read(slot, start=start)[0]
             assert found in (None, name), (name, found)
             named += found is not None
-    assert named == 3 * (96 if start == LINED_UP else 98)
+    assert named == 7 * (96 if start == LINED_UP else 98)
+
+
+@pytest.mark.parametrize("start", STARTS[1:], ids=["row-off", "column-off", "both-off"])
+def test_at_a_start_that_is_off_nearly_every_kept_item_is_named_under_a_band_from_every_row(browser, start):
+    """With and without noise. Measured on 2026-12-19: 3,430, 3,434 and 3,432 of 3,600; with the game's own colours it was 2,719, 2,682 and 2,439."""
+    named = 0
+    for row in range(1, 19):
+        for noise in (0.0, 2.0):
+            for (name, _), slot in zip(KEPT, sent([banded(art, row) for _, art in KEPT], start, seed=row, noise=noise)):
+                found = read(slot, start=start)[0]
+                assert found in (None, name), (name, row, found)
+                named += found is not None
+    assert named >= 3400, named
 
 
 @starts
