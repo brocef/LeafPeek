@@ -17,10 +17,11 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface. The text of items tha
   then no description in the picture is read), for other items not_open, as their box
   has nothing else of its own colour to find it by. From a browser''s pictures descriptions
   are read only with the interface at double size; measured with Chrome on Windows
-  (237 of 338 names and the stats of 200 of about 205 pieces, none wrongly), from
-  a Mac only in simulated pictures. There too a name with a (+N) is not read with
-  the Windows letters: equipment_numbers then gives the stats and remaining enhancements,
-  and descriptions gives nothing. When such a picture starts a row or a column off
+  (303 of 338 names and the stats of 200 of about 205 pieces, none wrongly), from
+  a Mac only in simulated pictures. There too an improved item''s name is read with
+  the Windows letters only when its N is 1, 2, 3, 4, 6 or 7. Where a name is not read, equipment_numbers still gives
+  the stats and remaining enhancements, and descriptions gives nothing. A long scroll name is not read there
+  when something white stands right behind the description''s edge. When such a picture starts a row or a column off
   the browser''s blocks of colour on Windows, pieces with a requirement in red are
   mostly left unread; no real picture has started so yet.'
 Subject:
