@@ -1,7 +1,10 @@
 # Spec: follow the stack of gain messages by how fast its lines fade
 
 **Advice: option F.** Three small changes in `_moved`. On the recordings no message is counted twice any more, and 3 are lost instead of 9.
-Waiting for the orchestrator's answer; no code is changed.
+
+**The orchestrator took F on 2026-12-19, on a condition:** on sequences not used before, F is better than today and no recording gets clearly
+worse. F is better, but one blurred recording gets clearly worse (see "Sequences not used before"). Waiting for the orchestrator's answer; no
+code is changed.
 
 ## Capability changes
 
@@ -104,6 +107,29 @@ Each cell is messages told too often / messages read but lost.
 - **EXP, every third picture:** A has 268 and 1,514; F has 270 and 1,223.
 - **The same browser picture again** (every fifth, at 2 a second): A 24 / 66, F 16 / 57.
 - **Where the lines stand in pixels** gives nothing. In every picture looked at, lines stand only at the six fixed places.
+
+### Sequences not used before
+
+A, E and F were run with the numbers above, unchanged. Each cell is messages told too often / lost, then EXP too much and EXP lost. The blurred
+recordings are apart.
+
+| Sequence | A. Today | E | F |
+|---|---|---|---|
+| A third of the pictures left out, 5 random starts | 18 / 203, +578 -1,302 | 8 / 201, +206 -1,298 | 8 / 118, +206 -729 |
+| Half left out, 5 random starts | 12 / 236, +489 -1,603 | 8 / 239, +345 -1,632 | 8 / 135, +345 -949 |
+| Browser, a row off, 2 a second | 10 / 97, +131 -604 | 10 / 98, +131 -615 | 10 / 53, +131 -325 |
+| Browser, a column off | 9 / 101, +199 -600 | 5 / 104, +49 -623 | 6 / 54, +60 -297 |
+| Browser, both off | 15 / 80, +337 -546 | 11 / 82, +187 -561 | 11 / 41, +187 -278 |
+| **Together** | **64 / 717, +1,734 -4,655** | **42 / 724, +918 -4,729** | **43 / 401, +929 -2,578** |
+| The blurred recordings, together | 55 / 82, +596 -641 | 51 / 97, +578 -701 | 51 / 97, +578 -701 |
+
+- **Every second and every third picture are not new evidence.** The table of the options already adds up all their starts. Split by start, F
+  has fewer faults than A in each of the five.
+- **Clearly worse** was set before the run: over one group of sequences, at least 3 faults and at least 10 % more.
+- **No sharp recording gets clearly worse.** The only rise is one fault in `gains-2560` (a third left out), with E and with F.
+- **`game-restart`, a blurred recording, does,** in one group: with a third left out, 11 / 32 becomes 11 / 43, 42 EXP more lost. In the other groups it
+  is equal or better. E does the same, so the cause is the part that E and F share: a line may look brighter when it is too weak to be new.
+  In that recording no line is stronger than 0.581, so every new line counts as too weak.
 
 ### Two equal messages right after each other
 
