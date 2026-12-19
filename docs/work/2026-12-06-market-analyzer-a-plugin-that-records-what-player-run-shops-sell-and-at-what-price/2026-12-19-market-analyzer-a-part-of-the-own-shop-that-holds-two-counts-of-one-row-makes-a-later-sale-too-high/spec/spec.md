@@ -1,6 +1,7 @@
 # Spec: one row of the player's own shop is one row, whatever counts a part saw of it
 
-Status: a proposal, waiting for the orchestrator's answer. No code has changed. Measured on 2026-12-19 with trial copies of `visits.py` outside the repository.
+Status: accepted on 2026-12-19 with all four decisions as advised. One rule was added while it was planned ("Amended while it was planned"). The figures below were measured before that, with trial
+copies of `visits.py` outside the repository; those of the code as built are in the first implement round.
 
 ## Capability changes
 
@@ -121,6 +122,15 @@ Sixteen more kinds, 400 shops each, were made for this spec. Each cell is items 
 - With G, the last places in view may have been filled from below, if the part holds several rows of that item at that price. Such a change is not compared.
 - **The cost:** 2,895 fewer items recorded over the two kinds with equal stacks (41,623 to 38,728), for 94 fewer too many. Where each item stands in the list once, nothing changes.
 
+### Amended while it was planned (2026-12-19)
+
+The belief that stock only falls must never make a sale too many when it is wrong. Way B alone does not keep that: one stack at 3 (bar read), raised to 4 (not read), sold down to 1 (read) and raised to
+2 (not read) gives 4 sales where there were 3, because both parts then hold two counts again.
+
+- **The rule:** a part counts no sale of an item of which it holds more rows than any one picture showed.
+- **Every order** of two to five looks at one stack with counts from 1 to 4 was tried, 37,440 in all. Way B alone is too high in 37 of them and today's code in 114. With the rule none is.
+- **The cost:** 3 recorded items over the six kinds (38,728 to 38,725). In scrolled lists 1,704 (25,903 to 24,199), since two equal stacks there are often never in one picture.
+
 ### What is missed, or still wrong
 
 - A sale in the last place in view, when the item has several stacks at that price. This also holds for a list of exactly six rows.
@@ -164,7 +174,7 @@ They stay as they are. A stored part is used for one thing after the change: the
 ## Risks
 
 - **"Stock only falls" is a belief.** If the owner can put more items into a stack that is already in an open shop, the higher count is taken as a second row. That lists one row too many and can
-  miss a sale. It was not seen in a recording.
+  miss a sale, but with the rule added while it was planned it makes none too many. It was not seen in a recording.
 - **The made-up shops decide how often things happen.** They change far more often than a real shop, so the figures compare the ways and do not say how often a real sale is wrong.
 - **A part changes after it was first written,** when a higher count is seen again. Its record is then written again, as happens today with every new row.
 
