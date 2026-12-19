@@ -211,3 +211,11 @@ item does not wait for it.
 - **Cost.** Measured at 0.60 ms a picture (median), 1.11 ms at most, at 2560 × 1440, only on pictures where nothing is found.
 - **A plugin that waits for `unsupported_display_mode`.** None does in the repository (all uses are listed above). An outside
   plugin would now see `display_mode_unknown` for a covered bar; the release note says so.
+
+## Added (2026-12-18, review of round 1)
+
+Goal 4's "one `problem` event" holds while pictures keep arriving. After a moment without a picture for a reason that does not
+clear the count (`permission_missing`, `timed_out`, `failed`), the next picture gives `capture_resumed`, at which a display
+clears its notice; the engine then gives the same `problem` again after it, while the notice still holds. For the reasons
+that clear the count (`window_gone`, `minimized`, `off_screen`, `stream_lost`), the notice ends with `problem_ended` and is
+given anew after 20 pictures. A test covers each reason, through the engine and the host.

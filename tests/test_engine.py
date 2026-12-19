@@ -523,3 +523,30 @@ def test_a_newer_problem_is_not_ended_by_the_end_of_another(tmp_path):
     host._noticed(Event("problem", 1, 0.0, 1, MappingProxyType({"text": "newer"})))
     host._noticed(Event("problem_ended", 1, 0.0, 2, MappingProxyType({"text": "older"})))
     assert host._notice == "newer"
+
+
+@pytest.mark.parametrize("reason", list(CaptureReason))
+def test_the_notice_stands_after_a_moment_without_a_picture(tmp_path, reason):
+    """Whatever the reason a picture was missing, the notice stands again once the pictures show the same setting: at once when the
+    count was kept (the host clears its notice at `capture_resumed`, so the problem is given again after it), after 20 pictures
+    when the window went."""
+    from test_status_bar import _default_window
+    host, pixels = leafpeek.Host(leafpeek.PushInput(), tmp_path), _default_window()
+    text = "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."
+    events, _ = _pictures(host.engine, pixels, 20)
+    window = frame_with("level-41", 1920, 1080).window
+    events += host.engine.process(Observation(5.0, None if reason is CaptureReason.WINDOW_GONE else window, None, reason))
+    more, seen = _pictures(host.engine, pixels, 21, 6.0)
+    for event in events + more:
+        host._noticed(event)
+    assert host._notice == text and seen[-1]["level"].reason == "unsupported_display_mode"
+    kept = [e.kind for e in more if e.kind in ("capture_resumed", "problem")]
+    assert kept in (["capture_resumed", "problem"], ["problem"], [])  # given again only after the notice was cleared, or anew
+
+
+def test_the_game_s_sizes_are_the_platform_layer_s():
+    """Work item 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting: the status bar keeps its own copy of the
+    list, since a reader does not import the platform layer; the Mac's module imports on every system."""
+    from leafpeek.builtin import status_bar
+    from leafpeek.platform.mac.windows import GAME_SIZES
+    assert status_bar.GAME_SIZES == GAME_SIZES

@@ -200,7 +200,7 @@ class Engine:
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
             events = self._game.observe(seen.time, seen.window, readings, again=seen.again)
-            events += self._display_mode(seen.time, counted)
+            events += self._display_mode(seen.time, counted, resumed=any(e.kind == "capture_resumed" for e in events))
         events += self._explain(seen)
         events += self._helpers.run(seen.time, events)
         new += self._learn(lambda learner: learner.gained(events)) or []
@@ -218,8 +218,10 @@ class Engine:
         self._subscriptions.publish(events)
         return events
 
-    def _display_mode(self, time: float, counted: status_bar.Counted) -> list[Event]:
-        """The notice that the interface is drawn at a scale LeafPeek does not read, once, and its end (design 6.2)."""
+    def _display_mode(self, time: float, counted: status_bar.Counted, resumed: bool = False) -> list[Event]:
+        """The notice that the interface is drawn at a scale LeafPeek does not read, once, and its end (design 6.2). A brief failure
+        (a time-out, say) keeps the count, so that an occasional one cannot keep it from reaching 20; but a display clears its notice
+        at `capture_resumed`, so a notice that still holds is given again after it."""
         events = []
         if counted.ended:
             log.info("the status bar is no longer drawn at a scale LeafPeek does not read")
@@ -228,6 +230,8 @@ class Engine:
             log.warning("the status bar is drawn at a scale LeafPeek does not read, %d pictures in a row (scales tried: %s)",
                         status_bar.PICTURES, ", ".join(f"{scale:g}" for scale in counted.scales))
             events += self._game.report(time, counted.began)
+        elif resumed and self._display.notice:
+            events += self._game.report(time, self._display.notice)
         return events
 
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any]) -> None:

@@ -674,6 +674,9 @@ than staying silent.
     The log names the scales tried. The filter is not mentioned: at another scale the setting is unsupported with or without
     it.
   - When the count clears, the engine gives `problem_ended` with the same text, and the host's notice goes.
+  - A moment without a picture for a brief reason (a time-out, a failure, a missing permission) keeps the count, so that an
+    occasional one cannot keep it from reaching 20. A display clears its notice at `capture_resumed`, so the engine gives the
+    `problem` again after it while the notice still holds.
   - The doctor does not report the display mode yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 
 **The filter can be drawn.** Templates under `smooth_filtered` are drawn from 1× templates, like `smooth` ones, and then
@@ -1535,7 +1538,8 @@ look wider.
   frame. Drawn templates are cached per display mode.
 - **The filter needs no templates of its own**: milestone 0 showed it can be imitated closely enough (section 6.2).
   A display mode that drawn templates do not match makes the affected readers return `None` with the reason
-  `unsupported_display_mode`, which the doctor tool reports.
+  `unsupported_display_mode`, and the engine's `problem` event says so (6.2, "As built"). The doctor tool does not report it
+  yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 - **Built from lossless frames** by a tool (`leafpeek build-templates`) from labelled frames. The game's own
   screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
   they are **never** used to build templates or in tests (section 14.1).

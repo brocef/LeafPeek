@@ -218,6 +218,11 @@ class DisplayModeCount:
         public = "unsupported_display_mode" if self._notice else "display_mode_unknown"
         return Counted({name: Reading.none(public) if r.reason == ANOTHER_SCALE else r for name, r in readings.items()}, began, ended, scales)
 
+    @property
+    def notice(self) -> str:
+        """The notice given and still holding, or ""."""
+        return self._notice
+
     def clear(self) -> str:
         """Starts again, and gives the notice that no longer holds, if one was given."""
         ended, self._count, self._notice = self._notice, 0, ""
