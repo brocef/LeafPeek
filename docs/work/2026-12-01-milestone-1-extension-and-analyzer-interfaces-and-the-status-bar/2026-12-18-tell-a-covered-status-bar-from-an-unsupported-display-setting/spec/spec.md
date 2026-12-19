@@ -1,0 +1,182 @@
+# Spec: tell a covered status bar from an unsupported display setting
+
+The decisions below were agreed with the orchestrating session on 2026-12-18: way A of three, the reasons' names, the texts and
+the `problem` event. They follow design section 6.2 as written.
+
+## Capability changes
+
+- `reading/status-bar` (changed). A status bar that is not found gives one of three reasons:
+  - `covered`: part of the bar is found;
+  - `display_mode_unknown`: nothing is found, or the bar is drawn at a scale LeafPeek does not read but not yet for 20 pictures;
+  - `unsupported_display_mode`: it has been drawn at such a scale for 20 pictures.
+  Today `unsupported_display_mode` is given after one picture with nothing found.
+- `reading/display-mode` (changed). When the game draws its interface at a size LeafPeek cannot read, the player is told once,
+  on the overlay and in the log, to set UI Size to Ideal. The notice goes away when the bar is read again.
+- `tools/read` (changed). `leafpeek read` says which of the two it is.
+
+## Problem
+
+`StatusBar.locate` (`leafpeek/builtin/status_bar.py:78-86`) answers `unsupported_display_mode` from one picture. It does so when
+neither the LV. badge at its normal place (line 80) nor one of the HP, MP and EXP labels (line 83) is found, and no badge sits
+above a black bar (line 86).
+
+That happens in three different situations:
+- something covers the whole bar;
+- the game shows no bar: login, loading, the character selection;
+- the interface is drawn at a scale LeafPeek does not read (UI Size Default above 768 tall, and full-screen stretches).
+
+Only the last is an unsupported setting. Design 6.2 (`docs/design.md:638-640` and `656-659`) wants the setting called
+unsupported only after 20 passes in which an anchor is visible at some scale, and a `problem` event then. Neither is built:
+- LeafPeek has no way to see the bar at another scale;
+- `analyse` holds no state between pictures (`leafpeek/engine/analysis.py:153`);
+- nothing emits that `problem` event.
+
+### What acts on the reason today
+
+1. **The status bar's values.** `StatusBar.locate` returns the reason for the panel, so every value the panel gives is None with
+   it: level, job, name, HP, MP, EXP and their maxima.
+2. **`leafpeek read`.** `describe` (`leafpeek/tools/read.py:21-25`) prints "no status bar found at its normal size: this window
+   size or UI Size setting is not supported yet, or it is covered" when every reading has that reason.
+3. **`leafpeek browser-check`.** It prints "not read: unsupported_display_mode" for each value
+   (`leafpeek/tools/browser_check.py:49`).
+4. **Plugins and pages.** The readings file and the host's messages carry the reason (`leafpeek/host/readings_file.py:36`,
+   `leafpeek/host/host.py:231`). The web pages show the values as unknown; none names this reason.
+5. **The Progression Tracker.** Any reason means "not read" (`leafpeek/plugins/progression_tracker/main.py:311,317`), the same as
+   covered.
+6. **Development-mode diagnostics.** `Failures` (`leafpeek/host/diagnostics.py:62`) counts "status_bar not found" whatever the
+   reason, and saves a debug picture after `FAILING` seconds.
+7. **The debugger.** It draws no status bar area, since the panel is not found.
+8. **The doctor.** It says nothing about the display mode today (no mention in `leafpeek/tools/doctor.py`), although design
+   section 6.2 says it should. This is left out (Non-goals).
+
+### The notice on the overlay
+
+The host shows the newest `problem` event's text as a notice (`leafpeek/host/host.py:348-350`, `223`). Any other event it
+subscribes to clears the notice: `capture_resumed` (it subscribes to `problem`, `capture_resumed`, `game_window_found` and
+`game_window_lost` at `host.py:109`, and the last two are handled before the clearing line). So no event can end a problem
+of this kind when the bar is read again.
+
+## Goals
+
+1. **Covered or absent is not unsupported.** A picture in which nothing of the bar is found, at any scale, gives
+   `display_mode_unknown` and never counts towards unsupported.
+2. **Another scale is told apart.** When the normal search, "covered" and the black-bar search all find nothing, LeafPeek looks for
+   the LV. badge enlarged to each scale UI Size Default can give at that picture's size:
+   - windowed: the picture's height ÷ 768;
+   - in full screen: each resolution the game offers, stretched to the picture by the smaller ratio and centred, times its own
+     scale;
+   - each smoothed, plain and with the filter drawn as design 6.2 says.
+   It never reads a value there.
+3. **Unsupported after 20 in a row.** A badge found at another scale counts one; a badge at its normal size (or doubled, or above
+   a black bar) clears the count; a picture with nothing found neither adds nor clears. At 20 the reason becomes
+   `unsupported_display_mode`, and it stays so until the count is cleared.
+4. **One notice.** When the count reaches 20, the engine emits one `problem` event with the text "LeafPeek cannot read the game
+   at this UI Size. Set UI Size to Ideal in the game's options." (D4 gives when it says "Try setting" instead). The log gets the
+   same line and the scales that were tried. When the bar is read again, the engine emits `problem_ended` with the same text,
+   and the host's notice goes away.
+5. **`leafpeek read`'s texts:**
+   - all readings `display_mode_unknown`: "no status bar found: it may be covered, or the game is not showing it";
+   - all `unsupported_display_mode`: "the status bar is drawn at a size LeafPeek cannot read: set UI Size to Ideal in the game's
+     options";
+   - `covered`: as today (each value unknown).
+
+## Non-goals
+
+- **Reading anything at another scale.** UI Size Default above 768 tall stays unsupported; only being told so is new.
+- **The doctor.** It does not report the display mode today; adding that is a separate change.
+- **Detecting the filter.** It changes nothing at 1×, and at another scale the setting is unsupported with or without it. So the
+  filter is never the reason, and the text does not mention it (design 6.2's suggestion to turn it off applies to a filtered scale
+  that drawing does not match; with no reading at other scales, that case does not arise).
+- **Other panels.** Panels that need the status bar's place keep doing what they do when it is not found.
+- **The faster search of large frames** (the other half of the original item) is done in its own item.
+
+## Design
+
+**D1. The check at other scales**, in `leafpeek/builtin/status_bar.py`.
+- It runs only where `locate` would answer `unsupported_display_mode` today.
+- It matches the badge drawn at each candidate scale (Goal 2) within a few pixels of its place, by normalised correlation as the
+  other searches do.
+- A best score at or above `OTHER_SCALE` gives the reason `another_scale` for that picture. This reason is internal: D2 turns it
+  into one of the two public reasons before any reading leaves the caller.
+- `OTHER_SCALE` is set from the measurements (Risks): between the badge at its right scale on real Default pictures and the best
+  wrong score on everything else. The build waits until both are known and clearly apart.
+
+**D2. The count (`DisplayModeCount`, in the same file).**
+- `seen(readings)` replaces `another_scale` with `display_mode_unknown` or `unsupported_display_mode` by Goal 3's rule.
+- It also says when the count has just reached 20 (with the scales tried) and when it has just been cleared after that.
+- Where it lives, for each user of `analyse`:
+  - **The engine** (`leafpeek run`, its overlay and plugins, and replays, which go through the same engine): one count per
+    `Engine`, applied in `process` right after `analyse` (`leafpeek/engine/loop.py:191`), so that learning, naming, samples and
+    `GameState` see only the public reasons. It is cleared when the picture's size changes (design 6.2: a size change makes the
+    mode unknown at once) and when the window is gone.
+  - **`leafpeek read`**: one count for each run, in `_show` (`leafpeek/tools/read.py:48`), before `describe`.
+  - **`leafpeek browser-check`**: each picture is checked on its own, so a new count for each. It then says
+    `display_mode_unknown`, never unsupported, from one picture.
+  - **`description-font` and `minimap-font`**: they do not analyse the status bar (`leafpeek/tools/description_font.py:52`,
+    `leafpeek/tools/minimap_font.py:44`), so nothing changes there.
+- `analyse` itself stays stateless. It can return `another_scale`, and a test checks that each caller above applies a count.
+
+**D3. The events.**
+- When D2 reaches 20, the engine adds one `problem` event (`GameState.report`, `leafpeek/engine/state.py:194`) and logs the text
+  with the scales that were tried.
+- When the count is cleared after that, it adds `problem_ended` with the same text. This is a new framework event, added to
+  design section 7's table.
+- The host subscribes to `problem_ended` and clears its notice when the texts match. No other part of the host changes.
+
+**D4. "Set" or "Try setting".**
+- docs/compatibility.md lists UI Size Ideal as Supported:
+  - on a Mac: in a window of 1024 × 768, 1280 × 720, 1366 × 768, 1920 × 1080, 1920 × 1200 or 2560 × 1440, and in full screen
+    at 1024 × 768, 1280 × 720 or 1366 × 768;
+  - on Windows: in full screen at 2560 × 1440.
+- Elsewhere it is Untested. The text says "Set UI Size to Ideal" when the picture's size is one of those for the system LeafPeek
+  runs on, and "Try setting UI Size to Ideal" otherwise.
+- The sizes go in one small table in `status_bar.py`, which names docs/compatibility.md as its source. The system is asked
+  through the platform layer, never `sys.platform` in the reader.
+
+**D5. The texts of `leafpeek read`** are Goal 5's. With a mix of reasons (some values covered), the line shows each value as
+"unknown", as today.
+
+## Acceptance criteria
+
+1. **Covered and absent.** A made 1× frame whose bar is covered by a plain block, and a black frame: every status bar value gives
+   `display_mode_unknown`, for 25 pictures in a row, through the engine.
+2. **Covered with a label.** A frame where one of HP, MP and EXP labels shows but not the badge still gives `covered`.
+3. **Another scale.** A made frame with the interface drawn smoothly at 1920 × 1080 (1.40625×):
+   - through the engine, pictures 1 to 19 give `display_mode_unknown` and picture 20 gives `unsupported_display_mode`;
+   - exactly one `problem` event, with the text of Goal 4;
+   - a picture with nothing found between them neither resets nor adds;
+   - a 1× frame after them clears the count and gives exactly one `problem_ended` with the same text.
+4. **The host's notice.** After 3, the notice shows the text and is gone after the `problem_ended`.
+5. **`leafpeek read`** on a made recording of 25 such pictures prints the unknown line, then the unsupported line (Goal 5); on
+   covered frames it prints the unknown line only.
+6. **browser-check** on one such picture says `display_mode_unknown`.
+7. **"Set" and "Try setting".** On Windows at 2560 × 1440 full screen, the text says "Set"; at 1920 × 1080 it says "Try setting".
+8. **No public `another_scale`.** No reading that leaves `Engine.process`, `leafpeek read` or browser-check has the reason
+   `another_scale`; a test runs each.
+9. **Separation, measured.** The badge's score at its right scale on real Default pictures (the Mac's `sizes-lg-2026-12-03`,
+   and Windows' collection task when it arrives) is above `OTHER_SCALE`. The best score on every other kept picture is below it:
+   bar read, bar covered, nothing found, bar painted over, browser pictures. Both figures and the picture counts are recorded in
+   the implement round.
+10. **Cost.** On a 2560 × 1440 picture with nothing found, `analyse` takes at most 5 ms more than before (median of 50 runs,
+    measured before and after).
+11. **Records.** design 6.2 and section 7's event table name `display_mode_unknown`, `problem_ended`, the count and the
+    texts. docs/compatibility.md says Default above 768 tall "is reported as unsupported after 20 pictures, and the overlay says
+    to set UI Size to Ideal", replacing "is reported as unsupported". A release note is in
+    `docs/release-notes/upcoming/<item-folder>.md`.
+12. The full Windows suite, `leafpeek check-rules leafpeek/` and `tcw validate` pass.
+
+## Risks
+
+- **A wrong match at another scale.** A smoothed badge found at a looser bound could match something else: a covered bar's
+  remains, the world, a window. Measured so far, on 1,661 Windows game pictures and 720 browser pictures:
+  - the stand-in for Default (1× pictures enlarged smoothly to 1080 and 1200 tall) scores 0.957 to 0.976;
+  - everything else scores at most 0.611 (the bar painted over by the rows above it); bar read 0.568; nothing found 0.126;
+    browser pictures at most 0.430.
+  The stand-in is not the game's own drawing. The bound waits for real Default pictures: the Mac runs
+  `tools/measure_status_bar_scales.py` on `sizes-lg-2026-12-03`, and the collection task `tasks/ui-size-default-windows.yaml`
+  asks for Windows ones. If the two are not clearly apart, this stops and way B is taken (the design changes instead).
+- **A wrong notice.** A wrong match on 20 pictures in a row, with no normal-size badge between them, would tell a player with a
+  supported setting to change it. The count's rule makes one stray match harmless, and the bound is set with a margin.
+- **Cost.** Measured at 0.60 ms a picture (median), 1.11 ms at most, at 2560 × 1440, only on pictures where nothing is found.
+- **A plugin that waits for `unsupported_display_mode`.** None does in the repository (all uses are listed above). An outside
+  plugin would now see `display_mode_unknown` for a covered bar; the release note says so.
