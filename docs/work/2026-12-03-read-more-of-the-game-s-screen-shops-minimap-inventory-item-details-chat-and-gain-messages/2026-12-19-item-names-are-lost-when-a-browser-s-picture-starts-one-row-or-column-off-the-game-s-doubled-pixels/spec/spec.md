@@ -1,6 +1,10 @@
 # Spec: name items in a browser's picture that starts a row or a column off
 
-Measured on 2026-12-19 from commit 9597eadd. No code in `leafpeek/` has changed. The orchestrator decides on the advice below before any does.
+Measured on 2026-12-19 from commit 9597eadd, before any code in `leafpeek/` changed.
+
+## Decided by the orchestrator (2026-12-19)
+
+Built as advised: the kept pictures as sent, only at the three starts that are off, with **26 and 17**. A wrong name is worse than none, and the few names given up under the mouse or a band are a fair price.
 
 ## Words used here
 
@@ -24,8 +28,8 @@ Measured on 2026-12-19 from commit 9597eadd. No code in `leafpeek/` has changed.
 
 **What it gives up:** a few names that today's rule gives when the mouse covers part of the item or a band lies over it (Measurement 4). It gains far more of the same kind.
 
-**To decide:** 26 and 17, or today's limits of 30 and 20. The latter loses almost nothing that is read today, but gave one new wrong name: an unknown Silver Ore partly under the mouse was named Iron
-Ore, 4 times in 145,200 slots. I advise 26 and 17, since a wrong name is worse than none.
+**The choice was** 26 and 17, or today's limits of 30 and 20. The latter loses almost nothing that is read today, but gave one new wrong name: an unknown Silver Ore partly under the mouse was named Iron
+Ore, 4 times in 145,200 slots. I advised 26 and 17, since a wrong name is worse than none.
 
 ## Capability changes
 
