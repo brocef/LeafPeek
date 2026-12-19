@@ -12,14 +12,14 @@ None. The overlay capability (`apps/overlay`) already says what the player sees;
 Each fault was reproduced on 6baa1f8d with a clock the test moves, 0.1 s a picture.
 
 1. **A dimmed card's other column.** A card with no free place is drawn dimmed in the column the card before it is in
-   (`place`, line 1307), whatever column it last had. `_hold` returns before it uses its record when there is no place
-   (line 1404). So a card whose place comes and goes in the second column is drawn in the first and the second by turns,
+   (`place`, line 1296), whatever column it last had. `_hold` returns before it uses its record when there is no place
+   (line 1403). So a card whose place comes and goes in the second column is drawn in the first and the second by turns,
    and the cards after it move with it: in the trial, x 8 and 116 with every picture for 2 s.
 2. **A title bar between a place before a column's end and a last-resort place past one.** `_hold` moves a card to a later
-   column at once (line 1418), and judges whether it still fits in its held column by the end of the place it would move
+   column at once (line 1417), and judges whether it still fits in its held column by the end of the place it would move
    to. A title bar held past a chat-box column's end does not fit by the ordinary end, so it leaves at once; the other way,
    it moves on at once. In the trial: (216, 571) and (8, 480) with every picture for 2 s.
-3. **A dimmed card's height.** In the same branch (line 1314), a held height that meets anything is cut to the height now.
+3. **A dimmed card's height.** In the same branch (line 1304), a held height that meets anything is cut to the height now.
    A card with no free place usually meets something already, so its height is never held. In the trial: 300 and 250 by
    turns, with the title bar under it at y 488 and 400 by turns, for as long as its lines change. A card folded for want of
    room is a title bar of fixed height, so this concerns only a card the player unfolded where it has no room.
